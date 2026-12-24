@@ -224,6 +224,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `IMMUNE_FALL` | n/a | n/a | n/a | n/a | yes | `Entity.Push`: every push (crush skills, boss pushes, the synced knockback) is refused, 9 times in 10 as the stun and slow immunities; players only, a monster's flag is not read there. The attacker is told the true place of the victim |
 | `HP_REGEN`, `SP_REGEN` | n/a | n/a | n/a | n/a | yes | `PlayerEntity` regeneration: each natural step (every 3 s) is bigger by the bonus in percent, counted at `Game:Battle:RegenBonusScalePercent` (100). The way it is counted is our choice, the public sources give only the values |
 | `EXP_DOUBLE_BONUS` | kills | kills | kills | yes | n/a | `PlayerEntity.ScaleExperience`: a chance in percent, per kill, of `Game:Battle:ExpDoubleFactor` (2) times the experience; the cut of the level comes after it. No cap of ours |
+| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | yes | yes | no (a skill has its own table) | yes | yes | `PlayerSkills.AfflictByBonus`, after a plain hit that left the victim alive: a chance of the bonus in %, then the skills' own rules: the poison's level rule, once for a monster and the victim's reduction; the immunity flags; nothing starts over a status already on. Stun and slow last `Game:Skills:BonusStunSeconds` (2) and `BonusSlowSeconds` (4): our own choice |
 | `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |
 
 ### Does nothing today
@@ -232,7 +233,6 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 
 | Bonus | Classic rule, in our words | Size | Used by |
 |---|---|---|---|
-| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | On a plain hit or a shot (a skill has its own table), a chance in % to poison, stun or slow the victim for a few seconds, with the same durations and the same immunities as the skill versions (`POISON_REDUCE`, `IMMUNE_*`, the monster's own flags). | M (the three share one hook) | tables 1-5 (6.6 %), rare (4.8 % poison) |
 | `REFLECT_MELEE` | When a melee hit lands on the wearer, a chance in % to return part of its damage to the attacker; a reflected hit is never reflected again, and it cannot kill a player in a safe zone. | M (a damage path from the victim to the attacker, with the tick order and the death of the attacker) | tables 1-5 (1.7 %) |
 | `REFLECT_CURSE` | The same for the damage of a skill (curse) hit. | M | not drawn |
 | `MELEE_MAGIC_ATTACK_BONUS_PER` | A percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS`. | S | not drawn |
@@ -269,7 +269,7 @@ uses `RESIST_BOW` through `WeaponResistPoint`. It can go with the next change to
 2. Done: `STEAL_HP`, `STEAL_SP`, `MANA_BURN_PCT` (S, one hook in `Entity.Damage` where the todo is): 5 % of the draw (more in the rare ones), a plain Metin2
    bonus players expect, and it lands in one place. Also gives the `KILL_*` and `DAMAGE_SP_RECOVER` hooks next to it.
 3. `HP_REGEN`, `SP_REGEN` (S): done.
-4. `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` (M): 6.6 % of the draw, and the skill side already has the durations and immunities to reuse.
+4. Done: `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` (M): 6.6 % of the draw, and the skill side already has the durations and immunities to reuse.
 5. `EXP_DOUBLE_BONUS` (S) and `IMMUNE_FALL` (S): done (the factor of the first is an option, the balance designer may change it).
 6. Done: `NORMAL_HIT_DAMAGE_BONUS` and `NORMAL_HIT_DEFEND_BONUS` (S): not drawn by our tables, but a pack's costumes and
    rings may use them; two lines, no new state.

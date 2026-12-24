@@ -107,6 +107,22 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         gave.Amount.Should().Be((int)taken, "all of the damage comes back as life at 100 %");
     }
 
+    /// <summary>The bonus of the stun chance: a bot with it hits a dog with the real attack packet and the dog is stunned</summary>
+    [Fact]
+    public async Task AHitWithAStunChance_StunsTheDogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("atordoa", "Atordoa", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Atordoa");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        await server.OnTheTickAsync(() => player.AddAffect(9102, Pallasite.API.Game.Types.Items.EApplyType.STUN_PCT, 100, 0, 600, 0));
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        await bot.SyncAsync(ct);
+        dog.IsStunned.Should().BeTrue("a chance of 100 % always fires");
+    }
+
     /// <summary>
     /// S2-04: a hit on a dog 2000 units away (the reach is 300) does nothing, and the same bot hits a dog next to it
     /// </summary>
