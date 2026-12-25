@@ -406,6 +406,6 @@ original map).
 3. **Found while reading, not of the dungeons:** `Map.TrySpawnMonster` tries 16 times to avoid blocked ground, but asks `monster.PositionIsAttr`, which looks at `monster.Map`, and that is only set when the monster enters.
    So the answer is always "free". Read, not executed. The fix is to ask the map itself; it moves where monsters are born, so it is an item of its own. The copies ask the map from the start.
 
-### Open question: experience after the day's prizes
+### Experience after the day's prizes
 
-After a character has had `perDay` prizes in a day, a win still gives the experience of the prize, as much as `prize.experienceOverLimitPercent` says (100 by default). The pace of the game is then set by the time of a run and by `EntryEverySeconds`, not by the day. Whether the default should be lower is for the owner to decide; nothing was changed.
+After a character has had `perDay` prizes in a day, a win gives only a share of the experience of the prize: `prize.experienceOverLimitPercent` of it, **25 by default** (decided by the owner). A dungeon's file that names its own number keeps it (0 to 100). The player is told in one line how much he got, in digits (`dungeon.prize-capped`), or that the win gives none when the share is 0.

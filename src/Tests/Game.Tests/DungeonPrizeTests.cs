@@ -93,6 +93,16 @@ public sealed class DungeonPrizeTests
     }
 
     [Fact]
+    public void AFileThatNamesNoShare_GivesAQuarterAfterTheLimit_AndOneThatNamesItsOwnKeepsIt()
+    {
+        var none = DungeonFile.Parse("cave.json", Head + Phase + "\"prize\": { \"perDay\": 1, \"experience\": 1000 } }").Prize!;
+        var own = DungeonFile.Parse("cave.json", Head + Phase + "\"prize\": { \"perDay\": 1, \"experience\": 1000, \"experienceOverLimitPercent\": 100 } }").Prize!;
+
+        none.OverLimitExperience.Should().Be(250u);
+        own.OverLimitExperience.Should().Be(1000u);
+    }
+
+    [Fact]
     public void AGoodPrize_IsRead()
     {
         var file = DungeonFile.Parse("cave.json", Head + Phase + "\"prize\": { \"perDay\": 2, \"experience\": 500000, \"items\": [ { \"item\": 7, \"count\": 1, \"oneIn\": 6 } ], \"yang\": 60000 } }");

@@ -193,7 +193,7 @@ public sealed class DungeonRunTests
           "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
           "timeLimitSeconds": 600,
           "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 800, "y": 800 } ], "until": { "killed": "all" } } ],
-          "prize": { "perDay": 1, "yang": 5000, "items": [ { "item": 10 } ] }
+          "prize": { "perDay": 1, "experience": 1000, "yang": 5000, "items": [ { "item": 10 } ] }
         }
         """;
 
@@ -241,6 +241,8 @@ public sealed class DungeonRunTests
         await a.SyncAsync(ct);
         await a.SyncAsync(ct);
         (await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD))).Should().Be(yang + 5000, "the second win of the day gives no prize");
+        await TestServer.WaitUntilAsync(() => Task.FromResult(a.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Any(m => m.Message.Contains("250", StringComparison.Ordinal))),
+            "the line that says 250 experience was given: a quarter of 1000", ct);
         (await OnTheTickAsync(server, () => (quest.Name, quest.GetFlag("n.prize_cave")))).Should().Be(("free", 1), "and it is not counted");
     }
     [Fact]

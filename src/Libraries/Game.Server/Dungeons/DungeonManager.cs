@@ -827,7 +827,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
             if (result != Quest.QuestRewardResult.Granted) return;
             if (counted) await ClaimAsync(player);
-            else player.SendText(Texts.Dungeons.PrizeCapped);
+            else if (prize.OverLimitExperience > 0) player.SendText(Texts.Dungeons.PrizeCapped, prize.OverLimitExperience);
+            else player.SendText(Texts.Dungeons.PrizeCappedNone);
         }
         catch (DeadLetterException e)
         {

@@ -114,7 +114,10 @@ public static partial class Texts
             "Recebeste o prémio da dungeon.", "You received the dungeon prize.");
 
         public static readonly Text PrizeCapped = new("dungeon.prize-capped",
-            "Já recebeste o prémio de hoje: só ganhas a experiência.", "You already got today's prize: you only get the experience.");
+            "Já recebeste o prémio de hoje: só ganhas {0} de experiência.", "You already got today's prize: you only get {0} experience.");
+
+        public static readonly Text PrizeCappedNone = new("dungeon.prize-capped-none",
+            "Já recebeste o prémio de hoje: esta vitória não dá experiência.", "You already got today's prize: this win gives no experience.");
 
         public static readonly Text IdleCloses = new("dungeon.idle-closes",
             "Ninguém ataca nem ajuda há muito tempo: a cópia fecha em {0} segundos se ninguém combater.",
