@@ -1392,4 +1392,57 @@ public sealed class DungeonPhaseTests : IDisposable
         spots[0].Should().Be(point, "the first stands on the point");
         spots.Skip(1).Should().OnlyContain(s => Math.Abs(s.X - point.X) <= 200 && Math.Abs(s.Y - point.Y) <= 200);
     }
+
+    // ---- the boss's life grows with the party ----
+
+    private static string GrowingFile(int percent) => File($$"""
+        "timeLimitSeconds": 600,
+        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500, "lifePerMemberPercent": {{percent}} } ], "until": { "killed": "all" } } ]
+        """);
+
+    [Theory]
+    [InlineData(0, 3, 1000)]    // a file without it: as now
+    [InlineData(60, 1, 1000)]   // alone: the life of the prototype
+    [InlineData(60, 2, 1600)]   // one more member: +60 %
+    [InlineData(60, 3, 2200)]
+    public void TheLifeOfWhatAPhasePuts_GrowsForEachMemberAfterTheFirst(int percent, int members, long expected)
+    {
+        var (run, copy) = Make(GrowingFile(percent));
+        for (var i = 0; i < members; i++) Player(copy).SpawnedOn = copy;
+        Step(run, 100);
+        Step(run, 100);
+
+        var monster = run.AliveMonsters.Single();
+        (monster.MaxHealth, monster.Health, monster.HealthPercentage).Should().Be((expected, expected, (byte)100));
+        monster.GetPoint(EPoint.MAX_HP).Should().Be((uint)expected);
+    }
+
+    [Fact]
+    public void TheGrownLife_IsFixedAtTheStartOfTheFloor_SomebodyLeavingChangesNothing_AndTheShareOfWorkTakesIt()
+    {
+        var (run, copy) = Make(GrowingFile(60), phaseActs: 1);
+        var players = new[] { Player(copy), Player(copy), Player(copy) };
+        foreach (var p in players) p.SpawnedOn = copy;
+        Step(run, 100);
+        Step(run, 100);
+        var monster = run.AliveMonsters.Single();
+        monster.MaxHealth.Should().Be(2200);
+
+        _tick.World.RemovePlace(players[2].Player.Id); // one leaves
+        Step(run, 1_100);
+        monster.MaxHealth.Should().Be(2200, "it does not change when somebody leaves");
+
+        players[0].Worked(15); // 1 % of 1000 is 10, of 2200 is 22
+        Kill(run, 1);
+        Step(run);
+        _tick.World.PlaceOf(players[0].Player.Id)!.PhasesActed.Should().Be(0, "15 is under 1 % of the real life");
+    }
+
+    [Fact]
+    public void AFileWithABadLifePerMember_IsRefused()
+    {
+        var act = () => DungeonFile.Parse("cave.json", GrowingFile(501));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("lifePerMemberPercent");
+    }
 }

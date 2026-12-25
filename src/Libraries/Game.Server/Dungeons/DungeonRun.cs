@@ -328,6 +328,19 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         }
     }
 
+    private int _party = 1; // the members in the copy when this floor began (at least 1)
+
+    private int PartyInside()
+    {
+        var count = 0;
+        foreach (var place in world.AllPlaces)
+        {
+            if (place.Map == Copy && PlayerOf(place.CharacterId) is { LeftTheGame: false } p && p.SpawnedOn == Copy) count++;
+        }
+
+        return Math.Max(1, count);
+    }
+
     private void Begin(int index, TickContext ctx)
     {
         var phase = File.PhaseList[index];
@@ -348,7 +361,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
         _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
-        if (floor != _floor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
+        var newFloor = floor != _floor;
+        if (newFloor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
+        if (index == 0 || newFloor) _party = PartyInside(); // who is in at the start of the floor: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
         Put(phase.Spawn ?? [], first: true);
@@ -403,6 +418,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
                 foreach (var monster in put)
                 {
+                    if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
                     Track(monster);
                     if (first) _first.Add(monster);
                     else if (Phase >= 0)
@@ -419,7 +435,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private void Track(MonsterEntity monster)
     {
         if (!_alive.Add(monster)) return;
-        _life += monster.Proto.Hp;
+        _life += monster.MaxHealth; // the real life: grown for the party, if it was
         _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
     }
 
