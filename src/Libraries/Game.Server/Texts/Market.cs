@@ -124,12 +124,12 @@ public static partial class Texts
             "Não é possível agora. Tenta daqui a pouco.", "Not possible now. Try again in a moment.");
 
         public static readonly Text WarnListing = new("market.warn-listing",
-            "[Mercado] Anúncio muito abaixo do normal: item {0}, {1} cada, normal {2}, anúncio {3}, conta {4}.",
-            "[Market] Listing far below the usual: item {0}, {1} each, usual {2}, listing {3}, account {4}.");
+            "[Mercado] Anúncio muito abaixo do normal: item {0:D}, {1} cada, normal {2}, anúncio {3:D}, conta {4}.",
+            "[Market] Listing far below the usual: item {0:D}, {1} each, usual {2}, listing {3:D}, account {4}.");
 
         public static readonly Text WarnPrice = new("market.warn-price",
-            "[Mercado] Preço fora do normal: item {0}, {1} cada, normal {2}, anúncio {3}, contas {4} e {5}.",
-            "[Market] Price far from the usual: item {0}, {1} each, usual {2}, listing {3}, accounts {4} and {5}.");
+            "[Mercado] Preço fora do normal: item {0:D}, {1} cada, normal {2}, anúncio {3:D}, contas {4} e {5}.",
+            "[Market] Price far from the usual: item {0:D}, {1} each, usual {2}, listing {3:D}, accounts {4} and {5}.");
 
         public static readonly Text WarnPair = new("market.warn-pair",
             "[Mercado] As mesmas duas contas negociaram {0} vezes hoje: {1} e {2}.",

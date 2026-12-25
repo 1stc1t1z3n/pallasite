@@ -33,7 +33,7 @@ public static class Languages
 /// <summary>
 /// A text a player reads, in every language, with a key the compiler checks: declare one as a <c>static readonly</c>
 /// field (the core's are in <c>Texts</c>; a plugin declares its own the same way). The templates are
-/// <see cref="string.Format(string, object)"/> ones, parsed once; they are formatted with the invariant culture.
+/// <see cref="string.Format(string, object)"/> ones, parsed once; they are formatted with the invariant culture, and whole numbers of 1000 or more with the separator of the language (<see cref="TextFormat"/>).
 /// A template that does not parse, a missing translation or a call with fewer arguments than the template takes never
 /// throws: the Portuguese, or the template as written, goes out instead, and <see cref="Problem"/> says what is wrong
 /// (the tests fail on it).
@@ -102,20 +102,20 @@ public sealed class Text
     public string Format(Language language, object?[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        return Usable(language, args.Length) is { } f ? string.Format(CultureInfo.InvariantCulture, f, args) : _templates[Index(language)];
+        return Usable(language, args.Length) is { } f ? string.Format(TextFormat.For(language), f, args) : _templates[Index(language)];
     }
 
     public string Format<T0>(Language language, T0 arg0) =>
-        Usable(language, 1) is { } f ? string.Format(CultureInfo.InvariantCulture, f, arg0) : _templates[Index(language)];
+        Usable(language, 1) is { } f ? string.Format(TextFormat.For(language), f, arg0) : _templates[Index(language)];
 
     public string Format<T0, T1>(Language language, T0 arg0, T1 arg1) =>
         Usable(language, 2) is { } f
-            ? string.Format(CultureInfo.InvariantCulture, f, arg0, arg1)
+            ? string.Format(TextFormat.For(language), f, arg0, arg1)
             : _templates[Index(language)];
 
     public string Format<T0, T1, T2>(Language language, T0 arg0, T1 arg1, T2 arg2) =>
         Usable(language, 3) is { } f
-            ? string.Format(CultureInfo.InvariantCulture, f, arg0, arg1, arg2)
+            ? string.Format(TextFormat.For(language), f, arg0, arg1, arg2)
             : _templates[Index(language)];
 
     /// <summary>For a message to many players: formatted once per language, whatever their number</summary>

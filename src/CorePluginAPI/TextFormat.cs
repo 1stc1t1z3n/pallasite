@@ -1,0 +1,59 @@
+using System.Globalization;
+
+namespace Pallasite.API;
+
+/// <summary>
+/// How the numbers of a <see cref="Text"/> are written for a player: a whole number of 1000 or more has the separator of his language (600.000 in
+/// Portuguese, 600,000 in English), whatever the template says; a number with a format of its own (<c>{0:F1}</c>), a decimal and everything else are
+/// written as before. The one place of it: every <c>Text.Format</c> and <c>Text.Line</c> goes through here.
+/// </summary>
+public sealed class TextFormat : IFormatProvider, ICustomFormatter
+{
+    private static readonly NumberFormatInfo PtNumbers = Numbers(".");
+    private static readonly NumberFormatInfo EnNumbers = Numbers(",");
+
+    private readonly NumberFormatInfo _numbers;
+
+    private TextFormat(NumberFormatInfo numbers) => _numbers = numbers;
+
+    public static TextFormat Pt { get; } = new(PtNumbers);
+
+    public static TextFormat En { get; } = new(EnNumbers);
+
+    public static TextFormat For(Language language) => language == Language.En ? En : Pt;
+
+    private static NumberFormatInfo Numbers(string group)
+    {
+        var info = (NumberFormatInfo)CultureInfo.InvariantCulture.NumberFormat.Clone();
+        info.NumberGroupSeparator = group;
+        info.NumberGroupSizes = [3];
+        return info;
+    }
+
+    public object? GetFormat(Type? formatType) =>
+        formatType == typeof(ICustomFormatter) ? this : formatType == typeof(NumberFormatInfo) ? _numbers : CultureInfo.InvariantCulture.GetFormat(formatType);
+
+    public string Format(string? format, object? arg, IFormatProvider? formatProvider)
+    {
+        if (string.IsNullOrEmpty(format) && IsWhole(arg, out var value) && (value >= 1000 || value <= -1000))
+        {
+            return value.ToString("N0", _numbers);
+        }
+
+        return arg is IFormattable formattable ? formattable.ToString(format, CultureInfo.InvariantCulture) : arg?.ToString() ?? "";
+    }
+
+    private static bool IsWhole(object? arg, out decimal value)
+    {
+        switch (arg)
+        {
+            case int i: value = i; return true;
+            case uint u: value = u; return true;
+            case long l: value = l; return true;
+            case ulong ul: value = ul; return true;
+            case short s: value = s; return true;
+            case ushort us: value = us; return true;
+            default: value = 0; return false;
+        }
+    }
+}

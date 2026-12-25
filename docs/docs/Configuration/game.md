@@ -30,6 +30,14 @@ Section: `Game`
 |`Game:TickRate`|`int`|`100`|`false`|`50`, `25`|Ticks of the world a second, `25` (the original's) to `100`; outside it the start fails. The game goes at the same speed at any rate (regeneration, attacks, movement, affects, respawns). A lower rate costs less CPU and answers later: a packet waits up to one tick (40 ms at 25), and a connection runs one packet a tick of those that are not movement or combat (items, chat, shops)|
 |`Game:DefaultLanguage`|`string`|`pt`|`false`|`en`|Language of the server's texts (and the NPC names) for an account that never chose one: `pt` (European Portuguese) or `en`; anything else fails the start. A player changes it with `/language pt\|en`, kept with the account (auth database) for the next logins|
 
+## Data
+
+Section: `Game:Data`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`NameEncoding`|`string`|`windows-1252`|`false`|`EUC-KR`|The code page of the names the players read: `TranslatedName` in `item_proto` and `mob_proto`. The internal `Name` is always EUC-KR (the drop files find items by it). The default reads Portuguese and the other Western names with their accents; `EUC-KR` is for data that keeps the Korean names. The two cannot be told apart by looking at the bytes (the bytes of "çã" are also one Korean character), so the realm says which it is. An unknown name is a warning and the default is used.|
+
 ## Commands
 
 Section: `Game:Commands`

@@ -87,7 +87,7 @@ public sealed class ArenaPointsTests
 
         // a client that never asked is told in chat, and gets no notice
         await old.ChatAsync("/arena info 1", ct);
-        await old.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("1000", StringComparison.Ordinal), TimeSpan.FromSeconds(20), ct);
+        await old.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("1.000", StringComparison.Ordinal), TimeSpan.FromSeconds(20), ct);
         old.PacketLog.Any(e => !e.Sent && e.Packet is Notice { Kind: Notice.KindArenaInfo or Notice.KindArenaRanking }).Should().BeFalse();
     }
 
@@ -203,7 +203,7 @@ public sealed class ArenaPointsTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(match.State is Pallasite.Game.Matches.MatchState.Ended or Pallasite.Game.Matches.MatchState.Closed), "the result", TimeSpan.FromSeconds(30), ct);
 
         // the write leaves the tick: read until it is there. The winner has the points of a win between equals (16), the other lost them
-        var winner = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("1016", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var winner = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("1.016", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
         await TestServer.WaitUntilAsync(async () =>
         {
             await b.ChatAsync("/arena me", ct);

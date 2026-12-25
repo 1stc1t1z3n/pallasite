@@ -94,13 +94,14 @@ internal sealed class ItemManager : IItemManager, ILoadable
         var itemsRaw = items.Decode([.. result.Payload.EncryptedPayload]);
         var data = await bs.DeserializeAsync<ItemData[]>(itemsRaw);
 
+        var names = DataNames.Of(_options.Value.Data.NameEncoding, _logger);
         _items = data.Select(proto => new ItemData
         {
             Applies = [.. proto.Applies.Select(x => new ItemApplyData { Type = x.Type, Value = x.Value })],
             Flags = proto.Flags,
             Id = proto.Id,
             Limits = [.. proto.Limits.Select(x => new ItemLimitData { Type = x.Type, Value = x.Value })],
-            Name = proto.Name,
+            Name = DataNames.Decode(proto.Name, DataNames.Internal), // the name the drop files use
             Size = proto.Size,
             Sockets = proto.Sockets,
             Specular = proto.Specular,
@@ -114,7 +115,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
             ImmuneFlags = proto.ImmuneFlags,
             SellPrice = proto.SellPrice,
             SocketPercentage = proto.SocketPercentage,
-            TranslatedName = proto.TranslatedName,
+            TranslatedName = DataNames.Decode(proto.TranslatedName, names), // the name the players read
             UpgradeId = proto.UpgradeId,
             UpgradeSet = proto.UpgradeSet,
             WearFlags = proto.WearFlags,

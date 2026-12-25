@@ -51,11 +51,19 @@ public class PartyGuildHandlerTests
         player.Connection.Received(times).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
 
     // Pid (database id) and Vid (entity id) deliberately differ: party code must look players up by Pid.
-    private IPlayerEntity Player(uint pid, uint vid, EEmpire empire = EEmpire.SHINSOO, uint? guildId = null,
-        byte level = 10)
+    private IMap? _sharedMap;
+
+    private IMap NewMap()
     {
         var map = Substitute.For<IMap>();
         map.World.Returns(_world);
+        return map;
+    }
+
+    private IPlayerEntity Player(uint pid, uint vid, EEmpire empire = EEmpire.SHINSOO, uint? guildId = null,
+        byte level = 10, IMap? on = null)
+    {
+        var map = on ?? (_sharedMap ??= NewMap()); // one map for all, unless a test puts somebody elsewhere
         var player = Substitute.For<IPlayerEntity>();
         player.Player.Returns(new PlayerData
         {
@@ -450,6 +458,40 @@ public class PartyGuildHandlerTests
         await LeaveAsync(leader, 3);
 
         party.Members.Select(m => m.Id).Should().BeEquivalentTo([1u, 2u]);
+    }
+
+    // TPacketGCPartyLink (pid, vid), TPacketGCPartyUnlink (pid, vid) and TPacketGCPartyUpdate (pid, state, percent HP, affects) keep their layout:
+    // only the values change. A member on another map or in another copy has vid 0 (the client writes "far"), and who leaves the map is sent as offline life (255)
+    [Fact]
+    public void AMemberOnAnotherMapOrCopy_GetsNoFigureNumber_AndOneOnTheSameMapGetsHis()
+    {
+        var elsewhere = NewMap();
+        var leader = Player(pid: 1, vid: 11);
+        var near = Player(pid: 2, vid: 12);
+        var far = Player(pid: 3, vid: 13, on: elsewhere);
+        var party = Party(leader, near, far);
+
+        PartyRules.Link(party, leader, _world);
+
+        leader.Connection.Received().Send(Arg.Is<PartyLink>(l => l.Pid == 2 && l.Vid == 12));
+        leader.Connection.Received().Send(Arg.Is<PartyLink>(l => l.Pid == 3 && l.Vid == 0));
+        far.Connection.Received().Send(Arg.Is<PartyLink>(l => l.Pid == 1 && l.Vid == 0));
+        near.Connection.Received().Send(Arg.Is<PartyLink>(l => l.Pid == 1 && l.Vid == 11));
+    }
+
+    [Fact]
+    public void WhoLeavesTheMap_IsUnlinkedAndSentAsOfflineLifeToTheOthers()
+    {
+        var leader = Player(pid: 1, vid: 11);
+        var other = Player(pid: 2, vid: 12);
+        var party = Party(leader, other);
+        leader.Connection.ClearReceivedCalls();
+
+        PartyRules.OnLogout(other, _parties, _world);
+
+        leader.Connection.Received().Send(Arg.Is<PartyUnlink>(u => u.Pid == 2 && u.Vid == 12));
+        leader.Connection.Received().Send(Arg.Is<PartyUpdate>(u => u.Pid == 2 && u.PercentHp == 255));
+        party.Members.Should().HaveCount(2);
     }
 
     [Fact]

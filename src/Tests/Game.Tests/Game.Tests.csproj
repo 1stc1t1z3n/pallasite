@@ -32,6 +32,9 @@
     <None Update="Fixtures\item_proto">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
+    <None Update="Fixtures\item_proto_names">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
     <None Update="Fixtures\mob_proto">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

@@ -128,11 +128,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         using var sr = new StreamReader(fs, FileEncoding);
 
         var lineIndex = 0;
+        var missing = 0;
         // loop while line is not null
         var etcDrops = new List<EtcItemDropEntry>();
         while ((await sr.ReadLineAsync(cancellationToken))! is { } line)
         {
-            var result = ParseCommonLine(line, lineIndex, file);
+            var result = ParseCommonLine(line, lineIndex, file, ref missing);
 
             if (result is not null)
             {
@@ -143,11 +144,13 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         }
 
         EtcDrops = etcDrops.ToImmutableArray();
+        // one line for the file, not one for each item: a file that names items the item_proto does not have drops them without a sound otherwise
+        if (missing > 0) _logger.LogWarning("{File}: {Count} item names are not in item_proto (read as EUC-KR, the internal Name): their drops are left out", ETC_DROP_ITEM_FILE, missing);
 
         _logger.LogDebug("Found simple drops for {Count:D} items", EtcDrops.Length);
     }
 
-    private KeyValuePair<uint, float>? ParseCommonLine(ReadOnlySpan<char> line, int lineIndex, IFileInfo file)
+    private KeyValuePair<uint, float>? ParseCommonLine(ReadOnlySpan<char> line, int lineIndex, IFileInfo file, ref int missing)
     {
         var i = line.IndexOf('\t');
 
@@ -164,7 +167,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         if (item is null)
         {
-            _logger.LogDebug("Could find item for name {ItemName}", itemName.ToString());
+            _logger.LogDebug("Could not find item for name {ItemName}", itemName.ToString());
+            missing++;
             return null;
         }
 
