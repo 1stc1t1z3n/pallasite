@@ -716,11 +716,13 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (heal > 0)
         {
+            var before = healsHp ? recipient.Health : recipient.Mana;
             GiveBack(recipient, healsHp, heal);
             if (hadRoomToHeal)
             {
                 _player.TookPart();
                 _player.Acted();
+                _player.Worked((healsHp ? recipient.Health : recipient.Mana) - before);
             }
         }
 
@@ -728,6 +730,7 @@ public partial class PlayerSkills : IPlayerSkills
         {
             _player.TookPartByBlessing(Math.Max(put1 ? duration : 0, put2 ? duration2 : 0));
             _player.Acted();
+            _player.Cast();
         }
         if ((proto.Flags & ESkillFlags.REMOVE_BAD_AFFECT) != 0 && SkillProgram.For(proto).Point2 is { } chance &&
             chance.TryEvaluate(vars, _player.Random, out var percent) && _player.Random.Next(1, 101) <= percent)
@@ -737,6 +740,7 @@ public partial class PlayerSkills : IPlayerSkills
             {
                 _player.TookPart();
                 _player.Acted();
+                _player.Cast();
             }
         }
 

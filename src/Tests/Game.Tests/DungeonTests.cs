@@ -444,6 +444,27 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void AnAddress_CannotHoldMoreCopiesThanTheLimit_AndStaffAreNotCounted()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Dungeons;
+        (options.EntryEverySeconds, options.MaxLivePerAccount, options.MaxLivePerAddress) = (0, 10, 1);
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (first, _) = NewPlayer();
+        var (second, secondConnection) = NewPlayer();
+        var (staff, _) = NewPlayer(staff: true);
+
+        Mine.TryEnter(first, file).Should().BeTrue();
+        var sent = secondConnection.Sent;
+        Mine.TryEnter(second, file).Should().BeFalse("the address has a copy open");
+        secondConnection.Sent.Should().BeGreaterThan(sent, "it is told why");
+        Mine.TryEnter(staff, file).Should().BeTrue("staff are not counted");
+        _tick.World.Copies.Should().HaveCount(2);
+
+        options.MaxLivePerAddress = 0;
+        Mine.TryEnter(second, file).Should().BeTrue("0 is no limit");
+    }
+
+    [Fact]
     public void ACopyOfADungeon_NobodyIsInAnyMore_ClosesSoon_AndNotAfterTheIdleTimeOfAnyCopy()
     {
         var file = DungeonFile.Parse("cave.json", Good);
@@ -665,6 +686,29 @@ public sealed class DungeonTests : IDisposable
         var ask = new Pallasite.Game.Quest.InternalQuest(new Pallasite.API.Core.Models.QuestState(), member);
         member.Quests[typeof(Pallasite.Game.Quest.InternalQuest).FullName!] = ask;
         return (leader, member, ask);
+    }
+
+    // DG-10: this was not tested by name; the code was right when the test was written
+    [Fact]
+    public void AnAddress_IsOneWhetherItIsIpv4OrTheSameMappedToIpv6_AndNoAddressIsNoLimit()
+    {
+        var plain = System.Net.IPAddress.Parse("203.0.113.9");
+        DungeonManager.AddressOf(plain).Should().Be(DungeonManager.AddressOf(plain.MapToIPv6()));
+        DungeonManager.AddressOf(plain).Should().NotBe(DungeonManager.AddressOf(System.Net.IPAddress.Parse("203.0.113.10")));
+        DungeonManager.AddressOf(null).Should().BeNull();
+    }
+
+    [Fact]
+    public void AMemberTooFarFromTheLeader_StopsTheParty_AndNothingIsMade()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, _) = Party();
+        member.PositionX = leader.PositionX + DungeonManager.MemberRange + 100;
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+
+        member.CurrentQuest.Should().BeNull("nobody is asked");
+        _tick.World.Copies.Should().BeEmpty();
     }
 
     [Fact]

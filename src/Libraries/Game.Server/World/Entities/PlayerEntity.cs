@@ -1396,12 +1396,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _toldNotTakingPart = false;
     }
 
-    /// <summary>The player dealt damage, healed or blessed a member: the dungeon's prize counts the phases in which that happened (<see cref="Place.ActedNow"/>)</summary>
+    /// <summary>The player dealt damage, healed or blessed a member: the dungeon's prize counts the phases in which that happened (<see cref="Place.Work"/>)</summary>
     internal void Acted()
     {
         if (CopyPlace is not { } place) return;
-        place.ActedNow = true;
         place.Map.Rules?.Acted();
+    }
+
+    /// <summary>Points of life that this player dealt to a monster, took from one, or gave back to a member: what the prize of a dungeon asks of a phase (<see cref="Place.Work"/>)</summary>
+    internal void Worked(long points)
+    {
+        if (points > 0 && CopyPlace is { } place) place.Work += points;
+    }
+
+    /// <summary>A strengthening or a cleansing on a member of the party (<see cref="Place.Casts"/>)</summary>
+    internal void Cast()
+    {
+        if (CopyPlace is { } place) place.Casts++;
     }
 
     /// <summary>Changing map and leaving the game forget it (dying does not)</summary>
