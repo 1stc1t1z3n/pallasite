@@ -72,7 +72,6 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
         var loops = ctx.Packet.Argument;
         if (ctx.Packet.MovementType == CharacterMovementType.MOVE)
         {
-            ctx.Connection.Player.Rotation = AngleOf(ctx.Packet.Rotation);
             ctx.Connection.Player.Goto(ctx.Packet.PositionX, ctx.Packet.PositionY, ctx.Connection.Server.Clock.Now);
         }
         else
@@ -114,6 +113,9 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             ctx.Connection.Player.Wait(ctx.Packet.PositionX, ctx.Packet.PositionY);
             ctx.Connection.Player.Stop();
         }
+
+        // every movement that was not refused turns the player: an attack or a skill motion on the spot comes with its own angle, and the ambush is judged by it
+        ctx.Connection.Player.Rotation = AngleOf(ctx.Packet.Rotation);
 
         var movement = new CharacterMoveOut
         {
