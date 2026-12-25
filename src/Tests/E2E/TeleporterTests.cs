@@ -87,7 +87,7 @@ public sealed class TeleporterTests(TeleporterServer fixture) : IClassFixture<Te
 
         var menu = await AskAsync(bot, npc, ct);
 
-        menu.Source.Should().Contain("Perto (100 yang)").And.Contain("Alto (nível 50)").And.Contain("Caro (5000 yang)").And.Contain(Texts.Teleporter.Close.Format(Language.Pt));
+        menu.Source.Should().Contain("Perto (100 yang)").And.Contain("Alto (nível 50)").And.Contain("Caro (5.000 yang)").And.Contain(Texts.Teleporter.Close.Format(Language.Pt));
     }
 
     /// <summary>The way home is written as free, in the player's language</summary>
