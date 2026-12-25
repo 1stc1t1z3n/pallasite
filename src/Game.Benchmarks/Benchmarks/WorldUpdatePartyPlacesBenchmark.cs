@@ -19,7 +19,9 @@ public class WorldUpdatePartyPlacesBenchmark : IDisposable
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _world = new TickWorld(mobs: 100, players: _playerAmount, firstPlayerId: 1000);
+        // no monsters: this case measures the party's places. Monsters that stroll drift in or out of the players' view over a long run (100 of 100 in view
+        // after 1 tick, 23 after 20,000 without a limit to the stroll), and the cost of the case would follow them, not the places
+        _world = new TickWorld(mobs: 0, players: _playerAmount, firstPlayerId: 1000);
         for (var i = 0; i < _world.Players.Count; i++)
         {
             var player = _world.Players[i];
