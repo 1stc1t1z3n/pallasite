@@ -334,6 +334,9 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 |`MaxWaitingPerOwner`|`int`|`1`|`false`|`1`|copies of one owner (a party) that no player has entered yet; a new one is refused until one of them has its first player. 1 to 10|
 |`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
+|`MaxLivePerAddress`|`int`|`10`|`false`|`10`|dungeon copies all the accounts of one address may have open at once; staff are not counted. 0 (no limit) to 500|
+|`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/instances.md`). 0 to 100|
+|`PhaseActs`|`int`|`5`|`false`|`5`|the acts a character must have in a phase besides that share (a blow that did damage, a blow taken from a monster, a healing that gave life back). Two casts on members are enough alone. 0 to 100|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
 |`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|
 |`PrizeActPercent`|`int`|`50`|`false`|`50`|percent of the phases that ran while a character was inside in which he must have acted (damage dealt, a heal or a blessing given), at least one, to have the prize and the experience of the win. 0 to 100|
@@ -479,7 +482,7 @@ The queue for matches of one against one and two against two (see `docs/design/a
 |`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
 |`Windows:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days of the window. Empty: every day|
 |`Windows:N:Start`, `End`|`string`|none|`false`|`"21:00"`, `"23:30"`|The window; it does not cross midnight (write two). No window given: every day 21:00 to 23:30 and Saturday and Sunday 14:00 to 19:00|
-|`Season:Open`|`bool`|`false`|`false`|`true`|The points and rankings. While it is `false` the matches run and nothing is counted (no points, no wins, no waits), and `/arena top` and `/arena me` say so. Open it when the season begins|
+|`Season:Open`|`bool`|`false`|`false`|`true`|The points and rankings. While it is `false` the matches run and there are no points, no rankings and no waits for leaving; the record (matches, wins, losses, streak, best, last matches) is counted. `/arena top` and `/arena me` say that the season is closed; a client that asked for notices is shown the record. Open it when the season begins|
 |`Season:MatchesToBeListed`|`int`|`10`|`false`|`10`|Matches in a list before a character is shown in it and has a rank (`0` to `1000`)|
 |`Season:LeaveWaitMinutes`|`int`|`5`|`false`|`5`|Who leaves a match before the first round cannot queue for this long, and as much more for each time on the same evening, up to an hour (`0` to `60`; `0` is no wait)|
 |`Season:DayChangesAtHour`|`int`|`6`|`false`|`6`|The day of the same-opponent limit (100 %, 50 %, then nothing) changes at this hour of `TimeZone`|

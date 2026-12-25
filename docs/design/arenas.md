@@ -154,7 +154,7 @@ One queue. The size (one or two) is what the player asked for; the two sizes nev
 
 ### The numbers of the first season (a season may change them)
 
-Everything here is off until `Features:arena:Season:Open` is true: the matches run, nothing is counted, and `/arena top` and `/arena me` say so.
+The points, rankings and waits of this table are off until `Features:arena:Season:Open` is true: the matches run and their record (matches, wins, losses, streak, best, last matches) is counted, and `/arena top` and `/arena me` say that the season is closed.
 
 | What | Value |
 |---|---|
