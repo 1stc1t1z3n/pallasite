@@ -31,7 +31,7 @@ public class TargetChangeHandler : IGamePacketHandler<TargetChange>
             return;
         }
 
-        var entity = player.Map?.GetEntity(packet.TargetVid);
+        var entity = Pallasite.Game.World.Entities.PlayerEntity.Known(player.Map?.GetEntity(packet.TargetVid), player);
         if (entity is null)
         {
             return;

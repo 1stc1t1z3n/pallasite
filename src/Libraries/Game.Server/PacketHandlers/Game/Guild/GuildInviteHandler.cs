@@ -20,7 +20,7 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
     public async Task ExecuteAsync(GamePacketContext<GuildInviteIncoming> ctx, CancellationToken token = default)
     {
         var inviter = ctx.Connection.Player;
-        var invitee = inviter!.Map!.World.GetPlayerById(ctx.Packet.InvitedPlayerId);
+        var invitee = inviter!.Map!.World.GetPlayerById(ctx.Packet.InvitedPlayerId) is { } found && !found.IsHiddenFrom(inviter) ? found : null;
 
         if (inviter.Player.GuildId is null)
         {

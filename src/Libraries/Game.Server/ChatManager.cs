@@ -83,9 +83,17 @@ internal sealed class ChatManager : IChatManager, ILoadable
             player.Connection.Send(packet);
         }
 
+        // a hidden speaker is read by the ones near, but the line goes without his vid, so no bubble shows where he is (his party sees him: it has it)
+        ChatOutcoming? unnamed = null;
         foreach (var nearby in entity.NearbyEntities)
         {
-            if (nearby is PlayerEntity p)
+            if (nearby is not PlayerEntity p) continue;
+            if (entity is PlayerEntity { Hidden: true } speaker && !speaker.IsSeenBy(p))
+            {
+                unnamed ??= new ChatOutcoming { MessageType = ChatMessageType.NORMAL, Vid = 0, Empire = entity.Empire, Message = message };
+                p.Connection.Send(unnamed);
+            }
+            else
             {
                 p.Connection.Send(packet);
             }

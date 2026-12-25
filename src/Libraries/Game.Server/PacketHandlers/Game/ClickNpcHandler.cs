@@ -34,7 +34,7 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             return Task.CompletedTask;
         }
 
-        var entity = player.Map?.GetEntity(ctx.Packet.Vid);
+        var entity = PlayerEntity.Known(player.Map?.GetEntity(ctx.Packet.Vid), player);
         if (entity is null || player is PlayerEntity { Trade: not null }) // a player in a trade talks to nobody
         {
             return Task.CompletedTask; // stale or unknown VID (e.g. the NPC just despawned): ignore, like the original

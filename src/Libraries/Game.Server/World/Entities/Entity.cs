@@ -506,9 +506,10 @@ public abstract partial class Entity : IEntity
         {
             TargetX = victim.PositionX, TargetY = victim.PositionY, Target = victim.Vid, Shooter = Vid
         };
+        var hidden = victim is PlayerEntity { Hidden: true }; // one read of a flag before the loop
         foreach (var nearby in NearbyEntities)
         {
-            if (nearby is IPlayerEntity player)
+            if (nearby is IPlayerEntity player && (!hidden || ((PlayerEntity)victim).IsSeenBy(player)))
             {
                 player.Connection.Send(projectile);
             }
@@ -841,6 +842,10 @@ public abstract partial class Entity : IEntity
             }
         }
 
+        // a hit that lands (not one blocked or dodged) on a hidden player shows him before the damage goes out: an area, or a monster that strikes
+        // around itself. Poison and burning go on without it
+        if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
+
         // todo handle berserk, fear, blessing skill
 
         if (TracesDamage(attacker)) SendDebugDamage(attacker, $"{attacker}->{this} Base Damage: {damage}");
@@ -981,7 +986,8 @@ public abstract partial class Entity : IEntity
 
         var damageInfo = new DamageInfo { Vid = Vid, Damage = damage, DamageFlags = flags };
         victim?.Connection.Send(damageInfo);
-        attacker?.Connection.Send(damageInfo);
+        // the number of a hit on a hidden player is not for the one who may not see him (poison he gave goes on counting)
+        if (attacker is not null && (victim is null || victim.IsSeenBy(attacker))) attacker.Connection.Send(damageInfo);
     }
 
     /// <summary>
@@ -992,9 +998,10 @@ public abstract partial class Entity : IEntity
     {
         var packet = new SpecialEffect { Effect = effect, Vid = Vid };
         (this as PlayerEntity)?.Connection.Send(packet);
+        var hidden = this is PlayerEntity { Hidden: true }; // one read of a flag before the loop
         foreach (var nearby in NearbyEntities)
         {
-            if (nearby is IPlayerEntity player) player.Connection.Send(packet);
+            if (nearby is IPlayerEntity player && (!hidden || ((PlayerEntity)this).IsSeenBy(player))) player.Connection.Send(packet);
         }
     }
 

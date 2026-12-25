@@ -94,7 +94,7 @@ public sealed class HorseEntity : Entity
         };
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity player) player.Connection.Send(movement);
+            if (entity is PlayerEntity player && !_owner.IsHiddenFrom(player)) player.Connection.Send(movement);
         }
     }
 
@@ -113,6 +113,7 @@ public sealed class HorseEntity : Entity
     public override void ShowEntity(IConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        if (_owner.Hidden && !(connection is IGameConnection { Player: { } viewer } && _owner.IsSeenBy(viewer))) return; // it follows his owner
         connection.Send(new SpawnCharacter
         {
             Vid = Vid,
@@ -135,6 +136,7 @@ public sealed class HorseEntity : Entity
     public override void HideEntity(IConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        if (_owner.Hidden && !(connection is IGameConnection { Player: { } viewer } && _owner.IsSeenBy(viewer))) return;
         connection.Send(new RemoveCharacter { Vid = Vid });
     }
 
