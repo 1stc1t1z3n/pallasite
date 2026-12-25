@@ -152,7 +152,7 @@ public static class PlayerExtensions
                 Level = 0, // players: level is sent in CharacterInfo, not here
                 AiFlag = 0,
                 CharacterType = EEntityType.PLAYER, // type 6 with a race of 8 or more is a form for the client, and his own name stays over the head
-                Angle = 0,
+                Angle = player.Rotation, // the way he looks: a copy's entry and floors turn him toward what the floor puts (Place.Look)
                 PositionX = player.PositionX,
                 PositionY = player.PositionY,
                 Class = player.PolymorphVnum != 0 ? (ushort)player.PolymorphVnum : (ushort)player.Player.PlayerClass, // in a form the race is the monster's

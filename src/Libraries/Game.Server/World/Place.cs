@@ -20,6 +20,9 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
 
     public (int X, int Y) Exit { get; } = exit;
 
+    /// <summary>Where the character looks when he is put on the start of the floor (the first thing the floor puts, from the file); null: as he stood</summary>
+    public (int X, int Y)? Look { get; set; }
+
     /// <summary>Since when the character is not in the world on this map (null: it is, or it was not looked at yet)</summary>
     public ServerTimestamp? AbsentSince { get; set; }
 

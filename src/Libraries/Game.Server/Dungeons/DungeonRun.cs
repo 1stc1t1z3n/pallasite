@@ -354,7 +354,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
         var newFloor = floor != _floor;
-        if (newFloor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
+        if (newFloor) GoTo(floor, DungeonManager.LookOf(Copy, phase, floor), announce: index > 0); // the same floor: nobody is moved, nobody stands up
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
@@ -439,16 +439,17 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     }
 
     /// <summary>The start of a floor: the places remember it, and who is in the copy is put there; the dead stand up unless they are out of deaths</summary>
-    private void GoTo((int X, int Y) floor, bool announce)
+    private void GoTo((int X, int Y) floor, (int X, int Y)? look, bool announce)
     {
         _floor = floor;
         Floor++;
         foreach (var place in world.PlacesOn(Copy))
         {
             place.Entry = floor;
+            place.Look = look;
             if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
             var at = DungeonManager.Spread(Copy, floor, place.Slot);
-            player.PutOnFloor(at.X, at.Y);
+            player.PutOnFloor(at.X, at.Y, look);
             player.TellDungeon();
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {
