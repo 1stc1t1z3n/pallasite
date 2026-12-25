@@ -76,6 +76,8 @@ account number of the staff member, not a name: an erased staff account leaves i
 
 ## The garbage collector on a small machine
 
+Since PR 361 the programs of the solution do not tie the threads of the collector to the cores (`System.GC.NoAffinitize`; `DOTNET_GCNoAffinitize=0` ties them again).
+
 The server ships with the runtime's defaults (workstation, concurrent) and nothing sets them for you; the realm chooses on its own machine. Measured on a
 machine of 4 cores and 6 GB for the process, MySQL, 20,000 listings, 240 accounts, 100 ticks a second for a minute, with `gcprobe market`
 (`docs/docs/Guides/benchmarks.md`). One run each on a shared machine: read the p99 as plus or minus 30 %, and the longest pause as a single event that varies a lot.
