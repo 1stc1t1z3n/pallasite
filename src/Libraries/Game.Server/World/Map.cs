@@ -986,7 +986,7 @@ public class Map : IMap, IMovementTerrain
     /// until the tick lets it in, so it cannot be asked). Nothing is allocated on a try (one monster object per call, whatever the tries).
     /// NPCs, warps and gotos take the first draw; metins and monsters need ground that is free of block, object and no-PvP flags.
     /// </summary>
-    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, [NotNullWhen(true)] out MonsterEntity? monster, MonsterEntity? around = null)
+    internal bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, [NotNullWhen(true)] out MonsterEntity? monster, MonsterEntity? around = null)
     {
         monster = null;
         var candidate = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, id, 0, 0);
@@ -1033,21 +1033,10 @@ public class Map : IMap, IMovementTerrain
         monster = candidate;
         monster.PositionX = x;
         monster.PositionY = y;
-        if (noMove)
-        {
-            var compassDirection = (int)spawnPoint.Direction - 1;
-            if (compassDirection < 0 || compassDirection > (int)Enum.GetValues<ESpawnPointDirection>().Last())
-            {
-                compassDirection = (int)ESpawnPointDirection.RANDOM;
-            }
-
-            monster.Rotation = SPAWN_ROTATION_SLICE_DEGREES * compassDirection;
-        }
-
-        if (monster.Rotation == 0)
-        {
-            monster.Rotation = _random.Next(0, 360);
-        }
+        // the file gives a direction (1 south to 8 south west, as 0 is "none"); south is 0 degrees, so "no direction" is not told by the angle
+        var faced = noMove && spawnPoint.Direction is >= ESpawnPointDirection.SOUTH and <= ESpawnPointDirection.SOUTH_WEST;
+        if (faced) monster.Rotation = SPAWN_ROTATION_SLICE_DEGREES * ((int)spawnPoint.Direction - 1);
+        else if (monster.Rotation == 0) monster.Rotation = _random.Next(0, 360);
 
         _world.SpawnEntity(monster);
         return true;
