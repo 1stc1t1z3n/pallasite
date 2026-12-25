@@ -17,6 +17,9 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
 {
     private readonly ILogger<CharacterMoveHandler> _logger;
 
+    /// <summary>The way the client faces, in degrees: its byte is a fifth of an angle, 0 to 71; a byte above that is brought into 0 to 359 (it also goes out in the spawn of the character)</summary>
+    internal static float AngleOf(byte rotation) => rotation % 72 * 5;
+
     private const byte MASK_SKILL_MOTION = (byte)CharacterMovementType.SKILL_FLAG - 1;
 
     public CharacterMoveHandler(ILogger<CharacterMoveHandler> logger)
@@ -69,7 +72,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
         var loops = ctx.Packet.Argument;
         if (ctx.Packet.MovementType == CharacterMovementType.MOVE)
         {
-            ctx.Connection.Player.Rotation = ctx.Packet.Rotation * 5;
+            ctx.Connection.Player.Rotation = AngleOf(ctx.Packet.Rotation);
             ctx.Connection.Player.Goto(ctx.Packet.PositionX, ctx.Packet.PositionY, ctx.Connection.Server.Clock.Now);
         }
         else
