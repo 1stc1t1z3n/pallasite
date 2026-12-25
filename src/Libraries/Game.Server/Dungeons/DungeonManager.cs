@@ -399,6 +399,15 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         return point;
     }
 
+    /// <summary>Where a character looks on a floor: toward the first thing the phase puts (null: it puts nothing, or it is on the floor's own point)</summary>
+    internal static (int X, int Y)? LookOf(Map copy, DungeonPhase? phase, (int X, int Y) floor)
+    {
+        var first = phase?.Spawn is { Count: > 0 } own ? own[0] : phase?.Waves?.Spawn is { Count: > 0 } wave ? wave[0] : null;
+        if (first is null) return null;
+        var at = Corner(copy, first.X, first.Y);
+        return at == floor ? null : at;
+    }
+
     internal static (int X, int Y) Corner(Map map, int x, int y) => ((int)map.Position.X + x * 100, (int)map.Position.Y + y * 100);
 
     private static void CheckGround(Map map, (int X, int Y) at, DungeonFile dungeon, string what)
@@ -543,7 +552,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var made = new List<PlayerEntity>(members.Count);
         foreach (var member in members)
         {
-            if (real.Enter(member.Player.Id, copy, entry, exit) is { } given) given.Slot = made.Count;
+            if (real.Enter(member.Player.Id, copy, entry, exit) is { } given) (given.Slot, given.Look) = (made.Count, LookOf(copy, dungeon.PhaseList is { Count: > 0 } list ? list[0] : null, entry));
             else
             {
                 // nobody goes: what was given is taken back and the copy ends with the places it had

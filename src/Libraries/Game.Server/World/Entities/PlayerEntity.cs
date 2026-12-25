@@ -2492,10 +2492,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// The server puts the player on another floor of the same copy: what is open closes, as a death closes it, and the player is shown again,
     /// to itself and to the others, or the client keeps the old place and counts its first step from there
     /// </summary>
-    internal void PutOnFloor(int x, int y)
+    internal void PutOnFloor(int x, int y, (int X, int Y)? look = null)
     {
         CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
+        Face(look, x, y); // before the show: the angle goes with it
         Move(x, y); // it shows him again
+    }
+
+    /// <summary>Turns the player toward a point as seen from (x, y); null or the same point: as he is</summary>
+    internal void Face((int X, int Y)? look, int x, int y)
+    {
+        if (look is { } to && (to.X != x || to.Y != y)) Rotation = (float)Pallasite.Core.Utils.MathUtils.Rotation(to.X - x, to.Y - y);
     }
 
     public override void Die()
