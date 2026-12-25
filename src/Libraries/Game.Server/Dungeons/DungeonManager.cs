@@ -338,13 +338,29 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         (200, 0), (-200, 0), (0, 200), (0, -200), (200, 200), (-200, 200), (200, -200), (-200, -200),
     ];
 
+    private const EMapAttributes Walls = EMapAttributes.BLOCK | EMapAttributes.OBJECT;
+
+    private static bool Free(Map map, int x, int y) => map.IsPositionInside(x, y) && !map.IsAttr(new Coordinates((uint)x, (uint)y), Walls);
+
+    /// <summary>The straight line from the point to the place is free too (a thin wall between them is not walked through): looked at every 50 units</summary>
+    private static bool LineFree(Map map, (int X, int Y) from, (int X, int Y) to)
+    {
+        var steps = Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) / 50;
+        for (var s = 1; s < steps; s++)
+        {
+            if (!Free(map, from.X + (to.X - from.X) * s / steps, from.Y + (to.Y - from.Y) * s / steps)) return false;
+        }
+
+        return true;
+    }
+
     internal static (int X, int Y) Spread(IMap? map, (int X, int Y) point, int slot)
     {
+        if (map is not Map m) return point; // a map that is not in this process (an exit on another core): no ground to look at, the point itself
         for (var i = 0; i < Around.Length; i++)
         {
             var (x, y) = (point.X + Around[(slot + i) % Around.Length].X, point.Y + Around[(slot + i) % Around.Length].Y);
-            if (map is not Map m || (m.IsPositionInside(x, y) && !m.IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT)))
-                return (x, y);
+            if (Free(m, x, y) && LineFree(m, point, (x, y))) return (x, y);
         }
 
         return point;

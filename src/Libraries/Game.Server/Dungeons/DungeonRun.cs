@@ -150,6 +150,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private enum Presence { Inside, Taken, Offline }
 
     private readonly Dictionary<uint, (Presence State, string Name)> _present = new();
+    private readonly List<uint> _members = []; // the keys of _present, to walk it by index
     private ServerTimestamp _lastLook;
 
     /// <summary>
@@ -160,40 +161,45 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         if (Now == Stage.Won || Copy.Closing || ctx.ElapsedSince(_lastLook) < TimeSpan.FromSeconds(1)) return; // the way out at the end is no leaving
         _lastLook = ctx.Timestamp;
-        foreach (var place in world.AllPlaces)
+        // the places of the world are walked only while somebody of the copy has not been seen inside yet: after that, the members seen
+        if (_members.Count < Copy.PlaceCount)
         {
-            if (place.Map != Copy) continue;
-            var player = PlayerOf(place.CharacterId);
-            var now = player is null or { LeftTheGame: true } ? Presence.Offline
-                : player.SpawnedOn == Copy && player.WarpTo is null ? Presence.Inside : Presence.Taken;
-            var name = player?.Name;
-            if (!_present.TryGetValue(place.CharacterId, out var before))
+            foreach (var place in world.AllPlaces)
             {
-                if (now == Presence.Inside && name is not null) _present[place.CharacterId] = (now, name);
+                if (place.Map != Copy || _present.ContainsKey(place.CharacterId)) continue;
+                if (PlayerOf(place.CharacterId) is { LeftTheGame: false } seen && seen.SpawnedOn == Copy && seen.WarpTo is null)
+                {
+                    _present[place.CharacterId] = (Presence.Inside, seen.Name);
+                    _members.Add(place.CharacterId);
+                }
+            }
+        }
+
+        for (var i = _members.Count - 1; i >= 0; i--)
+        {
+            var character = _members[i];
+            var (before, name) = _present[character];
+            if (world.PlaceOf(character)?.Map != Copy)
+            {
+                // the place is gone: he left, and cannot come back
+                _present.Remove(character);
+                _members.RemoveAt(i);
+                TellOthers(character, Texts.Dungeons.MemberLeft, name);
                 continue;
             }
 
-            name ??= before.Name;
-            if (now == before.State) continue;
-            _present[place.CharacterId] = (now, name);
-            TellOthers(place.CharacterId, now switch
+            var player = PlayerOf(character);
+            var now = player is null or { LeftTheGame: true } ? Presence.Offline
+                : player.SpawnedOn == Copy && player.WarpTo is null ? Presence.Inside : Presence.Taken;
+            if (now == before) continue;
+            _present[character] = (now, player?.Name ?? name);
+            TellOthers(character, now switch
             {
                 Presence.Inside => Texts.Dungeons.MemberBack,
                 Presence.Taken => Texts.Dungeons.MemberTaken,
                 _ => Texts.Dungeons.MemberLost,
-            }, name);
+            }, player?.Name ?? name);
         }
-
-        // a place that is gone: he left, and cannot come back
-        List<uint>? gone = null;
-        foreach (var (character, seen) in _present)
-        {
-            if (world.PlaceOf(character)?.Map == Copy) continue;
-            (gone ??= []).Add(character);
-            TellOthers(character, Texts.Dungeons.MemberLeft, seen.Name);
-        }
-
-        if (gone is not null) foreach (var character in gone) _present.Remove(character);
     }
 
     private void TellOthers(uint except, Text text, string name)

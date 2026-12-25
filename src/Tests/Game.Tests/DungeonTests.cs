@@ -940,4 +940,49 @@ public sealed class DungeonTests : IDisposable
         _tick.World.PlaceOf(first.Player.Id)!.Exit.Should().Be(DungeonManager.Corner(exitMap, 600, 600), "out where the first one came in");
         _tick.World.PlaceOf(second.Player.Id)!.Exit.Should().Be(DungeonManager.Corner(exitMap, 700, 700), "and the second, by his own guard");
     }
+
+    [Theory]
+    [InlineData("Cave")]
+    [InlineData("two words")]
+    [InlineData("a_name_that_is_longer_than_28_chars")]
+    [InlineData("")]
+    public void ACountName_ThatCannotBeAFlag_IsAFault_WithTheRuleOfTheId(string name)
+    {
+        var report = new Pallasite.Game.Content.ContentReport();
+        var good = DungeonCheck.Run([("a.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_chunjo", 9001, 600, 1, name)))], new DungeonLimits(), report);
+
+        good.Should().BeEmpty();
+        report.Faults.Should().Contain(f => f.Pointer == "/prize/countsAs");
+    }
+
+    [Fact]
+    public void ACountName_OfTheSizeOfAnId_IsGood()
+    {
+        var report = new Pallasite.Game.Content.ContentReport();
+        var good = DungeonCheck.Run([("a.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_chunjo", 9001, 600, 1, "cave.all_kingdoms_28_chars_x")))], new DungeonLimits(), report);
+
+        good.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Spread_OnAMapThatIsNotInThisProcess_ReturnsThePointItself()
+    {
+        DungeonManager.Spread(null, (1000, 2000), 3).Should().Be((1000, 2000));
+        DungeonManager.Spread(NSubstitute.Substitute.For<Pallasite.API.Game.World.IMap>(), (1000, 2000), 1).Should().Be((1000, 2000));
+    }
+
+    [Fact]
+    public void Spread_DoesNotPutAMemberBehindAThinWall()
+    {
+        var wallAt = int.MaxValue;
+        using var world = new TickWorld(0, 0, ground: c => c.X >= wallAt && c.X < wallAt + 20 ? EMapAttributes.BLOCK : EMapAttributes.NONE);
+        var copy = world.World.MakeCopy("test_map", 1)!;
+        var point = DungeonManager.Corner(copy, 500, 500);
+        DungeonManager.Spread(copy, point, 1).Should().Be((point.X + 100, point.Y), "with no wall, the first place beside him");
+
+        wallAt = point.X + 40; // a wall between the point and the place beside it, not on either
+        var at = DungeonManager.Spread(copy, point, 1);
+
+        at.Should().NotBe((point.X + 100, point.Y), "the place behind the wall is not taken, though the ground there is free");
+    }
 }

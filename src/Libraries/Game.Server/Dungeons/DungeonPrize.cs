@@ -24,7 +24,6 @@ internal sealed record DungeonPrize(int PerDay, uint Experience = 0, IReadOnlyLi
     public string? Why()
     {
         if (PerDay is < 1 or > MaxPerDay) return $"prize.perDay is 1 to {MaxPerDay}";
-        if (CountsAs is not null && (string.IsNullOrWhiteSpace(CountsAs) || CountsAs.Length > 64)) return "prize.countsAs is a name of 1 to 64 characters: leave it out for the id of the file";
         if (ExperienceOverLimitPercent is < 0 or > 100) return "prize.experienceOverLimitPercent is 0 to 100";
         if (Experience == 0 && Yang == 0 && ItemList.Count == 0) return "prize gives nothing";
         if (ItemList.Count > MaxItems) return $"prize has at most {MaxItems} items";

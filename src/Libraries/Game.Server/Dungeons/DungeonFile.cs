@@ -128,6 +128,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (SayWon?.Why() is { } wonWhy) Fail("/sayWon", $"sayWon: {wonWhy}");
         if (SayLost?.Why() is { } lostWhy) Fail("/sayLost", $"sayLost: {lostWhy}");
         if (Prize?.Why() is { } prizeWhy) Fail("/prize", prizeWhy);
+        else if (Prize?.CountsAs is { } countsAs && !IdPattern.IsMatch(countsAs)) Fail("/prize/countsAs", "prize.countsAs is lower case letters, digits, _ or ., up to 28 characters, like an id");
         else if (Prize is not null) limits.Check(Prize, fileName, report);
         if (Prize is not null && PhaseList.Count == 0) Fail("/prize", "a dungeon with a prize has phases: with none nothing ever wins it");
         if (PhaseList.Count > MaxPhases) Fail("/phases", $"at most {MaxPhases} phases", ContentCodes.OverLimit);
