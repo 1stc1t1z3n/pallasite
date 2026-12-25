@@ -86,7 +86,7 @@ Section: `Game:Skills`
 |`MuyeongRange`|`int`|`1000`|`false`|`1000`|How far from its user it looks for a victim, in units|
 |`CrushSlideLength`|`int`|`200`|`false`|`200`|Units a skill that throws its victim throws it, away from the user, or as far as the ground allows|
 |`CrushLongMultiplier`|`int`|`2`|`false`|`2`|How many times as far a long throw goes|
-|`AmbushBehindAngle`|`int`|`35`|`false`|`35`|Degrees between the two facings under which a hit counts as from behind|
+|`AmbushBehindAngle`|`int`|`35`|`false`|`35`|Degrees under which a hit counts as from behind, judged from where the two stand: between the way the victim faces and the direction from the attacker to the victim (0 straight behind, 180 in front; the attacker's own facing does not count)|
 |`AmbushBehindAdjust`|`double`|`1.5`|`false`|`1.5`|The ambush's multiplier from behind|
 |`AmbushOtherAdjust`|`double`|`1.0`|`false`|`1.0`|The ambush's multiplier from the side|
 |`AmbushDaggerAddition`|`double`|`0.5`|`false`|`0.5`|What a dagger adds to the ambush's multiplier|

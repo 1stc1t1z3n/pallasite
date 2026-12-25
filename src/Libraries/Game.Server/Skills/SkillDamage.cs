@@ -55,12 +55,21 @@ internal static class SkillDamage
     internal static int PoisonPerTick(long maxHp, int ratePerMille) => (int)(maxHp * Math.Max(0, ratePerMille) / 1000);
 
     /// <summary>
-    /// The multiplier of the ambush: from behind (the angle between the two where they face is under the limit) or from
-    /// the side, with the dagger's addition. 
+    /// The multiplier of the ambush: from behind (the angle returned by <see cref="AmbushAngle"/> is under the limit) or from
+    /// the side, with the dagger's addition.
     /// </summary>
     internal static double AmbushAdjust(double angleBetweenFacing, bool dagger, int behindAngle, double behind,
         double other, double daggerAddition) =>
         (angleBetweenFacing < behindAngle ? behind : other) + (dagger ? daggerAddition : 0);
+
+    /// <summary>
+    /// The angle the ambush is judged by, judged from where the two stand: between the way the victim faces and the bearing from the attacker to the victim.
+    /// Somebody straight behind gives 0, somebody in front gives 180. On the same point there is no bearing: it counts as in front (not behind)
+    /// </summary>
+    internal static double AmbushAngle(int attackerX, int attackerY, int victimX, int victimY, double victimFacing) =>
+        attackerX == victimX && attackerY == victimY
+            ? 180
+            : AngleBetween(Pallasite.Core.Utils.MathUtils.Rotation(victimX - attackerX, victimY - attackerY), victimFacing);
 
     /// <summary>The degrees between two facings, 0 to 180</summary>
     internal static double AngleBetween(double a, double b)

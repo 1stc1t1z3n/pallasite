@@ -757,10 +757,11 @@ public partial class PlayerSkills : IPlayerSkills
 
         // an attack skill: its hits follow (attack packets or shots), or come now if it hits around its user
         if (skillId == ESkill.FLAME_SPIRIT) return true; // it strikes on its own
-        // a skill that ends behind its victim: the server puts the player there, once for each use
+        // a skill that ends behind its victim: the server puts the player there, once for each use (the ambush is judged from where he stood before)
+        var from = (_player.PositionX, _player.PositionY);
         if (target is Entity foe && foe != _player && _skillsOptions.Leaps.TryGetValue((byte)skillId, out var behind) && _player.CanHurt(foe))
             _player.LeapBehind(foe, behind);
-        OpenCast(skillId, proto, level, grandMaster, cooldownMs, target?.Vid ?? 0);
+        OpenCast(skillId, proto, level, grandMaster, cooldownMs, target?.Vid ?? 0, from);
         return true;
     }
 

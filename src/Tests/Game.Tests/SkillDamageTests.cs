@@ -176,6 +176,24 @@ public class SkillDamageTests
     public void AmbushAdjust_BehindAndTheDagger(double angle, bool dagger, double expected) =>
         SkillDamage.AmbushAdjust(angle, dagger, 35, 1.5, 1.0, 0.5).Should().BeApproximately(expected, 1e-9);
 
+    [Fact]
+    public void AmbushAngle_SameSpot_IsNotBehind()
+    {
+        SkillDamage.AmbushAngle(500, 500, 500, 500, 0).Should().Be(180);
+        SkillDamage.AmbushAngle(500, 500, 500, 500, 90).Should().Be(180);
+    }
+
+    [Theory]
+    [InlineData(0, 0)] // the victim looks the way the attacker looks at him: behind
+    [InlineData(180, 180)]
+    [InlineData(90, 90)]
+    public void AmbushAngle_ForAnAttackerWhoLooksAtHisTarget_IsWhatItWas(double victimFacing, double expected)
+    {
+        // the attacker south of the victim looks at it (bearing 0): the old rule compared that facing with the victim's
+        SkillDamage.AmbushAngle(500, 400, 500, 500, victimFacing).Should().BeApproximately(SkillDamage.AngleBetween(0, victimFacing), 1e-9);
+        SkillDamage.AmbushAngle(500, 400, 500, 500, victimFacing).Should().BeApproximately(expected, 1e-9);
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(9, 4)] // under 10: half
