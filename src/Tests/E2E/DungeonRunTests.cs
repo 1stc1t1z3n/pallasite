@@ -98,24 +98,27 @@ public sealed class DungeonRunTests
 
         // the new floor: the same connections, the same entities, the start of the floor, no warp
         var floor = DungeonManager.Corner(copy, 820, 820);
-        (await OnTheTickAsync(server, () => (pa.PositionX, pa.PositionY))).Should().Be(floor);
-        (await OnTheTickAsync(server, () => (pb.PositionX, pb.PositionY))).Should().Be(floor);
+        // one or two paces apart, by the slot of each: the one in slot 0 stands on the start of the floor
+        (await OnTheTickAsync(server, () => DungeonManager.Spread(copy, floor, pa.CopyPlace!.Slot))).Should().Be(await OnTheTickAsync(server, () => (pa.PositionX, pa.PositionY)));
+        (await OnTheTickAsync(server, () => DungeonManager.Spread(copy, floor, pb.CopyPlace!.Slot))).Should().Be(await OnTheTickAsync(server, () => (pb.PositionX, pb.PositionY)));
         server.Player("Fase1").Should().BeSameAs(pa);
         a.PacketLog.Skip(before).Select(e => e.Packet).OfType<Warp>().Should().BeEmpty("a floor is not a reconnection");
         a.PacketLog.Skip(before).Select(e => e.Packet).OfType<SpawnCharacter>().Should().Contain(s => s.Vid == pa.Vid, "the client is shown again where it stands");
 
         // the first step after the floor change is taken from the new place: the server does not pull the player back
-        a.Position.Should().Be(floor, "the client was told the start of the floor");
+        a.Position.Should().Be(await OnTheTickAsync(server, () => (pa.PositionX, pa.PositionY)), "the client was told the start of the floor");
         (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("the steps after the change of floor are accepted, not put back");
-        (await OnTheTickAsync(server, () => pa.PositionX)).Should().BeInRange(floor.X + 1, floor.X + 400);
+        var stood = await OnTheTickAsync(server, () => DungeonManager.Spread(copy, floor, pa.CopyPlace!.Slot));
+        (await OnTheTickAsync(server, () => pa.PositionX)).Should().BeInRange(stood.X + 1, stood.X + 400);
 
         // two deaths: the first restarts here, at the start of the floor; the second is the last
         await server.OnTheTickAsync(() => pb.Die());
         await b.ChatAsync("/restart_here", ct);
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => !pb.Dead), "up again", ct);
-        (await OnTheTickAsync(server, () => (pb.PositionX, pb.PositionY))).Should().Be(floor);
+        var revived = await OnTheTickAsync(server, () => DungeonManager.Spread(copy, floor, pb.CopyPlace!.Slot));
+        (await OnTheTickAsync(server, () => (pb.PositionX, pb.PositionY))).Should().Be(revived);
         await b.SyncAsync(ct);
-        b.Position.Should().Be(floor, "the client was told where the revive put him");
+        b.Position.Should().Be(revived, "the client was told where the revive put him");
         (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue("the steps after a revive on a floor are accepted");
         await server.OnTheTickAsync(() => pb.Die());
         await b.ChatAsync("/restart_here", ct);
@@ -204,7 +207,7 @@ public sealed class DungeonRunTests
         await using var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile },
-            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 2, 0, 0, 0),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds, o.Dungeons.PhaseActs) = (0, 2, 0, 0, 0, 1), // one blow is an act here
         };
         await server.InitializeAsync();
         var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
@@ -252,7 +255,7 @@ public sealed class DungeonRunTests
         await using var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile },
-            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 30, 0, 0, 0),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds, o.Dungeons.PhaseActs) = (0, 30, 0, 0, 0, 1),
         };
         await server.InitializeAsync();
         var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);

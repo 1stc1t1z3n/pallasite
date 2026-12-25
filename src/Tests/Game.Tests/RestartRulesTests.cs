@@ -134,7 +134,7 @@ public sealed class RestartRulesTests : IDisposable
         _tick.Tick(20_000);
         player.Respawn(false);
         player.Dead.Should().BeTrue();
-        LastText(connection).Should().Contain("restart in town");
+        LastText(connection).Should().ContainEquivalentOf("restart in the city");
         player.Respawn(true);
         player.Dead.Should().BeFalse();
     }
@@ -262,7 +262,7 @@ public sealed class RestartRulesTests : IDisposable
         victim.Respawn(false);
 
         victim.Dead.Should().BeTrue("the copy allows no restart here");
-        LastText(connection).Should().Contain("restart in town");
+        LastText(connection).Should().ContainEquivalentOf("restart in the city");
         wars.DidNotReceiveWithAnyArgs().Restart(default);
     }
 

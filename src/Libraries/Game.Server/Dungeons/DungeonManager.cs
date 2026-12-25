@@ -331,6 +331,41 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         loaded.GetMapByName(name) as Map ??
         throw new FatalLoadException($"dungeons/{dungeon.Id}: {what} {name} is not a map of this process (the places live in its memory)");
 
+    /// <summary>Where, around a point, the member of this slot stands: one or two paces from the others (a pace is 100 units), on ground that can be walked. Slot 0 stands on the point</summary>
+    private static readonly (int X, int Y)[] Around =
+    [
+        (0, 0), (100, 0), (-100, 0), (0, 100), (0, -100), (100, 100), (-100, 100), (100, -100), (-100, -100),
+        (200, 0), (-200, 0), (0, 200), (0, -200), (200, 200), (-200, 200), (200, -200), (-200, -200),
+    ];
+
+    private const EMapAttributes Walls = EMapAttributes.BLOCK | EMapAttributes.OBJECT;
+
+    private static bool Free(Map map, int x, int y) => map.IsPositionInside(x, y) && !map.IsAttr(new Coordinates((uint)x, (uint)y), Walls);
+
+    /// <summary>The straight line from the point to the place is free too (a thin wall between them is not walked through): looked at every 50 units</summary>
+    private static bool LineFree(Map map, (int X, int Y) from, (int X, int Y) to)
+    {
+        var steps = Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) / 50;
+        for (var s = 1; s < steps; s++)
+        {
+            if (!Free(map, from.X + (to.X - from.X) * s / steps, from.Y + (to.Y - from.Y) * s / steps)) return false;
+        }
+
+        return true;
+    }
+
+    internal static (int X, int Y) Spread(IMap? map, (int X, int Y) point, int slot)
+    {
+        if (map is not Map m) return point; // a map that is not in this process (an exit on another core): no ground to look at, the point itself
+        for (var i = 0; i < Around.Length; i++)
+        {
+            var (x, y) = (point.X + Around[(slot + i) % Around.Length].X, point.Y + Around[(slot + i) % Around.Length].Y);
+            if (Free(m, x, y) && LineFree(m, point, (x, y))) return (x, y);
+        }
+
+        return point;
+    }
+
     internal static (int X, int Y) Corner(Map map, int x, int y) => ((int)map.Position.X + x * 100, (int)map.Position.Y + y * 100);
 
     private static void CheckGround(Map map, (int X, int Y) at, DungeonFile dungeon, string what)
@@ -475,7 +510,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var made = new List<PlayerEntity>(members.Count);
         foreach (var member in members)
         {
-            if (real.Enter(member.Player.Id, copy, entry, exit) is null)
+            if (real.Enter(member.Player.Id, copy, entry, exit) is { } given) given.Slot = made.Count;
+            else
             {
                 // nobody goes: what was given is taken back and the copy ends with the places it had
                 foreach (var done in made) real.RemovePlace(done.Player.Id);
@@ -493,13 +529,16 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             OnWon = Won,
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
+            PhaseActs = options.Value.Dungeons.PhaseActs,
             Address = leader.Groups.Count > 0 ? null : AddressOf(leader.Connection.RemoteIpAddress), // not kept anywhere but in memory, for this count
         };
         copy.Rules = run;
         _running.Add(run);
         foreach (var member in made)
         {
-            member.EnterCopy(entry.X, entry.Y);
+            var slot = member.CopyPlace?.Slot ?? 0;
+            var at = Spread(copy, entry, slot);
+            member.EnterCopy(at.X, at.Y);
             if (member.WarpTo is null)
             {
                 // the warp cannot be made (no core for the entry): this one stays, and its place goes
@@ -741,7 +780,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             var id = place.CharacterId; // a place is the right to be in the copy: who left it before the win has none
             // acted (damage, a heal, a blessing given) in the share of the phases that ran with him inside: else no experience, no prize, and the day is not used
-            if (place.PhasesActed < 1 || place.PhasesActed * 100 < place.PhasesRan * options.Value.Dungeons.PrizeActPercent) continue;
+            if (place.PhasesActed < 1 || place.PhasesActed * 100 < place.PhasesRan * options.Value.Dungeons.PrizeActPercent)
+            {
+                // told why, with the numbers: the phases he took part in, the phases there were, and how many were needed
+                var needed = Math.Max(1, (place.PhasesRan * options.Value.Dungeons.PrizeActPercent + 99) / 100);
+                if (run.PlayerOf(id) is { LeftTheGame: false } weak) weak.SendText(Texts.Dungeons.PrizeNotEnough, place.PhasesActed, place.PhasesRan, needed);
+                continue;
+            }
+
             if (run.OutOfDeaths(id))
             {
                 if (run.PlayerOf(id) is { LeftTheGame: false } out1) out1.SendText(Texts.Dungeons.PrizeOutOfDeaths);
@@ -826,7 +872,11 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
 
             if (result != Quest.QuestRewardResult.Granted) return;
-            if (counted) await ClaimAsync(player);
+            if (counted)
+            {
+                if (prize.Experience > 0) player.SendText(Texts.Dungeons.PrizeExperience, prize.Experience);
+                await ClaimAsync(player);
+            }
             else if (prize.OverLimitExperience > 0) player.SendText(Texts.Dungeons.PrizeCapped, prize.OverLimitExperience);
             else player.SendText(Texts.Dungeons.PrizeCappedNone);
         }
@@ -850,6 +900,15 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
     }
 
+    /// <summary>What a prize gave, in words: "2 x Name, 5000 yang"</summary>
+    private string Describe(uint yang, IReadOnlyList<PrizeItem> drawn)
+    {
+        var parts = new List<string>(drawn.Count + 1);
+        foreach (var item in drawn) parts.Add($"{item.Count} x {items?.GetItem(item.Item)?.TranslatedName ?? item.Item.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        if (yang > 0) parts.Add($"{yang} yang");
+        return parts.Count == 0 ? "-" : string.Join(", ", parts);
+    }
+
     /// <summary>Gives the prize that waits, drawn from the saved seed, so a full bag that comes back gets what it was drawn the first time</summary>
     internal async Task<bool> ClaimAsync(PlayerEntity player, bool tell = true)
     {
@@ -859,7 +918,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         try
         {
             var result = await quest.ClaimAsync(prize?.Yang ?? 0, drawn);
-            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven);
+            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven, Describe(prize?.Yang ?? 0, drawn));
             else if (tell && result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
         }
         catch (DeadLetterException e)

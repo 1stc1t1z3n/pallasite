@@ -49,7 +49,34 @@ public static partial class Texts
             "Vitória! Sais daqui a {0} segundos.", "Victory! You leave in {0} seconds.");
 
         public static readonly Text OutOfDeaths = new("dungeon.out-of-deaths",
-            "Sem mortes restantes: já não podes recomeçar aqui. Sai pelo guarda.", "No deaths left: you cannot restart here. Leave through the guard.");
+            "Foi a tua última morte nesta dungeon. Escolhe \"Recomeçar na cidade\" para sair.",
+            "That was your last death in this dungeon. Choose \"Restart in the city\" to leave.");
+
+        public static readonly Text DeathsLeft = new("dungeon.deaths-left",
+            "Recomeços restantes nesta dungeon: {0}.", "Restarts left in this dungeon: {0}.");
+
+        public static readonly Text NoRestartHere = new("dungeon.no-restart-here",
+            "Já não tens recomeços nesta dungeon: não podes recomeçar aqui. Escolhe \"Recomeçar na cidade\".",
+            "You have no restarts left in this dungeon, so you cannot restart here. Choose \"Restart in the city\".");
+
+        public static readonly Text PrizeNotEnough = new("dungeon.prize-not-enough",
+            "Sem prémio nem experiência da vitória: só participaste em {0} das {1} fases, e eram precisas {2}.",
+            "No prize and no experience from the win: you only took part in {0} of the {1} phases, and {2} were needed.");
+
+        public static readonly Text PrizeExperience = new("dungeon.prize-experience",
+            "Ganhaste {0} de experiência.", "You gained {0} experience.");
+
+        public static readonly Text MemberLeft = new("dungeon.member-left",
+            "{0} saiu da dungeon e não pode voltar.", "{0} left the dungeon and cannot come back.");
+
+        public static readonly Text MemberTaken = new("dungeon.member-taken",
+            "{0} foi levado para outro sítio.", "{0} was taken somewhere else.");
+
+        public static readonly Text MemberLost = new("dungeon.member-lost",
+            "{0} perdeu a ligação.", "{0} lost the connection.");
+
+        public static readonly Text MemberBack = new("dungeon.member-back",
+            "{0} voltou.", "{0} is back.");
 
         public static readonly Text NextFloor = new("dungeon.next-floor",
             "O andar seguinte começa.", "The next floor begins.");
@@ -111,7 +138,7 @@ public static partial class Texts
             "O prémio da dungeon espera por ti: faz espaço no inventário e fala com o guarda.", "Your dungeon prize waits: make room in the bag and talk to the guard.");
 
         public static readonly Text PrizeGiven = new("dungeon.prize-given",
-            "Recebeste o prémio da dungeon.", "You received the dungeon prize.");
+            "Recebeste o prémio da dungeon: {0}.", "You received the dungeon prize: {0}.");
 
         public static readonly Text PrizeCapped = new("dungeon.prize-capped",
             "Já recebeste o prémio de hoje: só ganhas {0} de experiência.", "You already got today's prize: you only get {0} experience.");

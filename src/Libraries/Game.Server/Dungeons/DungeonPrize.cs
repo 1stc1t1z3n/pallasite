@@ -4,8 +4,11 @@ namespace Pallasite.Game.Dungeons;
 /// What a won dungeon gives each character that took part (docs/design/instances.md section 4): the experience every time, and for the first
 /// <see cref="PerDay"/> wins of the day also the items and the yang
 /// </summary>
-internal sealed record DungeonPrize(int PerDay, uint Experience = 0, IReadOnlyList<PrizeItem>? Items = null, uint Yang = 0, int ExperienceOverLimitPercent = DungeonPrize.DefaultOverLimitPercent)
+internal sealed record DungeonPrize(int PerDay, uint Experience = 0, IReadOnlyList<PrizeItem>? Items = null, uint Yang = 0, int ExperienceOverLimitPercent = DungeonPrize.DefaultOverLimitPercent, string? CountsAs = null)
 {
+    /// <summary>The name the day's count of prizes is kept under: the files of one cave with a guard each (one per kingdom) name the same, and a prize won at one guard counts at the others. Without it, the id of the file</summary>
+    public string CountKey(string fileId) => CountsAs ?? fileId;
+
     /// <summary>The share of the experience of a win after the limit of the day, when the file says none (25: a quarter of it)</summary>
     public const int DefaultOverLimitPercent = 25;
 

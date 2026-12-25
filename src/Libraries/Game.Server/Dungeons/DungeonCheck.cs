@@ -43,6 +43,20 @@ internal static class DungeonCheck
             good.Add((name, file));
         }
 
+        // the files that share the count of the day's prizes ask the same number of prizes a day: else the count would mean two things
+        var perDay = new Dictionary<string, (string Name, int PerDay)>(StringComparer.Ordinal);
+        foreach (var (name, file) in good.ToList())
+        {
+            if (file.Prize is not { } prize) continue;
+            var key = prize.CountKey(file.Id);
+            if (!perDay.TryGetValue(key, out var first)) perDay[key] = (name, prize.PerDay);
+            else if (first.PerDay != prize.PerDay)
+            {
+                report.Error(name, "/prize/perDay", ContentCodes.OverLimit, $"the prize counts with the one of {first.Name} (\"{key}\"), which gives {first.PerDay} a day, and this one {prize.PerDay}: they must be the same. This file is left out");
+                good.RemoveAll(g => g.Name == name);
+            }
+        }
+
         return good;
     }
 

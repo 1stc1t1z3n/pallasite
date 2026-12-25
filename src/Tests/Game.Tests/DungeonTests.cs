@@ -877,4 +877,112 @@ public sealed class DungeonTests : IDisposable
         wars.AreEnemies(leader, enemy).Returns(false); // the war goes on, but nobody of it is near
         Mine.TryEnter(leader, file).Should().BeTrue("a war alone does not refuse");
     }
+
+    // ---- one cave, a guard in each kingdom: one file for each, one count of the day's prizes ----
+
+    private const string Prized = """
+        { "id": "{ID}", "map": "test_map", "name": { "pt": "Gruta", "en": "Cave" },
+          "entry": { "npc": {NPC}, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
+          "exit": { "map": "test_map", "x": {EXIT}, "y": {EXIT} },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": "all" } } ],
+          "prize": { "perDay": {PERDAY}, "yang": 10{COUNTS} } }
+        """;
+
+    private static string PrizedFile(string id, uint npc, int exit, int perDay = 1, string? countsAs = null) =>
+        Prized.Replace("{ID}", id).Replace("{NPC}", npc.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .Replace("{EXIT}", exit.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .Replace("{PERDAY}", perDay.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .Replace("{COUNTS}", countsAs is null ? "" : $", \"countsAs\": \"{countsAs}\"");
+
+    [Fact]
+    public void TheFilesOfOneCave_ShareTheCountOfThePrizes_AndAnOldFileCountsByItsId()
+    {
+        var one = DungeonFile.Parse("a.json", PrizedFile("cave_chunjo", 9001, 600, countsAs: "cave"));
+        var two = DungeonFile.Parse("b.json", PrizedFile("cave_jinno", 9002, 700, countsAs: "cave"));
+        var old = DungeonFile.Parse("c.json", PrizedFile("other", 9003, 800));
+
+        one.Prize!.CountKey(one.Id).Should().Be("cave");
+        two.Prize!.CountKey(two.Id).Should().Be("cave", "the same count in both");
+        old.Prize!.CountKey(old.Id).Should().Be("other", "a file with no name for it counts by its id, as before");
+    }
+
+    [Fact]
+    public void TheFilesThatShareACount_AskTheSameNumberAPrizesADay_AndTheOtherIsLeftOut()
+    {
+        var report = new Pallasite.Game.Content.ContentReport();
+        var good = DungeonCheck.Run(
+        [
+            ("a.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_chunjo", 9001, 600, 1, "cave"))),
+            ("b.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_jinno", 9002, 700, 1, "cave"))),
+            ("c.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_shinsoo", 9003, 800, 2, "cave"))),
+        ], new DungeonLimits(), report);
+
+        good.Select(g => g.File.Id).Should().Equal("cave_chunjo", "cave_jinno");
+        report.Faults.Should().Contain(f => f.File == "c.json" && f.Message.Contains("cave", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AParty_GoesOutWhereItCameIn_ByTheGuardItUsed()
+    {
+        var chunjo = DungeonFile.Parse("a.json", PrizedFile("cave_chunjo", 9001, 600, countsAs: "cave"));
+        var jinno = DungeonFile.Parse("b.json", PrizedFile("cave_jinno", 9002, 700, countsAs: "cave"));
+        var (first, _) = NewPlayer();
+        var (second, _) = NewPlayer();
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Dungeons;
+        options.EntryEverySeconds = 0;
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp: the places stay
+
+        Mine.TryEnter(first, chunjo).Should().BeTrue();
+        Mine.TryEnter(second, jinno).Should().BeTrue();
+
+        var exitMap = (Pallasite.Game.World.Map)_tick.World.GetMapByName("test_map")!;
+        _tick.World.PlaceOf(first.Player.Id)!.Exit.Should().Be(DungeonManager.Corner(exitMap, 600, 600), "out where the first one came in");
+        _tick.World.PlaceOf(second.Player.Id)!.Exit.Should().Be(DungeonManager.Corner(exitMap, 700, 700), "and the second, by his own guard");
+    }
+
+    [Theory]
+    [InlineData("Cave")]
+    [InlineData("two words")]
+    [InlineData("a_name_that_is_longer_than_28_chars")]
+    [InlineData("")]
+    public void ACountName_ThatCannotBeAFlag_IsAFault_WithTheRuleOfTheId(string name)
+    {
+        var report = new Pallasite.Game.Content.ContentReport();
+        var good = DungeonCheck.Run([("a.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_chunjo", 9001, 600, 1, name)))], new DungeonLimits(), report);
+
+        good.Should().BeEmpty();
+        report.Faults.Should().Contain(f => f.Pointer == "/prize/countsAs");
+    }
+
+    [Fact]
+    public void ACountName_OfTheSizeOfAnId_IsGood()
+    {
+        var report = new Pallasite.Game.Content.ContentReport();
+        var good = DungeonCheck.Run([("a.json", System.Text.Encoding.UTF8.GetBytes(PrizedFile("cave_chunjo", 9001, 600, 1, "cave.all_kingdoms_28_chars_x")))], new DungeonLimits(), report);
+
+        good.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Spread_OnAMapThatIsNotInThisProcess_ReturnsThePointItself()
+    {
+        DungeonManager.Spread(null, (1000, 2000), 3).Should().Be((1000, 2000));
+        DungeonManager.Spread(NSubstitute.Substitute.For<Pallasite.API.Game.World.IMap>(), (1000, 2000), 1).Should().Be((1000, 2000));
+    }
+
+    [Fact]
+    public void Spread_DoesNotPutAMemberBehindAThinWall()
+    {
+        var wallAt = int.MaxValue;
+        using var world = new TickWorld(0, 0, ground: c => c.X >= wallAt && c.X < wallAt + 20 ? EMapAttributes.BLOCK : EMapAttributes.NONE);
+        var copy = world.World.MakeCopy("test_map", 1)!;
+        var point = DungeonManager.Corner(copy, 500, 500);
+        DungeonManager.Spread(copy, point, 1).Should().Be((point.X + 100, point.Y), "with no wall, the first place beside him");
+
+        wallAt = point.X + 40; // a wall between the point and the place beside it, not on either
+        var at = DungeonManager.Spread(copy, point, 1);
+
+        at.Should().NotBe((point.X + 100, point.Y), "the place behind the wall is not taken, though the ground there is free");
+    }
 }

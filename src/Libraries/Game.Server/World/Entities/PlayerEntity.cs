@@ -1406,7 +1406,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Points of life that this player dealt to a monster, took from one, or gave back to a member: what the prize of a dungeon asks of a phase (<see cref="Place.Work"/>)</summary>
     internal void Worked(long points)
     {
-        if (points > 0 && CopyPlace is { } place) place.Work += points;
+        if (points > 0 && CopyPlace is { } place)
+        {
+            place.Work += points;
+            place.Acts++;
+        }
     }
 
     /// <summary>A strengthening or a cleansing on a member of the party (<see cref="Place.Casts"/>)</summary>
@@ -2629,7 +2633,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (!town && !Restart.HereAllowed)
         {
-            this.SendText(Texts.Combat.RestartNotHere);
+            this.SendText(CopyPlace is not null && !InMatch ? Texts.Dungeons.NoRestartHere : Texts.Combat.RestartNotHere); // in a dungeon: no restarts left
             return;
         }
 
@@ -3909,6 +3913,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (CopyPlace is not { } place || LeftTheGame || WarpTo is not null) return;
         var (x, y) = place.Exit;
+        if (_world.GetMapAt((uint)x, (uint)y) is { } onExit && place.Slot > 0) (x, y) = Pallasite.Game.Dungeons.DungeonManager.Spread(onExit, (x, y), place.Slot); // not all on one point
         // an exit on a map that is not open would keep him in the copy: he goes to the start of his kingdom
         if (_world.GetMapAt((uint)x, (uint)y) is { } exitMap && !MayEnter(exitMap.Name) &&
             _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(Empire, out var start) == true)

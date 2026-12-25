@@ -53,11 +53,11 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent };
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs };
         copy.Rules = run;
         return (run, copy);
     }
@@ -375,7 +375,7 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     /// <summary>One phase with one monster of 1000 life (a phase asks 10: 1 percent), won with <paramref name="work"/> done by one character: whether the prize is owed to him</summary>
-    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10, int workPercent = 1)
+    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10, int workPercent = 1, int phaseActs = 1)
     {
         var json = File($$"""
             "timeLimitSeconds": 600,
@@ -384,7 +384,7 @@ public sealed class DungeonPhaseTests : IDisposable
             """);
         var manager = _tick.Get<DungeonManager>();
         manager.Set([DungeonFile.Parse("cave.json", json)]);
-        var (run, copy) = Make(json, workPercent: workPercent);
+        var (run, copy) = Make(json, workPercent: workPercent, phaseActs: phaseActs);
         run.OnWon = manager.Won;
         var player = Player(copy, level);
         Step(run);
@@ -1290,5 +1290,106 @@ public sealed class DungeonPhaseTests : IDisposable
             var act = () => DungeonFile.Parse("cave.json", File("\"timeLimitSeconds\": 600, " + bad));
             act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("phases[0]");
         }
+    }
+
+    // ---- the play of a whole dungeon: the acts of a phase, the words, the places ----
+
+    [Fact]
+    public void OneBlowOfAStrongCharacter_IsNotATakingPart_FiveActsAre_AndTwoCastsAreEnoughAlone()
+    {
+        OwedAfter((p, m) => m.Damage(p, EDamageType.NORMAL, 450), phaseActs: 5).Should().BeFalse("one blow is above the share of a small phase, but it is one act");
+        OwedAfter((p, m) => { for (var i = 0; i < 5; i++) m.Damage(p, EDamageType.NORMAL, 100); }, phaseActs: 5).Should().BeTrue("five blows");
+        OwedAfter((p, _) => { for (var i = 0; i < 4; i++) p.Worked(50); }, phaseActs: 5).Should().BeFalse("four acts of a share that is more than enough");
+        OwedAfter((p, _) => { for (var i = 0; i < 5; i++) p.Worked(2); }, phaseActs: 5).Should().BeTrue("five acts of a healing or a blow taken, and the share together");
+        OwedAfter((p, _) => { for (var i = 0; i < 5; i++) p.Worked(1); }, phaseActs: 5).Should().BeFalse("five acts that do not make the share");
+        OwedAfter((p, _) => { p.Cast(); p.Cast(); }, phaseActs: 5).Should().BeTrue("two casts on members are enough alone");
+    }
+
+    private static string Said(PlayerEntity player, Text text, params object[] args) => text.Format(player.Language, args);
+
+    private static bool ToldExactly(PlayerEntity player, string line) =>
+        ((FakeConnection)player.Connection).Packets!.OfType<ChatOutcoming>().Any(c => c.Message == line);
+
+    [Fact]
+    public void AWinnerWithoutThePrize_IsToldWhy_WithTheNumbers()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        var idle = Player(copy);
+        Step(run);
+        Kill(run, 1);
+        Step(run);
+
+        manager.OwedCharacters.Should().BeEmpty();
+        ToldExactly(idle, Said(idle, Texts.Dungeons.PrizeNotEnough, 0, 1, 1)).Should().BeTrue("0 of 1 phases, 1 needed");
+    }
+
+    [Fact]
+    public void EachDeath_SaysHowManyRestartsAreLeft_TheLastSaysItWasTheLast_AndRestartHereIsRefusedWithAClearText()
+    {
+        var json = File("""
+            "timeLimitSeconds": 600, "deaths": 2,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500, "count": 1 } ], "until": { "killed": "all" } } ]
+            """);
+        var (run, copy) = Make(json);
+        var player = Player(copy);
+        Step(run);
+
+        run.PlayerDied(player);
+        ToldExactly(player, Said(player, Texts.Dungeons.DeathsLeft, 1)).Should().BeTrue("one restart left after the first");
+        run.PlayerDied(player);
+        ToldExactly(player, Said(player, Texts.Dungeons.OutOfDeaths)).Should().BeTrue("the second was the last");
+        Said(player, Texts.Dungeons.OutOfDeaths).Should().Contain("Restart in the city").And.NotContain("guard");
+
+        player.Die();
+        player.Respawn(false);
+        ToldExactly(player, Said(player, Texts.Dungeons.NoRestartHere)).Should().BeTrue("restart here is refused, and says why");
+    }
+
+    [Fact]
+    public void TheOthersAreToldWhenAMemberIsTakenAwayLosesTheConnectionIsBackOrLeaves()
+    {
+        var json = File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500, "count": 1 } ], "until": { "killed": "all" } } ]
+            """);
+        var (run, copy) = Make(json);
+        var (watcher, member) = (Player(copy), Player(copy));
+        foreach (var p in new[] { watcher, member }) p.SpawnedOn = copy;
+        Step(run, 1_100);
+
+        member.LeftTheGame = true;
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberLost, member.Name)).Should().BeTrue();
+        member.LeftTheGame = false;
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberBack, member.Name)).Should().BeTrue();
+        member.SpawnedOn = null; // taken somewhere else
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberTaken, member.Name)).Should().BeTrue();
+        member.SpawnedOn = copy;
+        Step(run, 1_100);
+        _tick.World.RemovePlace(member.Player.Id); // he left for good
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberLeft, member.Name)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheMembersOfAParty_AreNotAllPutOnOnePoint_OneOrTwoPacesApartOnWalkableGround()
+    {
+        var copy = _tick.World.MakeCopy("test_map", 1)!;
+        var point = Corner(copy, 500, 500);
+        var spots = Enumerable.Range(0, 5).Select(slot => DungeonManager.Spread(copy, point, slot)).ToList();
+
+        spots.Distinct().Should().HaveCount(5);
+        spots[0].Should().Be(point, "the first stands on the point");
+        spots.Skip(1).Should().OnlyContain(s => Math.Abs(s.X - point.X) <= 200 && Math.Abs(s.Y - point.Y) <= 200);
     }
 }

@@ -35,6 +35,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// <summary>The share of a phase's monster life, in percent, that one character must have dealt, taken or healed to have taken part in the phase (<c>Game:Dungeons:PhaseWorkPercent</c>)</summary>
     public int WorkPercent { get; init; } = 1;
 
+    /// <summary>The acts a character must have in a phase besides the share of life: a blow that did damage, a blow taken, a healing that gave life back. One blow of a strong character is more than the share of a small phase (<c>Game:Dungeons:PhaseActs</c>). Two casts on members are enough alone</summary>
+    public int PhaseActs { get; init; } = 5;
+
     /// <summary>The address the leader came from, for the limit of copies of one address (null: staff, or none known). Only in memory</summary>
     public string? Address { get; init; }
     private ServerTimestamp _lastWave = start;
@@ -97,8 +100,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
         var outOfDeaths = OutOfDeaths(player.Player.Id);
-        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = _floor };
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = DungeonManager.Spread(Copy, _floor, place.Slot) };
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
+        else if (File.Deaths > 0) player.SendText(Texts.Dungeons.DeathsLeft, File.Deaths - DeathsOf(player.Player.Id));
     }
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
@@ -123,6 +127,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (Broken is not null) return End();
         Call();
         StepPhases(ctx);
+        WatchPresence(ctx);
         if (Broken is not null) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
@@ -140,6 +145,69 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         }
 
         return noAct is { } limit && Now == Stage.Fighting && NoAct(ctx, limit);
+    }
+
+    private enum Presence { Inside, Taken, Offline }
+
+    private readonly Dictionary<uint, (Presence State, string Name)> _present = new();
+    private readonly List<uint> _members = []; // the keys of _present, to walk it by index
+    private ServerTimestamp _lastLook;
+
+    /// <summary>
+    /// Once a second: the others are told when a member leaves the dungeon (his place is gone, he cannot come back), is taken somewhere else, or
+    /// loses the connection, and when he is back. A member is followed from the first time he is inside
+    /// </summary>
+    private void WatchPresence(TickContext ctx)
+    {
+        if (Now == Stage.Won || Copy.Closing || ctx.ElapsedSince(_lastLook) < TimeSpan.FromSeconds(1)) return; // the way out at the end is no leaving
+        _lastLook = ctx.Timestamp;
+        // the places of the world are walked only while somebody of the copy has not been seen inside yet: after that, the members seen
+        if (_members.Count < Copy.PlaceCount)
+        {
+            foreach (var place in world.AllPlaces)
+            {
+                if (place.Map != Copy || _present.ContainsKey(place.CharacterId)) continue;
+                if (PlayerOf(place.CharacterId) is { LeftTheGame: false } seen && seen.SpawnedOn == Copy && seen.WarpTo is null)
+                {
+                    _present[place.CharacterId] = (Presence.Inside, seen.Name);
+                    _members.Add(place.CharacterId);
+                }
+            }
+        }
+
+        for (var i = _members.Count - 1; i >= 0; i--)
+        {
+            var character = _members[i];
+            var (before, name) = _present[character];
+            if (world.PlaceOf(character)?.Map != Copy)
+            {
+                // the place is gone: he left, and cannot come back
+                _present.Remove(character);
+                _members.RemoveAt(i);
+                TellOthers(character, Texts.Dungeons.MemberLeft, name);
+                continue;
+            }
+
+            var player = PlayerOf(character);
+            var now = player is null or { LeftTheGame: true } ? Presence.Offline
+                : player.SpawnedOn == Copy && player.WarpTo is null ? Presence.Inside : Presence.Taken;
+            if (now == before) continue;
+            _present[character] = (now, player?.Name ?? name);
+            TellOthers(character, now switch
+            {
+                Presence.Inside => Texts.Dungeons.MemberBack,
+                Presence.Taken => Texts.Dungeons.MemberTaken,
+                _ => Texts.Dungeons.MemberLost,
+            }, player?.Name ?? name);
+        }
+    }
+
+    private void TellOthers(uint except, Text text, string name)
+    {
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity p && p.Player.Id != except) p.SendText(text, name);
+        }
     }
 
     /// <summary>A phase is under way and nobody acts: told 2 minutes before, and the copy closes at the limit. Any act starts the count again</summary>
@@ -181,10 +249,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             if (place.Entered)
             {
                 place.PhasesRan++;
-                if (2 * place.Work + place.Casts * need >= 2 * need) place.PhasesActed++; // a cast is half of the share, counted in halves so that nothing rounds
+                // a cast is half of the share, counted in halves so that nothing rounds; the share needs its acts too, and two casts on members are enough alone
+                if (place.Casts >= 2 || (2 * place.Work + place.Casts * need >= 2 * need && place.Acts >= PhaseActs)) place.PhasesActed++;
             }
 
-            (place.Work, place.Casts) = (0, 0);
+            (place.Work, place.Casts, place.Acts) = (0, 0, 0);
         }
     }
 
@@ -370,7 +439,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             place.Entry = floor;
             if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
-            player.PutOnFloor(floor.X, floor.Y);
+            var at = DungeonManager.Spread(Copy, floor, place.Slot);
+            player.PutOnFloor(at.X, at.Y);
             player.TellDungeon();
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {
