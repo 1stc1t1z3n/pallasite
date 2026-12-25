@@ -84,9 +84,9 @@ internal sealed class Trade
             return;
         }
 
-        if (me.WhyNot(Activity.Trade) is not null)
+        if (me.WhyNot(Activity.Trade) is { } mine)
         {
-            me.SendText(Texts.Trade.CannotTradeNow);
+            me.SendText(mine.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.Trade.CannotTradeNow);
             return;
         }
 
@@ -99,6 +99,7 @@ internal sealed class Trade
         if (other.WhyNot(Activity.Trade) is { } why && why.Reason != Reason.Trade) // one already in a trade is told so below (the client has its own reply)
         {
             me.SendText(Texts.Trade.OtherCannotTradeNow, other.Name);
+            if (why.Reason == Reason.Hidden) other.SendText(Texts.Refusal.Hidden); // asked by a party mate: he reads why nothing happens
             return;
         }
 

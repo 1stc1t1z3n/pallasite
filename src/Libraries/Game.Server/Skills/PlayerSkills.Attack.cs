@@ -237,6 +237,38 @@ public partial class PlayerSkills
         if (SharesDamage(skillId)) cast.HitsLeft = Math.Max(cast.HitsLeft, cast.MaxShots);
 
         if (HitsAtOnce(proto)) HitAround(cast, _player, _player);
+        else HitHiddenAround(cast);
+    }
+
+    /// <summary>
+    /// A melee area skill of the kind whose victims the client names (an attack packet each): the client does not know a hidden player, so it never
+    /// names him, and the area would pass over him. The server adds the hidden players of the area around the user, by the same rules as for anybody
+    /// else (<see cref="PlayerEntity.CanHurt"/>: range, PvP, duel, safe zone), when the skill is used. Nobody there: nothing happens, and the user
+    /// learns nothing. A player who is not hidden is left to his client's packets, as always.
+    /// </summary>
+    private void HitHiddenAround(SkillCast cast)
+    {
+        var proto = cast.Proto;
+        if ((proto.Flags & ESkillFlags.SPLASH) == 0 || proto.SkillType != ESkillType.MELEE || proto.SplashRange == 0 ||
+            IsChargeSkill(proto.Id) || IsShotSkill(proto.Id) || proto.Id == ESkill.FLAME_SPIRIT)
+        {
+            return;
+        }
+
+        _victims.Clear();
+        var range = (long)proto.SplashRange;
+        foreach (var other in _player.NearbyEntities)
+        {
+            if (other is PlayerEntity { Hidden: true } hidden && hidden != _player && hidden.IsHiddenFrom(_player) && !hidden.Dead &&
+                MathUtils.DistanceApprox(hidden.PositionX - _player.PositionX, hidden.PositionY - _player.PositionY) <= range &&
+                _player.CanHurt(hidden))
+            {
+                _victims.Add(hidden);
+            }
+        }
+
+        for (var i = 0; i < _victims.Count && cast.HitsLeft > 0 && !_player.Dead; i++) HitOne(cast, _victims[i], false);
+        _victims.Clear();
     }
 
     /// <summary>

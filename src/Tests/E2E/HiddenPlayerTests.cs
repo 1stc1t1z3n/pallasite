@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
@@ -283,10 +284,17 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await HideAsync(s.PlayerA);
 
         await s.A.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = s.PlayerB.Vid }, ct);
-        await s.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.CannotTradeNow.Format(Language.Pt), Timeout, ct);
-
+        await s.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Refusal.Hidden.Format(Language.Pt), Timeout, ct);
         s.PlayerA.Trade.Should().BeNull();
         s.PlayerA.Hidden.Should().BeTrue();
+
+        // a party mate who asks him: the asker is told he cannot, and the hidden one reads why nothing came of it
+        var seen = s.A.PacketLog.Count;
+        await s.B.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = s.PlayerA.Vid }, ct);
+        await s.B.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.OtherCannotTradeNow.Format(Language.Pt, s.PlayerA.Name), Timeout, ct);
+        await s.A.SyncAsync(ct);
+        s.A.PacketLog.Skip(seen).Select(e => e.Packet).OfType<ChatOutcoming>().Should().Contain(c => c.Message == Texts.Refusal.Hidden.Format(Language.Pt));
+        s.PlayerA.Trade.Should().BeNull();
     }
 
     [Fact]
@@ -424,5 +432,49 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
 
         s.B.PacketLog.Skip(mark - 1).Select(e => e.Packet).OfType<Pallasite.API.Packets.Guild.GuildMemberOfflinePacket>().Should().BeEmpty("he is not offline: he is hidden");
+    }
+
+    [Fact]
+    public async Task AnAreaSkillTheClientNamesTheVictimsOf_FindsAHiddenPlayerInItsAreaAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, _) = await server.EnterGameAsync("hspina", "HSpinA", ct);
+        var (b, _) = await server.EnterGameAsync("hspinb", "HSpinB", ct, EPlayerClassGendered.WARRIOR_MALE);
+        await using var _a = a;
+        await using var _b = b;
+        var pa = (PlayerEntity)server.Player("HSpinA");
+        var pb = (PlayerEntity)server.Player("HSpinB");
+        await b.WaitForAsync<SpawnCharacter>(c => c.Vid == pa.Vid, Timeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            pb.SetPoint(EPoint.LEVEL, 30);
+            pb.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            pb.Skills.SetLevel(ESkill.SWORD_SPIN, ESkillLevel.NORMAL17);
+            pb.Mana = pb.GetPoint(EPoint.MAX_SP);
+        });
+        var spin = server.Services.GetRequiredService<ISkillManager>().GetSkill(ESkill.SWORD_SPIN)!;
+        var (flags, splash) = (spin.Flags, spin.SplashRange);
+        spin.Flags &= ~ESkillFlags.SELF_ONLY; // the client names the victims of this one
+        spin.SplashRange = 800;
+        try
+        {
+            await a.ChatAsync("/pvp " + pb.Name, ct);
+            await b.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
+            await b.ChatAsync("/pvp " + pa.Name, ct);
+            await a.WaitForAsync<Pvp>(p => p.Mode == 2, Timeout, ct);
+            await server.OnTheTickAsync(() => pa.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
+            await b.WaitForAsync<RemoveCharacter>(r => r.Vid == pa.Vid, Timeout, ct);
+            var health = pa.Health;
+
+            await b.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWORD_SPIN, TargetVid = 0 }, ct); // nobody named: the client does not know him
+            await b.WaitForAsync<SpawnCharacter>(c => c.Vid == pa.Vid, Timeout, ct);
+
+            pa.Hidden.Should().BeFalse("an area that covers him shows him");
+            pa.Health.Should().BeLessThan(health, "and hurts him");
+        }
+        finally
+        {
+            (spin.Flags, spin.SplashRange) = (flags, splash);
+        }
     }
 }
