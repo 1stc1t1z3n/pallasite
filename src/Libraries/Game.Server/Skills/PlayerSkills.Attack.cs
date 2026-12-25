@@ -241,18 +241,18 @@ public partial class PlayerSkills
     }
 
     /// <summary>
-    /// A melee area skill of the kind whose victims the client names (an attack packet each): the client does not know a hidden player, so it never
-    /// names him, and the area would pass over him. The server adds the hidden players of the area around the user, by the same rules as for anybody
-    /// else (<see cref="PlayerEntity.CanHurt"/>: range, PvP, duel, safe zone), when the skill is used. Nobody there: nothing happens, and the user
-    /// learns nothing. A player who is not hidden is left to his client's packets, as always.
+    /// The sword spin: an area all round its user, whose victims the client names (an attack packet each, the data gives it no splash flag). The client
+    /// does not know a hidden player, so it never names him, and the area would pass over him. The server adds the hidden players within the skill's
+    /// range of the user, by the same rules as for anybody else (<see cref="PlayerEntity.CanHurt"/>: range, PvP, duel, safe zone), when the skill is
+    /// used. Nobody there: nothing happens, and the user learns nothing. A player who is not hidden is left to his client's packets, as always. Only
+    /// this skill is known to be a circle round the user; the blows in front of him must not find somebody behind him, so the others are left out.
     /// </summary>
     private void HitHiddenAround(SkillCast cast)
     {
         var proto = cast.Proto;
-        if ((proto.Flags & ESkillFlags.SPLASH) == 0 || proto.SkillType != ESkillType.MELEE || proto.SplashRange == 0 ||
-            IsChargeSkill(proto.Id) || IsShotSkill(proto.Id) || proto.Id == ESkill.FLAME_SPIRIT)
+        if (proto.Id != ESkill.SWORD_SPIN || proto.SkillType != ESkillType.MELEE || proto.SplashRange == 0 || (proto.Flags & ESkillFlags.SELF_ONLY) != 0)
         {
-            return;
+            return; // a skill the server spreads itself (SELF_ONLY) already walks everyone near
         }
 
         _victims.Clear();

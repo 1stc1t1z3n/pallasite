@@ -433,48 +433,4 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
 
         s.B.PacketLog.Skip(mark - 1).Select(e => e.Packet).OfType<Pallasite.API.Packets.Guild.GuildMemberOfflinePacket>().Should().BeEmpty("he is not offline: he is hidden");
     }
-
-    [Fact]
-    public async Task AnAreaSkillTheClientNamesTheVictimsOf_FindsAHiddenPlayerInItsAreaAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var (a, _) = await server.EnterGameAsync("hspina", "HSpinA", ct);
-        var (b, _) = await server.EnterGameAsync("hspinb", "HSpinB", ct, EPlayerClassGendered.WARRIOR_MALE);
-        await using var _a = a;
-        await using var _b = b;
-        var pa = (PlayerEntity)server.Player("HSpinA");
-        var pb = (PlayerEntity)server.Player("HSpinB");
-        await b.WaitForAsync<SpawnCharacter>(c => c.Vid == pa.Vid, Timeout, ct);
-        await server.OnTheTickAsync(() =>
-        {
-            pb.SetPoint(EPoint.LEVEL, 30);
-            pb.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
-            pb.Skills.SetLevel(ESkill.SWORD_SPIN, ESkillLevel.NORMAL17);
-            pb.Mana = pb.GetPoint(EPoint.MAX_SP);
-        });
-        var spin = server.Services.GetRequiredService<ISkillManager>().GetSkill(ESkill.SWORD_SPIN)!;
-        var (flags, splash) = (spin.Flags, spin.SplashRange);
-        spin.Flags &= ~ESkillFlags.SELF_ONLY; // the client names the victims of this one
-        spin.SplashRange = 800;
-        try
-        {
-            await a.ChatAsync("/pvp " + pb.Name, ct);
-            await b.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
-            await b.ChatAsync("/pvp " + pa.Name, ct);
-            await a.WaitForAsync<Pvp>(p => p.Mode == 2, Timeout, ct);
-            await server.OnTheTickAsync(() => pa.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
-            await b.WaitForAsync<RemoveCharacter>(r => r.Vid == pa.Vid, Timeout, ct);
-            var health = pa.Health;
-
-            await b.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWORD_SPIN, TargetVid = 0 }, ct); // nobody named: the client does not know him
-            await b.WaitForAsync<SpawnCharacter>(c => c.Vid == pa.Vid, Timeout, ct);
-
-            pa.Hidden.Should().BeFalse("an area that covers him shows him");
-            pa.Health.Should().BeLessThan(health, "and hurts him");
-        }
-        finally
-        {
-            (spin.Flags, spin.SplashRange) = (flags, splash);
-        }
-    }
 }

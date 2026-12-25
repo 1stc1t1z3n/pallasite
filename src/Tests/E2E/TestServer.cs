@@ -214,6 +214,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
 
+    /// <summary>Rows of the skill table that replace the row of the same skill number (a skill as it is in the data, not as the shared table has it)</summary>
+    internal string[] SkillRows { get; init; } = [];
+
     /// <summary>The name of the map over the start: a village of another empire is the same place with another name</summary>
     internal string StartMap { get; init; } = MapName;
 
@@ -292,7 +295,9 @@ public sealed class TestServer : IAsyncLifetime
             // a name that starts with shipped/ is in the folder the server ships (quests/shipped/), the others are the realm's
             foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
+        var skillTable = string.Join("", SkillTable.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line =>
+            !SkillRows.Any(row => row.Split('\t')[0] == line.Split('\t')[0])).Select(line => line + "\n").Concat(SkillRows.Select(row => row + "\n")));
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), skillTable);
         if (SkillMotions.Length > 0) await File.WriteAllTextAsync(Path.Combine(_dataDir, "skill_motions.csv"), SkillMotions);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
