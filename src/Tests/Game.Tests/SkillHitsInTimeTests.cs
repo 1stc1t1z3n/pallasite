@@ -446,6 +446,28 @@ public sealed class SkillHitsInTimeTests : IDisposable
         world.Connections[0].Closed.Should().BeFalse();
     }
 
+    // the ambush is judged by the way the player faces: a turn on the spot comes with the attack or the skill motion, not with a walk
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheRotationOfAnAttackOrASkillMotion_IsKept_NotOnlyThatOfAWalk(bool skill)
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var logger = NullLogger<CharacterMoveHandler>.Instance;
+        CharacterMoveHandler.Apply(world.Connections[0], new CharacterMove
+        {
+            MovementType = CharacterMovementType.MOVE, Rotation = 0, PositionX = player.PositionX, PositionY = player.PositionY
+        }, logger);
+        player.Rotation.Should().Be(0);
+
+        var turn = skill ? SkillMove(player, 16, 2) : new CharacterMove { MovementType = CharacterMovementType.ATTACK, PositionX = player.PositionX, PositionY = player.PositionY };
+        turn.Rotation = 36; // 180 degrees
+        CharacterMoveHandler.Apply(world.Connections[0], turn, logger);
+
+        player.Rotation.Should().Be(180, "he turned on the spot and attacked: the ambush is judged from there");
+    }
+
     [Fact]
     public void TheHandler_RightAfterMounting_DropsAClassMotion_CountsIt_AndKeepsTheConnection()
     {
