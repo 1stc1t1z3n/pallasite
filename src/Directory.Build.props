@@ -13,6 +13,12 @@
         <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     </PropertyGroup>
 
+    <ItemGroup>
+        <!-- The server collector ties one thread to each core and waits for all of them: a program that holds a single core at a high priority
+             stops the whole server. Untied, the system runs them on the cores that are free -->
+        <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true"/>
+    </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="CSharpIsNullAnalyzer" Version="0.2.19">
       <PrivateAssets>all</PrivateAssets>
