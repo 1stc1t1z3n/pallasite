@@ -27,7 +27,6 @@ public class StoneBehaviour : IBehaviour
     private ImmutableArray<SpawnGroup> _groups;
     private byte _healthChunkCount = 10;
     private long _lastChunk;
-    private uint _chunkSize;
     private readonly List<IEntity> _spawnedEntities = new();
 
     public StoneBehaviour(IWorld world, IMonsterManager monsterManager, IDropProvider dropProvider,
@@ -65,7 +64,6 @@ public class StoneBehaviour : IBehaviour
             _logger.LogWarning("Stone has no groups. You are probably missing the group.txt or group_group.txt");
         }
 
-        _chunkSize = (uint)(mob.Proto.Hp / (float)_healthChunkCount);
         _lastChunk = _healthChunkCount;
     }
 
@@ -87,7 +85,9 @@ public class StoneBehaviour : IBehaviour
             throw new InvalidOperationException("Please call Init first");
         }
 
-        var chunk = (uint)(_entity.Health / (float)_chunkSize);
+        // a tenth of the life the stone really has now (a dungeon grows it after it is made), in whole numbers and never below 1
+        var tenth = Math.Max(1, ((MonsterEntity)_entity).MaxHealth / _healthChunkCount);
+        var chunk = _entity.Health / tenth;
         if (chunk < _lastChunk && _entity.Health > 0)
         {
             _lastChunk = chunk;

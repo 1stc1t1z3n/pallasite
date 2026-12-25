@@ -432,6 +432,77 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         Spawned().Should().Be(2 + 6);
     }
 
+    /// <summary>A stone of 1000 with one group of two monsters, made whole at <paramref name="percent"/> of its life AFTER the behaviour began (a dungeon grows it then)</summary>
+    private (MonsterEntity Stone, StoneBehaviour Behaviour, Func<int> Spawned, PlayerEntity Attacker) GrownStone(long percent)
+    {
+        var world = Substitute.For<IWorld>();
+        foreach (var id in new uint[] { 1, 2 })
+        {
+            world.GetGroup(id).Returns(new SpawnGroup { Id = id, Leader = 101, Members = [new SpawnMember { Id = 101 }] });
+        }
+
+        var drops = Drops();
+        var stone = Monster(drops, 1, EMonsterLevel.PAWN);
+        stone.Map = _map;
+        stone.Proto.Hp = 1000;
+        stone.Proto.AttackSpeed = 1;
+        stone.Proto.MoveSpeed = 2;
+        var behaviour = new StoneBehaviour(world, _monsters, drops, Substitute.For<IAnimationManager>(), NullLogger<StoneBehaviour>.Instance, _services);
+        behaviour.Init(stone);
+        stone.GrowLife(percent);
+        return (stone, behaviour, () => world.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IWorld.SpawnEntity)) / 2, Player(1));
+    }
+
+    // S2-112, cases 1, 2 and 8 (docs/design/instances.md): the ten steps are tenths of the life the stone really has, 22 groups in all
+    [Theory]
+    [InlineData(100, 100)] // 1 member (and 0 %: 3 members)
+    [InlineData(220, 220)] // 3 members at 60 %: life 2200
+    public void AStonesCalls_AreTenthsOfItsRealLife_WhateverItGrewTo(long percent, int tenth)
+    {
+        var (stone, behaviour, spawned, attacker) = GrownStone(percent);
+        stone.MaxHealth.Should().Be(1000 * percent / 100);
+
+        var groups = 0;
+        for (var step = 1; step <= 10; step++)
+        {
+            stone.Health = (10 - step + 1) * tenth - 1; // one under the number of the step
+            behaviour.TookDamage(attacker, 1);
+            groups += StoneBehaviour.SpawnsForStage(step);
+            spawned().Should().Be(groups, $"step {step}");
+        }
+
+        groups.Should().Be(22);
+    }
+
+    // S2-112, cases 3 to 6: the edge of a step, a hit past several, a step called once, a hit that kills
+    [Fact]
+    public void AGrownStone_CallsAtTheEdge_OncePerStep_AndNothingWhenTheHitKills()
+    {
+        var (stone, behaviour, spawned, attacker) = GrownStone(220);
+
+        stone.Health = 1980; // the edge of step 2 (below 1980): step 1 only
+        behaviour.TookDamage(attacker, 1);
+        spawned().Should().Be(1);
+        stone.Health = 1979; // step 2
+        behaviour.TookDamage(attacker, 1);
+        spawned().Should().Be(2);
+
+        stone.Health = 1000; // one hit past several: one call, that of the last step it reached (below 1100: step 6)
+        behaviour.TookDamage(attacker, 979);
+        spawned().Should().Be(2 + StoneBehaviour.SpawnsForStage(6));
+
+        var before = spawned();
+        stone.Health = 1500; // the life goes back up and down again: no second call of a step that was called
+        behaviour.TookDamage(attacker, 1);
+        stone.Health = 1099;
+        behaviour.TookDamage(attacker, 1);
+        spawned().Should().Be(before, "step 6 was called");
+
+        stone.Health = 0; // the hit that kills calls nothing
+        behaviour.TookDamage(attacker, 1099);
+        spawned().Should().Be(before);
+    }
+
     // ---- BAL-01: the server rates of items and yang (docs/design/drop-rates.md)
 
     private DropProvider DropsWith(RatesOptions rates, Random? dice = null) => new(NullLogger<DropProvider>.Instance,
