@@ -115,7 +115,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
 
     /// <summary>
-    /// Who steps into the old portal of the base map of a dungeon reads, once, how to come in: the name of the guard, his map and the point where he
+    /// Who steps into the old portal of the base map of a dungeon reads, once, how to come in: the name of the guard and the point where he
     /// stands (the cells of the world under the minimap, not the ones of the map). With several files for the map, the guard of the player's kingdom; none that is on: nothing
     /// </summary>
     public bool TellDoor(string mapName, PlayerEntity player)
@@ -130,18 +130,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var guardMap = world.GetMapByName(file.GuardMap);
         var guard = guardMap?.Entities.OfType<MonsterEntity>().FirstOrDefault(e => e.EntityClass == file.Entry.Npc);
         if (guardMap is null || guard is null) return false;
-        player.SendText(Texts.Dungeons.Door, [file.NameIn(language), guardName, MapTitle(file.GuardMap), guard.PositionX / 100, guard.PositionY / 100]); // the cells of the world, the base of the map included: what the player reads under the minimap
+        player.SendText(Texts.Dungeons.Door, [file.NameIn(language), guardName, guard.PositionX / 100, guard.PositionY / 100]); // the cells of the world, the base of the map included: what the player reads under the minimap
         return true;
     }
-
-    /// <summary>The name of a map as a player reads it: the villages of the three kingdoms, else the internal name made readable</summary>
-    internal static string MapTitle(string map) => map switch
-    {
-        "metin2_map_a1" => "Yongan",
-        "metin2_map_b1" => "Joan",
-        "metin2_map_c1" => "Pyungmoo",
-        _ => DungeonFile.Readable(map.StartsWith("metin2_map_", StringComparison.OrdinalIgnoreCase) ? map["metin2_map_".Length..] : map),
-    };
 
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
     /// <summary>The maps that are closed to walkers (only copied) and the dungeon each one belongs to: the start logs them</summary>

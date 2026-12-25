@@ -14,7 +14,7 @@ namespace E2E;
 
 /// <summary>
 /// The old portal of a map that is entered only through a dungeon's guard takes nobody and says so once: who walks in reads where the guard is
-/// (his name, his map, the cells of the world under the minimap), and no line comes for each step while he stands in it
+/// (his name and the cells of the world under the minimap; no map is named, the data has no title for one), and no line comes for each step while he stands in it
 /// </summary>
 public sealed class DungeonDoorTests
 {
@@ -77,7 +77,9 @@ public sealed class DungeonDoorTests
         await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
         var line = await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("falando com", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
 
-        line.Message.Should().Contain("Yongan").And.Contain($"({guard.PositionX / 100}, {guard.PositionY / 100})");
+        line.Message.Should().Contain($"({guard.PositionX / 100}, {guard.PositionY / 100})");
+        // no map is named: the data has no title for it, and an internal name (or its letters) is worse than none
+        line.Message.Should().NotContainEquivalentOf("metin2").And.NotContainEquivalentOf("a1").And.NotContain("Yongan");
         await bot.MoveToAsync(TestServer.StartX + 2_050, TestServer.StartY, ct); // still in it
         await bot.SyncAsync(ct);
         bot.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Count(m => m.Message.Contains("falando com", StringComparison.Ordinal)).Should().Be(1, "one line, not one for each step");
