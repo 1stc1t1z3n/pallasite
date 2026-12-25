@@ -203,6 +203,58 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
 - With no file, nothing of this exists for a player. So every step below can go to `main` alone.
 
+### The calls of a stone whose life grew (S2-112: decided, not built)
+
+**The rule: the steps are tenths of the life that the stone really has when whole** (`MonsterEntity.MaxHealth`), not of the prototype's. A stone calls at the same
+points of its life bar whatever the size of the party: a bigger party has more life to take between two calls, and meets the same number of calls and of monsters.
+
+**Today** `StoneBehaviour` takes the tenth from the prototype (`Proto.Hp`). With no growth the two are the same. With `lifePerMemberPercent` 60 and three members, a stone of
+1000 has 2200: it calls nothing until it is below 1000 (45 % of its bar), and then calls every 100, so all the calls come together at the end.
+
+*Why this one.* A call for each fixed amount of life would give more calls to a bigger party: the file would no longer say how many monsters a floor has, and the
+calls would meet the limit of 60 sooner. Tenths of the real life need no new setting and change nothing for a stone that did not grow.
+
+Example: a stone of 1000, `lifePerMemberPercent` 60. A step is reached when a hit leaves the stone alive with **less** life than the number.
+
+| Step | Tenths of the life | 1 member (life 1000): below | 3 members (life 2200): below | Times the group is called |
+|---|---|---|---|---|
+| 1 | 10 | 1000 | 2200 | 1 |
+| 2 | 9 | 900 | 1980 | 1 |
+| 3 | 8 | 800 | 1760 | 2 |
+| 4 | 7 | 700 | 1540 | 2 |
+| 5 | 6 | 600 | 1320 | 2 |
+| 6 | 5 | 500 | 1100 | 2 |
+| 7 | 4 | 400 | 880 | 3 |
+| 8 | 3 | 300 | 660 | 3 |
+| 9 | 2 | 200 | 440 | 3 |
+| 10 | 1 | 100 | 220 | 3 |
+| All ten | | a step every 100 | a step every 220 | 22 |
+
+What stays as it is:
+
+- The tenth is rounded down to a whole number, and the first call comes with the first hit that takes the life below ten of them.
+- A hit that passes several steps makes one call, that of the last step it reached. A hit that kills calls nothing, and what the stone called dies with it.
+- A step is called once: life that comes back and is lost again does not call it again.
+- One group is drawn for each step. In a copy the limit of 60 monsters is asked before each time, so a step may bring fewer.
+- The growth is set when the floor begins, so the steps do not change when somebody leaves.
+- Stones outside a copy do not grow, and nothing changes for them.
+
+For who builds it: the life grows after the monster is made, so the tenth is read from `MaxHealth` at the hit, or the growth has to come before it is kept.
+
+**The cases a test must cover** (what was called is killed between two steps, so the limit of 60 does not hide a call):
+
+| # | Case | Expected |
+|---|---|---|
+| 1 | 60 %, 1 member, the life taken step by step | ten calls, at the numbers of the table, 22 groups |
+| 2 | 60 %, 3 members, the same | ten calls, at the numbers of the table, 22 groups |
+| 3 | 3 members, the edge of step 2 | at 1980 only step 1 was called; at 1979 step 2 is |
+| 4 | 3 members, one hit from 2200 to 1000 | one call, that of step 6 (below 1100): the group twice |
+| 5 | 3 members, a step called, the life goes back up and down again | no second call of that step |
+| 6 | 3 members, one hit that kills | no call |
+| 7 | 3 members, one leaves for good after the floor began | the steps stay at every 220 |
+| 8 | 0 %, 3 members | as case 1 |
+| 9 | 3 members, 58 monsters alive and a group of four | nothing is called, as today |
+
 ## 6. The cost
 
 Measured on 22 Dec 2026 with a throwaway test on `TickWorld`, Release, one run of four rounds, on a machine in use: **indicative**. Maps of 3 by 3 squares, 60 monsters, no players.
