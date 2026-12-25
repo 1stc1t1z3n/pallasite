@@ -118,6 +118,10 @@ internal static class PartyRules
         return PartyJoinError.None;
     }
 
+    /// <summary>On the same map, and in the same copy of it (a copy is a map of its own). A player that was just spawned has no <c>Map</c> yet: the map he was spawned on counts</summary>
+    private static bool Together(IPlayerEntity a, IPlayerEntity b) =>
+        ReferenceEquals(a is PlayerEntity { SpawnedOn: { } sa } ? sa : a.Map, b is PlayerEntity { SpawnedOn: { } sb } ? sb : b.Map);
+
     /// <summary>Shows an online player the whole party and shows them to every online member (join and login).</summary>
     public static void Link(PartyData party, IPlayerEntity player, IWorld world)
     {
@@ -135,11 +139,13 @@ internal static class PartyRules
                 continue;
             }
 
-            player.Connection.Send(new PartyLink { Pid = member.Id, Vid = other.Vid });
+            // a member on another map or in another copy has no figure here: no number, and the client writes "far" instead of showing a place
+            var near = Together(player, other);
+            player.Connection.Send(new PartyLink { Pid = member.Id, Vid = near ? other.Vid : 0 });
             player.Connection.Send(Update(party, member.Id, other.HealthPercentage));
             (other as PlayerEntity)?.InvalidateMates(); // the one that joined or came back is a new entity for him
             other.Connection.Send(new PartyAdd { Pid = me.Id, Name = me.Name });
-            other.Connection.Send(new PartyLink { Pid = me.Id, Vid = player.Vid });
+            other.Connection.Send(new PartyLink { Pid = me.Id, Vid = near ? player.Vid : 0 });
             other.Connection.Send(Update(party, me.Id, player.HealthPercentage));
         }
 
@@ -166,7 +172,9 @@ internal static class PartyRules
             if (member.Id == player.Player.Id) continue;
             var other = world.GetPlayerByPid(member.Id);
             (other as PlayerEntity)?.InvalidateMates(); // the one that left is not held
-            other?.Connection.Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
+            if (other is null) continue;
+            other.Connection.Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
+            other.Connection.Send(Update(party, player.Player.Id, OfflineHp)); // and his life as the original sends it for who is not there
         }
     }
 
