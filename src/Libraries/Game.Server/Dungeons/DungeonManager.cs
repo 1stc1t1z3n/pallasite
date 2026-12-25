@@ -128,10 +128,22 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var language = player.Language;
         var guardName = monsters?.GetMonster(file.Entry.Npc)?.TranslatedName is { Length: > 0 } name ? name : file.Entry.Npc.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var guardMap = world.GetMapByName(file.GuardMap);
-        var guard = guardMap?.Entities.OfType<MonsterEntity>().FirstOrDefault(e => e.EntityClass == file.Entry.Npc);
-        if (guardMap is null || guard is null) return false;
+        if (guardMap is null || FindGuard(guardMap, file.Entry.Npc) is not { } guard) return false;
         player.SendText(Texts.Dungeons.Door, [file.NameIn(language), guardName, guard.PositionX / 100, guard.PositionY / 100]); // the cells of the world, the base of the map included: what the player reads under the minimap
         return true;
+    }
+
+    /// <summary>The guard of each (map, NPC), found once: the walk over the entities of the map is for a guard that is not known, or that is gone or put again</summary>
+    private readonly Dictionary<(string Map, uint Npc), MonsterEntity> _guards = new();
+
+    private MonsterEntity? FindGuard(IMap map, uint npc)
+    {
+        var key = (map.Name, npc);
+        if (_guards.TryGetValue(key, out var known) && ReferenceEquals(map.GetEntity(known.Vid), known)) return known; // still the one that stands there
+        _guards.Remove(key);
+        var found = map.Entities.OfType<MonsterEntity>().FirstOrDefault(e => e.EntityClass == npc);
+        if (found is not null) _guards[key] = found;
+        return found;
     }
 
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
@@ -145,6 +157,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         _byId.Clear();
         _all.Clear();
+        _guards.Clear(); // the files are read again: the places are looked for again
         var byNpc = new Dictionary<uint, DungeonFile>();
         var every = dungeons.ToList();
         foreach (var dungeon in every)
