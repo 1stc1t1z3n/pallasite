@@ -1346,7 +1346,7 @@ public sealed class DungeonPhaseTests : IDisposable
         ToldExactly(player, Said(player, Texts.Dungeons.DeathsLeft, 1)).Should().BeTrue("one restart left after the first");
         run.PlayerDied(player);
         ToldExactly(player, Said(player, Texts.Dungeons.OutOfDeaths)).Should().BeTrue("the second was the last");
-        Said(player, Texts.Dungeons.OutOfDeaths).Should().Contain("Restart in town").And.NotContain("guard");
+        Said(player, Texts.Dungeons.OutOfDeaths).Should().Contain("Restart in the city").And.NotContain("guard");
 
         player.Die();
         player.Respawn(false);

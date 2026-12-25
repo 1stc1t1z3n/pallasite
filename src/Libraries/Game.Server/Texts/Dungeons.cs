@@ -50,14 +50,14 @@ public static partial class Texts
 
         public static readonly Text OutOfDeaths = new("dungeon.out-of-deaths",
             "Foi a tua última morte nesta dungeon. Escolhe \"Recomeçar na cidade\" para sair.",
-            "That was your last death in this dungeon. Choose \"Restart in town\" to leave.");
+            "That was your last death in this dungeon. Choose \"Restart in the city\" to leave.");
 
         public static readonly Text DeathsLeft = new("dungeon.deaths-left",
             "Recomeços restantes nesta dungeon: {0}.", "Restarts left in this dungeon: {0}.");
 
         public static readonly Text NoRestartHere = new("dungeon.no-restart-here",
             "Já não tens recomeços nesta dungeon: não podes recomeçar aqui. Escolhe \"Recomeçar na cidade\".",
-            "You have no restarts left in this dungeon, so you cannot restart here. Choose \"Restart in town\".");
+            "You have no restarts left in this dungeon, so you cannot restart here. Choose \"Restart in the city\".");
 
         public static readonly Text PrizeNotEnough = new("dungeon.prize-not-enough",
             "Sem prémio nem experiência da vitória: só participaste em {0} das {1} fases, e eram precisas {2}.",
