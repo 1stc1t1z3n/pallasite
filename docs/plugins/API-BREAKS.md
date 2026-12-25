@@ -628,3 +628,7 @@ Not breaking: `IPlayerEntity.NoticesAsked` is a new member with a default body (
 ## The arena's state for notices (kind 3)
 
 Not breaking: `IArenaMatches.ViewOf(playerId)` is a new member with a default body (null) and returns an `ArenaMatchView` (round, rounds won by the player's team and by the other, how many rounds, whether it is over). The arena feature uses it to tell the client where it stands; the "called" chat line no longer names a command.
+
+## Names of the data files, and numbers in texts
+
+Breaking only for code that reads `item_proto` or `mob_proto` itself with the models: `ItemData.Name` and `TranslatedName`, and `MonsterData.Name` and `TranslatedName`, are read one byte to one char (ISO-8859-1) instead of EUC-KR and ASCII; the game decodes them with `Game:Data:NameEncoding` (`IItemManager` and `IMonsterManager` give the decoded names, nothing changes for a plugin that uses them). `Text.Format`, `Text.Line` and what is built on them write a whole number of 1000 or more with the separator of the language (`600.000`, `600,000`); `TextFormat` is the new class that does it.

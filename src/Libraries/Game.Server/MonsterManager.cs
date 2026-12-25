@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.Threading;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Types;
 
 namespace Pallasite.Game;
@@ -26,10 +27,13 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // register korean locale
     }
 
-    public MonsterManager(ILogger<MonsterManager> logger, IFileProvider fileProvider)
+    private readonly string? _nameEncoding;
+
+    public MonsterManager(ILogger<MonsterManager> logger, IFileProvider fileProvider, Microsoft.Extensions.Options.IOptions<GameOptions>? options = null)
     {
         _logger = logger;
         _fileProvider = fileProvider;
+        _nameEncoding = options?.Value.Data.NameEncoding;
 
         _loader = new AsyncLazy<Task>(async delegate
         {
@@ -65,7 +69,14 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         var items = new LzoXtea(result.Payload.RealSize, result.Payload.EncryptedSize, 0x497446, 0x4A0B, 0x86EB7,
             0x68189D);
         var itemsRaw = items.Decode([.. result.Payload.EncryptedPayload]);
+        var names = DataNames.Of(_nameEncoding, _logger);
         _proto = [.. await bs.DeserializeAsync<MonsterData[]>(itemsRaw)];
+        foreach (var monster in _proto)
+        {
+            monster.Name = DataNames.Decode(monster.Name, names);
+            monster.TranslatedName = DataNames.Decode(monster.TranslatedName, names);
+        }
+
         _logger.LogDebug("Loaded {Count} monsters", _proto.Length);
         WarnIfNoYang(_logger, _proto);
     }

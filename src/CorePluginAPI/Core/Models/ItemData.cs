@@ -9,11 +9,12 @@ public class ItemData
     [FieldOrder(0)] public uint Id { get; set; }
     [FieldOrder(1)] public uint Unknown { get; set; }
 
-    [FieldOrder(2), FieldLength(25), FieldEncoding("EUC-KR")]
+    // read one byte to one char (ISO-8859-1, nothing is lost): the game decodes the bytes with Game:Data:NameEncoding (DataNames)
+    [FieldOrder(2), FieldLength(25), FieldEncoding("ISO-8859-1")]
     [SerializeAs(SerializedType.TerminatedString)]
     public string Name { get; set; } = "";
 
-    [FieldOrder(3), FieldLength(25), FieldEncoding("EUC-KR")]
+    [FieldOrder(3), FieldLength(25), FieldEncoding("ISO-8859-1")]
     [SerializeAs(SerializedType.TerminatedString)]
     public string TranslatedName { get; set; } = "";
 

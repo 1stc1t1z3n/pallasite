@@ -13,13 +13,14 @@ public class MonsterData
 {
     [FieldOrder(0)] public uint Id { get; set; }
 
+    // read one byte to one char (ISO-8859-1, nothing is lost): the game decodes the bytes with Game:Data:NameEncoding (DataNames)
     [FieldOrder(1)]
-    [FieldLength(25), FieldEncoding("ASCII")]
+    [FieldLength(25), FieldEncoding("ISO-8859-1")]
     [SerializeAs(SerializedType.TerminatedString)]
     public string Name { get; set; } = "";
 
     [FieldOrder(2)]
-    [FieldLength(25), FieldEncoding("ASCII")]
+    [FieldLength(25), FieldEncoding("ISO-8859-1")]
     [SerializeAs(SerializedType.TerminatedString)]
     public string TranslatedName { get; set; } = "";
 
