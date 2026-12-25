@@ -6,6 +6,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World.AI;
 
 namespace Game.Tests;
@@ -67,24 +68,57 @@ public class MobRandomMoveTests
         destinations.Should().BeEmpty("it stands next to its target, attacking");
     }
 
-    private static (SimpleBehaviour Ai, List<(int X, int Y)> Destinations) Mob(int x, int y, Random dice,
-        int attackRange = 0, bool withTarget = false)
+    /// <summary>
+    /// A monster that strolls with no target keeps round the place where it was put: each step started from where it stood, and in time it drifted
+    /// away (43 cells in minutes), so a floor that needs it could not end
+    /// </summary>
+    [Fact]
+    public void AStrollingMob_StaysWithinTheRadiusOfItsPlace_AfterManySteps()
     {
+        var (ai, destinations) = Mob(12_800, 12_800, new Random(7), follow: true, wanderRadius: 1500);
+
+        Tick(ai, 2_000)();
+
+        destinations.Should().HaveCountGreaterThan(1_000, "it kept strolling");
+        destinations.Should().OnlyContain(d => Math.Sqrt(Math.Pow(d.X - 12_800, 2) + Math.Pow(d.Y - 12_800, 2)) <= 1500.5);
+    }
+
+    [Fact]
+    public void AMobLedAway_StrollsBackIn_AndWithNoRadiusItDriftsAsBefore()
+    {
+        var (led, ledDestinations) = Mob(12_800, 12_800, new Random(3), follow: true, wanderRadius: 1500);
+        var (free, freeDestinations) = Mob(12_800, 12_800, new Random(3), follow: true, wanderRadius: 0);
+
+        Tick(led, 2_000)();
+        Tick(free, 2_000)();
+
+        ledDestinations.Max(d => Math.Abs(d.X - 12_800) + Math.Abs(d.Y - 12_800)).Should().BeLessThanOrEqualTo(2_200);
+        freeDestinations.Max(d => Math.Abs(d.X - 12_800) + Math.Abs(d.Y - 12_800)).Should().BeGreaterThan(3_000, "with no limit it drifts away, as it did");
+    }
+
+    private static (SimpleBehaviour Ai, List<(int X, int Y)> Destinations) Mob(int x, int y, Random dice,
+        int attackRange = 0, bool withTarget = false, bool follow = false, int wanderRadius = 1500)
+    {
+        var (cx, cy) = (x, y);
         var map = Substitute.For<IMap>();
         map.IsPositionInside(Arg.Any<int>(), Arg.Any<int>())
             .Returns(c => c.ArgAt<int>(0) is >= 0 and < MAP_SIZE && c.ArgAt<int>(1) is >= 0 and < MAP_SIZE);
         var mob = Substitute.For<IEntity>();
-        mob.PositionX.Returns(x);
-        mob.PositionY.Returns(y);
+        mob.PositionX.Returns(_ => cx);
+        mob.PositionY.Returns(_ => cy);
         mob.State.Returns(EEntityState.IDLE);
         mob.Map.Returns(map);
         var destinations = new List<(int X, int Y)>();
         mob.When(m => m.Goto(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ServerTimestamp>()))
-            .Do(c => destinations.Add((c.ArgAt<int>(0), c.ArgAt<int>(1))));
+            .Do(c =>
+            {
+                destinations.Add((c.ArgAt<int>(0), c.ArgAt<int>(1)));
+                if (follow) (cx, cy) = (c.ArgAt<int>(0), c.ArgAt<int>(1)); // it gets there at once
+            });
 
         var monsters = Substitute.For<IMonsterManager>();
         monsters.GetMonster(Arg.Any<uint>()).Returns(new MonsterData { AttackRange = (ushort)attackRange });
-        var ai = new SimpleBehaviour(monsters, dice);
+        var ai = new SimpleBehaviour(monsters, dice, new AggroOptions { WanderRadius = wanderRadius });
         ai.Init(mob);
         if (withTarget)
         {

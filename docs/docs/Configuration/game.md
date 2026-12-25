@@ -165,6 +165,7 @@ Section: `Game:Battle`
 |`Aggro:SwitchRange`|`int`|`5000`|`false`|`5000`|See `StepMs`, in game units|
 |`Aggro:LeaderShareDivisor`|`int`|`2`|`false`|`2`|A hit on a group's leader gives each other monster of the group its weight divided by this, which it does not pass on|
 |`Aggro:MemberShareDivisor`|`int`|`3`|`false`|`3`|The same for a hit on another monster of the group|
+|`Aggro:WanderRadius`|`int`|`1500`|`false`|`1500`|How far, in units (100 a cell), a monster with no target strolls from the place where it was put: its steps stay inside this circle, and one that stands outside walks back in (a monster led away by a fight goes home as before). 0 is no limit: each step starts from where it stands and in time it drifts away (0 to 100000). Read at start|
 |`MonsterSkills:Enabled`|`bool`|`false`|`false`|`true`|The monsters of `MonsterSkills:Monsters` use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
 |`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|Seconds between the motion of a skill and its blow when the row has none and the monster's motion file has no blow time|
 |`MonsterSkills:FallbackCooldownSeconds`|`double`|`4`|`false`|`4`|Cooldown when the skill's row in `skilltable.txt` has no formula for it|
