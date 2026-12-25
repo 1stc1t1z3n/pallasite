@@ -36,7 +36,10 @@ public partial class PlayerEntity
     private bool _onPortal;
 
     private bool _putHere; // since the map last looked: placed, not walked (Place)
-    private TimeSpan? _lastFight, _enteredAt, _lastGoto; // on HitClock
+    private TimeSpan? _lastFight, _enteredAt, _lastGoto, _doorToldAt; // on HitClock
+
+    /// <summary>Seconds between two lines of the old door of a dungeon map for one player (he steps in and out of the circle)</summary>
+    private const int DoorLineSeconds = 5;
 
     /// <summary>The price of a journey is being written (<see cref="BeginPaying"/>)</summary>
     internal bool TravelPaying { get; private set; }
@@ -91,7 +94,9 @@ public partial class PlayerEntity
 
         if (portal!.Door is { } door)
         {
-            _onlyCopied?.TellDoor(door, this); // it takes nobody: he is told where the guard is
+            // it takes nobody: he is told where the guard is, not more than once in a while
+            if (_doorToldAt is { } told && HitClock - told < TimeSpan.FromSeconds(DoorLineSeconds)) return;
+            if (_onlyCopied?.TellDoor(door, this) == true) _doorToldAt = HitClock;
             return;
         }
 
