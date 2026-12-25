@@ -3008,6 +3008,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, HealthRegenInterval);
             }
         }
+        else
+        {
+            _lastHealthRegenTime = null; // a full bar (or the dead) has no clock: it begins when the bar drops below the maximum
+        }
 
         var maxSp = GetPoint(EPoint.MAX_SP);
         if (Mana < maxSp && !Dead)
@@ -3025,6 +3029,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
                 _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, ManaRegenInterval);
             }
+        }
+        else
+        {
+            _lastManaRegenTime = null; // the same for the spirit
         }
 
         if (HpRecovery > 0 || SpRecovery > 0)
