@@ -1232,6 +1232,29 @@ public sealed class DungeonPhaseTests : IDisposable
         run.Copy.Entities.OfType<MonsterEntity>().Should().HaveCount(58, "none is on the ground either");
     }
 
+    // S2-112 case 9 and the limit of 60 (docs/design/instances.md): a step asks for its groups one by one, and each one is asked of the copy
+    [Fact]
+    public void AStepThatAsksForTwoGroups_WithRoomForOne_BringsOne_AndALaterStepCallsAgainWhenThereIsRoom()
+    {
+        var (run, stone, player) = Metin(others: 54);
+        run.Alive.Should().Be(55);
+
+        stone.Damage(player, EDamageType.NORMAL, 250); // 750 of 1000: step 3 asks for the group twice
+        _tick.Tick();
+
+        run.Alive.Should().Be(55 + 4, "the first group fits (59), the second would be 63 of the 60");
+
+        foreach (var other in run.AliveMonsters.Where(m => m.Proto.Id == 42 && !m.NoLoot).Take(10).ToList()) other.Die();
+        Step(run);
+        var room = run.Alive;
+        room.Should().Be(49);
+
+        stone.Damage(player, EDamageType.NORMAL, 100); // 650: step 4 asks for it twice, and now both fit
+        _tick.Tick();
+
+        run.Alive.Should().Be(room + 8, "a later step calls again when the kills made room");
+    }
+
     [Fact]
     public void OneHitFrom80To20_CallsTheThreeThresholdsOnce_AtTheEndOfTheTick()
     {
