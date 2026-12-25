@@ -45,7 +45,8 @@ public partial class World
             }
 
             place.Dead = false; // it comes back standing
-            player.PlaceAt(place.Entry.X, place.Entry.Y);
+            var at = Pallasite.Game.Dungeons.DungeonManager.Spread(place.Map, place.Entry, place.Slot); // one who comes back stands where his slot is, not on the others
+            player.PlaceAt(at.X, at.Y);
             player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then
         }
         else if (!player.LeftTheGame && GetMapAt((uint)player.PositionX, (uint)player.PositionY) is Map saved)

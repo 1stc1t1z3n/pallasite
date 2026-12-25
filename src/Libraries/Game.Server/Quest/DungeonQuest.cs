@@ -29,7 +29,8 @@ public class DungeonQuest : Quest
         if (Player is not PlayerEntity player) return (QuestRewardResult.Unavailable, false);
         if (PrizeBook.Due(State) is not null) return (QuestRewardResult.Busy, false); // another prize waits: the win waits for it, it is never dropped
         if (!PrizeBook.CanCount(State)) return (QuestRewardResult.WrongState, false);
-        var count = PrizeBook.CountOn(State, id, today);
+        var key = prize.CountKey(id); // the count of the day is shared by the files that name the same key (one cave, a guard in each kingdom)
+        var count = PrizeBook.CountOn(State, key, today);
         if (count >= prize.PerDay)
         {
             // the experience alone: no state moves, so nothing can be counted twice
@@ -42,7 +43,7 @@ public class DungeonQuest : Quest
         }
 
         var result = await CompleteAsync(State.Name, PrizeBook.DueState(id), new QuestReward(0, prize.Experience),
-            () => PrizeBook.Owe(State, id, today, count + 1, seed));
+            () => PrizeBook.Owe(State, key, today, count + 1, seed));
         return (result, result == QuestRewardResult.Granted);
     }
 

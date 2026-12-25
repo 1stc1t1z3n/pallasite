@@ -137,7 +137,10 @@ public sealed class DungeonEntryTests
         pa.SpawnedOn.Should().BeSameAs(pb.SpawnedOn);
         var first = (Map)pa.SpawnedOn!;
         first.IsCopy.Should().BeTrue();
-        (pa.PositionX, pa.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the client was told the entry, not the exit the row has");
+        // the members are put one or two paces apart: the first of them stands on the entry
+        var firstOne = new[] { pa, pb }.Single(p => p.CopyPlace!.Slot == 0);
+        (firstOne.PositionX, firstOne.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the client was told the entry, not the exit the row has");
+        (pa.PositionX, pa.PositionY).Should().NotBe((pb.PositionX, pb.PositionY), "not both on one point");
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
         await b.WaitForAsync<SpawnCharacter>(s => s.Vid == pa.Vid, Timeout, ct);
         var row = await RowAsync(server, pa, ct);
@@ -151,7 +154,8 @@ public sealed class DungeonEntryTests
         var (pc, pd) = ((PlayerEntity)server.Player("Masmorra3"), (PlayerEntity)server.Player("Masmorra4"));
         pc.SpawnedOn.Should().BeSameAs(pd.SpawnedOn);
         pc.SpawnedOn.Should().NotBeSameAs(first);
-        (pc.PositionX, pc.PositionY).Should().Be((pa.PositionX, pa.PositionY), "the same coordinates");
+        var secondOne = new[] { pc, pd }.Single(p => p.CopyPlace!.Slot == 0);
+        (secondOne.PositionX, secondOne.PositionY).Should().Be((firstOne.PositionX, firstOne.PositionY), "the same coordinates");
         await c.WaitForAsync<SpawnCharacter>(s => s.Vid == pd.Vid, Timeout, ct);
         await a.SyncAsync(ct);
         a.TryTake<SpawnCharacter>(s => s.Vid == pc.Vid || s.Vid == pd.Vid, out _).Should().BeFalse("another copy: no packet of it reaches this one");
@@ -166,7 +170,7 @@ public sealed class DungeonEntryTests
         await using var _b2 = b2;
         pb = (PlayerEntity)server.Player("Masmorra2");
         pb.SpawnedOn.Should().BeSameAs(first);
-        (pb.PositionX, pb.PositionY).Should().Be((ENTRY_X, ENTRY_Y));
+        (pb.PositionX, pb.PositionY).Should().Be(Pallasite.Game.Dungeons.DungeonManager.Spread(first, (ENTRY_X, ENTRY_Y), pb.CopyPlace!.Slot), "back at the place of his slot");
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
 
         // the way out: one by the leave of the staff, the others when their copy closes
@@ -187,7 +191,8 @@ public sealed class DungeonEntryTests
         foreach (var name in new[] { "Masmorra2", "Masmorra3", "Masmorra4" })
         {
             var p = (PlayerEntity)server.Player(name);
-            (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+            p.PositionX.Should().BeInRange(EXIT_X - 200, EXIT_X + 200, name + " at the exit, one or two paces from the others");
+            p.PositionY.Should().BeInRange(EXIT_Y - 200, EXIT_Y + 200, name);
             p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
         }
 
@@ -201,7 +206,8 @@ public sealed class DungeonEntryTests
         foreach (var name in new[] { "Masmorra1", "Masmorra2", "Masmorra3", "Masmorra4" })
         {
             var saved = await RowAsync(server, (PlayerEntity)server.Player(name), ct);
-            (saved.PositionX, saved.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+            saved.PositionX.Should().BeInRange(EXIT_X - 200, EXIT_X + 200, name); // one or two paces from the others
+            saved.PositionY.Should().BeInRange(EXIT_Y - 200, EXIT_Y + 200, name);
         }
     }
 
