@@ -114,6 +114,26 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         _all.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
             .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
 
+    /// <summary>
+    /// Who steps into the old portal of the base map of a dungeon reads, once, how to come in: the name of the guard and the point where he
+    /// stands (the cells of the world under the minimap, not the ones of the map). With several files for the map, the guard of the player's kingdom; none that is on: nothing
+    /// </summary>
+    public bool TellDoor(string mapName, PlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var files = _byId.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal).ToList();
+        if (files.Count == 0) return false;
+        var empire = player.Player.Empire;
+        var file = files.FirstOrDefault(d => monsters?.GetMonster(d.Entry.Npc) is { } npc && npc.Empire == empire) ?? files[0];
+        var language = player.Language;
+        var guardName = monsters?.GetMonster(file.Entry.Npc)?.TranslatedName is { Length: > 0 } name ? name : file.Entry.Npc.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var guardMap = world.GetMapByName(file.GuardMap);
+        var guard = guardMap?.Entities.OfType<MonsterEntity>().FirstOrDefault(e => e.EntityClass == file.Entry.Npc);
+        if (guardMap is null || guard is null) return false;
+        player.SendText(Texts.Dungeons.Door, [file.NameIn(language), guardName, guard.PositionX / 100, guard.PositionY / 100]); // the cells of the world, the base of the map included: what the player reads under the minimap
+        return true;
+    }
+
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
     /// <summary>The maps that are closed to walkers (only copied) and the dungeon each one belongs to: the start logs them</summary>
     internal List<(string Map, string Dungeon)> ClosedMaps { get; private set; } = [];
@@ -901,11 +921,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     }
 
     /// <summary>What a prize gave, in words: "2 x Name, 5000 yang"</summary>
-    private string Describe(uint yang, IReadOnlyList<PrizeItem> drawn)
+    private string Describe(uint yang, IReadOnlyList<PrizeItem> drawn, Language language)
     {
+        var numbers = TextFormat.For(language); // the separator of the player's language, as in every text
         var parts = new List<string>(drawn.Count + 1);
-        foreach (var item in drawn) parts.Add($"{item.Count} x {items?.GetItem(item.Item)?.TranslatedName ?? item.Item.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        if (yang > 0) parts.Add($"{yang} yang");
+        foreach (var item in drawn) parts.Add(string.Format(numbers, "{0} x {1}", item.Count, items?.GetItem(item.Item)?.TranslatedName ?? item.Item.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (yang > 0) parts.Add(string.Format(numbers, "{0} yang", yang));
         return parts.Count == 0 ? "-" : string.Join(", ", parts);
     }
 
@@ -918,7 +939,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         try
         {
             var result = await quest.ClaimAsync(prize?.Yang ?? 0, drawn);
-            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven, Describe(prize?.Yang ?? 0, drawn));
+            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven, Describe(prize?.Yang ?? 0, drawn, player.Language));
             else if (tell && result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
         }
         catch (DeadLetterException e)

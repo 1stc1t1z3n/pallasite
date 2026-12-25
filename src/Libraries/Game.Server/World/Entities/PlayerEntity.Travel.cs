@@ -89,7 +89,13 @@ public partial class PlayerEntity
         StandOn(portal);
         if (!walkedIn) return;
 
-        if (portal!.Kind == EEntityType.WARP) TryTravel(portal.X, portal.Y, portal.Empire);
+        if (portal!.Door is { } door)
+        {
+            _onlyCopied?.TellDoor(door, this); // it takes nobody: he is told where the guard is
+            return;
+        }
+
+        if (portal.Kind == EEntityType.WARP) TryTravel(portal.X, portal.Y, portal.Empire);
         else if (MayTravel(portal.Empire, inside: true))
         {
             _lastGoto = HitClock;

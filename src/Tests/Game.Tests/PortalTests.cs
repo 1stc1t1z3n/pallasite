@@ -523,13 +523,15 @@ public sealed class PortalTests : IDisposable
     }
 
     [Fact]
-    public void APortalToAMapThatIsOnlyCopied_StaysClosed()
+    public void APortalToAMapThatIsOnlyCopied_IsLoggedAsClosed_AndIsOnlyADoorThatSaysWhereTheGuardIs()
     {
         var services = Substitute.For<IServiceProvider>();
         services.GetService(typeof(IOnlyCopied)).Returns(new Copied());
         var lines = new List<string>();
 
-        Portal.Open(Stands(EEntityType.WARP), Real, services, new Lines(lines)).Should().BeNull();
+        var door = Portal.Open(Stands(EEntityType.WARP), Real, services, new Lines(lines));
+        door.Should().NotBeNull("the door is kept: who walks in is told where the guard is");
+        door!.Door.Should().Be("test_map");
         lines.Should().ContainSingle().Which.Should().Contain("test_map only exists to be copied");
         Portal.Open(Stands(), Real, services, new Lines(lines)).Should().NotBeNull("a GOTO is of who is inside");
     }
