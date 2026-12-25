@@ -331,6 +331,25 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         loaded.GetMapByName(name) as Map ??
         throw new FatalLoadException($"dungeons/{dungeon.Id}: {what} {name} is not a map of this process (the places live in its memory)");
 
+    /// <summary>Where, around a point, the member of this slot stands: one or two paces from the others (a pace is 100 units), on ground that can be walked. Slot 0 stands on the point</summary>
+    private static readonly (int X, int Y)[] Around =
+    [
+        (0, 0), (100, 0), (-100, 0), (0, 100), (0, -100), (100, 100), (-100, 100), (100, -100), (-100, -100),
+        (200, 0), (-200, 0), (0, 200), (0, -200), (200, 200), (-200, 200), (200, -200), (-200, -200),
+    ];
+
+    internal static (int X, int Y) Spread(IMap? map, (int X, int Y) point, int slot)
+    {
+        for (var i = 0; i < Around.Length; i++)
+        {
+            var (x, y) = (point.X + Around[(slot + i) % Around.Length].X, point.Y + Around[(slot + i) % Around.Length].Y);
+            if (map is not Map m || (m.IsPositionInside(x, y) && !m.IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT)))
+                return (x, y);
+        }
+
+        return point;
+    }
+
     internal static (int X, int Y) Corner(Map map, int x, int y) => ((int)map.Position.X + x * 100, (int)map.Position.Y + y * 100);
 
     private static void CheckGround(Map map, (int X, int Y) at, DungeonFile dungeon, string what)
@@ -475,7 +494,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var made = new List<PlayerEntity>(members.Count);
         foreach (var member in members)
         {
-            if (real.Enter(member.Player.Id, copy, entry, exit) is null)
+            if (real.Enter(member.Player.Id, copy, entry, exit) is { } given) given.Slot = made.Count;
+            else
             {
                 // nobody goes: what was given is taken back and the copy ends with the places it had
                 foreach (var done in made) real.RemovePlace(done.Player.Id);
@@ -499,7 +519,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         _running.Add(run);
         foreach (var member in made)
         {
-            member.EnterCopy(entry.X, entry.Y);
+            var slot = member.CopyPlace?.Slot ?? 0;
+            var at = Spread(copy, entry, slot);
+            member.EnterCopy(at.X, at.Y);
             if (member.WarpTo is null)
             {
                 // the warp cannot be made (no core for the entry): this one stays, and its place goes

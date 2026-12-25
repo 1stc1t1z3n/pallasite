@@ -1304,4 +1304,16 @@ public sealed class DungeonPhaseTests : IDisposable
         OwedAfter((p, _) => { for (var i = 0; i < 5; i++) p.Worked(1); }, phaseActs: 5).Should().BeFalse("five acts that do not make the share");
         OwedAfter((p, _) => { p.Cast(); p.Cast(); }, phaseActs: 5).Should().BeTrue("two casts on members are enough alone");
     }
+
+    [Fact]
+    public void TheMembersOfAParty_AreNotAllPutOnOnePoint_OneOrTwoPacesApartOnWalkableGround()
+    {
+        var copy = _tick.World.MakeCopy("test_map", 1)!;
+        var point = Corner(copy, 500, 500);
+        var spots = Enumerable.Range(0, 5).Select(slot => DungeonManager.Spread(copy, point, slot)).ToList();
+
+        spots.Distinct().Should().HaveCount(5);
+        spots[0].Should().Be(point, "the first stands on the point");
+        spots.Skip(1).Should().OnlyContain(s => Math.Abs(s.X - point.X) <= 200 && Math.Abs(s.Y - point.Y) <= 200);
+    }
 }

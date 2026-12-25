@@ -100,7 +100,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
         var outOfDeaths = OutOfDeaths(player.Player.Id);
-        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = _floor };
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = DungeonManager.Spread(Copy, _floor, place.Slot) };
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
     }
 
@@ -374,7 +374,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             place.Entry = floor;
             if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
-            player.PutOnFloor(floor.X, floor.Y);
+            var at = DungeonManager.Spread(Copy, floor, place.Slot);
+            player.PutOnFloor(at.X, at.Y);
             player.TellDungeon();
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {

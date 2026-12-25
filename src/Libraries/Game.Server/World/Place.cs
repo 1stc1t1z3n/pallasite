@@ -55,6 +55,9 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
 
     public int PhasesActed { get; set; }
 
+    /// <summary>Which of the party he is, from 0: the entry, a floor and the exit put the members one or two paces apart by it, not all on one point (<c>DungeonManager.Spread</c>)</summary>
+    public int Slot { get; set; }
+
     /// <summary>The character has been in the copy: from then on every phase that ends counts for it, also while it is away</summary>
     public bool Entered { get; set; }
 
