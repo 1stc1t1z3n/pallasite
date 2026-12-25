@@ -48,8 +48,8 @@ public static partial class Texts
             "Item not found.");
 
         public static readonly Text SkillBookNotFound = new("gm.skill-book-not-found",
-            "Livro de habilidade ({0}) não encontrado.",
-            "Skill book ({0}) not found.");
+            "Livro de habilidade ({0:D}) não encontrado.",
+            "Skill book ({0:D}) not found.");
 
         public static readonly Text MapAmbiguous = new("gm.map-ambiguous",
             "O nome do mapa é ambíguo:",
@@ -80,12 +80,12 @@ public static partial class Texts
             "Monster spawned at ({0}|{1}).");
 
         public static readonly Text GuildId = new("gm.guild-id",
-            "Id da Guild: {0}",
-            "Guild id: {0}");
+            "Id da Guild: {0:D}",
+            "Guild id: {0:D}");
 
         public static readonly Text GuildOwnerId = new("gm.guild-owner-id",
-            "Id do dono da Guild: {0}",
-            "Guild owner id: {0}");
+            "Id do dono da Guild: {0:D}",
+            "Guild owner id: {0:D}");
 
         public static readonly Text NoticeUsage = new("gm.notice-usage",
             "Uso: /notice <mensagem>",
@@ -156,8 +156,8 @@ public static partial class Texts
             "The value stays between -10^15 and 10^15.");
 
         public static readonly Text FlagValue = new("gm.flag-value",
-            "{0} = {1}",
-            "{0} = {1}");
+            "{0} = {1:D}",
+            "{0} = {1:D}");
 
         public static readonly Text ValueInvalid = new("gm.value-invalid",
             "Valor inválido.",

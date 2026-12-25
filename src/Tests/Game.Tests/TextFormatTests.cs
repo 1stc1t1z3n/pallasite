@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.Game;
 
 namespace Game.Tests;
 
@@ -31,5 +32,24 @@ public class TextFormatTests
         Prize.Format(Language.En, 1234.5).Should().Be("You got 1234.5 yang.");
         Prize.Format(Language.En, "a name").Should().Be("You got a name yang.");
         Two.Format(Language.Pt, 5_000, "x").Should().Be("5.000 de x");
+    }
+
+    [Fact]
+    public void AnIdIsWrittenWithNoSeparator_AndThePriceBesideItKeepsIt()
+    {
+        foreach (var language in new[] { Language.Pt, Language.En })
+        {
+            var listing = Texts.Market.WarnListing.Format(language, new object?[] { 12529u, 600_000L, 700_000L, 1_234_567L, "acct" });
+            listing.Should().Contain("12529").And.Contain("1234567").And.NotContain("12.529").And.NotContain("12,529");
+            listing.Should().Match(language == Language.En ? "*600,000*700,000*" : "*600.000*700.000*");
+
+            var price = Texts.Market.WarnPrice.Format(language, new object?[] { 12529u, 600_000L, 700_000L, 1_234_567L, "a", "b" });
+            price.Should().Contain("12529").And.Contain("1234567");
+
+            Texts.Gm.GuildId.Format(language, 12_345u).Should().Contain("12345");
+            Texts.Gm.GuildOwnerId.Format(language, 12_345u).Should().Contain("12345");
+            Texts.Gm.SkillBookNotFound.Format(language, 50_300u).Should().Contain("50300");
+            Texts.Gm.FlagValue.Format(language, "flag", 4_000L).Should().Be("flag = 4000");
+        }
     }
 }

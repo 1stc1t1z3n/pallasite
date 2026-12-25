@@ -39,6 +39,8 @@ and `src/Features/DailyEvent` is a complete example.
    }
    ```
 
+   A text writes a whole number of 1000 or more with the separator of the player's language (600.000 or 600,000). A number that is an id and not an amount (a vnum, a guild, a listing, a code) is written `{0:D}` in the template, and has none.
+
 4. List it in `Executables/Game/Program.cs` and `Executables/Single/SingleHost.cs`: `Services.AddFeature<RainFeature>()`.
 5. Turn it on: `"Features": { "rain": { "Enabled": true, "Percent": 50 } }`.
 6. Test it: unit tests for its rules and an E2E with bots (`Tests/E2E/FeatureTests.cs`).
