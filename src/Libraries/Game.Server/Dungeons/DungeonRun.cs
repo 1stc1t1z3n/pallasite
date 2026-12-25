@@ -330,16 +330,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private int _party = 1; // the members in the copy when this floor began (at least 1)
 
-    private int PartyInside()
-    {
-        var count = 0;
-        foreach (var place in world.AllPlaces)
-        {
-            if (place.Map == Copy && PlayerOf(place.CharacterId) is { LeftTheGame: false } p && p.SpawnedOn == Copy) count++;
-        }
-
-        return Math.Max(1, count);
-    }
+    /// <summary>The party is counted by its places: who has the right to be in the copy counts, offline, on the way or dead; who left for good has none</summary>
+    private int PartyByPlaces() => Math.Max(1, Copy.PlaceCount);
 
     private void Begin(int index, TickContext ctx)
     {
@@ -363,7 +355,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 #pragma warning restore CA5394
         var newFloor = floor != _floor;
         if (newFloor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
-        if (index == 0 || newFloor) _party = PartyInside(); // who is in at the start of the floor: it does not change when somebody leaves
+        if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
         Put(phase.Spawn ?? [], first: true);

@@ -1439,6 +1439,51 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void TheParty_IsCountedByItsPlaces_AMemberAwayCounts_OneWhoLeftForGoodDoesNot()
+    {
+        // offline when the first floor begins: he has his place, so he counts
+        var (run, copy) = Make(GrowingFile(60));
+        var players = new[] { Player(copy), Player(copy), Player(copy) };
+        foreach (var p in players) p.SpawnedOn = copy;
+        players[2].LeftTheGame = true;
+        Step(run, 100);
+        Step(run, 100);
+        run.AliveMonsters.Single().MaxHealth.Should().Be(2200, "three places, one of them offline");
+
+        // one who left before the floor began has no place: two count
+        var (run2, copy2) = Make(GrowingFile(60));
+        var second = new[] { Player(copy2), Player(copy2), Player(copy2) };
+        foreach (var p in second) p.SpawnedOn = copy2;
+        _tick.World.RemovePlace(second[2].Player.Id);
+        Step(run2, 100);
+        Step(run2, 100);
+        run2.AliveMonsters.Single().MaxHealth.Should().Be(1600, "two places");
+    }
+
+    [Fact]
+    public void AFloorThatBeginsAfterTheRestOfAPhase_CountsThePlacesThen_NotWhoIsOnline()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": "all" }, "restSeconds": 1 },
+                        { "at": { "x": 520, "y": 520 }, "spawn": [ { "monster": 42, "x": 520, "y": 520, "lifePerMemberPercent": 60 } ], "until": { "killed": "all" } } ]
+            """));
+        var players = new[] { Player(copy), Player(copy), Player(copy) };
+        foreach (var p in players) p.SpawnedOn = copy;
+        Step(run, 100);
+        Step(run, 100);
+        Kill(run, 1);
+        players[1].LeftTheGame = true; // away while the phase rests: his place stays
+        _tick.World.RemovePlace(players[2].Player.Id); // and one leaves for good
+        Step(run, 100);
+        Step(run, 1_200);
+        Step(run, 100);
+
+        run.Phase.Should().Be(1);
+        run.AliveMonsters.Single().MaxHealth.Should().Be(1600, "two places when the second floor begins, one of them away");
+    }
+
+    [Fact]
     public void AFileWithABadLifePerMember_IsRefused()
     {
         var act = () => DungeonFile.Parse("cave.json", GrowingFile(501));
