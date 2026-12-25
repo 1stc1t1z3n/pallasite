@@ -446,6 +446,61 @@ public sealed class SkillHitsInTimeTests : IDisposable
         world.Connections[0].Closed.Should().BeFalse();
     }
 
+    // ---- the ambush is judged from where the two stand ----
+
+    private long AmbushDamage(TickWorld world, PlayerEntity player, MonsterEntity victim, double victimFacing, double bearingFromVictim, float attackerFacing)
+    {
+        // the attacker stands 100 units from the victim in the direction (bearingFromVictim) seen from the victim: the victim's own facing is 0 for the front
+        var (dx, dy) = Pallasite.Core.Utils.MathUtils.GetDeltaByDegree(bearingFromVictim);
+        victim.Rotation = (float)victimFacing;
+        victim.Health = 1_000_000_000;
+        player.PositionX = victim.PositionX + (int)Math.Round(dx * 100);
+        player.PositionY = victim.PositionY + (int)Math.Round(dy * 100);
+        player.Rotation = attackerFacing;
+        Use(player, ESkill.AMBUSH);
+        var before = victim.Health;
+        Skills(player).HitWithSkill(ESkill.AMBUSH, victim, byShot: false).Should().BeTrue();
+        return before - victim.Health;
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void TheAmbush_IsJudgedFromWhereTheTwoStand_NotFromTheAttackersOwnAngle(double victimFacing)
+    {
+        var world = World();
+        _table[ESkill.AMBUSH] = new SkillData
+        {
+            Id = ESkill.AMBUSH, Number = 2, Type = ESkillCategoryType.NINJA_SKILLS, MaxLevel = 1, Flags = ESkillFlags.ATTACK, SkillType = ESkillType.MELEE,
+            PointPoly = "-1000", PointOn = "HP", MaxHit = 1, TargetRange = 500
+        };
+        var player = Archer(world, ESkill.AMBUSH);
+        player.Player.PlayerClass = EPlayerClassGendered.NINJA_FEMALE;
+        player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        player.Skills.SetLevel(ESkill.AMBUSH, ESkillLevel.NORMAL17);
+        var victim = Mob(world, player);
+
+        // the victim looks along victimFacing: who stands the other way round from where it looks is behind it
+        long At(double bearingFromVictim, float attackerFacing) => AmbushDamage(world, player, victim, victimFacing, bearingFromVictim, attackerFacing);
+        var behind = At(victimFacing + 180, 0);
+        var front = At(victimFacing, 0);
+        var left = At(victimFacing + 90, 0);
+        var right = At(victimFacing - 90 + 360, 0);
+
+        behind.Should().BeGreaterThan(front, "from behind the ambush hurts more");
+        left.Should().Be(front, "from the side it is the same as in front");
+        right.Should().Be(front);
+        // the attacker turned any way he likes: nothing changes
+        foreach (var own in new float[] { 0, 90, 180, 270, 45 })
+        {
+            At(victimFacing + 180, own).Should().Be(behind, $"behind, attacker facing {own}");
+            At(victimFacing, own).Should().Be(front, $"in front, attacker facing {own}");
+            At(victimFacing + 90, own).Should().Be(left, $"on a side, attacker facing {own}");
+        }
+    }
+
     [Fact]
     public void TheHandler_RightAfterMounting_DropsAClassMotion_CountsIt_AndKeepsTheConnection()
     {

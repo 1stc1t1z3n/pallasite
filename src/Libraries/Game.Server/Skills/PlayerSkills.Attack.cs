@@ -602,7 +602,7 @@ public partial class PlayerSkills
         {
             case ESkill.AMBUSH:
                 return (int)(damage * SkillDamage.AmbushAdjust(
-                    SkillDamage.AngleBetween(_player.Rotation, victim.Rotation), dagger,
+                    SkillDamage.AmbushAngle(_player.PositionX, _player.PositionY, victim.PositionX, victim.PositionY, victim.Rotation), dagger,
                     _skillsOptions.AmbushBehindAngle, _skillsOptions.AmbushBehindAdjust, _skillsOptions.AmbushOtherAdjust,
                     _skillsOptions.AmbushDaggerAddition));
             case ESkill.FAST_ATTACK when dagger:
