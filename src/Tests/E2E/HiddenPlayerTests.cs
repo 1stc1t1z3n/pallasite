@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
@@ -283,10 +284,17 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await HideAsync(s.PlayerA);
 
         await s.A.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = s.PlayerB.Vid }, ct);
-        await s.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.CannotTradeNow.Format(Language.Pt), Timeout, ct);
-
+        await s.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Refusal.Hidden.Format(Language.Pt), Timeout, ct);
         s.PlayerA.Trade.Should().BeNull();
         s.PlayerA.Hidden.Should().BeTrue();
+
+        // a party mate who asks him: the asker is told he cannot, and the hidden one reads why nothing came of it
+        var seen = s.A.PacketLog.Count;
+        await s.B.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = s.PlayerA.Vid }, ct);
+        await s.B.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.OtherCannotTradeNow.Format(Language.Pt, s.PlayerA.Name), Timeout, ct);
+        await s.A.SyncAsync(ct);
+        s.A.PacketLog.Skip(seen).Select(e => e.Packet).OfType<ChatOutcoming>().Should().Contain(c => c.Message == Texts.Refusal.Hidden.Format(Language.Pt));
+        s.PlayerA.Trade.Should().BeNull();
     }
 
     [Fact]

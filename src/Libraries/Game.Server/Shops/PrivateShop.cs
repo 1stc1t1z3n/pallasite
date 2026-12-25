@@ -129,9 +129,9 @@ internal sealed class PrivateShop
     internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
         var items = owner.ItemManager;
-        if (owner.WhyNot(Activity.Trade) is not null)
+        if (owner.WhyNot(Activity.Trade) is { } why0)
         {
-            owner.SendText(Texts.PrivateShops.CannotOpen);
+            owner.SendText(why0.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.PrivateShops.CannotOpen);
             return null;
         }
 
