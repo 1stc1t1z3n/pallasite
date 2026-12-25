@@ -930,11 +930,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     }
 
     /// <summary>What a prize gave, in words: "2 x Name, 5000 yang"</summary>
-    private string Describe(uint yang, IReadOnlyList<PrizeItem> drawn)
+    private string Describe(uint yang, IReadOnlyList<PrizeItem> drawn, Language language)
     {
+        var numbers = TextFormat.For(language); // the separator of the player's language, as in every text
         var parts = new List<string>(drawn.Count + 1);
-        foreach (var item in drawn) parts.Add($"{item.Count} x {items?.GetItem(item.Item)?.TranslatedName ?? item.Item.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        if (yang > 0) parts.Add($"{yang} yang");
+        foreach (var item in drawn) parts.Add(string.Format(numbers, "{0} x {1}", item.Count, items?.GetItem(item.Item)?.TranslatedName ?? item.Item.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (yang > 0) parts.Add(string.Format(numbers, "{0} yang", yang));
         return parts.Count == 0 ? "-" : string.Join(", ", parts);
     }
 
@@ -947,7 +948,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         try
         {
             var result = await quest.ClaimAsync(prize?.Yang ?? 0, drawn);
-            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven, Describe(prize?.Yang ?? 0, drawn));
+            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven, Describe(prize?.Yang ?? 0, drawn, player.Language));
             else if (tell && result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
         }
         catch (DeadLetterException e)

@@ -236,6 +236,8 @@ public sealed class DungeonRunTests
 
         await WinAsync(1);
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD) == yang + 5000), "the yang of the prize", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(a.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Any(m => m.Message.Contains("5.000 yang", StringComparison.Ordinal))),
+            "the line of the prize writes the yang with the separator of the language", ct);
         (await OnTheTickAsync(server, () => pa.Inventory.Items.Count)).Should().Be(things + 1, "the item of the prize");
         var quest = await OnTheTickAsync(server, () => pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State);
         (await OnTheTickAsync(server, () => (quest.Name, quest.GetFlag("n.prize_cave"), quest.GetFlag("seed")))).Should().Be(("free", 1, 0), "given, counted once, the draw gone");
