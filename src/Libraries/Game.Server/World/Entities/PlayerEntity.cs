@@ -1406,7 +1406,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Points of life that this player dealt to a monster, took from one, or gave back to a member: what the prize of a dungeon asks of a phase (<see cref="Place.Work"/>)</summary>
     internal void Worked(long points)
     {
-        if (points > 0 && CopyPlace is { } place) place.Work += points;
+        if (points > 0 && CopyPlace is { } place)
+        {
+            place.Work += points;
+            place.Acts++;
+        }
     }
 
     /// <summary>A strengthening or a cleansing on a member of the party (<see cref="Place.Casts"/>)</summary>

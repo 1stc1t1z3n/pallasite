@@ -53,11 +53,11 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent };
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs };
         copy.Rules = run;
         return (run, copy);
     }
@@ -375,7 +375,7 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     /// <summary>One phase with one monster of 1000 life (a phase asks 10: 1 percent), won with <paramref name="work"/> done by one character: whether the prize is owed to him</summary>
-    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10, int workPercent = 1)
+    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10, int workPercent = 1, int phaseActs = 1)
     {
         var json = File($$"""
             "timeLimitSeconds": 600,
@@ -384,7 +384,7 @@ public sealed class DungeonPhaseTests : IDisposable
             """);
         var manager = _tick.Get<DungeonManager>();
         manager.Set([DungeonFile.Parse("cave.json", json)]);
-        var (run, copy) = Make(json, workPercent: workPercent);
+        var (run, copy) = Make(json, workPercent: workPercent, phaseActs: phaseActs);
         run.OnWon = manager.Won;
         var player = Player(copy, level);
         Step(run);
@@ -1290,5 +1290,18 @@ public sealed class DungeonPhaseTests : IDisposable
             var act = () => DungeonFile.Parse("cave.json", File("\"timeLimitSeconds\": 600, " + bad));
             act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("phases[0]");
         }
+    }
+
+    // ---- the play of a whole dungeon: the acts of a phase, the words, the places ----
+
+    [Fact]
+    public void OneBlowOfAStrongCharacter_IsNotATakingPart_FiveActsAre_AndTwoCastsAreEnoughAlone()
+    {
+        OwedAfter((p, m) => m.Damage(p, EDamageType.NORMAL, 450), phaseActs: 5).Should().BeFalse("one blow is above the share of a small phase, but it is one act");
+        OwedAfter((p, m) => { for (var i = 0; i < 5; i++) m.Damage(p, EDamageType.NORMAL, 100); }, phaseActs: 5).Should().BeTrue("five blows");
+        OwedAfter((p, _) => { for (var i = 0; i < 4; i++) p.Worked(50); }, phaseActs: 5).Should().BeFalse("four acts of a share that is more than enough");
+        OwedAfter((p, _) => { for (var i = 0; i < 5; i++) p.Worked(2); }, phaseActs: 5).Should().BeTrue("five acts of a healing or a blow taken, and the share together");
+        OwedAfter((p, _) => { for (var i = 0; i < 5; i++) p.Worked(1); }, phaseActs: 5).Should().BeFalse("five acts that do not make the share");
+        OwedAfter((p, _) => { p.Cast(); p.Cast(); }, phaseActs: 5).Should().BeTrue("two casts on members are enough alone");
     }
 }

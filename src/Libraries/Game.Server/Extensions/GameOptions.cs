@@ -237,6 +237,12 @@ public class DungeonOptions
     /// </summary>
     public int PhaseWorkPercent { get; set; } = 1;
 
+    /// <summary>
+    /// The acts a character must have in a phase besides that share (0 to 100; a blow that did damage, a blow taken from a monster, a healing that gave life back:
+    /// one each). One blow of a strong character is more than the share of a small phase. Two casts on members are enough alone
+    /// </summary>
+    public int PhaseActs { get; set; } = 5;
+
     /// <summary>Seconds after the last hit given or taken in which a character cannot leave a copy by its own will (0: no wait). The dead may</summary>
     public int FightSeconds { get; set; } = 10;
 
@@ -274,11 +280,11 @@ public class DungeonOptions
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
-                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 && MaxLivePerAddress is >= 0 and <= 500 && PhaseWorkPercent is >= 0 and <= 100 &&
+                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 && MaxLivePerAddress is >= 0 and <= 500 && PhaseWorkPercent is >= 0 and <= 100 && PhaseActs is >= 0 and <= 100 &&
                            MaxArenaCopies is >= 0 and <= MaxCopiesLimit && (NoActCloseSeconds == 0 || NoActCloseSeconds is >= 30 and <= MaxSeconds) && ClaimTries is >= 1 and <= 20 &&
                            Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
+    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
 }
 
 /// <summary>BAL-11: the sash</summary>

@@ -513,6 +513,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     }
 
     private static List<PlayerEntity>? Members(World.World real, PlayerEntity leader, DungeonFile dungeon)
+            PhaseActs = options.Value.Dungeons.PhaseActs,
     {
         var entry = dungeon.Entry;
         var members = new List<PlayerEntity>();

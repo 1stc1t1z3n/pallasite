@@ -35,6 +35,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// <summary>The share of a phase's monster life, in percent, that one character must have dealt, taken or healed to have taken part in the phase (<c>Game:Dungeons:PhaseWorkPercent</c>)</summary>
     public int WorkPercent { get; init; } = 1;
 
+    /// <summary>The acts a character must have in a phase besides the share of life: a blow that did damage, a blow taken, a healing that gave life back. One blow of a strong character is more than the share of a small phase (<c>Game:Dungeons:PhaseActs</c>). Two casts on members are enough alone</summary>
+    public int PhaseActs { get; init; } = 5;
+
     /// <summary>The address the leader came from, for the limit of copies of one address (null: staff, or none known). Only in memory</summary>
     public string? Address { get; init; }
     private ServerTimestamp _lastWave = start;
@@ -181,10 +184,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             if (place.Entered)
             {
                 place.PhasesRan++;
-                if (2 * place.Work + place.Casts * need >= 2 * need) place.PhasesActed++; // a cast is half of the share, counted in halves so that nothing rounds
+                // a cast is half of the share, counted in halves so that nothing rounds; the share needs its acts too, and two casts on members are enough alone
+                if (place.Casts >= 2 || (2 * place.Work + place.Casts * need >= 2 * need && place.Acts >= PhaseActs)) place.PhasesActed++;
             }
 
-            (place.Work, place.Casts) = (0, 0);
+            (place.Work, place.Casts, place.Acts) = (0, 0, 0);
         }
     }
 
