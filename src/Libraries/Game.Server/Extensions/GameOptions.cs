@@ -632,6 +632,13 @@ public class AggroOptions
     /// <summary>How near another must be to take a target whose weight fell under his</summary>
     public int SwitchRange { get; set; } = 5000;
 
+    /// <summary>
+    /// How far, in units (100 a cell), a monster that has no target strolls from the place where it was put: its steps keep inside this circle, and one that is
+    /// outside it (it was led away) walks back in. 0: no limit (each step starts from where it stands, and in time it drifts away). Not for a monster that
+    /// was led away by a fight: that one goes home as before
+    /// </summary>
+    public int WanderRadius { get; set; } = 1500;
+
     /// <summary>Of a hit on a group's leader, the others get the weight divided by this</summary>
     public int LeaderShareDivisor { get; set; } = 2;
 
@@ -640,7 +647,7 @@ public class AggroOptions
 
     internal bool IsValid => Positive(RangedHitFactor) && Positive(MagicFactor) && Positive(RangedSkillFactor) &&
                              Positive(TargetFactor) && HoldMs >= 0 && StepMs > 0 && DecayLevelDivisor > 0 && DecayFlat >= 0 && SwitchRange >= 0 &&
-                             LeaderShareDivisor > 0 && MemberShareDivisor > 0;
+                             LeaderShareDivisor > 0 && MemberShareDivisor > 0 && WanderRadius is >= 0 and <= 100_000;
 
     private static bool Positive(double factor) => double.IsFinite(factor) && factor > 0;
 

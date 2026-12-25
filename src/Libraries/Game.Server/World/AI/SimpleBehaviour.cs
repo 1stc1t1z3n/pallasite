@@ -145,17 +145,29 @@ public class SimpleBehaviour : IBehaviour
     {
         if (_entity is null) return;
 
+        var leash = _aggro.WanderRadius;
         for (var attempt = 0; attempt < MAX_POSITION_ATTEMPTS; attempt++)
         {
             var distance = _random.Next(MOVE_MIN_DISTANCE, MOVE_MAX_DISTANCE + 1);
             var (angleDx, angleDy) = MathUtils.GetDeltaByDegree(_random.Next(0, 360));
 
             var delta = new Vector2((float)(distance * angleDx), (float)(distance * angleDy));
+            var to = _entity.Position() + delta;
+            if (leash > 0 && Vector2.DistanceSquared(to, new Vector2(_spawnX, _spawnY)) > (double)leash * leash) continue; // round the place where it was put
 
-            if (TryGoto(_entity.Position() + delta, startAt))
+            if (TryGoto(to, startAt))
             {
                 return;
             }
+        }
+
+        if (leash <= 0 || Vector2.DistanceSquared(_entity.Position(), new Vector2(_spawnX, _spawnY)) <= (double)leash * leash / 4) return; // inside the half: it stays
+        // none of the steps fits (it stands at the edge of the circle, or outside it): a place inside, round where it was put
+        for (var attempt = 0; attempt < MAX_POSITION_ATTEMPTS; attempt++)
+        {
+            var distance = _random.Next(0, leash / 2 + 1);
+            var (angleDx, angleDy) = MathUtils.GetDeltaByDegree(_random.Next(0, 360));
+            if (TryGoto(new Vector2((float)(_spawnX + distance * angleDx), (float)(_spawnY + distance * angleDy)), startAt)) return;
         }
     }
 

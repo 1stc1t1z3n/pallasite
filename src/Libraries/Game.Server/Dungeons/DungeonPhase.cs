@@ -23,6 +23,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         {
             if (s is null || (s.Monster == 0) == (s.Group == 0) || s.Count is < 1 or > DungeonFile.MaxMonstersAtOnce || s.X < 0 || s.Y < 0)
                 return "a spawn needs a monster or a group (one of them), a count of 1 to 60 and a place that is not negative";
+            if (s.LifePerMemberPercent is < 0 or > 500) return "a spawn's lifePerMemberPercent is 0 to 500";
         }
 
         if ((Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce || (Waves?.Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce)
@@ -61,7 +62,8 @@ internal sealed record PhaseThreshold(int BelowPercent, uint Group = 0, uint Mon
 internal sealed record DungeonPoint(int X, int Y);
 
 /// <summary>A monster (<c>monster</c>) or a group of group.txt (<c>group</c>: its leader and members), <c>count</c> times, near (x, y)</summary>
-internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0);
+/// <param name="LifePerMemberPercent">The life of what it puts grows with the party: this many percent of the monster's life for each member after the first (the cave of three uses 60), by who is in at the start of the floor. 0: not at all</param>
+internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0, int LifePerMemberPercent = 0);
 
 /// <summary>More monsters every <c>everySeconds</c>; <c>drops</c> true lets them leave what they carry (not by default: a wave that never ends is a farm)</summary>
 internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false, int ExperiencePercent = PhaseWaves.DefaultExperiencePercent)

@@ -115,7 +115,19 @@ public sealed class MonsterEntity : Entity
 
     public override byte HealthPercentage
     {
-        get { return (byte)(Math.Min(Math.Max(Health / (double)Proto.Hp, 0), 1) * 100); }
+        get { return (byte)(Math.Min(Math.Max(Health / (double)MaxHealth, 0), 1) * 100); }
+    }
+
+    private long? _maxHealth;
+
+    /// <summary>The life it has when whole: the prototype's, or the one a dungeon grew it to for the party (<see cref="GrowLife"/>)</summary>
+    public long MaxHealth => _maxHealth ?? Proto.Hp;
+
+    /// <summary>A dungeon puts it with more life for a bigger party: <paramref name="percent"/> of the prototype's, whole now. The life bar, the regeneration and the share of the damage follow</summary>
+    internal void GrowLife(long percent)
+    {
+        _maxHealth = Math.Max(1, Proto.Hp * percent / 100);
+        Health = _maxHealth.Value;
     }
 
     public MonsterData Proto { get; private set; }
@@ -563,7 +575,7 @@ public sealed class MonsterEntity : Entity
             case EPoint.EXPERIENCE:
                 return Proto.Experience;
             case EPoint.MAX_HP:
-                return Proto.Hp;
+                return (uint)Math.Min(MaxHealth, uint.MaxValue);
             // the mob_proto resistances, in the order of both: sword, two-handed, dagger, bell, fan, bow, fire,
             // lightning, magic, wind (the 11th, poison, has no point). Signed, as the original keeps them: a
             // negative one (more damage) comes back as its two's complement, read with (int)GetPoint
