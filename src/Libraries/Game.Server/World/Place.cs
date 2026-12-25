@@ -64,11 +64,11 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// <summary>What the character did in the phase that runs, in points of life: the damage he dealt to monsters, the damage monsters dealt to him, the life he gave back to members</summary>
     public long Work { get; set; }
 
-    /// <summary>Strengthening or cleansing skills he cast on members in the phase that runs (each counts half of what a phase asks)</summary>
-    public int Casts { get; set; }
-
     /// <summary>The acts of the phase that runs: a blow that did damage, a blow taken from a monster, a healing that gave life back (one each)</summary>
     public int Acts { get; set; }
+
+    /// <summary>Strengthening or cleansing skills he cast on members in the phase that runs (each counts half of what a phase asks)</summary>
+    public int Casts { get; set; }
 
     /// <summary>The character was told, once, that what is left on the ground is lost with the copy</summary>
     public bool Told { get; set; }

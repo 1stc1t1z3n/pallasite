@@ -102,6 +102,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         var outOfDeaths = OutOfDeaths(player.Player.Id);
         if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = DungeonManager.Spread(Copy, _floor, place.Slot) };
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
+        else if (File.Deaths > 0) player.SendText(Texts.Dungeons.DeathsLeft, File.Deaths - DeathsOf(player.Player.Id));
     }
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
@@ -126,6 +127,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (Broken is not null) return End();
         Call();
         StepPhases(ctx);
+        WatchPresence(ctx);
         if (Broken is not null) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
@@ -143,6 +145,63 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         }
 
         return noAct is { } limit && Now == Stage.Fighting && NoAct(ctx, limit);
+    }
+
+    private enum Presence { Inside, Taken, Offline }
+
+    private readonly Dictionary<uint, (Presence State, string Name)> _present = new();
+    private ServerTimestamp _lastLook;
+
+    /// <summary>
+    /// Once a second: the others are told when a member leaves the dungeon (his place is gone, he cannot come back), is taken somewhere else, or
+    /// loses the connection, and when he is back. A member is followed from the first time he is inside
+    /// </summary>
+    private void WatchPresence(TickContext ctx)
+    {
+        if (Now == Stage.Won || Copy.Closing || ctx.ElapsedSince(_lastLook) < TimeSpan.FromSeconds(1)) return; // the way out at the end is no leaving
+        _lastLook = ctx.Timestamp;
+        foreach (var place in world.AllPlaces)
+        {
+            if (place.Map != Copy) continue;
+            var player = PlayerOf(place.CharacterId);
+            var now = player is null or { LeftTheGame: true } ? Presence.Offline
+                : player.SpawnedOn == Copy && player.WarpTo is null ? Presence.Inside : Presence.Taken;
+            var name = player?.Name;
+            if (!_present.TryGetValue(place.CharacterId, out var before))
+            {
+                if (now == Presence.Inside && name is not null) _present[place.CharacterId] = (now, name);
+                continue;
+            }
+
+            name ??= before.Name;
+            if (now == before.State) continue;
+            _present[place.CharacterId] = (now, name);
+            TellOthers(place.CharacterId, now switch
+            {
+                Presence.Inside => Texts.Dungeons.MemberBack,
+                Presence.Taken => Texts.Dungeons.MemberTaken,
+                _ => Texts.Dungeons.MemberLost,
+            }, name);
+        }
+
+        // a place that is gone: he left, and cannot come back
+        List<uint>? gone = null;
+        foreach (var (character, seen) in _present)
+        {
+            if (world.PlaceOf(character)?.Map == Copy) continue;
+            (gone ??= []).Add(character);
+            TellOthers(character, Texts.Dungeons.MemberLeft, seen.Name);
+        }
+
+        if (gone is not null) foreach (var character in gone) _present.Remove(character);
+    }
+
+    private void TellOthers(uint except, Text text, string name)
+    {
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity p && p.Player.Id != except) p.SendText(text, name);
+        }
     }
 
     /// <summary>A phase is under way and nobody acts: told 2 minutes before, and the copy closes at the limit. Any act starts the count again</summary>

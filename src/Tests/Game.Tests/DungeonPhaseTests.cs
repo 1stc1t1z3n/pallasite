@@ -1305,6 +1305,82 @@ public sealed class DungeonPhaseTests : IDisposable
         OwedAfter((p, _) => { p.Cast(); p.Cast(); }, phaseActs: 5).Should().BeTrue("two casts on members are enough alone");
     }
 
+    private static string Said(PlayerEntity player, Text text, params object[] args) => text.Format(player.Language, args);
+
+    private static bool ToldExactly(PlayerEntity player, string line) =>
+        ((FakeConnection)player.Connection).Packets!.OfType<ChatOutcoming>().Any(c => c.Message == line);
+
+    [Fact]
+    public void AWinnerWithoutThePrize_IsToldWhy_WithTheNumbers()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        var idle = Player(copy);
+        Step(run);
+        Kill(run, 1);
+        Step(run);
+
+        manager.OwedCharacters.Should().BeEmpty();
+        ToldExactly(idle, Said(idle, Texts.Dungeons.PrizeNotEnough, 0, 1, 1)).Should().BeTrue("0 of 1 phases, 1 needed");
+    }
+
+    [Fact]
+    public void EachDeath_SaysHowManyRestartsAreLeft_TheLastSaysItWasTheLast_AndRestartHereIsRefusedWithAClearText()
+    {
+        var json = File("""
+            "timeLimitSeconds": 600, "deaths": 2,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500, "count": 1 } ], "until": { "killed": "all" } } ]
+            """);
+        var (run, copy) = Make(json);
+        var player = Player(copy);
+        Step(run);
+
+        run.PlayerDied(player);
+        ToldExactly(player, Said(player, Texts.Dungeons.DeathsLeft, 1)).Should().BeTrue("one restart left after the first");
+        run.PlayerDied(player);
+        ToldExactly(player, Said(player, Texts.Dungeons.OutOfDeaths)).Should().BeTrue("the second was the last");
+        Said(player, Texts.Dungeons.OutOfDeaths).Should().Contain("Restart in town").And.NotContain("guard");
+
+        player.Die();
+        player.Respawn(false);
+        ToldExactly(player, Said(player, Texts.Dungeons.NoRestartHere)).Should().BeTrue("restart here is refused, and says why");
+    }
+
+    [Fact]
+    public void TheOthersAreToldWhenAMemberIsTakenAwayLosesTheConnectionIsBackOrLeaves()
+    {
+        var json = File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500, "count": 1 } ], "until": { "killed": "all" } } ]
+            """);
+        var (run, copy) = Make(json);
+        var (watcher, member) = (Player(copy), Player(copy));
+        foreach (var p in new[] { watcher, member }) p.SpawnedOn = copy;
+        Step(run, 1_100);
+
+        member.LeftTheGame = true;
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberLost, member.Name)).Should().BeTrue();
+        member.LeftTheGame = false;
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberBack, member.Name)).Should().BeTrue();
+        member.SpawnedOn = null; // taken somewhere else
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberTaken, member.Name)).Should().BeTrue();
+        member.SpawnedOn = copy;
+        Step(run, 1_100);
+        _tick.World.RemovePlace(member.Player.Id); // he left for good
+        Step(run, 1_100);
+        ToldExactly(watcher, Said(watcher, Texts.Dungeons.MemberLeft, member.Name)).Should().BeTrue();
+    }
+
     [Fact]
     public void TheMembersOfAParty_AreNotAllPutOnOnePoint_OneOrTwoPacesApartOnWalkableGround()
     {

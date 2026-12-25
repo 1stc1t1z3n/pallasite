@@ -2633,7 +2633,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (!town && !Restart.HereAllowed)
         {
-            this.SendText(Texts.Combat.RestartNotHere);
+            this.SendText(CopyPlace is not null && !InMatch ? Texts.Dungeons.NoRestartHere : Texts.Combat.RestartNotHere); // in a dungeon: no restarts left
             return;
         }
 
