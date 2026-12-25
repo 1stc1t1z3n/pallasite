@@ -121,6 +121,43 @@ third does nothing. A stun that does nothing is not counted and does not move th
 anew at the start of each round, and a new match starts with none. Every source follows it (skills and the stun of items), because it is in `Entity.StartStun`. Outside a match
 nothing changes. Slow and the other controls are not in this rule.
 
+### Slow in a match: proposal (S2-110, **waits for the owner**)
+
+Nothing here is built, and combat does not change until the owner says yes.
+
+**Today.** A slow takes 30 points of movement speed (`SlowPoints`; a player starts from 100). It does not stop anybody: the player still walks, hits and uses skills. A slow already on
+is not started again, but a new one may begin as soon as it ends. The slow of items lasts 4 seconds (`BonusSlowSeconds`). There is also a skill whose slow lasts more than 10 seconds and
+that may be used again before it ends. So the rule of the stun, copied as it is, would do nothing against it: its window of 10 seconds is over before a second slow can begin.
+
+**The choices**, with the seconds slowed in a round of 90 seconds. They are the most possible: every slow lands, and as soon as it may. In a fight there are fewer (the chance, the
+immunity, the distance). The long slow is taken as 20 seconds.
+
+| Choice | Long slow | Slow of items | Longest time slowed without a break | What the player feels |
+|---|---|---|---|---|
+| Today, no rule | 90 | 90 | the whole round | one slow may follow another until the round ends |
+| The rule of the stun as it is (10 seconds from the start of the first) | 90 | 54 | the whole round | it helps against items and not against the skill |
+| **1.** The window counts from the **end** of each slow: whole, half, nothing until 10 seconds without one | 70 | 36 | 30 | the skill keeps its length: one that lands takes a third of the round. Items lose the most |
+| **2. (recommended)** The rule of the stun, and **no slow lasts more than 4 seconds**: 4, then 2, then nothing, in 10 seconds from the start of the first | 54 | 54 | 6 | he is caught, and every 10 seconds he has at least 4 at his own speed to come near or get away |
+
+**Recommendation: 2.** It holds for a slow of any length, because the first and the second always fit in the window. It is easy to say: "in the arena a slow lasts 4 seconds, the
+second in a row half, the third nothing". And it is the window that the stun already has.
+
+What it costs: the first slow of items stays whole, but the long skill loses most of its slow in a match. It keeps its damage, its area and its chance to slow, and outside a match nothing
+changes. If 4 seconds is too short for it, the longest time may go up to 6 (6 and 3 still fit in 10); with 5 the most in a round is 67.5 seconds. No bonus of the equipment is changed or limited.
+
+The details of choice 2:
+
+- The length is cut to 4 seconds first, and halved after if it is the second: a long slow gives 4 and 2.
+- **Slow and stun are counted apart:** a stun does not shorten a slow, nor the other way round.
+- The rest is as for the stun: a slow that does nothing is not counted and does not move the window, the count starts anew at each round, skills and items both follow it,
+  and it is for players in a match only.
+- The strength stays at 30 points; only the time changes.
+
+The cases a test must cover, for choice 2: a slow of 20 seconds lasts 4, the second 2, the third nothing; a slow of 3 seconds lasts 3, then 1.5; 10 seconds after the start of the first, 4
+again; a refused one does not move the window; a new round starts anew; a stun and a slow do not count for each other; outside a match a slow of 20 seconds lasts 20.
+
+If the owner wants no rule, this part becomes one line: slow has no rule in a match, by decision.
+
 ## 4. Who fights whom
 
 One queue. The size (one or two) is what the player asked for; the two sizes never mix.
