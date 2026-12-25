@@ -67,7 +67,7 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
             var x = BinaryPrimitives.ReadInt32LittleEndian(element[4..]);
             var y = BinaryPrimitives.ReadInt32LittleEndian(element[8..]);
 
-            if (map.GetEntity(vid) is not Entity victim) continue;
+            if (PlayerEntity.Known(map.GetEntity(vid), owner) is not Entity victim) continue;
             // a MonsterEntity's Type is always MONSTER: an NPC, a warp or a goto is told by its proto
             if (victim is MonsterEntity { Proto.Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO }) continue;
             if (!PushedBy(victim, owner, pvp)) continue;
@@ -187,7 +187,7 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
         if (victim is PlayerEntity victimPlayer) victimPlayer.Connection.Send(ownership);
         foreach (var entity in victim.NearbyEntities)
         {
-            if (entity is PlayerEntity player) player.Connection.Send(ownership);
+            if (entity is PlayerEntity player && (victim is not PlayerEntity named || named.IsSeenBy(player))) player.Connection.Send(ownership);
         }
 
         return true;

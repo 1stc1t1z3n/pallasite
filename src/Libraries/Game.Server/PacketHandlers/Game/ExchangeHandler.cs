@@ -25,7 +25,7 @@ public class ExchangeHandler : IGamePacketHandler<ExchangeRequest>
         if (packet.Action == ExchangeAction.Start)
         {
             // another player of this map; an NPC, a monster or an unknown VID is nobody to trade with
-            if (player.Trade is null && player.Map?.GetEntity(packet.Arg1) is PlayerEntity other)
+            if (player.Trade is null && PlayerEntity.Known(player.Map?.GetEntity(packet.Arg1), player) is PlayerEntity other)
             {
                 Trade.Start(player, other);
             }

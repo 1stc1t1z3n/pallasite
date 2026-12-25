@@ -330,7 +330,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         ArgumentNullException.ThrowIfNull(from);
         foreach (var entity in from.NearbyEntities)
         {
-            if (entity is IPlayerEntity { } other && other.Vid == vid) return AskByNameAsync(from, other.Name);
+            if (entity is IPlayerEntity { } other && other.Vid == vid && !other.IsHiddenFrom(from)) return AskByNameAsync(from, other.Name);
         }
 
         return Task.CompletedTask; // not in view: a packet that names a vid nobody sees does nothing

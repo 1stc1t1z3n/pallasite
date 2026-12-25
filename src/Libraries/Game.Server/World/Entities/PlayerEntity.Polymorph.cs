@@ -80,7 +80,7 @@ public partial class PlayerEntity
     internal void ShootAsForm(uint vid, PvpManager pvp)
     {
         if (Form is not { BattleType: EBattleType.RANGE, AttackRange: > 0 } form || vid == 0) return;
-        var victim = Map?.GetEntity(vid);
+        var victim = Look(vid);
         if (victim is null || victim == this || victim.Dead || victim is HorseEntity) return;
         if (InSafeZone(this, victim)) return;
         if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;

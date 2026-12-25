@@ -16,6 +16,9 @@ public static partial class Texts
         public static readonly Text Copy = new("refusal.copy",
             "Não podes fazer isso dentro de uma dungeon ou a caminho de uma.", "You cannot do that inside a dungeon or on the way to one.");
 
+        public static readonly Text Hidden = new("refusal.hidden",
+            "Não podes fazer isso enquanto estás escondido.", "You cannot do that while you are hidden.");
+
         public static readonly Text Duel = new("refusal.duel",
             "Não podes fazer isso durante um duelo.", "You cannot do that during a duel.");
 

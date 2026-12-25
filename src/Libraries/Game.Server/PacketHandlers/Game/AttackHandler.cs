@@ -42,7 +42,7 @@ public class AttackHandler : IGamePacketHandler<Attack>
         }
 
         // only the attacker's own map: a target on another map (or one already despawned) is not found
-        var entity = attacker.Map?.GetEntity(ctx.Packet.Vid);
+        var entity = PlayerEntity.Known(attacker.Map?.GetEntity(ctx.Packet.Vid), attacker); // a hidden player he may not see is a vid that does not exist
         if (entity is null || entity == attacker || entity is HorseEntity)
         {
             return;

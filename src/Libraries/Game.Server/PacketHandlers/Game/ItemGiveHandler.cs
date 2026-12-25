@@ -41,7 +41,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         }
 
         // Only an NPC or monster of the player's own map (GetEntity looks there) and near him, like the original
-        var entity = player.Map?.GetEntity(ctx.Packet.TargetVid);
+        var entity = PlayerEntity.Known(player.Map?.GetEntity(ctx.Packet.TargetVid), player);
         if (entity is null || entity.Type == EEntityType.PLAYER || entity.Map != player.Map ||
             player.DistanceTo(entity) > GIVE_MAX_DISTANCE)
         {
