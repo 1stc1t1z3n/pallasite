@@ -463,6 +463,46 @@ public sealed class SkillHitsInTimeTests : IDisposable
         return before - victim.Health;
     }
 
+    // a skill that ends behind its victim (the realm lists it in Leaps) puts the player on the other side before the hit: from where he stood when it began
+    [Fact]
+    public void TheAmbush_OfASkillThatLeaps_IsJudgedFromWhereTheCastBegan()
+    {
+        var world = World();
+        _table[ESkill.AMBUSH] = new SkillData
+        {
+            Id = ESkill.AMBUSH, Number = 2, Type = ESkillCategoryType.NINJA_SKILLS, MaxLevel = 1, Flags = ESkillFlags.ATTACK, SkillType = ESkillType.MELEE,
+            PointPoly = "-1000", PointOn = "HP", MaxHit = 1, TargetRange = 500
+        };
+        var player = Archer(world, ESkill.AMBUSH);
+        player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        player.Skills.SetLevel(ESkill.AMBUSH, ESkillLevel.NORMAL17);
+        var victim = Mob(world, player);
+        world.Get<IOptions<GameOptions>>().Value.Skills.Leaps[(byte)ESkill.AMBUSH] = 200;
+
+        long Cast(double bearingFromVictim, bool leap)
+        {
+            var (dx, dy) = Pallasite.Core.Utils.MathUtils.GetDeltaByDegree(bearingFromVictim);
+            victim.Rotation = 0; // looks along +y: the one who stands at -y is behind it
+            victim.Health = 1_000_000_000;
+            (player.PositionX, player.PositionY) = (victim.PositionX + (int)Math.Round(dx * 100), victim.PositionY + (int)Math.Round(dy * 100));
+            if (!leap) Use(player, ESkill.AMBUSH);
+            else
+            {
+                player.Skills.UseActiveSkill(ESkill.AMBUSH, victim).Should().BeTrue();
+                (player.PositionY > victim.PositionY).Should().BeTrue("the leap put him on the far side of the victim");
+            }
+
+            var before = victim.Health;
+            Skills(player).HitWithSkill(ESkill.AMBUSH, victim, byShot: false).Should().BeTrue();
+            return before - victim.Health;
+        }
+
+        var behind = Cast(180, leap: false);
+        var front = Cast(0, leap: false);
+        behind.Should().BeGreaterThan(front);
+        Cast(180, leap: true).Should().Be(behind, "he began behind the victim: the leap past it does not turn the hit into one from the front");
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(90)]
@@ -499,6 +539,28 @@ public sealed class SkillHitsInTimeTests : IDisposable
             At(victimFacing, own).Should().Be(front, $"in front, attacker facing {own}");
             At(victimFacing + 90, own).Should().Be(left, $"on a side, attacker facing {own}");
         }
+    }
+
+    // the ambush is judged by the way the player faces: a turn on the spot comes with the attack or the skill motion, not with a walk
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheRotationOfAnAttackOrASkillMotion_IsKept_NotOnlyThatOfAWalk(bool skill)
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var logger = NullLogger<CharacterMoveHandler>.Instance;
+        CharacterMoveHandler.Apply(world.Connections[0], new CharacterMove
+        {
+            MovementType = CharacterMovementType.MOVE, Rotation = 0, PositionX = player.PositionX, PositionY = player.PositionY
+        }, logger);
+        player.Rotation.Should().Be(0);
+
+        var turn = skill ? SkillMove(player, 16, 2) : new CharacterMove { MovementType = CharacterMovementType.ATTACK, PositionX = player.PositionX, PositionY = player.PositionY };
+        turn.Rotation = 36; // 180 degrees
+        CharacterMoveHandler.Apply(world.Connections[0], turn, logger);
+
+        player.Rotation.Should().Be(180, "he turned on the spot and attacked: the ambush is judged from there");
     }
 
     [Fact]

@@ -64,6 +64,9 @@ public partial class PlayerSkills
         private readonly List<(uint Vid, int Count)> _targets = new(8);
 
         public SkillData Proto { get; private set; } = null!;
+
+        /// <summary>Where the user stood when the cast began, before a skill that ends behind its victim moved him: the ambush is judged from here</summary>
+        public (int X, int Y) From { get; set; }
         public double K { get; private set; }
         public bool GrandMaster { get; private set; }
 
@@ -213,7 +216,7 @@ public partial class PlayerSkills
     /// The skill was just used (paid, cooldown running): opens its cast, so its hits can follow. A skill that hits
     /// around the one who used it hits now.
     /// </summary>
-    internal void OpenCast(ESkill skillId, SkillData proto, int level, bool grandMaster, int cooldownMs, uint target)
+    internal void OpenCast(ESkill skillId, SkillData proto, int level, bool grandMaster, int cooldownMs, uint target, (int X, int Y)? from = null)
     {
         if ((proto.Flags & DamageFlags) == 0) return;
 
@@ -229,6 +232,7 @@ public partial class PlayerSkills
             cooldownMs > 0 ? now + cooldownMs : 0, (proto.Flags & ESkillFlags.SELF_ONLY) != 0 ? _player.Vid : target,
             Math.Max(1, _skillsOptions.DefaultMaxHit), Math.Max(1, _skillsOptions.MaxTargetsPerCast),
             now, window);
+        cast.From = from ?? (_player.PositionX, _player.PositionY);
         if (skillId == ESkill.LIGHTNING_CLAW) cast.ChainMax = ChainCount(level);
         // a new use starts with no target: the target named by the last cast does not carry over
         if (IsShotSkill(skillId)) _player.ForgetFlyTarget();
@@ -527,7 +531,7 @@ public partial class PlayerSkills
         if (formula is null || !formula.TryEvaluate(variables, random, out var amount)) return false;
 
         var damage = -(int)amount;
-        damage = ProfessionAdjust(proto, damage, victim, weapon);
+        damage = ProfessionAdjust(proto, damage, victim, weapon, cast.From);
         damage = SkillDamage.BattleDamage(damage, random);
         if (program.SplashAdjust is { } adjust && adjust.TryEvaluate(variables, random, out var share))
         {
@@ -595,14 +599,14 @@ public partial class PlayerSkills
         _player.Random.Next(1, die + 1) <= (int)chance;
 
     /// <summary>The ambush hurts more from behind, and a dagger's fast attack more than other weapons'</summary>
-    private int ProfessionAdjust(SkillData proto, int damage, Entity victim, ItemData? weapon)
+    private int ProfessionAdjust(SkillData proto, int damage, Entity victim, ItemData? weapon, (int X, int Y) from)
     {
         var dagger = weapon is not null && weapon.IsType(EItemType.WEAPON) && weapon.Subtype == (byte)EWeaponType.DAGGER;
         switch (proto.Id)
         {
             case ESkill.AMBUSH:
                 return (int)(damage * SkillDamage.AmbushAdjust(
-                    SkillDamage.AmbushAngle(_player.PositionX, _player.PositionY, victim.PositionX, victim.PositionY, victim.Rotation), dagger,
+                    SkillDamage.AmbushAngle(from.X, from.Y, victim.PositionX, victim.PositionY, victim.Rotation), dagger,
                     _skillsOptions.AmbushBehindAngle, _skillsOptions.AmbushBehindAdjust, _skillsOptions.AmbushOtherAdjust,
                     _skillsOptions.AmbushDaggerAddition));
             case ESkill.FAST_ATTACK when dagger:
