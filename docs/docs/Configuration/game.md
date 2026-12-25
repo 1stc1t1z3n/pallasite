@@ -36,7 +36,7 @@ Section: `Game:Data`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`NameEncoding`|`string`|`windows-1252`|`false`|`EUC-KR`|The code page of the names in `item_proto` and `mob_proto`. The default reads Portuguese and the other Western names with their accents; `EUC-KR` is for data that keeps the Korean names. The two cannot be told apart by looking at the bytes (the bytes of "çã" are also one Korean character), so the realm says which it is. An unknown name is a warning and the default is used.|
+|`NameEncoding`|`string`|`windows-1252`|`false`|`EUC-KR`|The code page of the names the players read: `TranslatedName` in `item_proto` and `mob_proto`. The internal `Name` is always EUC-KR (the drop files find items by it). The default reads Portuguese and the other Western names with their accents; `EUC-KR` is for data that keeps the Korean names. The two cannot be told apart by looking at the bytes (the bytes of "çã" are also one Korean character), so the realm says which it is. An unknown name is a warning and the default is used.|
 
 ## Commands
 

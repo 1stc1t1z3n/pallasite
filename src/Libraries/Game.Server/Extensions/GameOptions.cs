@@ -204,7 +204,7 @@ public class ChannelEntry
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
 public class DataOptions
 {
-    /// <summary>The code page of the names in <c>item_proto</c> and <c>mob_proto</c>: <c>windows-1252</c> (Western data, the default) or <c>EUC-KR</c> (Korean data)</summary>
+    /// <summary>The code page of the names the players read, <c>TranslatedName</c> in <c>item_proto</c> and <c>mob_proto</c> (the internal <c>Name</c> stays EUC-KR, the code page of the drop files): <c>windows-1252</c> (Western data, the default) or <c>EUC-KR</c> (Korean data)</summary>
     public string NameEncoding { get; set; } = DataNames.Default;
 }
 

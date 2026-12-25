@@ -101,7 +101,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
             Flags = proto.Flags,
             Id = proto.Id,
             Limits = [.. proto.Limits.Select(x => new ItemLimitData { Type = x.Type, Value = x.Value })],
-            Name = DataNames.Decode(proto.Name, names),
+            Name = DataNames.Decode(proto.Name, DataNames.Internal), // the name the drop files use
             Size = proto.Size,
             Sockets = proto.Sockets,
             Specular = proto.Specular,
@@ -115,7 +115,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
             ImmuneFlags = proto.ImmuneFlags,
             SellPrice = proto.SellPrice,
             SocketPercentage = proto.SocketPercentage,
-            TranslatedName = DataNames.Decode(proto.TranslatedName, names),
+            TranslatedName = DataNames.Decode(proto.TranslatedName, names), // the name the players read
             UpgradeId = proto.UpgradeId,
             UpgradeSet = proto.UpgradeSet,
             WearFlags = proto.WearFlags,

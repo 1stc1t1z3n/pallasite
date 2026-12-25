@@ -73,8 +73,8 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         _proto = [.. await bs.DeserializeAsync<MonsterData[]>(itemsRaw)];
         foreach (var monster in _proto)
         {
-            monster.Name = DataNames.Decode(monster.Name, names);
-            monster.TranslatedName = DataNames.Decode(monster.TranslatedName, names);
+            monster.Name = DataNames.Decode(monster.Name, DataNames.Internal); // before: ASCII; nothing finds a monster by it
+            monster.TranslatedName = DataNames.Decode(monster.TranslatedName, names); // the name the players read
         }
 
         _logger.LogDebug("Loaded {Count} monsters", _proto.Length);
