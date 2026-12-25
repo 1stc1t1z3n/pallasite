@@ -36,6 +36,9 @@ public static partial class Texts
         public static readonly Text AlreadyIn = new("dungeon.already-in",
             "{0} já tem um lugar noutra cópia.", "{0} has a place in another copy already.");
 
+        public static readonly Text Door = new("dungeon.door",
+            "Entra-se em {0} falando com {1}, em {2} ({3:D}, {4:D}).", "{0} is entered by talking to {1}, in {2} ({3:D}, {4:D}).");
+
         public static readonly Text NoFreeCopy = new("dungeon.no-free-copy",
             "Não há nenhuma cópia livre agora. Tenta mais tarde.", "There is no free copy now. Try again later.");
 

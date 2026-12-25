@@ -23,6 +23,9 @@ internal interface IOnlyCopied
 
     /// <summary>Where who is found on such a map goes (a login at a saved position there), as a map and the point of it, in map units (x100 is the world): the exit of the dungeon; null: none</summary>
     (string Map, int X, int Y)? ExitOf(string mapName) => null;
+
+    /// <summary>A player walked into the old portal of such a map: he reads that this dungeon is entered through its guard (who, where). False: nothing was said</summary>
+    bool TellDoor(string mapName, PlayerEntity player) => false;
 }
 
 /// <summary>
@@ -32,6 +35,9 @@ internal interface IOnlyCopied
 /// </summary>
 internal sealed partial record Portal(MonsterEntity Stands, EEntityType Kind, int X, int Y, EEmpire Empire, int Radius)
 {
+    /// <summary>The map that only exists to be copied, when this is the old door to it: it takes nobody, and tells who steps in where the guard is</summary>
+    public string? Door { get; init; }
+
     private const int NameUnit = 100;
 
     private readonly int _atX = Stands.PositionX, _atY = Stands.PositionY; // it does not walk
@@ -85,7 +91,11 @@ internal sealed partial record Portal(MonsterEntity Stands, EEntityType Kind, in
             }
             else if (proto.Type == EEntityType.WARP && services.GetService<IOnlyCopied>()?.IsOnlyCopied(target.Name) == true)
             {
-                problem = $"{target.Name} only exists to be copied: one comes in by its guard";
+                // closed, and told in the log at the start; but who steps in is told how to come in (one line, when he walks in: Portal.Door)
+                logger.LogWarning("The portal {Id} ({Name}) on {Map} at {X}|{Y} is closed: {Problem}", proto.Id, proto.Name, map.Name,
+                    entity.PositionX, entity.PositionY, $"{target.Name} only exists to be copied: one comes in by its guard");
+                var door = services.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+                return new Portal(entity, proto.Type, (int)worldX, (int)worldY, proto.Empire, door.Radius) { Door = target.Name };
             }
             else if (target is Map here && here.IsAttr(new Coordinates((uint)worldX, (uint)worldY), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
             {
