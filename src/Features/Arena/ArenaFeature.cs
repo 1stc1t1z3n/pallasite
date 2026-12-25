@@ -65,7 +65,7 @@ public sealed class ArenaOptions
     public ArenaSeason Season { get; } = new();
 }
 
-/// <summary>The season (docs/design/arenas.md, section 5). While <see cref="Open"/> is false the matches run and nothing is counted: no points, no wins, no waits</summary>
+/// <summary>The season (docs/design/arenas.md, section 5). While <see cref="Open"/> is false the matches run and the record is counted (matches, wins, losses, streak and best, and the same-opponent limit); only the points and the rank are off</summary>
 public sealed class ArenaSeason
 {
     public bool Open { get; set; }
