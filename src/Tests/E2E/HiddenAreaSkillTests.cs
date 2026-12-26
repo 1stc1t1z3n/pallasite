@@ -17,7 +17,7 @@ namespace E2E;
 public sealed class HiddenAreaSkillTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
-    private const string SpinAsInTheData = "2\tSwordSpin\t1\t1\t40\t0\tNONE\t-300\t0\t0\t0\t60\t-300\t0\tATTACK,USE_MELEE_DAMAGE\t\tNONE\t0\t0\t\t0\t0\tMELEE\t12\t1\t0\t200";
+    internal const string SpinAsInTheData = "2\tSwordSpin\t1\t1\t40\t0\tNONE\t-300\t0\t0\t0\t60\t-300\t0\tATTACK,USE_MELEE_DAMAGE\t\tNONE\t0\t0\t\t0\t0\tMELEE\t12\t1\t0\t200";
 
     private static async Task<(TestServer Server, HeadlessClient A, HeadlessClient B, PlayerEntity PlayerA, PlayerEntity PlayerB)> SceneAsync(CancellationToken ct)
     {

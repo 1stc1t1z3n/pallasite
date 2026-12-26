@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226032831_AddItemBound";
+    public override string LastMigrationId => "20261226182708_AddGuildSkills";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -237,6 +237,27 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<uint>("OwnerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("SkillAcceleration")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("SkillArmour")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("SkillBenediction")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("SkillBlood")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("SkillCasting")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("SkillWrath")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("Spirit")
                     .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")

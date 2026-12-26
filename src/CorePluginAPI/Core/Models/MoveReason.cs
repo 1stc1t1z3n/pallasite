@@ -105,6 +105,9 @@ public enum MoveReason : short
     /// <summary>A fish caught (docs/design/fishing.md): the fish is made here, the bait on the rod is used up, in one operation. Counts in the economy (the fish is made here)</summary>
     Fished = 37,
 
+    /// <summary>The yang a member pays to refill the guild's spirit: yang that leaves the game</summary>
+    GuildSpirit = 38,
+
     /// <summary>A stack of raw ore that a dig made on the ground (docs/design/mining.md). Counts in the economy: the ore is made here</summary>
     Mined = 39,
 

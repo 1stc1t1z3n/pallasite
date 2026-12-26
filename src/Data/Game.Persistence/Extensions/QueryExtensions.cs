@@ -88,6 +88,8 @@ public static class QueryExtensions
             Experience = x.Experience,
             Gold = x.Gold,
             LadderPoints = x.LadderPoints,
+            SkillLevels = new[] { x.SkillBlood, x.SkillBenediction, x.SkillArmour, x.SkillAcceleration, x.SkillWrath, x.SkillCasting }.ToImmutableArray(),
+            Spirit = x.Spirit,
             Wins = x.Wins,
             Draws = x.Draws,
             Losses = x.Losses,

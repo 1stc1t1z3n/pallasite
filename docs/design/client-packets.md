@@ -86,7 +86,7 @@ its own handler takes over while it is on.
 | 76 | 0x4C | party use skill | PartyUseSkill | Read, nothing | feature not built yet |
 | 77 | 0x4D | safebox item move | SafeboxItemMove | Handled (S2-60) | `StorageHandlers`: a move inside the storage |
 | 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
-| 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x01 expels a member and 0x08 changes a rank; 0x0C, 0x0D, 0x09, 0x0E read, nothing |
+| 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x01 expels a member and 0x08 changes a rank; 0x0D, 0x0E read, nothing; 0x09 casts a guild skill and 0x0C refills the spirit |
 | 81 | 0x51 | answer make guild | GuildCreateAnswer | Handled | the name typed in the window the guild manager opened (GC 82); [guilds.md](guilds.md) |
 | 82 | 0x52 | fishing | FishingAction | Handled | `FishingHandler`: a cast, the pull, or the end of a line; answered with GC 89 (`FishingNotice`); [fishing.md](fishing.md) |
 | 83 | 0x53 | give item | ItemGive | Handled |  |
@@ -149,7 +149,7 @@ closes the connection like any unknown header.
 | `PrivateShopSearch` 0xD8, `PrivateShopSearchClose` 0xD9, `PrivateShopSearchBuy` 0xDA | see [private-shops.md](private-shops.md) |
 | `DragonSoulRefineRequest` 0xCD (no sequence) | sub type (u8), 15 x (window, cell) |
 | `GuildSymbolUpload` 0x70 (no sequence) | size (u16, whole packet), guild id (u32), image bytes |
-| `GuildRemoveMemberRequest` 0x50/1, `GuildChangeMemberGrade` 0x50/8, `GuildUseSkill` 0x50/9, `GuildChargeGsp` 0x50/12, `GuildDepositMoney` 0x50/13, `GuildWithdrawMoney` 0x50/14 | pid (u32) [+ grade u8]; skill id and target vid (u32 each); money (u32) |
+| `GuildRemoveMemberRequest` 0x50/1, `GuildChangeMemberGrade` 0x50/8, `GuildUseSkill` 0x50/9, `GuildChargeGsp` 0x50/12, `GuildDepositMoney` 0x50/13, `GuildWithdrawMoney` 0x50/14 | pid (u32) [+ grade u8]; skill id and target vid (u32 each); points of spirit (0x0C) or money (u32) |
 
 Each class names the matching original packet (TPacketCG... or TPacketGC..., with its number) and its layout in words in its XML comment, and `ClientPacketTests` checks its bytes one by one.
 

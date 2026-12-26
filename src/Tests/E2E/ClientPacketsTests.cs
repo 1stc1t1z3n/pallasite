@@ -61,7 +61,7 @@ public sealed class ClientPacketsTests(TestServer server) : IClassFixture<TestSe
         await bot.SendAsync(new GuildRemoveMemberRequest { PlayerId = 1 }, ct);
         await bot.SendAsync(new GuildChangeMemberGrade { PlayerId = 1, Grade = 2 }, ct);
         await bot.SendAsync(new GuildUseSkill { SkillId = 1, TargetVid = 1 }, ct);
-        await bot.SendAsync(new GuildChargeGsp { Money = 1 }, ct);
+        await bot.SendAsync(new GuildChargeGsp { Points = 1 }, ct);
         await bot.SendAsync(new GuildDepositMoney { Money = 1 }, ct);
         await bot.SendAsync(new GuildWithdrawMoney { Money = 1 }, ct);
         await bot.SendAsync(new GuildSymbolUpload { Handle = 1, Data = [1, 2, 3] }, ct);
