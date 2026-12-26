@@ -195,6 +195,110 @@ public sealed class HitBonusTests : IDisposable
         (life - _target.Health).Should().Be(0, "a hit that kills reflects nothing");
     }
 
+    // ---- the order of a plain hit (the table in docs/design/classic-hit-order.md) ----
+
+    [Fact]
+    public void TheVictimLosesWhatWasStolen_OnTopOfTheDamage()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        var before = _mob.Health;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        (before - _mob.Health).Should().Be(1000 + 300, "the damage and the 30 % taken on top");
+        _hitter.Health.Should().Be(5300);
+    }
+
+    [Fact]
+    public void TheSteal_IsOfTheDamageAfterTheCritical_AndBeforeThePercentBonuses()
+    {
+        _hitter.Random = FixedRandom.Lowest; // every chance hits
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        Give(_hitter, EApplyType.CRITICAL_PCT, 100); // 500 doubled: 1000
+        Give(_hitter, EApplyType.NORMAL_HIT_DAMAGE_BONUS, 20); // 1000 + 20 % = 1200, after the steal
+        var before = _mob.Health;
+
+        var dealt = _mob.Damage(_hitter, EDamageType.NORMAL, 500);
+
+        dealt.Should().Be(1200);
+        _hitter.Health.Should().Be(5000 + 300, "30 % of 1000, not of 1200");
+        (before - _mob.Health).Should().Be(1200 + 300);
+    }
+
+    [Fact]
+    public void TheSpiritSteal_TakesFromAPlayerVictim_NeverBelowZero_AndNothingFromAMonster()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_SP, 25);
+        _target.Mana = 100;
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Mana.Should().Be(2000 + 25, "25 % of the 100 spirit he had");
+        _target.Mana.Should().Be(75);
+
+        _hitter.Mana = 2000;
+        _target.Mana = 0;
+        _target.Damage(_hitter, EDamageType.NORMAL, 1000);
+        _hitter.Mana.Should().Be(2000, "nothing to take");
+        _target.Mana.Should().Be(0);
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+        _hitter.Mana.Should().Be(2250, "25 % of the damage, from a monster's life");
+    }
+
+    [Fact]
+    public void ASteal_ThatTakesTheLastLife_KillsTheVictimTheNormalWay()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 100);
+        _mob.Health = 1500;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _mob.Dead.Should().BeTrue("500 left, and 1000 taken on top");
+    }
+
+    [Fact]
+    public void StunAndSlow_AreRolledBeforeTheBlock_AndABlockDoesNotCancelThem()
+    {
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+        Give(_hitter, EApplyType.SLOW_PCT, 100);
+        Give(_target, EApplyType.BLOCK, 100); // 100 of 100: every plain hit is blocked
+        var life = _target.Health;
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+
+        _target.Health.Should().Be(life, "the hit was blocked");
+        (_target.IsStunned, _target.IsSlowed).Should().Be((true, true));
+    }
+
+    [Fact]
+    public void AShotRollsEvenForNoDamage_AndAPlainHitOfNoDamageDoesNot()
+    {
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 0);
+        _target.IsStunned.Should().BeFalse("a plain hit needs damage");
+
+        _target.Damage(_hitter, EDamageType.NORMAL_RANGE, 0);
+        _target.IsStunned.Should().BeTrue("a shot does not");
+    }
+
+    [Fact]
+    public void ReflectMelee_TheAttackersCriticalDoesNotDoubleWhatComesBack()
+    {
+        Give(_target, EApplyType.CRITICAL_PCT, 100); // the attacker doubles his hit
+        Give(_hitter, EApplyType.REFLECT_MELEE, 100); // the victim reflects
+        var (targetLife, hitterLife) = (_target.Health, _hitter.Health);
+
+        _hitter.Damage(_target, EDamageType.NORMAL, 100); // the target is the attacker here
+
+        (hitterLife - _hitter.Health).Should().Be(200, "the doubled hit landed");
+        (targetLife - _target.Health).Should().Be(100, "what came back is of the 100 before the critical");
+    }
+
     [Fact]
     public void ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne()
     {

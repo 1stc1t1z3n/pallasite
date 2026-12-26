@@ -105,7 +105,7 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
 
         var taken = before - dog.Health;
         taken.Should().BeGreaterThan(0);
-        gave.Amount.Should().Be((int)taken, "all of the damage comes back as life at 100 %");
+        gave.Amount.Should().Be((int)taken / 2, "all of the damage comes back as life at 100 %, and the dog loses the same on top of the damage");
     }
 
     /// <summary>The steal works on one hit in ten: a hit the dice do not pick gives no life back</summary>

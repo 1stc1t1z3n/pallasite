@@ -16,18 +16,46 @@ public partial class PlayerEntity
     private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover, _reflectPercent, _stealOneIn;
 
     /// <summary>
-    /// This player's hit on <paramref name="victim"/> did <paramref name="dealt"/> (the life it had, at most): on one hit in <see cref="_stealOneIn"/> the bonus is the percent of it that comes back
-    /// as life or spirit (as the public description of the bonus says: damage absorbed), and mana burn fires with the bonus as its percent of chance
+    /// The life and spirit steal of a plain hit or shot that did <paramref name="damage"/> (after the critical and the piercing): on one hit in <see cref="_stealOneIn"/>, each of the two on
+    /// its own draw, the bonus is the percent of the smaller of the damage and what the victim has that comes to this player. The victim loses the same on top of the damage
+    /// (<paramref name="victimLife"/>, <paramref name="victimSpirit"/>); a monster has no spirit to lose, so its spirit is only the base of the spirit stolen
+    /// </summary>
+    internal void StealOfAHit(Entity victim, int damage, out int victimLife, out long victimSpirit)
+    {
+        victimLife = 0;
+        victimSpirit = 0;
+        if (Dead || damage <= 0) return;
+        var hp = GetBonus(EApplyType.STEAL_HP);
+        if (hp > 0 && Random.Next(_stealOneIn) == 0)
+        {
+            var amount = Math.Min(damage, victim.Health) * hp / 100;
+            if (amount > 0)
+            {
+                Restore(EPoint.HP, amount);
+                victimLife = (int)Math.Min(amount, int.MaxValue);
+            }
+        }
+
+        var sp = GetBonus(EApplyType.STEAL_SP);
+        if (sp > 0 && Random.Next(_stealOneIn) == 0)
+        {
+            var had = victim is PlayerEntity target ? target.Mana : victim.Health; // a monster's share is of its life, and it loses nothing
+            var amount = Math.Min(damage, had) * sp / 100;
+            if (amount > 0)
+            {
+                Restore(EPoint.SP, amount);
+                if (victim is PlayerEntity) victimSpirit = amount;
+            }
+        }
+    }
+
+    /// <summary>
+    /// This player's hit on <paramref name="victim"/> did <paramref name="dealt"/> (the life it had, at most): mana burn fires with the bonus as its percent of chance
     /// and takes the configured share of the damage from a player's SP
     /// </summary>
     internal void BonusesOfAHit(Entity victim, int dealt)
     {
         if (Dead || dealt <= 0) return;
-        var hp = GetBonus(EApplyType.STEAL_HP);
-        // the steal works on one hit in ten (each of the two on its own draw): the bonus is the share taken, not the chance
-        if (hp > 0 && Random.Next(_stealOneIn) == 0) Restore(EPoint.HP, (long)dealt * hp / 100);
-        var sp = GetBonus(EApplyType.STEAL_SP);
-        if (sp > 0 && Random.Next(_stealOneIn) == 0) Restore(EPoint.SP, (long)dealt * sp / 100);
         var burn = GetBonus(EApplyType.MANA_BURN_PCT);
         if (burn > 0 && victim is PlayerEntity target && target.Mana > 0 && Random.Next(1, 101) <= burn)
         {

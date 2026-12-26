@@ -26,6 +26,20 @@ public class PoisonTests
     }
 
     [Fact]
+    public void ThePoisonTick_GoesThroughTheDarkProtection_LikeAnyHit()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1, firstPlayerId: 1000);
+        var (mob, victim) = (world.AnyMonster, world.Players[0]);
+        victim.AddAffect(300, Pallasite.API.Game.Types.Items.EApplyType.MANASHIELD, 50, 0, 600, 0);
+        (victim.Health, victim.Mana) = (1000, 1000);
+
+        victim.Damage(mob, EDamageType.POISON, 100);
+
+        victim.Mana.Should().Be(950, "half of the tick is taken from the spirit");
+        victim.Health.Should().Be(950);
+    }
+
+    [Fact]
     public void PoisonOnAMonster_LeavesItOneLife()
     {
         using var world = new TickWorld(mobs: 1, players: 1, firstPlayerId: 1000);

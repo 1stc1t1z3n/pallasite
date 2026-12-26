@@ -77,7 +77,13 @@ The short name in the Source column is a link to the page.
 | Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s (4 s on a monster), slow -30 for 20 s; `S/Extensions/GameOptions.cs:991`, `S/Skills/PlayerSkills.Attack.cs:767` | `HitBonusTests.TheStunAndSlowOfAPlainHit_LastTheClassicsTime_StunTwiceAsLongOnAMonster` | CONFIRMED |
 | Immunity to stun and slow | works 9 times in 10; the part that gathers the item immunities may be a change of the private server it was read from | no public source | 9 times in 10, from items and from monsters; `S/World/Entities/Entity.Status.cs:32` | `HitBonusTests.StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit` | UNKNOWN |
 | Slow in an arena match | no rule | - | the first slow lasts 4 s at most, the second half, the third nothing, in 10 s; `docs/design/arenas.md`; `S/World/Entities/PlayerEntity.cs:5323` | `ArenaSlowTests`, `E2E/ArenaSlowTests` | DIFFERENT ON PURPOSE |
-| HP and SP steal | works on 1 hit in 10 | no public source | plain hits and shots only, 1 hit in `Game:Battle:StealOneIn` (10), the item's percent is the amount; `S/World/Entities/PlayerEntity.HitBonuses.cs:26` | `HitBonusTests.Steal_WorksOnOneHitInTen`, `E2E/CombatTests` | CONFIRMED |
+| HP and SP steal | 1 hit in 10, of the damage after the critical and the piercing and before the percent steps, the percent of the smaller of that and what the victim has; the victim loses it on top of the damage (a monster's spirit is not touched) | no public source | the same, `Game:Battle:StealOneIn` (10); `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` (`TheSteal_IsOfTheDamageAfterTheCritical_AndBeforeThePercentBonuses`, `TheVictimLosesWhatWasStolen_OnTopOfTheDamage`, `TheSpiritSteal_TakesFromAPlayerVictim_NeverBelowZero_AndNothingFromAMonster`, `Steal_WorksOnOneHitInTen`), `HitOrderTests`, `E2E/CombatTests` | CONFIRMED |
+| Poison, stun and slow of the items: when they roll | at a plain hit with damage and at each shot (even for 0), before the block is known; a block does not cancel them; nothing for a hidden or refused victim | no public source | the same, at the top of `Damage`; `S/World/Entities/Entity.cs:827` | `HitBonusTests.StunAndSlow_AreRolledBeforeTheBlock_AndABlockDoesNotCancelThem`, `HitBonusTests.AShotRollsEvenForNoDamage_AndAPlainHitOfNoDamageDoesNot` | CONFIRMED |
+| Reflection of a plain melee hit | the share of the damage so far goes back, before the critical | no public source | the same amount, dealt at the end of the hit; `S/World/Entities/Entity.cs:977` | `HitBonusTests.ReflectMelee_TheAttackersCriticalDoesNotDoubleWhatComesBack` | CONFIRMED |
+| Reflection of a magic hit (reflect curse) | none | - | a bonus of ours, of the final damage; `S/World/Entities/PlayerEntity.HitBonuses.cs:62` | `HitBonusTests.ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne` | DIFFERENT ON PURPOSE |
+| Poison tick and the dark protection | the tick goes through the shield and the 90 % | no public source | the same; `S/World/Entities/Entity.cs:934` | `PoisonTests.ThePoisonTick_GoesThroughTheDarkProtection_LikeAnyHit` | CONFIRMED |
+| Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there | - | MISSING |
+| The ruler's blessing of the kingdom (+10 % attacker's, -10 % victim's) | taken after the 90 % rule | no public source | not there | - | MISSING |
 | Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | CONFIRMED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
 | Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
@@ -273,13 +279,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 57 |
+| CONFIRMED | 60 |
 | TESTED | 8 |
-| DIFFERENT ON PURPOSE | 15 |
+| DIFFERENT ON PURPOSE | 16 |
 | WRONG | 10 |
-| MISSING | 22 |
+| MISSING | 24 |
 | UNKNOWN | 12 |
-| All | 157 |
+| All | 163 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -304,6 +310,8 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 15 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
 | 16 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
 | 17 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 18 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
+| 19 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

@@ -825,6 +825,13 @@ public abstract partial class Entity : IEntity
             damage = (int)(damage * (100 + attacker.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);
         }
 
+        // the bonuses of the worn items that poison, stun or slow roll here: at a plain hit that has damage and at each shot, before a block or a dodge is known, and
+        // a block does not cancel them. A hidden player is not afflicted; a dead one, one in a safe place and one who may not be hit were refused above
+        if (normal && attacker is PlayerEntity afflicter && (damage > 0 || damageType == EDamageType.NORMAL_RANGE) && this is not PlayerEntity { Hidden: true })
+        {
+            (afflicter.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this);
+        }
+
         // S2-37: a normal melee hit can be blocked and a normal ranged one dodged, by the victim's point, before
         // anything else of the hit (docs/design/dodge-and-block.md). Rolled only with a point: no draw otherwise.
         var missFlag = damageType switch
@@ -853,6 +860,7 @@ public abstract partial class Entity : IEntity
 
         var isCritical = false;
         var isPenetrate = false;
+        var reflectFrom = damage; // a plain melee hit is reflected from the damage so far, before the critical
 
         var criticalPercentage = normal || skill ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) : 0;
         if (criticalPercentage > 0)
@@ -884,6 +892,11 @@ public abstract partial class Entity : IEntity
                     $"{attacker}->{this} Penetrate hit -> {damage} (percentage was {penetratePercentage})");
             }
         }
+
+        // the steal takes its share of the damage after the critical and the piercing and before the percent steps below; the victim loses it on top of the damage
+        var stolenLife = 0;
+        long stolenSpirit = 0;
+        if (normal && damage > 0 && attacker is PlayerEntity thief) thief.StealOfAHit(this, damage, out stolenLife, out stolenSpirit);
 
         if (normal)
         {
@@ -941,6 +954,14 @@ public abstract partial class Entity : IEntity
         // not needed after this: the shares count the hit up to the life it had (OnDamageDealt, above)
         var before = Health;
         Health = Math.Max(0, before - damage);
+        if (stolenLife > 0) Health = Math.Max(0, Health - stolenLife); // what the thief took, on top of the damage; a death by it goes the normal way below
+        if (stolenSpirit > 0 && victimPlayer is not null && victimPlayer.Mana > 0)
+        {
+            var lost = Math.Min(stolenSpirit, victimPlayer.Mana);
+            victimPlayer.Mana -= lost;
+            victimPlayer.SendPointChange(EPoint.SP, -lost);
+        }
+
         (attacker as MonsterEntity)?.NoteFight();
         if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
         if (damage > 0) OnHurt();
@@ -950,10 +971,11 @@ public abstract partial class Entity : IEntity
         // what comes after the damage, in this order (docs/design/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
         // the victim gets back, the afflictions of the attacker's bonuses, the reflection (last, so a reflected kill finds everything of this hit done)
         // steal, burn and the spirit when hit come from plain hits and shots only: not from skills, from the ticks of poison and fire, nor from a reflected hit
-        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health));
+        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health - stolenLife)); // the burn is of the damage, not of what the steal took on top
         if (normal && damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
-        if (normal && damage > 0 && Health > 0 && attackerPlayer is not null) (attackerPlayer.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this); // poison, stun and slow of the worn items
-        if (damage > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, damage);
+        // a plain melee hit reflects from the damage so far (before the critical); a magic one (reflect curse, ours) from the final damage
+        var reflectBase = damageType == EDamageType.NORMAL ? reflectFrom : damage;
+        if (damage > 0 && reflectBase > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, reflectBase);
 
         foreach (var playerEntity in TargetedBy)
         {
