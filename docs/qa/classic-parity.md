@@ -237,7 +237,6 @@ The short name in the Source column is a link to the page.
 | Private shop slots | 40 | [shop] | `src/Libraries/Pallasite.Protocol/Packets/Game/PrivateShop/MyShopBuild.cs:14` | CP `YangAndShopLimits` | PROVEN |
 | Level to open a shop | none | [shop] | none (`MinLevel` 0); `S/Extensions/GameOptions.cs` | `ItemDropPersistenceTests` (defaults), `E2E/ClassicBasicsTests` | CONFIRMED |
 | Item needed to open a shop | a bundle (50200), used up at each opening | [shop] | the bundle, one used up in the write unit of the opening, nothing spent when it is refused; `S/Shops/PrivateShop.cs` | `ItemDropPersistenceTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
-| Worn armour while opening | body armour must be off | no public source | not asked; `S/Shops/PrivateShop.cs:109` | - | WRONG |
 | Where a shop may open | anywhere, with the body armour off | no public source | any map (`SafeZoneOnly` false); body armour off (`BodyArmourOff`); never in a match | `E2E/PrivateShopPlaceTests` | TESTED |
 | Worn body armour while opening a shop | off | no public source | must be off (`Game:PrivateShops:BodyArmourOff`); a shop does not open inside a copy of a map or in a guild war, nor near an NPC, a warp or an entrance (`MinDistance`); while it is open nothing in the bag or on the body moves | `E2E/PrivateShopPlaceTests` | TESTED |
 | Price limits | no bound items; own yang plus all prices under 2,000 million | no public source | `S/Shops/PrivateShop.cs:197` | `E2E/PrivateShopTests` | CONFIRMED |
@@ -278,7 +277,7 @@ The short name in the Source column is a link to the page.
 | WRONG | 13 |
 | MISSING | 20 |
 | UNKNOWN | 11 |
-| All | 156 |
+| All | 155 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
