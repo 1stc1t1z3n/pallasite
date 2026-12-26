@@ -565,6 +565,12 @@ public class BattleOptions
     public int ManaBurnPercent { get; set; } = 100;
 
     /// <summary>
+    /// Life and spirit steal (the item bonuses) work on one plain hit or shot in this many, each of the two on its own draw; the bonus is the share of the damage taken
+    /// (not the chance). 10 is the classic's number; 1 steals on every hit. Read at login. Cannot be under 1
+    /// </summary>
+    public int StealOneIn { get; set; } = 10;
+
+    /// <summary>
     /// Life and spirit recovery on a kill (the item bonuses): when the bonus fires, the percent of the maximum given back. Our own choice: no public source
     /// gives the amount. Cannot be negative
     /// </summary>

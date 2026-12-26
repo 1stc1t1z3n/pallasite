@@ -216,7 +216,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `POISON_REDUCE` | n/a | n/a | poison from skills | n/a | yes | `PlayerSkills.Attack` |
 | `IMMUNE_STUN`, `IMMUNE_SLOW` | n/a | n/a | stun and slow from skills | n/a | yes | `PlayerEntity.Skills` (`ImmuneFlags`) |
 | `CON`, `INT` | yes | yes | yes | n/a | yes | a bonus point counts as a point of HT or IQ: `GetPoint` (HT, IQ), the defence, the life per HT and the spirit per IQ (kept in fields, `StatPointsMax`), the item limits; the stat stops at 0 and 255 |
-| `STEAL_HP`, `STEAL_SP` | yes | yes | yes | yes | yes | `PlayerEntity.BonusesOfAHit`: the bonus in % of the damage the hit did (at most the life the victim had) comes back as life or spirit, as the public description of the bonus says |
+| `STEAL_HP`, `STEAL_SP` | yes | yes | yes | yes | yes | `PlayerEntity.BonusesOfAHit`: on one plain hit or shot in `Game:Battle:StealOneIn` (10, each of the two on its own draw) the bonus in % of the damage the hit did (at most the life the victim had) comes back as life or spirit, as the public description of the bonus says |
 | `MANA_BURN_PCT` | yes | yes | yes | n/a | yes | `BonusesOfAHit`: a chance of the bonus in %; takes `Game:Battle:ManaBurnPercent` (100) % of the damage from a player's SP. Our own amount |
 | `DAMAGE_SP_RECOVER` | yes | yes | yes | n/a | yes | `BonusesOfBeingHit`: a chance of the bonus in %; gives back `Game:Battle:HitSpRecover` (5) SP. Our own amount |
 | `KILL_HP_RECOVER`, `KILL_SP_RECOVER` | kills | kills | kills | yes | n/a | `BonusesOfAKill`: a chance of the bonus in %; gives back `Game:Battle:KillRecoverPercent` (10) % of the maximum. Our own amount |

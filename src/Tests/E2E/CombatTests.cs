@@ -97,6 +97,7 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
             player.AddAffect(9100, Pallasite.API.Game.Types.Items.EApplyType.STEAL_HP, 100, 0, 600, 0);
             dog.Stop(); // it does not hit back: the life is what the steal gave
             player.Health = 100;
+            player.Random = new Dice(low: true); // the one hit in ten that steals
         });
 
         await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
@@ -105,6 +106,39 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         var taken = before - dog.Health;
         taken.Should().BeGreaterThan(0);
         gave.Amount.Should().Be((int)taken, "all of the damage comes back as life at 100 %");
+    }
+
+    /// <summary>The steal works on one hit in ten: a hit the dice do not pick gives no life back</summary>
+    [Fact]
+    public async Task AHitWithStealHp_OtherThanTheOneInTen_GivesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("sugador2", "Sugador2", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Sugador2");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        var before = dog.Health;
+        await server.OnTheTickAsync(() =>
+        {
+            player.AddAffect(9101, Pallasite.API.Game.Types.Items.EApplyType.STEAL_HP, 100, 0, 600, 0);
+            dog.Stop();
+            player.Health = 100;
+            player.Random = new Dice(low: false);
+        });
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        await bot.SyncAsync(ct);
+
+        (before - dog.Health).Should().BeGreaterThan(0, "the hit landed");
+        player.Health.Should().BeLessThanOrEqualTo(100, "nothing came back (the dog may have hit)");
+    }
+
+    /// <summary>Dice that always give the lowest value of the range, or the highest</summary>
+    private sealed class Dice(bool low) : Random
+    {
+        public override int Next(int minValue, int maxValue) => low ? minValue : maxValue - 1;
+        public override int Next(int maxValue) => Next(0, maxValue);
+        public override long NextInt64(long minValue, long maxValue) => low ? minValue : maxValue - 1;
     }
 
     /// <summary>The bonus of the stun chance: a bot with it hits a dog with the real attack packet and the dog is stunned</summary>

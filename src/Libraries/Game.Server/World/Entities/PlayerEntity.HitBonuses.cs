@@ -13,10 +13,10 @@ namespace Pallasite.Game.World.Entities;
 /// </summary>
 public partial class PlayerEntity
 {
-    private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover, _reflectPercent;
+    private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover, _reflectPercent, _stealOneIn;
 
     /// <summary>
-    /// This player's hit on <paramref name="victim"/> did <paramref name="dealt"/> (the life it had, at most): the bonus is the percent of it that comes back
+    /// This player's hit on <paramref name="victim"/> did <paramref name="dealt"/> (the life it had, at most): on one hit in <see cref="_stealOneIn"/> the bonus is the percent of it that comes back
     /// as life or spirit (as the public description of the bonus says: damage absorbed), and mana burn fires with the bonus as its percent of chance
     /// and takes the configured share of the damage from a player's SP
     /// </summary>
@@ -24,9 +24,10 @@ public partial class PlayerEntity
     {
         if (Dead || dealt <= 0) return;
         var hp = GetBonus(EApplyType.STEAL_HP);
-        if (hp > 0) Restore(EPoint.HP, (long)dealt * hp / 100);
+        // the steal works on one hit in ten (each of the two on its own draw): the bonus is the share taken, not the chance
+        if (hp > 0 && Random.Next(_stealOneIn) == 0) Restore(EPoint.HP, (long)dealt * hp / 100);
         var sp = GetBonus(EApplyType.STEAL_SP);
-        if (sp > 0) Restore(EPoint.SP, (long)dealt * sp / 100);
+        if (sp > 0 && Random.Next(_stealOneIn) == 0) Restore(EPoint.SP, (long)dealt * sp / 100);
         var burn = GetBonus(EApplyType.MANA_BURN_PCT);
         if (burn > 0 && victim is PlayerEntity target && target.Mana > 0 && Random.Next(1, 101) <= burn)
         {

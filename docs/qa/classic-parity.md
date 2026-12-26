@@ -75,7 +75,7 @@ The short name in the Source column is a link to the page.
 | Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `S/Extensions/GameOptions.cs:1014`, `:970` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Push of the last blow of a combo | the client decides; the server takes it within limits | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
 | Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s for all, slow 4 s; `S/Extensions/GameOptions.cs:976` | `HitBonusTests` | WRONG |
-| HP and SP steal | works on 1 hit in 10 | no public source | on every hit; `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` | WRONG |
+| HP and SP steal | works on 1 hit in 10 | no public source | plain hits and shots only, 1 hit in `Game:Battle:StealOneIn` (10), the item's percent is the amount; `S/World/Entities/PlayerEntity.HitBonuses.cs:26` | `HitBonusTests.Steal_WorksOnOneHitInTen`, `E2E/CombatTests` | CONFIRMED |
 | Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | CONFIRMED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
 | Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
@@ -271,10 +271,10 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 53 |
+| CONFIRMED | 54 |
 | TESTED | 8 |
 | DIFFERENT ON PURPOSE | 15 |
-| WRONG | 12 |
+| WRONG | 11 |
 | MISSING | 23 |
 | UNKNOWN | 11 |
 | All | 155 |
@@ -294,17 +294,16 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 7 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
 | 8 | Body armour must be off to open a shop (not asked), and shops open anywhere here, in villages only | WRONG | S | E2E: a worn body armour refuses the opening; the place waits for the owner |
 | 9 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
-| 10 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
-| 11 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
-| 12 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
-| 13 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
-| 14 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 15 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 16 | No wait between two openings of the storage | MISSING | S | E2E: a second opening waits 10 s |
-| 17 | No protection on entering the game | MISSING | S | Protected 5 s on entry |
-| 18 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 19 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 20 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 10 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
+| 11 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
+| 12 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
+| 13 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 14 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 15 | No wait between two openings of the storage | MISSING | S | E2E: a second opening waits 10 s |
+| 16 | No protection on entering the game | MISSING | S | Protected 5 s on entry |
+| 17 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 18 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 19 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

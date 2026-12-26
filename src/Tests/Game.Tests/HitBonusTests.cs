@@ -47,6 +47,7 @@ public sealed class HitBonusTests : IDisposable
     [Fact]
     public void StealHp_GivesBackThePercentOfTheDamage()
     {
+        _hitter.Random = FixedRandom.Lowest; // the one hit in ten that steals
         Give(_hitter, EApplyType.STEAL_HP, 30);
         _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
         _hitter.Health.Should().Be(5300);
@@ -55,6 +56,7 @@ public sealed class HitBonusTests : IDisposable
     [Fact]
     public void StealSp_GivesBackThePercentOfTheDamage()
     {
+        _hitter.Random = FixedRandom.Lowest; // the one hit in ten that steals
         Give(_hitter, EApplyType.STEAL_SP, 25);
         _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
         _hitter.Mana.Should().Be(2250);
@@ -63,15 +65,44 @@ public sealed class HitBonusTests : IDisposable
     [Fact]
     public void Steal_NeverTakesMoreThanTheLifeTheVictimHad()
     {
+        _hitter.Random = FixedRandom.Lowest; // the one hit in ten that steals
         Give(_hitter, EApplyType.STEAL_HP, 100);
         _mob.Health = 40;
         _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
         _hitter.Health.Should().Be(5040, "the hit took the 40 the monster had");
     }
 
+    // one plain hit in ten steals: the draw of 0 of 10 does, any other does not; the bonus is the amount in both
+    [Theory]
+    [InlineData(0, 5300, 2250)]
+    [InlineData(1, 5000, 2000)]
+    [InlineData(9, 5000, 2000)]
+    public void Steal_WorksOnOneHitInTen(int draw, int expectedHp, int expectedSp)
+    {
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        Give(_hitter, EApplyType.STEAL_SP, 25);
+        _hitter.Random = new FixedRandom((min, max) => max == 10 ? draw : min);
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        (_hitter.Health, _hitter.Mana).Should().Be((expectedHp, expectedSp));
+    }
+
+    [Fact]
+    public void Steal_NeverWorksForASkillsHit()
+    {
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        _hitter.Random = FixedRandom.Lowest;
+
+        _mob.Damage(_hitter, EDamageType.MELEE, 1000);
+
+        _hitter.Health.Should().Be(5000);
+    }
+
     [Fact]
     public void Steal_StopsAtTheMaximum()
     {
+        _hitter.Random = FixedRandom.Lowest; // the one hit in ten that steals
         Give(_hitter, EApplyType.STEAL_HP, 100);
         _hitter.Health = 9900;
         _mob.Damage(_hitter, EDamageType.NORMAL, 1000);

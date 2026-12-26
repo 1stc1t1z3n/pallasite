@@ -468,6 +468,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _attackAbuseMargin = battle?.AttackAbuseMargin ?? 500;
         (_manaBurnPercent, _killRecoverPercent, _hitSpRecover) = (battle?.ManaBurnPercent ?? 100, battle?.KillRecoverPercent ?? 10, battle?.HitSpRecover ?? 5);
         _reflectPercent = battle?.ReflectPercent ?? 100;
+        _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
