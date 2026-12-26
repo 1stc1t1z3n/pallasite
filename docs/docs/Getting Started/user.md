@@ -22,6 +22,8 @@ In this guide a _User_ refers to someone who wants to run a server with Pallasit
 
 ## Quickstart
 
+`dump_proto.exe` is not part of the client: it is a tool made by others, which you bring yourself.
+
 1. execute the `Eternexus\--dump_proto--\dump_proto.exe` in the (TMP4) client's directory. This should create two files
    directly next to the `dump_proto.exe`:
 

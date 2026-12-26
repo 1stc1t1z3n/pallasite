@@ -24,11 +24,11 @@ The name: a pallasite is a rare stony-iron meteorite with gems inside, a nod to 
 - **Operation:** GM commands with a log, account sanctions (suspend, ban, mute), OpenTelemetry metrics, and MySQL,
   PostgreSQL or SQLite as the database.
 
-Also built: storage, private shops, a friends list, guild wars, fishing, the first horse and the engine for dungeons.
+Also built: storage, private shops, a friends list, guild wars, fishing, mining, the first horse and the engine for dungeons.
 
-Not there yet: offline shops, mining, pets, the mount costume, horse levels and riding skills, belts, marriage, the
-classic dungeons (no ready-made dungeon ships), and most quest content. The [backlog](docs/plan/BACKLOG.md) and the
-[parity list](docs/qa/classic-parity.md) have the full picture.
+Not there yet: offline shops, pets, the mount costume, horse levels and riding skills, belts, marriage, the Biologist
+quests, the classic dungeons (no ready-made dungeon ships), and most quest content. The
+[backlog](docs/plan/BACKLOG.md) and the [parity list](docs/qa/classic-parity.md) have the full picture.
 
 Most of this is proven with headless bots. Not every system has been tried with the graphical client yet; the backlog
 says where.
@@ -62,8 +62,8 @@ Measured results are in [docs/perf](docs/perf/reference-benchmarks.md) and
 
 No programming and no .NET install needed: take the download for Windows or Linux (x64) from the
 [Releases page](https://github.com/1stc1t1z3n/pallasite/releases), unpack it and follow `START-HERE.md`
-(Portuguese: `COMECAR-AQUI.md`). No game data and no client are included. The same instructions:
-[START-HERE](.github/release/START-HERE.md), [COMECAR-AQUI](.github/release/COMECAR-AQUI.md).
+(Portuguese: `START-HERE.pt-PT.md`). No game data and no client are included. The same instructions:
+[START-HERE](.github/release/START-HERE.md), [START-HERE.pt-PT](.github/release/START-HERE.pt-PT.md).
 
 ## Quick start for developers
 

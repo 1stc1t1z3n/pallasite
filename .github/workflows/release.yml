@@ -23,6 +23,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: '0' # the check below needs main
+
+      - name: A released tag is on main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo '::error::the tagged commit is not on main'; exit 1; }
+
       - name: Setup .NET Core SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -94,4 +102,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/* --draft --prerelease --verify-tag \
             --title "Pallasite server $GITHUB_REF_NAME" \
-            --notes "Early pre-release of the server, for Windows and Linux (x64). No .NET to install. No game data and no client are included. Unpack and read START-HERE.md (Portuguese: COMECAR-AQUI.md)."
+            --notes "Early pre-release of the server, for Windows and Linux (x64). No .NET to install. No game data and no client are included. Unpack and read START-HERE.md (Portuguese: START-HERE.pt-PT.md)."

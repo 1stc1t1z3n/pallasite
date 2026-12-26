@@ -5,11 +5,16 @@
 **Não vem nenhum dado de jogo** (nem itens, nem monstros, nem mapas, nem cliente). Precisas do teu próprio cliente,
 versão 40250 (TMP4), e dos dados dele. Sem isso o servidor arranca, mas não há nada para jogar.
 
-## 1. Descompactar
+## 1. Verificar e descompactar
 
-- **Windows:** botão direito no zip, *Extrair tudo*, para uma pasta tua, por exemplo `C:\Pallasite`. Não o corras de
-  dentro do zip nem o ponhas em `Programas`.
-- **Linux:** `tar -xzf pallasite-server-<versão>-linux-x64.tar.gz` e abre um terminal na pasta nova.
+Para verificar o ficheiro descarregado, compara o seu SHA-256 com a linha dele em `SHA256SUMS.txt` (Windows PowerShell:
+`Get-FileHash <ficheiro>`; Linux: `sha256sum <ficheiro>`).
+
+- **Windows:** botão direito no zip, *Extrair tudo*, para uma pasta dentro da tua pasta de utilizador, por exemplo
+  `C:\Users\<o teu nome>\Pallasite`. Não o corras de dentro do zip, nem o ponhas em `Programas` ou na raiz de `C:\`,
+  onde outros utilizadores do computador podem ler os teus ficheiros.
+- **Linux:** na tua pasta pessoal, `tar -xzf pallasite-server-<versão>-linux-x64.tar.gz` e abre um terminal na pasta
+  nova.
 
 ## 2. Juntar os dados de jogo
 
@@ -17,9 +22,12 @@ Põe estes três ficheiros na pasta `data`:
 
 | Ficheiro | De onde vem |
 |---|---|
-| `item_proto` | corre `Eternexus\--dump_proto--\dump_proto.exe` no teu cliente; o ficheiro fica ao lado do programa |
+| `item_proto` | `dump_proto.exe`, uma ferramenta de terceiros (ver abaixo); o ficheiro fica ao lado do programa |
 | `mob_proto` | o mesmo programa |
 | `atlasinfo.txt` | um ficheiro de texto com uma linha por mapa: nome, x, y, largura, altura |
+
+O `dump_proto.exe` **não faz parte do cliente**: é uma ferramenta feita por outras pessoas, que tens de arranjar por
+tua conta. Costuma vir em conjuntos de edição do cliente, como `Eternexus\--dump_proto--\dump_proto.exe`.
 
 `atlasinfo.txt` para os três mapas iniciais do jogo original (confirma que correspondem aos teus mapas):
 
@@ -31,7 +39,16 @@ metin2_map_c1	921600	204800	4	5
 
 Os outros ficheiros são opcionais (monstros nos mapas, lojas, experiência). A lista está em `data\README.txt`.
 
-## 3. Arrancar
+## 3. Criar a primeira conta
+
+Faz isto antes de arrancar o servidor. Para juntar contas mais tarde, **para primeiro o servidor**.
+
+Na mesma pasta, duplo clique em `create-account.cmd` (Linux: `./create-account.sh`). Escreve um nome e uma palavra-passe
+(4 a 16 caracteres; enquanto a escreves não aparece nada). Aponta o código de apagar personagens que ele mostra.
+
+A conta `admin` / `admin` não funciona aqui: a palavra-passe é pública e o servidor desativa-a.
+
+## 4. Arrancar
 
 - **Windows:** duplo clique em `start-server.cmd`. Se o Windows disser que protegeu o computador, é porque o programa
   não está assinado: avança (*Mais informações*, *Executar mesmo assim*) só se o descarregaste da página *Releases*
@@ -48,13 +65,6 @@ Start listening for connections on 127.0.0.1:13001 (game)
 Alguns avisos antes delas são normais: a base de dados está a ser criada e o servidor diz que ficheiros opcionais não
 encontrou. Um aviso sobre `item_proto`, `mob_proto` ou `atlasinfo.txt` quer dizer que a pasta `data` não está
 completa. `127.0.0.1` quer dizer que **só este computador se consegue ligar**.
-
-## 4. Criar a primeira conta
-
-Na mesma pasta, duplo clique em `create-account.cmd` (Linux: `./create-account.sh`). Escreve um nome e uma palavra-passe
-(4 a 16 caracteres; enquanto a escreves não aparece nada). Aponta o código de apagar personagens que ele mostra.
-
-A conta `admin` / `admin` não funciona aqui: a palavra-passe é pública e o servidor desativa-a.
 
 ## 5. Ligar o cliente
 
@@ -92,7 +102,8 @@ Por omissão o servidor só aceita este computador. Para a tua **rede local**, c
 { "Hosting": { "IpAddress": "192.168.1.20" } }
 ```
 
-Os outros computadores usam esse endereço no `serverinfo.py`. Se o sistema perguntar se o programa pode receber
+Os outros computadores usam esse endereço no `serverinfo.py`. **As palavras-passe também não vão cifradas na rede
+local**, por isso faz isto só numa rede em que confias. Se o sistema perguntar se o programa pode receber
 ligações, permite só nas redes privadas.
 
 **Abrir para a Internet é outra coisa e não está aqui explicado.** Isto é uma pré-versão; qualquer pessoa no mundo
@@ -106,7 +117,8 @@ se não sabes cuidar de um servidor público.
 | *address already in use* ou *only one usage of each socket address* | já há um servidor a correr, ou outro programa usa a porta 11002 ou 13001. Fecha-o. Neste pacote estas portas são fixas |
 | avisos sobre `item_proto`, `mob_proto`, `atlasinfo.txt` | os ficheiros não estão em `data` ou têm outro nome (o Windows pode esconder o `.txt`) |
 | o cliente faz login mas não entra no mundo | o `atlasinfo.txt` não tem o mapa ou não corresponde aos teus mapas |
-| palavra-passe errada com `admin` / `admin` | é o esperado: cria a tua conta (passo 4) |
+| palavra-passe errada com `admin` / `admin` | é o esperado: cria a tua conta (passo 3) |
+| *The database is busy* no `create-account` | para primeiro o servidor e volta a correr |
 | todos os logins são recusados depois de muitas tentativas erradas | espera 5 minutos |
 | Linux: *Couldn't find a valid ICU package* | instala a biblioteca ICU da tua distribuição (`libicu`) |
 | Linux: *Permission denied* | `chmod +x Pallasite.Single *.sh` |
@@ -115,6 +127,7 @@ O registo do servidor também fica na pasta `logs`.
 
 ## Licença e código
 
-O Pallasite usa a Mozilla Public License 2.0 (ficheiro `LICENSE`). O código deste programa está em
+O Pallasite usa a Mozilla Public License 2.0 (ficheiro `LICENSE`); o resto que vem no download está em
+`THIRD-PARTY-NOTICES.txt`. O código deste programa está em
 <https://github.com/1stc1t1z3n/pallasite>, na etiqueta da versão que descarregaste. É um projeto independente, sem
 ligação à Webzen nem à Gameforge.

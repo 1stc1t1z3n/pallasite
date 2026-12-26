@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.Auth.Persistence;
 
@@ -16,19 +17,37 @@ public static class CreateAccountCommand
     public static async Task<int> RunAsync(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        using var host = SingleHost.CreateBuilder(["--Serilog:MinimumLevel:Default=Warning"]).Build();
-        await SingleHost.MigrateAsync(host.Services);
-
-        var name = args.Length > 1 ? args[1] : Ask("Account name: ", hidden: false);
-        var password = Ask("Password (4 to 16 characters): ", hidden: true);
-        if (Ask("Password again: ", hidden: true) != password)
+        try
         {
-            await Console.Error.WriteLineAsync("The two passwords are not the same. No account was made.");
+            using var host = SingleHost.CreateBuilder(["--Serilog:MinimumLevel:Default=Warning"]).Build();
+            await SingleHost.MigrateAsync(host.Services);
+            return await AskAndCreateAsync(host.Services, args.Length > 1 ? args[1] : null, Console.In, Console.Out);
+        }
+        catch (Exception e) when (IsBusy(e))
+        {
+            await Console.Error.WriteLineAsync("The database is busy: stop the server first and try again. No account was made.");
+            return 1;
+        }
+    }
+
+    public static async Task<int> AskAndCreateAsync(IServiceProvider services, string? name, TextReader input, TextWriter output)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        name ??= Ask("Account name: ", hidden: false, input, output);
+        var password = Ask("Password (4 to 16 characters): ", hidden: true, input, output);
+        if (Ask("Password again: ", hidden: true, input, output) != password)
+        {
+            await output.WriteLineAsync("The two passwords are not the same. No account was made.");
             return 1;
         }
 
-        return await CreateAsync(host.Services, name, password, Console.Out);
+        return await CreateAsync(services, name, password, output);
     }
+
+    /// <summary>SQLite's "busy" (5) and "locked" (6): another program, a running server, is writing</summary>
+    private static bool IsBusy(Exception e) =>
+        e is SqliteException { SqliteErrorCode: 5 or 6 } || e.InnerException is { } inner && IsBusy(inner);
 
     /// <summary>The limits are those of the login packet and of what the client can type</summary>
     public static async Task<int> CreateAsync(IServiceProvider services, string name, string password, TextWriter output)
@@ -64,12 +83,12 @@ public static class CreateAccountCommand
         return 0;
     }
 
-    private static string Ask(string question, bool hidden)
+    private static string Ask(string question, bool hidden, TextReader input, TextWriter output)
     {
-        Console.Write(question);
-        if (!hidden || Console.IsInputRedirected)
+        output.Write(question);
+        if (!hidden || input != Console.In || Console.IsInputRedirected)
         {
-            return Console.ReadLine()?.Trim() ?? "";
+            return input.ReadLine()?.Trim() ?? "";
         }
 
         var typed = new StringBuilder();

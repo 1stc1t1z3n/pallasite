@@ -7,7 +7,7 @@ Needed / Precisos:
   atlasinfo.txt
 
 Optional / Opcionais:
-  936skilltable.txt   exp.csv          exp_guild.csv     shops.tsv     fishing.json
+  936skilltable.txt   exp.csv          exp_guild.csv     shops.tsv     fishing.json   mining.json
   group.txt           group_group.txt  skilltable.txt
   maps/<map>/regen.txt, npc.txt, stone.txt, boss.txt, Town.txt
 

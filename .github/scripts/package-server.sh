@@ -21,12 +21,17 @@ cd "$root"
 .github/scripts/check-shipped-quests.sh "$stage/data/quests/shipped"
 
 rm -f "$stage/web.config"
-cp LICENSE "$files/START-HERE.md" "$files/COMECAR-AQUI.md" "$stage/"
+cp LICENSE "$files/START-HERE.md" "$files/START-HERE.pt-PT.md" "$stage/"
 cp "$files/data-README.txt" "$stage/data/README.txt"
+
+python=python3
+"$python" -c '' 2>/dev/null || python=python
+"$python" .github/scripts/third-party-notices.py "$stage"
 
 # nothing of a developer's machine or of a running server goes into a download
 bad=$(find "$stage" \( -iname '*.db' -o -iname '*.db-*' -o -iname '*.pem' -o -iname '*.pfx' -o -iname '*.pdb' -o -iname '*.log' \
-  -o -iname 'item_proto' -o -iname 'mob_proto' -o -iname 'atlasinfo.txt' -o -iname 'appsettings.*.json' -o -name logs \))
+  -o -iname 'item_proto' -o -iname 'mob_proto' -o -iname 'atlasinfo.txt' -o -iname 'appsettings.*.json' -o -name logs \
+  -o -iname '*.env' -o -iname '.env*' -o -iname '*.key' -o -iname '*.p12' -o -iname '*.sqlite' -o -iname '*.sqlite3' -o -iname '*.sqlite-*' -o -iname '*.sqlite3-*' -o -iname 'secrets*' \))
 if [ -n "$bad" ]; then
   echo "::error::files that must not be in a download:"
   echo "$bad"
@@ -36,8 +41,6 @@ fi
 case "$rid" in
   win-*)
     for script in start-server.cmd create-account.cmd; do sed 's/\r*$/\r/' "$files/$script" > "$stage/$script"; done
-    python=python3
-    "$python" -c '' 2>/dev/null || python=python
     (cd "$out" && "$python" -m zipfile -c "$name.zip" "$name")
     ;;
   *)
