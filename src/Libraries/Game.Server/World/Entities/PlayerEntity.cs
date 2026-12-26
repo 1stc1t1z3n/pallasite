@@ -2623,6 +2623,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);
             Connection.SendGuildRanks(Guild.Ranks);
             Connection.SendGuildInfo(Guild);
+            Connection.SendGuildSkillList(Guild);
             Connection.Send(new GuildName { Id = Guild.Id, Name = Guild.Name });
         }
     }
@@ -3622,6 +3623,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
+        if (_guildEffects) LookAtGuildEffects();
         if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
         if (Party is null && _role == 0) return;
         _lastRoleLook ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 30 * 100));
@@ -5355,7 +5357,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
             if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
-            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
+            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT || GuildSkills.IsAffect(a.Type) ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {
                 continue;

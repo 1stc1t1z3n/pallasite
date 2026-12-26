@@ -249,7 +249,13 @@ The short name in the Source column is a link to the page.
 | A war needs | 8 members and ranking points on both sides, the other master online; no guild level (a wiki of today's game says level 2) | no public source | `S/GuildWars/GuildWarManager.cs:330` | CP `GuildAndPartyLimits`, `E2E/GuildWarTests` | CONFIRMED |
 | Wait after leaving or disbanding | 1 day for both at the start; a wiki of today's game says 7 | [guild] | 1 and 1, each a setting (`Game:Guild:WithdrawDelayDays`, `DisbandDelayDays`); a removed member and a member of a disbanded guild count as one who left, offline or not | `GuildTests` | CONFIRMED |
 | Members by guild level | 32 at the start, then 2 more a level | [guild] | 32 at founding (`GuildConstants.MEMBERS_MAX_DEFAULT`); the later levels come from `exp_guild.csv`, which is not in the repository; `S/PlayerUtils/GuildExperienceManager.cs:26` | `GuildTests` | TESTED |
-| Guild skills and points | 1 point a level, skills up to 7 | [guild] | none (CG-12) | - | MISSING |
+| Guild skills: what each gives | Blood and Benediction 20 %, Holy Armour 10 %, Acceleration 15 % (both speeds), Wrath 50 %, Casting Aid 50 % at level 7, level 1 to 7 evenly, cut down to whole percents | [guild] | `S/GuildSkills.cs` (`Percent`): the numbers the page shows, 20 and 50 at level 7 | `GuildSkillsTests`, `E2E/GuildSkillsTests` | PROVEN |
+| Guild skills: cost and wait | 171, 192, 214, 235, 257, 278, 300 spirit, the same for all six; 600 s for Blood and Benediction, 480 s for the other four, one wait for the whole guild on every channel | [guild] | `GuildSkills.Cost`, `Game:Guild:SkillWaitSeconds`; the wait is a shared-cache key with its time, so a restart clears it | `GuildSkillsTests`, `E2E/GuildSkillsTests` | PROVEN |
+| Guild spirit | 400 + 100 a level after the first, a new guild full, a level gained fills it, no recovery by itself; any member refills it, 100 yang a point, from his own purse (a wiki of today's game says the treasury) | [guild] | `GuildSkills.MaxSpirit`; a spirit never saved is full; the refill is one write unit with the yang and refused whole if it no longer fits | `GuildSkillsTests`, `E2E/GuildSkillsTests` | CONFIRMED |
+| Guild skill points | 1 for each level after the first, only the leader (first rank) gives them, any order, up to 7, no way back, a new leader changes nothing | no public source | `S/GuildManager.cs` (`RaiseSkillAsync`, one conditional update), `S/Commands/Guild/GuildSkillUpCommand.cs` | `GuildSkillsTests`, `E2E/GuildSkillsTests` | CONFIRMED |
+| Who casts, and when | the leader and the ranks with the right to use skills (a wiki of today's game says anyone), only in a running guild war, on every online member of the guild on that process; a new cast replaces the old effect | no public source | `S/GuildSkillActions.cs` | `E2E/GuildSkillsTests` | CONFIRMED |
+| How long the effects last | 300 s Blood and Benediction, 180 s the others, plus the blocker's seconds; they end with the war and when the member leaves the guild | no public source | `Game:Guild:SkillSeconds`, `S/World/Entities/PlayerEntity.GuildSkills.cs` | `E2E/GuildSkillsTests` | CONFIRMED |
+| A cast while riding or transformed | the spirit is spent and nobody gets anything | no public source | refused with a text, nothing is spent; riders still receive the effects, transformed members do not get the speeds | `E2E/GuildSkillsTests` | DIFFERENT ON PURPOSE |
 | Land and buildings | exist | [guild] | none (CG-14) | - | MISSING |
 
 ## 14. Trade, shops, storage, market
@@ -298,14 +304,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 34 |
-| CONFIRMED | 73 |
+| PROVEN | 36 |
+| CONFIRMED | 77 |
 | TESTED | 33 |
-| DIFFERENT ON PURPOSE | 21 |
+| DIFFERENT ON PURPOSE | 22 |
 | WRONG | 0 |
-| MISSING | 15 |
+| MISSING | 14 |
 | UNKNOWN | 6 |
-| All | 182 |
+| All | 188 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -317,7 +323,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 5 | Belt, guild land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status

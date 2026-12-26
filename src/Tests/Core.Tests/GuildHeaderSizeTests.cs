@@ -33,6 +33,7 @@ public class GuildHeaderSizeTests
         [typeof(GuildWarList)] = Wire(new GuildWarList { Pairs = [new GuildWarPair { First = 1, Second = 2 }, new GuildWarPair { First = 3, Second = 4 }] }),
         [typeof(GuildWarEndList)] = Wire(new GuildWarEndList { Pairs = [new GuildWarPair { First = 1, Second = 2 }] }),
         [typeof(GuildWarPoint)] = Wire(new GuildWarPoint { Gaining = 1, Other = 2, Points = -2 }),
+        [typeof(GuildSkillList)] = Wire(new GuildSkillList { Points = 3, Levels = [0, 1, 2, 3, 4, 5, 7, 0, 0, 0, 0, 0], Spirit = 300, SpiritMax = 2300 }),
     };
 
     private static (object, byte[]) Wire<T>(T packet) where T : IPacketSerializable

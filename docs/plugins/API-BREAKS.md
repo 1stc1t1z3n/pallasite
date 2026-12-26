@@ -658,3 +658,9 @@ Breaking for code and configuration that used the three fixed numbers of the spe
 ## Fishing
 
 Not breaking: `MoveReason.Fished` (37) is new; it counts in the economy totals (the fish is made by the catch, the bait on the rod is used up in the same operation). A plugin that switches on every `MoveReason` value needs a case for it. The handler of `FishingAction` is now the server's own (`FishingHandler`), so a feature that took the packet through `AddPacketHandler` must pick another packet.
+
+## Guild skills and the guild's spirit
+
+Not breaking: `GuildData` has two new members, `SkillLevels` (six numbers, 0 to 7) and `Spirit` (`null` is full, the maximum of the guild's level), and `Guild` the matching columns (migration `AddGuildSkills` on the three providers). `MoveReason.GuildSpirit` (38) is new: yang that leaves the game, the refill of the spirit; a plugin that switches on every `MoveReason` should handle it. `WriteBehindQueue.FillGuildSpirit` is new. The packet `GuildSkillList` (GC 75, sub header 12) is new and is sent after the guild window's info. The client's guild skill, spirit and `gskillup` messages, ignored before, are handled now.
+
+Breaking (source only): `GuildChargeGsp.Money` is renamed `GuildChargeGsp.Points`. The field carries the points of guild spirit the player asks for (the window shows points x 100 yang), not yang; the bytes on the wire are the same.

@@ -56,6 +56,24 @@ public static class GuildPacketExtensions
             });
         }
 
+        /// <summary>The guild's skills, free points and spirit (what the guild window of the skills shows)</summary>
+        public void SendGuildSkillList(GuildData guild)
+        {
+            ArgumentNullException.ThrowIfNull(guild);
+            var list = new GuildSkillList
+            {
+                Points = (byte)Math.Min(GuildSkills.PointsFree(guild.Level, guild.SkillLevels), byte.MaxValue),
+                Spirit = GuildSkills.Wire(GuildSkills.SpiritNow(guild.Level, guild.Spirit)),
+                SpiritMax = GuildSkills.Wire(GuildSkills.MaxSpirit(guild.Level)),
+            };
+            for (var i = 0; i < GuildSkills.Count && i < guild.SkillLevels.Length; i++)
+            {
+                list.Levels[(int)(GuildSkills.FirstId - 151) + i] = guild.SkillLevels[i];
+            }
+
+            connection.Send(list);
+        }
+
         public void SendGuildMembers(ImmutableArray<GuildMemberData> members,
             uint[] onlineMemberIds)
         {

@@ -104,6 +104,9 @@ public enum MoveReason : short
 
     /// <summary>A fish caught (docs/design/fishing.md): the fish is made here, the bait on the rod is used up, in one operation. Counts in the economy (the fish is made here)</summary>
     Fished = 37,
+
+    /// <summary>The yang a member pays to refill the guild's spirit: yang that leaves the game</summary>
+    GuildSpirit = 38,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

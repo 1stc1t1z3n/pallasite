@@ -96,8 +96,79 @@ does not make the read add the war twice (wars are kept by id).
 | News add, delete, refresh 0x50/5, 6, 7 | handled |
 | Make a member a leader 0x50/10 | handled |
 | Change the rank of a member 0x50/8 | done now: the owner and the leaders; a leader who is not the owner cannot touch a member of their own rank or above, nor give a rank above their own; nobody changes the owner; the guild gets GC 75 sub 11 (member, rank), the member is refreshed, the other processes are told |
-| Guild skills 0x50/9 and the points of the guild 0x50/12 | missing, large: skills, their levels and cooldowns, the guild's points |
+| Guild skills 0x50/9 (the cast), the refill of the spirit 0x50/12 (the packet carries points of spirit, not yang), and the chat command `gskillup` | handled, see "Guild skills, points and spirit" below |
 | Money to and from the guild 0x50/13, 14 | missing, medium: a guild account with the same audit as a trade |
 | Symbol 0x70 | missing, large: storing and serving an image, and the client downloads it separately |
 | The guild's land and buildings | missing, large: a map with owners, buildings, and the war on it |
 | Guild wars | handled, see `guild-wars.md` |
+
+## Guild skills, points and spirit (CG-12)
+
+**The points.** One for each guild level after the first (a level 20 guild has had 19), worked out and never stored: the points free are
+`level - 1` minus the six levels given, never below 0. Only the leader (the first rank) gives them, one level at a time, any skill in any order, up
+to level 7, at any time; there is no way to get them back and a new leader changes nothing. The client's window sends the chat command `gskillup`
+with the skill's id.
+
+**The six skills.** Ids 152 to 157 as the client sends them (151 is a passive one that does nothing here and is refused). Every percent is cut to a
+whole number, and level 7 gives the numbers the page of the game shows (20 and 50).
+
+| Id | Skill | Gives at level 7 | Level 1 to 7 | Wait | Lasts |
+|---:|---|---|---|---:|---:|
+| 152 | Blood of the Dragon God | maximum life 20 % | 2 5 8 11 14 17 20 | 600 s | 300 s |
+| 153 | Benediction of the Dragon God | maximum spirit 20 % | 2 5 8 11 14 17 20 | 600 s | 300 s |
+| 154 | Holy Armour | defence 10 % | 1 2 4 5 7 8 10 | 480 s | 180 s |
+| 155 | Acceleration | movement and attack speed 15 % each | 2 4 6 8 10 12 15 | 480 s | 180 s |
+| 156 | Wrath of the Dragon God | critical chance 50 % | 7 14 21 28 35 42 50 | 480 s | 180 s |
+| 157 | Casting Aid | casting speed 50 % | 7 14 21 28 35 42 50 | 480 s | 180 s |
+
+A cast costs `150 + 150 x level / 7` points of the guild's spirit, cut down: 171, 192, 214, 235, 257, 278, 300, the same for all six. The waits and the
+lengths are settings (`Game:Guild:SkillWaitSeconds` and `SkillSeconds`, six numbers each, in the order of the table); the lengths have no public
+source and are our choice of default. The party role that lengthens good effects adds its seconds, counted from the caster. Three skills of a later game and the
+unfinished ones of the client (a teleport to a member, a gate, an eye) are not here.
+
+**Who casts, and who gets it.** The leader and every member whose rank has the right to use skills (a new guild gives it only to the leader; the leader
+can give it to other ranks in the rank window). Only while a war of the guild has begun (any kind) and until it ends. The effect falls on every member
+of the guild who is online on the same process and alive, wherever he is: the rule has no range. A new cast of the same skill replaces its old effect,
+all six can be on together. The effects are affects 520 to 525 (Acceleration has two); they are not saved with the character and end at the next
+check (once a second) when the war is over or the member is no longer in that guild. Dying does not take them.
+
+**Several channels.** The effect is put on the members who are online on the process where the cast is made; nothing carries it to the other
+processes. The spirit and the wait are the guild's, so a cast takes them for the whole guild and the members on other channels get nothing and see no
+message, while the guild window shows the new spirit there. The default is one channel, where this never happens; a guild spread over channels
+should cast from the channel where most of its members are. The war itself is known to every process (`IGuildSync`), so the cast is allowed from any of them.
+
+**Riders and transformed members.** The caster cannot cast stunned, dead, riding or transformed (a text says so, and nothing is spent: the classic game
+spends the spirit and gives nothing). A member who rides gets every effect. A member who is transformed gets all of them but the two speeds of
+Acceleration, because the form's speeds are the ones he has; the text of that cast says so. The cast ends the caster's invisibility, his stealth and the
+protection of the restart.
+
+**The spirit.** At most `400 + 100 x (level - 1)` (2,300 at level 20). A new guild starts full and a level gained fills it completely; it never comes
+back by itself. Any member refills it from the guild window (packet 0x50/12, which carries the points of spirit asked, not yang; the window shows points x 100 yang first, and the server takes the smaller of the points asked and the points missing): 100 yang a point, from his own purse, no right asked, and only what is
+missing (he pays for what is added). It is saved with the guild. A spirit never written is full, so every guild that existed before this change is
+full and has no skill.
+
+**One owner, also with several game processes.** The row of the guild in the database owns the levels and the spirit, exactly as it owns the level and
+the experience: each change is one conditional `UPDATE` (a free point and a level below 7; spirit at least the cost; spirit plus the refill at most the
+maximum), so two members or two processes cannot both take the last point or the same spirit. The wait is one key of the shared cache, set only if it
+is absent with the time of the wait as its life: one wait for the whole guild on every channel, not saved, and a process that dies leaves it to run
+out. The members of other processes learn of a change from the same announcement the other guild changes use (`IGuildSync`), and the guild window is
+sent again.
+
+**The order of a cast.** Every check first: the caster is in the guild and able to act, his rank may cast, the guild knows the skill, a war of the
+guild runs, someone alive can receive it, the spirit is enough. Then the wait (taken from the cache), then the spirit (the conditional `UPDATE`). When
+that update fails the wait is taken away again, so a cast that did not happen blocks nobody; when the answer comes back the war and the caster are
+looked at again, and if one is gone the spirit and the wait go back. Nothing of it runs in the tick: the effects are put on in it.
+
+**The refill.** One write unit holds the yang of the member and the update that adds the spirit; the update is the check and runs in the transaction
+of the batch. If the spirit changed meanwhile and no longer has room, the unit is refused whole, nothing is charged and the member is told to try
+again. The yang that leaves the game is logged as `MoveReason.GuildSpirit` (38).
+
+**What the client gets.** The guild's skills, free points and spirit as `TPacketGCGuild` (header 75), sub header 12: the points free (1 byte), twelve
+level places (the place is the skill id minus 151, so 152 to 157 are places 1 to 6, the others 0), the spirit now (2 bytes) and the most it can hold
+(2 bytes): 21 bytes with the header and the size. It is sent when a member enters and to every online member when the points, the levels or the spirit
+change; a spirit above 65,535 is sent as 65,535. Refusals are said in the chat; nothing else is.
+
+**Settings.** `Game:Guild:SkillSeconds` (300, 300, 180, 180, 180, 180) and `Game:Guild:SkillWaitSeconds` (600, 600, 480, 480, 480, 480).
+**Tests.** `GuildSkillsTests` (the tables of each skill, the points, the spirit and the conditional updates), `MigrateTests` (an old guild reads as
+full with no skill, on the three providers), `ClientPacketTests` (the bytes of the list), `E2E/GuildSkillsTests` (raise, the refusals, two casters at
+once, the refill, the end of the war).

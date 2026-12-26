@@ -231,6 +231,45 @@ public class MigrateTests(TestDatabases databases)
     }
 
     /// <summary>
+    /// The guild skill levels and the spirit join a database with guilds, on each provider: an old guild reads as full (no spirit saved) with
+    /// every skill at 0 and keeps its name and level, and the migration goes down and up again. Rollback plan: the levels and the spirit are
+    /// lost (the guild is full again and has all its points free), nothing else reads them.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task GuildSkills_OldGuildReadsFullWithNoSkill_UpAndDownAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var skills = migrations.FindIndex(x => x.EndsWith("_AddGuildSkills", StringComparison.Ordinal));
+        Assert.True(skills > 0);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(migrations[skills - 1], ct);
+        var q = provider == DatabaseProvider.MYSQL ? '`' : '"';
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO 'Guilds' ('Name', 'OwnerId', 'Level', 'Experience', 'MaxMemberCount', 'Gold', 'LadderPoints', 'Wins', 'Draws', 'Losses') VALUES ({0}, 1, 6, 0, 10, 0, 1000, 0, 0, 0)"
+                .Replace('\'', q), ["Old"], ct);
+
+        await migrator.MigrateAsync(null, ct);
+        var row = await db.Guilds.AsNoTracking().Where(x => x.Name == "Old")
+            .Select(x => new { x.Level, x.Spirit, x.SkillBlood, x.SkillBenediction, x.SkillArmour, x.SkillAcceleration, x.SkillWrath, x.SkillCasting })
+            .SingleAsync(ct);
+        Assert.Equal((byte)6, row.Level);
+        Assert.Null(row.Spirit); // full: the maximum of its level
+        Assert.Equal(0, row.SkillBlood + row.SkillBenediction + row.SkillArmour + row.SkillAcceleration + row.SkillWrath + row.SkillCasting);
+        await db.Guilds.Where(x => x.Name == "Old").ExecuteUpdateAsync(x => x.SetProperty(g => g.Spirit, 250).SetProperty(g => g.SkillBlood, (byte)3), ct);
+
+        await migrator.MigrateAsync(migrations[skills - 1], ct);
+        Assert.Equal((byte)6, await db.Guilds.Where(x => x.Name == "Old").Select(x => x.Level).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Null(await db.Guilds.Where(x => x.Name == "Old").Select(x => x.Spirit).SingleAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+    }
+
+    /// <summary>
     /// The scores of the features (AR-04) join a database with characters, on each provider: nothing else changes, a score goes with its
     /// character, and the migration goes down and up again. Rollback plan: the scores are lost, nothing else reads them.
     /// </summary>

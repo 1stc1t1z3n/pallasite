@@ -528,6 +528,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Adds <paramref name="add"/> points of spirit to the guild, in the unit it is queued in (with the charge of the yang): the check is the
+    /// update, in the batch's own transaction, so it runs only while the guild's spirit plus <paramref name="add"/> still fits in the maximum of its
+    /// level (a spirit never saved is full). If it does not fit (another member filled it first, or the guild is gone) the unit is refused
+    /// whole with a <see cref="StorageConflictException"/> and nothing is charged. The maximum is <c>400 + 100 x (level - 1)</c>.
+    /// </summary>
+    public void FillGuildSpirit(uint playerId, uint guildId, int add, PlayerSession? session)
+    {
+        if (add <= 0) throw new ArgumentOutOfRangeException(nameof(add));
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), null, null, new SpiritFill(guildId, add))));
+    }
+
+    /// <summary>
     /// Counts a wrong password of the storage with one atomic update of the row (two cores never overwrite each other's
     /// count) and completes when it is committed. At <paramref name="maxTries"/> the storage is locked until
     /// <paramref name="lockedUntil"/> and the count starts again. Returns whether this try locked it.
@@ -1710,7 +1723,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
-        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null);
+        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
+        SpiritFill? Fill = null);
+
+    /// <summary>The spirit a member adds to his guild (<see cref="FillGuildSpirit"/>)</summary>
+    private sealed record SpiritFill(uint GuildId, int Add);
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
@@ -1754,7 +1771,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0;
+                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasExpectations; // a check that did its update (a refill of the spirit) is a change
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
