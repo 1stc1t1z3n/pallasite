@@ -17,6 +17,22 @@ public enum MarriageState : byte
     Married = 2
 }
 
+/// <summary>What a unit of the write-behind queue does to a pair (<see cref="Pallasite.Game.Persistence.WriteBehindQueue.ChangePair"/>)</summary>
+public enum PairChangeKind : byte
+{
+    /// <summary>Not a change</summary>
+    None = 0,
+
+    /// <summary>A new row, engaged</summary>
+    Engage = 1,
+
+    /// <summary>The engaged row becomes married</summary>
+    Marry = 2,
+
+    /// <summary>The row goes</summary>
+    Divorce = 3
+}
+
 /// <summary>
 /// A pair of characters (docs/design/marriage.md): one row for the two. The lower character id is always <see cref="LowPlayerId"/>.
 /// It goes with either character (cascade), so deleting a character or an account deletes it. A character is in one row at most: each column is

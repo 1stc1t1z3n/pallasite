@@ -49,5 +49,6 @@ public sealed partial class YangLedgerReasonTests
         ((short)MoveReason.GuildFounded).Should().Be(34);
         ((short)MoveReason.StorageFee).Should().Be(35);
         ((short)MoveReason.GuildSpirit).Should().Be(38);
+        ((short)MoveReason.Marriage).Should().Be(42);
     }
 }

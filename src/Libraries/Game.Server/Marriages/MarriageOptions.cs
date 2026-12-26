@@ -47,10 +47,13 @@ public class MarriageOptions
     /// <summary>The item each gets in return; used from the bag to go to the partner (0: engaging is closed)</summary>
     public uint WeddingRing { get; set; }
 
+    /// <summary>The Old Lady's NPCs (none: nobody to engage at)</summary>
+    public IReadOnlyList<uint> OldLadyNpcs { get; set; } = [];
+
     /// <summary>The outfits: each of the two wears one of them. Empty: no outfit is asked</summary>
     public IReadOnlyList<uint> Outfits { get; set; } = [];
 
-    internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang >= 0 && DivorceTogetherYang >= 0 && DivorceAloneYang >= 0 &&
+    internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang is >= 0 and <= uint.MaxValue && DivorceTogetherYang >= 0 && DivorceAloneYang >= 0 &&
                              DivorceAfterHours >= 0 && RangeMeters >= 1 && AnswerSeconds is >= 5 and <= 600 && CeremonySeconds is >= 60 and <= 86400;
 
     /// <summary>The rings are set, so a pair can be engaged and divorced</summary>

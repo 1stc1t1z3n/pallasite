@@ -553,6 +553,7 @@ Section: `Game:Marriage`. The rules are in [docs/design/marriage.md](../../desig
 |`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
 |`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|
 |`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
+|`Game:Marriage:OldLadyNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the Old Lady NPCs where couples engage; empty: nobody to engage at|
 |`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
 
 ## Features

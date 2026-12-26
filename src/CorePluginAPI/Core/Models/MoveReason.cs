@@ -113,6 +113,9 @@ public enum MoveReason : short
 
     /// <summary>A smelting (docs/design/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
     Smelted = 40,
+
+    /// <summary>The yang and the rings of an engagement or a divorce (docs/design/marriage.md): the yang leaves the game, the rings are made and used up here</summary>
+    Marriage = 42,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

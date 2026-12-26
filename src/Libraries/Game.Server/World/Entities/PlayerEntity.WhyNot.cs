@@ -39,6 +39,9 @@ internal enum Activity
     /// <summary>A click on a line of the quest page: nothing else may be open, as for an NPC's dialog</summary>
     Letter,
 
+    /// <summary>Being engaged, married or divorced: the list of the arena for the fight, no dialog open (it was ended before the last look)</summary>
+    Marry,
+
     /// <summary>Casting a line, and every tick of a line that is out: nothing else may be open, and not in the saddle</summary>
     Fish,
 
@@ -157,7 +160,7 @@ public partial class PlayerEntity
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
-        if (what is Activity.Arena)
+        if (what is Activity.Arena or Activity.Marry)
         {
             // what a fight asks, and a trade or a shop does not (a place in a copy is asked by the arena service, which sees the places)
             if (InDuel) return new Refusal(Reason.Duel);
