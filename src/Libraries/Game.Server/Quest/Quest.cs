@@ -504,9 +504,11 @@ public abstract class Quest : IQuest
         // first what the end clears: the script goes on inline when its wait is cancelled, and may start another dialog, whose wait this must not clear
         _questScript = ""; // what was written for a page that never left does not go into the next dialog
         EndWait();
-        _currentNextTask?.TrySetCanceled();
-        _currentChoiceTask?.TrySetCanceled();
-        _currentInputTask?.TrySetCanceled();
+        // the three waits are taken first: a script that goes on inline may open a wait of another kind, and that one stays
+        var (next, choice, input) = (_currentNextTask, _currentChoiceTask, _currentInputTask);
+        next?.TrySetCanceled();
+        choice?.TrySetCanceled();
+        input?.TrySetCanceled();
     }
 
     /// <summary>

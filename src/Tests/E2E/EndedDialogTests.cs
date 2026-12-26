@@ -43,6 +43,26 @@ public sealed class EndedDialogTests
         }
     }
 
+    /// <summary>A dialog at a [NEXT] that, when it is ended, asks for a text: the new wait is of another kind than the one cancelled</summary>
+    public sealed class NextThenInputQuest(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() => RegisterNpcClickEvent("ProximoEntrada", TestServer.WildDog, (_, _) => TalkAsync());
+
+        private async Task TalkAsync()
+        {
+            Text("Pagina um.");
+            try
+            {
+                await NextAsync();
+            }
+            catch (OperationCanceledException)
+            {
+                Text("Pergunta nova.");
+                await InputAsync();
+            }
+        }
+    }
+
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player)> AtTheQuestionAsync(string name, Type quest, string first,
         CancellationToken ct)
     {
@@ -98,6 +118,20 @@ public sealed class EndedDialogTests
         await other.SyncAsync(ct);
         other.PacketLog.Should().NotContain(e => e.Packet is ExchangeReply);
         await server.OnTheTickAsync(() => (player.Trade is null, player.CurrentQuest is not null).Should().Be((true, true)));
+    }
+
+    [Fact]
+    public async Task ACancelledWait_DoesNotCancelTheQuestionItsScriptAsksNextAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player) = await AtTheQuestionAsync("Inquieto5", typeof(NextThenInputQuest), "Pagina um", ct);
+        await using var _s = server;
+        await using var _b = bot;
+
+        await server.OnTheTickAsync(() => player.CurrentQuest!.Cancel());
+
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("Pergunta nova", StringComparison.Ordinal), Wait, ct);
+        await server.OnTheTickAsync(() => player.CurrentQuest.Should().BeAssignableTo<Quest>().Which.WaitsAtQuestion.Should().BeTrue("the new question stays open"));
     }
 
     /// <summary>A dialog at a [NEXT] page is not a question: it is not ended, and it keeps the shop from opening</summary>
