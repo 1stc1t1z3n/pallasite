@@ -204,7 +204,7 @@ The short name in the Source column is a link to the page.
 | Time online outside safe zones | 1 point in 2 minutes; 6 a minute while negative | [rank] | `S/AlignmentRules.cs:62` | CP `AlignmentByTimeOnline`, `AlignmentTests` | PROVEN |
 | Murder of one's own kingdom | 2,000, shared by the group | [rank], [party] | `S/AlignmentRules.cs:14` | CP `AlignmentOfAMurder`, `AlignmentTests` | PROVEN |
 | Alignment from monsters | at most 10 levels below; +0.2, or +0.7 while negative (a wiki says 9 and more for higher ones) | no public source | `S/AlignmentRules.cs:29` | `AlignmentTests.MonsterKill_ByTheLevelDifferenceAndTheAlignment` | CONFIRMED |
-| Who gets it | the biggest damager | no public source | the one who hits last; `S/World/Entities/Entity.cs:975` | - | WRONG |
+| Who gets it | the biggest damager, one character, not his party | no public source | `S/World/Entities/Entity.cs` (`Damage`, `aligned`), `S/World/Entities/MonsterEntity.cs` (`DropOwner`) | `ClassicRewardTests.TheAlignmentOfAKill_IsTheBiggestDamagersAlone_NotTheKillers`, `.TheAlignment_IsNotSharedWithTheBiggestsParty` | CONFIRMED |
 | Protection of the low levels | below level 15, on the maps of one's own empire | no public source | below level 30; `S/Extensions/GameOptions.cs:1038` | `PvpModeTests` | WRONG |
 | Killer mark | 30 s from the first attack, not renewed, gone at death | no public source | `S/Extensions/GameOptions.cs:1040` | CP `OtherConfirmedNumbers`, `PvpModeTests` | CONFIRMED |
 | A challenge nobody answers | stays 10 minutes, as a duel does | no public source | lapses after 30 s; `docs/design/pvp-duels.md` | `PvpManagerTests` | DIFFERENT ON PURPOSE |

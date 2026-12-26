@@ -963,14 +963,16 @@ public abstract partial class Entity : IEntity
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
+                // the alignment of a kill is the biggest damager's alone, not the killer's (read before the experience frees the table)
+                var aligned = (this as MonsterEntity)?.DropOwner() ?? attackerPlayer;
                 attackerPlayer.BonusesOfAKill();
                 // a stone is hit by several groups at once: the kill is told to each of them (before the damage table is freed)
                 if (this is MonsterEntity { IsStone: true } stone) stone.RaiseKillToDamagers(attackerPlayer);
                 GiveKillExperience(attackerPlayer);
                 if (!IsStone) attackerPlayer.RaiseKillToQuests(this);
-                attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
-                    (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
-                    attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
+                aligned.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
+                    (int)aligned.GetPoint(EPoint.LEVEL), aligned.Alignment,
+                    aligned.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
                 attackerPlayer.FeatureEvents.MonsterKilled.Raise(new(attackerPlayer, this));
             }
         }

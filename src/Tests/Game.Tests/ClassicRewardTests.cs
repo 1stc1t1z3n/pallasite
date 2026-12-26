@@ -267,4 +267,40 @@ public class ClassicRewardTests
 
         item.TryClaim().Should().BeTrue("it was not taken: nobody claimed it");
     }
+
+    [Fact]
+    public async Task TheAlignmentOfAKill_IsTheBiggestDamagersAlone_NotTheKillers()
+    {
+        var (world, mob) = await FightAsync(2);
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var before = (a.Alignment, b.Alignment);
+
+        Hit(mob, a, 70);
+        Hit(mob, b, 30); // b kills it
+
+        mob.Dead.Should().BeTrue();
+        a.Alignment.Should().BeGreaterThan(before.Item1);
+        b.Alignment.Should().Be(before.Item2);
+    }
+
+    /// <summary>The party has the most damage but the biggest damager is one character: A, alone with 40, has the alignment and nobody of the party</summary>
+    [Fact]
+    public async Task TheAlignment_IsNotSharedWithTheBiggestsParty()
+    {
+        var (world, mob) = await FightAsync(3);
+        using var _w = world;
+        var (a, b, c) = (world.Players[0], world.Players[1], world.Players[2]);
+        var party = new PartyData { LeaderId = b.Player.Id, Members = [new PartyMember(b.Player.Id, b.Name), new PartyMember(c.Player.Id, c.Name)] };
+        b.SetParty(party);
+        c.SetParty(party);
+        var before = (a.Alignment, b.Alignment, c.Alignment);
+
+        Hit(mob, a, 40);
+        Hit(mob, b, 30);
+        Hit(mob, c, 30);
+
+        a.Alignment.Should().BeGreaterThan(before.Item1);
+        (b.Alignment, c.Alignment).Should().Be((before.Item2, before.Item3));
+    }
 }
