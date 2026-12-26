@@ -102,20 +102,20 @@ public sealed class Text
     public string Format(Language language, object?[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        return Usable(language, args.Length) is { } f ? string.Format(TextFormat.For(language), f, args) : _templates[Index(language)];
+        return Usable(language, args.Length) is { } f ? TextFormat.Singular(string.Format(TextFormat.For(language), f, args)) : _templates[Index(language)];
     }
 
     public string Format<T0>(Language language, T0 arg0) =>
-        Usable(language, 1) is { } f ? string.Format(TextFormat.For(language), f, arg0) : _templates[Index(language)];
+        Usable(language, 1) is { } f ? TextFormat.Singular(string.Format(TextFormat.For(language), f, arg0)) : _templates[Index(language)];
 
     public string Format<T0, T1>(Language language, T0 arg0, T1 arg1) =>
         Usable(language, 2) is { } f
-            ? string.Format(TextFormat.For(language), f, arg0, arg1)
+            ? TextFormat.Singular(string.Format(TextFormat.For(language), f, arg0, arg1))
             : _templates[Index(language)];
 
     public string Format<T0, T1, T2>(Language language, T0 arg0, T1 arg1, T2 arg2) =>
         Usable(language, 3) is { } f
-            ? string.Format(TextFormat.For(language), f, arg0, arg1, arg2)
+            ? TextFormat.Singular(string.Format(TextFormat.For(language), f, arg0, arg1, arg2))
             : _templates[Index(language)];
 
     /// <summary>For a message to many players: formatted once per language, whatever their number</summary>

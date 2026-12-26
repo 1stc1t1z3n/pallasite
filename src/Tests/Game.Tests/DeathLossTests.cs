@@ -213,6 +213,41 @@ public sealed class DeathLossTests
         victim.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
     }
 
+    [Fact]
+    public void TheHalvingItems_AreNoneByDefault_AndAZeroIsRefused()
+    {
+        new DeathOptions().HalfLossItems.Should().BeEmpty();
+        new DeathOptions { HalfLossItems = [72001] }.IsValid.Should().BeTrue();
+        new DeathOptions { HalfLossItems = [0] }.IsValid.Should().BeFalse();
+    }
+
+    /// <summary>The list decides: a worn item on it halves the loss, one that is not on it or not worn does not</summary>
+    [Theory]
+    [InlineData(72001u, 72001u, true)]
+    [InlineData(72001u, 70051u, false)] // a worn item that is not on the list
+    [InlineData(72001u, 0u, false)] // nothing worn
+    public void TheHalvingItem_IsTheOneOnTheList_AndWorn(uint listed, uint worn, bool halves) =>
+        new DeathOptions { HalfLossItems = [listed] }.Halves(vnum => vnum == worn).Should().Be(halves);
+
+    [Fact]
+    public void WithoutTheList_NothingHalves() => new DeathOptions().Halves(_ => true).Should().BeFalse();
+
+    /// <summary>The list is set and nothing is worn: the death takes the whole 3 % and tells it. (The unique slots do not exist in the equipment window yet, so no item can be worn there to halve it.)</summary>
+    [Fact]
+    public async Task AListedItemThatIsNotWorn_TakesTheWholeShare_AndTheTextAgreesAsync()
+    {
+        var (world, player, mob, seen) = await StandAsync();
+        using var _w = world;
+        world.Get<IOptions<GameOptions>>().Value.Death.HalfLossItems = [72001];
+        var share = (uint)((long)player.GetPoint(EPoint.NEEDED_EXPERIENCE) * 3 / 100); // 3 % of what the level needs, at level 30
+        KillByMonster(world, player, mob);
+
+        player.Respawn(town: false);
+
+        player.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000 - share);
+        seen.Changes.Should().ContainSingle().Subject.Amount.Should().Be(-(int)share);
+    }
+
     /// <summary>The last level of the table (it has a cost, for the next level that does not exist): nothing is taken, nothing is said, and the effect is not used up</summary>
     [Fact]
     public async Task AtTheLastLevel_NothingIsTaken_NothingIsSaid_AndTheEffectIsKeptAsync()

@@ -286,7 +286,7 @@ public sealed class PvpManager
     /// /pvp_refuse: the challenged player turns a waiting challenge down, or the challenger takes it back. A duel
     /// already fought is not ended this way. The other player is told.
     /// </summary>
-    public void Refuse(IPlayerEntity from, IPlayerEntity other)
+    public void Refuse(IPlayerEntity from, IPlayerEntity other, Text? toOther = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(other);
@@ -309,7 +309,7 @@ public sealed class PvpManager
 
         AfterWaiting(duel, restored);
         Tell(from, Notice.Ended, other, 0, withdrawn ? DuelReason.WithdrawnByYou : DuelReason.RefusedByYou, withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
-        Tell(other, Notice.Ended, from, 0, withdrawn ? DuelReason.WithdrawnByOther : DuelReason.RefusedByOther, withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
+        Tell(other, Notice.Ended, from, 0, withdrawn ? DuelReason.WithdrawnByOther : DuelReason.RefusedByOther, withdrawn ? Texts.Duels.Withdrawn : toOther ?? Texts.Duels.Refused, from.Name);
     }
 
     /// <summary>
@@ -447,7 +447,7 @@ public sealed class PvpManager
         if (askers is null) return;
         foreach (var pid in askers)
         {
-            if (_world.GetPlayerByPid(pid) is { } asker) Refuse(player, asker);
+            if (_world.GetPlayerByPid(pid) is { } asker) Refuse(player, asker, Texts.Duels.BlockedNow);
         }
     }
 
@@ -631,7 +631,15 @@ public sealed class PvpManager
         }
 
         if (ended is null) return;
-        foreach (var duel in ended) Broadcast(duel, Ended, leaving: player);
+        foreach (var duel in ended)
+        {
+            Broadcast(duel, Ended, leaving: player);
+            // a challenge that waited for an answer ends without a word from the one who is gone: the other is told
+            if (!duel.IsFight && _world.GetPlayerByPid(duel.High == pid ? duel.Low : duel.High) is { } stays)
+            {
+                Tell(stays, Notice.Ended, player, 0, DuelReason.WithdrawnByOther, Texts.Duels.Left, player.Name);
+            }
+        }
     }
 
     /// <summary>

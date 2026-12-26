@@ -9,7 +9,7 @@ change nothing.
 
 | Rate | Function | What it multiplies |
 |---|---|---|
-| `Item` | `DropProvider.CalculateDropPercentages` | The drop percentage of the kill (`delta`) that every item table reads: common, by monster group, level and etc drops, and the spirit stones of a metin. It is the last step of that chance, after the level difference, the premium, the gloves and the mall bonus; the range of the dice is untouched |
+| `Item` | `DropProvider.CalculateDropPercentages` | The drop percentage of the kill (`delta`) that every item table reads: common, by monster group, level and etc drops, and the spirit stones of a metin. It is the last step of that chance, after the level difference, the mall bonus (the rank bonus is added to it: with `Game:Drops:RankBonus` on, the rank of the player who owns the kill adds 1, 2, 3 or 5 % for the four positive ranks, so 20 % of mall and 5 % of rank make +25 %, not two steps one on the other), the premium and the gloves; the range of the dice is untouched |
 | `GoldDrop` | `DropProvider.GoldDropPercent` | The chance that a kill drops yang, after the rank, the bonuses, the cap of 100 and the level difference. It is not capped again: the roll is 1 to 100 |
 | `GoldAmount` | `DropProvider.CalculateGoldDrops` (the pile) | The amount of each pile, after the lucky multipliers and the split into piles |
 

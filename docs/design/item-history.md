@@ -41,7 +41,7 @@ property test checks both sums with random changes and with a first attempt refu
 | 7 | `UpgradeFailed` (the destroyed item) | 17 | `YangDropped` |
 | 8 | `Used` (as totals; a line with the id if the item has bonuses or sockets, or is a stone, book, polymorph, costume, weapon or armor) | 18 | `PlayerCommand` |
 | 19 | `StorageDeposit` (bag to the account's storage) | 20 | `StorageWithdraw` (storage to a bag) |
-| 21 | `StackSplit` (part of a stack moved to a free slot) | | |
+| 21 | `StackSplit` (part of a stack moved to a free slot) | 36 | `UpgradeKept` (a refine that failed and left the item as it was or one level down) |
 
 `Used` as totals only holds for plain consumables: a potion, an arrow. Stones, books and items with bonuses or sockets
 write a line with the id, because they are what an investigation looks for. Reason 0 is always counted
@@ -81,7 +81,7 @@ Flows covered (each with a test in `ItemDropPersistenceTests.Movements.cs`):
 | trade (items and yang of both sides) | `Trade` | `Trade.Complete` |
 | sale in a private shop (item and yang, buyer and seller) | `PrivateShop` (22) | `PrivateShop.Buy` |
 | upgrade (stone, bonus, sash) | `UpgradeSuccess` | `UseOneOnAsync` |
-| refine (success or destruction) | `UpgradeSuccess`, `UpgradeFailed` | `RefineAsync` |
+| refine (success, destruction, or a failure that keeps the item) | `UpgradeSuccess`, `UpgradeFailed`, `UpgradeKept` | `RefineAsync` |
 | consumables and arrows | `Used` | `UseAsync`, `UseArrow` |
 | quest reward and hand-in | `Quest` | `Quest.CompleteAsync`, `TakeItemAsync` |
 | item destroyed by the player | `Destroyed` | `DestroyItemAsync` |

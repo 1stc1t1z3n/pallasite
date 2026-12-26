@@ -102,6 +102,7 @@ public class Shop : IShop
             return;
         }
 
+        p.Storage.EndQuestion(p); // a password asked and not answered is no reason
         if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
         {
             return;
@@ -291,14 +292,18 @@ public class Shop : IShop
         }
 
         var item = p.Inventory.GetItem(position);
-        if (item is null || p.IsHeld(item)) // expired (destroyed, not paid for) or in the sash window
+        if (item is null) return;
+        if (p.IsHeld(item)) // expired (destroyed, not paid for) or in the sash window
         {
+            p.SendText(Texts.Shops.SellItemInUse, Pallasite.Game.Shops.PrivateShop.ItemName(_itemManager, item.ItemId));
             return;
         }
 
         var proto = _itemManager.GetItem(item.ItemId);
-        if (proto is null || (proto.AntiFlags & WayOut.Sale) != 0 || item.Bound)
+        if (proto is null) return;
+        if ((proto.AntiFlags & WayOut.Sale) != 0 || item.Bound)
         {
+            p.SendText(Texts.Shops.CannotSell, Pallasite.Game.Shops.PrivateShop.ItemName(_itemManager, item.ItemId));
             return;
         }
 

@@ -466,6 +466,53 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         (material.Count, player.GetPoint(EPoint.GOLD)).Should().Be(((byte)1, gold + 10_000));
     }
 
+    /// <summary>
+    /// The magic stone over the network: the window shows the table's chance and the no-warning type; on a failure the item stays as it
+    /// was, and the stone, the material and the yang are spent once. The second time it works and the sword goes one level up.
+    /// </summary>
+    [Fact]
+    public async Task Refine_WithAMagicStone_AFailureKeepsTheItemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("pedra", "Pedra", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Pedra");
+        server.Services.GetRequiredService<RefineTables>().Scrolls = new Dictionary<uint, RefineScroll>
+        {
+            [TestServer.RefineStone] = new(RefineScrollKind.Stone, []),
+        };
+        var sword = await server.GiveItemAsync(player, TestServer.RefineSword + 1, s => s.Sockets[0] = 7);
+        var material = await server.GiveItemAsync(player, TestServer.RefineMaterial, s => s.Count = 5);
+        var stone = await server.GiveItemAsync(player, TestServer.RefineStone, s => s.Count = 2);
+        var gold = player.GetPoint(EPoint.GOLD);
+        await server.OnTheTickAsync(() => player.AddPoint(EPoint.GOLD, 30_000));
+        var use = new ItemUseToItem
+        {
+            SourceWindow = stone.Window, SourcePosition = (ushort)stone.Position, TargetWindow = sword.Window,
+            TargetPosition = (ushort)sword.Position,
+        };
+
+        player.RollInclusive = (_, max) => max; // fails
+        await bot.SendAsync(use, ct);
+        var offer = await bot.WaitForAsync<RefineInformation>(null, HeadlessClient.DefaultTimeout, ct);
+        (offer.Type, offer.Probability, offer.ResultVnum).Should().Be((5, 60, TestServer.RefineSword + 2));
+        await bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message == "RefineFailed", HeadlessClient.DefaultTimeout, ct);
+        (sword.ItemId, sword.Sockets[0], stone.Count, material.Count).Should().Be((TestServer.RefineSword + 1, 7, (byte)1, (byte)3));
+        player.GetItem(sword.Window, (ushort)sword.Position).Should().BeSameAs(sword);
+        player.GetPoint(EPoint.GOLD).Should().Be(gold + 20_000);
+
+        player.RollInclusive = (min, _) => min; // works
+        await bot.SendAsync(use, ct);
+        offer = await bot.WaitForAsync<RefineInformation>(o => o.SourceVnum == TestServer.RefineSword + 1, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message == "RefineSuceeded", HeadlessClient.DefaultTimeout, ct);
+        (sword.ItemId, Total(player, TestServer.RefineStone), material.Count).Should().Be((TestServer.RefineSword + 2, 0u, (byte)1));
+    }
+
+    private static uint Total(PlayerEntity player, uint vnum) =>
+        (uint)player.Inventory.Items.Where(x => x.ItemId == vnum).Sum(x => x.Count);
+
     /// <summary>Gives the item and wears it (ItemUse); returns where the client sees it worn</summary>
     private async Task<SetItem> WearAsync(HeadlessClient bot, IPlayerEntity player, uint vnum, CancellationToken ct)
     {
