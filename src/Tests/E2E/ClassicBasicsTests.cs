@@ -5,7 +5,11 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Shop;
+using Pallasite.Game.World;
+using Pallasite.API.Packets.Market;
 using Pallasite.API.Packets.Storage;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -211,6 +215,72 @@ public sealed class ClassicBasicsTests
         }, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.PrivateShops.ItemNotAllowed.Format(player.Language), Wait, ct);
         await server.OnTheTickAsync(() => player.OwnShop.Should().BeNull());
+    }
+
+    /// <summary>A bound item has no way out: trade, storage, a sale to an NPC and the market each refuse it and leave it in the bag</summary>
+    [Fact]
+    public async Task ABoundItem_IsRefusedByTrade_Storage_TheNpcSale_AndTheMarketAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.Storage.OpenFee = 0;
+            o.Market.Enabled = true;
+            o.Market.MinLevel = 1;
+            o.Market.HiddenSeconds = 0;
+            o.Market.AttemptWaitMilliseconds = 0;
+            o.Market.PurchaseWaitSeconds = 0;
+        });
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "ligadoout", "LigadoOut", ct);
+        await using var _ = bot;
+        var (other, _) = await server.EnterGameAsync("ligadoout2", "LigadoOut2", ct);
+        await using var __ = other;
+        var bound = await server.GiveItemAsync(player, TestServer.Sword, i => i.Bound = true);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Wait, ct);
+        var cell = (ushort)bound.Position;
+
+        // trade: the offer is refused
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == server.Player("LigadoOut2").Vid, Wait, ct);
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = server.Player("LigadoOut2").Vid }, ct);
+        await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start, Wait, ct);
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = bound.Window, Cell = cell }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Trade.ItemNotTradable.Format(player.Language), Wait, ct);
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
+
+        // the market: refused
+        await server.OnTheTickAsync(() => player.Player.Gold = 100_000);
+        var plain = await server.GiveItemAsync(player, TestServer.Sword);
+        var control = await bot.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Sell, Cell = (ushort)plain.Position, Price = 100_000, Days = 1 }, ct);
+        control.Code.Should().Be((ushort)MarketCode.Listed, "the same sword without the mark is listed: only the mark refuses");
+        var listed = await bot.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Sell, Cell = cell, Price = 100_000, Days = 1 }, ct);
+        listed.Code.Should().Be((ushort)MarketCode.BadItem);
+
+        // the storage: refused
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await bot.SendAsync(new SafeboxCheckin { StoragePosition = 5, Window = WindowType.INVENTORY, Position = cell }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.CannotStore.Format(player.Language), Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+
+        // a sale to an NPC: nothing is paid, nothing is taken
+        var shop = new Shop(server.Services.GetRequiredService<IItemManager>(),
+            server.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ClassicBasicsTests>>());
+        shop.AddItem(TestServer.Sword, 1, 100);
+        await server.OnTheTickAsync(() => shop.Open(player, keeper));
+        await bot.WaitForAsync<ShopOpen>(o => o.Vid == keeper, Wait, ct);
+        var plain2 = await server.GiveItemAsync(player, TestServer.Sword);
+        await bot.SendAsync(new ShopSell { Position = (byte)plain2.Position, Count = 0 }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.Items.All(i => i.Id != plain2.Id)), "the plain sword was sold", ct);
+        var gold = player.GetPoint(EPoint.GOLD);
+        await bot.SendAsync(new ShopSell { Position = (byte)cell, Count = 0 }, ct);
+        await bot.SyncAsync(ct);
+        await Task.Delay(500, ct); // a sale is finished in the background
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Inventory.GetItem(cell).Should().BeSameAs(bound, "no way out took it");
+            player.GetPoint(EPoint.GOLD).Should().Be(gold);
+        });
     }
 
     /// <summary>The whole start of the classic game in one session: potions, the storage fee, a shop with its bundle, a death left alone</summary>
