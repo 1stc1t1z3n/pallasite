@@ -225,8 +225,8 @@ The short name in the Source column is a link to the page.
 | Members, level gap to the leader | 8, 30 levels | [party] | `S/PartyRules.cs:25` | CP `GuildAndPartyLimits`, `PartyGuildHandlerTests` | PROVEN |
 | The leader leaves, or only two are left | the party ends; logging out keeps the member | no public source | `S/PartyManager.cs:67` | `PartyGuildHandlerTests`, `E2E/PartyTests` | CONFIRMED |
 | Leaving, removing and ending a party inside a dungeon | refused when the one who asks is inside | no public source | refused when the one who asks or the member concerned is inside (an ending: anybody in the game); a text says so; `S/PacketHandlers/Game/Party/PartyLeaveHandler.cs` | `E2E/PartyCallTests` | DIFFERENT ON PURPOSE |
-| Roles given by the leader | six (attacker, blade fighter, blocker, skill master, berserker, defender), opened by the leader's Leadership, one role a member, none for the leader; the bonus needs the member near (5,000 units, or the same dungeon), looked at again every 3 s; a role stays when the member is far or the leader away | no public source | the same; the power by skill level is our own table (`S/PartyRoles.cs`, `S/Skills/SkillFormula.cs`) | `PartyRolesTests`, `E2E/PartyRolesTests` | CONFIRMED |
-| Calling a member to the leader | from Leadership 20, at once, no question | no public source | from Leadership 20, but the member is asked and says yes; a wait between calls; same map and channel; not in a dungeon, a war, an arena, a duel, a fight or dead; a place to stand (`Game:Party`) | `E2E/PartyCallTests` | DIFFERENT ON PURPOSE |
+| Roles given by the leader | six (attacker, blade fighter, blocker, skill master, berserker, defender), opened by the leader's Leadership, one role a member, none for the leader; the bonus needs the member near (5,000 units, or the same dungeon), looked at again every 3 s; a role stays when the member is far or the leader away; the blocker adds seconds to good and bad effects alike | no public source | the same, except the blocker: its seconds go only to the good effects the member puts on himself or others, never to a stun, a slow, poison or fire (a stun a minute longer would end a fight); the power is a table of the Leadership's own made from the public numbers of the attacker (levels 5, 10, 20, 30, 40), straight lines between them (`S/PartyRoles.cs`) | `PartyRolesTests`, `PartyRoleBonusTests`, `E2E/PartyRolesTests` | DIFFERENT ON PURPOSE |
+| Calling a member to the leader | from Leadership 20, at once, no question | no public source | from Leadership 20, but the member is asked and says yes; a wait between calls (longer after a "no"), and the member may refuse them until he leaves the party; nothing open or pending on either side; same map and channel; not in a dungeon, a war, an arena, a duel, a fight or dead; a place to stand with a free walk to it (`Game:Party`) | `E2E/PartyCallTests` | DIFFERENT ON PURPOSE |
 
 ## 13. Guild
 
@@ -281,9 +281,9 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 32 |
-| CONFIRMED | 69 |
+| CONFIRMED | 68 |
 | TESTED | 17 |
-| DIFFERENT ON PURPOSE | 17 |
+| DIFFERENT ON PURPOSE | 18 |
 | WRONG | 0 |
 | MISSING | 17 |
 | UNKNOWN | 12 |

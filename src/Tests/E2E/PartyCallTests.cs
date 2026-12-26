@@ -1,4 +1,7 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Pallasite.Game.Extensions;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
@@ -60,6 +63,8 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         var question = await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
         question.Source.Should().Contain("Chama1");
+        var options = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Party;
+        options.CallRetrySeconds = 0; // the longer wait after a "no" has its own setting; this test is about the wait between calls
         await member.AnswerQuestAsync(1, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "Chama2"), Timeout, ct);
         Math.Abs(m.PositionX - l.PositionX).Should().BeGreaterThan(2_000, "he did not go");
@@ -68,12 +73,54 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("<Grupo> Espera", StringComparison.Ordinal), Timeout, ct);
 
-        // with the wait over, the yes puts him beside the leader
-        await server.OnTheTickAsync(() => l.ForgetTheLastCall());
+        // the waits are settings: with them at 0 the yes puts him beside the leader
+        options.CallWaitSeconds = 0;
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
         await member.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(Math.Abs(m.PositionX - l.PositionX) <= 400 && Math.Abs(m.PositionY - l.PositionY) <= 400), "the member stands beside the leader", ct);
+        m.CallTimeoutArmed.Should().BeFalse("the timer of a question ends with it, so an old one never closes a later question");
+        (options.CallWaitSeconds, options.CallRetrySeconds) = (30, 120);
+    }
+
+    [Fact]
+    public async Task AYesWhileATradeIsOpen_MovesNobody_AndTheOptionNotToBeAskedAgainIsKeptAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await server.EnterGameAsync("chamd1", "ChamD1", ct);
+        await using var _ = leader;
+        var (member, _) = await server.EnterGameAsync("chamd2", "ChamD2", ct);
+        await using var __ = member;
+        IPlayerEntity lead = server.Player("ChamD1"), mate = server.Player("ChamD2");
+        await JoinAsync(leader, lead, member, mate, ct);
+        var (l, m) = ((PlayerEntity)lead, (PlayerEntity)mate);
+        var options = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Party;
+        (options.CallWaitSeconds, options.CallRetrySeconds) = (0, 0);
+        await server.OnTheTickAsync(() =>
+        {
+            lead.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)20);
+            m.PositionX = l.PositionX + 3_000;
+            m.PositionY = l.PositionY;
+        });
+
+        // the member says yes, but a trade opened in between: nobody is moved, the leader is told
+        await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
+        await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await server.OnTheTickAsync(() => m.Trade = (Pallasite.Game.PlayerUtils.Trade)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Pallasite.Game.PlayerUtils.Trade)));
+        await member.AnswerQuestAsync(0, ct);
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Busy.Format(Language.Pt, "ChamD2"), Timeout, ct);
+        Math.Abs(m.PositionX - l.PositionX).Should().BeGreaterThan(2_000);
+        await server.OnTheTickAsync(() => m.Trade = null);
+
+        // "stay, and do not ask again": the next call is not even put to him
+        await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
+        await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await member.AnswerQuestAsync(2, ct);
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamD2"), Timeout, ct);
+        await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamD2"), Timeout, ct);
+        m.CallTimeoutArmed.Should().BeFalse();
+        (options.CallWaitSeconds, options.CallRetrySeconds) = (30, 120);
     }
 
     [Fact]

@@ -16,18 +16,26 @@ namespace Game.Tests;
 public class PartyRolesTests
 {
     // What a role gives is base + factor x k, k being OUR class-skill table at the leader's level (CG-19: the table is our own choice, not a copy)
+    // What a role gives is base + factor x k, k being the Leadership's own small table (the known points: 5, 10, 20, 30 and 40; the rest on the lines between)
     [Theory]
     //          role level power
-    [InlineData(2, 10, 23)] [InlineData(2, 20, 40)] [InlineData(2, 30, 59)] [InlineData(2, 40, 85)] [InlineData(2, 99, 85)] // attacker: attack
-    [InlineData(3, 20, 775)] [InlineData(3, 30, 1239)] [InlineData(3, 40, 1862)] // blade fighter: maximum life
-    [InlineData(4, 25, 32)] [InlineData(4, 40, 61)] // blocker: seconds
-    [InlineData(5, 35, 613)] [InlineData(5, 40, 775)] // skill master: maximum spirit
-    [InlineData(6, 20, 3)] [InlineData(6, 40, 7)] // berserker: attack speed
-    [InlineData(7, 40, 42)] // defender: defence
-    [InlineData(2, 5, 17)] // a role kept when the Leadership fell: the smaller number
+    [InlineData(2, 5, 15)] [InlineData(2, 10, 20)] [InlineData(2, 20, 35)] [InlineData(2, 30, 50)] [InlineData(2, 40, 72)] [InlineData(2, 99, 72)] // attacker: the public numbers
+    [InlineData(2, 0, 10)] [InlineData(2, 15, 27)] [InlineData(2, 35, 61)] // attacker: on the lines between
+    [InlineData(3, 20, 654)] [InlineData(3, 30, 1016)] [InlineData(3, 40, 1548)] // blade fighter: maximum life
+    [InlineData(4, 25, 29)] [InlineData(4, 40, 51)] // blocker: seconds
+    [InlineData(5, 35, 535)] [InlineData(5, 40, 645)] // skill master: maximum spirit
+    [InlineData(6, 20, 3)] [InlineData(6, 40, 6)] // berserker: attack speed
+    [InlineData(7, 40, 36)] // defender: defence
     [InlineData(0, 40, 0)] [InlineData(1, 40, 0)] [InlineData(8, 40, 0)] // not a role a member can have
-    public void ThePower_IsTheBaseAndTheFactorTimesTheTableOfTheLeadersLevel(byte role, int level, int power) =>
+    public void ThePower_IsTheBaseAndTheFactorTimesTheLeadershipsOwnTable(byte role, int level, int power) =>
         PartyRoles.Power(role, level).Should().Be(power);
+
+    [Fact]
+    public void TheTable_GrowsWithTheLevel_FromZero()
+    {
+        PartyRoles.K(0).Should().Be(0);
+        Enumerable.Range(1, 40).Select(PartyRoles.K).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+    }
 
     [Theory]
     //          role opens
@@ -133,7 +141,7 @@ public class PartyRolesTests
         // the leader's level is 20 now: three roles in all, and he holds three
         manager.SetRole(party, 5, 3, true, 20, out _).Should().Be(PartyRoleResult.TotalFull);
         party.Roles.Should().HaveCount(3);
-        PartyRoles.Power(2, 20).Should().Be(40, "the attackers keep the role, with the smaller number");
+        PartyRoles.Power(2, 20).Should().Be(35, "the attackers keep the role, with the smaller number");
         manager.SetRole(party, 2, 2, false, 20, out _).Should().Be(PartyRoleResult.Changed);
         manager.SetRole(party, 5, 3, true, 20, out _).Should().Be(PartyRoleResult.Changed);
     }

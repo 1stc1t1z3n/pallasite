@@ -672,7 +672,7 @@ public partial class PlayerSkills
     }
 
     /// <summary>What the skill leaves on a victim that survived: stun, slow, fire, poison, the stun of a blow that throws</summary>
-    private void Afflict(SkillCast cast, SkillProgram program, in SkillFormulaVariables variables, Entity victim, bool main)
+    internal void Afflict(SkillCast cast, SkillProgram program, in SkillFormulaVariables variables, Entity victim, bool main)
     {
         var flags = cast.Proto.Flags;
         var random = _player.Random;
@@ -684,9 +684,6 @@ public partial class PlayerSkills
         {
             var amount = point2.Evaluate(variables, random);
             var duration = program.Duration2?.Evaluate(variables, random) ?? 0;
-            // the blocker's seconds on what lasts; fire reads this number as a chance and takes half of them
-            if ((flags & ESkillFlags.ATTACK_FIRE_COUNT) != 0) duration += _player.RoleSkillSeconds / 2;
-            else if (duration > 0) duration += _player.RoleSkillSeconds;
 
             if ((flags & ESkillFlags.ATTACK_STUN) != 0)
             {

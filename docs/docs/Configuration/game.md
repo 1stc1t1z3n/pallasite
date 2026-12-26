@@ -272,6 +272,7 @@ Section: `Game:Party`. The leader's call of a member: `docs/design/party-roles.m
 |`CallFromLeadership`|`int`|`20`|`false`|`20`|The Leadership level from which the leader can call a member. 0 to 40|
 |`CallAnswerSeconds`|`int`|`15`|`false`|`15`|Seconds the member has to answer the question. 1 to 120|
 |`CallWaitSeconds`|`int`|`30`|`false`|`30`|Seconds a leader waits between two calls. 0 to 3600|
+|`CallRetrySeconds`|`int`|`120`|`false`|`120`|Seconds before the same member is asked again after a "no" or no answer. 0 to 3600|
 |`CallFightSeconds`|`int`|`10`|`false`|`10`|Seconds after a hit in which a player counts as in a fight and cannot call or be called. 0 to 300|
 |`CallRadius`|`int`|`250`|`false`|`250`|How far from the leader the member is put, in game units; the first free place of 12 around him. 50 to 1000|
 

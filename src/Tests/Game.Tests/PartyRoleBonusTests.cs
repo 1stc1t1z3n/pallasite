@@ -13,13 +13,14 @@ public class PartyRoleBonusTests
 {
     private sealed class Setup : IDisposable
     {
-        public TickWorld World { get; } = new(mobs: 0, players: 2, firstPlayerId: 7);
+        public TickWorld World { get; }
         public PlayerEntity Leader => World.Players[0];
         public PlayerEntity Member => World.Players[1];
         public PartyData Party { get; private set; } = new();
 
-        public Setup(byte role, int leadership)
+        public Setup(byte role, int leadership, int mobs = 0)
         {
+            World = new TickWorld(mobs: mobs, players: 2, firstPlayerId: 7);
             // the passives are given when the skills are loaded from the database, which this world has not
             typeof(Pallasite.Game.Skills.PlayerSkills).GetMethod("AssignDefaultPassiveSkills", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(Leader.Skills, null);
             Leader.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)leadership);
@@ -46,12 +47,12 @@ public class PartyRoleBonusTests
 
     [Theory]
     //          role level power
-    [InlineData(2, 40, 85)]
-    [InlineData(3, 40, 1862)]
-    [InlineData(4, 40, 61)]
-    [InlineData(5, 40, 775)]
-    [InlineData(6, 40, 7)]
-    [InlineData(7, 40, 42)]
+    [InlineData(2, 40, 72)]
+    [InlineData(3, 40, 1548)]
+    [InlineData(4, 40, 51)]
+    [InlineData(5, 40, 645)]
+    [InlineData(6, 40, 6)]
+    [InlineData(7, 40, 36)]
     public void ARole_GivesItsNumber_ToItsOwnThingAndNothingElse(byte role, int level, int power)
     {
         using var setup = new Setup(0, level);
@@ -84,7 +85,7 @@ public class PartyRoleBonusTests
 
         setup.Leader.PositionX = setup.Member.PositionX + 6_000;
         setup.Look();
-        Of(setup.Member).Hp.Should().Be(near.Hp - 1862);
+        Of(setup.Member).Hp.Should().Be(near.Hp - 1548);
         setup.Party.Roles.Should().Equal(new PartyRoleHolder(setup.Member.Player.Id, 3)); // the role stays
 
         setup.Leader.PositionX = setup.Member.PositionX + 4_999;
@@ -102,7 +103,7 @@ public class PartyRoleBonusTests
 
         setup.Party.Roles = [new PartyRoleHolder(setup.Member.Player.Id, 7)];
         setup.Member.RoleChanged();
-        Of(setup.Member).Defence.Should().Be(without.Defence + 42);
+        Of(setup.Member).Defence.Should().Be(without.Defence + 36);
 
         setup.Look();
         Of(setup.Member).Should().Be(without, "the next look sees him far");
@@ -117,7 +118,7 @@ public class PartyRoleBonusTests
         PartyRules.OnLogout(setup.Leader, setup.World.Get<IPartyManager>(), setup.World.World);
 
         setup.Member.RoleInUse.Should().Be(0);
-        Of(setup.Member).Hp.Should().Be(with.Hp - 1862);
+        Of(setup.Member).Hp.Should().Be(with.Hp - 1548);
         setup.Party.Roles.Should().HaveCount(1, "the role stays");
 
         setup.Leader.SetParty(setup.Party);
@@ -142,12 +143,12 @@ public class PartyRoleBonusTests
     public void WhenTheLeadershipFalls_TheRoleStays_WithTheSmallerNumber()
     {
         using var setup = new Setup(2, 40);
-        setup.Member.PartyBonus.Should().Be(85);
+        setup.Member.PartyBonus.Should().Be(72);
 
         setup.Leader.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)20);
         setup.Look();
 
-        setup.Member.PartyBonus.Should().Be(40);
+        setup.Member.PartyBonus.Should().Be(35);
         setup.Party.Roles.Should().HaveCount(1);
     }
 
@@ -161,5 +162,23 @@ public class PartyRoleBonusTests
         setup.Member.SetParty(null);
 
         setup.Member.RoleInUse.Should().Be(0);
+    }
+
+    /// <summary>The blocker's seconds are for the good effects only: a stun and a slow it puts on a victim keep the length the skill gives</summary>
+    [Theory]
+    [InlineData(ESkillFlags.ATTACK_STUN)]
+    [InlineData(ESkillFlags.ATTACK_SLOW)]
+    public void TheBlockersSeconds_NeverLengthenAStunOrASlow(ESkillFlags flag)
+    {
+        using var setup = new Setup(4, 40, mobs: 1);
+        setup.Member.RoleSkillSeconds.Should().Be(51, "the blocker has them");
+        var victim = setup.World.Monsters[0];
+        var proto = new Pallasite.API.Core.Models.SkillData { Id = ESkill.LEADERSHIP, Name = "t", Flags = flag, PointPoly2 = "1000", DurationPoly2 = "5" };
+        var cast = new Pallasite.Game.Skills.PlayerSkills.SkillCast();
+        cast.Start(proto, 0.5, false, 0, victim.Vid, 1, 1);
+
+        ((Pallasite.Game.Skills.PlayerSkills)setup.Member.Skills).Afflict(cast, Pallasite.Game.Skills.SkillProgram.For(proto), new Pallasite.Game.Skills.SkillFormulaVariables(), victim, true);
+
+        (flag == ESkillFlags.ATTACK_STUN ? victim.StunLeft : victim.SlowLeft).Should().Be(TimeSpan.FromSeconds(5));
     }
 }

@@ -1439,13 +1439,16 @@ public class PartyOptions
     /// <summary>Seconds a leader waits between two calls (counted from the question)</summary>
     public int CallWaitSeconds { get; set; } = 30;
 
+    /// <summary>Seconds before the same member is asked again after a "no" or no answer</summary>
+    public int CallRetrySeconds { get; set; } = 120;
+
     /// <summary>Seconds after a hit given or taken in which a member is in a fight and cannot be called (the leader cannot call either)</summary>
     public int CallFightSeconds { get; set; } = 10;
 
     /// <summary>How far from the leader the member is put, in game units (100 = 1 m); of 12 places around him the first free one is used</summary>
     public int CallRadius { get; set; } = 250;
 
-    public bool IsValid => CallFromLeadership is >= 0 and <= 40 && CallAnswerSeconds is >= 1 and <= 120 && CallWaitSeconds is >= 0 and <= 3600 &&
+    public bool IsValid => CallFromLeadership is >= 0 and <= 40 && CallAnswerSeconds is >= 1 and <= 120 && CallWaitSeconds is >= 0 and <= 3600 && CallRetrySeconds is >= 0 and <= 3600 &&
                            CallFightSeconds is >= 0 and <= 300 && CallRadius is >= 50 and <= 1000;
 }
 

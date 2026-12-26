@@ -1,12 +1,11 @@
 ﻿using Pallasite.API.Game.Party;
-using Pallasite.Game.Skills;
 
 namespace Pallasite.Game;
 
 /// <summary>
 /// The roles of a party (CG-19, docs/design/party-roles.md): the numbers of the party packets, the Leadership each opens at, how many a party
-/// may have, and what each gives. Only the leader's Leadership counts. The power by skill level is OUR table (<see cref="SkillFormula"/>,
-/// the one of the class skills): what a role gives is <c>base + factor x k</c>, with k that table's percent of the leader's level divided by 100
+/// may have, and what each gives. Only the leader's Leadership counts. The power by skill level comes from a small table of the Leadership's own (<see cref="K"/>):
+/// what a role gives is <c>base + factor x k</c>
 /// </summary>
 internal static class PartyRoles
 {
@@ -62,14 +61,34 @@ internal static class PartyRoles
     }
 
     /// <summary>
-    /// What the role gives the member, for the leader's Leadership level (0 to 40; more is cut): <c>Base + Factor x k</c> cut down to a whole number. 0 for no role,
-    /// and for a Leadership below the one the role opens at (a role given when it was higher: it stays, and gives what the number now is)
+    /// The Leadership's own factor k, in ten-thousandths, by the leader's level (0 to 40; more is cut). Straight lines between the points:
+    /// the levels 5, 10, 20 (M1), 30 (G1) and 40 (P) are known (the public wiki's attack of the attacker: 15, 20, 35, 50, 72); 0 is taken as 0, and the
+    /// levels in between are on the lines (docs/design/party-roles.md)
+    /// </summary>
+    private static readonly (int Level, int K)[] KPoints = [(0, 0), (5, 834), (10, 1667), (20, 4167), (30, 6667), (40, 10334)];
+
+    public static int K(int leadership)
+    {
+        leadership = Math.Clamp(leadership, 0, KPoints[^1].Level);
+        for (var i = 1; i < KPoints.Length; i++)
+        {
+            var (l0, k0) = KPoints[i - 1];
+            var (l1, k1) = KPoints[i];
+            if (leadership <= l1) return k0 + (k1 - k0) * (leadership - l0) / (l1 - l0);
+        }
+
+        return KPoints[^1].K;
+    }
+
+    /// <summary>
+    /// What the role gives the member, for the leader's Leadership level (0 to 40; more is cut): <c>Base + Factor x k</c> cut down to a whole number, k from <see cref="K"/>.
+    /// 0 for no role. A role given when the Leadership was higher stays, and gives what the number is now (even below the level the role opens at)
     /// </summary>
     public static int Power(byte role, int leadership)
     {
         if (!IsRole(role)) return 0;
         var (_, baseValue, factor) = Table[role - FirstRole];
-        return (baseValue * 100 + factor * SkillFormula.ClassSkillPercent(leadership)) / 100;
+        return (baseValue * 10_000 + factor * K(leadership)) / 10_000;
     }
 
     /// <summary>The leader changed a role less than <see cref="PartyData.RoleChangeIntervalMs"/> ago: wait</summary>

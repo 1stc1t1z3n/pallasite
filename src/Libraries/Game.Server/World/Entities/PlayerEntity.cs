@@ -2613,6 +2613,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var old = Party;
         Party = party;
         InvalidateMates();
+        if (!ReferenceEquals(old, party)) _callsRefusedFor = null; // a refusal of the calls lasts until he leaves that party
         if (!ReferenceEquals(old, party) && Map is not null) PartyChangedWhileNear(old);
         if (_role != 0 || party is not null) LookAtRole(); // joined, left, or back after a logout: the role of this player is looked at now
     }

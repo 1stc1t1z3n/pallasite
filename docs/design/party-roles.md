@@ -14,15 +14,26 @@ can be given to a member who is far away or offline.
 |---|---:|---:|---|---|
 | Attacker | 2 | 10 | 1, 2 from 40 | attack, added to melee, bow and magic damage: `10 + 60k` |
 | Blade fighter | 3 | 20 | 1 | maximum life: `50 + 1450k` |
-| Blocker | 4 | 25 | 1 | seconds more on the effects of the skills the member casts, good and bad (fire uses half): `5 + 45k` |
+| Blocker | 4 | 25 | 1 | seconds more on the **good** effects the member puts on himself or on others: `5 + 45k` |
 | Skill master | 5 | 35 | 1 | maximum spirit: `25 + 600k` |
 | Berserker | 6 | 20 | 1 | attack speed: `1 + 5k` |
 | Defender | 7 | 40 | 1 | defence: `5 + 30k` |
 
-Only the leader's Leadership counts. The power by skill level is **our own choice**: `k` is the class-skill table of
-`SkillFormula` at the leader's level (cut to 40) divided by 100, so k is 0.22 at level 10, 0.50 at 20, 0.82 at 30 and 1.25
-at 40 (the attacker gives 23, 40, 59 and 85). Numbers are whole, cut down. Life and spirit are added flat after the percent bonuses and
-outside their limits; defence is added like armour, not as a percent.
+**The blocker is different on purpose.** The classic rule adds the seconds to good and bad effects alike. Ours adds them to buffs only,
+never to a stun, a slow, poison or fire, nor to the chance of fire: a stun a minute longer would end a fight. (`PartyRoleBonusTests`
+checks that a stun and a slow keep their length.)
+
+**The power table is the Leadership's own** (`PartyRoles.K`), made from the public numbers of the attacker role (15 at level 5, 20 at 10, 35 at
+M1 = 20, 50 at G1 = 30, 72 at P = 40), one k for all six roles, in ten-thousandths:
+
+| Leadership level | 0 | 5 | 10 | 20 | 30 | 40 |
+|---|---:|---:|---:|---:|---:|---:|
+| k | 0 | 0.0834 | 0.1667 | 0.4167 | 0.6667 | 1.0334 |
+| Known from the public page | no | yes | yes | yes | yes | yes |
+
+Level 0 is taken as 0 and every level between two points is on the straight line between them; above 40 it stays at 40. The public page also gives
+the blade fighter's life at M1, G1 and P (610, 968, 1450); one k cannot fit both rows, so the attacker's is used and the life comes out a little higher
+(654, 1016 and 1548). Numbers are whole, cut down. Life and spirit are added flat after the percent bonuses and outside their limits; defence is added like armour, not as a percent.
 
 * The limits are checked on the server at each change: the role exists, the leader's Leadership opens it, a place of that role is free,
   and the party is not over the total the Leadership allows (1, 3, 4, 5 and 7 roles at 10, 20, 25, 35 and 40). Each refusal has its own text.
@@ -52,9 +63,10 @@ Moving someone needs his yes, so there are guards of our own:
 
 * the leader, with the Leadership; the target is a member in the game, on the same map and channel;
 * neither is in a dungeon, an arena, a duel or a war, in a fight (`CallFightSeconds`), or dead;
-* a free place within `CallRadius` of the leader, found among 12 around him;
-* a wait between calls (`CallWaitSeconds`) and a question to the member, with the same dialogue the dungeon entry uses; no answer in
-  `CallAnswerSeconds` is a "no". When he says yes, everything is checked again, and he is put beside the leader on the same map (no reconnection).
+* nothing open or pending on either side (a trade, a shop, the storage, the sash, a dialog, a reward: the shared list `WhyNot(Activity.Dungeon)`), asked when the call starts and again at the yes (the question itself is a dialog and is closed before the second look);
+* a free place within `CallRadius` of the leader, found among 12 around him, with a free straight walk from the leader to it;
+* a wait between calls (`CallWaitSeconds`), a longer one before the same member is asked again after a "no" or no answer (`CallRetrySeconds`), and a question to the member, with the same dialogue the dungeon entry uses: go, stay, or stay and do not be asked again (until he leaves the party); no answer in
+  `CallAnswerSeconds` is a "no". The timer of a question is cancelled when the question ends, however it ends. When he says yes, everything is checked again, and he is put beside the leader on the same map (no reconnection).
 
 No packet is new.
 

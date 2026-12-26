@@ -64,7 +64,7 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         await leader.SyncAsync(ct);
         lead.Party!.Roles.Should().Equal(new Pallasite.API.Game.Party.PartyRoleHolder(p1.Player.Id, Attacker), new Pallasite.API.Game.Party.PartyRoleHolder(p2.Player.Id, Tank));
 
-        // the bonus: near the leader at Leadership 20 the attacker gets 40 and the blade fighter 775 life; nothing for the rest
+        // the bonus: near the leader at Leadership 20 the attacker gets 35 and the blade fighter 654 life; nothing for the rest
         var attacker = (PlayerEntity)p1;
         var tank = (PlayerEntity)p2;
         var plain = (PlayerEntity)p3;
@@ -77,8 +77,8 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
             attacker.RoleChanged();
             tank.RoleChanged();
         });
-        attacker.PartyBonus.Should().Be(40);
-        tank.RoleMaxHp.Should().Be(775);
+        attacker.PartyBonus.Should().Be(35);
+        tank.RoleMaxHp.Should().Be(654);
         plain.PartyBonus.Should().Be(0, "no role");
         ((PlayerEntity)lead).PartyBonus.Should().Be(0, "the leader has none");
         // the points go out when it comes: the window shows the attack with the bonus
@@ -90,7 +90,7 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         await TestServer.WaitUntilAsync(() => Task.FromResult(attacker.PartyBonus == 0), "the look finds him far", ct);
         lead.Party!.Roles.Should().HaveCount(2);
         await server.OnTheTickAsync(() => ((PlayerEntity)lead).PositionX = attacker.PositionX);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(attacker.PartyBonus == 40), "and it comes back by itself", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(attacker.PartyBonus == 35), "and it comes back by itself", ct);
 
         // taking away frees the role the member really has, whichever one the packet names
         await leader.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 0 }, ct);

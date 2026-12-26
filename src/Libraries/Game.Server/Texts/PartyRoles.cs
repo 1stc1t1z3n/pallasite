@@ -74,12 +74,12 @@ public static partial class Texts
             "<Party> Wait {0} s before calling again.");
 
         public static readonly Text Busy = new("party.call-busy",
-            "<Grupo> Não podes chamar {0} agora: está numa luta, num duelo, numa guerra, na arena ou numa masmorra.",
-            "<Party> You cannot call {0} now: in a fight, a duel, a war, an arena or a dungeon.");
+            "<Grupo> {0} está ocupado.",
+            "<Party> {0} is busy.");
 
         public static readonly Text YouBusy = new("party.call-you-busy",
-            "<Grupo> Não podes chamar agora: estás numa luta, num duelo, numa guerra, na arena ou numa masmorra, ou estás morto.",
-            "<Party> You cannot call now: you are in a fight, a duel, a war, an arena or a dungeon, or dead.");
+            "<Grupo> Estás ocupado.",
+            "<Party> You are busy.");
 
         public static readonly Text NoPlace = new("party.call-no-place",
             "<Grupo> Não há onde {0} possa ficar ao teu lado.",
@@ -96,6 +96,8 @@ public static partial class Texts
         public static readonly Text Yes = new("party.call-yes", "Ir", "Go");
 
         public static readonly Text No = new("party.call-no", "Ficar", "Stay");
+
+        public static readonly Text NoMore = new("party.call-no-more", "Ficar, e não perguntar mais", "Stay, and do not ask again");
 
         public static readonly Text Refused = new("party.call-refused",
             "<Grupo> {0} não aceitou a chamada.",
