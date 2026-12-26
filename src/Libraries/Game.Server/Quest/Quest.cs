@@ -496,13 +496,17 @@ public abstract class Quest : IQuest
     /// </summary>
     public bool Input(string text) => _currentInputTask?.TrySetResult(text) ?? false;
 
+    /// <summary>The dialog waits at an option to choose or a text to type (a [NEXT] is no question)</summary>
+    internal bool WaitsAtQuestion => _currentChoiceTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false };
+
     public void Cancel()
     {
+        // first what the end clears: the script goes on inline when its wait is cancelled, and may start another dialog, whose wait this must not clear
+        _questScript = ""; // what was written for a page that never left does not go into the next dialog
+        EndWait();
         _currentNextTask?.TrySetCanceled();
         _currentChoiceTask?.TrySetCanceled();
         _currentInputTask?.TrySetCanceled();
-        _questScript = ""; // what was written for a page that never left does not go into the next dialog
-        EndWait();
     }
 
     /// <summary>

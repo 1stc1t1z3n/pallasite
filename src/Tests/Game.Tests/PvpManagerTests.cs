@@ -294,6 +294,19 @@ public class PvpManagerTests
     }
 
     [Fact]
+    public void WhoLeaves_WhileAChallengeWaits_TheOtherIsToldItEnded()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        _online.Remove(a);
+
+        _pvp.Leave(a);
+
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.Left, a.Name));
+        _pvp.IsFight(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
     public void Leaving_EndsTheDuel()
     {
         var (a, b, watcher) = (Player(1), Player(2), Player(3));
@@ -488,7 +501,7 @@ public class PvpManagerTests
 
         _pvp.SetBlocked(b, true);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Refused, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.BlockedNow, b.Name)); // not "refused this one": he takes no duels now
         _pvp.Request(b, a); // nothing waits any more: this is a new challenge, not an answer
         _pvp.IsFight(1, 2).Should().BeFalse();
     }

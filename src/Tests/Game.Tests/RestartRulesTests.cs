@@ -92,7 +92,7 @@ public sealed class RestartRulesTests : IDisposable
         _tick.Tick((seconds - 1) * 1_000 - 10);
         player.Respawn(town);
         player.Dead.Should().BeTrue("10 ms short");
-        LastText(connection).Should().Contain("1 seconds left", "the seconds are rounded up");
+        LastText(connection).Should().Contain("1 second left", "the seconds are rounded up");
 
         _tick.Tick(20);
         player.Respawn(town);

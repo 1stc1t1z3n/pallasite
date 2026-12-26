@@ -61,6 +61,14 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     /// <summary>Asking for the password or open: no trade, shop or window of an NPC meanwhile</summary>
     public bool IsActive => _state != State.Closed;
 
+    /// <summary>
+    /// The box only asked for the password: that is a question, not a window. Starting anything else ends it, as an empty answer does
+    /// </summary>
+    internal void EndQuestion(PlayerEntity player)
+    {
+        if (_state == State.Asking) Close(player);
+    }
+
     internal int Rows => _cells.Length / Columns;
 
     // ---- opening and closing
