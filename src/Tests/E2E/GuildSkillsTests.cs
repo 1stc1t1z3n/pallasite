@@ -228,10 +228,20 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.SpiritFull), Timeout, ct);
         crisPlayer.Player.Gold.Should().Be(100_000u - (uint)missing * 100);
 
-        // a duel: the effect he carries ends, and nothing reaches him while it lasts, the war goes on
+        // his place in a copy is given and he has not arrived yet: the given place counts, nothing reaches him there
+        await Server.OnTheTickAsync(() => ((PlayerEntity)crisPlayer).CopyPlace = new Pallasite.Game.World.Place(crisPlayer.Player.Id,
+            (Pallasite.Game.World.Map)crisPlayer.Map!, (crisPlayer.PositionX, crisPlayer.PositionY), (0, 0)));
+        await ana.SendAsync(new GuildUseSkill { SkillId = 156 }, ct); // Wrath, level 1
+        await ben.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 4, Timeout, ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)crisPlayer).HasAffect(GuildSkills.FirstAffect + 4).Should().BeFalse("he is in the gap before the copy"));
+        await Server.OnTheTickAsync(() => ((PlayerEntity)crisPlayer).CopyPlace = null);
+
+        // a duel: the effect he carries ends at the very start of it, and nothing reaches him while it lasts, the war goes on
         await cris.ChatAsync("/pvp Habil4", ct);
         await dan.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
         await dan.ChatAsync("/pvp Habil3", ct);
+        await cris.WaitForAsync<Pvp>(p => p.Mode == 2, Timeout, ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)crisPlayer).HasAffect(GuildSkills.FirstAffect).Should().BeFalse("not at the next look a second later"));
         await cris.WaitForAsync<AffectRemove>(a => a.Type == GuildSkills.FirstAffect, Timeout, ct);
         bool reaches = true;
         await Server.OnTheTickAsync(() => reaches = ((PlayerEntity)crisPlayer).CanReceiveGuildSkill);
