@@ -79,6 +79,24 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task AFailedUpgrade_RefusedByTheDatabase_KeepsTheOldPoints_AndThePickaxeInTheBagAsync()
+    {
+        var service = Miner();
+        service.Roller = (_, _) => 100; // above every chance: the upgrade fails and takes a tenth
+        var pickaxe = new ItemInstance { ItemId = PICK_ITEM + 1, Count = 1 }; // +1: the chance of +0 is 100 %
+        pickaxe.Sockets[MiningService.PointsSocket] = (int)MiningRules.PointsToFull[1];
+        (await _player.Inventory.PlaceItemAsync(pickaxe)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync(FAIL_UPDATE);
+
+        var upgrading = () => service.UpgradeAsync(_player, pickaxe);
+
+        await upgrading.Should().ThrowAsync<DeadLetterException>();
+        pickaxe.Sockets[MiningService.PointsSocket].Should().Be((int)MiningRules.PointsToFull[1], "the old points are back");
+        _player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, pickaxe) && i.ItemId == PICK_ITEM + 1, "the pickaxe is still in the bag, the same grade");
+    }
+
+    [Fact]
     public async Task Smelting_ThatFailsAfterTheCommit_GivesNothingBack()
     {
         var service = Miner();

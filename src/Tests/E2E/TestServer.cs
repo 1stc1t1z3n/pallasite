@@ -120,14 +120,16 @@ public sealed class TestServer : IAsyncLifetime
     public const uint StackPotion = 27030;
 
     /// <summary>Fishing: three rods (+1 to +3), a bait that stacks and a fish</summary>
-    /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
-    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532,
-        BioPiece1 = 27541, BioStone1 = 27542, BioBox1 = 27543, BioElixir = 27544, BioPiece2 = 27545, BioStone2 = 27546;
-
     public const uint FishingRod1 = 27401, FishingRod2 = 27402, FishingRod3 = 27403, FishingBait = 27410, Perch = 27420;
 
     /// <summary>Fishing extras: the grilled perch (and a second fish for the list of the Book), a Marble, a Book (a special item) and the campfire's item</summary>
     public const uint GrilledPerch = 27421, FishingMarble = 27430, FishingBook = 27440, CampfireItem = 27450, GrilledTrout = 27422;
+
+    /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
+    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
+
+    /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>
+    public const uint BioPiece1 = 27541, BioStone1 = 27542, BioBox1 = 27543, BioElixir = 27544, BioPiece2 = 27545, BioStone2 = 27546;
 
     /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
     public const uint CampfireNpc = 20_950;
