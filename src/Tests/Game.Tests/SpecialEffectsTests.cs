@@ -49,6 +49,7 @@ public sealed class SpecialEffectsTests
         default(SpecialGains).With(SpecialItemEffect.RankByKill, 0).Should().Be(default(SpecialGains) with { RankByKill = true });
         default(SpecialGains).With(SpecialItemEffect.LeaderBook, 30).Should().Be(default(SpecialGains) with { LeaderBook = 30 });
         default(SpecialGains).With(SpecialItemEffect.MoveSpeed, 30).Should().Be(default(SpecialGains) with { MoveSpeed = 30 });
+        default(SpecialGains).With(SpecialItemEffect.FishingBook, 0).Should().Be(default(SpecialGains) with { FishingBook = true });
         default(SpecialGains).With(SpecialItemEffect.None, 0).Should().Be(default(SpecialGains));
     }
 

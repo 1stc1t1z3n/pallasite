@@ -122,6 +122,12 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Fishing: three rods (+1 to +3), a bait that stacks and a fish</summary>
     public const uint FishingRod1 = 27401, FishingRod2 = 27402, FishingRod3 = 27403, FishingBait = 27410, Perch = 27420;
 
+    /// <summary>Fishing extras: the grilled perch (and a second fish for the list of the Book), a Marble, a Book (a special item) and the campfire's item</summary>
+    public const uint GrilledPerch = 27421, FishingMarble = 27430, FishingBook = 27440, CampfireItem = 27450, GrilledTrout = 27422;
+
+    /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
+    public const uint CampfireNpc = 20_950;
+
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
@@ -659,6 +665,12 @@ public sealed class TestServer : IAsyncLifetime
             Id = Perch, Name = "Perch", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
         };
 
+        private static readonly ItemData GrilledPerchProto = new() { Id = GrilledPerch, Name = "Grilled Perch", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData GrilledTroutProto = new() { Id = GrilledTrout, Name = "Grilled Trout", Size = 1, Type = (byte)EItemType.USE, Subtype = 0 };
+        private static readonly ItemData FishingMarbleProto = new() { Id = FishingMarble, Name = "Fishing Marble", Size = 1, Type = (byte)EItemType.USE, Subtype = 0 };
+        private static readonly ItemData FishingBookProto = SpecialProto(FishingBook);
+        private static readonly ItemData CampfireProto = new() { Id = CampfireItem, Name = "Campfire", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+
         private static readonly ItemData StackPotionProto = new()
         {
             Id = StackPotion, Name = "Stack Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
@@ -759,7 +771,7 @@ public sealed class TestServer : IAsyncLifetime
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
-            FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto,
+            FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,

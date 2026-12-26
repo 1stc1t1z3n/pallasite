@@ -31,6 +31,10 @@ public static partial class Texts
             "Cancelar",
             "Cancel");
 
+        public static readonly Text MenuGreeting = new("quests.menu-greeting",
+            "Em que te posso ajudar?",
+            "How can I help you?");
+
         public static readonly Text StorekeeperIntro = new("quests.storekeeper-intro",
             "Guardo o que não podes levar, para todas as personagens da tua conta.",
             "I keep what you cannot carry, for every character of your account.");

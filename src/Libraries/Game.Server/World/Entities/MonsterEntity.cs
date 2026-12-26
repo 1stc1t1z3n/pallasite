@@ -194,6 +194,9 @@ public sealed class MonsterEntity : Entity
     private ServerTimestamp _quietSince;
     private ServerTimestamp? _lastRegen;
 
+    /// <summary>The player whose campfire this NPC is (fishing): it cannot be hit or aimed at, and a stack of fish given to it is grilled</summary>
+    internal PlayerEntity? CampfireOf { get; init; }
+
     /// <summary>In the map's list of hurt monsters (<see cref="RegenTick"/>)</summary>
     internal bool HurtListed { get; set; }
 
@@ -667,6 +670,7 @@ public sealed class MonsterEntity : Entity
 
     public override int Damage(IEntity attacker, EDamageType damageType, int damage)
     {
+        if (CampfireOf is not null) return -1; // a campfire is nobody's target: a blow, a skill, an area or an arrow does nothing to it
         damage = base.Damage(attacker, damageType, damage);
 
         if (damage >= 0)
@@ -745,7 +749,7 @@ public sealed class MonsterEntity : Entity
 
     public override void Die()
     {
-        if (Dead)
+        if (Dead || CampfireOf is not null) // a campfire is no kill: no experience, drops, quest count or map rule
         {
             return;
         }
@@ -905,6 +909,7 @@ public sealed class MonsterEntity : Entity
     public override void OnDespawn()
     {
         _damagers.Release();
+        if (CampfireOf is { Campfire: { } own } owner && ReferenceEquals(own.Fire, this)) owner.Campfire = null; // taken from the map by anything: the owner has no fire either
         if (Group is not null)
         {
             Group.Monsters.Remove(this);

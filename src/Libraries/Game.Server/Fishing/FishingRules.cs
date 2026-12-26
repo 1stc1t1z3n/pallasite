@@ -57,11 +57,11 @@ internal static class FishingRules
     public static int FailedUpgradeRod(int number) => Math.Max(1, number - 1);
 
     /// <summary>The place the draw falls on: a fish of the list by weight, null for the weight of nothing; <paramref name="roll"/> is 0 up to the total weight</summary>
-    public static PlaceFish? Pick(FishingPlace place, int roll)
+    public static PlaceFish? Pick(FishingPlace place, int roll, bool book = false)
     {
         if (roll < place.Nothing) return null;
         roll -= place.Nothing;
-        foreach (var fish in place.Fish)
+        foreach (var fish in place.ListFor(book))
         {
             if (roll < fish.Weight) return fish;
             roll -= fish.Weight;
@@ -71,7 +71,7 @@ internal static class FishingRules
     }
 
     /// <summary>The weight of the whole list, nothing included</summary>
-    public static int TotalWeight(FishingPlace place) => place.Nothing + place.Fish.Sum(f => f.Weight);
+    public static int TotalWeight(FishingPlace place, bool book = false) => place.Nothing + place.ListFor(book).Sum(f => f.Weight);
 
     /// <summary>The length of a live fish: 99 in 100 between its usual smallest and largest (five numbers averaged), 1 in 100 above the largest, up to the record</summary>
     public static int DrawLength(FishLength length, Random random)

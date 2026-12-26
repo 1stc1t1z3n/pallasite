@@ -40,10 +40,16 @@ public class FishingOptions
     /// <summary>The minutes of the window of <see cref="MaxCastsPerWindow"/></summary>
     public int CastsWindowMinutes { get; set; } = 60;
 
+    /// <summary>The monster number of the campfire (an NPC of the client's data); 0: no campfire is available</summary>
+    public uint CampfireVnum { get; set; }
+
+    /// <summary>How long a campfire burns, in seconds</summary>
+    public int CampfireSeconds { get; set; } = 40;
+
     /// <summary>The seed of the draw; 0 is a different one at each start. A test sets it, and the draws of a cast follow from it</summary>
     public int Seed { get; set; }
 
-    internal bool IsValid => MinLevel is >= 1 and <= 250 && BiteMinSeconds >= 1 && BiteMaxSeconds >= BiteMinSeconds && PullWindowSeconds is > 0 and <= 60 &&
+    internal bool IsValid => CampfireSeconds is >= 1 and <= 3600 && MinLevel is >= 1 and <= 250 && BiteMinSeconds >= 1 && BiteMaxSeconds >= BiteMinSeconds && PullWindowSeconds is > 0 and <= 60 &&
                              BestMomentJitterSteps is >= 0 and <= 10 && NearMeters >= 0 && ReachMeters > NearMeters && ReachMeters <= 30 &&
                              MinSecondsBetweenCasts >= 0 && MaxCastsPerWindow >= 0 && CastsWindowMinutes >= 1;
 }

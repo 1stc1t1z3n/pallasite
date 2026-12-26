@@ -139,6 +139,33 @@ public class FishingRulesTests
           "places": [ { "id": "pond", "maps": [ "map_a" ], "nothing": 3, "fish": [ { "fish": "perch", "weight": 7 } ] } ] }
         """;
 
+    [Theory]
+    [InlineData(false, 0, "usual")]
+    [InlineData(true, 0, "better")]
+    [InlineData(false, 4, null)]
+    [InlineData(true, 4, "better")]
+    public void ThePlaceWithABook_DrawsFromItsSecondList_ElseTheUsualOne(bool book, int roll, string? fish)
+    {
+        var place = new FishingPlace
+        {
+            Id = "p", Nothing = 4,
+            Fish = [new PlaceFish { Fish = "usual", Weight = 4 }],
+            FishWithBook = [new PlaceFish { Fish = "better", Weight = 6 }],
+        };
+        FishingRules.TotalWeight(place, book).Should().Be(book ? 10 : 8);
+        FishingRules.Pick(place, roll + (book ? 0 : 4), book)?.Fish.Should().Be(fish);
+    }
+
+    [Fact]
+    public void TheMarbleCampfireAndGrillRows_AreReadAndFound()
+    {
+        var text = Good.Replace("\"rods\"", "\"marbles\": [ { \"item\": 27430 } ], \"campfireItem\": 27450, \"grill\": [ { \"from\": 27420, \"to\": 27421 } ], \"rods\"");
+        FishingFile.TryParse(text, out var file, out var error).Should().BeTrue(error);
+        file.MarbleOf(27430)!.Minutes.Should().Be(20, "the default");
+        file.GrillOf(27420)!.To.Should().Be(27421);
+        file.CampfireItem.Should().Be(27450u);
+    }
+
     [Fact]
     public void TheFile_IsReadAndFound_ByMapAndItem()
     {
@@ -162,6 +189,13 @@ public class FishingRulesTests
     [InlineData("not json")]
     public void AMistakeInTheFile_IsRefusedAtTheStart(string text) =>
         FishingFile.TryParse(text, out _, out var error).Should().BeFalse(error);
+
+    [Fact]
+    public void AFileThatStillHasTheOldBooksList_IsToldWhereTheBookWentAtTheStart()
+    {
+        FishingFile.TryParse("{ \"books\": [ 27440 ] }", out _, out var error).Should().BeFalse();
+        error.Should().Contain("books").And.Contain("FishingBook");
+    }
 
     [Fact]
     public void ATwiceListedMap_IsRefused()

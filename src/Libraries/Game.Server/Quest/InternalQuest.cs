@@ -26,6 +26,7 @@ public class InternalQuest : Quest
     /// </summary>
     public async Task<byte> SelectQuestAsync(IEnumerable<string> events)
     {
+        Text(Texts.Quests.MenuGreeting); // a page of nothing but buttons reads as broken
         return await ChoiceAsync(false, [.. events, Say(Texts.Quests.Close)]);
     }
 
