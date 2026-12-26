@@ -139,6 +139,20 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task AMarble_WhoseUserLeftTheGameBeforeTheUnitEnded_PutsNoAffectOn()
+    {
+        var service = MarbleService();
+        var marble = new ItemInstance { ItemId = MARBLE_ITEM, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(marble)).Should().BeTrue();
+        await Queue.FlushAsync();
+        var use = service.TryUseAsync(_player, marble); // it waits for its write unit
+        _player.LeftTheGame = true;                       // and he leaves meanwhile
+        await use;
+
+        _player.HasAffect(FishingService.MarbleAffect).Should().BeFalse("his end event would hold the player");
+    }
+
+    [Fact]
     public async Task AMarble_WhoseUnitIsDone_PutsTheAffectOn()
     {
         var service = MarbleService();

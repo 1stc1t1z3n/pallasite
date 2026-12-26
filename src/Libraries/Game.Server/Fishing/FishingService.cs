@@ -512,7 +512,8 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             using var move = MoveScope.BeginWithLines(MoveReason.Used);
             var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item));
             // the affect goes on only once the unit is done: a unit the database refuses gives the item back and leaves no affect
-            if (granted.Done) p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true);
+            // and the player has not left the game by then: the end event of the affect would hold his object
+            if (granted.Done && !p.LeftTheGame) p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true);
             p.SendText(granted.Done ? Texts.Angling.MarbleOn : Texts.Angling.MarbleBusy, marble.Minutes);
             return true;
         }
