@@ -22,6 +22,10 @@ public static partial class Texts
             "O armazém já está aberto noutra personagem da tua conta.",
             "Your storage is already open on another character of your account.");
 
+        public static readonly Text NeedsFee = new("storage.needs-fee",
+            "Para abrires o armazém pela primeira vez precisas de {0} yang. Só pagas uma vez.",
+            "To open the storage for the first time you need {0} yang. You pay only once.");
+
         public static readonly Text NotNow = new("storage.not-now",
             "Não podes abrir o armazém agora.",
             "You cannot open the storage now.");

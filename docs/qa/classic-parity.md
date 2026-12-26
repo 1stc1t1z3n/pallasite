@@ -28,7 +28,7 @@ The short name in the Source column is a link to the page.
   repository, so nothing here can prove them.
 - `S/` is `src/Libraries/Game.Server/`. `CP` is `src/Tests/Game.Tests/ClassicParityTests.cs`. Other test names are
   classes of `src/Tests/Game.Tests` unless they start with `E2E/`.
-- Off by default: monster regeneration, dynamic respawn, monster skills, the required item of a private shop, and the PvP
+- Off by default: monster regeneration, dynamic respawn, monster skills, and the PvP
   modes in code (the shipped configuration turns the modes on). All rates are x1.
 
 ## 1. Characters: stats, HP and SP, points
@@ -109,7 +109,8 @@ The short name in the Source column is a link to the page.
 | Poison and regeneration | poison stops it | no public source | it goes on | - | WRONG |
 | Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
 | How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | CONFIRMED |
-| Red potions on the first login | a new character gets some, not tradeable | [potion] | weapon and armour only | - | MISSING |
+| Red potions on the first login | a new character gets some; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items` | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
+| Those potions cannot be traded | not tradeable | [potion] | they can be traded, dropped and sold: an item has no mark of its own, only the flags of its kind (`S/PlayerUtils/WayOut.cs`) | - | WRONG |
 | Monster regeneration | from the first damage, every few seconds, during the fight too | no public source | only out of combat (owner's decision), and off by default; `docs/design/monster-regeneration.md`; `S/Extensions/GameOptions.cs:480` | `MonsterRegenTests` | DIFFERENT ON PURPOSE |
 
 ## 5. Experience
@@ -192,7 +193,7 @@ The short name in the Source column is a link to the page.
 | Reviving in town, HP, protection | 7 s; 50 HP; 5 s of protection after "here", ended by the first attack | no public source | `S/Extensions/GameOptions.cs:438` | CP `OtherConfirmedNumbers`, `RestartRulesTests` | CONFIRMED |
 | Wait before reviving here | 10 s is likely, not sure | - | 10 s; `S/Extensions/GameOptions.cs:441` | `RestartRulesTests` | UNKNOWN Q18 |
 | Protection on entering the game | 5 s | no public source | only after "here" | - | MISSING |
-| Reviving by itself | in town after 180 s | no public source | not there | - | MISSING |
+| Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it (no item gives it by default); no halving item; `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests` | MISSING |
 | Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
 
@@ -234,14 +235,14 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Trade between players | no numbers | - | `docs/design/trades.md` | `E2E/TradeTests` | TESTED |
 | Private shop slots | 40 | [shop] | `src/Libraries/Pallasite.Protocol/Packets/Game/PrivateShop/MyShopBuild.cs:14` | CP `YangAndShopLimits` | PROVEN |
-| Level to open a shop | none | no public source | 15; `S/Extensions/GameOptions.cs:1112` | - | WRONG |
-| Item needed to open a shop | a bundle, used up at each opening | no public source | none, the option is off; `S/Extensions/GameOptions.cs:1097` | - | WRONG |
+| Level to open a shop | none | [shop] | none (`MinLevel` 0); `S/Extensions/GameOptions.cs` | `ItemDropPersistenceTests` (defaults), `E2E/ClassicBasicsTests` | CONFIRMED |
+| Item needed to open a shop | a bundle (50200), used up at each opening | [shop] | the bundle, one used up in the write unit of the opening, nothing spent when it is refused; `S/Shops/PrivateShop.cs` | `ItemDropPersistenceTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | Worn armour while opening | body armour must be off | no public source | not asked; `S/Shops/PrivateShop.cs:109` | - | WRONG |
-| Where a shop may open | anywhere (today: a market map) | no public source | safe zones of villages; `S/Extensions/GameOptions.cs:1109` | `E2E/PrivateShopPlaceTests` | WRONG |
+| Where a shop may open | anywhere (today: a market map) | no public source | safe zones of villages (`SafeZoneOnly`); no decision of the owner is written yet | `E2E/PrivateShopPlaceTests` | WRONG |
 | Price limits | no bound items; own yang plus all prices under 2,000 million | no public source | `S/Shops/PrivateShop.cs:197` | `E2E/PrivateShopTests` | CONFIRMED |
 | Tax on a sale | a server setting, 0 when not set (a wiki of today's game says 3 %) | no public source | no tax and no setting | `E2E/PrivateShopTests` | CONFIRMED |
 | Storage page and first password | 45 places, `000000` | [store] | `S/PlayerUtils/StorageWindow.cs:35`, `S/PlayerUtils/StoragePassword.cs:14` | `E2E/StorageTests` (does not compare with 45) | TESTED |
-| Storage fee | 500 yang once | [store] | free; `S/Quest/StorageQuest.cs:21` | - | MISSING |
+| Storage fee | 500 yang once | [store] | 500 once per account, with the storage row in one write unit; `Game:Storage:OpenFee`; `S/PlayerUtils/StorageWindow.cs` | `E2E/ClassicBasicsTests` | CONFIRMED |
 | Wait between two openings of the storage | 10 s | no public source | none | - | MISSING |
 | One market for the three kingdoms; one channel at opening | three kingdom markets, several channels | - | one of each (owner's decision); `docs/design/player-market.md`, `docs/design/channels.md` | `E2E/MarketTests` | DIFFERENT ON PURPOSE |
 
@@ -270,13 +271,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 45 |
+| CONFIRMED | 49 |
 | TESTED | 8 |
 | DIFFERENT ON PURPOSE | 15 |
-| WRONG | 17 |
-| MISSING | 26 |
-| UNKNOWN | 10 |
-| All | 154 |
+| WRONG | 16 |
+| MISSING | 23 |
+| UNKNOWN | 11 |
+| All | 155 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -289,11 +290,11 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 3 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
 | 4 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
 | 5 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 6 | No red potions for a new character | MISSING | S | E2E: a new character has them, and cannot trade them |
+| 6 | The potions of a new character can be traded | WRONG | M | A bound mark on the item (a new column), kept by trade, drop, sale, storage and shop; bound stacks never join |
 | 7 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 8 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 9 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 10 | Level 15, no bundle item, armour allowed and villages only, to open a shop | WRONG | S | E2E: each of the four rules |
+| 10 | Body armour must be off to open a shop (not asked), and shops open anywhere here, in villages only | WRONG | S | E2E: a worn body armour refuses the opening; the place waits for the owner |
 | 11 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
 | 12 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
 | 13 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
@@ -302,8 +303,8 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 16 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
 | 17 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
 | 18 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 19 | No storage fee and no wait between openings | MISSING | S | E2E: 500 yang once; a second opening waits |
-| 20 | No automatic revival, no protection on entering the game | MISSING | S | 180 s after a death he is in town; protected on entry |
+| 19 | No wait between two openings of the storage | MISSING | S | E2E: a second opening waits 10 s |
+| 20 | No protection on entering the game | MISSING | S | Protected 5 s on entry |
 | 21 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
 | 22 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
 | 23 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |

@@ -41,6 +41,7 @@ public sealed class PrivateShopPlaceTests
             {
                 opts.PrivateShops.SafeZoneOnly = true;
                 opts.PrivateShops.MinLevel = 0;
+                opts.PrivateShops.RequiredItem = 0;
                 opts.PrivateShops.MinDistance = 200;
                 rules(opts.PrivateShops);
             },

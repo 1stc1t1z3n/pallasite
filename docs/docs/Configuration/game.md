@@ -221,13 +221,33 @@ Section: `Game:Friends`
 |`RepeatSeconds`|`int`|`300`|`false`|`300`|seconds before a player may ask the same player again after a request that was not answered. The repeat is shown as sent and reaches nobody, so a few accounts cannot keep one player's waiting places full. An answer (yes or no) lifts it|
 |`PresenceSeconds`|`int`|`60`|`false`|`60`|how long a player counts as online in the shared cache without being renewed; each core renews its players every third of it, and a core that dies leaves its players offline after this|
 
+### Storage
+
+Section: `Game:Storage`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid, and so does one that holds items (it gets its paid row with no charge). `0` makes it free; above 1999999999 stops the start with the name of the key|
+
+### Restart
+
+Section: `Game:Restart`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`HereSeconds`|`int`|`10`|`false`|`10`|seconds after a death before "restart here"|
+|`TownSeconds`|`int`|`7`|`false`|`7`|seconds after a death before "restart in town"|
+|`ProtectSeconds`|`int`|`5`|`false`|`5`|seconds after "restart here" in which no monster takes the player as its target|
+|`AutoTownSeconds`|`int`|`180`|`false`|`180`, `0`|seconds after a death in which a player who has not chosen is restarted in town by himself, by the same path as the choice. `0` turns it off. Only for the standard rule: a dungeon or an arena copy, a match and a death that a guild war decided keep their own rules and waits|
+
 ### PrivateShops
 
 Section: `Game:PrivateShops`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`RequiredItem`|`uint`|`0`|`false`|`0`, `71049`|item a player must have in the bag to open a private shop; it is not consumed. `0` asks for none, as the original does|
+|`RequiredItem`|`uint`|`50200`|`false`|`0`, `50200`|item a player must have in the bag to open a private shop; one of it is used up when the shop opens, and nothing is spent when the opening is refused. The default is the bundle of the classic game (50200, 40 slots): a general store must sell it, at 500 yang (the price another server's wiki gives; not confirmed for the classic game), or the operator gives it out. Without it on sale nobody can open a shop. A value that is not in the item table is warned at the start. `0` asks for none|
+|`MinLevel`|`byte`|`0`|`false`|`0`, `15`|level from which a player may open a shop; `0` is any level, as the classic game|
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
@@ -359,7 +379,7 @@ What a character is given when it is created. It is written in the same transact
 |`StatusPoints`, `SkillPoints`|`byte`|`0`|points to spend at level 1|
 |`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed, or has an empty list, gets nothing. At most 20 items a class. The configuration merges lists by index across files, so a realm that overrides a class in a second file must write the whole list of that class|
 
-The shipped kit is the first weapon and the first body armour of each class, worn (the shaman's is the fan). A vnum that the item table does not have is skipped and logged when the character is made. A worn item has to fit its place by the rules of the game (the place, level 1 and the stats of the class); if not it goes into the bag with a line in the log, and a count above 1 on an item that does not stack is written as 1, also with a line. The character list shows the worn armour from the start. The level 1 stats are the class's own and do not change.
+The shipped kit is the first weapon and the first body armour of each class, worn (the shaman's is the fan). Each class also gets 20 small red potions (`27001`) in the bag, written with the character: once per character, never again at a login or a relog. A vnum that the item table does not have is skipped and logged when the character is made. A worn item has to fit its place by the rules of the game (the place, level 1 and the stats of the class); if not it goes into the bag with a line in the log, and a count above 1 on an item that does not stack is written as 1, also with a line. The character list shows the worn armour from the start. The level 1 stats are the class's own and do not change.
 
 Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or turn `Enabled` off.
 

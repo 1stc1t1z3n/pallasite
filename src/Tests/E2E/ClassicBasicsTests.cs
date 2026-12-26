@@ -1,0 +1,207 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Storage;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>
+/// The rules of the classic game that are not about combat: the fee of the storage, the bundle of a private shop, the potions of a
+/// new character and the revive in the town by itself.
+/// </summary>
+public sealed class ClassicBasicsTests
+{
+    private static readonly TimeSpan Wait = HeadlessClient.DefaultTimeout;
+
+    private static async Task<TestServer> StartAsync(Action<Pallasite.Game.Extensions.GameOptions>? rules = null)
+    {
+        var server = new TestServer
+        {
+            GameSettings = opts =>
+            {
+                opts.Storage.OpenFee = 500;
+                rules?.Invoke(opts);
+            },
+        };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private static async Task<(HeadlessClient Bot, PlayerEntity Player, uint Keeper)> WithAKeeperAsync(TestServer server, string login,
+        string name, CancellationToken ct)
+    {
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E classic storage", TestServer.WildDog, (p, vid) =>
+        {
+            if (p is PlayerEntity player && player.Map?.GetEntity(vid) is { } npc) player.Storage.Open(player, npc);
+            return Task.CompletedTask;
+        }, p => p.Name == name);
+        var (bot, _) = await server.EnterGameAsync(login, name, ct);
+        var player = (PlayerEntity)server.Player(name);
+        var keeper = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == keeper.Vid, Wait, ct);
+        return (bot, player, keeper.Vid);
+    }
+
+    private static async Task AskAsync(HeadlessClient bot, uint keeper, CancellationToken ct)
+    {
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "ShowMeSafeboxPassword", Wait, ct);
+        await bot.ChatAsync("/safebox_password 000000", ct);
+    }
+
+    [Fact]
+    public async Task TheStorageCosts500YangTheFirstTimeOnly_AndNothingIsTakenFromWhoCannotPayAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "cofrecl", "CofreCl", ct);
+        await using var _ = bot;
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 499));
+
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(499u));
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize).Should().Be(0, "the storage did not open");
+
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u));
+
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize) == 2, Wait, ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u, "the second opening is free"));
+    }
+
+    [Fact]
+    public async Task ANewCharacterGetsItsPotionsOnce_AndALoginDoesNotGiveThemAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.NewCharacter.Enabled = true;
+            o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.NewcomerPotion, 20)];
+        });
+        var (first, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
+        server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("PotionsCl") is null), "left", ct);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        var (again, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
+        await using var _ = again;
+
+        server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+    }
+
+    /// <summary>The whole start of the classic game in one session: potions, the storage fee, a shop with its bundle, a death left alone</summary>
+    [Fact]
+    public async Task TheClassicStart_PotionsStorageShopAndTheTownByItselfAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.NewCharacter.Enabled = true;
+            o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.NewcomerPotion, 20)];
+            o.PrivateShops.RequiredItem = TestServer.AddBonus; // the bundle of the test's item table
+            o.Restart.AutoTownSeconds = 2;
+            o.Restart.TownSeconds = 1;
+        });
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "classic1", "Classic1", ct);
+        await using var _ = bot;
+
+        // a new character: the potions, level 1, no yang
+        player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+        player.GetPoint(EPoint.LEVEL).Should().Be(1u);
+
+        // the storage: no yang, no storage and nothing paid; with 600 it opens and 100 are left
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.GetPoint(EPoint.GOLD).Should().Be(100u);
+            player.Storage.Close(player);
+        });
+
+        // the shop at level 1: it needs the bundle, and uses it up
+        var sword = await server.GiveItemAsync(player, TestServer.Sword);
+        var shop = new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = WindowType.INVENTORY, Position = (ushort)sword.Position, Price = 300 }]
+        };
+        await bot.SendAsync(shop, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.PrivateShops.NeedsItem.Format(player.Language), Wait, ct);
+        await server.GiveItemAsync(player, TestServer.AddBonus);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.AddBonus, Wait, ct);
+        await bot.SendAsync(shop, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Wait, ct);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.AddBonus));
+
+        // a death left alone: in the town by himself
+        await server.OnTheTickAsync(() => player.Die());
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "up in town by himself", ct);
+    }
+
+    /// <summary>He logs out dead during the wait: the next login is alive, with the life of a restart in town (a dead player is saved so)</summary>
+    [Fact]
+    public async Task WhoLogsOutDead_ComesBackAliveWithTheLifeOfARestartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (first, _) = await server.EnterGameAsync("deadout", "DeadOut", ct);
+        await server.OnTheTickAsync(() => server.Player("DeadOut").Die());
+        server.Player("DeadOut").Dead.Should().BeTrue();
+
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("DeadOut") is null), "left", ct);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        var (again, _) = await server.EnterGameAsync("deadout", "DeadOut", ct);
+        await using var _ = again;
+
+        var back = server.Player("DeadOut");
+        back.Dead.Should().BeFalse();
+        back.Health.Should().Be(PlayerConstants.RESPAWN_HEALTH);
+    }
+
+    /// <summary>A storage that holds items and has no settings row (its password never changed nor failed) is in use: it opens with no charge and gets its row</summary>
+    [Fact]
+    public async Task AStorageThatHoldsItems_NeverPays_AndGetsItsPaidRowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "oldbox", "OldBox", ct);
+        await using var _ = bot;
+        var account = player.Connection.AccountId!.Value;
+        var sword = await server.GiveItemAsync(player, TestServer.Sword);
+        var stored = new ItemInstance
+        {
+            Id = Guid.NewGuid(), ItemId = sword.ItemId, Count = 1, Window = WindowType.INVENTORY,
+            Sockets = [.. sword.Sockets], Attributes = [.. sword.Attributes],
+        };
+        server.Services.GetRequiredService<WriteBehindQueue>().SaveStorageItem(account, stored, 5, player.Player.Id, player.Session);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(0u, "nothing is charged"));
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<IStorageRepository>().GetSettingsAsync(account)).Paid.Should().BeTrue("the row says so");
+    }
+}

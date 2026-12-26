@@ -448,7 +448,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
         SashWindow = new SashWindow(itemManager, _sashCap);
-        Storage = new StorageWindow(itemManager, time, logger);
+        Storage = new StorageWindow(itemManager, time, logger, serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Storage ?? new StorageOptions());
         _jobManager = jobManager;
         _experienceManager = experienceManager;
         _questManager = questManager;
@@ -489,6 +489,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _protectSeconds = Math.Max(0, restart.ProtectSeconds);
+        _autoTown = TimeSpan.FromSeconds(Math.Max(0, restart.AutoTownSeconds));
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
@@ -2664,6 +2665,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     private readonly int _protectSeconds;
+    private readonly TimeSpan _autoTown;
+
+    /// <summary>
+    /// A dead player who has not chosen is restarted in town after <see cref="RestartOptions.AutoTownSeconds"/>, as the choice does. Not in a
+    /// copy (a dungeon, an arena), a match, a round, nor after a death whose rule a war decided: they keep their own waits
+    /// </summary>
+    private void RestartByItself()
+    {
+        if (CopyPlace is not null || InMatch || InRound || Restart != _standardRestart) return;
+        if (HitClock - _diedAt >= _autoTown) Respawn(true);
+    }
 
     /// <summary>
     /// Just restarted on the spot (<see cref="RestartOptions.ProtectSeconds"/>): no monster takes him as its target. Kept beside the affect, which
@@ -2985,6 +2997,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 HasUniqueItemEquipped(AlignmentRules.FasterByTimeItem), this.PositionIsAttr(EMapAttributes.NON_PVP)));
         }
 
+        if (Dead && _autoTown > TimeSpan.Zero) RestartByItself();
         RemoveExpired();
         if (ctx.ElapsedSince(_lastExpiryCheck) >= ExpiryCheckInterval)
         {

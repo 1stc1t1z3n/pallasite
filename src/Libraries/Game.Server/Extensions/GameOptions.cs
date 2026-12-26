@@ -41,6 +41,9 @@ public class GameOptions
 
     public PrivateShopOptions PrivateShops { get; set; } = new();
 
+    /// <summary>The storage of an account: the fee of the first opening</summary>
+    public StorageOptions Storage { get; set; } = new();
+
     public MarketOptions Market { get; set; } = new();
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
@@ -448,6 +451,12 @@ public class RestartOptions
     /// and his own hit or skill ends it. 0 turns it off. Never saved
     /// </summary>
     public int ProtectSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Seconds after a death in which a player who has not chosen is restarted in town by himself (the same path as the choice). 0 turns it off.
+    /// Only for the standard rule: a dungeon, an arena match and a guild war that killed him have their own
+    /// </summary>
+    public int AutoTownSeconds { get; set; } = 180;
 }
 
 /// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
@@ -1093,11 +1102,26 @@ public class PortalOptions
                              WarpSeconds is >= 0 and <= 600 && GotoSeconds is >= 0 and <= 600;
 }
 
+/// <summary>The storage of an account</summary>
+public class StorageOptions
+{
+    /// <summary>Yang paid once per account, when the storage is first opened (0: free). Classic: 500</summary>
+    public uint OpenFee { get; set; } = 500;
+
+    /// <summary>The fee is below the most yang a character holds, so a player can always have it</summary>
+    public bool IsValid => OpenFee < 2_000_000_000;
+
+    public const string Error = "Game:Storage:OpenFee goes from 0 to 1999999999 yang";
+}
+
 /// <summary>The private shops (S2-62)</summary>
 public class PrivateShopOptions
 {
-    /// <summary>Item (vnum) a player must carry to open a shop; it is not used up. 0: none, as the original</summary>
-    public uint RequiredItem { get; set; }
+    /// <summary>
+    /// Item (vnum) a player must carry to open a shop; one of it is used up when the shop opens (an opening that is refused spends
+    /// nothing). Default 50200, the bundle of the classic game: an operator puts it on sale (a general store) or gives it. 0: none
+    /// </summary>
+    public uint RequiredItem { get; set; } = 50200;
 
     /// <summary>Shops one player may open in a minute (opening and closing both count)</summary>
     public int OpensPerMinute { get; set; } = 6;
@@ -1108,8 +1132,8 @@ public class PrivateShopOptions
     /// <summary>A shop opens only where fighting players is banned (the safe zone of a village, <c>NON_PVP</c>)</summary>
     public bool SafeZoneOnly { get; set; } = true;
 
-    /// <summary>Level from which a player may open a shop (0: any)</summary>
-    public byte MinLevel { get; set; } = 15;
+    /// <summary>Level from which a player may open a shop (0: any, as the classic game)</summary>
+    public byte MinLevel { get; set; }
 
     /// <summary>Distance a shop keeps from the NPCs and the other shops (0: none): it must not hide the way to a merchant</summary>
     public int MinDistance { get; set; } = 200;

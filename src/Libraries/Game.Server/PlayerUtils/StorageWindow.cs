@@ -24,7 +24,7 @@ namespace Pallasite.Game.PlayerUtils;
 /// </summary>
 // All state changes happen on the tick (ADR-001). An action waiting for the database lets the tick go, so Close can
 // run between its steps: <see cref="_epoch"/> tells the continuation that the window it started in is gone.
-internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogger logger)
+internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogger logger, StorageOptions options)
 {
     /// <summary>
     /// How far from the NPC the window works; checked on every action. The client closes its own window at 1000: the rest
@@ -240,6 +240,25 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             if (epoch != _epoch) return;
+            // a storage that holds items is in use (it was before the fee, and has no row when its password never changed nor failed):
+            // it counts as paid, and the row says so with no charge. Only an empty one without the row pays
+            IReadOnlyList<ItemInstance>? held = null;
+            var inUse = false;
+            var free = options.OpenFee == 0; // no fee: nothing to pay, nothing to write
+            if (!settings.Paid && !free)
+            {
+                held = await ReadItemsAsync(p, epoch);
+                if (held is null) return;
+                if (epoch != _epoch) return;
+                inUse = held.Count > 0;
+                if (!inUse && p.Player.Gold < options.OpenFee)
+                {
+                    p.SendText(Texts.Storage.NeedsFee, options.OpenFee); // nothing is paid, nothing is counted: the storage never opened
+                    Close(p);
+                    return;
+                }
+            }
+
             var now = time.GetUtcNow().UtcDateTime;
             if (settings.LockedUntil is { } until && until > now)
             {
@@ -257,29 +276,20 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 return;
             }
 
-            if (settings.FailedTries != 0 || settings.LockedUntil is not null)
+            if (settings.FailedTries != 0 || settings.LockedUntil is not null || inUse)
             {
-                settings = settings with { FailedTries = 0, LockedUntil = null };
+                settings = settings with { FailedTries = 0, LockedUntil = null, Paid = settings.Paid || inUse };
                 if (!await SaveSettingsAsync(p, settings, epoch)) return;
             }
 
-            IReadOnlyList<ItemInstance> items;
-            try
+            if (!settings.Paid && !free)
             {
-                items = await p.StorageRepository!.GetItemsAsync(_account);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.LogError(e, "Reading the storage of an account failed");
-                if (epoch == _epoch)
-                {
-                    p.SendText(Texts.Storage.Failed);
-                    Close(p);
-                }
-
-                return;
+                if (!await PayAsync(p, settings, epoch)) return;
+                settings = settings with { Paid = true };
             }
 
+            var items = held ?? await ReadItemsAsync(p, epoch);
+            if (items is null) return;
             if (epoch != _epoch) return;
             if (p.WhyNot(Activity.Storage) is not null) // the reads took time: a market request or a yang unit may have begun
             {
@@ -321,6 +331,65 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (!saved) p.SendText(Texts.Storage.Failed);
         else if (locked) p.SendText(Texts.Storage.Locked, (int)LockTime.TotalMinutes);
         Close(p);
+    }
+
+    /// <summary>The items of the storage, or null (the player is told and the window closed) when the read failed</summary>
+    private async Task<IReadOnlyList<ItemInstance>?> ReadItemsAsync(PlayerEntity p, int epoch)
+    {
+        try
+        {
+            return await p.StorageRepository!.GetItemsAsync(_account);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "Reading the storage of an account failed");
+            if (epoch == _epoch)
+            {
+                p.SendText(Texts.Storage.Failed);
+                Close(p);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The fee of the first opening: the yang and the row of the storage (paid) in one write unit, so the fee is taken once and only
+    /// with the row; a refused unit gives the yang back and the storage stays closed. No await between the check and the charge.
+    /// </summary>
+    private async Task<bool> PayAsync(PlayerEntity p, StorageSettingsData settings, int epoch)
+    {
+        var fee = options.OpenFee;
+        if (p.Player.Gold < fee || p.YangBusy || p.WhyNot(Activity.Storage) is not null)
+        {
+            p.SendText(Texts.Storage.NeedsFee, fee);
+            Close(p);
+            return false;
+        }
+
+        var committing = false;
+        using var move = MoveScope.Begin(MoveReason.StorageFee);
+        using var unit = p.BeginCommitUnit();
+        p.AddPoint(EPoint.GOLD, -(int)fee);
+        try
+        {
+            _ = p.WriteBehind!.SaveStorageSettingsCommittedAsync(_account, settings with { Paid = true }, p.Player.Id, p.Session);
+            committing = true;
+            await unit.CommitAsync();
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException or WriteOutcomeUnknownException)
+        {
+            if (p.KnownNotWritten(e, committing, "storage fee")) p.AddPoint(EPoint.GOLD, (int)fee);
+            if (epoch == _epoch)
+            {
+                p.SendText(Texts.Storage.Failed);
+                Close(p);
+            }
+
+            return false;
+        }
+
+        return epoch == _epoch;
     }
 
     private async Task<bool> SaveSettingsAsync(PlayerEntity p, StorageSettingsData settings, int epoch,

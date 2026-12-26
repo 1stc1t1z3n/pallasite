@@ -441,6 +441,8 @@ public sealed class TestServer : IAsyncLifetime
             // where a shop may open (ME1) is tested in PrivateShopPlaceTests; the other tests open it anywhere
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
+            opts.PrivateShops.RequiredItem = 0; // the bundle is tested in ClassicBasicsTests
+            opts.Storage.OpenFee = 0; // the fee is tested in ClassicBasicsTests
             opts.PrivateShops.MinDistance = 0;
             // Single's settings turn the PvP modes on; the tests of the modes turn them on again (PvpModeTests)
             opts.Pvp.Modes = false;

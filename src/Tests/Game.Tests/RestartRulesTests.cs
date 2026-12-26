@@ -288,6 +288,56 @@ public sealed class RestartRulesTests : IDisposable
         wars.DidNotReceiveWithAnyArgs().Restart(default);
     }
 
+    /// <summary>A dead player who does nothing stands up in the town by himself after 180 s, by the same path as the choice</summary>
+    [Fact]
+    public void ADeadPlayerWhoDoesNothing_IsRestartedInTownAfter180Seconds()
+    {
+        new RestartOptions().AutoTownSeconds.Should().Be(180);
+        var (player, _) = NewDeadPlayer();
+
+        _tick.Tick(179_000);
+        player.Dead.Should().BeTrue("179 s is not enough");
+
+        _tick.Tick(2_000);
+        player.Dead.Should().BeFalse("the town after 180 s");
+    }
+
+    [Fact]
+    public void TheRestartByItself_CanBeTurnedOff_AndTheChoiceStillWorks()
+    {
+        _tick.Dispose();
+        _tick = new TickWorld(0, 0, settings: new Dictionary<string, string?> { ["Game:Restart:AutoTownSeconds"] = "0" });
+        var (player, _) = NewDeadPlayer();
+
+        _tick.Tick(400_000);
+        player.Dead.Should().BeTrue("off: he lies there until he chooses");
+
+        player.Respawn(true);
+        player.Dead.Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheRestartByItself_IsNotForAMatch_NorACopy_NorADeathThatAWarDecided()
+    {
+        var (inMatch, _) = NewDeadPlayer();
+        _tick.Get<MatchRegistry>().Add(new Match(1, [inMatch.Player.Id], [999]) { State = MatchState.Round }).Should().BeTrue();
+
+        var (inCopy, _) = NewDeadPlayer(dead: false);
+        var copy = _tick.World.MakeCopy("test_map", 9)!;
+        _tick.World.Enter(inCopy.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        inCopy.CopyPlace!.Restart = new RestartRule(TimeSpan.Zero, TimeSpan.FromSeconds(20), HereAllowed: false);
+        inCopy.Die();
+
+        var (byWar, _) = NewDeadPlayer();
+        byWar.Restart = new RestartRule(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), HereFull: true); // what a war decides at the death
+
+        _tick.Tick(400_000);
+
+        inMatch.Dead.Should().BeTrue("the dead of a round lie there until it ends");
+        inCopy.Dead.Should().BeTrue("a dungeon or an arena copy has its own rule");
+        byWar.Dead.Should().BeTrue("a war decides how its dead come back");
+    }
+
     private static GuildWarManager War(GuildOptions guild) =>
         new(NullLogger<GuildWarManager>.Instance, Substitute.For<ICacheManager>(), Substitute.For<IServiceScopeFactory>(),
             Options.Create(new GameOptions { Guild = guild }), Substitute.For<IWorld>());

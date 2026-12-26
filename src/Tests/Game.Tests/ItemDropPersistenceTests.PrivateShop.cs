@@ -38,7 +38,7 @@ namespace Game.Tests;
 public partial class ItemDropPersistenceTests
 {
     private const uint NO_SHOP = 27020;
-    private readonly GameOptions _shopOptions = new() { PrivateShops = { SafeZoneOnly = false, MinLevel = 0, MinDistance = 0 } }; // where a shop may open: PrivateShopPlaceTests (E2E)
+    private readonly GameOptions _shopOptions = new() { PrivateShops = { SafeZoneOnly = false, MinLevel = 0, RequiredItem = 0, MinDistance = 0 } }; // where a shop may open: PrivateShopPlaceTests (E2E)
 
     private MyShopHandler Opens => new(Options.Create(_shopOptions));
     private static ShopCloseHandler Closes => new();
@@ -245,17 +245,68 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public async Task Open_WithTheRequiredItem_IsAllowed_AndTheItemIsNotUsedUpAsync()
+    public void TheClassicDefaults_AnyLevel_AndOneBundleFromTheStore()
+    {
+        var shops = new PrivateShopOptions();
+        (shops.MinLevel, shops.RequiredItem, shops.SafeZoneOnly).Should().Be(((byte)0, 50200u, true));
+    }
+
+    [Fact]
+    public async Task Open_WithTheRequiredItem_UsesUpOneOfItAsync()
     {
         await GetReadyToSellAsync();
         _shopOptions.PrivateShops.RequiredItem = VNUM;
-        var licence = await HoldAsync(_player, VNUM);
+        var bundle = await HoldAsync(_player, VNUM, 3);
         var item = await HoldAsync(_player, WEAPON_A);
 
         await OpenShopAsync(_player, "Loja", Entry(item, 5));
 
         _player.OwnShop.Should().NotBeNull();
-        _player.Inventory.Items.Should().Contain(licence);
+        bundle.Count.Should().Be(2);
+        _player.Inventory.Items.Should().Contain(bundle);
+    }
+
+    [Fact]
+    public async Task Open_WithTheLastBundle_TakesItOutOfTheBagAsync()
+    {
+        await GetReadyToSellAsync();
+        _shopOptions.PrivateShops.RequiredItem = VNUM;
+        var bundle = await HoldAsync(_player, VNUM);
+        var item = await HoldAsync(_player, WEAPON_A);
+
+        await OpenShopAsync(_player, "Loja", Entry(item, 5));
+
+        _player.OwnShop.Should().NotBeNull();
+        _player.Inventory.Items.Should().NotContain(bundle);
+        _player.Inventory.Items.Should().Contain(item);
+    }
+
+    [Fact]
+    public async Task Open_ThatIsRefused_SpendsNoBundleAsync()
+    {
+        await GetReadyToSellAsync();
+        _shopOptions.PrivateShops.RequiredItem = VNUM;
+        var bundle = await HoldAsync(_player, VNUM, 2);
+        var item = await HoldAsync(_player, WEAPON_A);
+
+        await OpenShopAsync(_player, "Loja", Entry(item, 0)); // a price of 0 is refused
+
+        _player.OwnShop.Should().BeNull();
+        bundle.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Open_WithoutTheBundle_OrWithOnlyTheOneOnSale_IsRefusedAsync()
+    {
+        await GetReadyToSellAsync();
+        _shopOptions.PrivateShops.RequiredItem = VNUM;
+        var bundle = await HoldAsync(_player, VNUM);
+
+        await OpenShopAsync(_player, "Loja", Entry(bundle, 5)); // the only one cannot be both the licence and the goods
+
+        _player.OwnShop.Should().BeNull();
+        ChatsOf(_connection).Should().Contain(Texts.PrivateShops.NeedsItem.Format(Language.Pt));
+        _player.Inventory.Items.Should().Contain(bundle);
     }
 
     // ---- the seller while it is open

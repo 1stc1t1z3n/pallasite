@@ -160,12 +160,6 @@ internal sealed class PrivateShop
             return null;
         }
 
-        if (options.RequiredItem != 0 && !owner.Inventory.Items.Any(i => i.ItemId == options.RequiredItem && !owner.IsHeld(i)))
-        {
-            owner.SendText(Texts.PrivateShops.NeedsItem);
-            return null;
-        }
-
         var slots = new List<Slot>(packet.Items.Length);
         var positions = new bool[Slots];
         long total = 0;
@@ -218,10 +212,52 @@ internal sealed class PrivateShop
                 [.. item.Sockets], [.. item.Attributes])); // what the shop shows is what is in the bag, not the packet
         }
 
+        // the bundle: one that is not for sale in this shop; used up in the same write unit as the opening, and only now that nothing refused it
+        if (options.RequiredItem != 0)
+        {
+            var bundle = owner.Inventory.Items.FirstOrDefault(i => i.ItemId == options.RequiredItem && i.Count > 0 && !owner.IsHeld(i) &&
+                                                                    slots.All(s => !ReferenceEquals(s.Item, i)));
+            if (bundle is null)
+            {
+                owner.SendText(Texts.PrivateShops.NeedsItem);
+                return null;
+            }
+
+            UseUp(owner, bundle);
+        }
+
         var shop = new PrivateShop(owner, sign, slots);
         owner.OwnShop = shop;
         shop.SendSign(null);
         return shop;
+    }
+
+    /// <summary>One of the stack goes: memory and the queued rows change in one step, with no wait, and the client is told</summary>
+    private static void UseUp(PlayerEntity owner, ItemInstance bundle)
+    {
+        var rest = bundle.Count > 1;
+        using (owner.BeginWriteUnit())
+        {
+            if (rest)
+            {
+                bundle.Count--;
+                owner.QueueItem(bundle);
+            }
+            else
+            {
+                owner.QueueItemDelete(bundle);
+            }
+        }
+
+        if (rest)
+        {
+            owner.SendItem(bundle);
+            return;
+        }
+
+        var position = (ushort)bundle.Position;
+        owner.RemoveItem(bundle);
+        owner.SendRemoveItem(bundle.Window, position);
     }
 
     /// <summary>The sign as it will be shown, or null: empty, too long, with a control or a text tag (|)</summary>

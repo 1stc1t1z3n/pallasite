@@ -57,4 +57,18 @@ public class ElementApplyCapTests
         Id = id, Name = $"item {id}",
         Applies = [.. applies.Select(x => new ItemApplyData { Type = (byte)x.Type, Value = x.Value })],
     };
+
+    [Fact]
+    public void ARequiredShopItemThatIsNotInTheTable_IsWarnedAtTheStart()
+    {
+        var logger = new ListLogger<ItemManager>();
+        var table = new Dictionary<uint, ItemData> { [50200] = Proto(50200) };
+
+        ItemManager.WarnShopItemMissing(logger, table, 50200);
+        ItemManager.WarnShopItemMissing(logger, table, 0);
+        logger.Messages.Should().BeEmpty("it is there, or none is asked");
+
+        ItemManager.WarnShopItemMissing(logger, table, 71049);
+        logger.Messages.Should().ContainSingle().Which.Should().Contain("71049").And.Contain("PrivateShops:RequiredItem");
+    }
 }
