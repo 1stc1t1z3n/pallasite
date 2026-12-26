@@ -129,7 +129,7 @@ public sealed class HorseEntity : Entity
         var language = (connection as IGameConnection)?.Locale is { } locale ? Languages.Parse(locale) ?? Language.En : Language.En;
         connection.Send(new CharacterInfo
         {
-            Vid = Vid, Empire = Empire, Level = 0, Name = Texts.Horse.HorseOf.Format(language, _owner.Name)
+            Vid = Vid, Empire = Empire, Level = 0, Name = _owner.ShownHorseName ?? Texts.Horse.HorseOf.Format(language, _owner.Name)
         });
     }
 

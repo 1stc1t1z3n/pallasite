@@ -53,49 +53,34 @@ public partial class PlayerEntity
         if (stone is not null) Bag.Mark(stone);
         try
         {
-            Granted granted;
-            try
+            // Undo puts the saved stone count and the yang that was taken back when the unit is known not to be written; after a commit nothing is given back
+            var granted = await GrantAsync(new Grant(refined is null ? [] : [refined], Spend: ore, SpendCount: pieces, InUnit: () =>
             {
-                granted = await GrantAsync(new Grant(refined is null ? [] : [refined], Spend: ore, SpendCount: pieces, InUnit: () =>
+                if (stone is not null)
                 {
-                    try
+                    if (stone.Count > 1)
                     {
-                        if (stone is not null)
-                        {
-                            if (stone.Count > 1)
-                            {
-                                stone.Count--;
-                                QueueItem(stone);
-                            }
-                            else
-                            {
-                                QueueItemDelete(stone);
-                                stoneGone = true;
-                            }
-                        }
+                        stone.Count--;
+                        QueueItem(stone);
+                    }
+                    else
+                    {
+                        QueueItemDelete(stone);
+                        stoneGone = true;
+                    }
+                }
 
-                        if (price > 0)
-                        {
-                            var before = Player.Gold;
-                            AddPoint(EPoint.GOLD, -(int)price);
-                            charged = before - Player.Gold;
-                        }
-                    }
-                    catch
-                    {
-                        // a step of the unit itself failed, before any await: put back here and nowhere else
-                        if (stone is not null) stone.Count = stoneCount;
-                        Player.Gold += charged;
-                        throw;
-                    }
-                }));
-            }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+                if (price > 0)
+                {
+                    var before = Player.Gold;
+                    AddPoint(EPoint.GOLD, -(int)price);
+                    charged = before - Player.Gold;
+                }
+            }, Undo: () =>
             {
-                if (stone is not null) stone.Count = stoneCount; // the unit was refused: the stone and the yang are as they were. Any other failure may come after the commit: nothing is given back and the session ends
+                if (stone is not null) stone.Count = stoneCount;
                 Player.Gold += charged;
-                throw;
-            }
+            }));
 
             if (granted.Done && stone is not null)
             {

@@ -278,28 +278,14 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
             PlayerEntity.Granted granted;
             // only a pickaxe that is still in his hand and his own is saved; no await between this and the unit, so it is still so inside it
             if (!ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, pickaxe) || pickaxe.PlayerId != p.Player.Id) return;
-            try
+            using (MoveScope.Begin(MoveReason.Used))
             {
-                using var move = MoveScope.Begin(MoveReason.Used);
+                // Undo puts the saved value back when the unit is known not to be written (refused, stopped, or failed before the commit)
                 granted = await p.GrantAsync(new PlayerEntity.Grant([], InUnit: () =>
                 {
                     pickaxe.Sockets[PointsSocket] = points;
-                    try
-                    {
-                        p.QueueItem(pickaxe);
-                    }
-                    catch
-                    {
-                        pickaxe.Sockets[PointsSocket] = old; // a step of the unit itself failed, before any await: put back here and nowhere else
-                        throw;
-                    }
-                }));
-            }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-            {
-                pickaxe.Sockets[PointsSocket] = old; // the unit was refused: it is as it was (any other failure may come after the commit: nothing is put back)
-                p.SendText(Texts.Digging.NotSaved);
-                throw;
+                    p.QueueItem(pickaxe);
+                }, Undo: () => pickaxe.Sockets[PointsSocket] = old));
             }
 
             if (!granted.Done)
@@ -378,27 +364,11 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
             // the pickaxe stays with fewer points: only a pickaxe that is still in the bag is saved
             if (pickaxe.Window != WindowType.INVENTORY || pickaxe.PlayerId != p.Player.Id || p.IsHeld(pickaxe)) return; // no await between this and the unit
             using var move = MoveScope.BeginWithLines(MoveReason.UpgradeKept);
-            try
+            granted = await p.GrantAsync(new PlayerEntity.Grant([], InUnit: () =>
             {
-                granted = await p.GrantAsync(new PlayerEntity.Grant([], InUnit: () =>
-                {
-                    pickaxe.Sockets[PointsSocket] = (int)kept;
-                    try
-                    {
-                        p.QueueItem(pickaxe);
-                    }
-                    catch
-                    {
-                        pickaxe.Sockets[PointsSocket] = points; // a step of the unit itself failed, before any await: put back here and nowhere else
-                        throw;
-                    }
-                }));
-            }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-            {
-                pickaxe.Sockets[PointsSocket] = points; // the unit was refused: it is as it was (any other failure may come after the commit: nothing is put back)
-                throw;
-            }
+                pickaxe.Sockets[PointsSocket] = (int)kept;
+                p.QueueItem(pickaxe);
+            }, Undo: () => pickaxe.Sockets[PointsSocket] = points));
 
             if (granted.Done) p.SendItem(pickaxe);
         }
