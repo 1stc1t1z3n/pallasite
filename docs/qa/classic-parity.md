@@ -97,7 +97,7 @@ The short name in the Source column is a link to the page.
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN Q43 |
-| Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour | no public source | not worked out | - | MISSING |
+| Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | not worked out | - | MISSING |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
 
 ## 4. Regeneration and potions
@@ -300,7 +300,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 14 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
 | 15 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
 | 16 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
-| 17 | No magic attack and magic defence of a player | MISSING | M | A table of both, and a skill and a monster blow that use them |
+| 17 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
 | 18 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
 | 19 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
 | 20 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
