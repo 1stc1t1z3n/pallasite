@@ -89,6 +89,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private bool _holdsRod;
     private Fishing.FishingService? _fishing;
 
+    /// <summary>The campfire he lit and that still burns (one at a time)</summary>
+    internal Fishing.Campfire? Campfire { get; set; }
+
     /// <summary>The line he has out (fishing), null when none; the tick only</summary>
     internal Fishing.FishingSession? Fishing { get; set; }
 
@@ -4632,6 +4635,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public override void OnDespawn()
     {
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
+        if (Campfire is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).EndCampfire(this);
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
         Storage.Close(this, notify: false);

@@ -292,13 +292,15 @@ The short name in the Source column is a link to the page.
 | Fishing: rod points, training and the Fisherman's upgrade | 1 point in 5 to 210 pulls after a bite, 10 to 420 points, upgrade chance 100 % falling to 33 % | [fishing] | `S/Fishing/FishingRules.cs`; `FishingRulesTests` (the tables), `E2E/FishingTests` (the upgrade, the training) | TESTED |
 | Fishing: water in front | no public page says that water is checked | [fishing] | the server checks the map's water attribute along the cast, 2 to 8 m; `docs/design/fishing.md` section 3 | DIFFERENT ON PURPOSE |
 | Fishing: the clam from a belly | no public source for the chance of a clam | [fishing] | the operator's `special_item_group.txt` group of the belly; the example in `docs/design/fishing.md` uses 5 % for the cheaper fish and 10 % for the others; our choice | DIFFERENT ON PURPOSE |
-| Fishing: the Fishing Marble and Book, the campfire | the Marble and the Book tell the fish at the bite; a campfire grills a stack | [fishing] | none | MISSING |
+| Fishing: the Fishing Marble | 20 minutes, one use; it tells the fish at the bite | [fishing] | `Fishing/FishingService.cs` (`TryUseAsync`, an affect); `E2E/FishingExtrasTests` | TESTED |
+| Fishing: the Fishing Book | worn in a special place; tells the fish at the bite and a better list of fish | [fishing] | the effect `FishingBook` of `Game:Special:Kinds`, `fishWithBook`; `E2E/FishingExtrasTests` | TESTED |
+| Fishing: the campfire | put 1 m ahead, not in water, burns 40 s; a stack of fish given to it becomes the grilled item | [fishing] | `LightCampfireAsync`, `GrillAsync`; `Game:Fishing:CampfireVnum` (0: off, an NPC row); refused in water, on walls, by a portal, in a copy, a war and an arena; `E2E/FishingExtrasTests`, `E2E/CampfireRulesTests`, `DungeonTests` | TESTED |
 | Mining | pickaxe and ore veins | [fishing] | none (CG-07) | MISSING |
 | Biologist | long quests from level 30 with lasting bonuses | [biologist] | none (CG-11) | MISSING |
 | Marriage | - | - | none (CG-10) | MISSING |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
-| Special items of features we lack | fugitive's cape (shown rank 0 in fights), fishing book, emotion mask, language ring, orc stubbornness | no public source | none: the fishing, emotion, language and stamina features are missing; the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
+| Special items of features we lack | fugitive's cape (shown rank 0 in fights), emotion mask, language ring, orc stubbornness | no public source | none: the emotion, language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 
 ## Count by state
 
@@ -306,12 +308,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 36 |
 | CONFIRMED | 77 |
-| TESTED | 33 |
+| TESTED | 36 |
 | DIFFERENT ON PURPOSE | 22 |
 | WRONG | 0 |
-| MISSING | 14 |
+| MISSING | 13 |
 | UNKNOWN | 6 |
-| All | 188 |
+| All | 190 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 

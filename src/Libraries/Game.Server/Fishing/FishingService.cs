@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,8 +11,11 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -22,8 +26,11 @@ namespace Pallasite.Game.Fishing;
 /// Fishing (docs/design/fishing.md): the cast, the bite, the pull, the rod and its training, the bait and the Fisherman's upgrade. It lives on the tick:
 /// the server alone decides when the bite comes and what the pull is worth, from its own clock and the draw of the cast. The client only shows.
 /// </summary>
-public sealed class FishingService(ILogger<FishingService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IItemManager items) : ILoadable
+public sealed class FishingService(ILogger<FishingService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IItemManager items, EventSystem events) : ILoadable
 {
+    /// <summary>The affect of a Fishing Marble: our number, the client only draws an icon for it</summary>
+    internal const uint MarbleAffect = 560;
+
     /// <summary>The sockets of a rod: the training points, and the strength of the bait on it</summary>
     internal const int PointsSocket = 0, BaitSocket = 1;
 
@@ -74,9 +81,19 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             if (proto.Type != (byte)EItemType.ROD) throw new FatalLoadException($"fishing.json: the rod {rod} is not an item of the type rod");
         }
 
-        foreach (var item in _file.Baits.Select(b => b.Item).Concat(_file.Fish.Select(f => f.Item)))
+        foreach (var item in _file.Baits.Select(b => b.Item).Concat(_file.Fish.Select(f => f.Item)).Concat(_file.Marbles.Select(m => m.Item))
+                     .Concat(_file.Grill.SelectMany(g => new[] { g.From, g.To })).Concat(_file.CampfireItem == 0 ? [] : [_file.CampfireItem]))
         {
             if (items.GetItem(item) is null) throw new FatalLoadException($"fishing.json: the item {item} is not an item of the table");
+        }
+
+        foreach (var row in _file.Grill)
+        {
+            var (from, to) = (items.GetItem(row.From)!, items.GetItem(row.To)!);
+            if (Inventory.MostInOnePlace(to.Flags) < Inventory.MostInOnePlace(from.Flags))
+            {
+                throw new FatalLoadException($"fishing.json: the grilled item {row.To} stacks to {Inventory.MostInOnePlace(to.Flags)}, less than the fish {row.From} ({Inventory.MostInOnePlace(from.Flags)})");
+            }
         }
 
         foreach (var map in _file.Places.SelectMany(p => p.Maps))
@@ -154,14 +171,15 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         }
 
         var place = p.Map is { } map ? _file.PlaceOf(map.Name) : null;
-        if (place is null || place.Fish.All(f => f.Weight == 0))
+        var book = HasBook(p);
+        if (place is null || place.ListFor(book).All(f => f.Weight == 0))
         {
             Refuse(p, Texts.Angling.NoFish); // the bait stays
             return;
         }
 
-        var draw = CastDraw.Make(new Random(NextCastSeed()), Options, FishingRules.TotalWeight(place));
-        var picked = FishingRules.Pick(place, draw.FishRoll);
+        var draw = CastDraw.Make(new Random(NextCastSeed()), Options, FishingRules.TotalWeight(place, book));
+        var picked = FishingRules.Pick(place, draw.FishRoll, book);
         var now = p.Time.GetTimestamp();
         p.Fishing = new FishingSession
         {
@@ -236,6 +254,8 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             s.BiteAt = now;
             // the float moves for the one who fishes only: the others see the pose and nothing of the timing
             p.Connection.Send(new FishingNotice { Event = FishingEvent.React, Info = p.Vid });
+            // the Marble and the Book tell which fish bites (0: nothing), to the angler only
+            if (HasBook(p) || p.HasAffect(MarbleAffect)) p.Connection.Send(new FishingNotice { Event = FishingEvent.Fish, Info = s.Fish?.Item ?? 0 });
             return;
         }
 
@@ -296,7 +316,8 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
 
     /// <summary>
     /// The fish got away, nothing bit, or it cannot be kept: the bait is gone, and a pull inside the window trains the rod. A refused unit (a database that
-    /// refuses, a queue that stopped) puts the rod back as it was, ends the line and goes on.
+    /// refuses, a queue that stopped) puts the rod back as it was, ends the line and goes on. It is synchronous, and relies on that: after <c>GrantAsync</c>
+    /// answered "no room" (which it does before any await) nothing changed in between.
     /// </summary>
     internal void Lose(PlayerEntity p, FishingSession s, bool trained, Text what)
     {
@@ -338,10 +359,10 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         try
         {
             using var move = MoveScope.BeginWithLines(MoveReason.Fished);
+            // GrantAsync decides and changes everything in one step with no await before its commit, so the hook below runs in the same step as the check of <see cref="PullAsync"/> (a rod that left his hand ends the line there, quietly, the players near are told that it stopped):
+            // the rod cannot leave his hand between them. A rod that leaves while the unit is written is saved as it is (the bait gone), his own either way.
             granted = await p.GrantAsync(new PlayerEntity.Grant([fish], InUnit: () =>
             {
-                // only a rod that is still his and in his hand is saved
-                if (!ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, s.Rod) || s.Rod.PlayerId != p.Player.Id) throw new InvalidOperationException("The rod is not in his hand");
                 s.Rod.Sockets[PointsSocket] = points;
                 s.Rod.Sockets[BaitSocket] = 0;
                 p.QueueItem(s.Rod);
@@ -475,6 +496,157 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         }
 
         p.SendText(success ? Texts.Angling.UpgradeOk : Texts.Angling.UpgradeFailed, next);
+        return true;
+    }
+
+    // ---- the Book and the Marble
+
+    /// <summary>Does the player have the Fishing Book: the one question, answered by the effect <c>FishingBook</c> of a worn special item (<c>Game:Special:Kinds</c>)</summary>
+    internal static bool HasBook(PlayerEntity p) => ((IHasSpecialGains)p).SpecialGains.FishingBook;
+
+    /// <summary>An item used from the bag that fishing owns: a Marble or the campfire's item. True when it was one (the use ends there)</summary>
+    internal async Task<bool> TryUseAsync(PlayerEntity p, ItemInstance item)
+    {
+        if (_file.MarbleOf(item.ItemId) is { } marble)
+        {
+            using var move = MoveScope.BeginWithLines(MoveReason.Used);
+            var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item));
+            // the affect goes on only once the unit is done: a unit the database refuses gives the item back and leaves no affect
+            if (granted.Done) p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true);
+            p.SendText(granted.Done ? Texts.Angling.MarbleOn : Texts.Angling.MarbleBusy, marble.Minutes);
+            return true;
+        }
+
+        if (_file.CampfireItem != 0 && item.ItemId == _file.CampfireItem)
+        {
+            await LightCampfireAsync(p, item);
+            return true;
+        }
+
+        return false;
+    }
+
+    // ---- the campfire
+
+    /// <summary>How far in front of the player the fire is put: 1 m</summary>
+    internal const int CampfireDistance = 100;
+
+    /// <summary>How near the player must be to put a fish on the fire: 3 m</summary>
+    internal const int CampfireReach = 300;
+
+    /// <summary>The fire is not lit within this many units of the edge of a portal: 2 m</summary>
+    internal const int CampfirePortalMargin = 200;
+
+    /// <summary>The fire is 1 m in front of the player, on ground that is walkable and not water; one for each player, gone after <see cref="FishingOptions.CampfireSeconds"/></summary>
+    private async Task LightCampfireAsync(PlayerEntity p, ItemInstance item)
+    {
+        if (Options.CampfireVnum == 0 || !Options.Enabled)
+        {
+            p.SendText(Texts.Angling.NoCampfire);
+            return;
+        }
+
+        if (p.WhyNot(Activity.Fish) is { } why)
+        {
+            if (why.Text is { } text) p.SendText(text);
+            return;
+        }
+
+        if (p.Campfire is not null)
+        {
+            p.SendText(Texts.Angling.CampfireBurning);
+            return;
+        }
+
+        if (p.Map is Map { IsCopy: true } || p.InMatch || p.InWarFight || p.InGuildWar || p.CopyPlace is not null)
+        {
+            p.SendText(Texts.Angling.CampfireNoPlace); // a copy of a dungeon, a war field or an arena
+            return;
+        }
+
+        var angle = p.Rotation * Math.PI / 180;
+        var x = p.PositionX + (int)Math.Round(Math.Sin(angle) * CampfireDistance);
+        var y = p.PositionY + (int)Math.Round(Math.Cos(angle) * CampfireDistance);
+        if (p.Map is not Map map || !map.IsPositionInside(x, y) || !((IMovementTerrain)map).IsWalkable(x, y) || map.IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.WATER) ||
+            map.IsNearPortal(x, y, CampfirePortalMargin))
+        {
+            p.SendText(Texts.Angling.CampfireNoPlace);
+            return;
+        }
+
+        var monsters = p.Services.GetRequiredService<IMonsterManager>();
+        if (monsters.GetMonster(Options.CampfireVnum) is not { Type: EEntityType.NPC }) // an NPC: no behaviour, no experience, and the rules of a hit refuse it
+        {
+            p.SendText(Texts.Angling.NoCampfire);
+            return;
+        }
+
+        using var move = MoveScope.BeginWithLines(MoveReason.Used);
+        var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item));
+        if (!granted.Done)
+        {
+            p.SendText(Texts.Angling.CampfireBusy);
+            return;
+        }
+
+        if (p.Campfire is not null || p.Map != map) return; // changed while the unit was written: the item is used, no fire
+        var fire = new MonsterEntity(monsters, p.Services.GetRequiredService<IDropProvider>(), p.Services.GetRequiredService<IAnimationManager>(), p.Services, map,
+            logger, Options.CampfireVnum, x, y) { CampfireOf = p };
+        map.SpawnEntity(fire);
+        var id = events.EnqueueEvent(() =>
+        {
+            Burn(p, fire);
+            return TimeSpan.Zero;
+        }, TimeSpan.FromSeconds(Options.CampfireSeconds));
+        p.Campfire = new Campfire(fire, map, id);
+        p.SendText(Texts.Angling.CampfireLit, Options.CampfireSeconds);
+    }
+
+    /// <summary>The fire is gone: its time is over, or its owner left</summary>
+    internal void Burn(PlayerEntity owner, MonsterEntity fire)
+    {
+        IMap? where = fire.Map;
+        if (owner.Campfire is { } own && ReferenceEquals(own.Fire, fire))
+        {
+            events.CancelEvent(own.EventId);
+            where ??= own.Map;
+            owner.Campfire = null;
+        }
+
+        where?.DespawnEntity(fire);
+    }
+
+    /// <summary>The owner leaves the game: his fire goes with him</summary>
+    internal void EndCampfire(PlayerEntity owner)
+    {
+        if (owner.Campfire is { } c) Burn(owner, c.Fire);
+    }
+
+    /// <summary>
+    /// A stack of fish given to a campfire (anybody's, within reach): all of it becomes the grilled item, in one write unit; no room, nothing changes.
+    /// True when the NPC was a campfire (the give goes no further).
+    /// </summary>
+    internal async Task<bool> GrillAsync(PlayerEntity p, IEntity npc, ItemInstance item)
+    {
+        if (npc is not MonsterEntity { CampfireOf: not null } fire) return false;
+        if (p.DistanceTo(fire) > CampfireReach)
+        {
+            p.SendText(Texts.Angling.CampfireTooFar);
+            return true;
+        }
+
+        if (_file.GrillOf(item.ItemId) is not { } row || items.GetItem(row.To) is not { } proto)
+        {
+            p.SendText(Texts.Angling.CampfireNotFish);
+            return true;
+        }
+
+        var count = item.Count;
+        var made = (proto.Flags & Inventory.StackableFlag) != 0 ? [items.CreateItem(proto, count)] : Enumerable.Range(0, count).Select(_ => items.CreateItem(proto, 1)).ToList();
+        using var move = MoveScope.BeginWithLines(MoveReason.Used);
+        var granted = await p.GrantAsync(new PlayerEntity.Grant(made, Spend: item, SpendCount: count));
+        p.SendText(granted.Done ? Texts.Angling.Grilled : granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Angling.NoRoom : Texts.Angling.GrillBusy,
+            proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name);
         return true;
     }
 }

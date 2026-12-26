@@ -6,6 +6,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
 using Pallasite.API.Game.Types;
@@ -497,6 +498,30 @@ public sealed class DungeonTests : IDisposable
 
         player.CopyPlace.Should().BeNull();
         _tick.World.PlaceOf(player.Player.Id).Should().BeNull("the place ended with the warp");
+    }
+
+    [Fact]
+    public async Task ACampfire_IsNotLitInTheCopyOfADungeon_AndTheItemStays()
+    {
+        _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Fishing.CampfireVnum = 1;
+        Pallasite.Game.Fishing.FishingFile.TryParse("{ \"campfireItem\": 27450 }", out var file, out var error).Should().BeTrue(error);
+        var fishing = _tick.Get<Pallasite.Game.Fishing.FishingService>();
+        fishing.Set(file);
+        var (player, connection) = NewPlayer();
+        connection.Packets = [];
+        var item = new ItemInstance { ItemId = 27450, Count = 1 };
+
+        // on the map it is the copy that refuses, not the ground (the ground of the test map is open)
+        var copy = _tick.World.MakeCopy("test_map", 10)!;
+        _tick.World.Enter(player.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        _tick.Tick(100);
+        player.CopyPlace.Should().NotBeNull("in the copy");
+
+        (await fishing.TryUseAsync(player, item)).Should().BeTrue();
+
+        player.Campfire.Should().BeNull();
+        item.Count.Should().Be(1, "the item is not used (it is refused before anything is spent)");
+        connection.Packets.OfType<ChatOutcoming>().Should().Contain(c => c.Message == Texts.Angling.CampfireNoPlace.Format(Language.En));
     }
 
     [Fact]
