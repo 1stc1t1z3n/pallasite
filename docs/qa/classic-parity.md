@@ -43,7 +43,7 @@ The short name in the Source column is a link to the page.
 | Each quarter of a level refills HP and SP | yes | no public source | `S/World/Entities/PlayerEntity.cs:3320` | `KillExperiencePacketTests` (the points are sent) | CONFIRMED |
 | Most a stat can be raised | 90, the start value included | no public source | `S/Commands/StatValCommand.cs:18` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Taking points back (`/stat-`) | one a reset item, never below the start, not while transformed | no public source | `S/Commands/StatMinusCommand.cs:12` | `CommandTests` | CONFIRMED |
-| Spending several points with one command | the classic command spends one | no public source | any count up to what is left (the owner's choice); `S/Commands/StatValCommand.cs` | `CommandTests` | DIFFERENT ON PURPOSE |
+| Spending several points with one command | the classic command spends one | no public source | any count up to what is left (the server's own choice); `S/Commands/StatValCommand.cs` | `CommandTests` | DIFFERENT ON PURPOSE |
 | Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
 | Support skill points | 1 a level from level 10 | no public source | worked out from the level less the levels spent on support skills, so a level gained alone gives one; `S/Skills/PlayerSkills.cs:199`, `S/World/Entities/PlayerEntity.cs:3633` | `CommandTests.SupportPoints_AreOneForEachLevelFromTen_WhetherTheLevelsComeOneByOneOrTogether`, `CommandTests.ASupportPoint_IsSpentByLearning_AndTheClientIsToldAsync`, `E2E/LevelUpPointsTests` | CONFIRMED |
 | Lycan class | a fifth class of today's game | [status] | four classes | - | MISSING |
@@ -158,7 +158,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
-| A scroll that keeps the level on failure | a wiki names a magic stone; our own check found none | [upgrade] | no such kind; `S/PlayerUtils/RefineTables.cs:15` | - | UNKNOWN |
+| A scroll that keeps the level on failure | the magic stone: on a failure the item is neither destroyed nor lowered | [magic-stone] | the kind `stone` of `refine_scrolls.txt`: the table's chance, the item stays, the stone, materials and yang are spent; its own movement reason (`UpgradeKept`); `S/PlayerUtils/RefineTables.cs`, `S/PlayerUtils/ItemRefinement.cs` | `CP` `AMagicStoneKeepsTheItem`, `ItemRefinementTests.Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce`, `E2E/ItemTests.Refine_WithAMagicStone_AFailureKeepsTheItemAsync` | PROVEN |
 | Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
 | Percent bonus to maximum HP and SP | adds at most 3,500 HP and 800 SP | no public source | `S/World/Entities/PlayerEntity.cs:579` | `EquipmentBonusTests` | CONFIRMED |
@@ -281,13 +281,13 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 33 |
+| PROVEN | 34 |
 | CONFIRMED | 72 |
 | TESTED | 18 |
 | DIFFERENT ON PURPOSE | 16 |
 | WRONG | 0 |
 | MISSING | 19 |
-| UNKNOWN | 7 |
+| UNKNOWN | 6 |
 | All | 165 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
@@ -323,6 +323,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [upgrade]: https://en-wiki.metin2.gameforge.com/index.php/Upgrade_Items
 [metin]: https://en-wiki.metin2.gameforge.com/index.php/Metin:List
 [guild]: https://en-wiki.metin2.gameforge.com/index.php/Guilds
+[magic-stone]: https://en-wiki.metin2.gameforge.com/index.php/Magic_Stone
 [shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
 [horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
