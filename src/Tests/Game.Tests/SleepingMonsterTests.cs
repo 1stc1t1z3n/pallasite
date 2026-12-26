@@ -1,9 +1,13 @@
 using AwesomeAssertions;
 using NSubstitute;
+using Pallasite.API.Core.Timekeeping;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World.AI;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Core.Utils;
+using Pallasite.Game.World;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -318,6 +322,120 @@ public class SleepingMonsterTests
 
         mob.PositionChanged.Should().BeFalse("the map took it to its new place");
         player.NearbyEntities.Contains(mob).Should().BeTrue();
+    }
+
+    /// <summary>A command (/transfer), a push: as <see cref="MovedAsleep_ThePlayersThereSeeIt"/>, by the other way</summary>
+    [Fact]
+    public void MovedByMoveAsleep_ItIsVisitedOnceAndSleepsOn()
+    {
+        var (world, mob, player) = Asleep();
+        using var _w = world;
+        mob.Visited.Should().BeFalse();
+
+        mob.Move(player.PositionX + 500, player.PositionY);
+        mob.Visited.Should().BeTrue();
+        world.Tick(10);
+        mob.Visited.Should().BeFalse();
+        player.Move(player.PositionX + 10, player.PositionY); // views change when a player moves
+        world.Tick(10);
+
+        mob.PositionChanged.Should().BeFalse("the map took it to its new place");
+        player.NearbyEntities.Contains(mob).Should().BeTrue();
+    }
+
+    /// <summary>The poison bites on its own list, not in a visit: the bite wakes it and it goes for whoever poisoned it</summary>
+    [Fact]
+    public void PoisonedAsleep_ItWakesWithTheBite()
+    {
+        var (world, mob, player) = Asleep();
+        using var _w = world;
+        ComeNear(world, mob, player);
+        mob.StartDamageOverTime(EDamageType.POISON, player, 5, 3, TimeSpan.FromSeconds(1));
+        mob.Asleep.Should().BeTrue("nothing hurt it yet");
+        mob.Visited.Should().BeFalse();
+        var life = mob.Health;
+
+        for (var i = 0; i < 200 && mob.Health == life; i++) world.ServerTick(10);
+
+        mob.Health.Should().BeLessThan(life);
+        mob.Visited.Should().BeTrue();
+        mob.Target.Should().Be(player);
+        Run(world, 200);
+        mob.State.Should().Be(EEntityState.MOVING, "it goes for him");
+    }
+
+    /// <summary>Its hit comes back on it (the hit of a skill that lands when it already sleeps)</summary>
+    [Fact]
+    public void ReflectedOnAsleep_ItWakes()
+    {
+        var (world, mob, player) = Asleep();
+        using var _w = world;
+        ComeNear(world, mob, player);
+        player.AddAffect(300, EApplyType.REFLECT_MELEE, 100, 0, 600, 0);
+        var life = mob.Health;
+
+        player.Damage(mob, EDamageType.NORMAL, 100);
+        mob.Health.Should().BeLessThan(life);
+        mob.Visited.Should().BeTrue();
+        mob.Target.Should().Be(player);
+        Run(world, 200);
+        mob.State.Should().Be(EEntityState.MOVING, "it goes for him");
+    }
+
+    /// <summary>Near enough to be chased; the monster is a peaceful one and sleeps on</summary>
+    private static void ComeNear(TickWorld world, MonsterEntity mob, PlayerEntity player)
+    {
+        player.Move(mob.PositionX + 2500, mob.PositionY);
+        Run(world, 1000);
+        mob.Asleep.Should().BeTrue();
+        mob.Visited.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The third of five wakes the others in the middle of the walk, the last one first: those after it act in this tick, those before it in the next, each
+    /// once and in the order they entered the map
+    /// </summary>
+    [Fact]
+    public void WokenInTheMiddleOfTheWalk_EachIsVisitedOnceAndInOrder()
+    {
+        using var world = new TickWorld(mobs: 5, players: 0, spreadMobs: true, dice: new Random(1));
+        var map = (Map)world.World.GetMapAt(0, 0)!;
+        var mobs = world.Monsters;
+        var visited = new List<int>();
+        for (var i = 0; i < mobs.Count; i++) mobs[i].Behaviour = new Noted(world.Get<IMonsterManager>(), i, visited);
+        Run(world, 5000);
+        mobs.Should().OnlyContain(m => m.Asleep && !m.Visited);
+        ((Noted)mobs[2].Behaviour!).Then = () =>
+        {
+            foreach (var i in new[] { 4, 3, 1, 0 }) mobs[i].Wake();
+        };
+        visited.Clear();
+        var before = map.Visits;
+
+        mobs[2].Wake();
+        world.Tick(10);
+        visited.Should().Equal(2, 3, 4);
+        world.Tick(10);
+        visited.Should().Equal(2, 3, 4, 0, 1);
+        world.Tick(10);
+
+        visited.Should().HaveCount(5);
+        (map.Visits - before).Should().Be(5);
+    }
+
+    /// <summary>A monster like the others that notes its visits, and does something once in the next one</summary>
+    private sealed class Noted(IMonsterManager monsters, int number, List<int> visited) : SimpleBehaviour(monsters, new Random(number)), IBehaviour
+    {
+        public Action? Then { get; set; }
+
+        void IBehaviour.Update(TickContext ctx)
+        {
+            visited.Add(number);
+            Update(ctx);
+            var then = Then;
+            Then = null;
+            then?.Invoke();
+        }
     }
 
     [Fact]

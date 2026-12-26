@@ -587,6 +587,7 @@ public class Map : IMap, IMovementTerrain
         for (_visiting = 0; _visiting < _visits.Count; _visiting++)
         {
             var (_, entity, own) = _visits[_visiting];
+            Visits++;
             var step = "update";
             try
             {
@@ -610,7 +611,6 @@ public class Map : IMap, IMovementTerrain
             }
         }
 
-        Visits += _visiting;
         _visiting = -1;
         if (resting) LetRest();
     }
@@ -618,6 +618,7 @@ public class Map : IMap, IMovementTerrain
     /// <summary>The tick visits <paramref name="entity"/> again. In a walk of the list, one that entered after the entity of the turn still has its visit in this tick</summary>
     internal void Visit(Entity entity)
     {
+        Simulation?.AssertTick();
         if (entity.Visited) return;
         entity.Visited = true;
         int from = 0, to = _visits.Count;
