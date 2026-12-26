@@ -7,6 +7,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
@@ -40,13 +41,13 @@ public class ClassicRewardTests
     private static async Task<(TickWorld World, MonsterEntity Mob)> FightAsync(int players, Action<IServiceCollection>? configure = null,
         IReadOnlyDictionary<string, string?>? settings = null)
     {
-        var world = new TickWorld(mobs: 1, players: players, configure: configure, settings: settings);
+        var world = new TickWorld(mobs: 1, players: players, configure: configure, settings: settings, firstPlayerId: 1,
+            items: new TickAllocationTests.Protos(new ItemData { Id = 101, Size = 1 }, new ItemData { Id = 102, Size = 1 }));
         await ((ILoadable)world.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var mob = world.Monsters[0];
         for (var i = 0; i < world.Players.Count; i++)
         {
             var p = world.Players[i];
-            p.Player.Id = (uint)(i + 1);
             p.Player.Level = 10;
             p.Player.Experience = 0;
             p.Health = int.MaxValue;
@@ -376,5 +377,83 @@ public class ClassicRewardTests
         Hit(mob, world.Players[0], 100);
 
         Owners(world, mob, 101).Should().Equal(world.Players[0].Name);
+    }
+
+    private static PartyData PartyOf(params PlayerEntity[] members) =>
+        new() { LeaderId = members[0].Player.Id, Members = members.Select(m => new PartyMember(m.Player.Id, m.Name)).ToList() };
+
+    private static async Task<GroundItem> OwnedItemAsync(TickWorld world, MonsterEntity mob, PlayerEntity owner)
+    {
+        Hit(mob, owner, 100);
+        world.Tick(10);
+        var item = ((Map)mob.Map!).Entities.OfType<GroundItem>().Single();
+        item.OwnerName.Should().Be(owner.Name);
+        await Task.CompletedTask;
+        return item;
+    }
+
+    [Fact]
+    public async Task TheOwner_TakesHisItemUp()
+    {
+        var (world, mob) = await FightAsync(1, Drops(101));
+        using var _w = world;
+        var item = await OwnedItemAsync(world, mob, world.Players[0]);
+
+        await world.Players[0].PickupAsync(item);
+
+        world.Players[0].Inventory.Items.Should().ContainSingle(i => i.ItemId == 101);
+    }
+
+    /// <summary>A member of the owner's party takes it up in the owner's time: it goes to the owner, who is near and has room</summary>
+    [Fact]
+    public async Task AMemberOfTheOwnersParty_TakingTheItemUp_HandsItToTheOwner()
+    {
+        var (world, mob) = await FightAsync(2, Drops(101));
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var party = PartyOf(a, b);
+        a.SetParty(party);
+        b.SetParty(party);
+        var item = await OwnedItemAsync(world, mob, a);
+
+        await b.PickupAsync(item);
+
+        a.Inventory.Items.Should().ContainSingle(i => i.ItemId == 101);
+        b.Inventory.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AMemberOfTheOwnersParty_IsRefused_WhenTheOwnerIsFarFromTheItem()
+    {
+        var (world, mob) = await FightAsync(2, Drops(101));
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var party = PartyOf(a, b);
+        a.SetParty(party);
+        b.SetParty(party);
+        var item = await OwnedItemAsync(world, mob, a);
+        a.Move(item.PositionX + 6000, item.PositionY); // past the 50 m
+
+        await b.PickupAsync(item);
+
+        a.Inventory.Items.Should().BeEmpty();
+        b.Inventory.Items.Should().BeEmpty();
+        item.TryClaim().Should().BeTrue("nobody took it");
+    }
+
+    [Fact]
+    public async Task AStrangerWithNoParty_CannotTakeAnOwnedItem()
+    {
+        var (world, mob) = await FightAsync(3, Drops(101));
+        using var _w = world;
+        var (a, c) = (world.Players[0], world.Players[2]);
+        a.SetParty(PartyOf(a, world.Players[1]));
+        var item = await OwnedItemAsync(world, mob, a);
+
+        await c.PickupAsync(item);
+
+        c.Inventory.Items.Should().BeEmpty();
+        a.Inventory.Items.Should().BeEmpty();
+        item.TryClaim().Should().BeTrue("nobody took it");
     }
 }
