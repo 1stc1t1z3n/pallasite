@@ -86,45 +86,34 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
                 }
 
                 var allCellsAttrs = new byte[MapAttributeSet.CELLS_PER_SECTREE];
-                for (var i = 0; i < allCellsAttrs.Length; i++)
+                seenBits |= LowBytes(decompressedSectree, allCellsAttrs);
+
+                // saving debug info if server_attr is corrupted or wrong format
+                for (var i = 0; i < allCellsAttrs.Length && _logger.IsEnabled(LogLevel.Debug); i++)
                 {
-                    var rawCellFlags = BinaryPrimitives.ReadUInt32LittleEndian(
-                        decompressedSectree.AsSpan(i * sizeof(uint), sizeof(uint))
-                    );
-                    var cellAttrFlags = (EMapAttributes)rawCellFlags;
-                    seenBits |= rawCellFlags;
-                    allCellsAttrs[i] = (byte)rawCellFlags; // every flag of EMapAttributes is in the low byte; the others mean nothing to us
-
-                    // saving debug info if server_attr is corrupted or wrong format
-                    if (_logger.IsEnabled(LogLevel.Debug))
+                    var cellAttrFlags = (EMapAttributes)BinaryPrimitives.ReadUInt32LittleEndian(decompressedSectree.AsSpan(i * sizeof(uint), sizeof(uint)));
+                    var cellHasValidFlag = false;
+                    foreach (var flag in flagCountsDebugInfo.Keys.ToList())
                     {
-                        var cellHasValidFlag = false;
-                        foreach (var flag in flagCountsDebugInfo.Keys.ToList())
+                        if ((cellAttrFlags & flag) == flag)
                         {
-                            if ((cellAttrFlags & flag) == flag)
-                            {
-                                flagCountsDebugInfo[flag]++;
-                                cellHasValidFlag = true;
-                            }
+                            flagCountsDebugInfo[flag]++;
+                            cellHasValidFlag = true;
                         }
+                    }
 
-                        if (cellHasValidFlag) cellsWithKnownFlags++;
+                    if (cellHasValidFlag) cellsWithKnownFlags++;
 
-                        var unknownFlags = cellAttrFlags &
-                                           ~flagCountsDebugInfo.Keys.Aggregate(EMapAttributes.NONE,
-                                               (acc, attr) => acc | attr);
-                        if (unknownFlags != EMapAttributes.NONE)
-                        {
-                            var remaining = (uint)unknownFlags;
-                            while (remaining != 0)
-                            {
-                                var lsb = remaining & ~(remaining - 1);
-                                var bitPosition = BitOperations.TrailingZeroCount(lsb);
-                                unknownFlagCounts.TryGetValue(bitPosition, out var count);
-                                unknownFlagCounts[bitPosition] = count + 1;
-                                remaining &= remaining - 1;
-                            }
-                        }
+                    var unknownFlags = cellAttrFlags &
+                                       ~flagCountsDebugInfo.Keys.Aggregate(EMapAttributes.NONE,
+                                           (acc, attr) => acc | attr);
+                    var remaining = (uint)unknownFlags;
+                    while (remaining != 0)
+                    {
+                        var bitPosition = BitOperations.TrailingZeroCount(remaining);
+                        unknownFlagCounts.TryGetValue(bitPosition, out var count);
+                        unknownFlagCounts[bitPosition] = count + 1;
+                        remaining &= remaining - 1;
                     }
                 }
 
@@ -168,6 +157,23 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         }
 
         return new MapAttributeSet(sectreesWidth, sectreesHeight, position, sectrees);
+    }
+
+    /// <summary>
+    /// The low byte of each cell, where every flag of <see cref="EMapAttributes"/> is; returns the bits any of them had. Out of the async method: there each
+    /// variable of the loop is a field, and a realm has hundreds of millions of cells
+    /// </summary>
+    private static uint LowBytes(ReadOnlySpan<byte> raw, byte[] cells)
+    {
+        var seen = 0u;
+        for (var i = 0; i < cells.Length; i++)
+        {
+            var flags = BinaryPrimitives.ReadUInt32LittleEndian(raw[(i * sizeof(uint))..]);
+            seen |= flags;
+            cells[i] = (byte)flags;
+        }
+
+        return seen;
     }
 
     private sealed class MapAttributeSet : IMapAttributeSet
