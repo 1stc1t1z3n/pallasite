@@ -298,6 +298,31 @@ public sealed class HitBonusTests : IDisposable
     }
 
     [Fact]
+    public void TheDamageShown_StaysTheDamageOfTheHit_WhenAStealComesOnTop()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        var connection = (FakeConnection)_hitter.Connection;
+        connection.Packets = [];
+        var life = _mob.Health;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        (life - _mob.Health).Should().Be(1300, "the damage and the 30 % on top");
+        connection.Packets.OfType<Pallasite.API.Packets.DamageInfo>().Single().Damage.Should().Be(1000, "the number the player sees is the hit's own");
+    }
+
+    /// <summary>The classic numbers are the defaults of the options: nobody must be able to change them by accident</summary>
+    [Fact]
+    public void TheClassicNumbers_AreTheDefaultsOfTheOptions()
+    {
+        new Pallasite.Game.Extensions.BattleOptions().StealOneIn.Should().Be(10);
+        var skills = new Pallasite.Game.Extensions.SkillsOptions();
+        (skills.BonusStunSeconds, skills.BonusStunMonsterSeconds, skills.BonusSlowSeconds).Should().Be((2, 4, 20));
+        new Pallasite.Game.Extensions.PvpOptions().ForeignMapDamagePercent.Should().Be(90);
+    }
+
+    [Fact]
     public void ABlockedHit_StillMakesTheAttackerAnAttacker_NotAResting()
     {
         Give(_target, EApplyType.BLOCK, 100);
