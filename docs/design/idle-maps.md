@@ -16,6 +16,8 @@ times a second, to find that it had nothing to do. Now it does not look.
 
 Life lost, poison, stuns, respawns, the clock of a place and the timers of the items never depended on the visits: they have lists and events of their own.
 The events (`EventSystem`) wait in a queue by time too: with the classic respawn each place has a clock, 30,000 in a realm, and the tick walked them all.
+A cancelled event leaves the pending ones at once and never runs, but its entry of the queue, with all its callback holds (an item, a player), stays until its time comes, or until
+the cancelled ones are over 1,000 more than the pending ones: then the queue is made again without them.
 
 ## Measured
 
@@ -24,13 +26,13 @@ machine with other work on it, 26 Dec 2026.
 
 | | Before | After |
 |---|--:|--:|
-| one tick, settled | 5.2 to 6.4 ms | 0.01 to 0.03 ms |
-| share of a core | 54 to 68 % | 1.4 to 5 % |
-| one tick with the classic respawn clocks | 7.8 ms | 0.04 ms |
-| memory of the process | 1,885 MB | 790 MB |
+| one tick, settled | 5.2 to 6.4 ms | 0.02 to 0.03 ms |
+| share of a core | 54 to 64 % | 1.2 to 2.5 % |
+| one tick with the classic respawn clocks | 7.8 ms | 0.03 to 0.1 ms |
+| memory of the process | 1,885 MB | 792 MB |
 | allocated by the start | 4.4 GB | 0.6 GB |
 
-The memory and the start are the terrain: a byte for each cell in place of four, and one buffer for all the sectrees. The first tick still takes about half a second: every monster enters in it.
+The memory and the start are the terrain: a byte for each cell in place of four, and one buffer for all the sectrees. The first tick still takes 0.5 to 1.4 s: every monster enters in it.
 
 ## What a player finds on arrival
 
@@ -42,6 +44,6 @@ The memory and the start are the terrain: a byte for each cell in place of four,
 ## Rule for new code
 
 Whoever gives an entity at rest something to do on its tick must call `NeedTick` (`MonsterEntity.Wake`), and an `AtRest` of a new kind of entity must be true only when a visit
-would do nothing until then. An entity that says nothing is visited on every tick, as before.
+would do nothing until then. Only what has entered a map is visited (`Entity.EntryNumber`), whatever its `Map` says. An entity that says nothing is visited on every tick, as before.
 
 `Map.Visits` counts the visits. `IdleMapTests` holds the count at zero for a map without players, and `SleepingMonsterTests` compares, tick by tick, a world that sleeps with one that never does.
