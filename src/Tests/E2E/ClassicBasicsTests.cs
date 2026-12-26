@@ -5,6 +5,8 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Storage;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -78,5 +80,26 @@ public sealed class ClassicBasicsTests
         await AskAsync(bot, keeper, ct);
         await bot.WaitForAsync<SafeboxSize>(s => bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize) == 2, Wait, ct);
         await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u, "the second opening is free"));
+    }
+
+    [Fact]
+    public async Task ANewCharacterGetsItsPotionsOnce_AndALoginDoesNotGiveThemAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.NewCharacter.Enabled = true;
+            o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.NewcomerPotion, 20)];
+        });
+        var (first, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
+        server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("PotionsCl") is null), "left", ct);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        var (again, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
+        await using var _ = again;
+
+        server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
     }
 }
