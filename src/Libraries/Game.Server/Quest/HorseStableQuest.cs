@@ -25,6 +25,12 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
     {
         if (Player is not PlayerEntity p) return;
         RegisterNpcClickEvent(Say(Texts.Horse.StableName), p.HorseOptions.StableBoyVnum, TalkAsync);
+        // his own called horse: with Horse Sugar in the bag a click offers the name (the handler sends it here); otherwise a click mounts
+        for (byte kind = 0; kind < 3; kind++)
+        {
+            for (var coat = 0; coat < 3; coat++) RegisterNpcClickEvent(Say(Texts.Horse.NameMenu), HorseRules.MountVnum((byte)(kind * 10 + 1), coat), HorseTalkAsync);
+        }
+
         // the event is a hint, not a count: only his own kill of the monster of the test, while it runs
         RegisterEvent(QuestEventKind.Kill, _ => KillAsync(), e => e is { Own: true, Called: false } && State.Name == "testing" && e.Id == p.HorseOptions.FirstTestMonster);
     }
@@ -93,6 +99,25 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         // the answer took time: near, and everything is asked again
         if (p.Map?.GetEntity(vid) is not { } still || !p.IsNear(still)) return;
         await actions[choice].Run(p);
+    }
+
+    /// <summary>His own horse clicked, with the sugar in the bag: ride or give it a name; the answer asks everything again</summary>
+    private async Task HorseTalkAsync(IPlayerEntity player, uint vid)
+    {
+        if (player is not PlayerEntity p || p.CalledHorse is not { } horse || horse.Vid != vid || !p.IsNear(horse)) return;
+        var current = p.ShownHorseName;
+        Text(current is null ? Say(Texts.Horse.NameNone) : Say(Texts.Horse.NameNow, current));
+        var choice = await ChoiceAsync(false, Say(Texts.Horse.NameRide), Say(Texts.Horse.NameMenu), Say(Texts.Horse.StableClose));
+        if (choice == 1)
+        {
+            var name = await InputAsync();
+            Done(true);
+            if (await p.NameHorseAsync(name.Trim()) is { } why) p.SendText(why);
+            return;
+        }
+
+        Done(true);
+        if (choice == 0 && p.GetOnHorse() is { } no) p.SendText(no);
     }
 
     private static Task HireAsync(PlayerEntity p)

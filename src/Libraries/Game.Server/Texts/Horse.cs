@@ -69,6 +69,28 @@ public static partial class Texts
 
         public static readonly Text TestNeedYang = new("horse.test.need-yang", "O cavalo custa {0} Yang. Volta quando os tiveres.", "The horse costs {0} Yang. Come back when you have it.");
 
+        public static readonly Text NameMenu = new("horse.name.menu", "Dar um nome ao cavalo", "Name my horse");
+
+        public static readonly Text NameRide = new("horse.name.ride", "Montar", "Ride");
+
+        public static readonly Text NameNow = new("horse.name.now", "O nome atual é {0}. Escreve o novo nome (2 a 12 letras ou números).", "The name now is {0}. Type the new name (2 to 12 letters or digits).");
+
+        public static readonly Text NameNone = new("horse.name.none", "O cavalo ainda não tem nome. Escreve o nome (2 a 12 letras ou números).", "The horse has no name yet. Type the name (2 to 12 letters or digits).");
+
+        public static readonly Text NameNoItem = new("horse.name.no-item", "Falta-te o Açúcar de Cavalo.", "You lack the Horse Sugar.");
+
+        public static readonly Text NameTooShort = new("horse.name.too-short", "O nome é curto demais.", "The name is too short.");
+
+        public static readonly Text NameTooLong = new("horse.name.too-long", "O nome é longo demais.", "The name is too long.");
+
+        public static readonly Text NameBad = new("horse.name.bad", "Este nome não pode ser usado.", "This name cannot be used.");
+
+        public static readonly Text NameDone = new("horse.name.done", "O nome do cavalo foi mudado.", "The name of the horse has been changed.");
+
+        public static readonly Text NameEnding = new("horse.name.ending", "O nome do teu cavalo acaba daqui a menos de 1 dia.", "The name of your horse ends in less than 1 day.");
+
+        public static readonly Text NameEnded = new("horse.name.ended", "O nome do teu cavalo acabou.", "The name of your horse has ended.");
+
         public static readonly Text TestOwn = new("horse.test.own", "Já tens um cavalo.", "You have a horse already.");
 
         public static readonly Text TestStarted = new("horse.test.started", "O teste começou: {0} abates em {1} minutos. Só contam os teus.", "The test has begun: {0} kills in {1} minutes. Only your own count.");
