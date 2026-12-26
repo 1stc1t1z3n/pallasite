@@ -188,13 +188,25 @@ public partial class PlayerSkills : IPlayerSkills
 
     public void ClearSubSkills()
     {
-        var points = _player.GetPoint(EPoint.LEVEL) < MINIMUM_LEVEL_SUB_SKILLS
-            ? 0
-            : (_player.GetPoint(EPoint.LEVEL) - (MINIMUM_LEVEL_SUB_SKILLS - 1)) - _player.GetPoint(EPoint.SUB_SKILL);
+        ResetSubSkills(); // the points are what the level gives less what the skills hold: they all come back with the levels
+        _player.SendPoints();
+    }
 
-        _player.SetPoint(EPoint.SUB_SKILL, points);
+    /// <summary>
+    /// The support skill points left: one for each level from 10 on, less the levels the support skills that take points hold. Worked out from the level and the
+    /// skills, so it is the same whether the levels came one at a time or together, and nothing is stored that could fall behind
+    /// </summary>
+    internal uint SupportPointsLeft()
+    {
+        var spent = 0;
+        foreach (var (id, skill) in _skills)
+        {
+            if (skill.Level == ESkillLevel.UNLEARNED || _skillManager.GetSkill(id) is not { Type: ESkillCategoryType.PASSIVE_SKILLS } proto ||
+                (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) != 0) continue;
+            spent += Math.Min((int)skill.Level, proto.MaxLevel);
+        }
 
-        ResetSubSkills();
+        return (uint)Math.Max(0, (int)_player.Player.Level - (MINIMUM_LEVEL_SUB_SKILLS - 1) - spent);
     }
 
     private void ResetSkills()
