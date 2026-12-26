@@ -12,10 +12,10 @@ Goal: finish what is in review, open the way for the first quests and the first 
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | S2-54 (the staff member who watches) and S2-112 (a stone's calls with a grown life) | gameplay-engineer, security-engineer | The hidden player is built; the design of the watching one is the same page |
+| 1 | S2-54 (the staff member who watches), and S2-114 (the open questions of the classic rules) | gameplay-engineer, security-engineer, qa-automation | The hidden player is built; the design of the watching one is the same page |
 | 2 | CG-02 (what is left of the use items), CG-05 (the levels of the horse) and CG-08 (the polymorph design page) | gameplay-engineer | What a player meets in the first ten hours |
 | 3 | QM-07 (end to end), QC-09 (the letters and arrows of the whole chain) and QC-10 (the limit for the first rewards) | gameplay-engineer, protocol-engineer | Quests 1 to 7 and the daily one are files, and a bot plays them in a row on three maps |
-| 4 | DG-04, DG-08 and S2-113 (the camera when a character enters a dungeon) | gameplay-engineer, protocol-engineer, client-engineer | A whole run by three players has been played; the place and the connection are what is left |
+| 4 | DG-04 and DG-08 | gameplay-engineer, protocol-engineer | A whole run by three players has been played; the place and the connection are what is left |
 | 5 | CT-01: the ADR of the content format | tech-lead | Every content item after it waits for this decision |
 | 6 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
 | 7 | S2-90 (the tick aim of the market) and S2-96 (the ADR, then the write) | qa-performance, persistence-engineer | The market stays off until it is proved |
@@ -33,6 +33,7 @@ Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-
 - S2-97: which rule for a player who logs in dead (wait for the rest of the time, or come back at once).
 - CG-04: items lost at death with a negative alignment (it changes what dying costs).
 - S2-108: the first arena season: its length and its end.
+- The classic respawn clock (`Game:Respawn:Classic`, built and off): when to turn it on, and its two departures from the classic (the limit of groups without a leader and the spread clocks), in `docs/design/classic-pace-2.md`.
 - S1-07: keep or drop the proposal to the upstream project.
 - S2-58: the contact address for the documents.
 - S2-59 and S1-59: a time slot with the machine idle.
@@ -120,10 +121,7 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | S2-95 | Handing over the ownership of a guild to another member, as an item of its own: today the owner can only disband it (PR 153) | gameplay-engineer | M | The owner hands over to a member of the guild; the old owner keeps a rank; one write unit; tests per refusal (offline member, other guild, a war running); an E2E | to do |
 | S2-100 | A `MoveReason` of its own for the mark of the scroll of return, so that the movement log tells it from other moves. It is an addition to the plugin API: an entry in `docs/plugins/API-BREAKS.md` | gameplay-engineer | S | The log of a use of the scroll shows its own reason; the entry is in the page of breaks; the ledger test that reads the source still passes | to do |
 | S2-108 | The first arena season: its length and its end, and the start of it: the beta's records go back to zero at the first season (owner, 25/12). The server has a closed state and shows the record while it is closed (PR 341) | game-designer (the owner decides) | S | The length and the end are in `docs/design/arenas.md`, with the settings that carry them; the records of the closed season are at zero when the first one opens; a test of the start and the end of a season with a fake clock | to do (waits for the owner: length and end) |
-| S2-110 | Slow has no rule in the arena: a second stun lasts half and a third does nothing (PR 347), but slow has no such rule. Decide one, or write that it has none | game-designer (with gameplay-engineer) | S | `docs/design/arenas.md` has the rule or the decision; a test per case of the rule in a match, and none outside a match | to do |
 | S2-111 | Words of the docs that still call item bonuses missing: the pages of the settings and the designs that say a bonus does nothing, now that the bonuses count (PR 333, 334, 345) | gameplay-engineer | S | A search of `docs/` for the old words finds none; each bonus in `docs/design/item-bonuses.md` says what it does today | to do |
-| S2-112 | A stone's calls and `lifePerMemberPercent`: decide how the steps of its calls follow a life that grows with the party | game-designer (with gameplay-engineer) | S | `docs/design/instances.md` has the rule; a test with 1 and 3 members of the number of calls and of their life steps | to do |
-| S2-113 | The direction of the camera when a character enters a dungeon: he looks into the floor | gameplay-engineer (with client-engineer) | S | The design says who sets the direction and how; a test of what the server sends at the entry and on each floor, and a run of a real client | to do |
 | S2-102 | An analyzer that refuses blocking waits in the build, as rule 2 of `CLAUDE.md` asks: `.Wait()`, `Task.WaitAll`, `Task.WaitAny`, `.Result` on `Task<T>` and `ValueTask<T>`, and `GetAwaiter().GetResult()`. Scope: the projects that run on the tick or are called from it (Game.Server, Core, CorePluginAPI); tests and tools are out. The ADR comes first and decides the tool (a new dependency, for example `Microsoft.CodeAnalysis.BannedApiAnalyzers`) and lists the places that may wait (a start, a stop) | tech-lead (with server-core-engineer) | M | An ADR; every such call already on main is either removed or listed in the ADR with its reason; the build fails on a new one in the scope; a CI step builds a scratch file that contains a `.Result` and expects the build to fail | to do |
 | S2-104 | The root `.dockerignore` leaves out `appsettings.*.json` (also `appsettings.Production.json`: right when the image takes its configuration only from the environment), `.vs`, `*.user`, `src/Executables/**/data/` and `**/.env`; and the comment of `ShipQuests.targets` names the right path | devops-sre | S | An image built from a folder with those files does not hold them; the image starts with its configuration from the environment only; the comment is right; the image check of the pipeline passes | to do |
 | S2-96 | A prize owed while a player is away: the dungeon prize (PR 195) and other debts to a character that has no session, when there is more than one process. ADR first, with the design: a named write of the queue for a character without a session, in one transaction with the session number, so an older session can never take it back | persistence-engineer (with gameplay-engineer) | M | An ADR first; tests on two processes: a prize owed to an offline character is paid once at the next login, never twice and never lost; a write of an older session is still refused | to do: the design stands and is written as an ADR first |
@@ -202,6 +200,12 @@ What a player of the classic game meets and the server does not have yet, in the
 | CG-12 | **Priority P2.** Guild skills and points (the packets are read and ignored today). Needs nothing above, so it can go first of the guild pieces. Land and buildings are CG-14 (`docs/design/guilds.md` lists it as missing) | gameplay-engineer (with game-designer) | M | A design page for the skills and the points, then tests per skill: points are earned and spent in one write unit, a skill needs its level and the leader's right; an E2E with two members | to do |
 | CG-13 | **Priority P3.** Kingdom war and the quiz event (OX): the wars between the kingdoms, the contest with its map, the questions and the prizes. Part of the events of the ROADMAP | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: an event starts by the calendar, a wrong answer sends a player out, the winners are paid once; the war has its rules and its limits tested | to do |
 | CG-14 | **Priority P3.** Guild land and buildings: the land, the buildings and what they give. Map objects with their own tables and packets. Needs CG-12. Every piece after the design gets its own row | gameplay-engineer (with persistence-engineer for the tables and protocol-engineer for the packets) | L | A design page first, split in pieces of one pull request each; byte tests of the new packets (rule 4); a migration on the three databases; an E2E where a guild takes land and puts up a building | to do |
+| CG-16 | **Priority P3.** The fifth class of today's game (Lycan) (`docs/qa/classic-parity.md`) | game-designer (with gameplay-engineer) | L | A design page first, with the owner's yes or no; then an E2E | to do |
+| CG-17 | **Priority P3.** Modifiers of a hit that are not there: the horse's armour floor while riding, the attack and defence percents of the item shop (at most +300 and -200), the ruler's blessing of a kingdom (+10 % and -10 %) | gameplay-engineer | M | A table test per modifier, taken at its step of `docs/design/classic-hit-order.md` | to do |
+| CG-18 | **Priority P2.** Drops and death: more drops with a positive rank (+1 % to +5 %), and a worn item that halves the experience lost at a death (the items lost with a negative rank are CG-04) | gameplay-engineer | M | A table test of the rank bonus and of the halving item | to do |
+| CG-19 | **Priority P2.** The party: the roles that the leader gives by Leadership besides the attacker, and no leaving inside a dungeon | gameplay-engineer (with game-designer) | M | A test per role; leaving is refused inside a dungeon copy, with a text | to do |
+| CG-20 | **Priority P3.** The classic dungeons (tower, caves, dragon): the engine exists, not these | quest-designer (with gameplay-engineer) | L | A design page per dungeon; each gets its own row; an E2E from the entry to the prize | to do |
+| S2-114 | The 12 rules of `docs/qa/classic-parity.md` marked UNKNOWN: a second point spent by one command, immunity to stun and slow, skill power by level, the starting potions, a scroll that keeps the level, the chances of refining, the pages of the bag, monster sight, how long a body stays, the wait to revive, the wait after leaving a guild, members by guild level | qa-automation (with game-designer) | M | Each row has a source and a new state, or says that the server keeps its own choice, with a test that pins it | to do |
 
 ## Quests
 
@@ -254,6 +258,11 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A realm does not start when no spawn point of a dungeon's entry map puts the dungeon's guard there (PR 320). A map without any spawn data is not judged, and `--check-dungeons` does not see this one, because it runs without a world. A dungeon file without a name reads as its id made readable.
 - A shot at a target past the reach and margin of the shot has no target and does nothing; before, it counted towards closing the connection (PR 322).
 - New settings: `Game:Dungeons:PhaseWorkPercent` (1), `PhaseActs` (5) and `MaxLivePerAddress` (10); `Game:Battle:Aggro:WanderRadius` (1500); `Game:Data:NameEncoding` (`windows-1252`); in a dungeon's file, `experienceOverLimitPercent` (25 when not named, 100 before) (PR 357, 359, 363, 364, 365).
+- Spirit recovery by class slows hunting: it is meant to reach a server together with the classic respawn (`docs/design/classic-pace-2.md`), so a server is not updated from `main` with one and without the other. The per-place respawn clock (`Game:Respawn:Classic`) is built and off (PR 383, 384).
+- Defaults that change: `PrivateShops:RequiredItem` 0 to 50200 (the bundle must be on sale in a general store, or nobody can open a shop), `PrivateShops:MinLevel` 15 to 0, `PrivateShops:SafeZoneOnly` true to false, `Death:SharePercent` 3 to 0 (bands by level), `Pvp:ProtectBelowLevel` 30 to 15; new `Storage:OpenFee` (500), `Restart:AutoTownSeconds` (180), and 20 small red potions in the starting kit, bound to the character (PR 379, 381, 386).
+- Migrations: `AddStorageFeePaid` (existing storages count as paid, PR 379) and `AddItemBound` (one column, false for the items that exist, PR 386). Going back from PR 386 does not keep the potions bound.
+- Enchanted Blade buffs saved before the update keep the old rule until they run out, some minutes (PR 383).
+- `Game:Battle:Aggro:WanderRadius` 0 also turns off the monsters' way home: a monster led away stays where it was left.
 
 ### What players notice
 
@@ -278,6 +287,10 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A refusal on the first page of an offer ends the talk, and the menu of a person with several events ends with Close (PR 354, 355).
 - Dungeons: taking part asks for a share of the life and a number of acts, the members appear a step apart, a win after the day's prizes gives 25 % of the experience, a boss grows with the party where its file says so, monsters stroll near their place, and the closed door says where the guard is (PR 357, 359, 363, 365, 366, 368).
 - Item names keep their accents, the party list tells a member who is elsewhere or away as such, and numbers have separators (PR 364).
+- Dungeons and movement: a character faces the floor he enters, figures look the way they stand, a stone calls at tenths of the life it has, and the ambush is judged from where the two stand (PR 371, 372, 374, 375, 376).
+- Classic rules: support skill points and defence follow the level; a shop takes a bundle and opens on any open map; the first storage opening costs yang; the dead are restarted in town after a time; experience lost at death goes by level; duels and entry protection; the starting potions are bound (PR 378, 379, 381, 382, 386).
+- Combat: recovery by what the player does and by class, poison leaves 1 life, steal on one hit in ten, the lengths of stun and slow, a slow in the arena with diminishing length, and the damage on another kingdom's map (PR 383).
+- Monsters: they give up a chase and walk back; experience, items and alignment go by damage, as in the classic (PR 384).
 
 ### The server's own choices
 
@@ -305,6 +318,8 @@ Where the public sources give no number, the server chose its own. Each is an op
 - The client must have the window of the skill path: a server with PR 314 sends a client that asked for notices no dialog, only the notice.
 - The client must have the duel and arena buttons (notices of PR 304 and 312).
 - One run of a real client at the highest attack speed of each class, on foot and riding, with `HitBudgetDryInLastMinute` at 0.
+- A real client, the classic rules: a character faces the floor on entering a dungeon and each floor, and other players face the way they stand (PR 372, 374, 375); the support skill points in the window (378); the yang after the storage fee, a shop with its bundle and the town restart (379, 381, 382); a refusal to pass on a bound potion (386); the magic attack and defence in the character window (381).
+- A real client, monsters: a monster gives up and walks back; a poisoned monster does not give up while the poison lasts; a kill by a reflected hit counts for the player who reflected it (383, 384).
 - A real client: a polymorphed character that fires a ranged shot; the bow skills, the double shot among them; and the pushed `PartyFinderMine` with request 0 of PR 321 (a client must take a packet that it did not ask for).
 
 ### Before a realm opens
@@ -560,8 +575,16 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (quests) | A refusal on the first page of an offer ends the talk; the menu of a person with several events ends with Close | 354, 355 |
 | (texts) | Accents in item names, the party list of members elsewhere, separators in numbers (`Game:Data:NameEncoding`) | 364 |
 | (server) | The collector's threads are not tied to the cores; the party's places are measured without strolling monsters | 361, 367 |
+| S2-110 | A slow in an arena match has diminishing length, inside 10 s (proposal in `docs/design/arenas.md`, built) | 370, 383 |
+| S2-112 | A stone calls its monsters at tenths of the life it really has, and the limit of monsters holds while it calls | 370, 371, 373 |
+| S2-113 | A character is sent with the way he looks, and faces the floor he enters | 372 |
+| (world) | The direction of every accepted movement is kept; a figure set to look south looks south; the ambush is judged from where the two stand | 374, 375, 376 |
+| (classic) | The parity page and its tests; support points and defence follow the level; shop bundle, storage fee, starting potions, town restart, death bands, duels, entry protection; the client is told the storage fee | 377, 378, 379, 381, 382 |
+| (classic) | The design of the classic pace; recovery, status effects, steal and hit order; chase, rewards and the respawn clock (off) | 380, 383, 384 |
+| (items) | Items bound to a character, used for the starting potions; item data cannot use the server's own apply types | 386, 387 |
+| (tests) | Test players have a row, so the write queue does not retry | 385 |
 
-In review now: nothing.
+In review now: PR 388 (tests only).
 
 ## Done before the move
 
