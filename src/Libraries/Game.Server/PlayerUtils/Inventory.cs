@@ -503,7 +503,7 @@ public class Inventory : IInventory
 
     /// <summary>Two different stacks of the same item, both plain</summary>
     internal bool CanJoin(ItemInstance a, ItemInstance b) =>
-        !ReferenceEquals(a, b) && a.ItemId == b.ItemId && CanStack(a) && CanStack(b);
+        !ReferenceEquals(a, b) && a.ItemId == b.ItemId && a.Bound == b.Bound && CanStack(a) && CanStack(b);
 
     /// <summary>
     /// How an item would fill the stacks of its kind, in slot order (the original's order): each stack and what it takes,
@@ -517,7 +517,7 @@ public class Inventory : IInventory
         foreach (var stack in _items.Where(s => s.ItemId == item.ItemId && s.Count < MaxStack).OrderBy(s => s.Position))
         {
             if (left == 0) break;
-            if (!CanStack(stack) || held?.Invoke(stack) == true) continue;
+            if (!CanStack(stack) || stack.Bound != item.Bound || held?.Invoke(stack) == true) continue;
             var add = (byte)Math.Min(left, MaxStack - stack.Count);
             plan.Add((stack, add));
             left -= add;

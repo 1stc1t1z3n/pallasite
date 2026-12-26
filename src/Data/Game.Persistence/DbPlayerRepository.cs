@@ -102,7 +102,7 @@ public class DbPlayerRepository : IDbPlayerRepository
             _db.Add(new Item
             {
                 Id = Guid.NewGuid(), PlayerId = 0, Player = entity, ItemId = item.ItemId, Window = item.Window, Position = item.Position,
-                Count = item.Count, CreatedAt = now, UpdatedAt = now
+                Count = item.Count, Bound = item.Bound, CreatedAt = now, UpdatedAt = now
             });
         }
 

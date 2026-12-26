@@ -146,6 +146,47 @@ public sealed class ClassicBasicsTests
         server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
     }
 
+    [Fact]
+    public async Task TheStartingPotions_AreBound_SurviveALogin_AndLeaveNoWayOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.NewCharacter.Enabled = true;
+            o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.NewcomerPotion, 20) { Bound = true }];
+            o.PrivateShops.RequiredItem = 0;
+        });
+        var (first, _) = await server.EnterGameAsync("ligadocl", "LigadoCl", ct);
+        await server.GiveItemAsync(server.Player("LigadoCl"), TestServer.NewcomerPotion);
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("LigadoCl") is null), "left", ct);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        var (bot, _) = await server.EnterGameAsync("ligadocl", "LigadoCl", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("LigadoCl");
+
+        var potions = player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).ToList();
+        potions.Where(i => i.Bound).Select(i => (int)i.Count).Should().Equal(20); // the mark came back from the database
+        var plain = potions.Single(i => !i.Bound);
+        var bound = potions.Single(i => i.Bound);
+        player.Bag.CanJoin(bound, plain).Should().BeFalse("a bound stack never joins one that is not");
+        player.Bag.PlanJoins(new ItemInstance { ItemId = plain.ItemId, Count = 1 }).Select(j => j.Stack).Should().NotContain(bound);
+        player.Bag.PlanJoins(new ItemInstance { ItemId = plain.ItemId, Count = 1, Bound = true }).Select(j => j.Stack).Should().OnlyContain(st => st.Bound);
+
+        // dropped: refused, and it stays in the bag
+        await bot.SendAsync(new ItemDrop { Window = bound.Window, Position = (ushort)bound.Position, Count = 1 }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Items.CannotDrop.Format(player.Language), Wait, ct);
+        await server.OnTheTickAsync(() => player.Inventory.GetItem((ushort)bound.Position).Should().BeSameAs(bound));
+
+        // put in a shop: refused
+        await bot.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = bound.ItemId, Count = 1, Window = bound.Window, Position = (ushort)bound.Position, Price = 5, DisplayPosition = 0 }]
+        }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.PrivateShops.ItemNotAllowed.Format(player.Language), Wait, ct);
+        await server.OnTheTickAsync(() => player.OwnShop.Should().BeNull());
+    }
+
     /// <summary>The whole start of the classic game in one session: potions, the storage fee, a shop with its bundle, a death left alone</summary>
     [Fact]
     public async Task TheClassicStart_PotionsStorageShopAndTheTownByItselfAsync()

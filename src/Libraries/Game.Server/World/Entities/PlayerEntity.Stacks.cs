@@ -267,7 +267,7 @@ public partial class PlayerEntity
         if (count == 0 || count >= source.Count || position >= Inventory.Size || source.Window != WindowType.INVENTORY ||
             source.Position >= Inventory.Size || !Bag.CanStack(source) || IsHeld(source)) return false;
 
-        var part = new ItemInstance { ItemId = source.ItemId, Count = count };
+        var part = new ItemInstance { ItemId = source.ItemId, Count = count, Bound = source.Bound };
         if (!Inventory.IsSpaceAvailable(part, position)) return false;
 
         Bag.Mark(source);

@@ -297,7 +297,7 @@ public class Shop : IShop
         }
 
         var proto = _itemManager.GetItem(item.ItemId);
-        if (proto is null || (proto.AntiFlags & WayOut.Sale) != 0)
+        if (proto is null || (proto.AntiFlags & WayOut.Sale) != 0 || item.Bound)
         {
             return;
         }

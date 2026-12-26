@@ -76,5 +76,8 @@ public class StartItem
 
     public EquipmentSlot? Slot { get; set; }
 
+    /// <summary>Bound to the character: it cannot be traded, dropped, sold, stored or put in a shop (the starting potions)</summary>
+    public bool Bound { get; set; }
+
     public bool IsValid => Vnum > 0 && Count >= 1 && Count <= 200 && (Slot is null || (Count == 1 && Enum.IsDefined(Slot.Value)));
 }
