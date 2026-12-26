@@ -62,6 +62,7 @@ public static class ServiceExtensions
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Death.IsValid, DeathOptions.Error)
+            .Validate(o => o.Mining.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Mining is not valid")
             .Validate(o => o.Special.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Special is not valid") // the text says which entry
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
@@ -187,6 +188,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Pallasite.Game.World.IOnlyCopied>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Mining.MiningService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Mining.MiningService>());
         services.AddSingleton<Fishing.FishingService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Fishing.FishingService>());
         services.AddSingleton<Teleporters.TeleporterManager>();
