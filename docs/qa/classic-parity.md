@@ -66,17 +66,26 @@ The short name in the Source column is a link to the page.
 | Block (melee) and dodge (arrows) | the item's percent avoids the hit; skills are not avoided; DEX gives none | [bonuses] | `S/World/Entities/Entity.cs:829` | `DodgeBlockTests` | PROVEN |
 | Resistances to critical and pierce | taken off the attacker's chance | [bonuses] | `S/World/Entities/Entity.cs:857` | `NormalHitTests.Critical_LessTheVictimsResistance` | PROVEN |
 | Bonus against monster families | only the first family that fits, plus the bonus against monsters | no public source | `S/World/Entities/Entity.cs:622` | `AttackBonusTests` | CONFIRMED |
-| Where a weapon resistance applies | after the defence and the damage floor | no public source | before the defence; `docs/design/item-bonuses.md`; `S/World/Entities/Entity.cs:476` | `NormalHitTests` | DIFFERENT ON PURPOSE |
+| Where a weapon resistance applies | normal hit and arrow after the defence, the damage floor and the arrow's distance; a melee skill after its area factor and before its defence; never below 0 | no public source | the same; `docs/design/item-bonuses.md`; `S/World/Entities/Entity.cs:465`, `S/World/Entities/PlayerEntity.cs:2377`, `S/Skills/SkillDamage.cs:29` | `WeaponResistTests` | CONFIRMED |
 | Damage under 3 (melee and skills) | a draw of 1 to 5 | no public source | `S/World/Entities/Entity.cs:461` | `NormalHitTests` | CONFIRMED |
 | A player's arrow | no floor; loses 5 % a metre beyond 5 m plus the range bonus | no public source | `S/World/Entities/PlayerEntity.cs:2331` | `BowTests.ArrowDamage_FallsWithTheDistance_AsTheOriginal` | CONFIRMED |
 | Player attack speed at the start | 100 | [aspd] | `src/Libraries/Pallasite.Protocol/PlayerConstants.cs:8` | CP `DefaultAttackSpeed` | PROVEN |
 | Highest attack and movement speed | 170 and 200; monsters 250 (public pages disagree) | no public source | `S/World/Entities/Entity.cs:125` | CP `OtherConfirmedNumbers` | CONFIRMED |
-| Damage on another empire's map | the attacker does 90 %, against players and monsters | no public source | not there | - | MISSING |
+| Damage on another empire's map | the attacker does 90 % of everything a player causes (cut down, late in the hit), by the kingdom of the map he stands on, against players and monsters; neutral, dungeon, war and arena maps never count | no public source | the same, `Game:Pvp:ForeignMapDamagePercent`, maps of `Game:Pvp:HomeMaps`; `S/World/Entities/PlayerEntity.Pvp.cs:61`, `S/World/Entities/Entity.cs:922` | `ForeignMapDamageTests`, `E2E/CombatTests` | CONFIRMED |
 | Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `GameOptions` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Push of the last blow of a combo | the client decides; the server takes it within limits | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
-| Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s for all, slow 4 s; `GameOptions` | `HitBonusTests` | WRONG |
-| HP and SP steal | works on 1 hit in 10 | no public source | on every hit; `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` | WRONG |
-| Poison | never kills | no public source | can kill; `S/World/Entities/Entity.Status.cs:193` | - | WRONG |
+| Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s (4 s on a monster), slow -30 for 20 s; `S/Extensions/GameOptions.cs:991`, `S/Skills/PlayerSkills.Attack.cs:767` | `HitBonusTests.TheStunAndSlowOfAPlainHit_LastTheClassicsTime_StunTwiceAsLongOnAMonster` | CONFIRMED |
+| Immunity to stun and slow | works 9 times in 10; the part that gathers the item immunities may be a change of the private server it was read from | no public source | 9 times in 10, from items and from monsters; `S/World/Entities/Entity.Status.cs:32` | `HitBonusTests.StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit` | UNKNOWN |
+| Slow in an arena match | no rule | - | the first slow lasts 4 s at most, the second half, the third nothing, in 10 s; `docs/design/arenas.md`; `S/World/Entities/PlayerEntity.cs:5323` | `ArenaSlowTests`, `E2E/ArenaSlowTests` | DIFFERENT ON PURPOSE |
+| HP and SP steal | 1 hit in 10, of the damage after the critical and the piercing and before the percent steps, the percent of the smaller of that and what the victim has; the victim loses it on top of the damage (a monster's spirit is not touched) | no public source | the same, `Game:Battle:StealOneIn` (10); `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` (`TheSteal_IsOfTheDamageAfterTheCritical_AndBeforeThePercentBonuses`, `TheVictimLosesWhatWasStolen_OnTopOfTheDamage`, `TheSpiritSteal_TakesFromAPlayerVictim_NeverBelowZero_AndNothingFromAMonster`, `Steal_WorksOnOneHitInTen`), `HitOrderTests`, `E2E/CombatTests` | CONFIRMED |
+| Life or spirit given back by a skill on a plain hit (Enchanted Blade) | a rule of its own, not the items' steal: 80 % of the plain hits, the skill's percent of the smaller of the damage and the victim's life (also for spirit), rounded down, at the steal's step; the victim loses nothing; plain hits and shots, not blocked or dodged ones | no public source | the same; `Game:Battle:SkillStealChance` (80); `S/World/Entities/PlayerEntity.HitBonuses.cs:48` | `HitBonusTests.ASkillsLifeGivenBack_*`, `HitBonusTests.ASkillsSpiritGivenBack_*`, `HitBonusTests.TheItemsSteal_AndASkillsGiveBack_*`, `E2E/SkillBonusWordsTests` | CONFIRMED |
+| Poison, stun and slow of the items: when they roll | at a plain hit with damage and at each shot (even for 0), before the block is known; a block does not cancel them; nothing for a hidden or refused victim | no public source | the same, at the top of `Damage`; `S/World/Entities/Entity.cs:827` | `HitBonusTests.StunAndSlow_AreRolledBeforeTheBlock_AndABlockDoesNotCancelThem`, `HitBonusTests.AShotRollsEvenForNoDamage_AndAPlainHitOfNoDamageDoesNot` | CONFIRMED |
+| Reflection of a plain melee hit | the share of the damage so far goes back, before the critical | no public source | the same amount, dealt at the end of the hit; `S/World/Entities/Entity.cs:977` | `HitBonusTests.ReflectMelee_TheAttackersCriticalDoesNotDoubleWhatComesBack` | CONFIRMED |
+| Reflection of a magic hit (reflect curse) | none | - | a bonus of ours, of the final damage; `S/World/Entities/PlayerEntity.HitBonuses.cs:62` | `HitBonusTests.ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne` | DIFFERENT ON PURPOSE |
+| Poison tick and the dark protection | the tick goes through the shield and the 90 % | no public source | the same; `S/World/Entities/Entity.cs:934` | `PoisonTests.ThePoisonTick_GoesThroughTheDarkProtection_LikeAnyHit` | CONFIRMED |
+| Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there | - | MISSING |
+| The ruler's blessing of the kingdom (+10 % attacker's, -10 % victim's) | taken after the 90 % rule | no public source | not there | - | MISSING |
+| Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | CONFIRMED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
 | Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
 | Two arrows of a double shot | each a hit of its own | - | share one hit (owner's decision); `S/World/Entities/Entity.cs:881` | `SkillHitsInTimeTests` | DIFFERENT ON PURPOSE |
@@ -104,9 +113,9 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Natural HP regeneration | every 3 s, 15 + 5 % after 3 s without moving, hitting or being hit, else 15 + 1 %; combat never stops it | no public source | 5 % standing, 1 % not, and nothing for 10 s after damage; `S/World/Entities/PlayerEntity.cs:2999` | `BonusRegenTests` (the item bonus) | WRONG |
-| Natural SP regeneration | its own amounts, by kind of class and by resting, moving or attacked (for example 10 + 3 % for a resting shaman) | no public source | the same numbers as HP; `S/World/Entities/PlayerEntity.cs:3033` | - | WRONG |
-| Poison and regeneration | poison stops it | no public source | it goes on | - | WRONG |
+| Natural HP regeneration | every 3 s, 15 + 5 % after 3 s without moving, hitting or being hit, else 15 + 1 %; combat never stops it | no public source | the same: 5 % resting, 1 % moving, attacking or hit, and damage never pauses it; `S/PlayerUtils/NaturalRecovery.cs:34`, `S/World/Entities/PlayerEntity.cs` (the tick) | `NaturalRecoveryTests`, `E2E/BonusRegenTests`, `BonusRegenTests` (the item bonus) | CONFIRMED |
+| Natural SP regeneration | its own amounts, by kind of class and by resting, moving or attacked (for example 10 + 3 % for a resting shaman) | no public source | the same table by kind of class and by state; the magic path is a shaman and a sura of the second skill group; `S/PlayerUtils/NaturalRecovery.cs:40` | `NaturalRecoveryTests` | CONFIRMED |
+| Poison and regeneration | poison stops it | no public source | it stops, and so does a stun; the clock goes on | `NaturalRecoveryTests.Poison_StopsTheRecovery_OfTheLifeAndTheSpirit` | CONFIRMED |
 | Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
 | How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | CONFIRMED |
 | Red potions on the first login | a new character gets some; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items` | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
@@ -271,13 +280,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 49 |
+| CONFIRMED | 61 |
 | TESTED | 17 |
-| DIFFERENT ON PURPOSE | 13 |
-| WRONG | 12 |
-| MISSING | 20 |
-| UNKNOWN | 11 |
-| All | 155 |
+| DIFFERENT ON PURPOSE | 14 |
+| WRONG | 6 |
+| MISSING | 21 |
+| UNKNOWN | 12 |
+| All | 164 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -285,23 +294,19 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
-| 1 | Natural HP regeneration stops for 10 s after damage | WRONG | S | A seeded tick test: the small amount arrives during a fight |
-| 2 | SP regeneration has the numbers of HP | WRONG | S | A table by kind of class and by resting, moving, attacked |
-| 3 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
-| 4 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
-| 5 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 6 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 7 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 8 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 9 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
-| 10 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
-| 11 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
-| 12 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
-| 13 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 14 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 15 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 16 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 17 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 1 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
+| 2 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
+| 3 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
+| 4 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 5 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 6 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 7 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 8 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 9 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 10 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 11 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 12 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
+| 13 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

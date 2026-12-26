@@ -307,10 +307,12 @@ public abstract partial class Entity : IEntity
     internal TimeSpan? LastSyncAt { get; set; }
 
     /// <summary>A hit of <paramref name="attacker"/> that landed (damage dealt), now. Tick only.</summary>
-    internal void RecordHit(PlayerEntity attacker)
+    internal void RecordHit(PlayerEntity attacker) => RecordHit(attacker, attacker.HitClock);
+
+    internal void RecordHit(PlayerEntity attacker, TimeSpan now)
     {
         LastAttacker = attacker;
-        LastHitAt = attacker.HitClock;
+        LastHitAt = now;
         attacker.NoteHitDealt();
         KnockbackPending = true;
     }
@@ -448,8 +450,6 @@ public abstract partial class Entity : IEntity
         // todo verify victim is in range
 
         var attack = MeleeAttackValue(victim);
-        // the victim's resistance to the weapon, before the defence, where a melee skill takes it (SkillDamage.Mitigate); none is no cap
-        if (WeaponResistPoint is { } resist) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Resist(victim, resist));
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} With bonus and level {attack}");
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -462,6 +462,9 @@ public abstract partial class Entity : IEntity
         {
             damage = Random.Next(1, 6);
         }
+
+        // the victim's resistance to the weapon comes last: after the defence and the floor (a melee skill takes it before its defence, see SkillDamage.Mitigate); none is no cap
+        if (WeaponResistPoint is { } resist) damage = Pallasite.Game.Skills.SkillDamage.Resisted(damage, Resist(victim, resist));
 
         victim.Damage(this, type, damage);
     }
@@ -804,11 +807,15 @@ public abstract partial class Entity : IEntity
         }
 
         (this as PlayerEntity)?.NoteFight();
+        // one reading of the clock for the whole hit: the player's (the attacker's, else the victim's), for the pvp mark, the recovery state and the record of the hit
+        var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
-            pvpHitter.NotePvpHit();
-            pvpStruck.NotePvpHit();
+            pvpHitter.NotePvpHit(clock);
+            pvpStruck.NotePvpHit(clock);
         }
+
+        (this as PlayerEntity)?.NoteAct(clock); // being hit counts as moving
         // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
         if (attacker is PlayerEntity hitter && this is MonsterEntity)
         {
@@ -819,9 +826,18 @@ public abstract partial class Entity : IEntity
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;
+        // the blow itself, also one that is blocked or dodged: he is not resting
+        if ((normal || skill) && attacker is PlayerEntity swinger) swinger.NoteAttack(clock);
         if (damageType == EDamageType.MAGIC)
         {
             damage = (int)(damage * (100 + attacker.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);
+        }
+
+        // the bonuses of the worn items that poison, stun or slow roll here: at a plain hit that has damage and at each shot, before a block or a dodge is known, and
+        // a block does not cancel them. A hidden player is not afflicted; a dead one, one in a safe place and one who may not be hit were refused above
+        if (normal && attacker is PlayerEntity afflicter && (damage > 0 || damageType == EDamageType.NORMAL_RANGE) && this is not PlayerEntity { Hidden: true })
+        {
+            (afflicter.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this);
         }
 
         // S2-37: a normal melee hit can be blocked and a normal ranged one dodged, by the victim's point, before
@@ -852,6 +868,7 @@ public abstract partial class Entity : IEntity
 
         var isCritical = false;
         var isPenetrate = false;
+        var reflectFrom = damage; // a plain melee hit is reflected from the damage so far, before the critical
 
         var criticalPercentage = normal || skill ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) : 0;
         if (criticalPercentage > 0)
@@ -883,6 +900,11 @@ public abstract partial class Entity : IEntity
                     $"{attacker}->{this} Penetrate hit -> {damage} (percentage was {penetratePercentage})");
             }
         }
+
+        // the steal takes its share of the damage after the critical and the piercing and before the percent steps below; the victim loses it on top of the damage
+        long stolenLife = 0;
+        long stolenSpirit = 0;
+        if (normal && damage > 0 && attacker is PlayerEntity thief) thief.StealOfAHit(this, damage, out stolenLife, out stolenSpirit);
 
         if (normal)
         {
@@ -918,18 +940,20 @@ public abstract partial class Entity : IEntity
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
         if (damage > 0 && victimPlayer is not null) damage -= victimPlayer.ShieldedByMana(damage); // the spirit takes its share (dark protection)
+        if (attackerPlayer is not null) damage = attackerPlayer.ForeignMapDamage(damage); // a player on a map of another kingdom does less, after the shield
         if (damage > 0 && victimPlayer is not null && attacker is MonsterEntity) victimPlayer.Worked(Math.Min(damage, Health)); // who holds the blows takes part: at most the life he had
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
         {
-            RecordHit(attackerPlayer);
+            RecordHit(attackerPlayer, clock);
             if (damage > 0 && this is MonsterEntity)
             {
                 attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
                 attackerPlayer.Worked(Math.Min(damage, Health));
             }
 
-            OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
+            // the damage and the life the steal takes on top are one tally, up to the life he had: a steal that makes the kill is the killing hit
+            OnDamageDealt(attackerPlayer, Math.Min(damage + stolenLife, Health), damage + stolenLife >= Health);
         }
 
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
@@ -938,7 +962,14 @@ public abstract partial class Entity : IEntity
         // The life stops at 0: the client reads it unsigned (-15 showed as 4,294,967,281). What the overkill was is
         // not needed after this: the shares count the hit up to the life it had (OnDamageDealt, above)
         var before = Health;
-        Health = Math.Max(0, before - damage);
+        Health = Math.Max(0, before - damage - stolenLife);
+        if (stolenSpirit > 0 && victimPlayer is not null && victimPlayer.Mana > 0)
+        {
+            var lost = Math.Min(stolenSpirit, victimPlayer.Mana);
+            victimPlayer.Mana -= lost;
+            victimPlayer.SendPointChange(EPoint.SP, -lost);
+        }
+
         (attacker as MonsterEntity)?.NoteFight();
         if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
         if (damage > 0) OnHurt();
@@ -948,10 +979,11 @@ public abstract partial class Entity : IEntity
         // what comes after the damage, in this order (docs/design/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
         // the victim gets back, the afflictions of the attacker's bonuses, the reflection (last, so a reflected kill finds everything of this hit done)
         // steal, burn and the spirit when hit come from plain hits and shots only: not from skills, from the ticks of poison and fire, nor from a reflected hit
-        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health));
+        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)Math.Min(damage, before)); // the burn is of the damage, not of what the steal took on top
         if (normal && damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
-        if (normal && damage > 0 && Health > 0 && attackerPlayer is not null) (attackerPlayer.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this); // poison, stun and slow of the worn items
-        if (damage > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, damage);
+        // a plain melee hit reflects from the damage so far (before the critical); a magic one (reflect curse, ours) from the final damage
+        var reflectBase = damageType == EDamageType.NORMAL ? reflectFrom : damage;
+        if (damage > 0 && reflectBase > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, reflectBase);
 
         foreach (var playerEntity in TargetedBy)
         {

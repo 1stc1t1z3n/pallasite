@@ -53,6 +53,25 @@ public partial class PlayerEntity
         }
     }
 
+    private Map? _foreignAsked; // the map and the kingdom the answer below is of
+    private Pallasite.API.Game.Types.EEmpire _foreignFor;
+    private bool _onForeignMap;
+
+    /// <summary>The damage this player causes: the share of it when he stands on a map of another kingdom (<see cref="PvpOptions.ForeignMapDamagePercent"/>), looked up once for each map</summary>
+    internal int ForeignMapDamage(int damage)
+    {
+        var percent = _pvpOptions.ForeignMapDamagePercent;
+        if (percent >= 100 || damage <= 0) return damage;
+        var map = Map as Map;
+        if (!ReferenceEquals(map, _foreignAsked) || _foreignFor != Empire)
+        {
+            (_foreignAsked, _foreignFor) = (map, Empire);
+            _onForeignMap = map is not null && _pvpOptions.HomeMaps.TryGetValue(map.Name, out var home) && home != Empire;
+        }
+
+        return _onForeignMap ? (int)(damage * (long)percent / 100) : damage;
+    }
+
     /// <summary>
     /// The row of the affects that carries the mark through a warp, a portal or a relog: its end in UTC seconds, which
     /// the client never sees (beside the waits of the skills, <see cref="PlayerSkills.CooldownRowBase"/>)

@@ -617,6 +617,18 @@ public class BattleOptions
     public int ManaBurnPercent { get; set; } = 100;
 
     /// <summary>
+    /// Life and spirit steal (the item bonuses) work on one plain hit or shot in this many, each of the two on its own draw; the bonus is the share of the damage taken
+    /// (not the chance). 10 is the classic's number; 1 steals on every hit. Read at login. Cannot be under 1
+    /// </summary>
+    public int StealOneIn { get; set; } = 10;
+
+    /// <summary>
+    /// What a skill that gives life or spirit back on a plain hit (Enchanted Blade) does is a rule of its own: it works on this percent of the plain hits, the skill's percent of the damage
+    /// (of the victim's life, for spirit) comes to the player, and the victim loses nothing extra. 80 is the classic's number; 100 works on every hit. From 0 to 100, read at login
+    /// </summary>
+    public int SkillStealChance { get; set; } = 80;
+
+    /// <summary>
     /// Life and spirit recovery on a kill (the item bonuses): when the bonus fires, the percent of the maximum given back. Our own choice: no public source
     /// gives the amount. Cannot be negative
     /// </summary>
@@ -1036,7 +1048,10 @@ public class SkillsOptions
     /// </summary>
     public int BonusStunSeconds { get; set; } = 2;
 
-    public int BonusSlowSeconds { get; set; } = 4;
+    /// <summary>How many seconds the stun of the item bonuses lasts on a monster (the classic's number: a player stuns a monster for twice as long)</summary>
+    public int BonusStunMonsterSeconds { get; set; } = 4;
+
+    public int BonusSlowSeconds { get; set; } = 20;
 
     /// <summary>
     /// Milliseconds one pass of a looped motion takes (the double shot's arrows leave one pass apart, 175 ms in the client's motion): the window of such a skill
@@ -1109,9 +1124,16 @@ public class PvpOptions
         ["metin2_map_c1"] = EEmpire.JINNO, ["metin2_map_c3"] = EEmpire.JINNO,
     };
 
-    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600;
+    /// <summary>
+    /// The share of the damage a player does while standing on a map of another kingdom (one of <see cref="HomeMaps"/> that is not his own), in percent: the classic's 90.
+    /// It applies to everything a player causes (hits, shots, skills, poison, fire, reflected damage), against players and monsters. A neutral, dungeon, war or arena
+    /// map is not in the list, so it never counts. 100 turns it off
+    /// </summary>
+    public int ForeignMapDamagePercent { get; set; } = 90;
 
-    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255 and Game:Pvp:MarkSeconds from 1 to 3600";
+    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600 && ForeignMapDamagePercent is >= 0 and <= 100;
+
+    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255, Game:Pvp:MarkSeconds from 1 to 3600 and Game:Pvp:ForeignMapDamagePercent from 0 to 100";
 }
 
 /// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
