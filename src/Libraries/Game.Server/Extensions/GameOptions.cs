@@ -439,10 +439,15 @@ public class DeathOptions
     public int SharePercent { get; set; }
 
     /// <summary>
-    /// The share of the experience the next level needs that is lost, in percent, from each level on: the classic game's 4 % from level 10,
-    /// 3 % from 28, 2 % from 45 and 1 % from 63. Used when <see cref="SharePercent"/> is 0
+    /// The share of the experience the next level needs that is lost, in percent, from each level on. Empty: the classic bands
+    /// (<see cref="ClassicBands"/>). Used when <see cref="SharePercent"/> is 0
     /// </summary>
-    public IReadOnlyList<DeathBand> Bands { get; set; } = [new(10, 4), new(28, 3), new(45, 2), new(63, 1)];
+    // Empty by default, and the classic bands are used when it is empty: the configuration binder adds to a list that already has items, so
+    // a default list would be mixed with the operator's own. What the operator writes replaces them.
+    public IReadOnlyList<DeathBand> Bands { get; set; } = [];
+
+    /// <summary>The classic bands: 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63</summary>
+    public static readonly IReadOnlyList<DeathBand> ClassicBands = [new(10, 4), new(28, 3), new(45, 2), new(63, 1)];
 
     /// <summary>The share that a death takes at <paramref name="level"/>, in percent</summary>
     public int ShareAt(int level)
@@ -450,7 +455,7 @@ public class DeathOptions
         if (SharePercent > 0) return SharePercent;
         var share = 0;
         var from = -1;
-        foreach (var band in Bands)
+        foreach (var band in Bands.Count == 0 ? ClassicBands : Bands)
         {
             if (band.From <= level && band.From > from) (from, share) = (band.From, band.Percent);
         }

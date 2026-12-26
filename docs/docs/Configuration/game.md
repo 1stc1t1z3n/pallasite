@@ -115,7 +115,7 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes experience|
 |`OneIn`|`int`|`3`|`false`|`3`|One death in this many takes experience. 1 to 1000|
 |`SharePercent`|`int`|`0`|`false`|`0`, `3`|a share that is the same at every level, 1 to 100. `0` (the default): the share comes from `Bands`. 0 to 100|
-|`Bands`|list|`10:4, 28:3, 45:2, 63:1`|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on (the classic bands: 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63). `From` 1 to 250, `Percent` 0 to 100|
+|`Bands`|list|empty (the classic bands)|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on. Empty: the classic bands, 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63. What you write replaces them (it does not add to them). `From` 1 to 250, `Percent` 0 to 100|
 |`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
 

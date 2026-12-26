@@ -112,7 +112,7 @@ public class PvpManagerTests
 
         ShouldHaveBeenToldTimes(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name), firstAskerWins ? 2 : 1);
         ShouldNotHaveBeenTold(winner, Say(winner, Texts.Duels.AlreadyAsked, loser.Name));
-        ShouldHaveBeenTold(loser, Texts.Duels.Challenged.Format(loser.Language, winner.Name, (int)PvpManager.ChallengeExpiry.TotalSeconds));
+        ShouldHaveBeenTold(loser, Texts.Duels.Challenged.Format(loser.Language, winner.Name, (int)PvpManager.ChallengeExpiry.TotalMinutes));
         _pvp.CanAttack(winner, loser).Should().BeFalse("it waits for the loser's answer");
 
         _pvp.Request(loser, winner);
@@ -481,6 +481,32 @@ public class PvpManagerTests
     }
 
     [Fact]
+    public void WhoBlocksDuels_TurnsDownTheChallengesWaitingForHim_AndTheSendersAreTold()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+
+        _pvp.SetBlocked(b, true);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Refused, b.Name));
+        _pvp.Request(b, a); // nothing waits any more: this is a new challenge, not an answer
+        _pvp.IsFight(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AtMostFiveChallengesWaitForTheAnswerOfOnePlayer()
+    {
+        var target = Player(1);
+        for (uint id = 2; id <= 6; id++) _pvp.Request(Player(id), target);
+        var sixth = Player(7);
+
+        _pvp.Request(sixth, target);
+
+        ShouldHaveBeenTold(sixth, Texts.Duels.TargetFull.Format(sixth.Language, target.Name, PvpManager.MaxWaitingFor));
+        _pvp.IsFight(7, 1).Should().BeFalse();
+    }
+
+    [Fact]
     public void ADuelBeingFought_DoesNotLapseWithTheChallenge()
     {
         var (a, b) = (Player(1), Player(2));
@@ -753,15 +779,16 @@ public class PvpManagerTests
     }
 
     [Fact]
-    public void ABlockedPlayer_CanStillChallenge_AndAnswerOneAlreadyWaiting()
+    public void ABlockedPlayer_CanStillChallenge_ButTheOneWaitingForHimWasTurnedDown()
     {
         var (a, b) = (Player(1), Player(2));
         _pvp.Request(a, b);
         _pvp.SetBlocked(b, true);
 
-        _pvp.Request(b, a);
+        _pvp.Request(b, a); // his own challenge: a new one, not the answer to the old
 
-        _pvp.CanAttack(a, b).Should().BeTrue();
+        _pvp.CanAttack(a, b).Should().BeFalse();
+        _pvp.IsFight(1, 2).Should().BeFalse();
     }
 
     [Fact]
