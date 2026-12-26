@@ -27,6 +27,9 @@ public enum RefineScrollKind : byte
 
     /// <summary>A chance of its own for each level 0 to 8; a failure takes the item one level down</summary>
     Levels = 4,
+
+    /// <summary>The magic stone: the chance of the table; a failure leaves the item as it was (not destroyed, not lowered)</summary>
+    Stone = 5,
 }
 
 /// <summary>One refine scroll of <c>refine_scrolls.txt</c>; <paramref name="Chances"/> is empty (the table's), one (fixed) or one per level</summary>
@@ -40,7 +43,7 @@ internal sealed record RefineScroll(RefineScrollKind Kind, int[] Chances, int Mi
 /// <item><c>refine_proto.txt</c>: one refine set per line, by whitespace: <c>set cost prob [vnum count]...</c> with up
 /// to 5 materials, the set being the <c>refine_set</c> of the item proto, <c>prob</c> 1 to 100.</item>
 /// <item><c>refine_scrolls.txt</c>: one scroll per line: <c>vnum kind [numbers]</c> with the kind <c>blessing</c>,
-/// <c>destroy</c>, <c>fixed chance [minLevel maxLevel]</c> or <c>levels c0 c1 ... c8</c> (nine chances).</item>
+/// <c>destroy</c>, <c>stone</c>, <c>fixed chance [minLevel maxLevel]</c> or <c>levels c0 c1 ... c8</c> (nine chances).</item>
 /// </list>
 /// <c>#</c> starts a comment; a line that does not fit is skipped and logged; of a set or a scroll given twice the
 /// last line counts.
@@ -171,6 +174,8 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
         {
             case "blessing" when numbers.Count == 0:
                 return new RefineScroll(RefineScrollKind.Blessing, []);
+            case "stone" when numbers.Count == 0:
+                return new RefineScroll(RefineScrollKind.Stone, []);
             case "destroy" when numbers.Count == 0:
                 return new RefineScroll(RefineScrollKind.Destroy, []);
             case "fixed" when numbers.Count is 1 or 3 && Chance(numbers[0]) &&

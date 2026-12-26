@@ -25,7 +25,7 @@ namespace Game.Tests;
 /// </summary>
 public partial class ItemDropPersistenceTests
 {
-    private const uint REFINE_0 = 5000, REFINE_3 = 5003, MAT_A = 9001, MAT_B = 9002, BLESSING = 9100, DESTROY_SCROLL = 9101, FIXED_SCROLL = 9102, LEVELS_SCROLL = 9103;
+    private const uint REFINE_0 = 5000, REFINE_3 = 5003, MAT_A = 9001, MAT_B = 9002, BLESSING = 9100, DESTROY_SCROLL = 9101, FIXED_SCROLL = 9102, LEVELS_SCROLL = 9103, MAGIC_STONE = 9104;
     private const ushort REFINE_SET = 7;
     private const uint REFINE_COST = 10_000;
     private static readonly RefineRequestHandler RefineHandler = new();
@@ -52,7 +52,7 @@ public partial class ItemDropPersistenceTests
         tables.Scrolls = new Dictionary<uint, RefineScroll>
         {
             [BLESSING] = new(RefineScrollKind.Blessing, []), [DESTROY_SCROLL] = new(RefineScrollKind.Destroy, []),
-            [FIXED_SCROLL] = new(RefineScrollKind.Fixed, [100], 0, 1),
+            [FIXED_SCROLL] = new(RefineScrollKind.Fixed, [100], 0, 1), [MAGIC_STONE] = new(RefineScrollKind.Stone, []),
             [LEVELS_SCROLL] = new(RefineScrollKind.Levels, [100, 90, 80, 70, 60, 50, 40, 30, 20]),
         };
         _smith = Substitute.For<IEntity>();
@@ -89,6 +89,9 @@ public partial class ItemDropPersistenceTests
     [InlineData(RefineScrollKind.Blessing, true, false, RefineOutcome.Upgraded)]
     [InlineData(RefineScrollKind.Blessing, false, true, RefineOutcome.Downgraded)]
     [InlineData(RefineScrollKind.Blessing, false, false, RefineOutcome.Unchanged)] // +0: nothing below
+    [InlineData(RefineScrollKind.Stone, true, true, RefineOutcome.Upgraded)]
+    [InlineData(RefineScrollKind.Stone, false, true, RefineOutcome.Unchanged)] // a level below, and still not lowered
+    [InlineData(RefineScrollKind.Stone, false, false, RefineOutcome.Unchanged)]
     [InlineData(RefineScrollKind.Destroy, false, true, RefineOutcome.Destroyed)]
     [InlineData(RefineScrollKind.Destroy, true, true, RefineOutcome.Upgraded)]
     [InlineData(RefineScrollKind.Fixed, false, true, RefineOutcome.Downgraded)]
@@ -300,6 +303,44 @@ public partial class ItemDropPersistenceTests
 
         (sword.ItemId, Total(BLESSING)).Should().Be((REFINE_0, 0u));
         _player.Inventory.GetItem((ushort)sword.Position).Should().BeSameAs(sword);
+    }
+
+    [Fact]
+    public async Task Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce()
+    {
+        RefineSetup();
+        var sword = await GiveAsync(REFINE_0 + 2, 3);
+        var scroll = await GiveCountAsync(MAGIC_STONE, 2);
+        await GiveCountAsync(MAT_A, 3);
+        await GiveCountAsync(MAT_B, 1);
+        _player.RollInclusive = (_, max) => max;
+        _player.Refinement.OpenWithScroll(_player, scroll, sword);
+        RefineOffers().Should().ContainSingle().Which.Should().Match<RefineInformation>(o => o.Type == 5 && o.Probability == 60);
+
+        await ConfirmAsync(sword, type: 5);
+
+        (sword.ItemId, sword.Sockets[0], scroll.Count).Should().Be((REFINE_0 + 2, 3, (byte)1));
+        _player.Inventory.GetItem((ushort)sword.Position).Should().BeSameAs(sword);
+        (await RowAsync(sword)).ItemId.Should().Be(REFINE_0 + 2);
+        (await RowAsync(scroll)).Count.Should().Be(1);
+        (Total(MAT_A), Total(MAT_B), _player.GetPoint(EPoint.GOLD)).Should().Be((0u, 0u, 90_000u));
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.Failed)).And.Contain("RefineFailed");
+    }
+
+    [Fact]
+    public async Task Confirm_MagicStone_Success_UsesTheTablesChance()
+    {
+        RefineSetup();
+        var sword = await GiveAsync(REFINE_0 + 1, 3);
+        var scroll = await GiveCountAsync(MAGIC_STONE, 1);
+        await GiveCountAsync(MAT_A, 3);
+        await GiveCountAsync(MAT_B, 1);
+        _player.RollInclusive = (min, _) => min;
+        _player.Refinement.OpenWithScroll(_player, scroll, sword);
+
+        await ConfirmAsync(sword, type: 5);
+
+        (sword.ItemId, Total(MAGIC_STONE), Total(MAT_A), _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0 + 2, 0u, 0u, 90_000u));
     }
 
     [Fact]

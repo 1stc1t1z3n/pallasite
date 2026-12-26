@@ -132,7 +132,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint SkillBook = 50301;
 
     /// <summary>Four levels of one sword (the last has no next one) and the material of their refine set (F2-03)</summary>
-    public const uint RefineSword = 5000, RefineMaterial = 9001;
+    public const uint RefineSword = 5000, RefineMaterial = 9001, RefineStone = 9104;
 
     /// <summary>The refine table of the tests (<c>refine_proto.txt</c>): set 7, 10 000 yang, 60 %, 2 of the material</summary>
     public const string RefineProto = "7 10000 60 9001 2\n";
@@ -711,6 +711,11 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData[] RefineSwords = [.. Enumerable.Range(0, 4).Select(i => RefineProtoOf(RefineSword + (uint)i))];
 
+        private static readonly ItemData RefineStoneProto = new()
+        {
+            Id = RefineStone, Name = "Magic Stone", Size = 1, Type = (byte)EItemType.USE,
+        };
+
         private static readonly ItemData RefineMaterialProto = new()
         {
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
@@ -718,7 +723,7 @@ public sealed class TestServer : IAsyncLifetime
 
         public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
-            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
+            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,

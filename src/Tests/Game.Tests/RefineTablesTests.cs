@@ -49,13 +49,16 @@ public class RefineTablesTests
             9108 blessing 5
             9109 hyuniron
             9110
+            9111 stone
+            9112 stone 5
             """, (line, _) => skipped.Add(line));
 
-        scrolls.Keys.Should().BeEquivalentTo(new uint[] { 9100, 9101, 9102, 9103, 9104 });
+        scrolls.Keys.Should().BeEquivalentTo(new uint[] { 9100, 9101, 9102, 9103, 9104, 9111 });
         scrolls[9102].Chances.Should().Equal(100);
         (scrolls[9102].MinLevel, scrolls[9102].MaxLevel).Should().Be((0, 3));
         scrolls[9104].Chances.Should().HaveCount(9);
-        skipped.Should().Equal(6, 7, 8, 9, 10, 11);
+        skipped.Should().Equal(6, 7, 8, 9, 10, 11, 13);
+        scrolls[9111].Kind.Should().Be(RefineScrollKind.Stone);
     }
 
     [Fact]
