@@ -54,7 +54,14 @@ a place has weight; a length has 0 < min <= max <= record. A map with no place h
 **What a fish becomes** goes through the item rules that exist, not a new system: an operator gives a live fish a group in `special_item_group.txt`
 (`docs/design/item-boxes.md`): 60 % the dead fish of the same kind, 20 % fish bones, 20 % a belly. The belly is a box too: mostly nothing, sometimes a clam,
 rarely a worm. **The clam: 5 % of the openings for the cheaper fish (zander to brook trout) and 10 % for the others; no public source; our choice.**
-Grilling by a campfire is **not built**; neither are the Fishing Marble and Book (they tell the fish at the bite).
+**The Marble, the Book and the campfire.** `fishing.json` names them (the numbers are the operator's):
+`marbles` (`item`, `minutes`, 20 by default; one use gives an affect that tells the fish at the bite), a Book (a `Game:Special:Kinds` entry with the effect `FishingBook`; its time is the item's own; it tells the fish and
+uses `fishWithBook`, an optional second list on a place, instead of its usual one), `campfireItem` with `Game:Fishing:CampfireVnum` (the NPC; 0 = not available) and
+`CampfireSeconds` (40), and `grill` (fish item to grilled item). The bite tells the fish with the same `Fish` sub header, to the angler only. The campfire is put
+1 m ahead on walkable ground that is not water, not within 2 m of a portal's edge, and not in the copy of a dungeon, a war field or an arena; one for each
+player; it goes when its time ends or its owner leaves. A refused fire keeps the item. The NPC of `CampfireVnum` must be of the NPC kind in the monster data: it has no
+behaviour, and nothing hurts it (a blow, a skill, an area, an arrow), it gives no experience, drops, quest count or map rule, belongs to no spawn group, and is never saved. A stack of fish given to it
+within 3 m becomes the grilled item, the whole stack in one write unit; with no room nothing changes. What the grilled item does is the item's own data.
 
 ## 3. What the server adds
 

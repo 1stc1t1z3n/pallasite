@@ -61,6 +61,12 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
+        // A campfire grills the fish that are given to it (docs/design/fishing.md)
+        if (player is PlayerEntity cook && _fishing is { } fire && entity is MonsterEntity { CampfireOf: not null })
+        {
+            return fire.GrillAsync(cook, entity, item);
+        }
+
         // The Fisherman upgrades a rod that is given to him (docs/design/fishing.md)
         if (player is PlayerEntity angler && _fishing is { } fishing && fishing.IsFisherman(entity.EntityClass) && fishing.File.RodNumber(item.ItemId) > 0)
         {

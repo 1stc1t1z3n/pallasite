@@ -34,3 +34,12 @@ In the data folder, with the other data files. No file means nobody can fish (ev
 |`places`|`id`, `maps` (a map is in one place only), `nothing` (weight of a bite of nothing) and `fish` with `fish` (an id) and `weight`|
 
 The design page has a small example. A mistake in the file stops the start with the reason.
+
+## Marble, Book and campfire
+
+|Option|Type|Default|Description|
+|---|---|---|---|
+|`CampfireVnum`|`uint`|`0`|The NPC that is the campfire (its row must be of the NPC kind); 0 turns the campfire off|
+|`CampfireSeconds`|`int`|`40`|How long it burns (1 to 3600)|
+
+The Book is an item of a `Game:Special:Kinds` entry with the effect `FishingBook`. In `fishing.json`: `marbles` (`item`, `minutes`), `campfireItem`, `grill` (`from`, `to`), and on a place `fishWithBook` (a second list of fish, used by who has a Book).

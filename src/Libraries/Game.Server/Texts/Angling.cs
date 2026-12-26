@@ -91,6 +91,38 @@ public static partial class Texts
             "A melhoria falhou: a cana ficou +{0}.",
             "The upgrade failed: the rod is now +{0}.");
 
+        public static readonly Text MarbleOn = new("fishing.marble-on",
+            "A Conta de Pesca mostra-te o peixe durante {0} minutos.",
+            "The Fishing Marble shows you the fish for {0} minutes.");
+
+        public static readonly Text NoCampfire = new("fishing.no-campfire",
+            "Não podes acender uma fogueira aqui.",
+            "You cannot light a campfire here.");
+
+        public static readonly Text CampfireBurning = new("fishing.campfire-burning",
+            "Já tens uma fogueira acesa.",
+            "You already have a campfire burning.");
+
+        public static readonly Text CampfireNoPlace = new("fishing.campfire-no-place",
+            "Não há chão firme à tua frente para a fogueira.",
+            "There is no firm ground in front of you for the campfire.");
+
+        public static readonly Text CampfireLit = new("fishing.campfire-lit",
+            "A fogueira arde durante {0} segundos.",
+            "The campfire burns for {0} seconds.");
+
+        public static readonly Text CampfireTooFar = new("fishing.campfire-too-far",
+            "Estás longe demais da fogueira.",
+            "You are too far from the campfire.");
+
+        public static readonly Text CampfireNotFish = new("fishing.campfire-not-fish",
+            "Isto não se grelha.",
+            "This cannot be grilled.");
+
+        public static readonly Text Grilled = new("fishing.grilled",
+            "Grelhaste: {0}.",
+            "Grilled: {0}.");
+
         public static readonly Text UpgradeBusy = new("fishing.upgrade-busy",
             "Não podes melhorar a cana agora.",
             "You cannot upgrade the rod now.");

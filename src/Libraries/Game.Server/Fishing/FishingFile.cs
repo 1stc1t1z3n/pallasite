@@ -63,6 +63,26 @@ internal sealed class FishingPlace
     public List<string> Maps { get; init; } = [];
     public int Nothing { get; init; }
     public List<PlaceFish> Fish { get; init; } = [];
+
+    /// <summary>The list used by a player who has the Fishing Book; absent or empty: the usual list (the same <see cref="Nothing"/> weight)</summary>
+    public List<PlaceFish>? FishWithBook { get; init; }
+
+    /// <summary>The list a cast draws from</summary>
+    public List<PlaceFish> ListFor(bool book) => book && FishWithBook is { Count: > 0 } ? FishWithBook : Fish;
+}
+
+/// <summary>A Fishing Marble: the item, and how long its effect lasts (one use of the item gives it)</summary>
+internal sealed class MarbleKind
+{
+    public uint Item { get; init; }
+    public int Minutes { get; init; } = 20;
+}
+
+/// <summary>A fish that is put on the campfire and what it becomes (the whole stack)</summary>
+internal sealed class GrillRow
+{
+    public uint From { get; init; }
+    public uint To { get; init; }
 }
 
 /// <summary>A bait: the item and the strength it adds to the rod while it is on it</summary>
@@ -87,6 +107,15 @@ internal sealed class FishingFile
     public List<BaitKind> Baits { get; init; } = [];
     public List<FishKind> Fish { get; init; } = [];
     public List<FishingPlace> Places { get; init; } = [];
+
+    /// <summary>The items that are a Fishing Marble</summary>
+    public List<MarbleKind> Marbles { get; init; } = [];
+
+    /// <summary>The item that puts a campfire in the world (needs <c>Game:Fishing:CampfireVnum</c>); 0 for none</summary>
+    public uint CampfireItem { get; init; }
+
+    /// <summary>What the campfire grills: the fish items and the grilled ones</summary>
+    public List<GrillRow> Grill { get; init; } = [];
 
     public const int MaxRods = 20;
 
@@ -119,6 +148,10 @@ internal sealed class FishingFile
 
     internal int RodNumber(uint item) => Rods.IndexOf(item) + 1;
 
+    internal MarbleKind? MarbleOf(uint item) => Marbles.FirstOrDefault(m => m.Item == item);
+
+    internal GrillRow? GrillOf(uint item) => Grill.FirstOrDefault(g => g.From == item);
+
     internal BaitKind? BaitOf(uint item) => Baits.FirstOrDefault(b => b.Item == item);
 
     internal FishingPlace? PlaceOf(string map) => Places.FirstOrDefault(p => p.Maps.Contains(map, StringComparer.OrdinalIgnoreCase));
@@ -139,6 +172,10 @@ internal sealed class FishingFile
                 return Fail(out error, $"fish {fish.Id}: the length needs 0 < min <= max <= record");
         }
 
+        if (Marbles.Any(m => m.Item == 0 || m.Minutes is < 1 or > 1440) || Marbles.Select(m => m.Item).Distinct().Count() != Marbles.Count)
+            return Fail(out error, "marbles: each one an item number (none twice) and minutes from 1 to 1440");
+        if (Grill.Any(g => g.From == 0 || g.To == 0 || g.From == g.To) || Grill.Select(g => g.From).Distinct().Count() != Grill.Count)
+            return Fail(out error, "grill: each fish item once, going to another item");
         if (Fish.Select(f => f.Id).Distinct().Count() != Fish.Count) return Fail(out error, "fish: an id is used twice");
         foreach (var place in Places)
         {
@@ -148,6 +185,13 @@ internal sealed class FishingFile
                 return Fail(out error, $"place {place.Id}: every fish must be one of the list of fish, with a weight from 0 to 100000");
             if (place.Fish.Select(f => f.Fish).Distinct().Count() != place.Fish.Count) return Fail(out error, $"place {place.Id}: a fish is listed twice");
             if (place.Nothing + place.Fish.Sum(f => f.Weight) <= 0) return Fail(out error, $"place {place.Id}: no weight at all");
+            if (place.FishWithBook is { } withBook)
+            {
+                if (withBook.Any(f => f.Weight is < 0 or > 100_000 || FishById(f.Fish) is null) || withBook.Select(f => f.Fish).Distinct().Count() != withBook.Count)
+                    return Fail(out error, $"place {place.Id}: fishWithBook needs fish of the list, once each, with a weight from 0 to 100000");
+                if (withBook.Count > 0 && place.Nothing + withBook.Sum(f => f.Weight) <= 0) return Fail(out error, $"place {place.Id}: no weight at all with the book");
+            }
+
         }
 
         if (Places.Select(p => p.Id).Distinct().Count() != Places.Count) return Fail(out error, "places: an id is used twice");

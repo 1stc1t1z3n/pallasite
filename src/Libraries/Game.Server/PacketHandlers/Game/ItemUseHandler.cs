@@ -41,11 +41,13 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
     private readonly SpecialItemGroups? _boxes;
+    private readonly Fishing.FishingService? _fishing;
 
     public ItemUseHandler(IItemManager itemManager, ILogger<ItemUseHandler> logger, IOptions<GameOptions> gameOptions,
-        SpecialItemGroups? boxes = null)
+        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null)
     {
         _boxes = boxes;
+        _fishing = fishing;
         _itemManager = itemManager;
         _logger = logger;
         _skillsOptions = gameOptions.Value.Skills;
@@ -81,6 +83,13 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         if (player is PlayerEntity timed && timed.IsHeld(item))
         {
             return; // expired (F2-05) or in the sash window (F2-04)
+        }
+
+        // the Fishing Marble and the campfire's item are used from the bag
+        if (_fishing is not null && player is PlayerEntity angler && ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position < player.Inventory.Size &&
+            await _fishing.TryUseAsync(angler, item))
+        {
+            return;
         }
 
         // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's

@@ -41,6 +41,9 @@ internal sealed class FishingSession
     public long BiteAt { get; set; }
 }
 
+/// <summary>A campfire a player lit: the NPC, its map, and the event that puts it out</summary>
+internal sealed record Campfire(Pallasite.Game.World.Entities.MonsterEntity Fire, Pallasite.API.Game.World.IMap Map, long EventId);
+
 /// <summary>The casts of a player, for the pace limit</summary>
 internal sealed class FishingPace
 {

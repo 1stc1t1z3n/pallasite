@@ -20,7 +20,7 @@ public partial class ItemDropPersistenceTests
 
     private async Task<(FishingService Service, ItemInstance Rod, FishingSession Session)> AnglerAsync(int bait = 10)
     {
-        var service = new FishingService(NullLogger<FishingService>.Instance, Options.Create(new GameOptions()), Substitute.For<IFileProvider>(), _itemManager);
+        var service = new FishingService(NullLogger<FishingService>.Instance, Options.Create(new GameOptions()), Substitute.For<IFileProvider>(), _itemManager, _events);
         FishingFile.TryParse($$"""
             { "rods": [ {{ROD_ITEM}}, 27402 ], "baits": [ { "item": {{BAIT_ITEM}}, "strength": 10 } ],
               "fish": [ { "id": "perch", "item": {{FISH_ITEM}}, "difficulty": 5, "timing": "always" } ], "places": [] }
