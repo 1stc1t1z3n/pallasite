@@ -15,6 +15,22 @@ times a second, to find that it had nothing to do. Now it does not look.
 | The first player arrives | those monsters get a new moment for their next step, anywhere in the next 15 s, so they do not all walk at once |
 
 Life lost, poison, stuns, respawns, the clock of a place and the timers of the items never depended on the visits: they have lists and events of their own.
+The events (`EventSystem`) wait in a queue by time too: with the classic respawn each place has a clock, 30,000 in a realm, and the tick walked them all.
+
+## Measured
+
+A generated realm in the `Single` server: 37 maps, 122,840 monsters, no player, terrain files with no sectree of one kind only (the worst case for memory). Release, 100 Hz, on a
+machine with other work on it, 26 Dec 2026.
+
+| | Before | After |
+|---|--:|--:|
+| one tick, settled | 5.2 to 6.4 ms | 0.01 to 0.03 ms |
+| share of a core | 54 to 68 % | 1.4 to 5 % |
+| one tick with the classic respawn clocks | 7.8 ms | 0.04 ms |
+| memory of the process | 1,885 MB | 790 MB |
+| allocated by the start | 4.4 GB | 0.6 GB |
+
+The memory and the start are the terrain: a byte for each cell in place of four, and one buffer for all the sectrees. The first tick still takes about half a second: every monster enters in it.
 
 ## What a player finds on arrival
 
