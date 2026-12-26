@@ -1,0 +1,336 @@
+# Parity with the classic game
+
+Owner: `qa-automation`. Sources read on 26 Dec 2026.
+
+This page says, rule by rule, what the classic game does, where that is known from, what our server does **by default**,
+and which test proves it. "Is the base proven against the original?" is answered by the count at the end, and today the
+answer is: only in part.
+
+## How to read it
+
+The short name in the Source column is a link to the page.
+
+| State | Meaning |
+|---|---|
+| PROVEN | A public source gives the number, we do the same, and a test compares against the source's number |
+| CONFIRMED | No public page settles it; the project checked it by other means, and our code was read against the result |
+| TESTED | A test pins what we do, but no source gives the number it pins |
+| DIFFERENT ON PURPOSE | A decision, written where the row says |
+| WRONG | A public source or our own check says otherwise |
+| MISSING | The server does not have the rule |
+| UNKNOWN | No reliable answer. `Q` = the number of the question asked. A test of ours may still pin our choice |
+
+- The sources are public wikis and player guides. Most describe **today's** game, which is not always the classic one. A
+  WRONG against such a page is a lead for the owner to decide, not an order to change: combat and pace do not change
+  without the owner.
+- "By default" is the code's default. Where the shipped configuration differs, the row says so.
+- Numbers that the server reads from the operator's data files (monsters, items, skills, upgrade chances) are not in this
+  repository, so nothing here can prove them.
+- `S/` is `src/Libraries/Game.Server/`. `CP` is `src/Tests/Game.Tests/ClassicParityTests.cs`. Other test names are
+  classes of `src/Tests/Game.Tests` unless they start with `E2E/`.
+- Off by default: monster regeneration, dynamic respawn, monster skills, the required item of a private shop, and the PvP
+  modes in code (the shipped configuration turns the modes on). All rates are x1.
+
+## 1. Characters: stats, HP and SP, points
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Start STR/VIT/DEX/INT: warrior, ninja, sura, shaman | 6/4/3/3, 4/3/6/3, 5/3/3/5, 3/4/3/6 | [status] | `S/Extensions/ConfigurationExtensions.cs:27` | CP `StartingStats` | PROVEN |
+| HP a point of VIT, SP a point of INT, the start points too | 40 and 20 | [status] | `S/World/Entities/PlayerEntity.cs:527` | CP `StartingStats` | PROVEN |
+| Base HP and SP before VIT and INT | HP 600, 650, 650, 700; SP 200 | no public source | `S/Extensions/ConfigurationExtensions.cs:31` | CP `HpAndSp_AtTheStartAndALevel` | CONFIRMED |
+| HP and SP gained a level | 36 to 44 HP and 18 to 22 SP, drawn once and kept | no public source | `S/World/Entities/PlayerEntity.cs:833` | CP `HpAndSp_AtTheStartAndALevel` | CONFIRMED |
+| Status points | 1 a quarter of the level, the fourth quarter levels up; none after level 90 | [exp], [status] | `S/StatusPointRules.cs:7` | CP `StatusPoints` | PROVEN |
+| Each quarter of a level refills HP and SP | yes | no public source | `S/World/Entities/PlayerEntity.cs:3320` | `KillExperiencePacketTests` (the points are sent) | CONFIRMED |
+| Most a stat can be raised | 90, the start value included | no public source | `S/Commands/StatValCommand.cs:18` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| Taking points back (`/stat-`) | one a reset item, never below the start, not while transformed | no public source | `S/Commands/StatMinusCommand.cs:12` | `CommandTests` | CONFIRMED |
+| Spending several points with one command | the classic command spends one; not sure about a second one | - | any count up to what is left | `CommandTests` | UNKNOWN Q4 |
+| Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
+| Support skill points | 1 a level from level 9 | no public source | from level 10, and a level gained alone gives none; `S/World/Entities/PlayerEntity.cs:2876` | - (a test that fails today belongs to the fix) | WRONG |
+| Lycan class | a fifth class of today's game | [status] | four classes | - | MISSING |
+
+## 2. Combat
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Attack of warrior and sura | 2 a point of STR | [status] | `S/World/Entities/PlayerEntity.cs:2920` | CP `WarriorAndSura_GainTwoAttackForEachStrength` | PROVEN |
+| Attack of each class, on foot and riding | 2 x level + (4 STR + 2 DEX) / 3 for the ninja, INT in place of DEX for the shaman, 2 STR for the others; riding adds by the horse level (public pages disagree) | no public source | `S/World/Entities/PlayerEntity.cs:2920` | CP `AttackGradeByClass` | CONFIRMED |
+| Defence without armour | level + 0.8 VIT, cut down (public pages disagree) | no public source | `S/World/Entities/PlayerEntity.cs:2441` | CP `DefenceWithoutArmour` | CONFIRMED |
+| Armour | defence value + 2 x upgrade value of body, helmet, boots and shield | no public source | `S/World/Entities/PlayerEntity.cs:2441` | `CommandTests` | CONFIRMED |
+| Defence follows level and VIT | at once | no public source | only when the equipment changes, at load or with a horse; `S/World/Entities/PlayerEntity.cs:3344`, `:2866` | - (a test that fails today belongs to the fix) | WRONG |
+| Riding: armour part at least the horse's armour | yes | no public source | not there | - | MISSING |
+| Hit rate (multiplies the damage) | (A + 210) / 300 - 0.3 (2E + 5) / (E + 95), with A and E up to 90 from DEX and the ATTACKER's level | no public source | `S/World/Entities/Entity.cs:393` | CP `HitRate` | CONFIRMED |
+| Weapon roll and weapon upgrade bonus | both count twice; the hit rate does not reduce the upgrade bonus | no public source | `S/World/Entities/Entity.cs:435` | `AttackGradeTests`, `NormalHitTests` | CONFIRMED |
+| Critical hit | double damage, the percent as it is | [bonuses], [pierce] | `S/World/Entities/Entity.cs:857` | `NormalHitTests.Critical_OnNormalHits_IsTheRawPercentage` | PROVEN |
+| Critical and pierce of a skill | from 10 %: 5 + (p - 10) / 4; below: half | no public source | `S/World/Entities/Entity.cs:590` | `SkillDamageTests.SoftCap_HalvesThenQuarters` | CONFIRMED |
+| Piercing hit | the target's defence is added back | [pierce] | `S/World/Entities/Entity.cs:880` | `NormalHitTests.Penetration_OnNormalHits_FallsWithTheVictimsResistance` | PROVEN |
+| Block (melee) and dodge (arrows) | the item's percent avoids the hit; skills are not avoided; DEX gives none | [bonuses] | `S/World/Entities/Entity.cs:829` | `DodgeBlockTests` | PROVEN |
+| Resistances to critical and pierce | taken off the attacker's chance | [bonuses] | `S/World/Entities/Entity.cs:857` | `NormalHitTests.Critical_LessTheVictimsResistance` | PROVEN |
+| Bonus against monster families | only the first family that fits, plus the bonus against monsters | no public source | `S/World/Entities/Entity.cs:622` | `AttackBonusTests` | CONFIRMED |
+| Where a weapon resistance applies | after the defence and the damage floor | no public source | before the defence; `docs/design/item-bonuses.md`; `S/World/Entities/Entity.cs:476` | `NormalHitTests` | DIFFERENT ON PURPOSE |
+| Damage under 3 (melee and skills) | a draw of 1 to 5 | no public source | `S/World/Entities/Entity.cs:461` | `NormalHitTests` | CONFIRMED |
+| A player's arrow | no floor; loses 5 % a metre beyond 5 m plus the range bonus | no public source | `S/World/Entities/PlayerEntity.cs:2331` | `BowTests.ArrowDamage_FallsWithTheDistance_AsTheOriginal` | CONFIRMED |
+| Player attack speed at the start | 100 | [aspd] | `src/Libraries/Pallasite.Protocol/PlayerConstants.cs:8` | CP `DefaultAttackSpeed` | PROVEN |
+| Highest attack and movement speed | 170 and 200; monsters 250 (public pages disagree) | no public source | `S/World/Entities/Entity.cs:125` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| Damage on another empire's map | the attacker does 90 %, against players and monsters | no public source | not there | - | MISSING |
+| Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `S/Extensions/GameOptions.cs:1014`, `:970` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| Push of the last blow of a combo | the client decides; the server takes it within limits (2.5 m to take hold, 3 s held) | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
+| Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s for all, slow 4 s; `S/Extensions/GameOptions.cs:976` | `HitBonusTests` | WRONG |
+| HP and SP steal | works on 1 hit in 10 | no public source | on every hit; `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` | WRONG |
+| Poison | never kills | no public source | can kill; `S/World/Entities/Entity.Status.cs:193` | - | WRONG |
+| Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
+| Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
+| Two arrows of a double shot | each a hit of its own | - | share one hit (owner's decision); `S/World/Entities/Entity.cs:881` | `SkillHitsInTimeTests` | DIFFERENT ON PURPOSE |
+| No cap on combat bonuses | - | - | no cap; `docs/plan/BACKLOG.md` "Decisions" (owner) | `AttackBonusTests` | DIFFERENT ON PURPOSE |
+
+## 3. Skills
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Group of skills chosen | at level 5 | [training] | `S/Skills/PlayerSkills.cs:46` | CP `WhenSkillsStartAndBecomeMaster` | PROVEN |
+| Master (M1) | between 17 and 20 points, certain at 20 | [master] (player guides) | `S/Skills/PlayerSkills.cs:387` | CP `WhenSkillsStartAndBecomeMaster` | PROVEN |
+| Chance at 17, 18, 19 | 1 in 4, 1 in 3, 1 in 2 | no public source | `S/Skills/PlayerSkills.cs:387` | `CommandTests.SkillUp_TheChanceToBecomeMaster_IsOneInFourThreeTwo_ThenCertain` | CONFIRMED |
+| Books from M1 to G1 | 55 successful reads: 1 at M1, one more each step, 10 at M10 | [book] | `S/Skills/PlayerSkills.cs:282` | CP `FiftyFiveBooksFromM1ToG1` | PROVEN |
+| A book costs | 20,000 experience | [book] | `S/Extensions/GameOptions.cs:867` | CP `SkillBooks_CostAndWait` | PROVEN |
+| Wait between books | 18 to 30 hours (another page: about 24) | [books-sg] | `S/Extensions/GameOptions.cs:872` | CP `SkillBooks_CostAndWait` | PROVEN |
+| Chance of a book | 35 %, certain with the bonus item | no public source | `S/Skills/PlayerSkills.cs:953` | `CommandTests.LearnSkillByBook_ReadsAboveSixtyFive_AndAlwaysCostsTheExperience` | CONFIRMED |
+| Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
+| Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
+| Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
+| Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN Q43 |
+| Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour | no public source | not worked out | - | MISSING |
+| Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
+
+## 4. Regeneration and potions
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Natural HP regeneration | every 3 s, 15 + 5 % after 3 s without moving, hitting or being hit, else 15 + 1 %; combat never stops it | no public source | 5 % standing, 1 % not, and nothing for 10 s after damage; `S/World/Entities/PlayerEntity.cs:2999` | `BonusRegenTests` (the item bonus) | WRONG |
+| Natural SP regeneration | its own amounts, by kind of class and by resting, moving or attacked (for example 10 + 3 % for a resting shaman) | no public source | the same numbers as HP; `S/World/Entities/PlayerEntity.cs:3033` | - | WRONG |
+| Poison and regeneration | poison stops it | no public source | it goes on | - | WRONG |
+| Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
+| How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | CONFIRMED |
+| Red potions on the first login | a new character gets some, not tradeable | [potion] | weapon and armour only | - | MISSING |
+| Monster regeneration | from the first damage, every few seconds, during the fight too | no public source | only out of combat (owner's decision), and off by default; `docs/design/monster-regeneration.md`; `S/Extensions/GameOptions.cs:480` | `MonsterRegenTests` | DIFFERENT ON PURPOSE |
+
+## 5. Experience
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Monster at or below the player | 100 % down to -1, then 98, 96, 94, 92, 90, 85, 80, 70, 50, 30, 20, 10, 5, 1 % at -15 | [exp] | `src/Core/Core/Constants/ExperienceConstants.cs:14` | CP `ExperienceOfAMonsterAtOrBelowThePlayer` | PROVEN |
+| Monster above the player | +2 % a level to 130 % | [exp] | +5 % a level to 180 %; `docs/design/game-loop-and-balance.md` 2.4 | `ExpRulesTests` | DIFFERENT ON PURPOSE |
+| Most one kill gives | a tenth of the level (a wiki of today's game says 20 %) | no public source | `S/PartyExperience.cs:54`; `docs/design/exp-rules.md` | CP `OtherConfirmedNumbers`, `ExpRulesTests` | CONFIRMED |
+| Experience needed a level | 300 at level 1, then its own table | [exp-fr] | our own curve (owner's decision); `docs/design/game-loop-and-balance.md` 2.6 | `ExperienceCurveTests` | DIFFERENT ON PURPOSE |
+| Highest level | 120 today | [exp] | 99 (owner's decision, same page) | - | DIFFERENT ON PURPOSE |
+| Server rate | x1 on official servers | - | x1 by default; the launch rates are the owner's; `S/Extensions/GameOptions.cs:325` | `RatesOptionsTests` | TESTED |
+| Party bonus for 2 to 8 | 12, 18, 26, 40, 53, 70, 100 % | [exp], [party] | `S/Extensions/GameOptions.cs:344` | `PartyExperienceTests.TheDefaultBonus_IsTheWikisBySharingMembers` | PROVEN |
+| Party together for 30 minutes | +5 % | [exp] | `S/PartyExperience.cs:15` | CP `PartyTimeBonus` | PROVEN |
+| Party split | equal, or in proportion to the levels | [party] | `S/PartyExperience.cs` | `PartyExperienceTests.ByLevel_ShareInProportionToLevel_EachWithItsOwnLevelFactor` | PROVEN |
+| Range to share and to count an attacker | 50 m from the monster | no public source | `S/PartyExperience.cs:12` | CP `OtherConfirmedNumbers`, `E2E/PartyExperienceTests` | CONFIRMED |
+| A member who does nothing gets nothing | not in the classic game | - | 120 s of taking part; `docs/design/party-taking-part.md` | `PartyTakingPartTests` | DIFFERENT ON PURPOSE |
+| Several attackers: experience | the biggest damager first gets 20 %, the rest is split by damage | no public source | all split by damage; `S/DamageSplit.cs:168` | `DamageSplitTests` | WRONG |
+| A monster called by a metin stone | gives half its experience to the stone | no public source | the whole goes to the players | - | MISSING |
+
+## 6. Drops and yang
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Drop chance by level difference, normal and boss | normal: the experience list at or below, +5 a level above up to 180; bosses 1, 3, 5, 7, 15, 30, 60, 90 to 99, 100, then +5 to 180; rare 10 and 5 point jumps | no public source | `S/Extensions/GameOptions.cs:831` | `EconomyDropsTests.DropPercentages_WithoutConfiguredTables_AreTheOriginal` | CONFIRMED |
+| Chance of yang by monster rank | 20, 20, 25, 30, 50, 100 %, by the same level list | no public source | `S/Services/DropProvider.cs:347` | `EconomyDropsTests.GoldDropPercent_LikeTheOriginal` | CONFIRMED |
+| Bursts of yang | 1 kill in 100: 10 piles; a boss: 25 to 35 piles; rare x10 and x5 | no public source | `S/Services/DropProvider.cs:375` | `EconomyDropsTests`, `E2E/MonsterGoldTests` | CONFIRMED |
+| Who owns the items | with several items they go in turn to those with at least 10 % of the damage; a party rotates | no public source | all to one owner; `S/World/Entities/MonsterEntity.cs:639` | `DamageSplitTests` | WRONG |
+| Only the owner may pick up | 30 s | no public source | `S/Extensions/GameOptions.cs:801` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| Time on the ground | items and monster yang 5 min, yang a player drops 150 s | no public source | `S/World/Entities/GroundItem.cs:17` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| More drops with a positive rank | +1 % to +5 % | [rank] | none | - | MISSING |
+
+## 7. Upgrading and item bonuses
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
+| Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
+| A scroll that keeps the level on failure | a wiki names a magic stone; our own check found none | [upgrade] | no such kind; `S/PlayerUtils/RefineTables.cs:15` | - | UNKNOWN Q25 |
+| Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
+| Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
+| Percent bonus to maximum HP and SP | adds at most 3,500 HP and 800 SP | no public source | `S/World/Entities/PlayerEntity.cs:579` | `EquipmentBonusTests` | CONFIRMED |
+| Sash absorption | 25 % today | - | 20 % (owner's decision); `docs/design/game-loop-and-balance.md` | `SashCapTests` | DIFFERENT ON PURPOSE |
+
+## 8. Items and inventory
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Bag | pages of 45; not sure how many the classic had (maybe 2) | - | 4 pages; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | UNKNOWN Q27 |
+| Largest stack | 200 | no public source | `S/PlayerUtils/Inventory.cs:426` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| Most yang held | 1,999,999,999 | [shop] | `S/YangLimit.cs:12` | CP `YangAndShopLimits`, `YangLimitTests` | PROVEN |
+| Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | CONFIRMED |
+| Level, class and gender to wear | from the item data | - | from the item data | `CommandTests` | TESTED |
+| Belt and its slot | today's game | - | cannot be worn | - | MISSING |
+
+## 9. Monsters and metin stones
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Aggressive sight | from the monster data; not sure of the classic values | - | from the data, else 20 m; `S/World/AI/SimpleBehaviour.cs:104` | `AggressiveMonsterTests` | UNKNOWN Q28 |
+| Giving up a chase: distance | target 40 m away | no public source | `S/World/AI/SimpleBehaviour.cs:102` | `MonsterAggroTests` | CONFIRMED |
+| Giving up a chase: time | 15 s without being HIT, and 50 m from where it was last hit | no public source | 15 s without ATTACKING; `S/World/AI/SimpleBehaviour.cs:295` | `MonsterAggroTests` | WRONG |
+| After giving up | walks back to where it was last hit; when the target was too far it stays; no instant recovery | no public source | always walks back to the spawn; `S/World/AI/SimpleBehaviour.cs:325` | `MonsterAggroTests` | WRONG |
+| Respawn | each place has its own clock that fills what is missing; a group is missing when its leader is | no public source | counted from when the whole group is gone; `S/World/Entities/MonsterEntity.cs:712` | `RegenClockTests` | WRONG |
+| How long a body stays | about 2 s, not sure | - | 5 s; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN Q31 |
+| Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `S/Extensions/GameOptions.cs:504` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
+| A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | CONFIRMED |
+| Monster skills | in the monster data | - | off by default; `S/Extensions/GameOptions.cs:1124` | `MonsterSkillTests` | TESTED |
+| Metin stone calls its groups | 10 waves: 1, 1, 2, 2, 2, 2, up to 3, 3, 3, 3 | [metin] | `S/World/AI/StoneBehaviour.cs:112` | CP `MetinStoneWaves` | PROVEN |
+| At which HP each wave | the first at the first real damage, then each 10 %; only the lowest of skipped steps | no public source | `S/World/AI/StoneBehaviour.cs:90` | `MetinStoneTests` | CONFIRMED |
+
+## 10. Death
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Experience lost | levels 10-27: 4 %, 28-44: 3 %, 45-62: 2 %, 63 and above: 1 % of the level | no public source | always 3 %; `docs/design/game-loop-and-balance.md` 2.5; `S/Extensions/GameOptions.cs:416` | CP `ADeathTakesThreePercent_AtMost800000` | DIFFERENT ON PURPOSE |
+| Most lost | 800,000 | [exp] | `S/Extensions/GameOptions.cs:422` | CP `ADeathTakesThreePercent_AtMost800000` | PROVEN |
+| Nothing lost in town or to a player | yes | [exp] | `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests.WhatTheRuleSpares_LosesNothingAsync` | PROVEN |
+| Chance of losing, lowest level | 1 death in 3, from level 10 | no public source | `S/Extensions/GameOptions.cs:413` | `DeathLossTests` | CONFIRMED |
+| Reviving in town, HP, protection | 7 s; 50 HP; 5 s of protection after "here", ended by the first attack | no public source | `S/Extensions/GameOptions.cs:438` | CP `OtherConfirmedNumbers`, `RestartRulesTests` | CONFIRMED |
+| Wait before reviving here | 10 s is likely, not sure | - | 10 s; `S/Extensions/GameOptions.cs:441` | `RestartRulesTests` | UNKNOWN Q18 |
+| Protection on entering the game | 5 s | no public source | only after "here" | - | MISSING |
+| Reviving by itself | in town after 180 s | no public source | not there | - | MISSING |
+| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it (no item gives it by default); no halving item; `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests` | MISSING |
+| Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
+
+## 11. Alignment and PvP
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Time online outside safe zones | 1 point in 2 minutes; 6 a minute while negative | [rank] | `S/AlignmentRules.cs:62` | CP `AlignmentByTimeOnline`, `AlignmentTests` | PROVEN |
+| Murder of one's own kingdom | 2,000, shared by the group | [rank], [party] | `S/AlignmentRules.cs:14` | CP `AlignmentOfAMurder`, `AlignmentTests` | PROVEN |
+| Alignment from monsters | at most 10 levels below; +0.2, or +0.7 while negative (a wiki says 9 and more for higher ones) | no public source | `S/AlignmentRules.cs:29` | `AlignmentTests.MonsterKill_ByTheLevelDifferenceAndTheAlignment` | CONFIRMED |
+| Who gets it | the biggest damager | no public source | the one who hits last; `S/World/Entities/Entity.cs:975` | - | WRONG |
+| Protection of the low levels | below level 15, on the maps of one's own empire | no public source | below level 30; `S/Extensions/GameOptions.cs:1038` | `PvpModeTests` | WRONG |
+| Killer mark | 30 s from the first attack, not renewed, gone at death | no public source | `S/Extensions/GameOptions.cs:1040` | CP `OtherConfirmedNumbers`, `PvpModeTests` | CONFIRMED |
+| A challenge nobody answers | stays 10 minutes, as a duel does | no public source | lapses after 30 s; `docs/design/pvp-duels.md` | `PvpManagerTests` | DIFFERENT ON PURPOSE |
+
+## 12. Party
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Members, level gap to the leader | 8, 30 levels | [party] | `S/PartyRules.cs:25` | CP `GuildAndPartyLimits`, `PartyGuildHandlerTests` | PROVEN |
+| The leader leaves, or only two are left | the party ends; logging out keeps the member | no public source | `S/PartyManager.cs:67` | `PartyGuildHandlerTests`, `E2E/PartyTests` | CONFIRMED |
+| Leaving inside a dungeon | not possible | no public source | possible; `S/PacketHandlers/Game/Party/PartyLeaveHandler.cs:25` | - | MISSING |
+| Roles given by the leader | several: attack, speed, defence and others, by Leadership | [leadership] | only the attacker; `S/PartyRoles.cs:13` | `PartyRolesTests` | MISSING |
+
+## 13. Guild
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Founding | level 40, 200,000 yang | [guild] | `S/Extensions/GameOptions.cs:733` | CP `GuildAndPartyLimits`, `E2E/GuildFoundingTests` | PROVEN |
+| A war needs | 8 members and ranking points on both sides, the other master online; no guild level (a wiki of today's game says level 2) | no public source | `S/GuildWars/GuildWarManager.cs:330` | CP `GuildAndPartyLimits`, `E2E/GuildWarTests` | CONFIRMED |
+| Wait after leaving or disbanding | 1 day or 3 and 7: not sure (a wiki of today's game says 7) | [guild] | 1 and 1; `S/Extensions/GameOptions.cs:725` | `GuildTests` | UNKNOWN Q37 |
+| Members by guild level | 32, then +2 a level, 90 at most | [guild] | from the operator's data file; `S/PlayerUtils/GuildExperienceManager.cs:26` | - | UNKNOWN |
+| Guild skills and points | 1 point a level, skills up to 7 | [guild] | none (CG-12) | - | MISSING |
+| Land and buildings | exist | [guild] | none (CG-14) | - | MISSING |
+
+## 14. Trade, shops, storage, market
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| Trade between players | no numbers | - | `docs/design/trades.md` | `E2E/TradeTests` | TESTED |
+| Private shop slots | 40 | [shop] | `src/Libraries/Pallasite.Protocol/Packets/Game/PrivateShop/MyShopBuild.cs:14` | CP `YangAndShopLimits` | PROVEN |
+| Level to open a shop | none | no public source | 15; `S/Extensions/GameOptions.cs:1112` | - | WRONG |
+| Item needed to open a shop | a bundle, used up at each opening | no public source | none, the option is off; `S/Extensions/GameOptions.cs:1097` | - | WRONG |
+| Worn armour while opening | body armour must be off | no public source | not asked; `S/Shops/PrivateShop.cs:109` | - | WRONG |
+| Where a shop may open | anywhere (today: a market map) | no public source | safe zones of villages; `S/Extensions/GameOptions.cs:1109` | `E2E/PrivateShopPlaceTests` | WRONG |
+| Price limits | no bound items; own yang plus all prices under 2,000 million | no public source | `S/Shops/PrivateShop.cs:197` | `E2E/PrivateShopTests` | CONFIRMED |
+| Tax on a sale | a server setting, 0 when not set (a wiki of today's game says 3 %) | no public source | no tax and no setting | `E2E/PrivateShopTests` | CONFIRMED |
+| Storage page and first password | 45 places, `000000` | [store] | `S/PlayerUtils/StorageWindow.cs:35`, `S/PlayerUtils/StoragePassword.cs:14` | `E2E/StorageTests` (does not compare with 45) | TESTED |
+| Storage fee | 500 yang once | [store] | free; `S/Quest/StorageQuest.cs:21` | - | MISSING |
+| Wait between two openings of the storage | 10 s | no public source | none | - | MISSING |
+| One market for the three kingdoms; one channel at opening | three kingdom markets, several channels | - | one of each (owner's decision); `docs/design/player-market.md`, `docs/design/channels.md` | `E2E/MarketTests` | DIFFERENT ON PURPOSE |
+
+## 15. Horse
+
+| Rule | Classic game | Source | Ours | Test | State |
+|---|---|---|---|---|---|
+| First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `S/Extensions/GameOptions.cs:1321` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
+| Highest horse level | 40 today | [horse] | 30; `docs/design/horse.md` section 4; `S/HorseRules.cs:13` | `HorseRulesTests` | DIFFERENT ON PURPOSE |
+| Horse levels 2 to 30 by test | medals and tests, war horse at 35, military at 50 | [horse] | only the first horse; `docs/design/horse.md` | - | MISSING |
+| Riding skills | from horse level 11 and up | [horse] | none | - | MISSING |
+
+## 16. The rest that is missing
+
+| Rule | Classic game | Source | Ours | State |
+|---|---|---|---|---|
+| Fishing | from level 30, rod, bait, three clicks | [fishing] | the packet is read and ignored; `S/PacketHandlers/Game/NotAvailableYetHandlers.cs:62` | MISSING |
+| Mining | pickaxe and ore veins | [fishing] | none (CG-07) | MISSING |
+| Biologist | long quests from level 30 with lasting bonuses | [biologist] | none (CG-11) | MISSING |
+| Marriage | - | - | none (CG-10) | MISSING |
+| Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
+| Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
+
+## Count by state
+
+| State | Rows |
+|---|---:|
+| PROVEN | 33 |
+| CONFIRMED | 43 |
+| TESTED | 8 |
+| DIFFERENT ON PURPOSE | 15 |
+| WRONG | 19 |
+| MISSING | 26 |
+| UNKNOWN | 10 |
+| All | 154 |
+
+## WRONG and MISSING, by how much a player notices in the first ten hours
+
+Sizes: S a few days at most, M about a week, L more. None of these changes before the owner decides; combat and pace least of all.
+
+| # | What | State | Size | The test that would prove it |
+|---:|---|---|---|---|
+| 1 | Defence does not follow a level-up or a VIT point until the equipment changes | WRONG | S | A level and a VIT point move the defence at once |
+| 2 | Support skill points are not given | WRONG | S | Levels gained one by one from 9 give one point each |
+| 3 | Natural HP regeneration stops for 10 s after damage | WRONG | S | A seeded tick test: the small amount arrives during a fight |
+| 4 | SP regeneration has the numbers of HP | WRONG | S | A table by kind of class and by resting, moving, attacked |
+| 5 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
+| 6 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
+| 7 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
+| 8 | No red potions for a new character | MISSING | S | E2E: a new character has them, and cannot trade them |
+| 9 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 10 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 11 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 12 | Level 15, no bundle item, armour allowed and villages only, to open a shop | WRONG | S | E2E: each of the four rules |
+| 13 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
+| 14 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
+| 15 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
+| 16 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
+| 17 | No magic attack and magic defence of a player | MISSING | M | A table of both, and a skill and a monster blow that use them |
+| 18 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
+| 19 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 20 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 21 | No storage fee and no wait between openings | MISSING | S | E2E: 500 yang once; a second opening waits |
+| 22 | No automatic revival, no protection on entering the game | MISSING | S | 180 s after a death he is in town; protected on entry |
+| 23 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 24 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 25 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+
+[status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
+[exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
+[exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
+[party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe
+[leadership]: https://en-wiki.metin2.gameforge.com/index.php/Leadership
+[bonuses]: https://wiki.metin2sg.com/index.php/Bonuses
+[pierce]: https://de-wiki.metin2.gameforge.com/index.php/Chance_auf_durchbohrenden_Treffer
+[aspd]: https://de-wiki.metin2.gameforge.com/index.php/Angriffsgeschwindigkeit
+[training]: https://en-wiki.metin2.gameforge.com/index.php/The_training
+[master]: https://metin2-us.fandom.com/wiki/Skill_book
+[book]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Book
+[books-sg]: https://wiki.metin2sg.com/index.php/Books
+[soul]: https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone
+[aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword
+[potion]: https://en-wiki.metin2.gameforge.com/index.php/Red_Potion(S)
+[rank]: https://en-wiki.metin2.gameforge.com/index.php/Rank
+[upgrade]: https://en-wiki.metin2.gameforge.com/index.php/Upgrade_Items
+[metin]: https://en-wiki.metin2.gameforge.com/index.php/Metin:List
+[guild]: https://en-wiki.metin2.gameforge.com/index.php/Guilds
+[shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
+[store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
+[horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
+[fishing]: https://en-wiki.metin2.gameforge.com/index.php/Fishing
+[biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests
