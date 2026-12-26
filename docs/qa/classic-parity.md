@@ -280,13 +280,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 61 |
+| CONFIRMED | 67 |
 | TESTED | 17 |
 | DIFFERENT ON PURPOSE | 14 |
-| WRONG | 6 |
-| MISSING | 21 |
+| WRONG | 0 |
+| MISSING | 20 |
 | UNKNOWN | 12 |
-| All | 164 |
+| All | 163 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
