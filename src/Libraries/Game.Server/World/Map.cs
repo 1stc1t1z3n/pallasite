@@ -75,6 +75,11 @@ public class Map : IMap, IMovementTerrain
     /// </summary>
     private readonly double _dynamicMinFactor;
 
+    /// <summary>The classic respawn (<see cref="RespawnOptions.Classic"/>): on a map, not on the copy of a dungeon</summary>
+    private readonly bool _classic;
+    private readonly int _maxLeaderless;
+    private readonly bool _spreadClocks;
+
     /// <summary>The monsters that count and stand now, and the most that have stood at once (the map when it is full). Changed on the tick</summary>
     private int _standing, _full;
     private const int AROUND_LEADER = 5; // in the units of a spawn point: the missing members are put this close to the leader first
@@ -282,7 +287,13 @@ public class Map : IMap, IMovementTerrain
         Position = position;
         Width = width;
         Height = height;
-        _dynamicMinFactor = DynamicFactor(serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn ?? new RespawnOptions(), name);
+        var respawn = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn ?? new RespawnOptions();
+        (_classic, _maxLeaderless, _spreadClocks) = (respawn.Classic, respawn.MaxLeaderlessGroups, respawn.SpreadClocks);
+        _dynamicMinFactor = _classic ? 0 : DynamicFactor(respawn, name); // the classic clock ignores the dynamic respawn
+        if (_classic && (respawn.Dynamic || respawn.DynamicMaps.Values.Any(m => m.Enabled == true)) && Interlocked.Exchange(ref _classicWarned, 1) == 0)
+        {
+            _logger.LogWarning("Game:Respawn:Classic is on: the dynamic respawn (Game:Respawn:Dynamic, DynamicMaps) is ignored");
+        }
 
         TownCoordinates = townCoordinates is not null
             ? new TownCoordinates
@@ -330,6 +341,8 @@ public class Map : IMap, IMovementTerrain
 
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
 
+        NoteNothingWithoutExperience();
+
         // Populate map
         _spawnFailures = 0;
         _populating = true;
@@ -340,10 +353,27 @@ public class Map : IMap, IMovementTerrain
         }
 
         _populating = false;
+        if (_classic && Number == 0) StartClassicClocks();
         if (_spawnFailures > 0)
         {
             _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
         }
+    }
+
+    private static int _experienceNoted;
+
+    /// <summary>
+    /// With <c>Game:Drops:NothingWithoutExperience</c> on, says once (for the process) how many monsters and metins with drops of their own have no
+    /// experience, so an operator sees what he would lose
+    /// </summary>
+    private void NoteNothingWithoutExperience()
+    {
+        if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Drops.NothingWithoutExperience != true) return;
+        if (Interlocked.Exchange(ref _experienceNoted, 1) == 1) return;
+        var monsters = _monsterManager.GetMonsters();
+        var count = monsters.IsDefault ? 0 : monsters.Count(m => m.Experience == 0 && m.Type is EEntityType.MONSTER or EEntityType.STONE &&
+            (_dropProvider.GetMonsterDropsForMob(m.Id) is not null || _dropProvider.GetDropItemsGroupForMob(m.Id) is not null));
+        _logger.LogWarning("Game:Drops:NothingWithoutExperience is on: {Count} monsters with drops of their own have no experience and will drop nothing (quest items and dungeon copies excepted)", count);
     }
 
     /// <summary>How many ticks this map has run: "once in a tick" rules (the push) count with it</summary>
@@ -811,6 +841,77 @@ public class Map : IMap, IMovementTerrain
         return share >= 1.0 ? time : TimeSpan.FromSeconds(spawnPoint.RespawnTime * share);
     }
 
+    private static int _classicWarned;
+
+    /// <summary>The place has a clock of its own (<see cref="RespawnOptions.Classic"/>): it fills what is missing every <c>time</c> seconds, so a group does not come back by itself</summary>
+    internal bool UsesClassicClock(SpawnPoint? spawnPoint) => _classic && Number == 0 && spawnPoint is { RespawnTime: > 0 };
+
+    /// <summary>
+    /// A clock for each place with a time: every <c>time</c> seconds from its own start. The starts are within 16 s of the map's start, or each a
+    /// random moment of its own time with <see cref="RespawnOptions.SpreadClocks"/>
+    /// </summary>
+    private void StartClassicClocks()
+    {
+        foreach (var spawnPoint in _spawnPoints)
+        {
+            if (spawnPoint.RespawnTime <= 0) continue;
+            var period = TimeSpan.FromSeconds(spawnPoint.RespawnTime);
+            var first = _spreadClocks
+                ? TimeSpan.FromMilliseconds(Math.Max(MinRespawnRetry.TotalMilliseconds, _random.NextDouble() * period.TotalMilliseconds))
+                : period + TimeSpan.FromMilliseconds(_random.NextDouble() * ClassicStartSpread.TotalMilliseconds);
+            var point = spawnPoint;
+            var largest = LargestGroup(point);
+            _spawnEvents ??= [];
+            _spawnEvents.Add(_events.EnqueueEvent(() =>
+            {
+                ClassicTurn(point, largest);
+                return period;
+            }, first));
+        }
+    }
+
+    private static readonly TimeSpan ClassicStartSpread = TimeSpan.FromSeconds(16);
+
+    /// <summary>How many monsters the biggest group of a place has (the leader and its members): what the limit of leaderless monsters counts in</summary>
+    private int LargestGroup(SpawnPoint spawnPoint)
+    {
+        int Size(uint id) => _world.GetGroup(id) is { } g ? g.Members.Length + 1 : 1;
+        return spawnPoint.Type switch
+        {
+            ESpawnPointType.GROUP => Size(spawnPoint.Monster),
+            ESpawnPointType.GROUP_COLLECTION => _world.GetGroupCollection(spawnPoint.Monster) is { } c && c.Groups.Length > 0
+                ? c.Groups.Max(x => Size(x.Id)) : 1,
+            _ => 1,
+        };
+    }
+
+    /// <summary>
+    /// A turn of a place's clock. What is missing is a group whose leader's body is gone (or no group at all): it joins the leaderless ones of
+    /// the place, and a new one comes unless the leaderless monsters number the limit of the place's largest groups or more
+    /// </summary>
+    private void ClassicTurn(SpawnPoint spawnPoint, int largest)
+    {
+        if (_emptied) return;
+        var current = spawnPoint.CurrentGroup;
+        if (current is not null && current.Monsters.Count > 0 && !current.LeaderGone) return; // nothing is missing
+        var leaderless = spawnPoint.Leaderless;
+        if (current is { Monsters.Count: > 0 } && (leaderless is null || !leaderless.Contains(current)))
+        {
+            (spawnPoint.Leaderless ??= []).Add(current);
+            leaderless = spawnPoint.Leaderless;
+        }
+
+        var left = 0;
+        if (leaderless is not null)
+        {
+            leaderless.RemoveAll(g => g.Monsters.Count == 0);
+            foreach (var g in leaderless) left += g.Monsters.Count;
+        }
+
+        if (_maxLeaderless > 0 && left >= _maxLeaderless * largest) return;
+        SpawnGroup(new MonsterGroup { SpawnPoint = spawnPoint });
+    }
+
     private void SpawnGroup(MonsterGroup groupInstance)
     {
         var spawnPoint = groupInstance.SpawnPoint;
@@ -948,6 +1049,7 @@ public class Map : IMap, IMovementTerrain
                     break;
 
                 spawnPoint.CurrentGroup = groupInstance;
+                groupInstance.Leader = monster;
                 Join(groupInstance, monster);
 
                 break;
@@ -964,6 +1066,7 @@ public class Map : IMap, IMovementTerrain
 
         if (!TrySpawnMonster(group.Leader, spawnPoint, out var leader))
             return;
+        groupInstance.Leader = leader;
         Join(groupInstance, leader);
 
         foreach (var member in group.Members)
@@ -1065,6 +1168,7 @@ public class Map : IMap, IMovementTerrain
     public void EnqueueGroupRespawn(MonsterGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
+        if (UsesClassicClock(group.SpawnPoint)) return; // the clock of its place fills it
         if (group.SpawnPoint is null || _emptied) return; // a closed copy keeps no timer: its last monster leaves a tick after it stopped
 
         var respawnTime = TimeSpan.FromSeconds(group.SpawnPoint.RespawnTime);

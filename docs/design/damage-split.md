@@ -18,14 +18,22 @@ When the monster dies:
 
 1. A line can be rewarded if its player is still here (see the table below). Lines of players still in the party they hit in are
    grouped, one attacker per party; the other lines are one attacker each. A group's damage is the sum of its lines.
-2. The monster's experience is split between the groups in proportion to their damage over **the damage of the lines that can
-   be rewarded**: a group that did `d` of it gets `E * d / R`, cut down. The damage of whoever cannot be rewarded, and the
-   remainder, is not in `R`: nobody's part shrinks because of them.
+2. The group with the **most damage** (a party counts as one, the damage of all its members added; the first to hit on a
+   tie) first takes a fifth of the monster's experience, `E / 5` cut down. The rest, `E - E / 5`, is split between all the
+   groups in proportion to their damage over **the damage of the lines that can be rewarded**: a group that did `d` of it gets
+   `(E - E / 5) * d / R`, cut down, and the group with the most has the fifth on top. Alone, the fifth and the rest are the whole.
+   The damage of whoever cannot be rewarded, and the remainder, is not in `R`: nobody's part shrinks because of them.
 3. A group then shares its part as today (`party-experience.md`): the bonus of the members near, the leader's mode, each
    member's level factor, the rate, the cap of a tenth of the level. The line with the most damage in the group speaks for it;
    a group whose line is not in a party (or the player left it) shares with nobody.
-4. The **drops** belong to the player of the line with the most damage in the group that did the most. Ties go to the first
-   line. The same player is the one the drop tables read and the name the ground items carry.
+4. The **drops**. The biggest damager is ONE character (the damage of his lines added, never a party's sum; alive, online, on the
+   map, within 50 m; the killer always; the first on a tie). His level and bonuses make the drop tables, the quest items are his, and
+   when only one item falls it is his. When **two or more items** fall they go in turn, from the last made to the first, to the
+   characters who did at least a tenth of all the damage and are online, on the map and within 50 m (alive or dead), highest first, and
+   begin again after the last; nobody with a tenth: nobody owns them. If the one whose turn it is has a party, the item goes to
+   the next member in the party's own turn (one pointer in the party, kept from monster to monster, in the order of the members), who
+   must be online, alive and within 30 m; nobody fits: he keeps it. Yang has no owner. Only the owner picks an owned item up, as before
+   (the owner's party members too is not done).
 
 Alone on a monster, the split is the whole experience and the owner the killer: nothing changes against before.
 
@@ -34,6 +42,13 @@ add up to at most `E` (checked by a property test), and removing a line that can
 group that does not hold it. Somebody who makes the others leave (kills them, in a duel or a fight where it is allowed) takes
 their part, as he would have by hitting more; a second account that hits once and leaves gives all to the first, which is a
 solo kill.
+
+## A monster called by a metin
+
+A monster a metin stone called (outside a dungeon's copy) gives the players half of its experience, cut down; the other half is added
+to the stone's own experience, which the rules above share out when the stone breaks. A stone that goes away unbroken takes it along.
+A stone with no experience of its own gets nothing, and then the monster gives the players all of it. The cap of one kill (a tenth of the
+level) stays, on each receiver.
 
 ## Who is rewarded
 
@@ -65,12 +80,13 @@ Monster `E = 1000`, level 50, players level 50, rates x1, no party bonus unless 
 | Case | Damage | Experience |
 |---|---|---|
 | A alone | A 100 | A 1000 |
-| A and B, not in a party | A 300, B 100 | A 750, B 250 |
-| A and B, equal | A 50, B 50 | 500 each |
+| A and B, not in a party | A 300, B 100 | A 800 (200 + 600), B 200 |
+| A and B, equal | A 50, B 50 | A 600 (the first to hit has the fifth), B 400 |
 | A and B in one party (12 %, equal parts) | A 300, B 100 | the group takes 1000, the pool is 1120, 560 each |
-| A and a party of B and C | A 200, B 100, C 100 | A 500, the group's 500 with 12 %: 560, 280 each |
+| A and a party of B and C | A 200, B 100, C 100 | a tie, A hit first: A 600, the group 400, with 12 % 448: 224 each |
+| A and a party of B and C | A 200, B 150, C 150 | the party did 300, the most: 200 + 800 x 300 / 500 = 680, A 320; the party's 680 with 12 % is 761: 380 each |
 | B offline | A 300, B 100 | A 1000 (B's damage is out of the total) |
-| B on another map, C in a party with him and near | A 300, B 100, C 100 | A 750, C 250 (a party of one line) |
+| B on another map, C in a party with him and near | A 300, B 100, C 100 | A 800, C 200 (a party of one line) |
 | killer B, A far away | A 300, B 100 (last hit) | B 1000 |
 | overkill | A 100, last hit of 500 on 10 left | counts 10 |
 | B and C join a party after hitting alone | A 100, B 60+10, C 60+10 | by the lines: A 100, B 60, C 60, the party 20: A is the owner |

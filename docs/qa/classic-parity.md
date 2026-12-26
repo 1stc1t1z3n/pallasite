@@ -128,8 +128,8 @@ The short name in the Source column is a link to the page.
 | Party split | equal, or in proportion to the levels | [party] | `S/PartyExperience.cs` | `PartyExperienceTests.ByLevel_ShareInProportionToLevel_EachWithItsOwnLevelFactor` | PROVEN |
 | Range to share and to count an attacker | 50 m from the monster | no public source | `S/PartyExperience.cs:12` | CP `OtherConfirmedNumbers`, `E2E/PartyExperienceTests` | CONFIRMED |
 | A member who does nothing gets nothing | not in the classic game | - | 120 s of taking part; `docs/design/party-taking-part.md` | `PartyTakingPartTests` | DIFFERENT ON PURPOSE |
-| Several attackers: experience | the biggest damager first gets 20 %, the rest is split by damage | no public source | all split by damage; `S/DamageSplit.cs:168` | `DamageSplitTests` | WRONG |
-| A monster called by a metin stone | gives half its experience to the stone | no public source | the whole goes to the players | - | MISSING |
+| Several attackers: experience | the one with the most damage (a party counts as one, its members' damage added) first gets 20 %, the rest is split by damage | no public source | `S/DamageSplit.cs` (`Experience`), `S/World/Entities/MonsterEntity.cs` (`GiveSplitExperience`) | `ClassicRewardTests`, `DamageSplitTests` | CONFIRMED |
+| A monster called by a metin stone | the players get half of its experience; the other half is added to the stone's own, shared out by the usual rules when the stone breaks (and lost with it when it does not); a stone with no experience gets nothing; a dungeon's copy keeps its own rules | no public source | `S/World/Entities/MonsterEntity.cs` (`ExperienceForPlayers`, `CalledBy`), `S/World/AI/StoneBehaviour.cs` | `ClassicRewardTests.AMonsterCalledByAStone_GivesHalfToThePlayers_AndHalfToTheStoneThatPaysItWhenItBreaks` | CONFIRMED |
 
 ## 6. Drops and yang
 
@@ -138,7 +138,7 @@ The short name in the Source column is a link to the page.
 | Drop chance by level difference, normal and boss | normal: the experience list at or below, +5 a level above up to 180; bosses 1, 3, 5, 7, 15, 30, 60, 90 to 99, 100, then +5 to 180; rare 10 and 5 point jumps | no public source | `S/Extensions/GameOptions.cs:831` | `EconomyDropsTests.DropPercentages_WithoutConfiguredTables_AreTheOriginal` | CONFIRMED |
 | Chance of yang by monster rank | 20, 20, 25, 30, 50, 100 %, by the same level list | no public source | `S/Services/DropProvider.cs:347` | `EconomyDropsTests.GoldDropPercent_LikeTheOriginal` | CONFIRMED |
 | Bursts of yang | 1 kill in 100: 10 piles; a boss: 25 to 35 piles; rare x10 and x5 | no public source | `S/Services/DropProvider.cs:375` | `EconomyDropsTests`, `E2E/MonsterGoldTests` | CONFIRMED |
-| Who owns the items | with several items they go in turn to those with at least 10 % of the damage; a party rotates | no public source | all to one owner; `S/World/Entities/MonsterEntity.cs:639` | `DamageSplitTests` | WRONG |
+| Who owns the items | one item: the biggest damager (one character, never a party's sum); two or more: in turn, from the last made, to those with at least 10 % of the damage, highest first, and a party's turn goes round its members within 30 m; nobody with a tenth: no owner; yang has none. In the owner's time only he takes it up, or a member of his own party, who hands it to him (alive on the map, within 50 m of the item, with room; else the usual refusal); a stranger, in a party or not, is refused (`PlayerEntity.OwnerInMyParty`) | no public source | `S/World/Entities/MonsterEntity.cs` (`CalculateDrops`, `ItemTurnOrder`, `PartyTurn`), `S/DamageSplit.cs` | `ClassicRewardTests` | CONFIRMED |
 | Only the owner may pick up | 30 s | no public source | `S/Extensions/GameOptions.cs:801` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Time on the ground | items and monster yang 5 min, yang a player drops 150 s | no public source | `S/World/Entities/GroundItem.cs:17` | CP `OtherConfirmedNumbers` (the 5 min) | CONFIRMED |
 | More drops with a positive rank | +1 % to +5 % | [rank] | none | - | MISSING |
@@ -171,16 +171,16 @@ The short name in the Source column is a link to the page.
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
 | Aggressive sight | from the monster data; not sure of the classic values | - | from the data, else 20 m; `S/World/AI/SimpleBehaviour.cs:104` | `AggressiveMonsterTests` | UNKNOWN Q28 |
-| Giving up a chase: distance | target 40 m away | no public source | `S/World/AI/SimpleBehaviour.cs:102` | `MonsterAggroTests` | CONFIRMED |
-| Giving up a chase: time | 15 s without being HIT, and 50 m from where it was last hit | no public source | 15 s without ATTACKING; `S/World/AI/SimpleBehaviour.cs:295` | `MonsterAggroTests` | WRONG |
-| After giving up | walks back to where it was last hit; when the target was too far it stays; no instant recovery | no public source | always walks back to the spawn; `S/World/AI/SimpleBehaviour.cs:325` | `MonsterAggroTests` | WRONG |
-| Respawn | each place has its own clock that fills what is missing; a group is missing when its leader is | no public source | counted from when the whole group is gone; `S/World/Entities/MonsterEntity.cs:712` | `RegenClockTests` | WRONG |
+| Giving up a chase: distance | target 40 m away: it forgets the target and stays where it is | no public source | `S/World/AI/SimpleBehaviour.cs` (`GIVE_UP_DISTANCE`) | `AggressiveMonsterTests.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
+| Giving up a chase: time | 15 s without being HIT and more than 50 m from where it was last hit (born, when never hit); one that cannot move: 15 s with the target out of reach; in a group only the leader decides | no public source | `S/World/AI/SimpleBehaviour.cs` (`Update`, `FollowedLeader`) | `AggressiveMonsterTests.GivesUpAfterFifteenSeconds_GoesHome_ThenAttacksWhoIsInSight`, `.ADodgingPlayerNearItsPlace_NeverMakesAMovingMonsterGiveUp`, `.ThatCannotMove_GivesUpAfterFifteenSecondsOutOfReach_AndStays`, `.InAGroup_OnlyTheLeaderGivesUp_TheFollowerGoesToIt` | CONFIRMED |
+| After giving up | walks back to where it was last hit; when the target was too far it stays; followers more than 10 m away go to the leader | no public source | `S/World/AI/SimpleBehaviour.cs` | `AggressiveMonsterTests.ItWalksBackToWhereItWasLastHit_NotToWhereItWasBorn`, `.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
+| Respawn | each place has its own clock that fills what is missing, every `time` seconds from its own start (within 16 s of the map's start, or spread by a setting); a group is missing once the body of the leader it came with is gone; a place does not fill while its leaderless monsters number 2 of its largest groups or more | no public source | built behind `Game:Respawn:Classic` (off): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`; with it off, a group comes back when all of it is dead | `ClassicRespawnTests` | BUILT, OFF |
 | How long a body stays | about 2 s, not sure | - | 5 s; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN Q31 |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `S/Extensions/GameOptions.cs:504` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | CONFIRMED |
 | Monster skills | in the monster data | - | off by default; `S/Extensions/GameOptions.cs:1124` | `MonsterSkillTests` | TESTED |
 | Metin stone calls its groups | 10 waves: 1, 1, 2, 2, 2, 2, up to 3, 3, 3, 3 | [metin] | `S/World/AI/StoneBehaviour.cs:112` | CP `MetinStoneWaves` | PROVEN |
-| At which HP each wave | the first at the first real damage, then each 10 %; only the lowest of skipped steps | no public source | `S/World/AI/StoneBehaviour.cs:90` | `MetinStoneTests` | CONFIRMED |
+| At which HP each wave | the first at the first real damage (99 %), then at 90, 80 ... 10 %; only the lowest of skipped steps. Checked once a second | no public source | `S/World/AI/StoneBehaviour.cs:90`: the same steps; differs only at exactly 90, 80 ... % (ours waits for the next point of life) and in that it looks at each hit, not once a second. Not changed | `MetinStoneTests` | CONFIRMED |
 
 ## 10. Death
 
@@ -204,7 +204,7 @@ The short name in the Source column is a link to the page.
 | Time online outside safe zones | 1 point in 2 minutes; 6 a minute while negative | [rank] | `S/AlignmentRules.cs:62` | CP `AlignmentByTimeOnline`, `AlignmentTests` | PROVEN |
 | Murder of one's own kingdom | 2,000, shared by the group | [rank], [party] | `S/AlignmentRules.cs:14` | CP `AlignmentOfAMurder`, `AlignmentTests` | PROVEN |
 | Alignment from monsters | at most 10 levels below; +0.2, or +0.7 while negative (a wiki says 9 and more for higher ones) | no public source | `S/AlignmentRules.cs:29` | `AlignmentTests.MonsterKill_ByTheLevelDifferenceAndTheAlignment` | CONFIRMED |
-| Who gets it | the biggest damager | no public source | the one who hits last; `S/World/Entities/Entity.cs:975` | - | WRONG |
+| Who gets it | the biggest damager, one character, not his party | no public source | `S/World/Entities/Entity.cs` (`Damage`, `aligned`), `S/World/Entities/MonsterEntity.cs` (`DropOwner`) | `ClassicRewardTests.TheAlignmentOfAKill_IsTheBiggestDamagersAlone_NotTheKillers`, `.TheAlignment_IsNotSharedWithTheBiggestsParty` | CONFIRMED |
 | Protection of the low levels | below level 15, on the maps of one's own empire | no public source | below level 30; `S/Extensions/GameOptions.cs:1038` | `PvpModeTests` | WRONG |
 | Killer mark | 30 s from the first attack, not renewed, gone at death | no public source | `S/Extensions/GameOptions.cs:1040` | CP `OtherConfirmedNumbers`, `PvpModeTests` | CONFIRMED |
 | A challenge nobody answers | stays 10 minutes, as a duel does | no public source | lapses after 30 s; `docs/design/pvp-duels.md` | `PvpManagerTests` | DIFFERENT ON PURPOSE |

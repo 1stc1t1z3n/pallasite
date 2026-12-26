@@ -32,6 +32,24 @@ A copy of a map (a dungeon) has its own counters and starts at nothing. The retr
 The settings are in `docs/docs/Configuration/game.md`, section `Game:Respawn`: on or off (off by default), the lowest factor, and a list by map
 that switches it off or gives it another factor. They are checked at the start.
 
+## The classic clock (Game:Respawn:Classic, off by default)
+
+The respawn above brings a group back when all of it is dead. The classic game does not: each place with a time has a clock of its own that fires
+every `time` seconds of its data, counted from its own start, and at a turn fills what is missing.
+
+- A group is missing once the body of the leader it came with is removed (not "the first one alive"): its followers may stand on. At a turn the old
+  group joins the place's leaderless ones and a new group comes.
+- The limit: a place does not fill while the monsters left there without a leader number `MaxLeaderlessGroups` (default 2, `0` is no limit) times its
+  largest group or more. With only leaders killed for an hour the ground stops near 2 to 2.5 times its normal count (a test with a group of 4 ends at
+  8 to 10), not at one group an interval.
+- The clocks start within 16 s of the start of the map, so the places fire in step. `SpreadClocks` makes the first turn of each place a random moment
+  of its own time (the map's seeded random), so the map fills evenly.
+- It ignores the dynamic respawn (`_dynamicMinFactor` is 0 and nothing is counted); with both on the start warns once.
+- A place with no time keeps the old rule. A dungeon's copies are not touched: no clock, they keep their own rules (`ICopyRules`).
+- The cost: one event for each place with a time (a turn that finds nothing missing returns at once), and a list for a place only when a leader died
+  before its followers. `Game.Benchmarks` has `WorldUpdateClassicGroundBenchmark` (the ground at 100 and at 240 percent of its places), built and
+  not run here.
+
 ## What it costs
 
 Two integers on the map, changed when a monster that counts joins its group and when it leaves, and one multiplication when a group dies. Nothing

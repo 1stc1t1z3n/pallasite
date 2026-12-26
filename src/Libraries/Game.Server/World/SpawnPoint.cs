@@ -22,6 +22,9 @@ public class SpawnPoint
     public ImmutableArray<int> Groups { get; } = [];
     public uint Monster { get; set; }
     public MonsterGroup? CurrentGroup { get; set; }
+
+    /// <summary>The classic respawn: groups of this place that lost their leader and still have monsters (null: none)</summary>
+    internal List<MonsterGroup>? Leaderless { get; set; }
     public short Chance { get; set; }
     public short MaxAmount { get; set; }
 }

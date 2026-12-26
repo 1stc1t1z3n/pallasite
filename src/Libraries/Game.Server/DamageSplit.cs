@@ -127,7 +127,16 @@ internal static class DamageSplit
     /// drops: the line with the most damage in the group with the most (the first on a tie), or -1.
     /// </summary>
     public static int Group(ReadOnlySpan<long> damage, ReadOnlySpan<object?> party, ReadOnlySpan<bool> eligible,
-        Span<int> leader, Span<long> groupDamage, out long rewarded)
+        Span<int> leader, Span<long> groupDamage, out long rewarded) =>
+        Group(damage, party, eligible, leader, groupDamage, out rewarded, out _);
+
+    /// <summary>
+    /// As above; <paramref name="top"/> is the group with the largest sum of damage (a party counts as one, all its members' damage
+    /// added), as the line of its leader: the one that gets the 20 % of the experience (<see cref="Experience(int,long,long,bool)"/>).
+    /// The first on a tie, -1 when nobody can be rewarded.
+    /// </summary>
+    public static int Group(ReadOnlySpan<long> damage, ReadOnlySpan<object?> party, ReadOnlySpan<bool> eligible,
+        Span<int> leader, Span<long> groupDamage, out long rewarded, out int top)
     {
         rewarded = 0;
         for (var i = 0; i < damage.Length; i++)
@@ -149,7 +158,7 @@ internal static class DamageSplit
             rewarded += damage[i];
         }
 
-        var top = -1;
+        top = -1;
         for (var i = 0; i < damage.Length; i++)
         {
             if (leader[i] == i && (top < 0 || groupDamage[i] > groupDamage[top])) top = i;
@@ -164,11 +173,85 @@ internal static class DamageSplit
         return owner;
     }
 
+    /// <summary>
+    /// The biggest damager of the monster: ONE character, never a party's sum. A character may have several lines (he hit in
+    /// different parties), which are added. Only <paramref name="eligible"/> lines count; the first found stays on a tie. Returns the
+    /// first line of the character, or -1.
+    /// </summary>
+    public static int Biggest(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible)
+    {
+        var best = -1;
+        var bestSum = 0L;
+        for (var i = 0; i < damage.Length; i++)
+        {
+            if (!eligible[i] || FirstOf(player, eligible, i) != i) continue;
+            var sum = SumOf(player, damage, eligible, i);
+            if (best < 0 || sum > bestSum) (best, bestSum) = (i, sum);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The characters in line for the items when two or more fall: those who did at least a tenth of <paramref name="total"/> (all the
+    /// damage, what nobody can be rewarded for too), highest first (the first to hit first on a tie). Fills <paramref name="order"/> with the
+    /// first line of each and returns how many; none: nobody owns the items.
+    /// </summary>
+    public static int TurnOrder(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible, long total, Span<int> order)
+    {
+        var count = 0;
+        for (var i = 0; i < damage.Length; i++)
+        {
+            if (!eligible[i] || FirstOf(player, eligible, i) != i || SumOf(player, damage, eligible, i) * 10 < total) continue;
+            // an insertion by the sum, behind those with as much: the table is 72 lines at most
+            var at = count++;
+            var sum = SumOf(player, damage, eligible, i);
+            while (at > 0 && SumOf(player, damage, eligible, order[at - 1]) < sum)
+            {
+                order[at] = order[at - 1];
+                at--;
+            }
+
+            order[at] = i;
+        }
+
+        return count;
+    }
+
+    private static int FirstOf(ReadOnlySpan<uint> player, ReadOnlySpan<bool> eligible, int line)
+    {
+        for (var j = 0; j < line; j++)
+        {
+            if (eligible[j] && player[j] == player[line]) return j;
+        }
+
+        return line;
+    }
+
+    private static long SumOf(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible, int line)
+    {
+        long sum = 0;
+        for (var j = line; j < damage.Length; j++)
+        {
+            if (eligible[j] && player[j] == player[line]) sum += damage[j];
+        }
+
+        return sum;
+    }
+
     /// <summary>The part of the monster's experience for a group that did <paramref name="part"/> of <paramref name="rewarded"/>, cut down and kept in range</summary>
-    public static int Experience(int monsterExperience, long part, long rewarded)
+    public static int Experience(int monsterExperience, long part, long rewarded) =>
+        Experience(monsterExperience, part, rewarded, isTop: false);
+
+    /// <summary>
+    /// The classic rule (docs/design/damage-split.md): the group with the most damage first takes a fifth of the experience, cut
+    /// down, and its share of the other four fifths like the rest. Alone, the 20 % and the 80 % are the whole.
+    /// </summary>
+    public static int Experience(int monsterExperience, long part, long rewarded, bool isTop)
     {
         if (rewarded <= 0 || monsterExperience <= 0 || part <= 0) return 0;
-        var share = (decimal)monsterExperience * part / rewarded; // decimal: the product of two longs would not fit a long
-        return (int)Math.Clamp(Math.Floor(share), 0, monsterExperience);
+        var first = monsterExperience / 5;
+        var share = (decimal)(monsterExperience - first) * part / rewarded; // decimal: the product of two longs would not fit a long
+        return (int)Math.Clamp(Math.Floor(share) + (isTop ? first : 0), 0, monsterExperience);
     }
 }

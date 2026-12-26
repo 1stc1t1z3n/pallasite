@@ -20,6 +20,12 @@ public class MonsterGroup
     /// </summary>
     internal int CountedMembers { get; set; }
 
+    /// <summary>The leader it came with (a single monster is its own): the classic respawn counts the group as missing once this one is gone</summary>
+    internal MonsterEntity? Leader { get; set; }
+
+    /// <summary>The body of <see cref="Leader"/> was removed</summary>
+    internal bool LeaderGone { get; set; }
+
     /// <summary>A monster of it could not enter the map: its next respawn waits a while, whatever the spawn point says</summary>
     internal bool EntryFailed { get; set; }
 

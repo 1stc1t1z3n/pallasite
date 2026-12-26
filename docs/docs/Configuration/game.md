@@ -133,6 +133,7 @@ Section: `Game:Drops`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`OwnershipSeconds`|`int`|`30`|`false`|`10`|Seconds only the killer (or a member of the killer's party, for the killer) can pick up a monster item drop. The original uses 10, raised to 30 in its Europe locales; 30 is this project's choice; `0` = no ownership (negative values count as `0`). Ground items disappear after 5 minutes (gold dropped by a player after 150 s)|
+|`NothingWithoutExperience`|`bool`|`false`|`false`|`false`|On: a monster whose experience is 0 gives nothing (no drops from the tables, no yang, no alignment), as the classic game. Quest items and a dungeon's copies keep their own rules. The start logs how many monsters with drops of their own have no experience, so you see what you would lose|
 
 ### PvP modes
 
@@ -391,6 +392,9 @@ Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
 |---|---|---|---|---|---|
 |`Dynamic`|`bool`|`false`|`false`|`true`|monsters come back sooner when few of the map's stand. Off: the times of the spawn point files, to the millisecond|
 |`MinFactor`|`double`|`0.3333`|`false`|`0.5`|the lowest share of a spawn point's time a monster takes to come back. 0.1 to 1 (nothing under a tenth: the rate would be ten times as fast)|
+|`Classic`|`bool`|`false`|`false`|`true`|the classic respawn: each place with a time fires every `time` seconds of its data, counted from its own start, and fills what is missing. A group is missing once the body of the leader it came with is gone, whatever is left of its followers. The dynamic respawn is ignored then (one warning at start). A dungeon's copies keep their own rules|
+|`MaxLeaderlessGroups`|`int`|`2`|`false`|`0`|with `Classic`: a place does not fill while the monsters left there without a leader number this many of its largest groups or more. `0`: no limit|
+|`SpreadClocks`|`bool`|`false`|`false`|`true`|with `Classic`. Off: every place's clock starts within 16 s of the start of the map, so the places fire in step. On: the first turn of each place is a random moment of its own time, so the map fills evenly|
 |`DynamicMaps`|`object`|`{}`|`false`|`{ "metin2_map_a1": { "Enabled": false } }`|by map name: `Enabled` switches it on or off for that map, `MinFactor` gives it another floor. A value that is left out follows the general one|
 
 A `MinFactor` out of bounds, or a map entry without a name, stops the start with the name of the key. A name that is no map of this server is warned at the start. The settings are read when the maps are made, at the start.

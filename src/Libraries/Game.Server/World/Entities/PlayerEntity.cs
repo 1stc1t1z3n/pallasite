@@ -4343,15 +4343,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
-        // Ownership applies to gold too. While it lasts only the owner picks the item up.
-        // ponytail: the original hands an item picked up by a party member to its owner.
-        // That writes the owner's inventory and DbContext from this connection's thread, so it
-        // waits for the single simulation thread (S1-01, ADR-001); until then the member waits for the ownership
-        // to end.
+        // While the ownership lasts, only the owner picks the item up; a member of the owner's party who picks it up hands it to the owner
+        // (who must be alive on this map, within PartyExperience.Range of the item, and have room). A stranger, in a party or not, is refused.
+        PlayerEntity? receiver = null;
         if (!string.IsNullOrEmpty(groundItem.OwnerName) && !string.Equals(groundItem.OwnerName, Name))
         {
-            this.SendText(Texts.Items.NotYours);
-            return;
+            receiver = groundItem.Item.ItemId == 1 ? null : OwnerInMyParty(groundItem);
+            if (receiver is null)
+            {
+                this.SendText(Texts.Items.NotYours);
+                return;
+            }
         }
 
         // Yang that would take the character to the limit stays on the ground, whole: nothing is split or lost, and the
@@ -4407,7 +4409,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         try
         {
             // like the original: the stacks of its kind first, then a slot; what fits is taken and the rest stays on the ground
-            result = await StoreAsync(item, allOrNothing: false);
+            result = await (receiver ?? this).StoreAsync(item, allOrNothing: false);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -4423,15 +4425,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? Texts.Items.UnknownItem.Format(this.Language);
+        var told = receiver ?? this; // who gets the item is told
         if (item.Count > 0 && !result.Placed)
         {
             groundItem.ReleaseClaim(); // some of it joined a stack: the rest waits on the ground
-            this.SendText(Texts.Items.PickedUpPartly, result.Stored, itemName);
+            told.SendText(Texts.Items.PickedUpPartly, result.Stored, itemName);
             return;
         }
 
-        this.SendText(Texts.Items.PickedUp, result.Stored, itemName);
+        told.SendText(Texts.Items.PickedUp, result.Stored, itemName);
         Map.DespawnEntity(groundItem);
+    }
+
+    /// <summary>The owner of <paramref name="groundItem"/> when he is in this player's party, online, alive, on this map and near the item; else null</summary>
+    private PlayerEntity? OwnerInMyParty(IGroundItem groundItem)
+    {
+        if (Party is not { } party || _world.GetPlayer(groundItem.OwnerName!) is not PlayerEntity owner) return null;
+        if (owner.LeftTheGame || owner.Dead || owner.Map != Map || owner.Party?.Id != party.Id) return null;
+        return MathUtils.DistanceApprox(owner.PositionX - groundItem.PositionX, owner.PositionY - groundItem.PositionY) < PartyExperience.Range
+            ? owner : null;
     }
 
     /// <summary>At most <see cref="MAX_DROPS_PER_SECOND"/> drops (items and gold) per second</summary>
