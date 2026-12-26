@@ -80,9 +80,9 @@ public partial class PlayerEntity
                     }
                 }));
             }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+            catch (Exception e) when (e is not WriteOutcomeUnknownException)
             {
-                if (stone is not null) stone.Count = stoneCount; // the unit was refused: the stone and the yang are as they were
+                if (stone is not null) stone.Count = stoneCount; // whatever failed before the commit: the stone and the yang are as they were (an unknown end gives nothing back)
                 Player.Gold += charged;
                 throw;
             }

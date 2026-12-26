@@ -1,4 +1,16 @@
 ﻿using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.World;
+using Pallasite.Core.Event;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Mining;
 using Xunit;
 
@@ -129,6 +141,9 @@ public class MiningRulesTests
     [InlineData("""{ "places": [ { "id": "a", "map": "m", "kinds": [ { "vein": 50, "ore": 40, "weight": 10 } ] } ] }""")] // an ore that is not listed
     [InlineData("""{ "places": [ { "id": "a", "map": "m", "kinds": [] } ] }""")] // no kind
     [InlineData("""{ "places": [ { "id": "a", "map": "m", "everyMinSeconds": 5, "everyMaxSeconds": 1, "kinds": [ { "vein": 50, "ore": 40, "weight": 1 } ] } ] }""")]
+    [InlineData("""{ "pickaxes": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], "ores": [ { "ore": 5, "refined": 41, "smelter": 1 } ] }""")] // a pickaxe that is an ore too
+    [InlineData("""{ "pickaxes": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], "spiritStones": [ 10 ] }""")] // a pickaxe that is a stone too
+    [InlineData("""{ "spiritStones": [ 41 ], "ores": [ { "ore": 40, "refined": 41, "smelter": 1 } ] }""")] // a refined ore that is a stone too
     [InlineData("""{ "pickaxe": 1 }""")] // a name nobody reads
     [InlineData("not json")]
     public void ABadFile_IsRefused_WithTheLineThatHasTheMistake(string text)
@@ -153,5 +168,25 @@ public class MiningRulesTests
         new MiningOptions { ReachUnits = 50 }.Problem().Should().NotBeNull();
         new MiningOptions { StrokeSeconds = 0 }.Problem().Should().NotBeNull();
         new MiningOptions { MinLevel = 0 }.Problem().Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(20u, "NPC 20")] // the pickaxe NPC is not a monster of the table
+    [InlineData(21u, "NPC 21")] // nor is a smelter
+    public void TheStart_RefusesAnNpcThatIsNotInTheMonsterTable(uint missing, string said)
+    {
+        var items = Substitute.For<IItemManager>();
+        items.GetItem(Arg.Any<uint>()).Returns(call => new ItemData { Id = call.Arg<uint>(), Type = (byte)EItemType.PICK });
+        var monsters = Substitute.For<IMonsterManager>();
+        monsters.GetMonster(Arg.Any<uint>()).Returns(call => call.Arg<uint>() == missing ? null : new MonsterData { Id = call.Arg<uint>(), Type = EEntityType.NPC });
+        MiningFile.TryParse("""
+            { "pickaxes": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ], "pickaxeNpc": 20, "ores": [ { "ore": 40, "refined": 41, "smelter": 21 } ] }
+            """, out var file, out var error).Should().BeTrue(error);
+        var service = new MiningService(NullLogger<MiningService>.Instance, Options.Create(new GameOptions()), Substitute.For<IFileProvider>(), items, new EventSystem());
+        service.Set(file);
+
+        var starting = () => service.Validate(Substitute.For<IWorld>(), monsters);
+
+        starting.Should().Throw<FatalLoadException>().WithMessage($"*{said}*");
     }
 }

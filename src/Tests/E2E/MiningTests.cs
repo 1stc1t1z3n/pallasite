@@ -24,12 +24,13 @@ public sealed class MiningTests
     private static string File(uint price = 1000, bool stone = true) => $$"""
         { "pickaxes": [ {{string.Join(", ", Enumerable.Range(0, 10).Select(i => TestServer.Pickaxe0 + i))}} ], "pickaxeNpc": {{TestServer.Smith}},
           "spiritStones": [ {{TestServer.SpiritStone}} ],
-          "ores": [ { "ore": {{TestServer.RawOre}}, "refined": {{TestServer.RefinedOre}}, "price": {{price}}, "smelter": {{TestServer.Smith}}, "needsStone": {{(stone ? "true" : "false")}} } ],
+          "ores": [ { "ore": {{TestServer.RawOre}}, "refined": {{TestServer.RefinedOre}}, "price": {{price}}, "smelter": {{TestServer.Smith}}, "needsStone": {{(stone ? "true" : "false")}} },
+                    { "ore": {{TestServer.RawOre2}}, "refined": {{TestServer.RefinedOre2}}, "price": {{price}}, "smelter": {{TestServer.OtherSmith}} } ],
           "places": [ { "id": "valley", "map": "{{TestServer.MapName}}", "x": 10, "y": 10, "range": 1, "kinds": [ { "vein": {{TestServer.VeinRace}}, "ore": {{TestServer.RawOre}}, "weight": 10 } ] } ] }
         """;
 
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MiningService Mining)> StartAsync(
-        int grade, Action<MiningOptions>? options = null, bool roll = true, CancellationToken ct = default)
+        int grade, Action<MiningOptions>? options = null, bool roll = true, Func<int, int, int>? roller = null, CancellationToken ct = default)
     {
         var server = new TestServer
         {
@@ -46,7 +47,7 @@ public sealed class MiningTests
         Assert.True(MiningFile.TryParse(File(), out var parsed, out var error), error);
         var mining = server.Services.GetRequiredService<MiningService>();
         mining.Set(parsed);
-        mining.Roller = roll ? (min, _) => min : (_, max) => max - 1; // every draw at the bottom (everything hits), or at the top (nothing does)
+        mining.Roller = roller ?? (roll ? (min, _) => min : (_, max) => max - 1); // every draw at the bottom (everything hits), or at the top (nothing does)
         var (bot, _) = await server.EnterGameAsync("miner", "Miner", ct);
         var player = (PlayerEntity)server.Player("Miner");
         var pickaxe = await server.GiveItemAsync(player, TestServer.Pickaxe0 + (uint)grade);
@@ -158,6 +159,7 @@ public sealed class MiningTests
         await using var _ = server;
         await using var __ = bot;
         var vein = await VeinAsync(server, bot, player, mining, 2, ct);
+        var pickaxe = player.Inventory.EquipmentWindow.Weapon!; // the item itself: the hand may be empty at the end
         await ClickAsync(bot, vein, ct);
         await bot.WaitForAsync<DigMotion>(_ => true, Wait, ct);
         await server.OnTheTickAsync(() =>
@@ -169,7 +171,28 @@ public sealed class MiningTests
         await SaysAsync(bot, Texts.Digging.Stopped, ct);
 
         player.Digging.Should().BeNull();
-        player.Inventory.EquipmentWindow.Weapon?.Sockets[MiningService.PointsSocket].Should().NotBe(1);
+        pickaxe.Sockets[MiningService.PointsSocket].Should().Be(0, "no dig reached its end");
+        await bot.SyncAsync(ct);
+        bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is GroundItemAdd);
+    }
+
+    [Fact]
+    public async Task AnotherPickaxeOfTheSameGradePutInTheHand_EndsTheDigWithNoRollAndNoPointAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, mining) = await StartAsync(0, o => o.StrokeSeconds = 0.5, ct: ct);
+        await using var _ = server;
+        await using var __ = bot;
+        var first = player.Inventory.EquipmentWindow.Weapon!;
+        var second = await server.GiveItemAsync(player, TestServer.Pickaxe0);
+        var vein = await VeinAsync(server, bot, player, mining, 2, ct);
+        await ClickAsync(bot, vein, ct);
+        await bot.WaitForAsync<DigMotion>(_ => true, Wait, ct);
+        await bot.SendAsync(new ItemUse { Window = second.Window, Position = (ushort)second.Position }, ct); // the other one into the hand, the first to the bag
+        await SaysAsync(bot, Texts.Digging.Stopped, ct);
+
+        player.Inventory.EquipmentWindow.Weapon.Should().BeSameAs(second);
+        (first.Sockets[MiningService.PointsSocket], second.Sockets[MiningService.PointsSocket]).Should().Be((0, 0));
         await bot.SyncAsync(ct);
         bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is GroundItemAdd);
     }
@@ -223,9 +246,9 @@ public sealed class MiningTests
     }
 
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith)> SmithAsync(
-        int grade, Action<MiningOptions>? options, bool roll, CancellationToken ct)
+        int grade, Action<MiningOptions>? options, bool roll, Func<int, int, int>? roller, CancellationToken ct)
     {
-        var (server, bot, player, _) = await StartAsync(grade, options, roll, ct);
+        var (server, bot, player, _) = await StartAsync(grade, options, roll, roller, ct);
         var smith = server.SpawnMonster(TestServer.Smith, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, Wait, ct);
         await server.GiveItemAsync(player, TestServer.Pickaxe0 + (uint)grade); // the one to give: the one in the hand is not given
@@ -243,7 +266,7 @@ public sealed class MiningTests
     public async Task AFullPickaxe_GivenToTheSmith_BecomesTheNextOne_WithNoPointsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, smith) = await SmithAsync(0, null, roll: true, ct);
+        var (server, bot, player, smith) = await SmithAsync(0, null, roll: true, null, ct);
         await using var _ = server;
         await using var __ = bot;
         var old = InBag(player, 0);
@@ -259,7 +282,7 @@ public sealed class MiningTests
     public async Task AFailedUpgrade_TakesTenPercentOfThePoints_AndTheOneBelowOnTheOtherRuleAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, smith) = await SmithAsync(1, null, roll: false, ct);
+        var (server, bot, player, smith) = await SmithAsync(1, null, roll: false, null, ct);
         await using (server)
         await using (bot)
         {
@@ -272,7 +295,7 @@ public sealed class MiningTests
             player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, old));
         }
 
-        var (server2, bot2, player2, smith2) = await SmithAsync(1, o => o.FailedUpgrade = "OneGradeDown", roll: false, ct);
+        var (server2, bot2, player2, smith2) = await SmithAsync(1, o => o.FailedUpgrade = "OneGradeDown", roll: false, null, ct);
         await using (server2)
         await using (bot2)
         {
@@ -290,7 +313,7 @@ public sealed class MiningTests
     public async Task APickaxeThatIsNotFull_IsNotUpgradedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, smith) = await SmithAsync(0, null, roll: true, ct);
+        var (server, bot, player, smith) = await SmithAsync(0, null, roll: true, null, ct);
         await using var _ = server;
         await using var __ = bot;
         var old = InBag(player, 0);
@@ -301,10 +324,16 @@ public sealed class MiningTests
     }
 
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, ItemInstance Ore)> OreAsync(
-        bool roll, bool stone, uint yang, CancellationToken ct)
+        bool roll, bool stone, uint yang, uint oreItem = TestServer.RawOre, uint npc = TestServer.Smith, Func<int, int, int>? roller = null, CancellationToken ct = default)
     {
-        var (server, bot, player, smith) = await SmithAsync(0, null, roll, ct);
-        var ore = await server.GiveItemAsync(player, TestServer.RawOre, i => i.Count = 100);
+        var (server, bot, player, smith) = await SmithAsync(0, null, roll, roller, ct);
+        if (npc != TestServer.Smith)
+        {
+            smith = server.SpawnMonster(npc, player.PositionX + 100, player.PositionY);
+            await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, Wait, ct);
+        }
+
+        var ore = await server.GiveItemAsync(player, oreItem, i => i.Count = 100);
         if (stone) await server.GiveItemAsync(player, TestServer.SpiritStone, i => i.Count = 2);
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, yang));
         return (server, bot, player, smith, ore);
@@ -314,7 +343,7 @@ public sealed class MiningTests
     public async Task OneHundredOre_AStone_AndTheYang_GiveOneRefinedOre_InOneOperationAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, smith, ore) = await OreAsync(roll: true, stone: true, yang: 5000, ct);
+        var (server, bot, player, smith, ore) = await OreAsync(roll: true, stone: true, yang: 5000, ct: ct);
         await using var _ = server;
         await using var __ = bot;
         await GiveAsync(bot, smith, ore, ct);
@@ -330,7 +359,7 @@ public sealed class MiningTests
     public async Task AFailedSmelting_LosesTheOreTheStoneAndTheYang_AndMakesNothingAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, smith, ore) = await OreAsync(roll: false, stone: true, yang: 5000, ct);
+        var (server, bot, player, smith, ore) = await OreAsync(roll: false, stone: true, yang: 5000, ct: ct);
         await using var _ = server;
         await using var __ = bot;
         await GiveAsync(bot, smith, ore, ct);
@@ -347,7 +376,7 @@ public sealed class MiningTests
     public async Task ASmeltingWithOneThingMissing_ChangesNothingAsync(bool stone, uint yang, string missing)
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, smith, ore) = await OreAsync(roll: true, stone, yang, ct);
+        var (server, bot, player, smith, ore) = await OreAsync(roll: true, stone, yang, ct: ct);
         await using var _ = server;
         await using var __ = bot;
         await GiveAsync(bot, smith, ore, ct);
@@ -357,6 +386,44 @@ public sealed class MiningTests
         ore.Count.Should().Be(100);
         player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.RefinedOre);
         player.GetPoint(EPoint.GOLD).Should().Be(yang);
+    }
+
+    /// <summary>A roll of 45 on the 1 to 100 of the smelting: it passes at 60 % (the smelter of the ore) and fails at 30 % (another smelter), so a wrong chance shows</summary>
+    [Theory]
+    [InlineData(TestServer.RawOre, TestServer.Smith, true)]
+    [InlineData(TestServer.RawOre, TestServer.OtherSmith, false)]
+    [InlineData(TestServer.RawOre2, TestServer.OtherSmith, true)]
+    [InlineData(TestServer.RawOre2, TestServer.Smith, false)]
+    public async Task ASmelting_HasSixtyPercentAtItsOwnSmelterAndThirtyAtAnotherAsync(uint oreItem, uint npc, bool succeeds)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, smelter, ore) = await OreAsync(roll: true, stone: true, yang: 5000, oreItem, npc, (min, max) => min == 1 && max == 101 ? 45 : min, ct);
+        await using var _ = server;
+        await using var __ = bot;
+        await GiveAsync(bot, smelter, ore, ct);
+        await SaysAsync(bot, succeeds ? Texts.Digging.SmeltOk : Texts.Digging.SmeltFailed, ct);
+
+        var refined = oreItem == TestServer.RawOre ? TestServer.RefinedOre : TestServer.RefinedOre2;
+        player.Inventory.Items.Count(i => i.ItemId == refined).Should().Be(succeeds ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task AClickTooSoonAfterTheLast_IsRefused_AndNoSecondDigStartsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, mining) = await StartAsync(0, o => o.MinSecondsBetweenClicks = 60, ct: ct);
+        await using var _ = server;
+        await using var __ = bot;
+        var vein = await VeinAsync(server, bot, player, mining, 2, ct);
+        await ClickAsync(bot, vein, ct);
+        await SaysAsync(bot, Texts.Digging.Found, ct, 1);
+        await ClickAsync(bot, vein, ct);
+        await SaysAsync(bot, Texts.Digging.TooSoon, ct);
+        await bot.SyncAsync(ct);
+
+        player.Digging.Should().BeNull();
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is DigMotion).Should().Be(1);
+        Points(player).Should().Be(1);
     }
 
     [Fact]

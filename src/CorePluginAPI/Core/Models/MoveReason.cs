@@ -106,10 +106,10 @@ public enum MoveReason : short
     Fished = 37,
 
     /// <summary>A stack of raw ore that a dig made on the ground (docs/design/mining.md). Counts in the economy: the ore is made here</summary>
-    Mined = 38,
+    Mined = 39,
 
     /// <summary>A smelting (docs/design/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
-    Smelted = 39,
+    Smelted = 40,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

@@ -661,4 +661,4 @@ Not breaking: `MoveReason.Fished` (37) is new; it counts in the economy totals (
 
 ## Mining
 
-Not breaking: `MoveReason.Mined` (38) and `MoveReason.Smelted` (39) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.
+Not breaking: `MoveReason.Mined` (39) and `MoveReason.Smelted` (40) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.

@@ -121,7 +121,7 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Fishing: three rods (+1 to +3), a bait that stacks and a fish</summary>
     /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
-    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
+    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
 
     public const uint FishingRod1 = 27401, FishingRod2 = 27402, FishingRod3 = 27403, FishingBait = 27410, Perch = 27420;
 
@@ -656,6 +656,8 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData RawOreProto = new() { Id = RawOre, Name = "Raw Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RefinedOreProto = new() { Id = RefinedOre, Name = "Refined Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData RawOre2Proto = new() { Id = RawOre2, Name = "Raw Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData RefinedOre2Proto = new() { Id = RefinedOre2, Name = "Refined Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData SpiritStoneProto = new() { Id = SpiritStone, Name = "Spirit Stone", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
 
         private static readonly ItemData FishingBaitProto = new()
@@ -768,7 +770,7 @@ public sealed class TestServer : IAsyncLifetime
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
-            RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
+            RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,

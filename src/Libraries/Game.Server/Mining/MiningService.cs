@@ -79,6 +79,11 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
             if (items.GetItem(item) is null) throw new FatalLoadException($"mining.json: the item {item} is not an item of the table");
         }
 
+        foreach (var npc in _file.Ores.Select(o => o.Smelter).Append(_file.PickaxeNpc).Where(n => n != 0).Distinct())
+        {
+            if (monsters.GetMonster(npc) is null) throw new FatalLoadException($"mining.json: the NPC {npc} (the pickaxe NPC or a smelter) is not a monster of the table");
+        }
+
         foreach (var place in _file.Places)
         {
             foreach (var kind in place.Kinds)
@@ -210,7 +215,7 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
         var draw = DigDraw.Make(Between);
         p.Digging = new DigSession
         {
-            Vein = vein, Pickaxe = pickaxe, Grade = grade, Draw = draw, Length = TimeSpan.FromSeconds(draw.Strokes * Options.StrokeSeconds), StartedAt = p.Time.GetTimestamp(), At = (p.PositionX, p.PositionY), Hp = p.GetPoint(EPoint.HP),
+            Vein = vein, Map = p.Map!, Pickaxe = pickaxe, Grade = grade, Draw = draw, Length = TimeSpan.FromSeconds(draw.Strokes * Options.StrokeSeconds), StartedAt = p.Time.GetTimestamp(), At = (p.PositionX, p.PositionY), Hp = p.GetPoint(EPoint.HP),
         };
         var packet = new DigMotion { Vid = p.Vid, TargetVid = vein.Vid, Count = (byte)draw.Strokes };
         p.Connection.Send(packet);
@@ -230,7 +235,7 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
     /// </summary>
     private bool DigIsValid(PlayerEntity p, DigSession s) =>
         p.WhyNot(Activity.Dig) is null && (p.PositionX, p.PositionY) == s.At && p.GetPoint(EPoint.HP) >= s.Hp &&
-        s.Vein.Vein is { Gone: false } && Near(p, s.Vein) &&
+        ReferenceEquals(p.Map, s.Map) && ReferenceEquals(s.Vein.Map, s.Map) && s.Vein.Vein is { Gone: false } && Near(p, s.Vein) &&
         ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, s.Pickaxe) && s.Pickaxe.PlayerId == p.Player.Id && !p.IsHeld(s.Pickaxe) && p.PickaxeGrade == s.Grade;
 
     /// <summary>Once a tick for a player who digs: it ends when the dig is not valid any more; at its end the roll is made</summary>
@@ -245,14 +250,7 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
 
         s.Hp = p.GetPoint(EPoint.HP);
         if (p.Time.GetElapsedTime(s.StartedAt, p.Time.GetTimestamp()) < s.Length) return;
-        try
-        {
-            Finish(p, s);
-        }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-        {
-            logger.LogWarning(e, "Mining: the pickaxe of {Player} could not be saved; it is as it was", p.Name); // Finish put it back and ended the dig
-        }
+        GameEventManager.RunWithoutWaiting(FinishAsync(p, s), logger); // the dig is over at once; the write is awaited, a failure is logged
     }
 
     /// <summary>The dig ends with nothing: no roll, no point</summary>
@@ -264,10 +262,11 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
     }
 
     /// <summary>
-    /// The dig reached its end with everything valid: one point for the pickaxe (saved, only a pickaxe that is still there), then the roll. A refused write puts the
-    /// points back, ends the dig and goes on.
+    /// The dig reached its end with everything valid: one point for the pickaxe, written in one awaited unit that saves only a pickaxe still in his hand, then the roll.
+    /// A unit that is refused (or fails before the commit) puts the points back and ends the dig; the ore is made only after the commit, so a refused point gives no ore.
+    /// An unknown end gives nothing back and closes the session, as everywhere.
     /// </summary>
-    private void Finish(PlayerEntity p, DigSession s)
+    internal async Task FinishAsync(PlayerEntity p, DigSession s)
     {
         p.Digging = null;
         var pickaxe = s.Pickaxe;
@@ -276,18 +275,29 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
         var points = old < needed ? old + 1 : old;
         if (points != old)
         {
+            PlayerEntity.Granted granted;
             try
             {
                 using var move = MoveScope.Begin(MoveReason.Used);
-                using var unit = p.BeginWriteUnit();
-                pickaxe.Sockets[PointsSocket] = points;
-                p.QueueItem(pickaxe);
+                granted = await p.GrantAsync(new PlayerEntity.Grant([], InUnit: () =>
+                {
+                    // only a pickaxe that is still in his hand and his own is saved
+                    if (!ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, pickaxe) || pickaxe.PlayerId != p.Player.Id) throw new InvalidOperationException("The pickaxe is not in his hand");
+                    pickaxe.Sockets[PointsSocket] = points;
+                    p.QueueItem(pickaxe);
+                }));
             }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+            catch (Exception e) when (e is not WriteOutcomeUnknownException)
             {
-                pickaxe.Sockets[PointsSocket] = old;
+                pickaxe.Sockets[PointsSocket] = old; // whatever failed before the commit: it is as it was
                 p.SendText(Texts.Digging.NotSaved);
                 throw;
+            }
+
+            if (!granted.Done)
+            {
+                p.SendText(Texts.Digging.Busy);
+                return;
             }
 
             p.SendItem(pickaxe);
@@ -366,9 +376,9 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
                     p.QueueItem(pickaxe);
                 }));
             }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+            catch (Exception e) when (e is not WriteOutcomeUnknownException)
             {
-                pickaxe.Sockets[PointsSocket] = points; // the unit was refused: it is as it was
+                pickaxe.Sockets[PointsSocket] = points; // whatever failed before the commit: it is as it was (an unknown end gives nothing back and closes the session)
                 throw;
             }
 

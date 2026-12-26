@@ -107,6 +107,9 @@ internal sealed class MiningFile
         if ((Pickaxes.Count != 0 && Pickaxes.Count != 10) || Pickaxes.Contains(0) || Pickaxes.Distinct().Count() != Pickaxes.Count)
             return Fail(out error, "pickaxes: none, or ten different item numbers (+0 to +9), none 0");
         if (Skill is < 0 or > 255) return Fail(out error, "skill: 0 to 255");
+        var others = Ores.SelectMany(o => new[] { o.Ore, o.Refined }).Concat(SpiritStones).ToList();
+        if (Pickaxes.Exists(others.Contains) || Ores.Exists(o => SpiritStones.Contains(o.Ore) || SpiritStones.Contains(o.Refined)))
+            return Fail(out error, "an item number is two things at once: a pickaxe and an ore or a spirit stone, or an ore and a spirit stone");
         if (SpiritStones.Contains(0) || SpiritStones.Distinct().Count() != SpiritStones.Count) return Fail(out error, "spiritStones: item numbers, none 0, none twice");
         foreach (var ore in Ores)
         {

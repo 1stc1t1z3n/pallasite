@@ -32,6 +32,9 @@ internal readonly record struct DigDraw(int Strokes, int OreRoll, int BandRoll, 
 internal sealed class DigSession
 {
     public required World.Entities.MonsterEntity Vein { get; init; }
+
+    /// <summary>The map he and the vein were on when it started: warping or a vein moved to another map ends the dig</summary>
+    public required Pallasite.API.Game.World.IMap Map { get; init; }
     public required ItemInstance Pickaxe { get; init; }
     public required int Grade { get; init; }
     public required DigDraw Draw { get; init; }
