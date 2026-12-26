@@ -1056,6 +1056,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>A hit given to or taken from another player: only that counts for <c>Game:Horse:MountAfterPvpHitSeconds</c> (a monster does not)</summary>
     internal void NotePvpHit() => _lastPvpHit = HitClock;
 
+    internal void NotePvpHit(TimeSpan now) => _lastPvpHit = now;
+
     private double PvpHitSecondsAgo => _lastPvpHit is { } at ? (HitClock - at).TotalSeconds : double.MaxValue;
 
     private TimeSpan _rideChangedAt = TimeSpan.FromHours(-1); // not MinValue: the clock minus it would overflow
@@ -1346,9 +1348,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
-        var now = HitClock; // one reading for the whole hit
-        NoteAct(now); // being hit counts as moving
-        if (attacker is PlayerEntity swinger && damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE or EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC) swinger.NoteAttack(now); // the blow itself, also one that is blocked or dodged: he is not resting
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);

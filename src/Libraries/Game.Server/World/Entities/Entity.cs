@@ -307,10 +307,12 @@ public abstract partial class Entity : IEntity
     internal TimeSpan? LastSyncAt { get; set; }
 
     /// <summary>A hit of <paramref name="attacker"/> that landed (damage dealt), now. Tick only.</summary>
-    internal void RecordHit(PlayerEntity attacker)
+    internal void RecordHit(PlayerEntity attacker) => RecordHit(attacker, attacker.HitClock);
+
+    internal void RecordHit(PlayerEntity attacker, TimeSpan now)
     {
         LastAttacker = attacker;
-        LastHitAt = attacker.HitClock;
+        LastHitAt = now;
         attacker.NoteHitDealt();
         KnockbackPending = true;
     }
@@ -805,11 +807,15 @@ public abstract partial class Entity : IEntity
         }
 
         (this as PlayerEntity)?.NoteFight();
+        // one reading of the clock for the whole hit: the player's (the attacker's, else the victim's), for the pvp mark, the recovery state and the record of the hit
+        var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
-            pvpHitter.NotePvpHit();
-            pvpStruck.NotePvpHit();
+            pvpHitter.NotePvpHit(clock);
+            pvpStruck.NotePvpHit(clock);
         }
+
+        (this as PlayerEntity)?.NoteAct(clock); // being hit counts as moving
         // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
         if (attacker is PlayerEntity hitter && this is MonsterEntity)
         {
@@ -820,8 +826,8 @@ public abstract partial class Entity : IEntity
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;
-        // the blow itself, also one that is blocked or dodged: he is not resting. A player victim's own Damage has done it with the clock it read
-        if (this is not PlayerEntity && (normal || skill) && attacker is PlayerEntity swinger) swinger.NoteAttack();
+        // the blow itself, also one that is blocked or dodged: he is not resting
+        if ((normal || skill) && attacker is PlayerEntity swinger) swinger.NoteAttack(clock);
         if (damageType == EDamageType.MAGIC)
         {
             damage = (int)(damage * (100 + attacker.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);
@@ -939,7 +945,7 @@ public abstract partial class Entity : IEntity
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
         {
-            RecordHit(attackerPlayer);
+            RecordHit(attackerPlayer, clock);
             if (damage > 0 && this is MonsterEntity)
             {
                 attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
