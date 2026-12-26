@@ -144,11 +144,11 @@ public sealed class ClassicBasicsTests
         var player = (PlayerEntity)server.Player("EntradaProt");
 
         await server.OnTheTickAsync(() => player.ReviveProtected.Should().BeTrue());
-        await server.OnTheTickAsync(() =>
-        {
-            player.EndReviveProtection(); // what his own hit does
-            player.ReviveProtected.Should().BeFalse();
-        });
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(x => x.Vid == dog.Vid, Wait, ct);
+        await TestServer.KillAsync(bot, player, dog, ct); // his own hit ends it
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() => player.ReviveProtected.Should().BeFalse());
     }
 
     [Fact]
