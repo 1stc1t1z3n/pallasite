@@ -1735,6 +1735,30 @@ public class CommandTests : IAsyncLifetime
         (_player.Skills[ESkill.HORSE_CHARGE]?.Level ?? ESkillLevel.UNLEARNED).Should().Be(expected);
     }
 
+    [Fact]
+    public void SkillUp_TheChanceToBecomeMaster_IsOneInFourThreeTwo_ThenCertain()
+    {
+        // docs/qa/classic-parity.md, no public source: 1 in 4 at 17 points, 1 in 3 at 18, 1 in 2 at 19, certain at 20
+        _skillManager.GetSkill(ESkill.THREE_WAY_CUT).Returns(new SkillData
+        {
+            Id = ESkill.THREE_WAY_CUT, Type = ESkillCategoryType.WARRIOR_SKILLS, Flags = ESkillFlags.ATTACK
+        });
+        _player.SetPoint(EPoint.LEVEL, 30);
+        _player.Player.PlayerClass = 0;
+        _player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        var draws = new List<int>();
+        ((PlayerEntity)_player).Random = new FixedRandom((_, max) =>
+        {
+            draws.Add((int)max - 1); // the draw is from 1 to max - 1
+            return (int)max - 1; // the worst roll
+        });
+
+        for (var i = 0; i < 20; i++) _player.Skills.SkillUp(ESkill.THREE_WAY_CUT, ESkillLevelMethod.QUEST);
+
+        draws.Should().Equal(4, 3, 2); // no draw at 20: certain
+        _player.Skills[ESkill.THREE_WAY_CUT]!.Level.Should().Be(ESkillLevel.MASTER_M1);
+    }
+
     [Theory]
     [InlineData(65, false)]
     [InlineData(66, true)]
