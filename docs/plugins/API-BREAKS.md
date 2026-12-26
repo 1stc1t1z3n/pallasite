@@ -605,6 +605,10 @@ total, but with one line per change and the item id) and `ItemInstance.SplitFrom
 
 `IPartyManager` gained `SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)` (a class that implements the interface must add it), with the new enum `PartyRoleResult` (`Pallasite.API.Game.Party`). `PartyData` gained `Attackers` (the members the leader gave the attacker role; replaced under the manager's lock, never changed in place).
 
+## Party roles, six of them (CG-19)
+
+`IPartyManager.SetAttacker` is replaced by `SetRole(PartyData party, uint memberId, byte role, bool give, int leadership, out byte changed)`: a class that implements the interface must change it. `PartyData` gained `Roles` (a list of the new `PartyRoleHolder(MemberId, Role)`); `Attackers` is now read only (a copy of the members whose role is 2). `PartyRoleResult` gained `Locked`, `HasRole` and `TotalFull`. A plugin that reads `Attackers` keeps working; one that sets it must set `Roles`.
+
 ## Sorting the bag (S2-67)
 
 Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsMoveOnly` list, so a sort never counts in the economy totals. A plugin that switches on every `MoveReason` should handle it like `StackMerged`.

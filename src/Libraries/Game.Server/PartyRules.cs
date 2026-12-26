@@ -28,7 +28,7 @@ internal static class PartyRules
     private const byte OfflineHp = 255;
 
     /// <summary>
-    /// The one place a <see cref="PartyUpdate"/> is built: it always carries the member's role (1 the leader, 2 attacker,
+    /// The one place a <see cref="PartyUpdate"/> is built: it always carries the member's role (1 the leader, 2 to 7 the roles,
     /// 0 none), so no join, login or map change takes an icon away. The roles are kept while a member is offline.
     /// </summary>
     public static PartyUpdate Update(PartyData party, uint pid, byte percentHp)
@@ -39,7 +39,7 @@ internal static class PartyRules
 
     /// <summary>The role number the client shows for a member</summary>
     public static byte RoleOf(PartyData party, uint pid) =>
-        pid == party.LeaderId ? PartyRoles.LeaderState : party.Attackers.Contains(pid) ? PartyRoles.AttackerState : (byte)0;
+        pid == party.LeaderId ? PartyRoles.LeaderState : PartyRoles.RoleOf(party, pid);
 
     /// <summary>Checked when the leader invites and again when the guest accepts.</summary>
     public static PartyJoinError CheckJoin(IPlayerEntity leader, IPlayerEntity guest, IPartyManager parties)
@@ -144,6 +144,7 @@ internal static class PartyRules
             player.Connection.Send(new PartyLink { Pid = member.Id, Vid = near ? other.Vid : 0 });
             player.Connection.Send(Update(party, member.Id, other.HealthPercentage));
             (other as PlayerEntity)?.InvalidateMates(); // the one that joined or came back is a new entity for him
+            (other as PlayerEntity)?.LookAtRole(); // a leader who came back gives his roles their bonus again
             other.Connection.Send(new PartyAdd { Pid = me.Id, Name = me.Name });
             other.Connection.Send(new PartyLink { Pid = me.Id, Vid = near ? player.Vid : 0 });
             other.Connection.Send(Update(party, me.Id, player.HealthPercentage));
@@ -172,6 +173,7 @@ internal static class PartyRules
             if (member.Id == player.Player.Id) continue;
             var other = world.GetPlayerByPid(member.Id);
             (other as PlayerEntity)?.InvalidateMates(); // the one that left is not held
+            (other as PlayerEntity)?.LookAtRole(); // a leader who logged out takes every bonus at once; the roles stay
             if (other is null) continue;
             other.Connection.Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
             other.Connection.Send(Update(party, player.Player.Id, OfflineHp)); // and his life as the original sends it for who is not there
@@ -186,6 +188,7 @@ internal static class PartyRules
             var player = world.GetPlayerByPid(member.Id);
             if (player is null) continue;
             (player as PlayerEntity)?.InvalidateMates();
+            (player as PlayerEntity)?.ForgetAsked(removedId); // a call's wait after a "no" does not outlive the membership
 
             if (disbanded)
             {

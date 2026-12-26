@@ -11,12 +11,6 @@ internal static class PartyExperience
     /// <summary>Members within this distance of the kill (game units) share it; the same range as the alignment share</summary>
     public const int Range = AlignmentRules.PartyRange;
 
-    /// <summary>Extra percent once a party has been together this long</summary>
-    public const int TimeBonusPercent = 5;
-
-    /// <summary>How long a party has to be together for <see cref="TimeBonusPercent"/></summary>
-    public static readonly TimeSpan TimeBonusAfter = TimeSpan.FromMinutes(30);
-
     /// <summary>The party's distribution mode of equal parts; 0 is by level</summary>
     public const byte EqualParts = 1;
 

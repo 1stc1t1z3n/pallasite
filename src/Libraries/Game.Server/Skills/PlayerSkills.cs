@@ -636,6 +636,14 @@ public partial class PlayerSkills : IPlayerSkills
                  vars, out duration2)))
             return false;
 
+        // the blocker's seconds on what the skill puts on: the good effects only (never a stun, a slow, poison or fire: see PlayerSkills.Attack), and only on a skill that lasts
+        var extra = _player.RoleSkillSeconds;
+        if (extra > 0)
+        {
+            if (duration > 0) duration += extra;
+            if (duration2 > 0) duration2 += extra;
+        }
+
         // a heal: the point it works on is HP or SP, not an apply, and nothing lasts
         var healsHp = (proto.Flags & DamageFlags) == 0 && proto.PointOn.Equals("HP", StringComparison.OrdinalIgnoreCase);
         var healsSp = (proto.Flags & DamageFlags) == 0 && proto.PointOn.Equals("SP", StringComparison.OrdinalIgnoreCase);
@@ -655,6 +663,11 @@ public partial class PlayerSkills : IPlayerSkills
             return false;
         }
 
+        if (extra > 0)
+        {
+            if (muyeongTime > 0) muyeongTime += extra;
+        }
+
         // somebody else's buff does not take the place of one that is as good: that one is skipped, and if nothing
         // would be better the cast is refused before it is paid
         ArgumentNullException.ThrowIfNull(recipient);
@@ -671,6 +684,7 @@ public partial class PlayerSkills : IPlayerSkills
         if (flagOnly && (!TryEvaluate(proto.DurationPoly, vars, out flagTime) ||
                          !TryEvaluate(proto.DurationSpCostPoly, vars, out flagDrain)))
             return false;
+        if (extra > 0 && flagTime > 0) flagTime += extra;
         // as for the point buffs: another player's stealth is not replaced by one that is shorter, and the cast is refused before it is paid
         if (flagOnly && recipient != _player && recipient.HasAtLeast((uint)skillId, EApplyType.NONE, 0, flagTime)) return false;
         if (givesAffect && !put1 && !put2 && heal == 0) return false;

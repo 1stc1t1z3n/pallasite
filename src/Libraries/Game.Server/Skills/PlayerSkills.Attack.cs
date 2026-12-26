@@ -619,6 +619,7 @@ public partial class PlayerSkills
     /// <summary>The victim's resistance and defence against the kind of skill (see <see cref="SkillDamage.Mitigate"/>)</summary>
     private int Mitigate(SkillData proto, int damage, Entity victim, ItemData? weapon, bool ignoreDefence)
     {
+        damage += _player.PartyBonus; // the attacker's role: added to melee, bow and magic damage, as to a plain hit (0 without the role)
         switch (proto.SkillType)
         {
             case ESkillType.MELEE:
@@ -671,7 +672,7 @@ public partial class PlayerSkills
     }
 
     /// <summary>What the skill leaves on a victim that survived: stun, slow, fire, poison, the stun of a blow that throws</summary>
-    private void Afflict(SkillCast cast, SkillProgram program, in SkillFormulaVariables variables, Entity victim, bool main)
+    internal void Afflict(SkillCast cast, SkillProgram program, in SkillFormulaVariables variables, Entity victim, bool main)
     {
         var flags = cast.Proto.Flags;
         var random = _player.Random;
