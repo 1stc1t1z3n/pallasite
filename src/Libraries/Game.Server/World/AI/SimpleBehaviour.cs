@@ -101,8 +101,6 @@ public class SimpleBehaviour : IBehaviour
     private const double RETURN_DISTANCE = 5000; // return to spawn if last attack >50m away
     private const double FOLLOW_DISTANCE = 1000; // a follower further than 10 m from its leader goes to it
     private const double GIVE_UP_DISTANCE = 4000; // stop chase if target >40m away
-    // the sight used when the mob_proto AggressiveSight is 0
-    private const int DEFAULT_AGGRESSIVE_SIGHT = 2000;
 
     private const long CHANGE_ATTACK_POSITION_TIME_NEAR_MS = 10000;
     private const long CHANGE_ATTACK_POSITION_TIME_FAR_MS = 1000;
@@ -784,7 +782,7 @@ public class SimpleBehaviour : IBehaviour
 
     /// <summary>From how far an aggressive monster sees a player, in game units</summary>
     internal static int SightOf(MonsterData monster) =>
-        (int)Math.Min(monster.AggressiveSight == 0 ? DEFAULT_AGGRESSIVE_SIGHT : monster.AggressiveSight, GIVE_UP_DISTANCE - 1);
+        (int)Math.Min(monster.AggressiveSight, GIVE_UP_DISTANCE - 1); // 0 sees nobody: it never attacks first, as the classic
 
     private bool IsInAggressiveSight(IEntity entity)
     {
@@ -792,6 +790,7 @@ public class SimpleBehaviour : IBehaviour
         if (entity is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true }) return false; // just up on the spot (S1-145), or hidden: not noticed
 
         var sight = SightOf(_proto);
+        if (sight == 0) return false;
         long dx = entity.PositionX - _entity.PositionX, dy = entity.PositionY - _entity.PositionY;
         return dx * dx + dy * dy <= (long)sight * sight;
     }

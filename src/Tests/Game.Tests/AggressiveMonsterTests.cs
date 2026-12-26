@@ -299,6 +299,23 @@ public class AggressiveMonsterTests
         mob.Target.Should().Be(player);
     }
 
+    /// <summary>A sight of 0 in the data: the monster never attacks first, and fights back when it is hit (as the classic)</summary>
+    [Fact]
+    public void WithASightOfZero_ItNeverAttacksFirst_ButFightsBack()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Proto.AggressiveSight = 0;
+        player.Move(mob.PositionX + 100, mob.PositionY);
+
+        Run(world, 3000);
+        mob.Target.Should().BeNull("it does not see anybody");
+
+        mob.Damage(player, EDamageType.NORMAL, 1);
+        world.Tick(10);
+        mob.Target.Should().Be(player);
+    }
+
     /// <summary>
     /// A target given up (more than 4000 away) with the sight wider than that: not taken again on every tick, and a
     /// player who stays outside 3999 is never a target
