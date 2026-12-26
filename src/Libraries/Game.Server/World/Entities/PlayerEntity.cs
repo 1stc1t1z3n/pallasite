@@ -67,6 +67,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
+
+    /// <summary>A fishing rod is his weapon: the hit and the skills do nothing (docs/design/fishing.md)</summary>
+    internal bool HoldsRod => Inventory.EquipmentWindow.Weapon is { } weapon && _itemManager.GetItem(weapon.ItemId)?.Type == (byte)EItemType.ROD;
+
+    /// <summary>The line he has out (fishing), null when none; the tick only</summary>
+    internal Fishing.FishingSession? Fishing { get; set; }
+
+    /// <summary>The pace of his casts</summary>
+    internal Fishing.FishingPace FishingPace { get; } = new();
     internal Shops.ShopPace LetterClickPace { get; } = new();
     internal Shops.ShopPace LetterInfoPace { get; } = new();
 
@@ -3008,6 +3017,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
+        if (Fishing is not null) Services.GetRequiredService<Fishing.FishingService>().Tick(this);
 
         if (CalledHorse is { } called)
         {

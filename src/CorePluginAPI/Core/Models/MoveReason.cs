@@ -101,6 +101,9 @@ public enum MoveReason : short
 
     /// <summary>A refine that failed and left the item as it was or one level down: the materials, the scroll and the yang are gone, the item is not. Not a success, and not a destruction of the item</summary>
     UpgradeKept = 36,
+
+    /// <summary>A fish caught (docs/design/fishing.md): the fish is made here, the bait on the rod is used up, in one operation. Counts in the economy (the fish is made here)</summary>
+    Fished = 37,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

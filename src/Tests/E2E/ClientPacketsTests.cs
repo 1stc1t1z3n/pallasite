@@ -51,7 +51,6 @@ public sealed class ClientPacketsTests(TestServer server) : IClassFixture<TestSe
         // what has no feature and no line: read, nothing answered
         await bot.SendAsync(new ItemDropMoney { Window = WindowType.INVENTORY, Gold = 1 }, ct);
         await bot.SendAsync(new WarpRequest(), ct);
-        await bot.SendAsync(new FishingAction { Rotation = 3 }, ct);
         await bot.SendAsync(new ChangeNameRequest { Index = 0, Name = "Novo" }, ct);
         await bot.SendAsync(new DragonSoulRefineRequest { SubType = 1, Slots = Enumerable.Range(0, 15).Select(_ => new DragonSoulSlot()).ToArray() }, ct);
         await bot.SendAsync(new QuestConfirmAnswer { Answer = 1, RequestPid = 5 }, ct);

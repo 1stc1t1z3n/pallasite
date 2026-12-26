@@ -88,7 +88,7 @@ its own handler takes over while it is on.
 | 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
 | 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x01 expels a member and 0x08 changes a rank; 0x0C, 0x0D, 0x09, 0x0E read, nothing |
 | 81 | 0x51 | answer make guild | GuildCreateAnswer | Handled | the name typed in the window the guild manager opened (GC 82); [guilds.md](guilds.md) |
-| 82 | 0x52 | fishing | FishingAction | Read, nothing | feature not built yet |
+| 82 | 0x52 | fishing | FishingAction | Handled | `FishingHandler`: a cast, the pull, or the end of a line; answered with GC 89 (`FishingNotice`); [fishing.md](fishing.md) |
 | 83 | 0x53 | give item | ItemGive | Handled |  |
 | 90 | 0x5A | empire | Empire | Handled |  |
 | 96 | 0x60 | refine | RefineRequest | Handled |  |

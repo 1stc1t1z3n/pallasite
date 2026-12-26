@@ -15,9 +15,11 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
 
     private readonly ILogger<ItemGiveHandler> _logger;
     private readonly GameEventManager _events;
+    private readonly Fishing.FishingService? _fishing;
 
-    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events)
+    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events, Fishing.FishingService? fishing = null)
     {
+        _fishing = fishing;
         _logger = logger;
         _events = events;
     }
@@ -57,6 +59,12 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             _logger.LogDebug("Ignore item give from {Window}:{Position} x{Count}", ctx.Packet.Window,
                 ctx.Packet.Position, ctx.Packet.Count);
             return Task.CompletedTask;
+        }
+
+        // The Fisherman upgrades a rod that is given to him (docs/design/fishing.md)
+        if (player is PlayerEntity angler && _fishing is { } fishing && fishing.IsFisherman(entity.EntityClass) && fishing.File.RodNumber(item.ItemId) > 0)
+        {
+            return fishing.UpgradeAsync(angler, item);
         }
 
         // The blacksmith refines what is given to it (F2-03): its own window, not a dialog, unless a quest asks for the item

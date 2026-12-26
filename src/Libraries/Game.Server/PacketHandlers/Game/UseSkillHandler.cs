@@ -26,7 +26,7 @@ public class UseSkillHandler : IGamePacketHandler<PlayerUseSkill>
     internal static void Apply(IGameConnection connection, PlayerUseSkill packet, ILogger logger)
     {
         var player = connection.Player;
-        if (player is null || player is PlayerEntity { OwnShop: not null }) return; // a shop is open: no skills
+        if (player is null || player is PlayerEntity { OwnShop: not null } or PlayerEntity { HoldsRod: true }) return; // a shop is open, or a rod is in the hand: no skills
 
         if (!Enum.IsDefined((ESkill)(byte)packet.SkillId))
         {
