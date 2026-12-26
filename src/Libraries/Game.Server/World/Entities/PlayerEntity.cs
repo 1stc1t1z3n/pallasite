@@ -4064,7 +4064,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!_deadLettered) _writeBehind?.SaveQuestState(Player.Id, state, _session);
     }
 
-    internal IItemManager ItemManager => _itemManager;
+    public IItemManager ItemManager => _itemManager;
 
     /// <summary>He starts something (a trade, a shop): a question he left unanswered ends, as an empty answer ends it. Only at a real start</summary>
     internal void EndQuestions()

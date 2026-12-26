@@ -69,6 +69,8 @@ public interface IPlayerEntity : IEntity
     /// before the unit commits.
     /// </summary>
     Task DropGoldAsync(uint amount);
+    /// <summary>The item table: the client is shown what each item refuses</summary>
+    IItemManager ItemManager { get; }
     ItemInstance? GetItem(WindowType window, ushort position);
     bool IsSpaceAvailable(ItemInstance item, WindowType window, ushort position);
     bool IsEquippable(ItemInstance item);

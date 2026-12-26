@@ -538,7 +538,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         var packet = new SafeboxSetItem
         {
             Window = (byte)WindowType.INVENTORY, Position = (ushort)item.Position, ItemId = item.ItemId,
-            Count = item.Count, Flags = proto?.Flags ?? 0, AntiFlags = proto?.AntiFlags ?? 0,
+            Count = item.Count, Flags = proto?.Flags ?? 0, AntiFlags = item.AntiFlagsOnTheWire(proto),
         };
         item.Sockets.AsSpan(0, ItemInstance.SOCKET_COUNT).CopyTo(packet.Sockets);
         for (var i = 0; i < ItemInstance.ATTRIBUTE_COUNT; i++)

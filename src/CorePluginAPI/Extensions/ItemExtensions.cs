@@ -1,11 +1,25 @@
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Players;
 
 namespace Pallasite.API.Extensions;
 
 public static class ItemExtensions
 {
+    /// <summary>What a bound item refuses on top of its table: giving, dropping, selling, the storage and a private shop</summary>
+    private const EAntiFlags BoundRefuses = EAntiFlags.GIVE | EAntiFlags.DROP | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP;
+
+    /// <summary>
+    /// The anti flags the client is shown for this very item: the table's, plus those a bound item adds. The same bits as the table's
+    /// (TPacketGCItemSet.anti_flags), so a client that reads them needs nothing new.
+    /// </summary>
+    public static uint AntiFlagsOnTheWire(this ItemInstance item, ItemData? proto)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return (proto?.AntiFlags ?? 0) | (item.Bound ? (uint)BoundRefuses : 0);
+    }
+
     extension(ItemData item)
     {
         public uint MinWeaponBaseDamage => (uint)item.Values[3];
