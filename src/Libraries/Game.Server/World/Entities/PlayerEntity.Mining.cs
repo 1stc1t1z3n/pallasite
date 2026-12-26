@@ -45,7 +45,7 @@ public partial class PlayerEntity
     /// <summary>
     /// A smelting in one write unit: the ore (<paramref name="pieces"/> of its stack), the spirit stone (one piece, when there is one) and the yang leave, and
     /// <paramref name="refined"/> (null: the smelting failed) comes, all or nothing. What happens to the count of the stone and to the yang is put back when the
-    /// database refuses; any other failure ends the session, as everywhere.
+    /// database refuses; any other failure (it may come after the commit) gives nothing back and ends the session, as everywhere.
     /// </summary>
     internal async Task<Granted> SmeltAsync(ItemInstance ore, byte pieces, ItemInstance? stone, uint price, ItemInstance? refined)
     {
@@ -58,31 +58,41 @@ public partial class PlayerEntity
             {
                 granted = await GrantAsync(new Grant(refined is null ? [] : [refined], Spend: ore, SpendCount: pieces, InUnit: () =>
                 {
-                    if (stone is not null)
+                    try
                     {
-                        if (stone.Count > 1)
+                        if (stone is not null)
                         {
-                            stone.Count--;
-                            QueueItem(stone);
+                            if (stone.Count > 1)
+                            {
+                                stone.Count--;
+                                QueueItem(stone);
+                            }
+                            else
+                            {
+                                QueueItemDelete(stone);
+                                stoneGone = true;
+                            }
                         }
-                        else
+
+                        if (price > 0)
                         {
-                            QueueItemDelete(stone);
-                            stoneGone = true;
+                            var before = Player.Gold;
+                            AddPoint(EPoint.GOLD, -(int)price);
+                            charged = before - Player.Gold;
                         }
                     }
-
-                    if (price > 0)
+                    catch
                     {
-                        var before = Player.Gold;
-                        AddPoint(EPoint.GOLD, -(int)price);
-                        charged = before - Player.Gold;
+                        // a step of the unit itself failed, before any await: put back here and nowhere else
+                        if (stone is not null) stone.Count = stoneCount;
+                        Player.Gold += charged;
+                        throw;
                     }
                 }));
             }
-            catch (Exception e) when (e is not WriteOutcomeUnknownException)
+            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
             {
-                if (stone is not null) stone.Count = stoneCount; // whatever failed before the commit: the stone and the yang are as they were (an unknown end gives nothing back)
+                if (stone is not null) stone.Count = stoneCount; // the unit was refused: the stone and the yang are as they were. Any other failure may come after the commit: nothing is given back and the session ends
                 Player.Gold += charged;
                 throw;
             }

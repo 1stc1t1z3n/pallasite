@@ -35,6 +35,7 @@ public sealed class MiningTests
         var server = new TestServer
         {
             Npcs = [TestServer.VeinRace, TestServer.Smith, TestServer.OtherSmith],
+            MoreMaps = [$"{OtherMap} 0 0 4 4"],
             GameSettings = o =>
             {
                 o.Mining.MinLevel = 1;
@@ -55,6 +56,8 @@ public sealed class MiningTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon is { } w && w.ItemId == TestServer.Pickaxe0 + (uint)grade), "the pickaxe is worn", ct);
         return (server, bot, player, mining);
     }
+
+    private const string OtherMap = "metin2_map_b1";
 
     private static async Task<MonsterEntity> VeinAsync(TestServer server, HeadlessClient bot, PlayerEntity player, MiningService mining, int metersAway, CancellationToken ct)
     {
@@ -97,6 +100,57 @@ public sealed class MiningTests
     }
 
     private static double MathUtilsDistance(GroundItem a, PlayerEntity b) => Math.Sqrt(Math.Pow(a.PositionX - b.PositionX, 2) + Math.Pow(a.PositionY - b.PositionY, 2));
+
+    /// <summary>The write of the point takes time: what happens to him meanwhile (nothing, he moved, he went to another map, he left) decides where the ore falls, or that it does not</summary>
+    [Theory]
+    [InlineData("moved", true)]
+    [InlineData("other map", false)]
+    [InlineData("left the game", false)]
+    public async Task TheOreOfADig_FallsWhereTheDigWas_AndNotForOneWhoWentOrLeftDuringTheWriteAsync(string what, bool falls)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, mining) = await StartAsync(0, ct: ct);
+        await using var _ = server;
+        await using var __ = bot;
+        var vein = await VeinAsync(server, bot, player, mining, 2, ct);
+        (int X, int Y) at = default;
+        Task? finishing = null;
+        await server.OnTheTickAsync(() =>
+        {
+            at = (player.PositionX, player.PositionY);
+            var draw = DigDraw.Make((min, _) => min);
+            var session = new DigSession
+            {
+                Vein = vein, Map = player.Map!, Pickaxe = player.Inventory.EquipmentWindow.Weapon!, Grade = 0, Draw = draw, Length = TimeSpan.Zero,
+                StartedAt = 0, At = at, Hp = player.GetPoint(EPoint.HP),
+            };
+            player.Digging = session;
+            finishing = mining.FinishAsync(player, session); // the write is under way; the tick goes on
+            switch (what)
+            {
+                case "moved": player.PositionX += 2000; break;
+                case "other map": player.Map = server.World.GetMapByName(OtherMap); break;
+                default: player.LeftTheGame = true; break;
+            }
+        });
+        await finishing!;
+
+        Points(player).Should().Be(1, "the point was written before");
+        if (!falls)
+        {
+            await bot.SyncAsync(ct);
+            bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is GroundItemAdd);
+            var found = Texts.Digging.Found.Format(Language.Pt, 1);
+            bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message == found, "no ore was made, and he was told nothing");
+            return;
+        }
+
+        var add = await bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.RawOre, Wait, ct);
+        GroundItem? ore = null;
+        await server.OnTheTickAsync(() => ore = vein.Map!.GetEntity(add.Vid) as GroundItem);
+        ore.Should().NotBeNull();
+        Math.Sqrt(Math.Pow(ore!.PositionX - at.X, 2) + Math.Pow(ore.PositionY - at.Y, 2)).Should().BeLessThanOrEqualTo(300, "where the dig was, not where he is now");
+    }
 
     [Fact]
     public async Task ADigThatRollsBadly_GivesAPointAndNoOreAsync()

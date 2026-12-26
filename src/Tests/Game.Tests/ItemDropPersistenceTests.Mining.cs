@@ -77,4 +77,24 @@ public partial class ItemDropPersistenceTests
         pickaxe.Sockets[MiningService.PointsSocket].Should().Be(5, "the point is put back");
         _player.Digging.Should().BeNull();
     }
+
+    [Fact]
+    public async Task Smelting_ThatFailsAfterTheCommit_GivesNothingBack()
+    {
+        var service = Miner();
+        var ore = new ItemInstance { ItemId = ORE_ITEM, Count = 100 };
+        var stone = new ItemInstance { ItemId = SPIRIT_ITEM, Count = 2 };
+        (await _player.Inventory.PlaceItemAsync(ore)).Should().BeTrue();
+        (await _player.Inventory.PlaceItemAsync(stone)).Should().BeTrue();
+        _player.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD, 5000);
+        await Queue.FlushAsync();
+        _serverCache.FailDel = key => key.StartsWith("item:", StringComparison.Ordinal); // the unit commits, then the cache entry of the ore is deleted: that fails
+
+        var smelting = () => service.SmeltAsync(_player, SMELTER_NPC, ore);
+
+        await smelting.Should().ThrowAsync<InvalidOperationException>();
+        stone.Count.Should().Be(1, "the database took it: nothing is put back");
+        _player.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, ore), "the ore stays spent");
+        _player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD).Should().Be(4000);
+    }
 }

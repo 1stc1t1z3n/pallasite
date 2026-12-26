@@ -263,8 +263,8 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
 
     /// <summary>
     /// The dig reached its end with everything valid: one point for the pickaxe, written in one awaited unit that saves only a pickaxe still in his hand, then the roll.
-    /// A unit that is refused (or fails before the commit) puts the points back and ends the dig; the ore is made only after the commit, so a refused point gives no ore.
-    /// An unknown end gives nothing back and closes the session, as everywhere.
+    /// A unit that is refused (dead letter or stopped queue) puts the points back and ends the dig; the ore is made only after the commit, so a refused point gives no ore.
+    /// Any other failure may come after the commit: nothing is put back and the session ends, as everywhere.
     /// </summary>
     internal async Task FinishAsync(PlayerEntity p, DigSession s)
     {
@@ -276,20 +276,28 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
         if (points != old)
         {
             PlayerEntity.Granted granted;
+            // only a pickaxe that is still in his hand and his own is saved; no await between this and the unit, so it is still so inside it
+            if (!ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, pickaxe) || pickaxe.PlayerId != p.Player.Id) return;
             try
             {
                 using var move = MoveScope.Begin(MoveReason.Used);
                 granted = await p.GrantAsync(new PlayerEntity.Grant([], InUnit: () =>
                 {
-                    // only a pickaxe that is still in his hand and his own is saved
-                    if (!ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, pickaxe) || pickaxe.PlayerId != p.Player.Id) throw new InvalidOperationException("The pickaxe is not in his hand");
                     pickaxe.Sockets[PointsSocket] = points;
-                    p.QueueItem(pickaxe);
+                    try
+                    {
+                        p.QueueItem(pickaxe);
+                    }
+                    catch
+                    {
+                        pickaxe.Sockets[PointsSocket] = old; // a step of the unit itself failed, before any await: put back here and nowhere else
+                        throw;
+                    }
                 }));
             }
-            catch (Exception e) when (e is not WriteOutcomeUnknownException)
+            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
             {
-                pickaxe.Sockets[PointsSocket] = old; // whatever failed before the commit: it is as it was
+                pickaxe.Sockets[PointsSocket] = old; // the unit was refused: it is as it was (any other failure may come after the commit: nothing is put back)
                 p.SendText(Texts.Digging.NotSaved);
                 throw;
             }
@@ -304,9 +312,11 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
             if (points >= needed) p.SendText(Texts.Digging.TrainedFull, points, needed);
         }
 
+        // the write took time: nothing more happens for one who left the game or went to another map; the ore falls where the dig was
+        if (p.LeftTheGame || !p.CanReceiveReward || !ReferenceEquals(p.Map, s.Map) || s.Map is not Map map) return;
         var skill = p.SkillLevelOf(_file.Skill);
         var d = s.Draw;
-        if (d.OreRoll > MiningRules.DigChance(s.Grade, skill) || s.Vein.Vein is not { } info || p.Map is not Map map)
+        if (d.OreRoll > MiningRules.DigChance(s.Grade, skill) || s.Vein.Vein is not { } info)
         {
             p.SendText(Texts.Digging.Nothing);
             return;
@@ -314,7 +324,7 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
 
         var amount = MiningRules.OreAmount(d.BandRoll, d.WithinRoll);
         var ore = items.CreateItem(items.GetItem(info.Kind.Ore)!, (byte)amount);
-        map.AddGroundItem(ore, p.PositionX + d.OffsetX, p.PositionY + d.OffsetY, 1u, p.Name); // his for the ownership time, then anybody's
+        map.AddGroundItem(ore, s.At.X + d.OffsetX, s.At.Y + d.OffsetY, 1u, p.Name); // his for the ownership time, then anybody's
         EconomyMeter.Items(MoveReason.Mined, amount);
         p.SendText(Texts.Digging.Found, amount);
     }
@@ -366,19 +376,27 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
         else
         {
             // the pickaxe stays with fewer points: only a pickaxe that is still in the bag is saved
+            if (pickaxe.Window != WindowType.INVENTORY || pickaxe.PlayerId != p.Player.Id || p.IsHeld(pickaxe)) return; // no await between this and the unit
             using var move = MoveScope.BeginWithLines(MoveReason.UpgradeKept);
             try
             {
                 granted = await p.GrantAsync(new PlayerEntity.Grant([], InUnit: () =>
                 {
-                    if (pickaxe.Window != WindowType.INVENTORY || pickaxe.PlayerId != p.Player.Id || p.IsHeld(pickaxe)) throw new InvalidOperationException("The pickaxe is not in the bag");
                     pickaxe.Sockets[PointsSocket] = (int)kept;
-                    p.QueueItem(pickaxe);
+                    try
+                    {
+                        p.QueueItem(pickaxe);
+                    }
+                    catch
+                    {
+                        pickaxe.Sockets[PointsSocket] = points; // a step of the unit itself failed, before any await: put back here and nowhere else
+                        throw;
+                    }
                 }));
             }
-            catch (Exception e) when (e is not WriteOutcomeUnknownException)
+            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
             {
-                pickaxe.Sockets[PointsSocket] = points; // whatever failed before the commit: it is as it was (an unknown end gives nothing back and closes the session)
+                pickaxe.Sockets[PointsSocket] = points; // the unit was refused: it is as it was (any other failure may come after the commit: nothing is put back)
                 throw;
             }
 
