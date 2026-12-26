@@ -666,3 +666,7 @@ Not breaking: `GuildData` has two new members, `SkillLevels` (six numbers, 0 to 
 Breaking (source only): `GuildChargeGsp.Money` is renamed `GuildChargeGsp.Points`. The field carries the points of guild spirit the player asks for (the window shows points x 100 yang), not yang; the bytes on the wire are the same.
 
 Breaking (behaviour): the core now handles `GuildUseSkill` (0x50/9) and `GuildChargeGsp` (0x50/12), which it ignored before. A plugin that registered a handler for either to give them a meaning of its own must choose other packets or take the two handlers out of the core.
+
+## Mining
+
+Not breaking: `MoveReason.Mined` (39) and `MoveReason.Smelted` (40) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.

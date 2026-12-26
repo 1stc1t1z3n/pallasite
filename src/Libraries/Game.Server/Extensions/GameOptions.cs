@@ -36,6 +36,9 @@ public class GameOptions
     /// <summary>The two special equipment places and the items that sit there (docs/design/special-slots.md)</summary>
     public SpecialItemsOptions Special { get; set; } = new();
 
+    /// <summary>Mining (docs/design/mining.md)</summary>
+    public Mining.MiningOptions Mining { get; set; } = new();
+
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
     public ChatOptions Chat { get; set; } = new ChatOptions();
