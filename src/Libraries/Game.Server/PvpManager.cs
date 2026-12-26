@@ -20,8 +20,11 @@ public sealed class PvpManager
 {
     public static readonly TimeSpan Expiry = TimeSpan.FromMinutes(10);
 
-    /// <summary>A challenge nobody answers lapses after this long</summary>
-    public static readonly TimeSpan ChallengeExpiry = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// A challenge nobody answers lapses after this long (the classic game's one clock of 10 minutes). One waiting challenge for each pair,
+    /// so a long wait does not become spam; a challenge that was only sent is never a duel
+    /// </summary>
+    public static readonly TimeSpan ChallengeExpiry = TimeSpan.FromMinutes(10);
 
     /// <summary>A player sends a new challenge at most this often, to anybody (ten a second would bury the chat)</summary>
     public static readonly TimeSpan AskerWait = TimeSpan.FromSeconds(5);
@@ -252,7 +255,7 @@ public sealed class PvpManager
             state = duel.State;
         }
 
-        // A waiting challenge only lapses (30 s); the 10 minutes of a duel start with the fight, not with the asking
+        // A waiting challenge only lapses (10 minutes); the 10 minutes of a duel start with the fight, not with the asking
         if (!started) _events.EnqueueEvent(() => ExpireChallenge(duel), ChallengeExpiry);
         else if (scheduleExpiry) _events.EnqueueEvent(() => Expire(duel), Expiry);
 
@@ -264,8 +267,8 @@ public sealed class PvpManager
         }
         else
         {
-            var seconds = (byte)ChallengeExpiry.TotalSeconds;
-            Tell(to, Notice.AskedYou, from, seconds, 0, Texts.Duels.Challenged, from.Name, (int)seconds);
+            var seconds = (byte)Math.Min(byte.MaxValue, ChallengeExpiry.TotalSeconds); // the notice has one byte
+            Tell(to, Notice.AskedYou, from, seconds, 0, Texts.Duels.Challenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
             Tell(from, Notice.YouAsked, to, seconds, 0, Texts.Duels.ChallengeSent, to.Name);
         }
     }

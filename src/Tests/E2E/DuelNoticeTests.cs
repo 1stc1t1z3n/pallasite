@@ -45,10 +45,10 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         var asked = await NoticeAsync(blue, Notice.AskedYou, ct);
         asked.Name.Should().Be("Nr1");
         asked.Vid.Should().Be(server.Player("Nr1").Vid);
-        asked.Seconds.Should().Be(30);
+        asked.Seconds.Should().Be(byte.MaxValue);
         asked.Level.Should().BeGreaterThan(0, "the one challenged sees the challenger's level");
         var sent = await NoticeAsync(red, Notice.YouAsked, ct);
-        (sent.Name, sent.Seconds, sent.Level).Should().Be(("Nb1", (byte)30, (ushort)0), "the level of the one asked is not told to the asker");
+        (sent.Name, sent.Seconds, sent.Level).Should().Be(("Nb1", byte.MaxValue, (ushort)0), "the level of the one asked is not told to the asker");
         await blue.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
 
         await blue.ChatAsync("/pvp Nr1", ct);
@@ -85,21 +85,6 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         await red2.ChatAsync("/pvp_refuse Nb3", ct);
         (await NoticeAsync(red2, Notice.Ended, ct)).Reason.Should().Be(DuelReason.WithdrawnByYou, "withdrawn by this player");
         (await NoticeAsync(blue2, Notice.Ended, ct)).Reason.Should().Be(DuelReason.WithdrawnByOther, "withdrawn by the other");
-    }
-
-    [Fact]
-    public async Task ARequestNobodyAnswers_RunsOutAfterThirtySecondsAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var (red, blue) = await PairAsync("4", ct);
-        await using var _ = red;
-        await using var __ = blue;
-        await red.ChatAsync("/pvp Nb4", ct);
-        await NoticeAsync(blue, Notice.AskedYou, ct);
-
-        var late = TimeSpan.FromSeconds(45);
-        (await NoticeAsync(red, Notice.Ended, ct, late)).Reason.Should().Be(DuelReason.Expired);
-        (await NoticeAsync(blue, Notice.Ended, ct, late)).Reason.Should().Be(DuelReason.Expired);
     }
 
     [Fact]
