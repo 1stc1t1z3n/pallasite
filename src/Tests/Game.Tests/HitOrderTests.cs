@@ -53,9 +53,10 @@ public sealed class HitOrderTests : IDisposable
     private static void Give(PlayerEntity player, EApplyType apply, int value) => player.AddAffect(9000 + (uint)apply, apply, value, 0, 3600, 0);
 
     /// <summary>
-    /// One plain hit of 100 with every bonus on, worked by hand: critical x2 = 200; the attacker's plain-hit bonus +50 % = 300; the victim's -50 % = 150; the dark protection
-    /// takes 40 % = 60 from the spirit, so the life takes 90; the steal gives the attacker 50 % of 90 = 45 (the life is at its maximum, so it is lost: the steal comes before
-    /// the reflection); the burn takes 100 % of 90 from a spirit that has 40 left = 40 (it comes before the spirit given back, 5); the stun lands; the reflection sends the 90 back
+    /// One plain hit of 100 with every bonus on, worked by hand: the stun rolls first and lands; the reflection is taken of the 100 so far; the critical x2 = 200; the steal takes
+    /// 50 % of the 200 (the thief's life is at its maximum, so his 100 is lost, and the victim's life loses 100 on top; his spirit 100 loses 50 on top, the thief gets 50); the attacker's
+    /// plain-hit bonus +50 % = 300; the victim's -50 % = 150; the dark protection takes 40 % = 60 from the spirit, so the life takes 90; the spirit that was stolen is taken
+    /// from what is left (40); the burn finds none; the spirit given back is 5; the reflection sends the 100 back
     /// </summary>
     [Fact]
     public void OnePlainHit_WithEveryBonus_HasTheDocumentedOrder()
@@ -77,16 +78,16 @@ public sealed class HitOrderTests : IDisposable
 
         _target.Damage(_hitter, EDamageType.NORMAL, 100).Should().Be(90, "the life took 90 of the 150");
 
-        _target.Health.Should().Be(5000 - 90);
-        _target.Mana.Should().Be(5, "100 - 60 (shield) - 40 (burn, what was left) + 5 (recovery, after the burn)");
-        _hitter.Mana.Should().Be(2000 + 45);
-        _hitter.Health.Should().Be(10000 - 90, "the steal found the life full; the reflection came after it");
+        _target.Health.Should().Be(5000 - 90 - 100, "the damage and the 100 the steal took on top");
+        _target.Mana.Should().Be(5, "100 - 60 (shield) - 40 (the spirit stolen, what was left) + 5 (recovery, after)");
+        _hitter.Mana.Should().Be(2000 + 50);
+        _hitter.Health.Should().Be(10000 - 100, "the steal found the life full; the reflection is of the 100 before the critical");
         _target.IsStunned.Should().BeTrue();
     }
 
-    /// <summary>The steal counts what the life took, not the whole hit: the part the dark protection moved to the spirit gives nothing back</summary>
+    /// <summary>The steal is of the damage so far (after the critical, before the percent steps), so the part the dark protection moves to the spirit later does not lower it</summary>
     [Fact]
-    public void Steal_CountsTheDamageTheLifeTook_NotTheWholeHit()
+    public void Steal_IsOfTheDamageSoFar_NotOfWhatTheLifeTookAtTheEnd()
     {
         Start();
         Duel();
@@ -96,7 +97,7 @@ public sealed class HitOrderTests : IDisposable
 
         _target.Damage(_hitter, EDamageType.NORMAL, 200);
 
-        _hitter.Health.Should().Be(1100, "50 % of 200 went to the spirit; the life took 100 and 100 % of it came back");
+        _hitter.Health.Should().Be(1200, "100 % of the 200 of the hit, whatever the dark protection moves afterwards");
     }
 
     private void GiveTheHitBonusesToTheOneWhoDoesNotFeedOnThem()

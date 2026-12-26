@@ -35,4 +35,34 @@ public sealed class BonusRegenTests
         // the idle step is 15 plus 5 % of the maximum; 30 % more of it
         change.Amount.Should().Be(BonusRules.Regen(15 + (int)(max * 0.05), 30, 100));
     }
+
+    [Fact]
+    public async Task AWoundedPlayerWhoWasJustHit_StillRecovers_TheSmallerStepAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("regen2", "Regen2", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Regen2");
+        long max = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.AddAffect(300, EApplyType.MAX_HP, 100_000, 0, 0, 0);
+            max = player.GetPoint(EPoint.MAX_HP);
+            player.Health = 1;
+        });
+
+        var waiting = bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.HP && p.Amount > 0, TimeSpan.FromSeconds(30), ct);
+        while (!waiting.IsCompleted)
+        {
+            // a blow taken every half second: combat never stops the recovery, it only makes it 15 + 1 %
+            await server.OnTheTickAsync(() => player.NoteAct());
+            await Task.Delay(500, ct);
+        }
+
+        var change = await waiting;
+
+        change.Amount.Should().Be((int)(15 + max / 100));
+    }
 }

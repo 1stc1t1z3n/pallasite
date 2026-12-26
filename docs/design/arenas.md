@@ -121,12 +121,12 @@ third does nothing. A stun that does nothing is not counted and does not move th
 anew at the start of each round, and a new match starts with none. Every source follows it (skills and the stun of items), because it is in `Entity.StartStun`. Outside a match
 nothing changes. Slow and the other controls are not in this rule.
 
-### Slow in a match: proposal (S2-110, **waits for the owner**)
+### Slow in a match (S2-110, choice 2 is built)
 
-Nothing here is built, and combat does not change until the owner says yes.
+The owner took choice 2 on 26 Dec 2026: in a match the first slow on a player lasts 4 seconds at most, the second half of that and the third nothing, inside 10 seconds from the first one that counted (`PlayerEntity.SlowAllowed`). Outside a match nothing changes. What follows is the reasoning, written before it was built.
 
 **Today.** A slow takes 30 points of movement speed (`SlowPoints`; a player starts from 100). It does not stop anybody: the player still walks, hits and uses skills. A slow already on
-is not started again, but a new one may begin as soon as it ends. The slow of items lasts 4 seconds (`BonusSlowSeconds`). There is also a skill whose slow lasts more than 10 seconds and
+is not started again, but a new one may begin as soon as it ends. The slow of items lasted 4 seconds then and lasts 20 now (`BonusSlowSeconds`, the classic's number). There is also a skill whose slow lasts more than 10 seconds and
 that may be used again before it ends. So the rule of the stun, copied as it is, would do nothing against it: its window of 10 seconds is over before a second slow can begin.
 
 **The choices**, with the seconds slowed in a round of 90 seconds. They are the most possible: every slow lands, and as soon as it may. In a fight there are fewer (the chance, the
