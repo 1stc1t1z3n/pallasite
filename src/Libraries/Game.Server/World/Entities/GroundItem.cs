@@ -35,6 +35,7 @@ public class GroundItem : Entity, IGroundItem
         _item = item;
         _amount = amount;
         OwnerName = ownerName;
+        MayRest = true;
     }
 
     /// <summary>It lies there: its timers are events of the server</summary>

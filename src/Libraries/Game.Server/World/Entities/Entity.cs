@@ -81,6 +81,9 @@ public abstract partial class Entity : IEntity
     /// </summary>
     internal virtual bool AtRest => false;
 
+    /// <summary>False: not at rest for sure, so a monster in a fight costs the tick this one read. True: worth asking <see cref="AtRest"/></summary>
+    internal bool MayRest { get; private protected set; }
+
     /// <summary>The tick visits it again, from this tick or the next one</summary>
     private protected void NeedTick()
     {

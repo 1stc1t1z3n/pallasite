@@ -310,6 +310,7 @@ public sealed class MonsterEntity : Entity
         {
             _behaviour?.Init(this);
             _behaviourInitialized = true;
+            MayRest = _behaviour is null or StoneBehaviour;
         }
 
         Skills?.Tick(ctx);
@@ -324,6 +325,7 @@ public sealed class MonsterEntity : Entity
         if (!Dead && State == EEntityState.IDLE && _behaviour is SimpleBehaviour ai)
         {
             _asleepUntil = ai.SleepUntil(ctx) ?? default;
+            MayRest = Asleep;
         }
     }
 

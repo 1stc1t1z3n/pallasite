@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Core.Utils;
@@ -212,6 +213,25 @@ public class IdleMapTests
         Run(world, 60_000);
 
         mob.Health.Should().Be(mob.MaxHealth);
+    }
+
+    /// <summary>An item on the ground is visited once and then only waits for its timers</summary>
+    [Fact]
+    public void AnItemOnTheGround_IsNotVisited_AndStillGoesOnTime()
+    {
+        using var world = new TickWorld(0, players: 0, spreadMobs: true);
+        var map = MapOf(world);
+        map.AddGroundItem(new ItemInstance { Id = Guid.NewGuid(), ItemId = 1, Count = 1 }, 50_000, 50_000);
+        Run(world, 100);
+        map.Entities.Should().ContainSingle();
+        map.Visits.Should().Be(1);
+
+        Run(world, 299_000, 100);
+        map.Entities.Should().ContainSingle();
+        map.Visits.Should().Be(1);
+        Run(world, 2000);
+
+        map.Entities.Should().BeEmpty();
     }
 
     /// <summary>A metin only answers to hits; it is not visited with a player beside it either, and a kill still takes it away on time</summary>

@@ -583,23 +583,25 @@ public class Map : IMap, IMovementTerrain
 
         WakeTheDue(ctx);
         var resting = false;
+        var visits = 0;
         // by index: a visit may wake another monster, which joins the list at its place (Visit)
         for (_visiting = 0; _visiting < _visits.Count; _visiting++)
         {
             var (_, entity, own) = _visits[_visiting];
-            Visits++;
+            visits++;
             var step = "update";
             try
             {
-                entity.Update(ctx);
-                if (own?.PositionChanged ?? entity.PositionChanged)
+                if (own is not null) own.Update(ctx);
+                else entity.Update(ctx);
+                if (own is not null ? own.PositionChanged : entity.PositionChanged)
                 {
                     step = "move";
                     entity.PositionChanged = false;
                     UpdateView(entity);
                 }
 
-                if (own is not null && own.AtRest) resting = true;
+                if (own is { MayRest: true, AtRest: true }) resting = true;
             }
             catch (Exception e)
             {
@@ -612,6 +614,7 @@ public class Map : IMap, IMovementTerrain
         }
 
         _visiting = -1;
+        Visits += visits;
         if (resting) LetRest();
     }
 
