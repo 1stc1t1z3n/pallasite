@@ -1559,6 +1559,20 @@ public class HorseOptions
 
     public uint ManualItem { get; set; } = 50060;
 
+    /// <summary>The Horse Riding Manual: the rider's level to read it (our choice: 50)</summary>
+    public int ManualMinLevel { get; set; } = 50;
+
+    /// <summary>The chance in percent that a read gives one riding point (our choice: 50)</summary>
+    public int ManualChance { get; set; } = 50;
+
+    /// <summary>The wait after a read that gave a point, in whole hours between the two numbers (our choice: 18 to 30)</summary>
+    public int ManualWaitMinHours { get; set; } = 18;
+
+    public int ManualWaitMaxHours { get; set; } = 30;
+
+    /// <summary>A manual is refused while this many riding points are unspent (our choice: 20)</summary>
+    public int ManualMaxPoints { get; set; } = 20;
+
     /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
     public int MountAfterPvpHitSeconds { get; set; }
 

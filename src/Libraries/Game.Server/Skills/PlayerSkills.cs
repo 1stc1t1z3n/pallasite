@@ -446,6 +446,16 @@ public partial class PlayerSkills : IPlayerSkills
         _player.RaiseQuestEvent(new(QuestEventKind.SkillUp, (uint)proto.Id, (uint)GetSkillLevel(proto.Id)));
     }
 
+    /// <summary>Horseback Slash, Horse Stump, Power Wave and the ninja's Arrow Storm (137 to 140)</summary>
+    internal static bool IsRidingSkill(ESkill skill) =>
+        skill is ESkill.HORSE_WILD_ATTACK or ESkill.HORSE_CHARGE or ESkill.HORSE_ESCAPE or ESkill.HORSE_WILD_ATTACK_RANGE;
+
+    /// <summary>Every riding skill the class can learn is at M1 or above: a manual has nothing to give</summary>
+    internal bool RidingSkillsAreFull() =>
+        new[] { ESkill.HORSE_WILD_ATTACK, ESkill.HORSE_CHARGE, ESkill.HORSE_ESCAPE, ESkill.HORSE_WILD_ATTACK_RANGE }
+            .Where(s => s != ESkill.HORSE_WILD_ATTACK_RANGE || _player.Player.PlayerClass.GetClass() == EPlayerClass.NINJA)
+            .All(s => GetSkillLevel(s) >= ESkillLevel.MASTER_M1);
+
     private bool IsLearnableSkill(ESkill skillId)
     {
         var proto = _skillManager.GetSkill(skillId);
@@ -501,10 +511,15 @@ public partial class PlayerSkills : IPlayerSkills
             }
         }
 
-        // todo: horse riding check
-
         switch (skillId)
         {
+            case ESkill.HORSE_WILD_ATTACK:
+            case ESkill.HORSE_CHARGE:
+            case ESkill.HORSE_ESCAPE:
+                return true; // whether they work is the horse's: see PlayerEntity.CannotUse
+            case ESkill.HORSE_WILD_ATTACK_RANGE:
+                return _player.Player.PlayerClass.GetClass() == EPlayerClass.NINJA;
+
             case ESkill.LEADERSHIP:
             case ESkill.COMBO:
             case ESkill.MINING:
@@ -567,11 +582,21 @@ public partial class PlayerSkills : IPlayerSkills
     {
         var proto = _skillManager.GetSkill(skillId);
         if (proto is null || proto.Type == ESkillCategoryType.PASSIVE_SKILLS) return false;
-        if (_player.CannotUseSkills) return false; // dead, stunned or polymorphed (S1-25)
         if (!CanUse(skillId) || !_skills.TryGetValue(skillId, out var skill)) return false;
-
         var level = (int)GetSkillLevel(skillId);
+        if (_player.CannotUse(skillId)) // dead, stunned or polymorphed (S1-25); in the saddle only the riding skills, and only on a military horse
+        {
+            if (IsRidingSkill(skillId) && level > 0 && !_player.Dead && !_player.OnMilitaryHorse) _player.SendText(Texts.Horse.RidingNeedsHorse);
+            return false;
+        }
+
         if (level == 0) return false;
+        // no strength of their own is given: a riding skill whose table row has no numbers is learnt but not used
+        if (IsRidingSkill(skillId) && (string.IsNullOrWhiteSpace(proto.CooldownPoly) || string.IsNullOrWhiteSpace(proto.SpCostPoly) || string.IsNullOrWhiteSpace(proto.PointPoly)))
+        {
+            _player.SendText(Texts.Horse.RidingNotSet);
+            return false;
+        }
 
         // Using a toggle skill that is on switches it off, with no cost and no cooldown
         if ((proto.Flags & ESkillFlags.TOGGLE) != 0 && _player.RemoveAffects((uint)skillId)) return true;

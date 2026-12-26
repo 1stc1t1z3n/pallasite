@@ -133,6 +133,24 @@ public static partial class Texts
 
         public static readonly Text TrainWon = new("horse.train.won", "O teu cavalo subiu para o nível {0}.", "Your horse is now level {0}.");
 
+        public static readonly Text ManualNoPath = new("horse.manual.no-path", "Escolhe primeiro um caminho de habilidades.", "Choose a skill path first.");
+
+        public static readonly Text ManualNeedLevel = new("horse.manual.need-level", "Precisas de nível {0} para ler o Manual de Montada.", "You need level {0} to read the Horse Riding Manual.");
+
+        public static readonly Text ManualTooManyPoints = new("horse.manual.too-many-points", "Gasta primeiro os teus pontos de montada.", "Spend your riding points first.");
+
+        public static readonly Text ManualAllDone = new("horse.manual.all-done", "As tuas habilidades de montada já estão no máximo.", "Your riding skills are already at the top.");
+
+        public static readonly Text ManualWait = new("horse.manual.wait", "Ainda tens de esperar {0} min para ler outro manual.", "You must wait {0} min before reading another manual.");
+
+        public static readonly Text ManualWon = new("horse.manual.won", "Ganhaste 1 ponto de montada.", "You gained 1 riding point.");
+
+        public static readonly Text ManualFailed = new("horse.manual.failed", "Não foi desta. O manual desfez-se.", "Not this time. The manual crumbled.");
+
+        public static readonly Text RidingNeedsHorse = new("horse.riding.needs-horse", "Esta habilidade só funciona num cavalo militar.", "This skill only works on a military horse.");
+
+        public static readonly Text RidingNotSet = new("horse.riding.not-set", "Esta habilidade ainda não tem valores definidos neste servidor.", "This skill has no values set on this server yet.");
+
         public static readonly Text TrainMoved = new("horse.train.moved", "Foste levado para outro sítio: o teste terminou.", "You were taken somewhere else: the test is over.");
 
         public static readonly Text TrainLost = new("horse.train.lost", "Não foi desta. A espera foi apagada.", "Not this time. The wait is cleared.");

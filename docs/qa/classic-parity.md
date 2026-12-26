@@ -287,7 +287,10 @@ The short name in the Source column is a link to the page.
 | Horse levels 22 to 30 | no test is known | no public source | not built; a proposal is in `docs/design/horse.md` | - | UNKNOWN |
 | The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | CONFIRMED |
 | The horse's name: the menu without sugar | the click always opens the menu and says which item is missing | no public source | the click mounts | `E2E/HorseNameTests` | DIFFERENT ON PURPOSE |
-| Riding skills | from horse level 11 and up | [horse] | none | - | MISSING |
+| Horse Riding Manual | from rider level 50, 50 % gives 1 riding point, always used up, a wait of 18 to 30 hours only after a success, refused with 20 unspent points or when every riding skill is at the top, the book that skips a wait works, no experience, no horse needed | no public source | the same, the numbers are options (`Game:Horse:Manual*`, our choice as default); the manual, the point, the wait and the used-up book are written in one unit | `E2E/RidingSkillsTests` | CONFIRMED |
+| Riding skills: learning | one point raises one skill by 1 from level 0, from 17 a step may jump to M1 and M1 is the end, a skill path must be chosen, a reset of the class skills does not touch them | no public source | the same; Horseback Slash, Horse Stump, Power Wave, and Arrow Storm for the ninja | `E2E/RidingSkillsTests` | CONFIRMED |
+| Riding skills: the manual's refusal for the full class | refused when the class's three skills add up to 60 | no public source | refused when every riding skill the class can learn is at M1: for the ninja that is four skills, 80 | - | DIFFERENT ON PURPOSE |
+| Riding skills: use and strength | only on a military horse, and then the only skills that work; strength, SP and waits not known | no public source | the horse is checked; the strength is the skill table's: a row with no numbers is learnt but refuses its use with a text (no default that pretends to be classic) | `E2E/RidingSkillsTests` | UNKNOWN |
 
 ## 16. The rest that is missing
 
@@ -312,13 +315,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 36 |
-| CONFIRMED | 80 |
+| CONFIRMED | 82 |
 | TESTED | 36 |
-| DIFFERENT ON PURPOSE | 24 |
+| DIFFERENT ON PURPOSE | 25 |
 | WRONG | 0 |
-| MISSING | 12 |
-| UNKNOWN | 7 |
-| All | 195 |
+| MISSING | 11 |
+| UNKNOWN | 8 |
+| All | 198 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
