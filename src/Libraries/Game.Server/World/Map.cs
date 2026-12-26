@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
@@ -587,7 +588,9 @@ public class Map : IMap, IMovementTerrain
         // by index: a visit may wake another monster, which joins the list at its place (Visit)
         for (_visiting = 0; _visiting < _visits.Count; _visiting++)
         {
-            var (_, entity, own) = _visits[_visiting];
+            // read in place: List's indexer copies the whole entry, on every visit. Taken again each turn, a visit may grow the list
+            ref readonly var visit = ref CollectionsMarshal.AsSpan(_visits)[_visiting];
+            var (entity, own) = (visit.Entity, visit.Own);
             visits++;
             var step = "update";
             try

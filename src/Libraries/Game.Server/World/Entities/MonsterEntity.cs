@@ -264,7 +264,7 @@ public sealed class MonsterEntity : Entity
     /// </summary>
     internal void Wake()
     {
-        _asleepUntil = default;
+        if (Asleep) (_asleepUntil, MayRest) = (default, false); // a fight finds them so on every tick, and writes nothing
         NeedTick();
     }
 
@@ -324,9 +324,10 @@ public sealed class MonsterEntity : Entity
             _behaviour?.Update(ctx);
         }
 
-        base.Update(ctx);
+        if (State == EEntityState.MOVING) base.Update(ctx); // all it does is walk; the context is copied for every call
 
-        if (!Dead && State == EEntityState.IDLE && _behaviour is SimpleBehaviour ai)
+        // one with a target never sleeps: a fight does not ask, on every tick, when it may
+        if (_behaviour is SimpleBehaviour { Target: null } ai && !Dead && State == EEntityState.IDLE)
         {
             // not with a cast in its warning: the blow would wait for the next step, and fall on whoever is there by then
             _asleepUntil = Skills is { Casting: true } ? default : ai.SleepUntil(ctx) ?? default;
