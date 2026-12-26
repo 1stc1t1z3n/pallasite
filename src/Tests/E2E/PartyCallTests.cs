@@ -171,4 +171,49 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         await b.WaitForAsync<PartyRemove>(p => p.Pid == pb.Player.Id, Timeout, ct);
         lead.Party!.Members.Should().HaveCount(2);
     }
+
+    [Fact]
+    public async Task AfterANo_TheSameMemberWaits_AnotherCanBeAsked_AndTheFirstCanBeAskedAgainWhenItIsOverAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await server.EnterGameAsync("chame1", "ChamE1", ct);
+        await using var _ = leader;
+        var (a, _) = await server.EnterGameAsync("chame2", "ChamE2", ct);
+        await using var __ = a;
+        var (b, _) = await server.EnterGameAsync("chame3", "ChamE3", ct);
+        await using var ___ = b;
+        IPlayerEntity lead = server.Player("ChamE1"), pa = server.Player("ChamE2"), pb = server.Player("ChamE3");
+        await JoinAsync(leader, lead, a, pa, ct);
+        await JoinAsync(leader, lead, b, pb, ct);
+        await server.OnTheTickAsync(() => lead.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)20));
+        var options = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Party;
+        (options.CallWaitSeconds, options.CallRetrySeconds) = (0, 3); // no wait between calls; 3 s before the same member is asked again
+        try
+        {
+            await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
+            await a.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+            await a.AnswerQuestAsync(1, ct);
+            await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamE2"), Timeout, ct);
+
+            // the same member: not before the wait is over
+            await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
+            await leader.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("<Grupo> Espera", StringComparison.Ordinal), Timeout, ct);
+
+            // another member: asked at once
+            await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pb.Vid }, ct);
+            await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+            await b.AnswerQuestAsync(1, ct);
+            await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamE3"), Timeout, ct);
+
+            // and when it is over the first one is asked again
+            await Task.Delay(3_200, ct);
+            await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
+            await a.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+            await a.AnswerQuestAsync(1, ct);
+        }
+        finally
+        {
+            (options.CallWaitSeconds, options.CallRetrySeconds) = (30, 120);
+        }
+    }
 }

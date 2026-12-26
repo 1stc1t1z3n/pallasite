@@ -17,8 +17,8 @@ public class PartyCallTests
     private sealed class Walls
     {
         public (int X, int Y) Center;
-        public bool OneWall; // a thin wall east of the center
         public bool Ring; // a thin ring all around it
+        public bool GapWest; // with a gap in the west
     }
 
     private sealed class Setup : IDisposable
@@ -34,9 +34,9 @@ public class PartyCallTests
             World = new TickWorld(mobs: 0, players: 2, firstPlayerId: 7, ground: c =>
             {
                 var (dx, dy) = ((int)c.X - walls.Center.X, (int)c.Y - walls.Center.Y);
-                if (walls.OneWall && dx is >= 100 and < 200 && Math.Abs(dy) < 1_000) return EMapAttributes.BLOCK;
                 var d = Math.Sqrt((double)dx * dx + (double)dy * dy);
-                return walls.Ring && d is >= 100 and < 200 ? EMapAttributes.BLOCK : EMapAttributes.NONE;
+                var gap = walls.GapWest && dx < 0 && Math.Abs(dy) < 40;
+                return walls.Ring && !gap && d is >= 100 and < 200 ? EMapAttributes.BLOCK : EMapAttributes.NONE;
             });
             World.Connections[0].Packets = [];
             World.Connections[1].Packets = [];
@@ -96,13 +96,15 @@ public class PartyCallTests
     public void ThePlace_IsNotBehindAThinWall_ThePathToItIsFree()
     {
         using var setup = new Setup();
-        setup.Walls.OneWall = true;
+        // a thin ring of wall around the leader with one gap, in the west: every other place is free ground behind the wall, but the walk to it is not
+        setup.Walls.Ring = true;
+        setup.Walls.GapWest = true;
 
-        setup.Member.TryPlaceBeside(setup.Leader, out var x, out var y).Should().BeTrue("the west side is open");
+        setup.Member.TryPlaceBeside(setup.Leader, out var x, out var y).Should().BeTrue("the gap is open");
 
         var (cx, cy) = setup.Walls.Center;
-        (x - cx).Should().BeLessThan(100, "not east, behind the wall");
-        Math.Sqrt((double)(x - cx) * (x - cx) + (double)(y - cy) * (y - cy)).Should().BeApproximately(250, 2);
+        (x - cx).Should().BeLessThan(-200, "west, through the gap");
+        Math.Abs(y - cy).Should().BeLessThan(40);
     }
 
     [Fact]
