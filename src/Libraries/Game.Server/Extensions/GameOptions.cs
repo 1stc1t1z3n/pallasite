@@ -1066,9 +1066,16 @@ public class PvpOptions
         ["metin2_map_c1"] = EEmpire.JINNO, ["metin2_map_c3"] = EEmpire.JINNO,
     };
 
-    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600;
+    /// <summary>
+    /// The share of the damage a player does while standing on a map of another kingdom (one of <see cref="HomeMaps"/> that is not his own), in percent: the classic's 90.
+    /// It applies to everything a player causes (hits, shots, skills, poison, fire, reflected damage), against players and monsters. A neutral, dungeon, war or arena
+    /// map is not in the list, so it never counts. 100 turns it off
+    /// </summary>
+    public int ForeignMapDamagePercent { get; set; } = 90;
 
-    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255 and Game:Pvp:MarkSeconds from 1 to 3600";
+    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600 && ForeignMapDamagePercent is >= 0 and <= 100;
+
+    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255, Game:Pvp:MarkSeconds from 1 to 3600 and Game:Pvp:ForeignMapDamagePercent from 0 to 100";
 }
 
 /// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>

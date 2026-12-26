@@ -71,7 +71,7 @@ The short name in the Source column is a link to the page.
 | A player's arrow | no floor; loses 5 % a metre beyond 5 m plus the range bonus | no public source | `S/World/Entities/PlayerEntity.cs:2331` | `BowTests.ArrowDamage_FallsWithTheDistance_AsTheOriginal` | CONFIRMED |
 | Player attack speed at the start | 100 | [aspd] | `src/Libraries/Pallasite.Protocol/PlayerConstants.cs:8` | CP `DefaultAttackSpeed` | PROVEN |
 | Highest attack and movement speed | 170 and 200; monsters 250 (public pages disagree) | no public source | `S/World/Entities/Entity.cs:125` | CP `OtherConfirmedNumbers` | CONFIRMED |
-| Damage on another empire's map | the attacker does 90 %, against players and monsters | no public source | not there | - | MISSING |
+| Damage on another empire's map | the attacker does 90 % of everything a player causes (cut down, late in the hit), by the kingdom of the map he stands on, against players and monsters; neutral, dungeon, war and arena maps never count | no public source | the same, `Game:Pvp:ForeignMapDamagePercent`, maps of `Game:Pvp:HomeMaps`; `S/World/Entities/PlayerEntity.Pvp.cs:61`, `S/World/Entities/Entity.cs:922` | `ForeignMapDamageTests`, `E2E/CombatTests` | CONFIRMED |
 | Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `S/Extensions/GameOptions.cs:1014`, `:970` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Push of the last blow of a combo | the client decides; the server takes it within limits | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
 | Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s (4 s on a monster), slow -30 for 20 s; `S/Extensions/GameOptions.cs:991`, `S/Skills/PlayerSkills.Attack.cs:767` | `HitBonusTests.TheStunAndSlowOfAPlainHit_LastTheClassicsTime_StunTwiceAsLongOnAMonster` | CONFIRMED |
@@ -273,11 +273,11 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 56 |
+| CONFIRMED | 57 |
 | TESTED | 8 |
 | DIFFERENT ON PURPOSE | 15 |
 | WRONG | 10 |
-| MISSING | 23 |
+| MISSING | 22 |
 | UNKNOWN | 12 |
 | All | 157 |
 
@@ -297,14 +297,13 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 8 | Body armour must be off to open a shop (not asked), and shops open anywhere here, in villages only | WRONG | S | E2E: a worn body armour refuses the opening; the place waits for the owner |
 | 9 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
 | 10 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
-| 11 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
-| 12 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 13 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 14 | No wait between two openings of the storage | MISSING | S | E2E: a second opening waits 10 s |
-| 15 | No protection on entering the game | MISSING | S | Protected 5 s on entry |
-| 16 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 17 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 18 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 11 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 12 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 13 | No wait between two openings of the storage | MISSING | S | E2E: a second opening waits 10 s |
+| 14 | No protection on entering the game | MISSING | S | Protected 5 s on entry |
+| 15 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 16 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 17 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

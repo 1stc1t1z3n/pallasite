@@ -133,6 +133,37 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         player.Health.Should().BeLessThanOrEqualTo(100, "nothing came back (the dog may have hit)");
     }
 
+    /// <summary>A player on a map of another kingdom does 90 % of the damage: the same hit, first on his own kingdom's map, then as a stranger on it</summary>
+    [Fact]
+    public async Task AHitOnAForeignMap_Does90PercentAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("estranho", "Estranho", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Estranho");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Stop();
+            dog.Health = 1_000_000; // it must not die of the first hit
+            player.Random = new Dice(low: true); // the same roll both times
+            player.AddAffect(9201, Pallasite.API.Game.Types.Items.EApplyType.ATT_GRADE_BONUS, 500, 0, 600, 0); // a hit big enough for the cut to show
+            player.Empire = player.Player.Empire = Pallasite.API.Game.Types.EEmpire.SHINSOO; // the map is a Shinsoo one
+        });
+        var own = (await bot.AttackAsync(dog.Vid, ct)).Damage;
+        await Task.Delay(1500, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Health = 1_000_000;
+            player.Empire = player.Player.Empire = Pallasite.API.Game.Types.EEmpire.JINNO;
+        });
+
+        var stranger = (await bot.AttackAsync(dog.Vid, ct)).Damage;
+
+        own.Should().BeGreaterThan(20, "a big enough hit for the cut to show");
+        stranger.Should().Be(own * 9 / 10);
+    }
+
     /// <summary>Dice that always give the lowest value of the range, or the highest</summary>
     private sealed class Dice(bool low) : Random
     {

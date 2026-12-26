@@ -919,6 +919,7 @@ public abstract partial class Entity : IEntity
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
         if (damage > 0 && victimPlayer is not null) damage -= victimPlayer.ShieldedByMana(damage); // the spirit takes its share (dark protection)
+        if (attackerPlayer is not null) damage = attackerPlayer.ForeignMapDamage(damage); // a player on a map of another kingdom does less, after the shield
         if (damage > 0 && victimPlayer is not null && attacker is MonsterEntity) victimPlayer.Worked(Math.Min(damage, Health)); // who holds the blows takes part: at most the life he had
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)

@@ -145,6 +145,7 @@ Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
 |`ProtectBelowLevel`|`int`|`30`|`false`|`30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
 |`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
 |`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
+|`ForeignMapDamagePercent`|`int`|`90`|`false`|`90`|The share of the damage a player does while he stands on a map of another kingdom (a map of `HomeMaps` that is not his own), 0 to 100: the classic's 90. It covers hits, shots, skills, poison, fire and reflected damage, against players and monsters; a map not listed (neutral, dungeon, war, arena) never counts. 100 turns it off|
 
 ### Battle
 
