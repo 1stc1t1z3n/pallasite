@@ -19,7 +19,7 @@ Section: `Game:Fishing`. A value out of its bounds stops the start.
 |`MinSecondsBetweenCasts`|`double`|`2`|`false`|`2`|Pace: least seconds between two casts of one player|
 |`MaxCastsPerWindow`|`int`|`120`|`false`|`120`|Most casts of a player in `CastsWindowMinutes`; 0 is no limit|
 |`CastsWindowMinutes`|`int`|`60`|`false`|`60`|The window of the limit above|
-|`Seed`|`int`|`0`|`false`|`7`|0: a different seed at each start. A fixed one makes the draws repeat (tests)|
+|`Seed`|`int`|`0`|`false`|`7`|0: a secure random seed for each cast. A fixed one makes the draws repeat and is warned about at the start: for tests only|
 
 ## fishing.json
 

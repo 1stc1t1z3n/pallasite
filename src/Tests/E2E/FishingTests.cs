@@ -309,7 +309,7 @@ public sealed class FishingTests
     {
         var ct = TestContext.Current.CancellationToken;
         var shape = new FishingOptions { BiteMinSeconds = 1, BiteMaxSeconds = 1, BestMomentJitterSteps = 0 };
-        var seed = SeedWhere(s => (CastDraw.Make(new Random(s), shape, 1).TrainRoll % FishingRules.TrainOneIn(1) == 0) == trains);
+        var seed = SeedWhere(s => (CastDraw.Make(new Random(new Random(s).Next()), shape, 1).TrainRoll % FishingRules.TrainOneIn(1) == 0) == trains);
         var (server, bot, player, rod, bait) = await StartAsync(File("always"), o => o.Seed = seed, ct);
         await using var _ = server;
         var accountId = player.Player.AccountId;
@@ -332,6 +332,126 @@ public sealed class FishingTests
         await using var ___ = again;
         var back = (PlayerEntity)server.Player("Angler");
         back.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.PointsSocket].Should().Be(points);
+    }
+
+    private static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, Text text, CancellationToken ct) =>
+        bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt), Wait, ct);
+
+    [Fact]
+    public async Task ACastRightAfterAnother_IsToldItIsTooSoon_AndTheLineGoesOnlyAfterThePaceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, rod, bait) = await StartAsync(File("always"), o => { o.MinSecondsBetweenCasts = 60; o.BiteMinSeconds = o.BiteMaxSeconds = 30; }, ct);
+        await using var _ = server;
+        await using var __ = bot;
+        await UseBaitAsync(bot, bait, rod, ct);
+        await WaitForBaitAsync(player, 10, ct);
+        await CastAsync(bot, ct);
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
+        await CastAsync(bot, ct); // the pull
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Stop, Wait, ct);
+        await CastAsync(bot, ct);
+        await SaysAsync(bot, Texts.Angling.TooSoon, ct);
+
+        player.Fishing.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TooManyCasts_RefusedOnesToo_AreToldTooManyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, _, _) = await StartAsync(File("always"), o => o.MaxCastsPerWindow = 2, ct);
+        await using var _ = server;
+        await using var __ = bot;
+        await CastAsync(bot, ct); // no bait: refused, and counted
+        await SaysAsync(bot, Texts.Angling.NoBait, ct);
+        await CastAsync(bot, ct);
+        await CastAsync(bot, ct);
+        await CastAsync(bot, ct);
+        await Task.Delay(1200, ct); // the text of a refusal is told once a second at most
+        await CastAsync(bot, ct);
+        await SaysAsync(bot, Texts.Angling.TooMany, ct);
+
+        player.Fishing.Should().BeNull();
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is ChatOutcoming c && c.Message == Texts.Angling.NoBait.Format(Language.Pt)).Should().BeLessThan(3, "refusals do not each send a line");
+    }
+
+    [Fact]
+    public async Task AHit_EndsTheLine_AndTheBaitStaysAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, rod, bait) = await StartAsync(File("always"), o => o.BiteMinSeconds = o.BiteMaxSeconds = 30, ct);
+        await using var _ = server;
+        await using var __ = bot;
+        await UseBaitAsync(bot, bait, rod, ct);
+        await WaitForBaitAsync(player, 10, ct);
+        await CastAsync(bot, ct);
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
+        await server.OnTheTickAsync(() => player.Health -= 1);
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Stop, Wait, ct);
+
+        player.Fishing.Should().BeNull();
+        player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket].Should().Be(10);
+    }
+
+    [Fact]
+    public async Task OnAHorse_ACastIsRefused_AndALineThatIsOutEndsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, rod, bait) = await StartAsync(File("always"), o => o.BiteMinSeconds = o.BiteMaxSeconds = 30, ct);
+        await using var _ = server;
+        await using var __ = bot;
+        await UseBaitAsync(bot, bait, rod, ct);
+        await WaitForBaitAsync(player, 10, ct);
+        await CastAsync(bot, ct);
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Start, Wait, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.GiveHorse(25);
+            player.GetOnHorse(anywhere: true);
+        });
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Stop, Wait, ct);
+        player.Fishing.Should().BeNull();
+
+        await Task.Delay(1200, ct);
+        await CastAsync(bot, ct);
+        await SaysAsync(bot, Texts.Horse.NotInTheSaddle, ct);
+        player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket].Should().Be(10);
+    }
+
+    [Fact]
+    public async Task ARodThatLeavesTheHand_AndAPullRightAfter_LoseNothing_AndOneRodIsLeftAfterARelogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, rod, bait) = await StartAsync(File("always"), ct: ct);
+        await using var _ = server;
+        var accountId = player.Player.AccountId;
+        await UseBaitAsync(bot, bait, rod, ct);
+        await WaitForBaitAsync(player, 10, ct);
+        await CastAsync(bot, ct);
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.React, Wait, ct);
+        // in one tick: the rod goes to the bag, and the pull comes right after
+        await server.OnTheTickAsync(async () =>
+        {
+            player.RemoveItem(rod); // out of the hand with no wait: the tick does not run between it and the pull
+            await server.Services.GetRequiredService<FishingService>().OnPacketAsync(player, 0);
+        });
+        await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Stop, Wait, ct);
+        await bot.SyncAsync(ct);
+
+        player.Fishing.Should().BeNull();
+        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch);
+        await bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var session = await server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{accountId}");
+            return server.World.GetPlayer("Angler") is null && session == 0;
+        }, "the angler left and was saved", ct);
+        var (again, _) = await server.EnterGameAsync("angler", "Angler", ct);
+        await using var ___ = again;
+        var back = (PlayerEntity)server.Player("Angler");
+        var rods = back.Inventory.Items.Concat(new[] { back.Inventory.EquipmentWindow.Weapon }.OfType<ItemInstance>()).Where(i => i.ItemId == TestServer.FishingRod1).ToList();
+        rods.Should().ContainSingle("exactly one rod").Which.Sockets[FishingService.BaitSocket].Should().Be(10);
     }
 
     [Fact]

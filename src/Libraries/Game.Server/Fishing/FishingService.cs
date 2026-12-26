@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -41,7 +43,8 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
     public async Task LoadAsync(CancellationToken token = default)
     {
         if (!Options.IsValid) throw new FatalLoadException("Game:Fishing: the times, the reach and the limits are out of their bounds (see docs/docs/Configuration/fishing.md)");
-        _random = Options.Seed != 0 ? new Random(Options.Seed) : new Random();
+        _random = new Random(Options.Seed); // used only with a fixed seed
+        if (Options.Seed != 0) logger.LogWarning("Game:Fishing:Seed is {Seed}: a fixed seed makes every cast predictable. It is for tests only", Options.Seed);
         var info = files.GetFileInfo("fishing.json");
         if (!info.Exists) return;
         string text;
@@ -102,61 +105,62 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
 
     private void Cast(PlayerEntity p, byte rotation)
     {
+        // every cast counts for the pace, refused or not; the text of a refusal is told once a second at most
+        switch (p.FishingPace.Allow(p.Time, Options))
+        {
+            case CastPace.TooSoon:
+                Refuse(p, Texts.Angling.TooSoon);
+                return;
+            case CastPace.TooMany:
+                Refuse(p, Texts.Angling.TooMany);
+                return;
+        }
+
         if (!Options.Enabled || !HasData)
         {
-            p.SendText(Texts.Angling.Disabled);
+            Refuse(p, Texts.Angling.Disabled);
             return;
         }
 
         if (p.WhyNot(Activity.Fish) is { } why)
         {
-            if (why.Text is { } text) p.SendText(text);
+            if (why.Text is { } text) Refuse(p, text);
+            return;
+        }
+
+        if (p.GetPoint(EPoint.LEVEL) < Options.MinLevel)
+        {
+            Refuse(p, Texts.Angling.Level, Options.MinLevel);
             return;
         }
 
         var number = 0;
-        if (p.GetPoint(EPoint.LEVEL) < Options.MinLevel)
-        {
-            p.SendText(Texts.Angling.Level, Options.MinLevel);
-            return;
-        }
-
         if (p.Inventory.EquipmentWindow.Weapon is not { } rod || (number = _file.RodNumber(rod.ItemId)) <= 0)
         {
-            p.SendText(Texts.Angling.NoRod);
+            Refuse(p, Texts.Angling.NoRod);
             return;
         }
 
         if (rod.Sockets[BaitSocket] <= 0)
         {
-            p.SendText(Texts.Angling.NoBait);
+            Refuse(p, Texts.Angling.NoBait);
             return;
-        }
-
-        switch (p.FishingPace.Allow(p.Time, Options))
-        {
-            case CastPace.TooSoon:
-                p.SendText(Texts.Angling.TooSoon);
-                return;
-            case CastPace.TooMany:
-                p.SendText(Texts.Angling.TooMany);
-                return;
         }
 
         if (!WaterInFront(p, rotation))
         {
-            p.SendText(Texts.Angling.NoWater);
+            Refuse(p, Texts.Angling.NoWater);
             return;
         }
 
         var place = p.Map is { } map ? _file.PlaceOf(map.Name) : null;
         if (place is null || place.Fish.All(f => f.Weight == 0))
         {
-            p.SendText(Texts.Angling.NoFish); // the bait stays
+            Refuse(p, Texts.Angling.NoFish); // the bait stays
             return;
         }
 
-        var draw = CastDraw.Make(_random, Options, FishingRules.TotalWeight(place));
+        var draw = CastDraw.Make(new Random(NextCastSeed()), Options, FishingRules.TotalWeight(place));
         var picked = FishingRules.Pick(place, draw.FishRoll);
         var now = p.Time.GetTimestamp();
         p.Fishing = new FishingSession
@@ -167,15 +171,28 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         Tell(p, FishingEvent.Start, rotation, everybody: true);
     }
 
+    private static void Refuse(PlayerEntity p, Text text, params object[] args)
+    {
+        if (p.FishingPace.MayTell(p.Time)) p.SendText(text, args);
+    }
+
+    /// <summary>The seed of one cast: a secure number, or, with a fixed <see cref="FishingOptions.Seed"/> (for tests), the next of its sequence</summary>
+    private int NextCastSeed() => Options.Seed != 0 ? _random.Next() : RandomNumberGenerator.GetInt32(int.MaxValue);
+
+    /// <summary>A roll from 0 to <paramref name="max"/> exclusive: secure, or from the fixed seed (for tests)</summary>
+    private int Roll(int max) => Options.Seed != 0 ? _random.Next(max) : RandomNumberGenerator.GetInt32(max);
+
     /// <summary>
     /// There is water in front of the player, within reach: some point of the line he casts along, from <see cref="FishingOptions.NearMeters"/> to
     /// <see cref="FishingOptions.ReachMeters"/> away, has the water attribute of the map. Rotation in steps of 5 degrees as the client sends it, 0 up the map and
     /// clockwise; the line is also tried 5 degrees to each side, which is the rounding of the client.
     /// </summary>
+    private static readonly int[] CastOffsets = [0, -1, 1];
+
     internal bool WaterInFront(PlayerEntity p, byte rotation)
     {
         if (p.Map is not Map map) return false;
-        foreach (var offset in new[] { 0, -1, 1 })
+        foreach (var offset in CastOffsets)
         {
             var angle = (rotation + offset) * 5 * Math.PI / 180;
             double dx = Math.Sin(angle), dy = Math.Cos(angle);
@@ -192,19 +209,25 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
 
     // ---- the tick
 
-    /// <summary>Once a tick for a player with a line out: it ends when he moves, is hit, mounts, changes the rod or does anything else; then the bite and the end of the window</summary>
+    /// <summary>
+    /// The one question for the tick and the pull: the line is still valid when nothing is busy, he stands where he cast, his life did not fall (a hit), and the rod is
+    /// still the one in his hand, his own, not held, with bait on it.
+    /// </summary>
+    private static bool LineIsValid(PlayerEntity p, FishingSession s) =>
+        p.WhyNot(Activity.Fish) is null && (p.PositionX, p.PositionY) == s.At && p.GetPoint(EPoint.HP) >= s.Hp &&
+        ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, s.Rod) && s.Rod.PlayerId == p.Player.Id && !p.IsHeld(s.Rod) && s.Rod.Sockets[BaitSocket] > 0;
+
+    /// <summary>Once a tick for a player with a line out: it ends when the line is not valid any more; then the bite and the end of the window</summary>
     internal void Tick(PlayerEntity p)
     {
         if (p.Fishing is not { } s) return;
-        var hp = p.GetPoint(EPoint.HP);
-        if (p.WhyNot(Activity.Fish) is not null || (p.PositionX, p.PositionY) != s.At || hp < s.Hp ||
-            !ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, s.Rod) || s.Rod.Sockets[BaitSocket] <= 0)
+        if (!LineIsValid(p, s))
         {
             Stop(p, s);
             return;
         }
 
-        s.Hp = hp;
+        s.Hp = p.GetPoint(EPoint.HP);
         var now = p.Time.GetTimestamp();
         if (!s.Bitten)
         {
@@ -216,7 +239,15 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             return;
         }
 
-        if (p.Time.GetElapsedTime(s.BiteAt, now).TotalSeconds > Options.PullWindowSeconds) _ = LoseAsync(p, s, trained: false);
+        if (p.Time.GetElapsedTime(s.BiteAt, now).TotalSeconds <= Options.PullWindowSeconds) return;
+        try
+        {
+            Lose(p, s, trained: false, Texts.Angling.GotAway);
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        {
+            logger.LogWarning(e, "Fishing: the rod of {Player} could not be saved; it is as it was", p.Name); // Lose put it back and ended the line
+        }
     }
 
     /// <summary>The line comes in with nothing: nothing is lost, the bait stays</summary>
@@ -232,16 +263,16 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
     private async Task PullAsync(PlayerEntity p)
     {
         var s = p.Fishing!;
-        if (!s.Bitten)
+        if (!LineIsValid(p, s) || !s.Bitten)
         {
-            Stop(p, s); // pulled before the bite: stops, nothing lost
+            Stop(p, s); // pulled before the bite, or the line was not valid any more (the rod left his hand...): stops, nothing lost
             return;
         }
 
         var since = p.Time.GetElapsedTime(s.BiteAt, p.Time.GetTimestamp());
         if (since.TotalSeconds > Options.PullWindowSeconds)
         {
-            await LoseAsync(p, s, trained: false);
+            Lose(p, s, trained: false, Texts.Angling.GotAway);
             return;
         }
 
@@ -249,7 +280,7 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
                  s.Draw.TimeRoll < FishingRules.TimeChance(fish.Timing, since, s.Draw.Shift) &&
                  s.Draw.StrengthRoll < FishingRules.StrengthChance(FishingRules.RodStrength(s.RodNumber) + s.Rod.Sockets[BaitSocket], fish.Difficulty);
         if (ok) await CatchAsync(p, s);
-        else await LoseAsync(p, s, trained: true);
+        else Lose(p, s, trained: true, Texts.Angling.GotAway);
     }
 
     /// <summary>The training of a pull made after a bite: the points the rod has after it, and the text to tell</summary>
@@ -263,30 +294,38 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         return (points, points >= needed ? Texts.Angling.TrainedFull : Texts.Angling.Trained, needed);
     }
 
-    /// <summary>The fish got away, or nothing bit: the bait is gone, and a pull inside the window trains the rod</summary>
-    private async Task LoseAsync(PlayerEntity p, FishingSession s, bool trained)
+    /// <summary>
+    /// The fish got away, nothing bit, or it cannot be kept: the bait is gone, and a pull inside the window trains the rod. A refused unit (a database that
+    /// refuses, a queue that stopped) puts the rod back as it was, ends the line and goes on.
+    /// </summary>
+    internal void Lose(PlayerEntity p, FishingSession s, bool trained, Text what)
     {
         p.Fishing = null;
         var (points, text, needed) = Train(s, trained);
         var (oldPoints, oldBait) = (s.Rod.Sockets[PointsSocket], s.Rod.Sockets[BaitSocket]);
-        using (var move = MoveScope.Begin(MoveReason.Used))
-        using (p.BeginWriteUnit())
+        try
         {
+            using var move = MoveScope.Begin(MoveReason.Used);
+            using var unit = p.BeginWriteUnit();
             s.Rod.Sockets[PointsSocket] = points;
             s.Rod.Sockets[BaitSocket] = 0;
             p.QueueItem(s.Rod);
         }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        {
+            (s.Rod.Sockets[PointsSocket], s.Rod.Sockets[BaitSocket]) = (oldPoints, oldBait);
+            Tell(p, FishingEvent.Stop, 0, everybody: true);
+            throw;
+        }
 
         p.SendItem(s.Rod);
         Tell(p, FishingEvent.Fail, 0, everybody: true);
-        p.SendText(Texts.Angling.GotAway);
+        p.SendText(what);
         if (text is not null) p.SendText(text, points, needed);
-        _ = (oldPoints, oldBait);
-        await Task.CompletedTask;
     }
 
     /// <summary>The catch: the fish into the bag and the bait off the rod, with the points, in one write unit</summary>
-    private async Task CatchAsync(PlayerEntity p, FishingSession s)
+    internal async Task CatchAsync(PlayerEntity p, FishingSession s)
     {
         p.Fishing = null;
         var kind = s.Fish!;
@@ -301,12 +340,14 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             using var move = MoveScope.BeginWithLines(MoveReason.Fished);
             granted = await p.GrantAsync(new PlayerEntity.Grant([fish], InUnit: () =>
             {
+                // only a rod that is still his and in his hand is saved
+                if (!ReferenceEquals(p.Inventory.EquipmentWindow.Weapon, s.Rod) || s.Rod.PlayerId != p.Player.Id) throw new InvalidOperationException("The rod is not in his hand");
                 s.Rod.Sockets[PointsSocket] = points;
                 s.Rod.Sockets[BaitSocket] = 0;
                 p.QueueItem(s.Rod);
             }));
         }
-        catch
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
             (s.Rod.Sockets[PointsSocket], s.Rod.Sockets[BaitSocket]) = (oldPoints, oldBait); // the unit was refused: the rod is as it was
             Tell(p, FishingEvent.Stop, 0, everybody: true);
@@ -316,7 +357,7 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         if (!granted.Done)
         {
             // no room, or he cannot receive now: the fish is lost with the bait
-            await LoseAfterRefusedAsync(p, s, points, granted.Outcome == PlayerEntity.GrantOutcome.NoSpace);
+            Lose(p, s, trained: true, granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Angling.NoRoom : Texts.Angling.GotAway);
             return;
         }
 
@@ -325,22 +366,6 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         p.Connection.Send(new FishingNotice { Event = FishingEvent.Fish, Info = kind.Item });
         p.SendText(Texts.Angling.Caught, proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name);
         if (text is not null) p.SendText(text, points, needed);
-    }
-
-    private static async Task LoseAfterRefusedAsync(PlayerEntity p, FishingSession s, int points, bool noRoom)
-    {
-        using (var move = MoveScope.Begin(MoveReason.Used))
-        using (p.BeginWriteUnit())
-        {
-            s.Rod.Sockets[PointsSocket] = points;
-            s.Rod.Sockets[BaitSocket] = 0;
-            p.QueueItem(s.Rod);
-        }
-
-        p.SendItem(s.Rod);
-        Tell(p, FishingEvent.Fail, 0, everybody: true);
-        p.SendText(noRoom ? Texts.Angling.NoRoom : Texts.Angling.GotAway);
-        await Task.CompletedTask;
     }
 
     // ---- what the others see
@@ -379,11 +404,21 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
 
         var before = target.Sockets[BaitSocket];
         using var move = MoveScope.BeginWithLines(MoveReason.Used);
-        var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: source, InUnit: () =>
+        PlayerEntity.Granted granted;
+        try
         {
-            target.Sockets[BaitSocket] = bait.Strength;
-            p.QueueItem(target);
-        }));
+            granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: source, InUnit: () =>
+            {
+                target.Sockets[BaitSocket] = bait.Strength;
+                p.QueueItem(target);
+            }));
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        {
+            target.Sockets[BaitSocket] = before; // the unit was refused: the rod keeps the strength it had
+            throw;
+        }
+
         if (!granted.Done)
         {
             target.Sockets[BaitSocket] = before;
@@ -428,7 +463,7 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             return true;
         }
 
-        var success = _random.Next(100) < FishingRules.UpgradeChance(number);
+        var success = Roll(100) < FishingRules.UpgradeChance(number);
         var next = success ? number + 1 : FishingRules.FailedUpgradeRod(number);
         var made = items.CreateItem(items.GetItem(_file.Rods[next - 1])!, 1);
         using var move = MoveScope.BeginWithLines(success ? MoveReason.UpgradeSuccess : MoveReason.UpgradeKept);

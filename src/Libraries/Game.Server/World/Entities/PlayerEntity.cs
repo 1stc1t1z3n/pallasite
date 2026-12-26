@@ -69,7 +69,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace VisitPace { get; } = new();
 
     /// <summary>A fishing rod is his weapon: the hit and the skills do nothing (docs/design/fishing.md)</summary>
-    internal bool HoldsRod => Inventory.EquipmentWindow.Weapon is { } weapon && _itemManager.GetItem(weapon.ItemId)?.Type == (byte)EItemType.ROD;
+    internal bool HoldsRod
+    {
+        get
+        {
+            // worked out when the weapon changes (another item in the place), not at every hit and skill
+            var weapon = Inventory.EquipmentWindow.Weapon;
+            if (!ReferenceEquals(weapon, _rodChecked))
+            {
+                _rodChecked = weapon;
+                _holdsRod = weapon is not null && _itemManager.GetItem(weapon.ItemId)?.Type == (byte)EItemType.ROD;
+            }
+
+            return _holdsRod;
+        }
+    }
+
+    private ItemInstance? _rodChecked;
+    private bool _holdsRod;
+    private Fishing.FishingService? _fishing;
 
     /// <summary>The line he has out (fishing), null when none; the tick only</summary>
     internal Fishing.FishingSession? Fishing { get; set; }
@@ -3017,7 +3035,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
-        if (Fishing is not null) Services.GetRequiredService<Fishing.FishingService>().Tick(this);
+        if (Fishing is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).Tick(this);
 
         if (CalledHorse is { } called)
         {

@@ -45,22 +45,33 @@ internal sealed class FishingSession
 internal sealed class FishingPace
 {
     private readonly Queue<long> _casts = new();
-    private long _last;
+    private long _last, _toldAt;
 
     /// <summary>True, and the cast counted, when it is not too soon after the last and not too many in the window</summary>
     public CastPace Allow(TimeProvider time, FishingOptions options)
     {
         var now = time.GetTimestamp();
-        if (_last != 0 && time.GetElapsedTime(_last, now).TotalSeconds < options.MinSecondsBetweenCasts) return CastPace.TooSoon;
+        var tooSoon = _last != 0 && time.GetElapsedTime(_last, now).TotalSeconds < options.MinSecondsBetweenCasts;
         if (options.MaxCastsPerWindow > 0)
         {
+            // a refused cast counts in the window too: a program that casts without end runs into the limit
             while (_casts.Count > 0 && time.GetElapsedTime(_casts.Peek(), now).TotalMinutes >= options.CastsWindowMinutes) _casts.Dequeue();
             if (_casts.Count >= options.MaxCastsPerWindow) return CastPace.TooMany;
             _casts.Enqueue(now);
         }
 
+        if (tooSoon) return CastPace.TooSoon;
         _last = now;
         return CastPace.Ok;
+    }
+
+    /// <summary>True, and the time noted, when no text of a refusal was told in the last second</summary>
+    public bool MayTell(TimeProvider time)
+    {
+        var now = time.GetTimestamp();
+        if (_toldAt != 0 && time.GetElapsedTime(_toldAt, now).TotalSeconds < 1) return false;
+        _toldAt = now;
+        return true;
     }
 }
 

@@ -61,12 +61,13 @@ Grilling by a campfire is **not built**; neither are the Fishing Marble and Book
 - **Water.** No public page says that water is checked; the server checks it. There must be water (map attribute `WATER`) on the line of the cast between `NearMeters` and `ReachMeters` (2 to 8), checked on the map's data. The
   rotation is tried and the step to each side (the client rounds). A cast with no water is refused and the bait kept.
 - **No fish here.** A map with no place, or a place whose fish all weigh 0, refuses the cast; the bait is kept.
+- **One question for the tick and the pull:** the line is still valid when nothing is busy, the player stands where he cast, his life did not fall, and the rod is still the one in his hand, his own, not held, with bait on it. The write unit saves only a rod that is still in his hand. A unit the database refuses puts the rod back as it was.
 - **A busy state ends the line:** moving, taking damage, mounting, a window or request opening, dying, entering a match, changing or unequipping the rod. STOP
   is sent and the bait stays. (No public page says that walking ends it: our choice, so that a line cannot be left out while the player does something else.)
 - **Against bots, no punishments.** The bite is told only to the one who fishes. The time to the bite is a draw inside a range, and the best moment of the fish
   is moved by a draw of up to `BestMomentJitterSteps` (2 steps, 0.4 s) each way: a person following the float is inside it, a program that pulls at one fixed
   instant is not always at the best. `MinSecondsBetweenCasts` and `MaxCastsPerWindow` per `CastsWindowMinutes` limit the pace (a refusal with a line, nothing else).
-  All draws of a cast come from one seeded generator (`Game:Fishing:Seed`; 0 = random), made once when the line goes out.
+  Every cast counts for the pace, refused or not, and the text of a refusal is told once a second at most. The seed of each cast is a secure random number; a fixed `Game:Fishing:Seed` (for tests) is warned about at the start. All draws of a cast come from that one seed, made once when the line goes out.
 
 ## 4. Packets (no layout changed)
 

@@ -6,7 +6,7 @@ namespace Pallasite.Game.Fishing;
 
 /// <summary>How long after the bite a fish is best pulled, and how the chance falls away from that moment (docs/design/fishing.md, section 3)</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Timing>))]
-public enum Timing
+internal enum Timing
 {
     /// <summary>Best 3 s after the bite</summary>
     Normal,
@@ -25,7 +25,7 @@ public enum Timing
 }
 
 /// <summary>The length of a live fish, in millimeters: most are between <see cref="Min"/> and <see cref="Max"/>, one in a hundred up to <see cref="Record"/></summary>
-public sealed class FishLength
+internal sealed class FishLength
 {
     public int Min { get; init; }
     public int Max { get; init; }
@@ -33,7 +33,7 @@ public sealed class FishLength
 }
 
 /// <summary>A kind of fish: the item it gives, how hard it is to catch and when it is best pulled</summary>
-public sealed class FishKind
+internal sealed class FishKind
 {
     public string Id { get; init; } = "";
     public uint Item { get; init; }
@@ -48,7 +48,7 @@ public sealed class FishKind
 }
 
 /// <summary>A fish of a place and how often it bites there</summary>
-public sealed class PlaceFish
+internal sealed class PlaceFish
 {
     public string Fish { get; init; } = "";
 
@@ -57,7 +57,7 @@ public sealed class PlaceFish
 }
 
 /// <summary>The maps that share a list of fish. <see cref="Nothing"/> is the weight of a bite of nothing, which always fails</summary>
-public sealed class FishingPlace
+internal sealed class FishingPlace
 {
     public string Id { get; init; } = "";
     public List<string> Maps { get; init; } = [];
@@ -66,7 +66,7 @@ public sealed class FishingPlace
 }
 
 /// <summary>A bait: the item and the strength it adds to the rod while it is on it</summary>
-public sealed class BaitKind
+internal sealed class BaitKind
 {
     public uint Item { get; init; }
     public int Strength { get; init; }
@@ -76,7 +76,7 @@ public sealed class BaitKind
 /// <c>fishing.json</c> of the data folder (docs/design/fishing.md). Read once at the start and checked there: a mistake stops the start with
 /// the line that has it. The numbers of the rods are not here: they are the same for every server (<see cref="FishingRules"/>).
 /// </summary>
-public sealed class FishingFile
+internal sealed class FishingFile
 {
     /// <summary>The NPC that upgrades rods; 0 for none</summary>
     public uint Fisherman { get; init; }
