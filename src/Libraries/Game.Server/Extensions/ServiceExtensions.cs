@@ -1,6 +1,8 @@
 ﻿using Core.Persistence.Extensions;
 using Game.Caching.Extensions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.Core.Utils;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -34,6 +36,16 @@ public static class ServiceExtensions
     /// </summary>
     internal static IServiceCollection AddGameOptions(this IServiceCollection services)
     {
+        // the three numbers that were keys of Game:Special are entries of Game:Special:Kinds now: an old key is ignored, and the start says so
+        services.AddOptions<GameOptions>().PostConfigure<IServiceProvider>((_, provider) =>
+        {
+            var section = provider.GetService<IConfiguration>()?.GetSection("Game:Special");
+            var log = provider.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Game:Special");
+            foreach (var key in (string[])["AlignmentByTimeItem", "AlignmentByKillItem", "DoubleDropItem"])
+            {
+                if (section?[key] is not null) log?.LogWarning("Game:Special:{Key} is no longer read: write the item in Game:Special:Kinds with its Effect (docs/docs/Configuration/game.md)", key);
+            }
+        });
         services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")

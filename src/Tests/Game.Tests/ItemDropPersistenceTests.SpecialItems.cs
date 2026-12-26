@@ -17,6 +17,7 @@ using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Quest;
+using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 using Xunit;
@@ -212,7 +213,7 @@ public partial class ItemDropPersistenceTests
     [Fact]
     public async Task TheThirdHand_TakesTheYangAtOnce_ExceptWhereItDoesNotFit()
     {
-        Spawned();
+        var map = Spawned();
         _services.GetRequiredService<IOptions<GameOptions>>().Value.Special.Kinds = [new SpecialKind { Name = "hand", Items = [RING_A], Effect = "ThirdHand" }];
         _player.SetPoint(EPoint.GOLD, 1000);
         _player.TryTakeYangAtOnce(50).Should().BeFalse("not worn");
@@ -220,11 +221,44 @@ public partial class ItemDropPersistenceTests
         await UseAsync(await GiveAsync(RING_A));
         _player.TryTakeYangAtOnce(50).Should().BeTrue();
         _player.GetPoint(EPoint.GOLD).Should().Be(1050);
-        await _player.SavePlayerCommittedAsync();
+        _player.YangInFlight.Should().Be(1, "a yang unit is open until the commit answers: a logout waits for it");
+        await SettleYangAsync(map);
+        (await DbGoldAsync()).Should().Be(1050, "written");
 
         _player.SetPoint(EPoint.GOLD, uint.MaxValue - 10);
         _player.TryTakeYangAtOnce(50).Should().BeFalse("it does not fit");
         _player.GetPoint(EPoint.GOLD).Should().Be(uint.MaxValue - 10);
+    }
+
+    private async Task SettleYangAsync(Map map)
+    {
+        for (var i = 0; i < 400 && _player.YangInFlight > 0; i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+            Tick(map, TimeSpan.Zero); // what comes after the commit is posted to the tick
+        }
+
+        _player.YangInFlight.Should().Be(0);
+    }
+
+    /// <summary>The third hand with a write the database refuses: the yang is taken back, the piles fall to the ground (the callback runs on the tick), nothing is kept</summary>
+    [Fact]
+    public async Task TheThirdHand_WhenTheWriteIsRefused_GivesTheYangBackToTheGround()
+    {
+        var map = Spawned();
+        _services.GetRequiredService<IOptions<GameOptions>>().Value.Special.Kinds = [new SpecialKind { Name = "hand", Items = [RING_A], Effect = "ThirdHand" }];
+        _player.SetPoint(EPoint.GOLD, 1000);
+        (await DbGoldAsync()).Should().Be(1000);
+        await UseAsync(await GiveAsync(RING_A));
+        await FailOnAsync(FAIL_PLAYER_UPDATE);
+        var fell = 0;
+
+        _player.TryTakeYangAtOnce(50, () => fell++).Should().BeTrue();
+        await SettleYangAsync(map);
+
+        fell.Should().Be(1, "the callback of the refusal ran once");
+        _player.GetPoint(EPoint.GOLD).Should().Be(1000, "taken back");
+        (await DbGoldAsync()).Should().Be(1000);
     }
 
     /// <summary>A worn item whose time ran out while a write was in flight is not given a new time: the end is tried again at the next second</summary>
@@ -239,7 +273,7 @@ public partial class ItemDropPersistenceTests
 
         Tick(map, TimeSpan.FromSeconds(60));
         Tick(map, TimeSpan.FromSeconds(2));
-        ring.Sockets[2].Should().Be(0, "the time stays at its end, it does not start over");
+        ring.Sockets[2].Should().Be(PlayerEntity.EndedMark, "the time stays at its end (never 0: a later session would read 0 as never written)");
         Special(1).Should().BeSameAs(ring);
 
         _player.Bag.Unmark(ring);
@@ -247,6 +281,31 @@ public partial class ItemDropPersistenceTests
         await ExpiryAsync();
         (await RowsAsync()).Should().NotContain(x => x.Id == ring.Id);
         Said(Texts.Items.SpecialEnded, "Ring").Should().BeTrue();
+    }
+
+    /// <summary>An ended item is saved with the mark, not 0; a bag item that carries the mark in a new session is ended at once</summary>
+    [Fact]
+    public async Task AnEndedItem_IsNeverSavedAsZero_AndIsEndedInAnyLaterSession()
+    {
+        var map = Spawned();
+        var ring = await GiveAsync(RING_A);
+        ring.Sockets[2] = 1;
+        await UseAsync(ring);
+        _player.Bag.Mark(ring); // busy at the very minute of its end
+
+        Tick(map, TimeSpan.FromSeconds(60));
+        _player.Bag.Unmark(ring);
+        await _player.SavePlayerCommittedAsync();
+        _player.SaveWornTimes();
+        (await RowAsync(ring)).Socket2.Should().BeLessThan(0, "a save at that moment never writes 0");
+
+        // a later session reads the row: the mark means ended, so it is held and it goes at the next second wherever it is
+        var again = await GiveAsync(RING_B);
+        again.Sockets[2] = PlayerEntity.EndedMark;
+        _player.IsExpired(again).Should().BeTrue();
+        Tick(map, TimeSpan.FromSeconds(1));
+        await ExpiryAsync();
+        (await RowsAsync()).Should().NotContain(x => x.Id == again.Id);
     }
 
     /// <summary>In the swap with a worn item, the one that would come out is held like every item: busy, it stays and nothing moves</summary>

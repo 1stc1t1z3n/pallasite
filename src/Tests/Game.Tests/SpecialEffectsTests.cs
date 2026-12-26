@@ -10,7 +10,10 @@ using NSubstitute;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Extensions;
+using Pallasite.API.Game.Party;
 using Pallasite.Game;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
 using Pallasite.Game.Extensions;
 using Xunit;
 
@@ -150,5 +153,43 @@ public sealed class SpecialEffectsTests
         manager.CreateItem(real).Sockets[2].Should().Be(1_800_000_120);
         manager.CreateItem(wear).Sockets[2].Should().Be(30);
         manager.CreateItem(plain).Sockets[2].Should().Be(0);
+    }
+
+    /// <summary>The leader's book through the real share of a kill: with it on the leader the party bonus is 30 points higher; on a member, or with the leader out of the share, nothing</summary>
+    [Fact]
+    public void TheLeadersBook_RaisesThePartyBonusOfAKill_OnlyWhenTheLeaderShares()
+    {
+        using var world = new TickWorld(mobs: 1, players: 2);
+        var mob = (MonsterEntity)world.AnyMonster;
+        for (var i = 0; i < world.Players.Count; i++) world.Players[i].Player.Id = (uint)(i + 1);
+        var (leader, member) = (world.Players[0], world.Players[1]);
+        var party = new PartyData { LeaderId = leader.Player.Id, Members = [.. world.Players.Select(p => new PartyMember(p.Player.Id, p.Name))] };
+        foreach (var player in world.Players)
+        {
+            player.SetParty(party);
+            player.Map = mob.Map;
+            player.PositionX = mob.PositionX;
+            player.PositionY = mob.PositionY;
+            player.TookPart();
+        }
+
+        int Total(PlayerEntity killer)
+        {
+            Span<int> shares = stackalloc int[PartyData.MaxMembers];
+            var count = mob.KillShares(killer, shares, 10_000, alone: false);
+            var sum = 0;
+            for (var i = 0; i < count; i++) sum += shares[i];
+            var members = killer.NearBuffer;
+            for (var i = 0; i < count; i++) members[i] = null;
+            return sum;
+        }
+
+        var plain = Total(leader);
+        member.OverrideSpecialGains(default(SpecialGains).With(SpecialItemEffect.LeaderBook, 30));
+        Total(leader).Should().Be(plain, "a book on a member is not the leader's");
+        leader.OverrideSpecialGains(default(SpecialGains).With(SpecialItemEffect.LeaderBook, 30));
+        var booked = Total(leader);
+        booked.Should().BeCloseTo(plain * 147 / 117, 4, "the bonus of two members is 17 points: 17 + 30 points on the same share");
+        Total(member).Should().Be(booked, "the leader shares the kill the member made");
     }
 }

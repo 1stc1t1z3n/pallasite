@@ -1675,13 +1675,22 @@ public class SpecialItemsOptions
     /// <summary>The kinds in use: the operator's, or the original's</summary>
     public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : OriginalKinds;
 
-    private (IReadOnlyList<SpecialKind> From, Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> Index)? _index;
+    /// <summary>The index of one list of kinds: one reference, read once, so a reader never sees a list with the index of another</summary>
+    private sealed class KindIndex(IReadOnlyList<SpecialKind> from, Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> map)
+    {
+        public IReadOnlyList<SpecialKind> From { get; } = from;
+
+        public Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> Map { get; } = map;
+    }
+
+    private volatile KindIndex? _index;
 
     /// <summary>The kind, the effect and the percent of an item, or null: one lookup, no allocation (the index is built when the list changes)</summary>
-    public (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item)
+    internal (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item)
     {
         var inUse = InUse;
-        if (_index is not { } cached || !ReferenceEquals(cached.From, inUse))
+        var cached = _index;
+        if (cached is null || !ReferenceEquals(cached.From, inUse))
         {
             var index = new Dictionary<uint, (int, SpecialItemEffect, int)>();
             for (var k = 0; k < inUse.Count; k++)
@@ -1690,10 +1699,10 @@ public class SpecialItemsOptions
                 foreach (var vnum in inUse[k].Items) index.TryAdd(vnum, (k, effect, inUse[k].Percent));
             }
 
-            _index = cached = (inUse, index);
+            _index = cached = new KindIndex(inUse, index);
         }
 
-        return cached.Index.TryGetValue(item, out var found) ? found : null;
+        return cached.Map.TryGetValue(item, out var found) ? found : null;
     }
 
     /// <summary>What is wrong with the entries, in words, or null</summary>
@@ -1710,7 +1719,7 @@ public class SpecialItemsOptions
             if (!names.Add(kind.Name)) return $"Game:Special:Kinds: the name '{kind.Name}' is used twice";
             if (kind.Items is null || kind.Items.Count == 0 || kind.Items.Count > 1000 || kind.Items.Any(v => v == 0)) return $"Game:Special:Kinds '{kind.Name}': Items needs 1 to 1000 item numbers, none 0";
             var effect = SpecialItemEffect.None;
-            if (!string.IsNullOrEmpty(kind.Effect) && (!Enum.TryParse(kind.Effect, ignoreCase: true, out effect) || effect == SpecialItemEffect.None || char.IsDigit(kind.Effect[0])))
+            if (!string.IsNullOrEmpty(kind.Effect) && (!Enum.TryParse(kind.Effect, ignoreCase: true, out effect) || effect == SpecialItemEffect.None || !kind.Effect.All(char.IsAsciiLetter)))
             {
                 return $"Game:Special:Kinds '{kind.Name}': the effect '{kind.Effect}' is not known; the effects are {string.Join(", ", Enum.GetNames<SpecialItemEffect>().Where(n => n != nameof(SpecialItemEffect.None)))}";
             }

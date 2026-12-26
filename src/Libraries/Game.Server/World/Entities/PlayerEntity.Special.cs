@@ -3,6 +3,8 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.Core.Event;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Extensions;
 
@@ -14,35 +16,67 @@ public partial class PlayerEntity
     private SpecialGains _specialGains;
 
     /// <summary>
-    /// The third hand: the yang of a kill goes straight to the purse. The same way as picking a pile up (the higher yang is committed first); false when it does
-    /// not fit (the limit of the purse): the caller leaves the pile on the ground. The commit is awaited off the tick: nothing blocks it
+    /// The third hand: the yang of a kill (all its piles in one amount) goes straight to the purse, in one write, the way picking a pile up does (the higher yang is committed
+    /// before it counts). False when it cannot (no third hand, a yang unit of the market in flight, the limit of the purse, a player that was refused a write): the caller
+    /// leaves the piles on the ground. The call is on the tick; the commit is awaited without blocking it, a yang unit is open meanwhile (the snapshots wait and a logout
+    /// waits for it, <see cref="YangSettledAsync"/>), and what comes after the await is posted back to the tick through the event queue. Refused: the yang is taken
+    /// back and <paramref name="refused"/> runs on the tick (the piles fall to the ground). A failure of another kind is logged and the outcome is treated as unknown
+    /// (nothing of this player is written again in this session, as for the market). The write queue commits in batches (one transaction, up to 256 changes,
+    /// the last write of a player wins): the commit of a kill is written with whatever else was queued, and a refused batch refuses all of it, by the usual dead-letter rule.
     /// </summary>
-    internal bool TryTakeYangAtOnce(uint amount)
+    internal bool TryTakeYangAtOnce(uint amount, Action? refused = null)
     {
-        if (!_specialGains.ThirdHand || amount == 0 || YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), amount)) return false;
-        _ = TakeYangAtOnceAsync(amount);
+        if (!_specialGains.ThirdHand || amount == 0 || YangBusy || _deadLettered || _yangUnknown || _handedOver ||
+            YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), amount) || _scope.ServiceProvider.GetService<EventSystem>() is not { } events) return false;
+        var gold = GetPoint(EPoint.GOLD);
+        var added = Math.Min(amount, uint.MaxValue - gold);
+        BeginYang(); // before the gold changes: no snapshot is written in between
+        SetPoint(EPoint.GOLD, gold + added);
+        GameEventManager.RunWithoutWaiting(CommitYangAsync(events, added, refused), _logger);
         return true;
     }
 
-    private async Task TakeYangAtOnceAsync(uint amount)
+    private async Task CommitYangAsync(EventSystem events, uint added, Action? refused)
     {
-        using var move = MoveScope.Begin(MoveReason.YangPickedUp);
-        var gold = GetPoint(EPoint.GOLD);
-        var added = Math.Min(amount, uint.MaxValue - gold);
-        SetPoint(EPoint.GOLD, gold + added);
+        var (committed, unknown) = (false, false);
+        Exception? failure = null;
         try
         {
-            await SavePlayerCommittedAsync();
-            this.SendPoints();
+            using var move = MoveScope.Begin(MoveReason.YangPickedUp);
+            SyncRow();
+            if (_writeBehind is not null) await _writeBehind.SavePlayerCommittedAsync(Player, _session);
+            committed = true;
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
-            SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD))); // not written: nobody has it, as when a pickup is refused
+            // refused: nobody has it
         }
+        catch (Exception e)
+        {
+            (unknown, failure) = (true, e); // the database may or may not have it
+        }
+
+        // this part may be on another thread: the tick does it (the event queue is the one thing that is safe to ask from there)
+        events.EnqueueEvent(() =>
+        {
+            if (committed) this.SendPoints();
+            else if (!unknown)
+            {
+                SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
+                refused?.Invoke(); // the yang falls to the ground, as it does without the third hand
+            }
+
+            EndYang(unknown);
+            return TimeSpan.Zero;
+        }, TimeSpan.Zero);
+        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); // seen by RunWithoutWaiting
     }
 
     /// <summary>What the two worn special items give, as of the last change of the equipment</summary>
     SpecialGains IHasSpecialGains.SpecialGains => _specialGains;
+
+    /// <summary>For tests: the gains as if the equipment gave them (the equipment itself gives them at its next change)</summary>
+    internal void OverrideSpecialGains(SpecialGains gains) => _specialGains = gains;
 
     /// <summary>He wears the item that makes the negative rank recover faster by kill (the effect RankByKill)</summary>
     internal bool WearsTheFasterByKillItem => _specialGains.RankByKill;
@@ -63,6 +97,9 @@ public partial class PlayerEntity
     private static readonly EquipmentSlot[] SpecialSlots = [EquipmentSlot.UNIQUE1, EquipmentSlot.UNIQUE2];
 
     /// <summary>The time clocks of a special item, by its data (the original's rule): value 0 is the time, value 2 tells which clock</summary>
+    /// <summary>Socket 2 of a wearing-clock item whose time ran out: never 0, which a later session reads as "never written"</summary>
+    internal const int EndedMark = -1;
+
     private enum SpecialClock
     {
         None,
@@ -110,7 +147,6 @@ public partial class PlayerEntity
 
     private TimeSpan _wearCountedAt = Never;
     private HashSet<Guid>? _warned;
-    private readonly List<ItemInstance> _wearEnded = []; // worn items whose time ran out: the end is tried at every second until it starts
     private long _wearSavedAt;
 
     /// <summary>
@@ -130,16 +166,11 @@ public partial class PlayerEntity
         {
             if (equipment.GetItem(SpecialSlots[i]) is not { } item || _expiring.Contains(item)) continue;
             if (_itemManager.GetItem(item.ItemId) is not { } proto || ClockOf(proto) != SpecialClock.Wear) continue;
-            if (_wearEnded.Contains(item))
-            {
-                End(item, proto); // it was busy at its end: tried again at the next second
-                continue;
-            }
-
             var sockets = item.Sockets;
-            // 0 here means the item was made before its time was written. An ended item is never 0 here: it is in _wearEnded, and its row is deleted by the end,
-            // never saved with 0 (SaveWornTimes skips it), so no save puts a 0 back that would start the time over
-            if (sockets[2] <= 0) sockets[2] = proto.Values[0];
+            if (sockets[2] < 0) continue; // ended: CheckRealTimeSpecial ends it at every second until it starts
+            // 0 here means the item was made before its time was written. An item that ran out is never saved as 0, because a later session would read it as "never
+            // written" and give the whole time again: it is saved as EndedMark (-1), which every session reads as ended
+            if (sockets[2] == 0) sockets[2] = proto.Values[0];
             sockets[1] += seconds;
             var minutes = sockets[1] / 60;
             if (minutes == 0) continue;
@@ -147,8 +178,8 @@ public partial class PlayerEntity
             sockets[2] = Math.Max(0, sockets[2] - minutes);
             if (sockets[2] == 0)
             {
-                _wearEnded.Add(item);
-                End(item, proto);
+                sockets[2] = EndedMark;
+                End(item, proto); // busy: it stays at the mark and the next second tries again
                 continue;
             }
 
@@ -170,7 +201,7 @@ public partial class PlayerEntity
         var equipment = Inventory.EquipmentWindow;
         for (var i = 0; i < SpecialSlots.Length; i++)
         {
-            if (equipment.GetItem(SpecialSlots[i]) is { } item && !_expiring.Contains(item) && !_wearEnded.Contains(item) && _itemManager.GetItem(item.ItemId) is { } proto && ClockOf(proto) == SpecialClock.Wear)
+            if (equipment.GetItem(SpecialSlots[i]) is { } item && !_expiring.Contains(item) && _itemManager.GetItem(item.ItemId) is { } proto && ClockOf(proto) == SpecialClock.Wear)
             {
                 QueueItem(item);
             }
@@ -185,7 +216,14 @@ public partial class PlayerEntity
     /// <summary>The clock of a real-time item (in the bag or worn): its end is written when it is made (<see cref="ItemManager.CreateItem"/>), at the first look only for an item made before; it runs out past it. Returns true when it handled the item</summary>
     private bool CheckRealTimeSpecial(ItemInstance item, ItemData proto, long now)
     {
-        if (ClockOf(proto) != SpecialClock.Real) return false;
+        var clock = ClockOf(proto);
+        if (clock == SpecialClock.Wear && item.Sockets[2] < 0)
+        {
+            End(item, proto); // the time ran out (it may have been busy then, or in an earlier session): every second until it goes
+            return true;
+        }
+
+        if (clock != SpecialClock.Real) return false;
         var sockets = item.Sockets;
         if (sockets[2] == 0)
         {
@@ -219,6 +257,7 @@ public partial class PlayerEntity
     private bool SpecialEnded(ItemInstance item, ItemData proto) => ClockOf(proto) switch
     {
         SpecialClock.Real => item.Sockets[2] != 0 && _time.GetUtcNow().ToUnixTimeSeconds() > item.Sockets[2],
+        SpecialClock.Wear => item.Sockets[2] < 0,
         _ => false,
     };
 }

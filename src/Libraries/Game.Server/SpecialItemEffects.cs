@@ -4,7 +4,7 @@ namespace Pallasite.Game;
 /// What a special item (the two special places) does besides its own applies: the closed list an entry of <c>Game:Special:Kinds</c> picks from by name
 /// (docs/design/special-slots.md). Fishing, the emotion mask, the language ring and the running stamina are not here: the features behind them do not exist
 /// </summary>
-public enum SpecialItemEffect
+internal enum SpecialItemEffect
 {
     None = 0,
 
@@ -34,7 +34,7 @@ public enum SpecialItemEffect
 }
 
 /// <summary>What the two worn special items give, worked out when the equipment changes: one place to ask, nothing counted on a kill or a hit</summary>
-public readonly record struct SpecialGains
+internal readonly record struct SpecialGains
 {
     /// <summary>The experience factor over 10000 (one bonus of 50 and one of 20 make 150 * 120 = 18000, that is x1.8)</summary>
     public int ExperienceOver10000 { get; init; }
@@ -72,7 +72,7 @@ public readonly record struct SpecialGains
 }
 
 /// <summary>A player who has the gains of the worn special items (the drops and the party ask this, not the whole player interface)</summary>
-public interface IHasSpecialGains
+internal interface IHasSpecialGains
 {
     SpecialGains SpecialGains { get; }
 }

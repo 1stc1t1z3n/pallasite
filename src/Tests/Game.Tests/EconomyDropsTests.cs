@@ -217,7 +217,24 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         player.GetPremiumRemainSeconds(EPremiumType.ITEM).Returns(status ? 60 : 0);
         ((IHasSpecialGains)player).SpecialGains.Returns(gloves ? default(SpecialGains).With(SpecialItemEffect.DropChance, 0) : default);
 
-        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(expected);
+        var result = drops.CalculateDropPercentages(player, mob);
+        result.deltaPercentage.Should().Be(expected);
+        result.dropRange.Should().Be(4_000_000, "the range of the roll does not change: the gloves double the chance only");
+    }
+
+    /// <summary>
+    /// The doubled delta reaches each list the same way: the monster's own list, the common drops and the special material (the chance times 2), the list with a kill counter
+    /// (twice on its single roll) and the stones of a Metin (times 2); the list with a minimum player level has a fixed chance and does not read the delta
+    /// </summary>
+    [Theory]
+    [InlineData(1.67)]
+    [InlineData(10)]
+    [InlineData(50)]
+    public void TheDoubledDelta_DoublesEveryListThatReadsIt(double chance)
+    {
+        DropProvider.TableChance(chance, 200).Should().BeInRange(2 * DropProvider.TableChance(chance, 100), 2 * DropProvider.TableChance(chance, 100) + 1, "common, own list and special material");
+        DropProvider.KillGroupChance(40, 200).Should().Be(2 * DropProvider.KillGroupChance(40, 100), "the kill counter list: its single roll");
+        DropProvider.MetinChance((int)chance, 200).Should().Be(2 * DropProvider.MetinChance((int)chance, 100), "the stones of a Metin");
     }
 
     /// <summary>The lucky coin doubles the CHANCE of yang, up to 100 %, and once with a bought status too</summary>
