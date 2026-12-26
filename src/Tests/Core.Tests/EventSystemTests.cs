@@ -7,6 +7,7 @@ using Pallasite.API.Core.Timekeeping;
 using Pallasite.Core.Event;
 using Xunit;
 
+#pragma warning disable CA5394 // a seeded Random for the events of a test
 namespace Core.Tests;
 
 /// <summary>Each event on its own: what one callback does or throws does not reach the others of the tick</summary>
@@ -70,6 +71,71 @@ public class EventSystemTests
         for (var i = 0; i < 5; i++) Tick();
 
         _log.Errors.Should().HaveCount(2);
+    }
+
+    /// <summary>
+    /// Thousands of events that come, repeat and are cancelled, against the plain rule: each counts its own time down on every tick and runs
+    /// when none is left, a late one once a tick until it caught up
+    /// </summary>
+    [Fact]
+    public void EveryEventRunsOnItsTick()
+    {
+        var dice = new Random(11);
+        var plain = new Dictionary<long, (TimeSpan Left, TimeSpan Every)>();
+        var ran = new List<long>();
+        for (var tick = 0; tick < 5000; tick++)
+        {
+            var every = TimeSpan.FromMilliseconds(dice.Next(0, 3) * dice.Next(1, 400));
+            var first = TimeSpan.FromMilliseconds(dice.Next(0, 3000));
+            var id = 0L;
+            id = _events.EnqueueEvent(() =>
+            {
+                ran.Add(id);
+                return every;
+            }, first);
+            plain[id] = (first, every);
+            if (dice.Next(4) == 0)
+            {
+                var gone = plain.Keys.ElementAt(dice.Next(plain.Count));
+                plain.Remove(gone);
+                _events.CancelEvent(gone);
+            }
+
+            var delta = TimeSpan.FromMilliseconds(tick % 50 == 49 ? 490 : 10);
+            var expected = new List<long>();
+            foreach (var (key, (left, again)) in plain.ToList())
+            {
+                var now = left - delta;
+                if (now > TimeSpan.Zero) plain[key] = (now, again);
+                else
+                {
+                    expected.Add(key);
+                    if (again > TimeSpan.Zero) plain[key] = (now + again, again);
+                    else plain.Remove(key);
+                }
+            }
+
+            ran.Clear();
+            _events.Update(new TickContext(_clock, delta, _clock.Now));
+
+            ran.Order().Should().Equal(expected.Order(), "tick {0}", tick);
+            _events.Count.Should().Be(plain.Count);
+        }
+
+        foreach (var (key, (left, _)) in plain) _events.Remaining(key).Should().Be(left);
+    }
+
+    [Fact]
+    public void CancelledEventsDoNotPileUp()
+    {
+        var kept = 0;
+        _events.EnqueueEvent(() => Count(ref kept, Never), Due);
+        _events.EnqueueEvent(() => Never, TimeSpan.MaxValue);
+        for (var i = 0; i < 20_000; i++) _events.CancelEvent(_events.EnqueueEvent(() => Never, TimeSpan.FromMinutes(5)));
+
+        _events.Queued.Should().BeLessThan(1100);
+        Tick();
+        kept.Should().Be(1);
     }
 
     [Fact]

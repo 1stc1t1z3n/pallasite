@@ -15,7 +15,22 @@ public sealed class EventSystem
     private readonly Lock _lock = new();
 
     private readonly Dictionary<long, Event> _pendingEvents = new();
+    /// <summary>
+    /// The pending ones by the time they are due, then by age: a tick looks only at the first. A cancelled one stays until its time or
+    /// until there are more of those than of the others (<see cref="CancelEvent"/>)
+    /// </summary>
+    private PriorityQueue<Event, (TimeSpan Due, long Id)> _queue = new();
+    private TimeSpan _elapsed; // the sum of the ticks
     private long _nextEventId = 1;
+
+    /// <summary>What the queue holds, the cancelled ones too</summary>
+    internal int Queued
+    {
+        get
+        {
+            lock (_lock) return _queue.Count;
+        }
+    }
 
     private readonly List<Event> _due = new(); // of the running tick
     private readonly ILogger _logger;
@@ -42,16 +57,16 @@ public sealed class EventSystem
     /// This method isn't thread safe and should be only called once each update cycle.
     /// </summary>
     /// <param name="ctx">Elapsed time since last update call and current timestamp</param>
-    // ponytail: every event is visited on every tick (25 us with 20 000). A priority queue by due time if they grow far past that
     public void Update(TickContext ctx)
     {
         _due.Clear();
         lock (_lock)
         {
-            foreach (var evt in _pendingEvents.Values)
+            _elapsed += ctx.Delta;
+            while (_queue.TryPeek(out var evt, out var at) && at.Due <= _elapsed)
             {
-                evt.Time -= ctx.Delta;
-                if (evt.Time <= TimeSpan.Zero) _due.Add(evt);
+                _queue.Dequeue();
+                if (_pendingEvents.ContainsKey(evt.Id)) _due.Add(evt);
             }
         }
 
@@ -76,11 +91,18 @@ public sealed class EventSystem
 
             lock (_lock)
             {
-                if (timeout > TimeSpan.Zero) evt.Time += timeout;
-                else _pendingEvents.Remove(evt.Id);
+                if (timeout <= TimeSpan.Zero) _pendingEvents.Remove(evt.Id);
+                else if (_pendingEvents.ContainsKey(evt.Id)) // or it cancelled itself
+                {
+                    evt.Due = After(evt.Due, timeout);
+                    _queue.Enqueue(evt, (evt.Due, evt.Id));
+                }
             }
         }
     }
+
+    /// <summary>A timeout that means "never" (<see cref="TimeSpan.MaxValue"/>) does not overflow</summary>
+    private static TimeSpan After(TimeSpan from, TimeSpan timeout) => timeout > TimeSpan.MaxValue - from ? TimeSpan.MaxValue : from + timeout;
 
     private void LogFailure(Exception e, Event evt)
     {
@@ -115,8 +137,9 @@ public sealed class EventSystem
         lock (_lock)
         {
             var id = _nextEventId++;
-            var evt = new Event(id, timeout) { Callback = callback, RetryAfter = retryAfter };
+            var evt = new Event(id, After(_elapsed, timeout)) { Callback = callback, RetryAfter = retryAfter };
             _pendingEvents[id] = evt;
+            _queue.Enqueue(evt, (evt.Due, id));
 
             return id;
         }
@@ -127,7 +150,7 @@ public sealed class EventSystem
     {
         lock (_lock)
         {
-            return _pendingEvents.TryGetValue(eventId, out var evt) ? evt.Time : null;
+            return _pendingEvents.TryGetValue(eventId, out var evt) ? evt.Due - _elapsed : null;
         }
     }
 
@@ -139,7 +162,16 @@ public sealed class EventSystem
     {
         lock (_lock)
         {
-            _pendingEvents.Remove(eventId);
+            if (!_pendingEvents.Remove(eventId) || _queue.Count <= 2 * _pendingEvents.Count + 1000) return;
+
+            // more cancelled than pending ones: what they hold (an item picked up, a player gone) must not wait for their time
+            var kept = new PriorityQueue<Event, (TimeSpan Due, long Id)>(_pendingEvents.Count);
+            foreach (var (evt, at) in _queue.UnorderedItems)
+            {
+                if (_pendingEvents.ContainsKey(evt.Id)) kept.Enqueue(evt, at);
+            }
+
+            _queue = kept;
         }
     }
 }
