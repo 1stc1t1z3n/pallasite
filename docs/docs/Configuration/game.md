@@ -123,6 +123,17 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
 |`HalfLossItems`|list of item numbers|empty|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. Each number from 1, up to 100 items|
 
+#### Items lost with a negative rank
+
+Section: `Game:Death:Items`. A death may leave items of a character with a negative rank on the ground (design: `docs/design/pvp-modes.md`). Not in a duel, a guild war or an arena match.
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes items|
+|`MinLevel`|`int`|`50`|`false`|`50`|Nothing is lost below this level. 1 to 250|
+|`Bands`|list|empty (the four ranks of the public wiki)|`false`|`[{"AtOrBelow":-1,"BagPercent":12.5,"BagItems":3,"WornPercent":2,"WornItems":1}]`|From which rank points down (as the client shows them, -20000 to -1) which chances and limits count. `BagPercent` and `WornPercent` 0 to 100, decimals allowed; a roll that wins takes 1 to `BagItems` (0 to 200) or 1 to `WornItems` (0 to 30). Empty: from -1, 20 % and 5, 5 % and 1; from -4000, 40 % and 10, 10 % and 2; from -8000, 60 % and 20, 30 % and 3; from -12000, 80 % and 40, 40 % and 4. What you write replaces them|
+|`GuardItems`|list of item numbers|empty|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. Empty by default: no item protects, name the one of your item table that should. Each number from 1, up to 100 items|
+
 ### Special
 
 Section: `Game:Special`. The two special equipment places and what the items worn in them do (design: `docs/design/special-slots.md`). The bonuses an item gives by its own applies come from the item data and need no entry here; an entry gives an item a rule of the server.

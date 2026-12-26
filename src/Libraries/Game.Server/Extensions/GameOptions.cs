@@ -536,6 +536,9 @@ public class DeathOptions
     /// <summary>The most one death takes, before the rate: it is multiplied by the experience rate of the level (<c>Game:Rates:Exp</c>) so that it costs the same time</summary>
     public long CapBase { get; set; } = 800_000;
 
+    /// <summary>The items lost at death with a negative rank</summary>
+    public DeathItemsOptions Items { get; set; } = new();
+
     public bool IsValid => HalfLossItems is not null && HalfLossItems.Count <= 100 && HalfLossItems.All(v => v != 0) && OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000 &&
                            Bands is not null && Bands.All(b => b.From is >= 1 and <= 250 && b.Percent is >= 0 and <= 100);
 
@@ -549,6 +552,51 @@ public class DeathOptions
         return (uint)Math.Min(Math.Min(share, cap), current);
     }
 }
+
+/// <summary>What a death takes of the bag and of what is worn when the rank is negative (<c>Game:Death:Items</c>, docs/design/pvp-modes.md)</summary>
+public class DeathItemsOptions
+{
+    /// <summary>False: a death never takes items</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Nothing is lost below this level</summary>
+    public int MinLevel { get; set; } = 50;
+
+    /// <summary>The chances and the limits by the rank. Empty: those of the public wiki (<see cref="WikiBands"/>); what the operator writes replaces them</summary>
+    // Empty by default: the configuration binder adds to a list that already has items.
+    public IReadOnlyList<DeathItemsBand> Bands { get; set; } = [];
+
+    /// <summary>The four negative ranks (https://en-wiki.metin2.gameforge.com/index.php/Rank)</summary>
+    public static readonly IReadOnlyList<DeathItemsBand> WikiBands = [new(-1, 20, 5, 5, 1), new(-4000, 40, 10, 10, 2), new(-8000, 60, 20, 30, 3), new(-12000, 80, 40, 40, 4)];
+
+    /// <summary>The vnums of the items that, worn, are what falls in place of everything else. Empty (the default): no item does</summary>
+    public IReadOnlyList<uint> GuardItems { get; set; } = [];
+
+    /// <summary>The band of a rank, in the points the client shows: the lowest one it reaches. Null: nothing is lost</summary>
+    public DeathItemsBand? BandAt(int points)
+    {
+        DeathItemsBand? found = null;
+        foreach (var band in Bands.Count == 0 ? WikiBands : Bands)
+        {
+            if (points <= band.AtOrBelow && (found is null || band.AtOrBelow < found.AtOrBelow)) found = band;
+        }
+
+        return found;
+    }
+
+    public bool IsValid => MinLevel is >= 1 and <= 250 && GuardItems is not null && GuardItems.Count <= 100 && GuardItems.All(v => v != 0) &&
+                           Bands is not null && Bands.Count <= 20 && Bands.All(b => b is { AtOrBelow: >= -20_000 and <= -1, BagPercent: >= 0 and <= 100, WornPercent: >= 0 and <= 100, BagItems: >= 0 and <= 200, WornItems: >= 0 and <= 30 });
+
+    public const string Error = "Game:Death:Items: MinLevel goes from 1 to 250; GuardItems has up to 100 vnums, none 0; Bands has up to 20 entries, each with AtOrBelow from -20000 to -1, BagPercent and WornPercent from 0 to 100, BagItems from 0 to 200 and WornItems from 0 to 30";
+}
+
+/// <summary>What a death takes of a rank</summary>
+/// <param name="AtOrBelow">The rank points, as the client shows them, from which down the band counts</param>
+/// <param name="BagPercent">The chance that items of the bag fall</param>
+/// <param name="BagItems">At most this many (1 to this many are drawn)</param>
+/// <param name="WornPercent">The chance that worn items fall</param>
+/// <param name="WornItems">At most this many (1 to this many are drawn)</param>
+public sealed record DeathItemsBand(int AtOrBelow, double BagPercent, int BagItems, double WornPercent, int WornItems);
 
 /// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
 public class RestartOptions

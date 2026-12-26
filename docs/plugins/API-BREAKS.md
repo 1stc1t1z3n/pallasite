@@ -21,6 +21,11 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Items lost at death: `MoveReason.DroppedAtDeath`, `EAntiFlags.PK_DROP`, `EItemType.QUEST`
+
+New enum members only; no plugin has to change. `MoveReason.DroppedAtDeath` (41) is the operation of the items a negative rank loses at a death, and yang or items under it are only moved,
+not made or destroyed. `EAntiFlags.PK_DROP` (bit 14) marks an item that never falls at a death. `EItemType.QUEST` (18) is the type of a quest item.
+
 ## The client is shown what a bound item refuses: `IPlayerEntity.ItemManager`, `ItemExtensions.AntiFlagsOnTheWire`
 
 - `IPlayerEntity` has a new member, `IItemManager ItemManager { get; }`, which a plugin that implements it (a test double) adds.

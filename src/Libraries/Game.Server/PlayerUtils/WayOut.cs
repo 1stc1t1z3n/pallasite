@@ -11,4 +11,5 @@ internal static class WayOut
     public const uint PrivateShop = (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP);
     public const uint Market = (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP);
     public const uint Ground = (uint)(EAntiFlags.DROP | EAntiFlags.GIVE);
+    public const uint Death = Ground | (uint)EAntiFlags.PK_DROP;
 }
