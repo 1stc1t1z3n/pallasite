@@ -90,6 +90,9 @@ internal sealed class QuestArea(uint id, string map, int x, int y, int radius, F
     public int Y { get; } = y;
     public long RadiusSquared { get; } = (long)radius * radius;
     public bool Inside { get; set; }
+
+    /// <summary>A push into the circle counts as being inside it, so only a step of his own that comes in from outside arrives (a ride's places)</summary>
+    public bool NotByPush { get; init; }
 }
 
 /// <summary>QM-05: an item that a monster drops only for a player whose quest asks for it (<see cref="Quest.RegisterDrop"/>)</summary>

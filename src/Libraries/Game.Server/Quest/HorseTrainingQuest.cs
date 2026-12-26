@@ -49,7 +49,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
             {
                 var point = j;
                 RegisterArrival((uint)(i * HorseTestsFile.MaxPoints + j + 1), ride.Map, ride.Points[j].X, ride.Points[j].Y, ride.Radius,
-                    () => ArrivedAsync(index, point), () => State.Name == "ride" && State.GetFlag("route") == index + 1);
+                    () => ArrivedAsync(index, point), () => State.Name == "ride" && State.GetFlag("route") == index + 1, notByPush: true);
             }
         }
 
