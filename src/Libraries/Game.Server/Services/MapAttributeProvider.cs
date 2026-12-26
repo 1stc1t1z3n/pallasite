@@ -58,6 +58,9 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         var decompressedSectree = new byte[MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint)];
         var uniform = new MapAttributeSectree?[byte.MaxValue + 1]; // many sectrees are all sea, all wall or all free: one object for each kind
         var intBuffer = new byte[4];
+        var damaged = 0;
+        (int X, int Y, int Length) firstDamaged = default;
+        var seenBits = 0u;
 
         // info for debug logging only
         long cellsWithKnownFlags = 0;
@@ -75,7 +78,12 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 
                 if (compressedSectree.Length < blockSize) compressedSectree = new byte[blockSize];
                 await stream.ReadExactlyAsync(compressedSectree.AsMemory(0, blockSize), cancellationToken);
-                Lzo.DecodeRaw(compressedSectree, blockSize, decompressedSectree);
+                var length = Lzo.DecodeRaw(compressedSectree, blockSize, decompressedSectree);
+                if (length != decompressedSectree.Length)
+                {
+                    if (damaged++ == 0) firstDamaged = (x, y, length);
+                    continue; // no sectree there: free ground, said below
+                }
 
                 var allCellsAttrs = new byte[MapAttributeSet.CELLS_PER_SECTREE];
                 for (var i = 0; i < allCellsAttrs.Length; i++)
@@ -84,6 +92,7 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
                         decompressedSectree.AsSpan(i * sizeof(uint), sizeof(uint))
                     );
                     var cellAttrFlags = (EMapAttributes)rawCellFlags;
+                    seenBits |= rawCellFlags;
                     allCellsAttrs[i] = (byte)rawCellFlags; // every flag of EMapAttributes is in the low byte; the others mean nothing to us
 
                     // saving debug info if server_attr is corrupted or wrong format
@@ -126,6 +135,19 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
             }
         }
 
+        if (damaged > 0)
+        {
+            _logger.LogError(
+                "Map {Map}: {Damaged} of the {Total} sectrees of {ServerAttrPath} are damaged and are free ground, with no walls and no safe zone. The first is ({X}, {Y}): {Length} bytes decoded in place of {Expected} (-1: cut, broken or too long)",
+                mapName, damaged, sectrees.Length, attrPath, firstDamaged.X, firstDamaged.Y, firstDamaged.Length, decompressedSectree.Length);
+        }
+
+        if (seenBits > byte.MaxValue)
+        {
+            _logger.LogWarning("Map {Map}: cells of {ServerAttrPath} have flags above the low byte (0x{Bits:X8}), which are ignored",
+                mapName, attrPath, seenBits & ~(uint)byte.MaxValue);
+        }
+
         if (_logger.IsEnabled(LogLevel.Debug))
         {
             var totalCells = (long)sectreesHeight * sectreesWidth * MapAttributeSet.CELLS_PER_SECTREE;
@@ -138,7 +160,7 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 
             if (unknownFlagCounts.Count > 0)
             {
-                _logger.LogWarning(
+                _logger.LogDebug(
                     "{ServerAttrPath} contains cells with unknown flag bits (LSB being bit 0): {UnknownSummary}",
                     attrPath,
                     string.Join(", ", unknownFlagCounts.Select(kv => $"bit {kv.Key} found in {kv.Value} cells")));

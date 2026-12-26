@@ -125,6 +125,26 @@ public class EventSystemTests
         foreach (var (key, (left, _)) in plain) _events.Remaining(key).Should().Be(left);
     }
 
+    /// <summary>In one tick: whoever was due first, and the oldest of those due at the same time</summary>
+    [Fact]
+    public void TheEventsOfATickRunByTimeThenByAge()
+    {
+        var ran = new List<int>();
+        for (var i = 0; i < 20; i++)
+        {
+            var number = i;
+            _events.EnqueueEvent(() =>
+            {
+                ran.Add(number);
+                return Never;
+            }, i < 10 ? Due : Due / 2);
+        }
+
+        Tick();
+
+        ran.Should().Equal([.. Enumerable.Range(10, 10), .. Enumerable.Range(0, 10)]);
+    }
+
     [Fact]
     public void CancelledEventsDoNotPileUp()
     {
