@@ -23,6 +23,9 @@ public class AccountStorage
     /// <summary>The storage refuses every password until this moment (UTC)</summary>
     public DateTime? LockedUntil { get; set; }
 
+    /// <summary>The fee of opening it the first time was paid (rows that existed before the fee count as paid)</summary>
+    public bool Paid { get; set; }
+
     public DateTime UpdatedAt { get; set; }
 
     internal static void Configure(EntityTypeBuilder<AccountStorage> builder, DatabaseFacade database)

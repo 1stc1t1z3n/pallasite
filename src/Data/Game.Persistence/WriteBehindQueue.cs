@@ -1502,8 +1502,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 #pragma warning restore VSTHRD103
                 }
 
-                (row.PasswordHash, row.Pages, row.FailedTries, row.LockedUntil, row.UpdatedAt) =
-                    (op.Data.PasswordHash, op.Data.Pages, op.Data.FailedTries, op.Data.LockedUntil, now);
+                (row.PasswordHash, row.Pages, row.FailedTries, row.LockedUntil, row.Paid, row.UpdatedAt) =
+                    (op.Data.PasswordHash, op.Data.Pages, op.Data.FailedTries, op.Data.LockedUntil, op.Data.Paid, now);
             }
         }
 

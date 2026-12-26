@@ -5,9 +5,9 @@ using Pallasite.API.Game.Types.Items;
 namespace Pallasite.Game.Persistence;
 
 /// <summary>The settings of the storage of an account (S2-60): what <c>AccountStorage</c> holds, or the defaults of a new one</summary>
-public sealed record StorageSettingsData(string? PasswordHash, byte Pages, int FailedTries, DateTime? LockedUntil)
+public sealed record StorageSettingsData(string? PasswordHash, byte Pages, int FailedTries, DateTime? LockedUntil, bool Paid = true)
 {
-    public static StorageSettingsData Default { get; } = new(null, 1, 0, null);
+    public static StorageSettingsData Default { get; } = new(null, 1, 0, null, false);
 }
 
 /// <summary>The storage of an account as read from the database: settings and items (each item's <see cref="ItemInstance.Position"/> is its cell)</summary>
@@ -35,7 +35,7 @@ public sealed class StorageRepository(GameDbContext db, WriteBehindQueue writeBe
     {
         await writeBehind.FlushAsync();
         return await db.AccountStorages.AsNoTracking().Where(x => x.AccountId == accountId)
-            .Select(x => new StorageSettingsData(x.PasswordHash, x.Pages, x.FailedTries, x.LockedUntil))
+            .Select(x => new StorageSettingsData(x.PasswordHash, x.Pages, x.FailedTries, x.LockedUntil, x.Paid))
             .FirstOrDefaultAsync() ?? StorageSettingsData.Default;
     }
 

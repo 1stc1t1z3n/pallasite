@@ -41,6 +41,9 @@ public class GameOptions
 
     public PrivateShopOptions PrivateShops { get; set; } = new();
 
+    /// <summary>The storage of an account: the fee of the first opening</summary>
+    public StorageOptions Storage { get; set; } = new();
+
     public MarketOptions Market { get; set; } = new();
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
@@ -1091,6 +1094,13 @@ public class PortalOptions
     internal const int MaxRadius = 1000;
     internal bool IsValid => Radius is >= 1 and <= MaxRadius && FightSeconds is >= 0 and <= 600 &&
                              WarpSeconds is >= 0 and <= 600 && GotoSeconds is >= 0 and <= 600;
+}
+
+/// <summary>The storage of an account</summary>
+public class StorageOptions
+{
+    /// <summary>Yang paid once per account, when the storage is first opened (0: free). Classic: 500</summary>
+    public uint OpenFee { get; set; } = 500;
 }
 
 /// <summary>The private shops (S2-62)</summary>

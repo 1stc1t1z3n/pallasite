@@ -95,6 +95,9 @@ public enum MoveReason : short
 
     /// <summary>The fee of founding a guild: yang that leaves the game</summary>
     GuildFounded = 34,
+
+    /// <summary>The fee of opening the storage the first time: yang that leaves the game</summary>
+    StorageFee = 35,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

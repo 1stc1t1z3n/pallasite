@@ -1,0 +1,82 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Storage;
+using Pallasite.Game;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>
+/// The rules of the classic game that are not about combat: the fee of the storage, the bundle of a private shop, the potions of a
+/// new character and the revive in the town by itself.
+/// </summary>
+public sealed class ClassicBasicsTests
+{
+    private static readonly TimeSpan Wait = HeadlessClient.DefaultTimeout;
+
+    private static async Task<TestServer> StartAsync(Action<Pallasite.Game.Extensions.GameOptions>? rules = null)
+    {
+        var server = new TestServer
+        {
+            GameSettings = opts =>
+            {
+                opts.Storage.OpenFee = 500;
+                rules?.Invoke(opts);
+            },
+        };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private static async Task<(HeadlessClient Bot, PlayerEntity Player, uint Keeper)> WithAKeeperAsync(TestServer server, string login,
+        string name, CancellationToken ct)
+    {
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E classic storage", TestServer.WildDog, (p, vid) =>
+        {
+            if (p is PlayerEntity player && player.Map?.GetEntity(vid) is { } npc) player.Storage.Open(player, npc);
+            return Task.CompletedTask;
+        }, p => p.Name == name);
+        var (bot, _) = await server.EnterGameAsync(login, name, ct);
+        var player = (PlayerEntity)server.Player(name);
+        var keeper = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == keeper.Vid, Wait, ct);
+        return (bot, player, keeper.Vid);
+    }
+
+    private static async Task AskAsync(HeadlessClient bot, uint keeper, CancellationToken ct)
+    {
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "ShowMeSafeboxPassword", Wait, ct);
+        await bot.ChatAsync("/safebox_password 000000", ct);
+    }
+
+    [Fact]
+    public async Task TheStorageCosts500YangTheFirstTimeOnly_AndNothingIsTakenFromWhoCannotPayAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "cofrecl", "CofreCl", ct);
+        await using var _ = bot;
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 499));
+
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(499u));
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize).Should().Be(0, "the storage did not open");
+
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u));
+
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize) == 2, Wait, ct);
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u, "the second opening is free"));
+    }
+}

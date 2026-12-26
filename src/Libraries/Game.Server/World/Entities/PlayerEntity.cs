@@ -447,7 +447,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
         SashWindow = new SashWindow(itemManager, _sashCap);
-        Storage = new StorageWindow(itemManager, time, logger);
+        Storage = new StorageWindow(itemManager, time, logger, serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Storage ?? new StorageOptions());
         _jobManager = jobManager;
         _experienceManager = experienceManager;
         _questManager = questManager;

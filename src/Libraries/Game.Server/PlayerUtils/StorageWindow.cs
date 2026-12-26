@@ -24,7 +24,7 @@ namespace Pallasite.Game.PlayerUtils;
 /// </summary>
 // All state changes happen on the tick (ADR-001). An action waiting for the database lets the tick go, so Close can
 // run between its steps: <see cref="_epoch"/> tells the continuation that the window it started in is gone.
-internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogger logger)
+internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogger logger, StorageOptions options)
 {
     /// <summary>
     /// How far from the NPC the window works; checked on every action. The client closes its own window at 1000: the rest
@@ -240,6 +240,13 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             if (epoch != _epoch) return;
+            if (!settings.Paid && p.Player.Gold < options.OpenFee)
+            {
+                p.SendText(Texts.Storage.NeedsFee, options.OpenFee); // nothing is paid, nothing is counted: the storage never opened
+                Close(p);
+                return;
+            }
+
             var now = time.GetUtcNow().UtcDateTime;
             if (settings.LockedUntil is { } until && until > now)
             {
@@ -261,6 +268,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             {
                 settings = settings with { FailedTries = 0, LockedUntil = null };
                 if (!await SaveSettingsAsync(p, settings, epoch)) return;
+            }
+
+            if (!settings.Paid)
+            {
+                if (!await PayAsync(p, settings, epoch)) return;
+                settings = settings with { Paid = true };
             }
 
             IReadOnlyList<ItemInstance> items;
@@ -321,6 +334,45 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (!saved) p.SendText(Texts.Storage.Failed);
         else if (locked) p.SendText(Texts.Storage.Locked, (int)LockTime.TotalMinutes);
         Close(p);
+    }
+
+    /// <summary>
+    /// The fee of the first opening: the yang and the row of the storage (paid) in one write unit, so the fee is taken once and only
+    /// with the row; a refused unit gives the yang back and the storage stays closed. No await between the check and the charge.
+    /// </summary>
+    private async Task<bool> PayAsync(PlayerEntity p, StorageSettingsData settings, int epoch)
+    {
+        var fee = options.OpenFee;
+        if (p.Player.Gold < fee || p.YangBusy || p.WhyNot(Activity.Storage) is not null)
+        {
+            p.SendText(Texts.Storage.NeedsFee, fee);
+            Close(p);
+            return false;
+        }
+
+        var committing = false;
+        using var move = MoveScope.Begin(MoveReason.StorageFee);
+        using var unit = p.BeginCommitUnit();
+        p.AddPoint(EPoint.GOLD, -(int)fee);
+        try
+        {
+            _ = p.WriteBehind!.SaveStorageSettingsCommittedAsync(_account, settings with { Paid = true }, p.Player.Id, p.Session);
+            committing = true;
+            await unit.CommitAsync();
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException or WriteOutcomeUnknownException)
+        {
+            if (p.KnownNotWritten(e, committing, "storage fee")) p.AddPoint(EPoint.GOLD, (int)fee);
+            if (epoch == _epoch)
+            {
+                p.SendText(Texts.Storage.Failed);
+                Close(p);
+            }
+
+            return false;
+        }
+
+        return epoch == _epoch;
     }
 
     private async Task<bool> SaveSettingsAsync(PlayerEntity p, StorageSettingsData settings, int epoch,
