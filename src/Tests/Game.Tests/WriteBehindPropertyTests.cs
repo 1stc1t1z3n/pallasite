@@ -933,22 +933,18 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A session of an earlier sample that never left the world: the end of one of its affects (600 s of ticks later)
-    /// saved its whole set of affects over the database of the sample that follows. The reset makes it leave
+    /// What CI hit: every login restores the entry protection (5 s), and its end saves the whole set of affects of the
+    /// session. A sample with a scroll (513) ends with its session still in the world; the protection of that session
+    /// ends in the next sample, between the reset and the next login, and wrote 513 over the clean database. The reset
+    /// makes the sessions of the samples before leave, as a real exit does
     /// </summary>
     [Fact]
-    public async Task AnEarlierSamplesAffectEnding_NeverWritesIntoTheNextSample()
+    public async Task AnEarlierSamplesEntryProtectionEnding_NeverWritesIntoTheNextSample()
     {
+        await RunAsync([new Buy(6), new Scroll(0)]); // 513 on, the protection of its login still has some seconds to go
         var world = _world!;
         await world.ResetAsync();
-        var old = await world.LoginAsync();
-        old.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
-        old.AddAffect(BUFF, EApplyType.ATTACK_SPEED, 10, 0, 600, 0);
-        await world.Queue.FlushAsync();
-        old.Dispose(); // the sample's end
-
-        await world.ResetAsync();
-        world.Tick(601); // the timer of the old session's affect, before the next sample logs in (and so supersedes it)
+        world.Tick(5); // past the end of the protection, before the next sample logs in (which supersedes the old session)
         await world.Queue.FlushAsync();
 
         (await SavedAffectsAsync()).Should().BeEmpty("only a sample writes now");
@@ -1475,7 +1471,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         public async Task ResetAsync()
         {
             // the samples before left the game as a player does (World.DespawnPlayerOnTheTickAsync clears the affects): else the end
-            // of one of their timers, minutes of ticks later, saves their affects over this sample's database
+            // of one of their timers (the 5 s of the entry protection) saves their affects over this sample's database
             foreach (var gone in _logins) gone.ClearAffects();
             _logins.Clear();
             await FailItemsAsync(false); // a failed sample (while shrinking) can stop in the middle of a failure
