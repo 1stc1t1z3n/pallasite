@@ -1096,8 +1096,11 @@ public class PortalOptions
 /// <summary>The private shops (S2-62)</summary>
 public class PrivateShopOptions
 {
-    /// <summary>Item (vnum) a player must carry to open a shop; it is not used up. 0: none, as the original</summary>
-    public uint RequiredItem { get; set; }
+    /// <summary>
+    /// Item (vnum) a player must carry to open a shop; one of it is used up when the shop opens (an opening that is refused spends
+    /// nothing). Default 50200, the bundle of the classic game: an operator puts it on sale (a general store) or gives it. 0: none
+    /// </summary>
+    public uint RequiredItem { get; set; } = 50200;
 
     /// <summary>Shops one player may open in a minute (opening and closing both count)</summary>
     public int OpensPerMinute { get; set; } = 6;
@@ -1108,8 +1111,8 @@ public class PrivateShopOptions
     /// <summary>A shop opens only where fighting players is banned (the safe zone of a village, <c>NON_PVP</c>)</summary>
     public bool SafeZoneOnly { get; set; } = true;
 
-    /// <summary>Level from which a player may open a shop (0: any)</summary>
-    public byte MinLevel { get; set; } = 15;
+    /// <summary>Level from which a player may open a shop (0: any, as the classic game)</summary>
+    public byte MinLevel { get; set; }
 
     /// <summary>Distance a shop keeps from the NPCs and the other shops (0: none): it must not hide the way to a merchant</summary>
     public int MinDistance { get; set; } = 200;
