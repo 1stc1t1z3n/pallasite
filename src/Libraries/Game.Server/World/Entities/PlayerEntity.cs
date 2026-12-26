@@ -971,6 +971,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendPoints(); // the defence and the attack changed: the character window follows at once
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
+        RaiseQuestEvent(new(QuestEventKind.Mount));
         return null;
     }
 
@@ -1240,6 +1241,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (!_ridingHired) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         _ridingHired = false;
         MountVnum = 0;
+        RaiseQuestEvent(new(QuestEventKind.Dismount));
         CalculateDefence();
         _movement.Cap(FootSpeed * MovementValidator.BurstMs); // what a walker may have, from this moment
         _throwAt = TimeSpan.MaxValue;
@@ -1257,8 +1259,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal void GiveHorse(byte level)
     {
         GetOffHorse();
-        Player.HorseLevel = level;
+        SetHorseData(level);
         CalculateDefence(); // the horse's VIT counts in the saddle: the level changes under him, the defence follows
+    }
+
+    /// <summary>The horse's row alone: level, full bars, none out. For a write unit; the dismount (<see cref="GiveHorse"/>) comes after it</summary>
+    internal void SetHorseData(byte level)
+    {
+        Player.HorseLevel = level;
         (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
         (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
@@ -1896,6 +1904,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         PositionY = y;
         _putHere = true; // no portal takes who was pushed on it
         _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+        CheckQuestAreas(x, y, pushed: true); // a place reached by a push does not count as arrived
     }
 
     /// <summary>S2-08: refused syncs forgiven so far (as the original, never reset). Tick only.</summary>
@@ -1914,7 +1923,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// and to those who see him (a client ignores a move about its own character): without it his next steps and hits count from the old place and
     /// the connection is closed. One who is not on a map yet (a login) is told where he stands by the spawn
     /// </summary>
-    internal void PlaceAt(int x, int y)
+    /// <param name="notify">false: no quest hears of it (a test puts him beside a place before his own step)</param>
+    internal void PlaceAt(int x, int y, bool notify = true)
     {
         _simulation?.AssertTick();
         PositionX = x;
@@ -1925,6 +1935,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Stop();
         _movement.Reset(x, y);
         if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
+        if (notify && MountVnum != 0 && !LeftTheGame) RaiseQuestEvent(new(QuestEventKind.Placed));
     }
 
     /// <summary>

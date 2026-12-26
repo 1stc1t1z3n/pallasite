@@ -106,7 +106,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
-    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseMedal = 50050, HorseBook = 50052, MilitaryBook = 50053, RidingManual = 50060, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
@@ -637,6 +637,10 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
         private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
         private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
+        private static readonly ItemData HorseMedalProto = UseProto(HorseMedal, 10);
+        private static readonly ItemData HorseBookProto = UseProto(HorseBook, 10);
+        private static readonly ItemData MilitaryBookProto = UseProto(MilitaryBook, 10);
+        private static readonly ItemData RidingManualProto = UseProto(RidingManual, 10);
         private static readonly ItemData HorseCarrotProto = UseProto(HorseCarrot, 10);
         private static readonly ItemData HorseHerbProto = UseProto(HorseHerb, 10);
         private static ItemData SpecialProto(uint id) => new() { Id = id, Name = "Special", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = new int[6] };
@@ -789,7 +793,7 @@ public sealed class TestServer : IAsyncLifetime
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto,
-            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };
 
