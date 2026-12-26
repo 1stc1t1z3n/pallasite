@@ -274,7 +274,7 @@ The short name in the Source column is a link to the page.
 | CONFIRMED | 49 |
 | TESTED | 17 |
 | DIFFERENT ON PURPOSE | 13 |
-| WRONG | 13 |
+| WRONG | 12 |
 | MISSING | 20 |
 | UNKNOWN | 11 |
 | All | 155 |
