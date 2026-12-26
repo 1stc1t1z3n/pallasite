@@ -639,6 +639,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
+        Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         CalculateDefence();
         CalculateMovement();

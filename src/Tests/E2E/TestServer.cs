@@ -79,6 +79,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>An add bonus item (USE_ADD_ATTRIBUTE), not in the seed either (F2-17)</summary>
     public const uint AddBonus = 71085;
 
+    /// <summary>Items that give the no-death-loss affect: one with a table apply (none), one whose apply is the server's own</summary>
+    public const uint SparingScroll = 71200, SparingScrollOwnApply = 71201;
+
     /// <summary>The prism (Vidro da Perspicácia) an item link in the chat uses up, not in the seed</summary>
     public const uint Prism = 71113;
 
@@ -515,6 +518,16 @@ public sealed class TestServer : IAsyncLifetime
             Id = AddBonus, Name = "Reinforce Item", Size = 1, Type = (byte)EItemType.USE, Subtype = 19,
         };
 
+        private static readonly ItemData SparingScrollProto = new()
+        {
+            Id = SparingScroll, Name = "Sparing Scroll", Size = 1, Type = (byte)EItemType.USE, Subtype = 8, Values = [511, 0, 0, 3600, 0, 0],
+        };
+
+        private static readonly ItemData SparingScrollOwnApplyProto = new()
+        {
+            Id = SparingScrollOwnApply, Name = "Sparing Scroll X", Size = 1, Type = (byte)EItemType.USE, Subtype = 8, Values = [511, 100, 0, 3600, 0, 0],
+        };
+
         private static readonly ItemData ArmourProto = new()
         {
             Id = Armour, Name = "Plate Armour+0", Size = 2, Type = (byte)EItemType.ARMOR,
@@ -707,7 +720,7 @@ public sealed class TestServer : IAsyncLifetime
         {
             Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
-            PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
+            PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,

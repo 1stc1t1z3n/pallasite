@@ -265,6 +265,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // apply; one of the stack and the affect written first, in one unit: if the database refuses (dead
             // letter) the item stays and nothing is added, and a crash keeps both or neither.
             var type = (uint)itemProto.Values[0];
+            if ((uint)itemProto.Values[1] >= ApplyTypes.FirstOwn) return; // the server's own apply: the item is refused, not used up
             var applyOn = (EApplyType)itemProto.Values[1];
             if (user.HasAffect(type, applyOn))
             {
