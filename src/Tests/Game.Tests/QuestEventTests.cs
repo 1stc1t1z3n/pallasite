@@ -276,6 +276,22 @@ public class QuestEventTests
         player.CurrentQuest.Should().BeNull("nothing waits for an answer that cannot come");
     }
 
+    [Theory]
+    [InlineData(Language.Pt, "Em que te posso ajudar?")]
+    [InlineData(Language.En, "How can I help you?")]
+    public void TheMenuOfAnNpcWithSeveralEvents_HasALineAboveItsButtons(Language language, string line)
+    {
+        var player = Player(1);
+        player.Connection.Locale.Returns(language == Language.Pt ? "pt" : "en");
+        var pages = new List<string>();
+        player.Connection.When(c => c.Send(Arg.Any<QuestScript>())).Do(call => pages.Add(call.Arg<QuestScript>().Source));
+        var menu = new InternalQuest(new Pallasite.API.Core.Models.QuestState(), player);
+
+        _ = menu.SelectQuestAsync(["First", "Second"]);
+
+        pages.Should().ContainSingle().Which.Should().Contain(line);
+    }
+
     [Fact]
     public async Task NpcMenu_AnswerOutOfRange_IsIgnoredInsteadOfThrowingAsync()
     {
