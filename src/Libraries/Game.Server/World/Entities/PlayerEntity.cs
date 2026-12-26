@@ -2487,7 +2487,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>What the defence is worked out from: the level, the vitality, and the horse (its level and whether it has a name)</summary>
-    private (uint Level, uint Ht, byte Ride, bool Named) DefenceKey() => (Player.Level, GetPoint(EPoint.HT), RidingLevel, HorseIsNamed);
+    private (uint Level, uint Ht, byte Ride, bool Named) DefenceKey() => (Player.Level, GetPoint(EPoint.HT), RidingLevel, RidingLevel > 0 && HorseIsNamed); // a rider only: a hit on someone on foot reads no clock and no name
 
     /// <summary>The horse has a name, and the name has not run out</summary>
     private bool HorseIsNamed => !string.IsNullOrEmpty(Player.HorseName) && (Player.HorseNameUntil is not { } until || until > UtcNow.UtcDateTime);

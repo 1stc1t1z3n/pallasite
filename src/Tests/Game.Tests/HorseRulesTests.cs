@@ -135,10 +135,12 @@ public class HorseRulesTests
     [InlineData(5, 30, 40, 20, 10)]
     [InlineData(10, 35, 46, 23, 12)]
     [InlineData(11, 40, 53, 27, 13)]
-    [InlineData(16, 44, 59, 30, 15)]
+    [InlineData(15, 44, 58, 29, 15)]
+    [InlineData(16, 44, 59, 30, 15)] // the wiki's page has the STR of 15 at 16
+    [InlineData(22, 55, 74, 37, 18)]
     [InlineData(20, 48, 64, 32, 16)]
     [InlineData(21, 53, 71, 36, 18)]
-    [InlineData(23, 57, 74, 38, 19)]
+    [InlineData(23, 57, 74, 38, 19)] // the wiki's page has the DEX of 22 at 23
     [InlineData(29, 65, 87, 43, 22)]
     [InlineData(30, 67, 89, 45, 22)]
     public void Stats_AsTheTable(byte level, int str, int dex, int vit, int iq) =>
