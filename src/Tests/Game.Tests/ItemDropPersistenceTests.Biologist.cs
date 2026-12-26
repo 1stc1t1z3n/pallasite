@@ -52,6 +52,7 @@ public partial class ItemDropPersistenceTests
 
         await handing.Should().ThrowAsync<DeadLetterException>();
         piece.Count.Should().Be(1);
+        (quest.State.GetFlag("got"), quest.State.GetFlag("part"), quest.State.GetFlag("wait")).Should().Be((0, 0, 0), "the flags are back as they were");
         _player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, piece), "the unit was refused: the piece is still his");
         (await SavedQuestsAsync()).Should().NotContain(q => q.Flags.Any(f => f.Key == "part" || f.Key == "got"), "no flag of the refused unit reached the database");
     }
@@ -69,6 +70,7 @@ public partial class ItemDropPersistenceTests
         await handing.Should().ThrowAsync<DeadLetterException>();
         _player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, stone));
         _player.Inventory.Items.Should().NotContain(i => i.ItemId == BIO_BOX, "no box");
+        (quest.State.GetFlag("step"), quest.State.GetFlag("part")).Should().Be((1, 1), "the step is back as it was");
         (await SavedQuestsAsync()).Should().NotContain(q => q.Flags.Any(f => f.Key == "step" && f.Value == 2), "the step did not move in the database");
     }
 

@@ -180,11 +180,12 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
         }
 
         using var move = MoveScope.Begin(MoveReason.Quest);
-        var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, InUnit: () => State.SetFlag(BiologistRules.BoostFlag, 1)));
+        var saved = Snapshot();
+        var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, InUnit: () => State.SetFlag(BiologistRules.BoostFlag, 1), Undo: Restore(saved)));
         p.SendText(granted.Done ? Texts.Biologist.ElixirDrunk : Texts.Biologist.Busy);
     }
 
-    /// <summary>One piece: it leaves, the roll is made and the wait is set in one write unit; a unit the database refuses ends the session, as every grant does (the state is not saved nor shown)</summary>
+    /// <summary>One piece: it leaves, the roll is made and the wait is set in one write unit; a unit the database refuses puts the saved flags back (Grant.Undo) and the piece stays</summary>
     private async Task PieceAsync(PlayerEntity p, ItemInstance item, BiologistStep step)
     {
         if (State.GetFlag(BiologistRules.PartFlag) == 1)
@@ -209,6 +210,7 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
         var finishes = complete && step.Stone == 0;
         var next = now + BiologistRules.WaitSeconds(File, step);
         var items = finishes && step.Box != 0 ? new[] { p.ItemManager.CreateItem(p.ItemManager.GetItem(step.Box)!, 1) } : [];
+        var saved = Snapshot();
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await p.GrantAsync(new PlayerEntity.Grant(items, Spend: item, InUnit: () =>
         {
@@ -222,7 +224,7 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
             State.SetFlag(BiologistRules.WaitFlag, complete ? 0 : next);
             State.SetFlag(BiologistRules.BoostFlag, 0);
             if (complete) State.SetFlag(BiologistRules.PartFlag, 1);
-        }));
+        }, Undo: Restore(saved)));
         if (!granted.Done)
         {
             p.SendText(granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Biologist.NoRoom : Texts.Biologist.Busy);
@@ -265,7 +267,8 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
 
         var items = step.Box != 0 ? new[] { p.ItemManager.CreateItem(p.ItemManager.GetItem(step.Box)!, 1) } : [];
         using var move = MoveScope.Begin(MoveReason.Quest);
-        var granted = await p.GrantAsync(new PlayerEntity.Grant(items, Spend: item, InUnit: () => Advance(number, pick)));
+        var saved = Snapshot();
+        var granted = await p.GrantAsync(new PlayerEntity.Grant(items, Spend: item, InUnit: () => Advance(number, pick), Undo: Restore(saved)));
         if (!granted.Done)
         {
             p.SendText(granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Biologist.NoRoom : Texts.Biologist.Busy);
@@ -274,6 +277,20 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
 
         Finished(p, number, pick);
     }
+
+    /// <summary>The state name and the values of the flags a hand-in may change: what <see cref="Restore"/> puts back when the unit is known not to be written</summary>
+    private (string Name, (string Flag, int Value)[] Flags) Snapshot()
+    {
+        var number = State.GetFlag(BiologistRules.StepFlag);
+        string[] names = [BiologistRules.StepFlag, BiologistRules.GotFlag, BiologistRules.WaitFlag, BiologistRules.PartFlag, BiologistRules.BoostFlag, BiologistRules.ChoiceFlag(number)];
+        return (State.Name, [.. names.Select(n => (n, State.GetFlag(n)))]);
+    }
+
+    private Action Restore((string Name, (string Flag, int Value)[] Flags) saved) => () =>
+    {
+        State.SetName(saved.Name);
+        foreach (var (flag, value) in saved.Flags) State.SetFlag(flag, value);
+    };
 
     /// <summary>The step is done: the flags of it are cleared, the pick is kept, and the next step opens or the quest is done (in the unit)</summary>
     private void Advance(int number, int pick)
