@@ -119,6 +119,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
 
+    /// <summary>Fishing: three rods (+1 to +3), a bait that stacks and a fish</summary>
+    public const uint FishingRod1 = 27401, FishingRod2 = 27402, FishingRod3 = 27403, FishingBait = 27410, Perch = 27420;
+
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
@@ -636,6 +639,22 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData[] FishingRodProtos = [.. new[] { FishingRod1, FishingRod2, FishingRod3 }.Select(id => new ItemData
+        {
+            Id = id, Name = "Fishing Rod " + id, Size = 3, Type = (byte)EItemType.ROD, Subtype = 0, WearFlags = (uint)EWearFlags.WEAPON,
+            Values = [0, 0, 0, 0, 0, 0],
+        })];
+
+        private static readonly ItemData FishingBaitProto = new()
+        {
+            Id = FishingBait, Name = "Fishing Bait", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+        };
+
+        private static readonly ItemData PerchProto = new()
+        {
+            Id = Perch, Name = "Perch", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+        };
+
         private static readonly ItemData StackPotionProto = new()
         {
             Id = StackPotion, Name = "Stack Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
@@ -736,6 +755,7 @@ public sealed class TestServer : IAsyncLifetime
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
+            FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,

@@ -476,6 +476,16 @@ public class OutgoingPacketTests
         bytes[13..17].Should().Equal(BitConverter.GetBytes(shown));
     }
 
+    /// <summary>TPacketGCFishing (GC 89): header, sub header, info (4), direction (1) = 7 bytes</summary>
+    [Fact]
+    public void FishingNotice_IsSevenBytes_AsTheClientReadsIt()
+    {
+        var bytes = _serializer.Serialize(new FishingNotice { Event = FishingEvent.Success, Info = 0x01020304, Direction = 18 });
+
+        bytes.Should().Equal(0x59, 3, 4, 3, 2, 1, 18);
+        _serializer.Serialize(new FishingNotice { Event = FishingEvent.Start, Info = 1, Direction = 0 }).Should().Equal(0x59, 0, 1, 0, 0, 0, 0);
+    }
+
     [Fact]
     public void GroundItemAdd()
     {

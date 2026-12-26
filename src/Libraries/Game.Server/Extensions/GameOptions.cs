@@ -99,6 +99,9 @@ public class GameOptions
     /// <summary>The polymorph balls (docs/design/polymorph.md)</summary>
     public PolymorphOptions Polymorph { get; set; } = new();
 
+    /// <summary>Fishing (docs/design/fishing.md)</summary>
+    public Fishing.FishingOptions Fishing { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.

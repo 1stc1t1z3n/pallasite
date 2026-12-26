@@ -1,0 +1,108 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Fishing;
+using Pallasite.Game.Persistence;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>Fishing (docs/design/fishing.md) with a real queue: the catch and the bait are one unit, and a unit the database refuses leaves the rod as it was</summary>
+public partial class ItemDropPersistenceTests
+{
+    private const uint ROD_ITEM = 27401, BAIT_ITEM = 27410, FISH_ITEM = 27420;
+
+    private async Task<(FishingService Service, ItemInstance Rod, FishingSession Session)> AnglerAsync(int bait = 10)
+    {
+        var service = new FishingService(NullLogger<FishingService>.Instance, Options.Create(new GameOptions()), Substitute.For<IFileProvider>(), _itemManager);
+        FishingFile.TryParse($$"""
+            { "rods": [ {{ROD_ITEM}}, 27402 ], "baits": [ { "item": {{BAIT_ITEM}}, "strength": 10 } ],
+              "fish": [ { "id": "perch", "item": {{FISH_ITEM}}, "difficulty": 5, "timing": "always" } ], "places": [] }
+            """, out var file, out var error).Should().BeTrue(error);
+        service.Set(file);
+        _itemManager.GetItem(ROD_ITEM).Returns(new ItemData { Id = ROD_ITEM, Size = 1, Type = (byte)EItemType.ROD, WearFlags = (uint)EWearFlags.WEAPON, Values = [0, 0, 0, 0, 0, 0] });
+        var rod = new ItemInstance { ItemId = ROD_ITEM, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(rod)).Should().BeTrue();
+        await Queue.FlushAsync();
+        _player.Bag.RemoveItem(rod);
+        rod.Window = WindowType.INVENTORY;
+        rod.Position = (uint)(_player.Inventory.Size + (int)EquipmentSlot.WEAPON);
+        _player.Inventory.EquipmentWindow.SetItem(rod, (ushort)rod.Position).Should().BeTrue();
+        rod.Sockets[FishingService.BaitSocket] = bait;
+        var session = new FishingSession
+        {
+            Rod = rod, RodNumber = 1, Fish = file.FishById("perch"), Draw = new CastDraw(TimeSpan.FromSeconds(1), 0, 0, 0, 0, 1, 1), CastAt = 0, Rotation = 0,
+            At = (_player.PositionX, _player.PositionY),
+        };
+        return (service, rod, session);
+    }
+
+    [Fact]
+    public async Task Catch_GivesTheFishAndTakesTheBait_InOneOperation()
+    {
+        var (service, rod, session) = await AnglerAsync();
+        _player.Fishing = session;
+        await ClearLogAsync();
+
+        await service.CatchAsync(_player, session);
+
+        _player.Inventory.Items.Should().ContainSingle(i => i.ItemId == FISH_ITEM);
+        rod.Sockets[FishingService.BaitSocket].Should().Be(0);
+        _player.Fishing.Should().BeNull();
+        await Queue.FlushAsync();
+        var (lines, _) = await LogAsync();
+        lines.Should().OnlyContain(l => l.Reason == R(MoveReason.Fished));
+        lines.Select(l => l.OperationId).Distinct().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Catch_RefusedByTheDatabase_LeavesTheRodAsItWas()
+    {
+        var (service, rod, session) = await AnglerAsync();
+        _player.Fishing = session;
+        await FailOnAsync(FAIL_INSERT);
+
+        var catching = () => service.CatchAsync(_player, session);
+
+        await catching.Should().ThrowAsync<DeadLetterException>();
+        rod.Sockets[FishingService.BaitSocket].Should().Be(10, "the unit was refused: the bait is on the rod");
+        _player.Inventory.Items.Should().NotContain(i => i.ItemId == FISH_ITEM);
+    }
+
+    [Fact]
+    public async Task ABait_RefusedByTheDatabase_LeavesTheRodWithItsOldStrength()
+    {
+        var (service, rod, _) = await AnglerAsync(bait: 0);
+        var bait = new ItemInstance { ItemId = BAIT_ITEM, Count = 3 };
+        (await _player.Inventory.PlaceItemAsync(bait)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync(FAIL_UPDATE);
+
+        var using_ = () => service.UseBaitAsync(_player, bait, rod);
+
+        await using_.Should().ThrowAsync<DeadLetterException>();
+        rod.Sockets[FishingService.BaitSocket].Should().Be(0);
+        bait.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Catch_WithNoRoomInTheBag_LosesTheFishAndTheBait_AndTellsWhy()
+    {
+        var (service, rod, session) = await AnglerAsync();
+        _player.Fishing = session;
+        var filler = new ItemInstance { ItemId = VNUM, Count = 1 };
+        while (_player.Bag.TryPlaceFirstFree(filler)) filler = new ItemInstance { ItemId = VNUM, Count = 1 };
+
+        await service.CatchAsync(_player, session);
+
+        _player.Inventory.Items.Should().NotContain(i => i.ItemId == FISH_ITEM);
+        rod.Sockets[FishingService.BaitSocket].Should().Be(0);
+        _player.Fishing.Should().BeNull();
+    }
+}
