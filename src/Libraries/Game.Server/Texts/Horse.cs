@@ -85,6 +85,8 @@ public static partial class Texts
 
         public static readonly Text NameBad = new("horse.name.bad", "Este nome não pode ser usado.", "This name cannot be used.");
 
+        public static readonly Text NameNotSaved = new("horse.name.not-saved", "O nome não ficou guardado. Tenta outra vez.", "The name was not saved. Try again.");
+
         public static readonly Text NameDone = new("horse.name.done", "O nome do cavalo foi mudado.", "The name of the horse has been changed.");
 
         public static readonly Text NameEnding = new("horse.name.ending", "O nome do teu cavalo acaba daqui a menos de 1 dia.", "The name of your horse ends in less than 1 day.");

@@ -1,5 +1,6 @@
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Extensions;
 using Pallasite.Game.Extensions;
 
@@ -14,7 +15,7 @@ public partial class PlayerEntity
     internal string? ShownHorseName => HorseIsNamed ? Player.HorseName : null;
 
     /// <summary>The Horse Sugar in the bag, or null</summary>
-    internal ItemInstance? NameItemInBag => Inventory.Items.FirstOrDefault(i => i.ItemId == _horse.NameItem);
+    internal ItemInstance? NameItemInBag => Inventory.Items.Where(i => i.ItemId == _horse.NameItem).OrderBy(IsHeld).FirstOrDefault(); // a free stack before a held one
 
     /// <summary>Why a name is refused, or null if it can be used: 2 to 12 plain letters or digits, as the other names</summary>
     internal static Text? WhyNotAName(string? name)
@@ -35,13 +36,24 @@ public partial class PlayerEntity
         if (WhyNotAName(name) is { } bad) return bad;
         if (NameItemInBag is not { } sugar) return Texts.Horse.NameNoItem;
         var until = UtcNow.UtcDateTime.AddDays(_horse.NameDays);
-        var granted = await GrantAsync(new Grant([], Spend: sugar, InUnit: () =>
+        var (oldName, oldUntil) = (Player.HorseName, Player.HorseNameUntil);
+        Granted granted;
+        try
         {
-            Player.HorseName = name;
-            Player.HorseNameUntil = until;
-            SavePlayerSnapshot(); // queued, in the same unit
-        }));
+            granted = await GrantAsync(new Grant([], Spend: sugar, InUnit: () =>
+            {
+                Player.HorseName = name;
+                Player.HorseNameUntil = until;
+                SavePlayerSnapshot(); // queued, in the same unit
+            }, Undo: () => (Player.HorseName, Player.HorseNameUntil) = (oldName, oldUntil)));
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        {
+            return Texts.Horse.NameNotSaved; // refused: the sugar and the old name are back (the grant put them)
+        }
+
         if (!granted.Done) return Texts.Horse.NameNoItem;
+        if (LeftTheGame) return null; // he left while the database was asked: the unit is written, nobody to tell
         _horseNameWarned = false;
         CalculateDefence();
         this.SendPoints();
