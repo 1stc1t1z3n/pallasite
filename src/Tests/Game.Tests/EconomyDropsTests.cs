@@ -417,6 +417,21 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         drops.CalculateLevelDropItems(Player(playerLevel), mob, 100, 4_000_000).Length.Should().Be(expected);
     }
 
+    /// <summary>The list with a minimum player level has a fixed chance: the doubled chance of the gloves (a delta of twice) does not change what it gives</summary>
+    [Theory]
+    [InlineData(100, 700_000, 0)] // the chance is 60 %: a roll above it, no drop
+    [InlineData(200, 700_000, 0)] // twice the delta: still none (doubled it would be 120 %)
+    [InlineData(200, 400_000, 1)] // the roll is below it: drops at either delta
+    [InlineData(100, 400_000, 1)]
+    public async Task TheMinimumLevelList_IgnoresTheDoubledChance(int delta, int roll, int expected)
+    {
+        var drops = await LoadedAsync("Group\tLimit\n{\n\tMob\t101\n\tType\tlimit\n\tLevel_limit\t20\n\t1\t10\t1\t60\n}\n",
+            new FixedRandom((min, max) => max == DropProvider.LevelDropRange + 1 ? roll : min));
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+
+        drops.CalculateLevelDropItems(Player(25), mob, delta, 4_000_000).Length.Should().Be(expected);
+    }
+
     // An item number 1 in a table is yang: the ground item carries the amount of the table, and the meter counts it as yang
     [Fact]
     public void KillDropping_AnItemOne_IsYangWithItsAmount()

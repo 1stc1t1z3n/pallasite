@@ -4,6 +4,7 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.Core.Event;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Extensions;
@@ -26,7 +27,7 @@ public partial class PlayerEntity
     /// </summary>
     internal bool TryTakeYangAtOnce(uint amount, Action? refused = null)
     {
-        if (!_specialGains.ThirdHand || amount == 0 || YangBusy || _deadLettered || _yangUnknown || _handedOver ||
+        if (!_specialGains.ThirdHand || amount == 0 || !CanReceiveReward || YangBusy || _deadLettered || _yangUnknown || _handedOver ||
             YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), amount) || _scope.ServiceProvider.GetService<EventSystem>() is not { } events) return false;
         var gold = GetPoint(EPoint.GOLD);
         var added = Math.Min(amount, uint.MaxValue - gold);
@@ -59,14 +60,24 @@ public partial class PlayerEntity
         // this part may be on another thread: the tick does it (the event queue is the one thing that is safe to ask from there)
         events.EnqueueEvent(() =>
         {
-            if (committed) this.SendPoints();
-            else if (!unknown)
+            try
             {
-                SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
-                refused?.Invoke(); // the yang falls to the ground, as it does without the third hand
+                if (committed) this.SendPoints();
+                else if (!unknown)
+                {
+                    SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
+                    refused?.Invoke(); // the yang falls to the ground, as it does without the third hand
+                }
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "The yang of a kill could not be given back (the map or the player is gone)"); // nothing thrown on the tick
+            }
+            finally
+            {
+                EndYang(unknown);
             }
 
-            EndYang(unknown);
             return TimeSpan.Zero;
         }, TimeSpan.Zero);
         if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); // seen by RunWithoutWaiting
@@ -74,6 +85,9 @@ public partial class PlayerEntity
 
     /// <summary>What the two worn special items give, as of the last change of the equipment</summary>
     SpecialGains IHasSpecialGains.SpecialGains => _specialGains;
+
+    /// <summary>He wears the third hand: the kill asks before it makes anything to hand over</summary>
+    internal bool HasThirdHand => _specialGains.ThirdHand;
 
     /// <summary>For tests: the gains as if the equipment gave them (the equipment itself gives them at its next change)</summary>
     internal void OverrideSpecialGains(SpecialGains gains) => _specialGains = gains;
@@ -96,10 +110,10 @@ public partial class PlayerEntity
 
     private static readonly EquipmentSlot[] SpecialSlots = [EquipmentSlot.UNIQUE1, EquipmentSlot.UNIQUE2];
 
-    /// <summary>The time clocks of a special item, by its data (the original's rule): value 0 is the time, value 2 tells which clock</summary>
     /// <summary>Socket 2 of a wearing-clock item whose time ran out: never 0, which a later session reads as "never written"</summary>
     internal const int EndedMark = -1;
 
+    /// <summary>The time clocks of a special item, by its data (the original's rule): value 0 is the time, value 2 tells which clock</summary>
     private enum SpecialClock
     {
         None,

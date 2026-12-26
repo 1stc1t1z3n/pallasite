@@ -866,8 +866,14 @@ public sealed class MonsterEntity : Entity
         }
 
         // the third hand takes all the piles of the kill in one write; if it is refused or does not fit, they fall to the ground as usual
-        var (map, x, y) = (_map, PositionX, PositionY);
-        if (!owner.TryTakeYangAtOnce((uint)Math.Min(total, uint.MaxValue), () => DropGold(map, x, y, gold))) DropGold(map, x, y, gold);
+        // asked first, so a player without it makes no closure
+        if (owner.HasThirdHand)
+        {
+            var (map, x, y) = (_map, PositionX, PositionY);
+            if (owner.TryTakeYangAtOnce((uint)Math.Min(total, uint.MaxValue), () => DropGold(map, x, y, gold))) return;
+        }
+
+        DropGold(_map, PositionX, PositionY, gold);
     }
 
     private static void DropGold(IMap map, int x, int y, ImmutableArray<GoldDrop> gold)
