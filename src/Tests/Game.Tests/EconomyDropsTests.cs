@@ -18,6 +18,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.Extensions;
 using Pallasite.Game.Drops;
+using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
 using Pallasite.Game.World.AI;
@@ -159,6 +160,45 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         player.GetPremiumRemainSeconds(EPremiumType.ITEM).Returns(60);
 
         drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(DropProvider.MaxDelta);
+    }
+
+    /// <summary>The rank is read from the points the client shows (a tenth of the alignment): +1, +2, +3, +5 for the four positive ranks, nothing else</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(9_990, 0)] // neutral, 999 shown
+    [InlineData(10_000, 1)] // 1000 shown: the first positive rank
+    [InlineData(39_990, 1)]
+    [InlineData(40_000, 2)]
+    [InlineData(79_990, 2)]
+    [InlineData(80_000, 3)]
+    [InlineData(119_990, 3)]
+    [InlineData(120_000, 5)]
+    [InlineData(200_000, 5)]
+    [InlineData(-1, 0)]
+    [InlineData(-45_000, 0)] // negative ranks: nothing
+    [InlineData(-200_000, 0)]
+    public void TheRankBonus_IsOnePercentPerPositiveStep(int alignment, int percent) =>
+        AlignmentRules.DropBonusPercent(alignment).Should().Be(percent);
+
+    /// <summary>The rank joins the mall bonus (both are percentages of the same chance, added together), before the server rate; off, it changes nothing</summary>
+    [Theory]
+    [InlineData(120_000, 0, true, 105)]
+    [InlineData(120_000, 0, false, 100)]
+    [InlineData(120_000, 20, true, 125)] // 20 + 5, not 20 then 5 on the result
+    [InlineData(-45_000, 0, true, 100)]
+    public void TheRankBonus_JoinsTheMallBonus_AndTheSettingTurnsItOff(int alignment, uint mall, bool on, int expected)
+    {
+        var drops = new DropProvider(NullLogger<DropProvider>.Instance,
+            Options.Create(new GameOptions { Drops = new DropOptions { RankBonus = on } }), _items, Substitute.For<IParserService>(),
+            Substitute.For<IFileProvider>(), FixedRandom.Highest);
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+        var player = Substitute.For<IPlayerEntity>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetMobItemRate().Returns(100);
+        player.GetPoint(EPoint.MALL_ITEM_BONUS).Returns(mall);
+        player.Alignment.Returns(alignment);
+
+        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(expected);
     }
 
     // Point 1: the startup check of the configuration

@@ -20,6 +20,20 @@ public static class AlignmentRules
     /// <summary>The original's default party range: the party members this close to the murderer share the penalty</summary>
     public const int PartyRange = 5000;
 
+    /// <summary>
+    /// The rank's bonus to the chance of the items of a kill, in percent (https://en-wiki.metin2.gameforge.com/index.php/Rank): +1 from 1000 rank
+    /// points shown, +2 from 4000, +3 from 8000, +5 from 12000; nothing below 1000, neutral or negative. The client shows a tenth of the
+    /// alignment, and the ranks are read from the shown points
+    /// </summary>
+    public static int DropBonusPercent(int alignment) => (alignment / 10) switch
+    {
+        >= 12000 => 5,
+        >= 8000 => 3,
+        >= 4000 => 2,
+        >= 1000 => 1,
+        _ => 0,
+    };
+
     public static int Clamp(long value) => (int)Math.Clamp(value, Min, Max);
 
     /// <summary>

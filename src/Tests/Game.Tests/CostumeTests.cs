@@ -170,7 +170,7 @@ public sealed class CostumeTests : IAsyncDisposable
     /// <summary>What he wears and eats counts for a limit; the horse's stats do not, in the saddle or out of it</summary>
     [Theory]
     [InlineData(25u, true)] // 20 of his own + 5 of strength worn
-    [InlineData(26u, false)] // a horse of 63 does not wear it
+    [InlineData(26u, false)] // a horse of 67 does not wear it
     public void Limits_InTheSaddle_TheHorsesStatsDoNotWearAPiece(uint limit, bool wearable)
     {
         _player.Player.St = 20;
@@ -180,7 +180,7 @@ public sealed class CostumeTests : IAsyncDisposable
         _player.GetOnHorse(anywhere: true).Should().BeNull();
 
         CanWear(1).Should().Be(wearable);
-        _player.GetPoint(EPoint.ST).Should().Be(68u, "the horse's 63 and the 5 he wears, for the fight");
+        _player.GetPoint(EPoint.ST).Should().Be(72u, "the horse's 67 and the 5 he wears, for the fight");
     }
 
     [Theory]

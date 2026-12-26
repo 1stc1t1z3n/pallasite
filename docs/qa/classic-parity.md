@@ -57,7 +57,8 @@ The short name in the Source column is a link to the page.
 | Defence without armour | level + 0.8 VIT, cut down (public pages disagree) | no public source | `S/World/Entities/PlayerEntity.cs:2441` | CP `DefenceWithoutArmour` | CONFIRMED |
 | Armour | defence value + 2 x upgrade value of body, helmet, boots and shield | no public source | `S/World/Entities/PlayerEntity.cs:2441` | `CommandTests` | CONFIRMED |
 | Defence follows level and VIT | at once | no public source | worked out again when the level or VIT differs from the last time; `S/World/Entities/PlayerEntity.cs:2444`, `:3621` | `CommandTests.TheDefence_FollowsALevelUp_AVitalityPoint_AndAPointTakenBackAsync`, `E2E/LevelUpPointsTests` | CONFIRMED |
-| Riding: armour part at least the horse's armour | yes | no public source | not there | - | MISSING |
+| Riding: armour part at least the horse's armour | body, head, feet and shield together count at least the horse's armour (32 at level 1, 37 at 10, 41 at 11, 46 at 20, 50 at 21, 59 at 30), 20 more for a named horse, the worn bonuses after; the levels between are in a straight line | no public source | `S/HorseRules.cs` (`Armour`), `S/World/Entities/PlayerEntity.cs` (`CalculateDefence`) | `HorseRulesTests`, `HorseStateTests` | TESTED |
+| Riding: the horse's four stats by level | STR, DEX, VIT and INT of each of the 30 levels; each counts only above the rider's own points, the worn bonuses are added after; the maximum HP and SP do not rise | [horse] | the same table (level 30 is the classic row, no public page: the wiki's row is a later one); `S/HorseRules.cs` | `HorseRulesTests.Stats_AsTheTable`, `AttackSpeedTests` | PROVEN |
 | Hit rate (multiplies the damage) | (A + 210) / 300 - 0.3 (2E + 5) / (E + 95), with A and E up to 90 from DEX and the ATTACKER's level | no public source | `S/World/Entities/Entity.cs:393` | CP `HitRate` | CONFIRMED |
 | Weapon roll and weapon upgrade bonus | both count twice; the hit rate does not reduce the upgrade bonus | no public source | `S/World/Entities/Entity.cs:435` | `AttackGradeTests`, `NormalHitTests` | CONFIRMED |
 | Critical hit | double damage, the percent as it is | [bonuses], [pierce] | `S/World/Entities/Entity.cs:857` | `NormalHitTests.Critical_OnNormalHits_IsTheRawPercentage` | PROVEN |
@@ -150,7 +151,7 @@ The short name in the Source column is a link to the page.
 | Who owns the items | one item: the biggest damager (one character, never a party's sum); two or more: in turn, from the last made, to those with at least 10 % of the damage, highest first, and a party's turn goes round its members within 30 m; nobody with a tenth: no owner; yang has none. In the owner's time only he takes it up, or a member of his own party, who hands it to him (alive on the map, within 50 m of the item, with room; else the usual refusal); a stranger, in a party or not, is refused (`PlayerEntity.OwnerInMyParty`) | no public source | `S/World/Entities/MonsterEntity.cs` (`CalculateDrops`, `ItemTurnOrder`, `PartyTurn`), `S/DamageSplit.cs` | `ClassicRewardTests` | CONFIRMED |
 | Only the owner may pick up | 30 s | no public source | `GameOptions` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Time on the ground | items and monster yang 5 min, yang a player drops 150 s | no public source | `S/World/Entities/GroundItem.cs:17` | CP `OtherConfirmedNumbers` (the 5 min) | CONFIRMED |
-| More drops with a positive rank | +1 % to +5 % | [rank] | none | - | MISSING |
+| More drops with a positive rank | +1 % to +5 % | [rank] | +1, +2, +3, +5 % of the chance for the four positive ranks, nothing for the others; the rank of the one who owns the kill; joins the mall bonus; `Game:Drops:RankBonus` turns it off; `S/AlignmentRules.cs` (`DropBonusPercent`) | `EconomyDropsTests` (`TheRankBonus_*`), E2E `AlignmentTests` | TESTED |
 
 ## 7. Upgrading and item bonuses
 
@@ -205,7 +206,7 @@ The short name in the Source column is a link to the page.
 | Wait before reviving here | not on a public page | no public source | 10 s: the server's own choice; `GameOptions` | `RestartRulesTests` | UNKNOWN |
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
-| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it (no item gives it by default); no halving item; `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests` | MISSING |
+| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; the halving is written (`Game:Death:HalfLossItems`, none by default, taken after the cap, the item kept) but no item can be worn in the two special places yet: the equipment window has no such slots; `S/World/Entities/PlayerEntity.cs:1296` | `DeathLossTests` (the rule, not the wearing) | MISSING |
 | Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
 
 ## 11. Alignment and PvP
@@ -282,10 +283,10 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 33 |
-| CONFIRMED | 73 |
-| TESTED | 18 |
-| DIFFERENT ON PURPOSE | 19 |
+| PROVEN | 35 |
+| CONFIRMED | 72 |
+| TESTED | 20 |
+| DIFFERENT ON PURPOSE | 16 |
 | WRONG | 0 |
 | MISSING | 17 |
 | UNKNOWN | 6 |
@@ -300,9 +301,9 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 4 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 5 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 5 | Mining, items lost with a negative rank, item that halves the loss (waits for the special slots) | MISSING | M | A table or E2E each |
+| 6 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 7 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

@@ -24,7 +24,9 @@ Computed by [horse_numbers.py](horse_numbers.py) on a server's own data; no tabl
 
 ## 2. Attack and stats
 
-**Stats of the horse:** STR = 25 + level + 4 for each kind after the first; DEX four thirds of it, VIT two thirds, INT one third. So 26 / 34 / 17 / 8 at level 1, 40 / 53 / 26 / 13 at 11, 54 / 72 / 36 / 18 at 21 and 63 / 84 / 42 / 21 at 30. Each counts only above the rider's own.
+**Stats of the horse:** the table of the public wiki ([Horse](https://en-wiki.metin2.gameforge.com/index.php/Horse), "Horse stats"), level by level, which is the classic game's own; it replaces the curve this page first proposed (STR 25 + level + 4 a kind, DEX four thirds of it). STR / DEX / VIT / INT: 26 / 35 / 18 / 9 at level 1, 35 / 46 / 23 / 12 at 10, 40 / 53 / 27 / 13 at 11, 48 / 64 / 32 / 16 at 20, 53 / 71 / 36 / 18 at 21 and 67 / 89 / 45 / 22 at 30 (the wiki's row for 30 belongs to a later version of the game; the 30 here is the classic one). Each counts only above the rider's own points; what he wears and eats is added after, and the maximum HP and SP are worked out from his own VIT and INT. The table is `HorseRules` (`Table`).
+
+**Armour of the horse:** the body, head, feet and shield of the rider together count at least as much as the horse's armour: 32 at level 1, 37 at 10, 41 at 11, 46 at 20, 50 at 21 and 59 at 30 (no public source; the levels between are in a straight line). A named horse adds 20 on top. The worn bonuses and the party's defence come after.
 
 **Attack:** as `AttackGrade` has it: the stat part is at least twice the STR, then 1/30 more a horse level (1/60 for a weapon sura), then the flat bonuses. **No change.**
 
