@@ -111,6 +111,29 @@ public sealed class ClassicBasicsTests
     }
 
     [Fact]
+    public async Task AnOpeningRefusedForTheFee_DoesNotStartTheTenSecondsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o => o.Storage.ReopenSeconds = 10);
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "cofrefw", "CofreFw", ct);
+        await using var _ = bot;
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 10));
+
+        await AskAsync(bot, keeper, ct); // cannot pay: refused for the fee
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Storage.IsActive), "the window closed", ct);
+        await Task.Delay(300, ct); // the lock of the account is let go in the background
+
+        await AskAsync(bot, keeper, ct); // at once again: no wait, because nothing was opened
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct); // an opening that went through: the 10 seconds run
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.TooSoon.Format(player.Language, 10), Wait, ct);
+    }
+
+    [Fact]
     public async Task WhoEntersTheGame_IsNotSeenByTheMonstersForFiveSeconds_AndHisOwnHitEndsItAsync()
     {
         var ct = TestContext.Current.CancellationToken;

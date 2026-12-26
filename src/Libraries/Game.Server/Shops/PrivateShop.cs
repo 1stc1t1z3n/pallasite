@@ -114,7 +114,7 @@ internal sealed class PrivateShop
         if (options.MinDistance <= 0) return null;
         foreach (var near in owner.NearbyEntities)
         {
-            var blocks = near is MonsterEntity { Proto.Type: EEntityType.NPC } || near is PlayerEntity { OwnShop: not null } &&
+            var blocks = near is MonsterEntity { Proto.Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO } || near is PlayerEntity { OwnShop: not null } &&
                 !ReferenceEquals(near, owner);
             if (blocks && owner.DistanceTo(near) < options.MinDistance) return p => p.SendText(Texts.PrivateShops.TooNear, options.MinDistance);
         }
@@ -130,7 +130,7 @@ internal sealed class PrivateShop
     internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
         var items = owner.ItemManager;
-        if (owner.WhyNot(Activity.Trade) is { } why0)
+        if (owner.WhyNot(Activity.OpenShop) is { } why0)
         {
             owner.SendText(why0.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.PrivateShops.CannotOpen);
             return null;

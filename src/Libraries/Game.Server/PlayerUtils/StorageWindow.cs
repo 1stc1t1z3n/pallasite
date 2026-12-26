@@ -263,6 +263,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 if (!inUse && p.Player.Gold < options.OpenFee)
                 {
                     p.SendText(Texts.Storage.NeedsFee, options.OpenFee); // nothing is paid, nothing is counted: the storage never opened
+                    _openedAt = null; // and its 10 seconds do not start
                     Close(p);
                     return;
                 }
@@ -372,6 +373,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (p.Player.Gold < fee || p.YangBusy || p.WhyNot(Activity.Storage) is not null)
         {
             p.SendText(Texts.Storage.NeedsFee, fee);
+            _openedAt = null; // the opening did not go through: its 10 seconds do not start (a wrong password still counts as an opening)
             Close(p);
             return false;
         }

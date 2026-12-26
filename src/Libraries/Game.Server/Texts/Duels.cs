@@ -35,6 +35,10 @@ public static partial class Texts
             "Já tens {0} desafios à espera de resposta. Aguarda ou retira um.",
             "You already have {0} challenges waiting for an answer. Wait, or take one back.");
 
+        public static readonly Text TargetFull = new("pvp.target-full",
+            "{0} já tem {1} desafios à espera de resposta.",
+            "{0} already has {1} challenges waiting for an answer.");
+
         public static readonly Text Blocked = new("pvp.blocked",
             "{0} não aceita duelos.",
             "{0} takes no duels.");
@@ -52,8 +56,8 @@ public static partial class Texts
             "You already challenged {0}. Wait for the answer.");
 
         public static readonly Text Challenged = new("pvp.challenged",
-            "{0} desafiou-te para um duelo. Aceita ou recusa. O pedido expira em {1} segundos.",
-            "{0} challenged you to a duel. Accept or refuse. The request expires in {1} seconds.");
+            "{0} desafiou-te para um duelo. Aceita ou recusa. O pedido expira em {1} minutos.",
+            "{0} challenged you to a duel. Accept or refuse. The request expires in {1} minutes.");
 
         public static readonly Text ChallengeSent = new("pvp.challenge-sent",
             "Desafiaste {0} para um duelo.",

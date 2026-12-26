@@ -35,6 +35,9 @@ public sealed class PvpManager
     /// <summary>Challenges one player can have waiting for an answer at once</summary>
     public const int MaxWaiting = 3;
 
+    /// <summary>Challenges waiting for the answer of one player: a few, so nobody is buried under them</summary>
+    public const int MaxWaitingFor = 5;
+
     // the original's PvP modes, by number
     internal const byte MODE_NONE = 0;
     internal const byte MODE_AGREE = 1;
@@ -228,6 +231,12 @@ public sealed class PvpManager
                     return;
                 }
 
+                if (WaitingFor(toPid) >= MaxWaitingFor)
+                {
+                    Deny(from, typed, DuelReason.TooMany, Texts.Duels.TargetFull, to.Name, MaxWaitingFor);
+                    return;
+                }
+
                 if (_lastAsk.TryGetValue(fromPid, out var lastAsk) && _time.GetElapsedTime(lastAsk, now) < AskerWait)
                 {
                     Deny(from, typed, DuelReason.TooSoon, Texts.Duels.AskerBusy);
@@ -268,7 +277,7 @@ public sealed class PvpManager
         else
         {
             var seconds = (byte)Math.Min(byte.MaxValue, ChallengeExpiry.TotalSeconds); // the notice has one byte
-            Tell(to, Notice.AskedYou, from, seconds, 0, Texts.Duels.Challenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
+            Tell(to, Notice.AskedYou, from, seconds, 0, Texts.Duels.Challenged, from.Name, (int)ChallengeExpiry.TotalMinutes);
             Tell(from, Notice.YouAsked, to, seconds, 0, Texts.Duels.ChallengeSent, to.Name);
         }
     }
@@ -380,6 +389,18 @@ public sealed class PvpManager
         return waiting;
     }
 
+    /// <summary>Challenges that wait for the answer of a player (not the ones he sent). Read it under the lock.</summary>
+    private int WaitingFor(uint target)
+    {
+        var waiting = 0;
+        foreach (var duel in _duels.Values)
+        {
+            if (duel.Asker != target && (duel.High == target || duel.Low == target) && !duel.IsFight && !duel.Revenge) waiting++;
+        }
+
+        return waiting;
+    }
+
     /// <summary>/pvp_block: the player takes no new duels (or takes them again). The ones already waiting are left to lapse.</summary>
     public bool SetBlocked(IPlayerEntity player, bool? blocked = null)
     {
@@ -402,9 +423,32 @@ public sealed class PvpManager
             else _blocked.Remove(player.Player.Id);
         }
 
+        if (now) RefuseWaiting(player); // the ones waiting for him are turned down, so none lapses later into a duel he blocked
         // kept with the character, as a row of the quest states under an id no quest has (no I/O: the write-behind queue)
         (player as PlayerEntity)?.SaveQuestState(new Pallasite.API.Core.Models.QuestStateData(BlockRow, "", now ? [new(BlockFlag, 1)] : []));
         return now;
+    }
+
+    /// <summary>Every challenge that waits for the answer of <paramref name="player"/> is turned down, and its sender told</summary>
+    private void RefuseWaiting(IPlayerEntity player)
+    {
+        List<uint>? askers = null;
+        lock (_lock)
+        {
+            foreach (var duel in _duels.Values)
+            {
+                if (duel.Asker != player.Player.Id && (duel.High == player.Player.Id || duel.Low == player.Player.Id) && !duel.IsFight && !duel.Revenge)
+                {
+                    (askers ??= []).Add(duel.Asker);
+                }
+            }
+        }
+
+        if (askers is null) return;
+        foreach (var pid in askers)
+        {
+            if (_world.GetPlayerByPid(pid) is { } asker) Refuse(player, asker);
+        }
     }
 
     /// <summary>The row of the block in the quest states of the character, and its flag</summary>
