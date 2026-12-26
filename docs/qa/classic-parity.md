@@ -283,9 +283,9 @@ The short name in the Source column is a link to the page.
 | PROVEN | 32 |
 | CONFIRMED | 69 |
 | TESTED | 17 |
-| DIFFERENT ON PURPOSE | 16 |
+| DIFFERENT ON PURPOSE | 17 |
 | WRONG | 0 |
-| MISSING | 19 |
+| MISSING | 17 |
 | UNKNOWN | 12 |
 | All | 164 |
 
