@@ -389,6 +389,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             return false;
         }
 
+        p.SendPointChange(EPoint.GOLD, -(long)fee); // the payment is certain: the bag shows the new yang now
         return epoch == _epoch;
     }
 
