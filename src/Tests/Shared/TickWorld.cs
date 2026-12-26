@@ -84,12 +84,14 @@ internal sealed class TickWorld : IDisposable
     /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
     /// <param name="ground">The map attributes of every cell (walls, zones without PvP); none: all of it free</param>
     /// <param name="firstPlayerId">The id of the first player (the next ones follow); 0 leaves every player with id 0, as before. What writes a row for a player needs the id before the entity is made, since the inventory takes it then</param>
+    /// <param name="respawnTime">The respawn time of each spawn point, in seconds (0: the point has none)</param>
+    /// <param name="spawnGroup">Not 0: each spawn point puts this group of group.txt (give <c>groups</c>) instead of one monster</param>
     /// <param name="configure">Changes to the services before they are built (a substitute for what needs a server that is not here)</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
         Func<Coordinates, EMapAttributes>? ground = null, ISpawnGroupProvider? groups = null, IGuildManager? guilds = null,
-        Action<IServiceCollection>? configure = null, uint firstPlayerId = 0)
+        Action<IServiceCollection>? configure = null, uint firstPlayerId = 0, int respawnTime = 0, uint spawnGroup = 0)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -156,8 +158,9 @@ internal sealed class TickWorld : IDisposable
                                 new SpawnPoint
                                 {
                                     Chance = 100,
-                                    Type = ESpawnPointType.MONSTER,
-                                    Monster = 42,
+                                    Type = spawnGroup == 0 ? ESpawnPointType.MONSTER : ESpawnPointType.GROUP,
+                                    Monster = spawnGroup == 0 ? 42 : spawnGroup,
+                                    RespawnTime = respawnTime,
                                     // spawn units (x100): 495..505 after the random offset, far from the (0,0) edge: a random move there
                                     // would go negative and throw in Coordinates (checked uint), timing the exception path
                                     X = centre,
@@ -253,7 +256,7 @@ internal sealed class TickWorld : IDisposable
 
         _world.Update(Context(0.2)); // spawn entities
         var spawned = _world.GetMapAt(0, 0)!.Entities.Count;
-        if (spawned != mobs + players)
+        if (spawned != mobs * (spawnGroup == 0 ? 1 : 4) + players) // the group of the tests has a leader and three members
         {
             // a setup that spawns nothing still runs and reports a fast, meaningless tick
             throw new InvalidOperationException($"{spawned} entities on the map, expected {mobs + players}");
