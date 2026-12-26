@@ -75,7 +75,7 @@ The short name in the Source column is a link to the page.
 | Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `GameOptions` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Push of the last blow of a combo | the client decides; the server takes it within limits | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
 | Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s (4 s on a monster), slow -30 for 20 s; `S/Extensions/GameOptions.cs:991`, `S/Skills/PlayerSkills.Attack.cs:767` | `HitBonusTests.TheStunAndSlowOfAPlainHit_LastTheClassicsTime_StunTwiceAsLongOnAMonster` | CONFIRMED |
-| Immunity to stun and slow | works 9 times in 10; the part that gathers the item immunities may be a change of the private server it was read from | no public source | 9 times in 10, from items and from monsters; `S/World/Entities/Entity.Status.cs:32` | `HitBonusTests.StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit` | UNKNOWN |
+| Immunity to stun and slow | works 9 times in 10; not sure how it is gathered from items | no public source | 9 times in 10, from items and from monsters; `S/World/Entities/Entity.Status.cs:32` | `HitBonusTests.StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit` | UNKNOWN |
 | Slow in an arena match | no rule | - | the first slow lasts 4 s at most, the second half, the third nothing, in 10 s; `docs/design/arenas.md`; `S/World/Entities/PlayerEntity.cs:5323` | `ArenaSlowTests`, `E2E/ArenaSlowTests` | DIFFERENT ON PURPOSE |
 | HP and SP steal | 1 hit in 10, of the damage after the critical and the piercing and before the percent steps, the percent of the smaller of that and what the victim has; the victim loses it on top of the damage (a monster's spirit is not touched) | no public source | the same, `Game:Battle:StealOneIn` (10); `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` (`TheSteal_IsOfTheDamageAfterTheCritical_AndBeforeThePercentBonuses`, `TheVictimLosesWhatWasStolen_OnTopOfTheDamage`, `TheSpiritSteal_TakesFromAPlayerVictim_NeverBelowZero_AndNothingFromAMonster`, `Steal_WorksOnOneHitInTen`), `HitOrderTests`, `E2E/CombatTests` | CONFIRMED |
 | Life or spirit given back by a skill on a plain hit (Enchanted Blade) | a rule of its own, not the items' steal: 80 % of the plain hits, the skill's percent of the smaller of the damage and the victim's life (also for spirit), rounded down, at the steal's step; the victim loses nothing; plain hits and shots, not blocked or dodged ones | no public source | the same; `Game:Battle:SkillStealChance` (80); `S/World/Entities/PlayerEntity.HitBonuses.cs:48` | `HitBonusTests.ASkillsLifeGivenBack_*`, `HitBonusTests.ASkillsSpiritGivenBack_*`, `HitBonusTests.TheItemsSteal_AndASkillsGiveBack_*`, `E2E/SkillBonusWordsTests` | CONFIRMED |
@@ -83,7 +83,7 @@ The short name in the Source column is a link to the page.
 | Reflection of a plain melee hit | the share of the damage so far goes back, before the critical | no public source | the same amount, dealt at the end of the hit; `S/World/Entities/Entity.cs:977` | `HitBonusTests.ReflectMelee_TheAttackersCriticalDoesNotDoubleWhatComesBack` | CONFIRMED |
 | Reflection of a magic hit (reflect curse) | none | - | a bonus of ours, of the final damage; `S/World/Entities/PlayerEntity.HitBonuses.cs:62` | `HitBonusTests.ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne` | DIFFERENT ON PURPOSE |
 | Poison tick and the dark protection | the tick goes through the shield and the 90 % | no public source | the same; `S/World/Entities/Entity.cs:934` | `PoisonTests.ThePoisonTick_GoesThroughTheDarkProtection_LikeAnyHit` | CONFIRMED |
-| Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there | - | MISSING |
+| Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there: the item shop sells looks only (owner's decision) | - | DIFFERENT ON PURPOSE |
 | The ruler's blessing of the kingdom (+10 % attacker's, -10 % victim's) | taken after the 90 % rule | no public source | not there | - | MISSING |
 | Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | CONFIRMED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
@@ -295,18 +295,12 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
-| 1 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
-| 2 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
-| 3 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 4 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 5 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 6 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 7 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 8 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 9 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 10 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 11 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
-| 12 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 4 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 5 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

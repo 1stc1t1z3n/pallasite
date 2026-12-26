@@ -92,6 +92,9 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     private string _connectionString = null!;
     // the refused writes outlive a crash, like the triggers they replace (World.FailItemsAsync)
     private readonly WriteFailures _writeFailures = new();
+
+    /// <summary>The operations of the sample that ran last, for the message when the next reset finds a late write (a crash replaces the world, so it is not the world's)</summary>
+    private static volatile string s_lastSample = "none";
     private readonly IItemManager _itemManager = Substitute.For<IItemManager, ILoadable>();
     private World? _world;
     private int _created; // gives every single its own sockets and bonuses
@@ -900,6 +903,53 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     public Task ScrollThenReadDuringTheWait_ThenCrash_BookAndAffectTogether() =>
         RunAsync([new Buy(5), new Read(0), new Buy(6), new Scroll(0), new Flush(), new Read(0), new Crash()]);
 
+    /// <summary>
+    /// A batch is one transaction: the affects of a player are deleted and written again in it, so a refusal of the
+    /// write (after the delete went through) leaves the affects the database had, on the three databases
+    /// </summary>
+    [Fact]
+    public async Task TheAffectsInsertRefused_AfterTheirDelete_TheDatabaseKeepsTheOnesItHad()
+    {
+        var world = _world!;
+        await world.ResetAsync();
+        var player = await world.LoginAsync();
+        player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        await world.Queue.FlushAsync();
+        var saved = (await SavedAffectsAsync()).Keys.ToArray();
+        saved.Should().NotBeEmpty();
+        _writeFailures.When(WriteFailures.Matches("INSERT", "PlayerAffects"));
+        try
+        {
+            player.AddAffect(BUFF, EApplyType.ATTACK_SPEED, 10, 0, 600, 0);
+            await world.Queue.FlushAsync();
+        }
+        finally
+        {
+            _writeFailures.Stop();
+        }
+
+        (await SavedAffectsAsync()).Keys.Should().BeEquivalentTo(saved, "the delete was rolled back with the failed insert");
+        player.Dispose();
+    }
+
+    /// <summary>
+    /// What CI hit: every login restores the entry protection (5 s), and its end saves the whole set of affects of the
+    /// session. A sample with a scroll (513) ends with its session still in the world; the protection of that session
+    /// ends in the next sample, between the reset and the next login, and wrote 513 over the clean database. The reset
+    /// makes the sessions of the samples before leave, as a real exit does
+    /// </summary>
+    [Fact]
+    public async Task AnEarlierSamplesEntryProtectionEnding_NeverWritesIntoTheNextSample()
+    {
+        await RunAsync([new Buy(6), new Scroll(0)]); // 513 on, the protection of its login still has some seconds to go
+        var world = _world!;
+        await world.ResetAsync();
+        world.Tick(5); // past the end of the protection, before the next sample logs in (which supersedes the old session)
+        await world.Queue.FlushAsync();
+
+        (await SavedAffectsAsync()).Should().BeEmpty("only a sample writes now");
+    }
+
     // Review of #156: the scroll's affect goes in the unit that uses the scroll up. With them in two units, a crash
     // right after the use left the scroll gone and no affect in the database
     [Fact]
@@ -959,6 +1009,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     {
         var world = _world!;
         await world.ResetAsync();
+        s_lastSample = string.Join(", ", ops.Select(x => x.ToString()));
         var session = await world.LoginAsync();
         var history = new List<State> { State.Of(session, world.Map) }; // since the database was last == memory
         var failing = 0; // operations left with the database failing
@@ -1414,9 +1465,15 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             Map.Update(ctx);
         }
 
-        /// <summary>A new sample: no items, the start gold, nothing on the ground</summary>
+        /// <summary>A new sample: no items, the start gold, nothing on the ground; fails if a write of the sample before landed after the clean-up</summary>
+        private readonly List<PlayerEntity> _logins = [];
+
         public async Task ResetAsync()
         {
+            // the samples before left the game as a player does (World.DespawnPlayerOnTheTickAsync clears the affects): else the end
+            // of one of their timers (the 5 s of the entry protection) saves their affects over this sample's database
+            foreach (var gone in _logins) gone.ClearAffects();
+            _logins.Clear();
             await FailItemsAsync(false); // a failed sample (while shrinking) can stop in the middle of a failure
             await Queue.FlushAsync();
             await using var scope = Services.CreateAsyncScope();
@@ -1432,6 +1489,14 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
                 .SetProperty(p => p.SkillGroup, (byte)ESkillGroup.BRANCH_A)); // else no book can be read
             foreach (var ground in Ground(Map)) Map.DespawnEntity(ground);
             Tick();
+            // nothing of an earlier sample may still be on its way to the database: a row found here was written
+            // after the deletes above, so by the sample before this one
+            var left = await DatabaseStateAsync();
+            if (left != State.SavedKey([], START_GOLD, []))
+            {
+                throw new InvalidOperationException(
+                    $"The database was not clean after the reset: a write of the sample before it (operations: {s_lastSample}) landed late: {left}");
+            }
         }
 
         /// <summary>Uses an item as the client does (ItemUse): equips it, swaps it or takes it off</summary>
@@ -1467,6 +1532,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             var connection = Substitute.For<IGameConnection>();
             connection.Server.Clock.Returns(_clock); // the warp counts the play time
             var player = ActivatorUtilities.CreateInstance<PlayerEntity>(Services, data, connection);
+            _logins.Add(player);
             connection.Player.Returns(player);
             player.RollInclusive = (min, max) => min + ++_rolls * 37 % (max - min + 1); // stones hold or break, replayable
             await player.LoadAsync();
