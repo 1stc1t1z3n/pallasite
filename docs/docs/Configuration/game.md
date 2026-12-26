@@ -75,8 +75,9 @@ Section: `Game:Skills`
 |`PoisonLevelChance`|`int[]`|`[100,90,80,70,50,30,10,5,0]`|`false`||Percent chance a poison takes on a victim of a higher level, by levels of difference (the last entry for more). The same level or lower always takes|
 |`SlowPoints`|`int`|`30`|`false`|`30`|Movement speed points a slow takes away|
 |`CrushStunSeconds`|`int`|`4`|`false`|`4`|Seconds a skill that throws its victim stuns the one it was aimed at|
-|`BonusStunSeconds`|`int`|`2`|`false`|`3`|seconds a stun lasts when the stun bonus of the worn items fires. Our own choice|
-|`BonusSlowSeconds`|`int`|`4`|`false`|`6`|seconds a slow lasts when the slow bonus of the worn items fires. Our own choice|
+|`BonusStunSeconds`|`int`|`2`|`false`|`3`|seconds a stun lasts on a player when the stun bonus of the worn items fires (the classic's number)|
+|`BonusStunMonsterSeconds`|`int`|`4`|`false`|`3`|the same on a monster (the classic's number)|
+|`BonusSlowSeconds`|`int`|`20`|`false`|`6`|seconds a slow lasts when the slow bonus of the worn items fires (the classic's number). In an arena match the first slow on a player lasts 4 seconds at most, the second half of that and the third none, inside 10 seconds|
 |`ShotPassMs`|`int`|`175`|`false`|`200`|milliseconds between two arrows of a looped motion (the double shot): the window of the cast grows by this for each arrow after the first. 0 keeps the window at the row's time|
 |`ChainLightningSteps`|`map int to int`|`{1:2, 9:3, 19:4, 24:5}`|`false`|`{"1": 2}`|How many victims one use of the chain lightning strikes, by skill level: the lowest level of each step and its count. Below the first step: none|
 |`ChainLightningDelayMs`|`int`|`200`|`false`|`200`|Wait between one victim of the chain lightning and the next, in milliseconds|

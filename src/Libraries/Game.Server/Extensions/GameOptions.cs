@@ -990,7 +990,10 @@ public class SkillsOptions
     /// </summary>
     public int BonusStunSeconds { get; set; } = 2;
 
-    public int BonusSlowSeconds { get; set; } = 4;
+    /// <summary>How many seconds the stun of the item bonuses lasts on a monster (the classic's number: a player stuns a monster for twice as long)</summary>
+    public int BonusStunMonsterSeconds { get; set; } = 4;
+
+    public int BonusSlowSeconds { get; set; } = 20;
 
     /// <summary>
     /// Milliseconds one pass of a looped motion takes (the double shot's arrows leave one pass apart, 175 ms in the client's motion): the window of such a skill

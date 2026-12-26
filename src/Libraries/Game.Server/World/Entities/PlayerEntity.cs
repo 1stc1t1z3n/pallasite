@@ -2807,7 +2807,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
-        _stunsInWindow = 0; // the count of the stuns starts anew in each round
+        _stunsInWindow = 0; // the count of the stuns and of the slows starts anew in each round
+        _slowsInWindow = 0;
         var wasDead = Dead;
         if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
         if (wasDead) Revive(false);
@@ -5309,6 +5310,36 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!InMatch) return duration;
         if (NoStunWindow()) return duration;
         return _stunsInWindow >= 2 ? TimeSpan.Zero : duration / 2;
+    }
+
+    /// <summary>In an arena match the slows have a window of their own (docs/design/arenas.md, "Slow in a match"): the first lasts at most <see cref="FirstSlowSeconds"/>, the second half of that, the third nothing</summary>
+    private const int FirstSlowSeconds = 4;
+
+    private TimeSpan _slowWindowStart;
+    private int _slowsInWindow;
+
+    private bool NoSlowWindow() => _slowsInWindow == 0 || HitClock - _slowWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);
+
+    private protected override TimeSpan SlowAllowed(TimeSpan duration)
+    {
+        if (!InMatch) return duration;
+        var first = TimeSpan.FromSeconds(FirstSlowSeconds);
+        if (NoSlowWindow()) return duration < first ? duration : first;
+        return _slowsInWindow >= 2 ? TimeSpan.Zero : (duration < first ? duration : first) / 2;
+    }
+
+    private protected override void SlowBegun()
+    {
+        if (!InMatch) return;
+        if (NoSlowWindow())
+        {
+            _slowWindowStart = HitClock;
+            _slowsInWindow = 1;
+        }
+        else
+        {
+            _slowsInWindow++;
+        }
     }
 
     private bool NoStunWindow() => _stunsInWindow == 0 || HitClock - _stunWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);

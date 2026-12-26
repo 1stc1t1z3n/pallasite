@@ -131,6 +131,22 @@ public sealed class HitBonusTests : IDisposable
         (_target.IsPoisoned, _target.IsStunned, _target.IsSlowed).Should().Be((true, true, true));
     }
 
+    // the classic's lengths: a stun 2 s (4 s from a player on a monster), a slow 20 s
+    [Fact]
+    public void TheStunAndSlowOfAPlainHit_LastTheClassicsTime_StunTwiceAsLongOnAMonster()
+    {
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+        Give(_hitter, EApplyType.SLOW_PCT, 100);
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+        _mob.Damage(_hitter, EDamageType.NORMAL, 100);
+
+        _target.StunLeft.Should().Be(TimeSpan.FromSeconds(2), "a player");
+        _mob.StunLeft.Should().Be(TimeSpan.FromSeconds(4), "a monster");
+        _target.SlowLeft.Should().Be(TimeSpan.FromSeconds(20));
+        _mob.SlowLeft.Should().Be(TimeSpan.FromSeconds(20));
+    }
+
     [Fact]
     public void PoisonStunSlowChance_AreNotRolledByASkillsHit_NorByAHitThatKills_NorBelowTheChance()
     {

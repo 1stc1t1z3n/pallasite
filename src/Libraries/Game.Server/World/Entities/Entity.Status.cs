@@ -51,6 +51,9 @@ public abstract partial class Entity
 
     internal bool IsSlowed => _slowLeft > TimeSpan.Zero;
 
+    /// <summary>How long the slow on it has left</summary>
+    internal TimeSpan SlowLeft => _slowLeft;
+
     /// <summary>Any status running: the one flag the many entities with none are asked each tick</summary>
     internal bool StatusActive { get; private set; }
 
@@ -131,10 +134,21 @@ public abstract partial class Entity
     {
     }
 
+    /// <summary>What a slow lasts for this entity: its own length; a player in an arena match has the diminishing returns (see <c>PlayerEntity</c>), zero is no slow</summary>
+    private protected virtual TimeSpan SlowAllowed(TimeSpan duration) => duration;
+
+    /// <summary>A slow really begins now (after the checks): where a player's count in a match goes up</summary>
+    private protected virtual void SlowBegun()
+    {
+    }
+
     /// <summary>Slows by <paramref name="percent"/> points of the movement speed; one slow at a time</summary>
     internal void StartSlow(TimeSpan duration, int percent)
     {
         if (IsSlowed || Dead) return;
+        duration = SlowAllowed(duration);
+        if (duration <= TimeSpan.Zero) return; // nothing: not counted
+        SlowBegun();
         StatusStarted();
         _slowLeft = duration;
         if (SlowsTheSpeed)
