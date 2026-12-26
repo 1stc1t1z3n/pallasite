@@ -15,7 +15,8 @@ internal static class SkillPointWords
         ["CRITICAL"] = EApplyType.CRITICAL_PCT,
         ["CASTING_SPEED"] = EApplyType.CAST_SPEED,
         ["RESIST_NORMAL"] = EApplyType.NORMAL_HIT_DEFEND_BONUS,
-        ["HIT_HP_RECOVER"] = EApplyType.STEAL_HP,
+        ["HIT_HP_RECOVER"] = EApplyType.SKILL_HIT_HP,
+        ["HIT_SP_RECOVER"] = EApplyType.SKILL_HIT_SP,
         ["MANASHIELD"] = EApplyType.MANASHIELD,
     };
 

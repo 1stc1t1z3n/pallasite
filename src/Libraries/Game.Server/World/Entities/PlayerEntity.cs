@@ -469,6 +469,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         (_manaBurnPercent, _killRecoverPercent, _hitSpRecover) = (battle?.ManaBurnPercent ?? 100, battle?.KillRecoverPercent ?? 10, battle?.HitSpRecover ?? 5);
         _reflectPercent = battle?.ReflectPercent ?? 100;
         _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
+        _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
@@ -1232,7 +1233,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void NoteHitDealt()
     {
         _lastHitDealtTick = Environment.TickCount64;
-        NoteAttack();
     }
 
     // what the natural recovery looks at (on HitClock): a blow of his own, any step or other act, a blow he took
@@ -1240,10 +1240,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private static readonly TimeSpan Never = TimeSpan.FromDays(-100_000); // long before any clock, and far from the overflow of a subtraction
 
     /// <summary>A blow, a combo step, a shot or an attacking skill of his own: the smallest recovery</summary>
-    internal void NoteAttack() => _lastAttackAt = _lastActAt = HitClock;
+    internal void NoteAttack() => NoteAttack(HitClock);
+
+    internal void NoteAttack(TimeSpan now) => _lastAttackAt = _lastActAt = now;
 
     /// <summary>A step, a skill that is not an attack, or a blow received: it counts as moving</summary>
     internal void NoteAct() => _lastActAt = HitClock;
+
+    internal void NoteAct(TimeSpan now) => _lastActAt = now;
 
     internal RecoveryState RecoveryNow()
     {
@@ -1342,7 +1346,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
-        NoteAct(); // being hit counts as moving
+        var now = HitClock; // one reading for the whole hit
+        NoteAct(now); // being hit counts as moving
+        if (attacker is PlayerEntity swinger && damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE or EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC) swinger.NoteAttack(now); // the blow itself, also one that is blocked or dodged: he is not resting
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
@@ -3040,7 +3046,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // clock goes on. A bar at its maximum has no clock: it begins when the bar drops below the maximum
         var maxSp = GetPoint(EPoint.MAX_SP);
         var maxHp = GetPoint(EPoint.MAX_HP);
-        var blocked = IsPoisoned || IsStunned;
         if (Mana < maxSp && !Dead)
         {
             if (!_lastManaRegenTime.HasValue)
@@ -3049,7 +3054,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             }
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!blocked)
+                if (!(IsPoisoned || IsStunned))
                 {
                     var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
                     Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
@@ -3072,7 +3077,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             }
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                if (!blocked)
+                if (!(IsPoisoned || IsStunned))
                 {
                     var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
                     Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));

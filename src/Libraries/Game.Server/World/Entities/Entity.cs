@@ -818,9 +818,10 @@ public abstract partial class Entity : IEntity
         else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
-        if (normal && attacker is PlayerEntity swinger) swinger.NoteAttack(); // the blow itself, also one that is blocked or dodged: he is not resting
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;
+        // the blow itself, also one that is blocked or dodged: he is not resting. A player victim's own Damage has done it with the clock it read
+        if (this is not PlayerEntity && (normal || skill) && attacker is PlayerEntity swinger) swinger.NoteAttack();
         if (damageType == EDamageType.MAGIC)
         {
             damage = (int)(damage * (100 + attacker.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);

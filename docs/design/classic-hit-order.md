@@ -19,6 +19,8 @@ The steps of `Entity.Damage` after the attack value is made (`MeleeAttack`, `Arr
 
 The steal is taken from the damage at its step, so the dark protection, the defence bonus and the 90 % rule after it do not reduce it; a hit that ends at 0 after the shield or the 90 % can still steal. What the thief takes is never more than the life the victim has, and the bonus has no limit. The damage tally of a monster counts the damage and the stolen life together, up to the life it had, so a steal that makes the kill is the killing hit; the number shown to players stays the damage of the hit. The poison tick looks at the map where the poisoner stands at that tick for the 90 % rule.
 
+What a skill gives back on a plain hit (Enchanted Blade: life; a skill with spirit: spirit) is a rule of its own, taken at the same step as the items' steal and after it: its own roll (`Game:Battle:SkillStealChance`, 80 % of the plain hits), the skill's percent of the smaller of the damage and the life the victim had (also for spirit), rounded down. The victim loses nothing extra, so it is not in the damage tally. Plain hits and shots only, nothing on a blocked or dodged one, the same on players and monsters. The items' steal and the skill's can work on the same hit, each with its roll. An attack skill that absorbs by itself is a third rule, left as it is.
+
 ## One hit before and after
 
 Attacker with life steal 30 %, critical 100 %, normal-hit damage +20 %; victim with reflect 100 %. A hit of 500 after the defence and the floor, 1 in 10 draw won, victim with 5000 life.

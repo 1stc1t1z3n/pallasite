@@ -571,6 +571,12 @@ public class BattleOptions
     public int StealOneIn { get; set; } = 10;
 
     /// <summary>
+    /// What a skill that gives life or spirit back on a plain hit (Enchanted Blade) does is a rule of its own: it works on this percent of the plain hits, the skill's percent of the damage
+    /// (of the victim's life, for spirit) comes to the player, and the victim loses nothing extra. 80 is the classic's number; 100 works on every hit. From 0 to 100, read at login
+    /// </summary>
+    public int SkillStealChance { get; set; } = 80;
+
+    /// <summary>
     /// Life and spirit recovery on a kill (the item bonuses): when the bonus fires, the percent of the maximum given back. Our own choice: no public source
     /// gives the amount. Cannot be negative
     /// </summary>

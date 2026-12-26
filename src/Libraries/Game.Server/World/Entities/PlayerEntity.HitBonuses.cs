@@ -13,7 +13,7 @@ namespace Pallasite.Game.World.Entities;
 /// </summary>
 public partial class PlayerEntity
 {
-    private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover, _reflectPercent, _stealOneIn;
+    private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover, _reflectPercent, _stealOneIn, _skillStealChance;
 
     /// <summary>
     /// The life and spirit steal of a plain hit or shot that did <paramref name="damage"/> (after the critical and the piercing): on one hit in <see cref="_stealOneIn"/>, each of the two on
@@ -46,6 +46,21 @@ public partial class PlayerEntity
                 Restore(EPoint.SP, amount);
                 if (victim is PlayerEntity) victimSpirit = amount;
             }
+        }
+
+        // what a skill gives back is a rule of its own, after the items': its own roll, the victim loses nothing, and the percent is of his life (also for spirit)
+        var skillHp = GetBonus(EApplyType.SKILL_HIT_HP);
+        if (skillHp > 0 && Random.Next(1, 101) <= _skillStealChance)
+        {
+            var amount = Math.Min(damage, victim.Health) * (long)skillHp / 100;
+            if (amount > 0) Restore(EPoint.HP, amount);
+        }
+
+        var skillSp = GetBonus(EApplyType.SKILL_HIT_SP);
+        if (skillSp > 0 && Random.Next(1, 101) <= _skillStealChance)
+        {
+            var amount = Math.Min(damage, victim.Health) * (long)skillSp / 100;
+            if (amount > 0) Restore(EPoint.SP, amount);
         }
     }
 

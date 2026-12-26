@@ -104,5 +104,11 @@ public enum EApplyType : byte
     ATTACK_BONUS_DARK = 99,
 
     /// <summary>The share of each hit the spirit takes instead of the life (the table word MANASHIELD)</summary>
-    MANASHIELD = 100
+    MANASHIELD = 100,
+
+    /// <summary>The share of the damage a skill gives back as life on a plain hit (the table word HIT_HP_RECOVER); the items' steal is <see cref="STEAL_HP"/>, a rule of its own</summary>
+    SKILL_HIT_HP = 101,
+
+    /// <summary>The share of the victim's life a skill gives back as spirit on a plain hit (the table word HIT_SP_RECOVER)</summary>
+    SKILL_HIT_SP = 102
 }

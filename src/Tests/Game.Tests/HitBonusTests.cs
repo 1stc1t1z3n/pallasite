@@ -319,7 +319,97 @@ public sealed class HitBonusTests : IDisposable
         new Pallasite.Game.Extensions.BattleOptions().StealOneIn.Should().Be(10);
         var skills = new Pallasite.Game.Extensions.SkillsOptions();
         (skills.BonusStunSeconds, skills.BonusStunMonsterSeconds, skills.BonusSlowSeconds).Should().Be((2, 4, 20));
+        new Pallasite.Game.Extensions.BattleOptions().SkillStealChance.Should().Be(80);
         new Pallasite.Game.Extensions.PvpOptions().ForeignMapDamagePercent.Should().Be(90);
+    }
+
+    [Fact]
+    public void ASkillsLifeGivenBack_IsOfTheDamage_TheVictimLosesNothingExtra_AndItIsNotInTheTally()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.SKILL_HIT_HP, 20);
+        var life = _mob.Health;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Health.Should().Be(5000 + 200);
+        (life - _mob.Health).Should().Be(1000);
+        _mob.DamageTotal.Should().Be(1000);
+    }
+
+    [Fact]
+    public void ASkillsLifeGivenBack_IsOfTheSmallerOfTheDamageAndTheLifeTheVictimHad_RoundedDown()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.SKILL_HIT_HP, 33);
+        _mob.Health = 100;
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+        _hitter.Health.Should().Be(5000 + 33, "33 % of the 100 it had");
+
+        _hitter.Health = 5000;
+        _target.Damage(_hitter, EDamageType.NORMAL, 7);
+        _hitter.Health.Should().Be(5000 + 2, "33 % of 7 is 2.31");
+    }
+
+    [Theory]
+    [InlineData(0, true)] // draw 1: within the 80
+    [InlineData(79, true)] // draw 80
+    [InlineData(80, false)] // draw 81
+    [InlineData(99, false)]
+    public void ASkillsLifeGivenBack_HasItsOwnRoll_80OfHundred(int draw, bool works)
+    {
+        _hitter.Random = new FixedRandom((min, max) => min + draw >= max ? max - 1 : min + draw);
+        Give(_hitter, EApplyType.SKILL_HIT_HP, 20);
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Health.Should().Be(works ? 5200 : 5000);
+    }
+
+    [Fact]
+    public void ASkillsLifeGivenBack_IsNotForASkillsHit_NorABlockedOne_AndWorksOnPlayersToo()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.SKILL_HIT_HP, 20);
+
+        _mob.Damage(_hitter, EDamageType.MELEE, 1000);
+        _hitter.Health.Should().Be(5000, "a skill's hit gives nothing");
+
+        Give(_target, EApplyType.BLOCK, 100);
+        _target.Damage(_hitter, EDamageType.NORMAL, 1000);
+        _hitter.Health.Should().Be(5000, "a blocked hit gives nothing");
+
+        _target.Random = FixedRandom.Lowest;
+        _target.RemoveAffects(9000 + (uint)EApplyType.BLOCK);
+        _target.Damage(_hitter, EDamageType.NORMAL, 1000);
+        _hitter.Health.Should().Be(5200, "a hit on a player gives the same");
+    }
+
+    [Fact]
+    public void ASkillsSpiritGivenBack_IsOfTheVictimsLife_AndTheVictimLosesNoSpirit()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.SKILL_HIT_SP, 10);
+        _target.Mana = 100;
+        _target.Health = 400;
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Mana.Should().Be(2000 + 40, "10 % of the 400 life he had");
+        _target.Mana.Should().Be(100);
+    }
+
+    [Fact]
+    public void TheItemsSteal_AndASkillsGiveBack_BothWorkOnTheSameHit_EachWithItsRoll()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        Give(_hitter, EApplyType.SKILL_HIT_HP, 20);
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Health.Should().Be(5000 + 300 + 200);
+        _mob.DamageTotal.Should().Be(1300, "the items' steal is in the tally, the skill's is not");
     }
 
     [Fact]
