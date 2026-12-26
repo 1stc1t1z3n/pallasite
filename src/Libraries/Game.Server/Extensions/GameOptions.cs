@@ -171,12 +171,31 @@ public class RespawnOptions
     /// <summary>No lower: a factor of 0.01 would bring them back a hundred times as fast</summary>
     public const double LowestFactor = 0.1;
 
-    public bool IsValid => ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
+    /// <summary>
+    /// Off by default. On: the respawn of the classic game. Each place of the map fires every <c>time</c> seconds of its data, counted from its own
+    /// start, and at a turn fills what is missing: a group is missing once the body of the leader it came with is gone, whatever is left of its
+    /// followers. The dynamic respawn is ignored then (one warning at start). A dungeon's copies keep their own rules.
+    /// </summary>
+    public bool Classic { get; set; }
+
+    /// <summary>
+    /// With <see cref="Classic"/>: a place does not fill while the monsters left there without a leader number this many of its largest groups
+    /// or more (the classic game stops near 2). 0: no limit
+    /// </summary>
+    public int MaxLeaderlessGroups { get; set; } = 2;
+
+    /// <summary>
+    /// With <see cref="Classic"/>. Off: every place's clock starts within 16 s of the start of the map, so they fire in step. On: the first turn of each
+    /// place is a random moment of its own time, so the map fills evenly
+    /// </summary>
+    public bool SpreadClocks { get; set; }
+
+    public bool IsValid => MaxLeaderlessGroups >= 0 && ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
                                                                          (m.Value.MinFactor is not { } f || ValidFactor(f)));
 
     private static bool ValidFactor(double f) => f is >= LowestFactor and <= 1;
 
-    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are 0.1 to 1, and DynamicMaps has names of maps";
+    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are 0.1 to 1, DynamicMaps has names of maps and MaxLeaderlessGroups is 0 or more";
 }
 
 /// <summary>One map's own say in <see cref="RespawnOptions"/> (a value that is left out follows the general one)</summary>

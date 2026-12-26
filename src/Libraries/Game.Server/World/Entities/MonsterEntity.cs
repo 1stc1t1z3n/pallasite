@@ -841,10 +841,12 @@ public sealed class MonsterEntity : Entity
         if (Group is not null)
         {
             Group.Monsters.Remove(this);
+            if (ReferenceEquals(this, Group.Leader)) Group.LeaderGone = true;
             if (Group.Monsters.Count == 0)
             {
                 (Map as Map)?.Left(Group); // the whole group leaves the count now, before its respawn is set
-                (Map as Map)?.EnqueueGroupRespawn(Group);
+                // the classic clock of its place fills it at a turn; a place with no time of its own comes back as always
+                if ((Map as Map)?.UsesClassicClock(Group.SpawnPoint) != true) (Map as Map)?.EnqueueGroupRespawn(Group);
             }
         }
     }
