@@ -82,6 +82,7 @@ public sealed class PortalTests
         await OnTheMapAsync(server, "Portal1", portal.Vid, ct);
         await server.GiveItemAsync(server.Player("Portal1"), TestServer.StackPotion, i => (i.Count, i.Bound) = (7, true));
         await server.GiveItemAsync(server.Player("Portal1"), TestServer.StackPotion, i => (i.Count, i.Bound) = (3, false));
+        await bot.SyncAsync(ct); // the two gifts have arrived: they are not counted as what the warp sends
         await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
         var before = bot.PacketLog.Count;
         await server.FollowWarpAsync("portal1", bot, "Portal1", ct);
