@@ -156,6 +156,7 @@ public class StoneBehaviour : IBehaviour
                 _world.SpawnEntity(monster);
                 _spawnedEntities.Add(monster);
                 monster.Called = true;
+                monster.CalledBy = _entity as MonsterEntity;
                 if (monster.Behaviour is SimpleBehaviour simple)
                 {
                     simple.Target = attacker;
