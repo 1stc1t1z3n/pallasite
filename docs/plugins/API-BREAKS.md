@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The client is shown what a bound item refuses: `IPlayerEntity.ItemManager`, `ItemExtensions.AntiFlagsOnTheWire`
+
+- `IPlayerEntity` has a new member, `IItemManager ItemManager { get; }`, which a plugin that implements it (a test double) adds.
+- `ItemInstance.AntiFlagsOnTheWire(ItemData?)` gives the anti flags of this very item: the table's plus giving, dropping, selling, the storage and a private shop when it is bound.
+  `SendItem` and the storage window put it in the existing `AntiFlags` field of `SetItem` / `SafeboxSetItem`; the packet layout does not change.
+
 ## Scores: set, raise, recent entries, class and guild: `ScoreChange`, `ScoreEntry`, `ScoreLine`, `IScores`
 
 - `ScoreChange` has two new optional members, `Op` (`ScoreOp.Add` by default, `Set`, `RaiseTo`) and `From`, with the factories `ScoreChange.SetTo(list, player, value)`

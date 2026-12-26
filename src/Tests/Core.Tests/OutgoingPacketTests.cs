@@ -5,6 +5,7 @@ using Bogus;
 using Core.Tests.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Guild;
@@ -451,6 +452,28 @@ public class OutgoingPacketTests
             0, 0, 0,
             0, 0, 0,
             0xFF, 0x00, 0x80);
+    }
+
+    /// <summary>
+    /// TPacketGCItemSet (GC 21): the anti flags of an item that is bound are the table's plus giving, dropping, selling, the storage and a
+    /// private shop (bits 13, 7, 8, 17, 16), as 4 bytes at offset 13 (after the flags at 9): the layout does not change
+    /// </summary>
+    [Fact]
+    public void SetItem_OfABoundItem_CarriesWhatItRefusesInTheAntiFlags_InTheSameBytes()
+    {
+        var item = new Pallasite.API.Core.Models.ItemInstance { Bound = true };
+        var plain = new Pallasite.API.Core.Models.ItemInstance();
+        var table = new Pallasite.API.Core.Models.ItemData { AntiFlags = (uint)Pallasite.API.Game.Types.Monsters.EAntiFlags.FEMALE };
+        var shown = item.AntiFlagsOnTheWire(table);
+        shown.Should().Be(0x32181u); // female, drop, sell, give, shop, storage
+        plain.AntiFlagsOnTheWire(table).Should().Be(1u);
+        plain.AntiFlagsOnTheWire(null).Should().Be(0u);
+
+        var bytes = _serializer.Serialize(new SetItem { Window = WindowType.INVENTORY, Position = 7, ItemId = 10, Count = 1, AntiFlags = shown });
+
+        bytes.Should().HaveCount(51);
+        bytes[9..13].Should().Equal(0, 0, 0, 0); // flags
+        bytes[13..17].Should().Equal(BitConverter.GetBytes(shown));
     }
 
     [Fact]

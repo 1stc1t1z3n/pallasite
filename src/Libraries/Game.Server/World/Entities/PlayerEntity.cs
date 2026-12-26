@@ -4051,7 +4051,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!_deadLettered) _writeBehind?.SaveQuestState(Player.Id, state, _session);
     }
 
-    internal IItemManager ItemManager => _itemManager;
+    public IItemManager ItemManager => _itemManager;
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp)

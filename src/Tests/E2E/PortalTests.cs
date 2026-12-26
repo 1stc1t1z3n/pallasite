@@ -72,6 +72,27 @@ public sealed class PortalTests
     }
 
     [Fact]
+    public async Task ABoundStack_IsShownAsBound_AgainOnTheOtherMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var portal = server.SpawnMonster(ToTheOther, TestServer.StartX + 2_000, TestServer.StartY);
+        var (bot, _) = await server.EnterGameAsync("portal1", "Portal1", ct);
+        await using var _ = bot;
+        await OnTheMapAsync(server, "Portal1", portal.Vid, ct);
+        await server.GiveItemAsync(server.Player("Portal1"), TestServer.StackPotion, i => (i.Count, i.Bound) = (7, true));
+        await server.GiveItemAsync(server.Player("Portal1"), TestServer.StackPotion, i => (i.Count, i.Bound) = (3, false));
+        await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
+        var before = bot.PacketLog.Count;
+        await server.FollowWarpAsync("portal1", bot, "Portal1", ct);
+        await bot.SyncAsync(ct);
+
+        var after = bot.PacketLog.Skip(before).Where(e => !e.Sent && e.Packet is SetItem { ItemId: TestServer.StackPotion }).Select(e => (SetItem)e.Packet).ToList();
+        after.Single(s => s.Count == 7).AntiFlags.Should().NotBe(0u);
+        after.Single(s => s.Count == 3).AntiFlags.Should().Be(0u);
+    }
+
+    [Fact]
     public async Task WhoWalksIntoAWarp_IsOnTheOtherMap_StaysThere_AndCanComeBackAsync()
     {
         var ct = TestContext.Current.CancellationToken;
