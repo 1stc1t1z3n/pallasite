@@ -262,9 +262,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 #pragma warning restore CA2213
     private volatile bool _disposeRequested;
     private int _scopeDisposed;
-    private static readonly TimeSpan HealthRegenInterval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan ManaRegenInterval = TimeSpan.FromSeconds(3);
-    private const long COMBAT_REGEN_PAUSE_MS = 10_000; // no HP regen for 10s after taking damage
     private const int PICKUP_MAX_DISTANCE = 300; // same as the original
 
     // ponytail: our limit, a fixed 1 s window. The original has none for items (gold only if the quest flag
@@ -1231,7 +1228,33 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
+    internal void NoteHitDealt()
+    {
+        _lastHitDealtTick = Environment.TickCount64;
+        NoteAttack();
+    }
+
+    // what the natural recovery looks at (on HitClock): a blow of his own, any step or other act, a blow he took
+    private TimeSpan _lastAttackAt = Never, _lastActAt = Never;
+    private static readonly TimeSpan Never = TimeSpan.FromDays(-100_000); // long before any clock, and far from the overflow of a subtraction
+
+    /// <summary>A blow, a combo step, a shot or an attacking skill of his own: the smallest recovery</summary>
+    internal void NoteAttack() => _lastAttackAt = _lastActAt = HitClock;
+
+    /// <summary>A step, a skill that is not an attack, or a blow received: it counts as moving</summary>
+    internal void NoteAct() => _lastActAt = HitClock;
+
+    private RecoveryState RecoveryNow()
+    {
+        var now = HitClock;
+        if (now - _lastAttackAt < NaturalRecovery.Memory) return RecoveryState.Attacking;
+        return now - _lastActAt < NaturalRecovery.Memory ? RecoveryState.Moving : RecoveryState.Resting;
+    }
+
+    /// <summary>The shaman and the sura of the black path recover spirit by the larger table</summary>
+    private bool RecoversSpiritByMagic =>
+        Player.PlayerClass.GetClass() == EPlayerClass.SHAMAN ||
+        (Player.PlayerClass.GetClass() == EPlayerClass.SURA && Player.SkillGroup == ESkillGroup.BRANCH_B);
 
     /// <summary>The affect that spares the loss of experience at a death (an item of the mall; the original's number 511, named in our words)</summary>
     internal const uint NoDeathLossAffect = 511;
@@ -1318,6 +1341,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
+        NoteAct(); // being hit counts as moving
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
@@ -3009,55 +3033,55 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (hpBefore, spBefore) = (Health, Mana);
         bool hpChanged = false, spChanged = false;
 
-        var maxHp = GetPoint(EPoint.MAX_HP);
-        if (Health < maxHp && !Dead)
-        {
-            var inCombat = _lastDamagedTick > 0 &&
-                           (Environment.TickCount64 - _lastDamagedTick) < COMBAT_REGEN_PAUSE_MS;
-            if (inCombat)
-            {
-                // Reset timer so the 3-second interval begins fresh once combat ends.
-                _lastHealthRegenTime = null;
-            }
-            else if (!_lastHealthRegenTime.HasValue)
-            {
-                // start counting interval only from first viable reset
-                _lastHealthRegenTime = ctx.Timestamp;
-            }
-            else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= HealthRegenInterval)
-            {
-                var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
-                Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(15 + (int)(maxHp * factor), GetBonus(EApplyType.HP_REGEN), _regenScale));
-                hpChanged = true;
-
-                _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, HealthRegenInterval);
-            }
-        }
-        else
-        {
-            _lastHealthRegenTime = null; // a full bar (or the dead) has no clock: it begins when the bar drops below the maximum
-        }
-
+        // every 3 s, the spirit first and then the life (the spirit of a class looks at whether the life is full); poison and a stun add nothing, and the
+        // clock goes on. A bar at its maximum has no clock: it begins when the bar drops below the maximum
         var maxSp = GetPoint(EPoint.MAX_SP);
+        var maxHp = GetPoint(EPoint.MAX_HP);
+        var blocked = IsPoisoned || IsStunned;
         if (Mana < maxSp && !Dead)
         {
             if (!_lastManaRegenTime.HasValue)
             {
-                // start counting interval only from first viable reset
                 _lastManaRegenTime = ctx.Timestamp;
             }
-            else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= ManaRegenInterval)
+            else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
-                Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(15 + (int)(maxSp * factor), GetBonus(EApplyType.SP_REGEN), _regenScale));
-                spChanged = true;
+                if (!blocked)
+                {
+                    var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
+                    Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
+                    spChanged = true;
+                }
 
-                _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, ManaRegenInterval);
+                _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, NaturalRecovery.Interval);
             }
         }
         else
         {
-            _lastManaRegenTime = null; // the same for the spirit
+            _lastManaRegenTime = null;
+        }
+
+        if (Health < maxHp && !Dead)
+        {
+            if (!_lastHealthRegenTime.HasValue)
+            {
+                _lastHealthRegenTime = ctx.Timestamp;
+            }
+            else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
+            {
+                if (!blocked)
+                {
+                    var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
+                    Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
+                    hpChanged = true;
+                }
+
+                _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, NaturalRecovery.Interval);
+            }
+        }
+        else
+        {
+            _lastHealthRegenTime = null;
         }
 
         if (HpRecovery > 0 || SpRecovery > 0)
