@@ -25,15 +25,32 @@ namespace Game.Tests;
 public sealed class DeathLossTests
 {
     [Theory]
-    [InlineData(1_000_000u, 900_000u, 100, 100, 30_000u)] // 3 % of what the level needs
+    [InlineData(1_000_000u, 900_000u, 100, 100, 40_000u)] // 4 % of what the level needs, at level 20
     [InlineData(1_000_000u, 20_000u, 100, 100, 20_000u)] // never more than he has: the level is not lost
     [InlineData(1_000_000u, 0u, 100, 100, 0u)]
     [InlineData(100_000_000u, 90_000_000u, 100, 100, 800_000u)] // the cap at the rate x1
     [InlineData(100_000_000u, 90_000_000u, 250, 100, 2_000_000u)] // the cap grows with the rate of the level
-    [InlineData(1_000_000u, 900_000u, 100, 50, 15_000u)] // a dungeon that keeps half
+    [InlineData(1_000_000u, 900_000u, 100, 50, 20_000u)] // a dungeon that keeps half
     [InlineData(1_000_000u, 900_000u, 100, 0, 0u)] // a dungeon that keeps none
     public void WhatADeathTakes_IsAShareOfTheLevel_CappedByTheRate_AndNeverMoreThanHeHas(uint needed, uint current, int rate, int dungeon, uint expected) =>
-        new DeathOptions().Lost(needed, current, rate, dungeon).Should().Be(expected);
+        new DeathOptions().Lost(needed, current, rate, dungeon, level: 20).Should().Be(expected);
+
+    /// <summary>The classic bands: 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63 (the cap and the chance stay)</summary>
+    [Theory]
+    [InlineData(10, 40_000u)]
+    [InlineData(27, 40_000u)]
+    [InlineData(28, 30_000u)]
+    [InlineData(44, 30_000u)]
+    [InlineData(45, 20_000u)]
+    [InlineData(62, 20_000u)]
+    [InlineData(63, 10_000u)]
+    [InlineData(99, 10_000u)]
+    public void WhatADeathTakes_FollowsTheBandOfTheLevel(int level, uint expected) =>
+        new DeathOptions().Lost(1_000_000, 900_000, 100, 100, level).Should().Be(expected);
+
+    [Fact]
+    public void AFlatShare_StillOverridesTheBands() =>
+        new DeathOptions { SharePercent = 5 }.Lost(1_000_000, 900_000, 100, 100, 70).Should().Be(50_000u);
 
     [Theory]
     [InlineData(3, 3, 10, 800_000L, true)]

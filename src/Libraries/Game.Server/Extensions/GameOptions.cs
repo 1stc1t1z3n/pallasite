@@ -406,6 +406,24 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
+/// <summary>The share a death takes from this level on</summary>
+public class DeathBand
+{
+    public DeathBand()
+    {
+    }
+
+    public DeathBand(int from, int percent)
+    {
+        From = from;
+        Percent = percent;
+    }
+
+    public int From { get; set; }
+
+    public int Percent { get; set; }
+}
+
 /// <summary>The loss of experience at a death by a monster, when the character restarts on the spot</summary>
 public class DeathOptions
 {
@@ -415,8 +433,30 @@ public class DeathOptions
     /// <summary>One death in this many takes experience (3: one in three)</summary>
     public int OneIn { get; set; } = 3;
 
-    /// <summary>The share of the experience the next level needs that is lost, in percent</summary>
-    public int SharePercent { get; set; } = 3;
+    /// <summary>
+    /// A share in percent that is the same at every level. 0 (the default): the share comes from <see cref="Bands"/>, by level
+    /// </summary>
+    public int SharePercent { get; set; }
+
+    /// <summary>
+    /// The share of the experience the next level needs that is lost, in percent, from each level on: the classic game's 4 % from level 10,
+    /// 3 % from 28, 2 % from 45 and 1 % from 63. Used when <see cref="SharePercent"/> is 0
+    /// </summary>
+    public IReadOnlyList<DeathBand> Bands { get; set; } = [new(10, 4), new(28, 3), new(45, 2), new(63, 1)];
+
+    /// <summary>The share that a death takes at <paramref name="level"/>, in percent</summary>
+    public int ShareAt(int level)
+    {
+        if (SharePercent > 0) return SharePercent;
+        var share = 0;
+        var from = -1;
+        foreach (var band in Bands)
+        {
+            if (band.From <= level && band.From > from) (from, share) = (band.From, band.Percent);
+        }
+
+        return share;
+    }
 
     /// <summary>Nothing is lost below this level</summary>
     public int MinLevel { get; set; } = 10;
@@ -424,14 +464,15 @@ public class DeathOptions
     /// <summary>The most one death takes, before the rate: it is multiplied by the experience rate of the level (<c>Game:Rates:Exp</c>) so that it costs the same time</summary>
     public long CapBase { get; set; } = 800_000;
 
-    public bool IsValid => OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000;
+    public bool IsValid => OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000 &&
+                           Bands is not null && Bands.All(b => b.From is >= 1 and <= 250 && b.Percent is >= 0 and <= 100);
 
-    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000";
+    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000; each of Bands has a From from 1 to 250 and a Percent from 0 to 100";
 
     /// <summary>What a death takes of a character with <paramref name="current"/> experience of a level that needs <paramref name="needed"/>, at a rate in percent. Never more than it has</summary>
-    public uint Lost(uint needed, uint current, int ratePercent, int dungeonPercent = 100)
+    public uint Lost(uint needed, uint current, int ratePercent, int dungeonPercent = 100, int level = 0)
     {
-        var share = (long)needed * SharePercent / 100 * Math.Clamp(dungeonPercent, 0, 100) / 100;
+        var share = (long)needed * ShareAt(level) / 100 * Math.Clamp(dungeonPercent, 0, 100) / 100;
         var cap = RatesOptions.Scale(CapBase, ratePercent);
         return (uint)Math.Min(Math.Min(share, cap), current);
     }
