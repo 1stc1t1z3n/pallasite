@@ -71,6 +71,9 @@ public static class SkillFormula
     public static double ClassSkillK(int level, int maxLevel) =>
         SkillPowerByLevel[Math.Clamp(level, 0, SkillPowerByLevel.Length - 1)] * maxLevel / 100.0;
 
+    /// <summary>The power (percent) of a skill level of the same table: the level is cut to 0..40. The roles of a party use it (CG-19)</summary>
+    public static int ClassSkillPercent(int level) => SkillPowerByLevel[Math.Clamp(level, 0, SkillPowerByLevel.Length - 1)];
+
     /// <summary>
     /// Skill power (percent) per skill level 0..40, from the original server's <c>locale</c> table in the
     /// common database (key <c>SKILL_POWER_BY_LEVEL</c>, the same for every job).

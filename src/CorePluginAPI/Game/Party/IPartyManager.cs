@@ -18,10 +18,12 @@ public interface IPartyManager
     (IReadOnlyList<PartyMember> Before, bool Disbanded) RemoveMember(PartyData party, uint playerId);
 
     /// <summary>
-    /// The leader gives (<paramref name="give"/>) or takes the attacker role of a member, under the party's lock. At most
-    /// <paramref name="maxAttackers"/> members hold it.
+    /// The leader gives (<paramref name="give"/>) <paramref name="role"/> (2 to 7) to a member, or takes the role the member really has away,
+    /// whichever <paramref name="role"/> was asked, under the party's lock. What the leader's Leadership
+    /// (<paramref name="leadership"/>, 0 to 40) allows is checked here for every change: the role must be open, a member has one at most, and the places of
+    /// the role and of all roles are not taken. <paramref name="changed"/> is the role that was given or taken away
     /// </summary>
-    PartyRoleResult SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers);
+    PartyRoleResult SetRole(PartyData party, uint memberId, byte role, bool give, int leadership, out byte changed);
 
     /// <summary>
     /// False when the same invite is still pending (it expires after 10 s). <paramref name="invite"/> names this

@@ -619,6 +619,7 @@ public partial class PlayerSkills
     /// <summary>The victim's resistance and defence against the kind of skill (see <see cref="SkillDamage.Mitigate"/>)</summary>
     private int Mitigate(SkillData proto, int damage, Entity victim, ItemData? weapon, bool ignoreDefence)
     {
+        damage += _player.PartyBonus; // the attacker's role: added to melee, bow and magic damage, as to a plain hit (0 without the role)
         switch (proto.SkillType)
         {
             case ESkillType.MELEE:
@@ -683,6 +684,9 @@ public partial class PlayerSkills
         {
             var amount = point2.Evaluate(variables, random);
             var duration = program.Duration2?.Evaluate(variables, random) ?? 0;
+            // the blocker's seconds on what lasts; fire reads this number as a chance and takes half of them
+            if ((flags & ESkillFlags.ATTACK_FIRE_COUNT) != 0) duration += _player.RoleSkillSeconds / 2;
+            else if (duration > 0) duration += _player.RoleSkillSeconds;
 
             if ((flags & ESkillFlags.ATTACK_STUN) != 0)
             {
