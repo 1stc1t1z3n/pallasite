@@ -50,7 +50,24 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
         State.Name == BiologistRules.Open && State.GetFlag(BiologistRules.StepFlag) == number && State.GetFlag(BiologistRules.PartFlag) == part &&
         Player is PlayerEntity p && p.GetPoint(EPoint.LEVEL) >= level;
 
-    protected override bool HasLetter => false; // no line in the panel: the talk and the texts after each hand-in say what is asked
+    /// <summary>
+    /// The quest panel: the open step's ask with how many are accepted, and while the wait runs, the hours left (rounded up, changed at each hour: the line is
+    /// a list of texts, not a clock). The texts are <c>content/quests/biologist.json</c>
+    /// </summary>
+    protected override IReadOnlyList<QuestStep>? Steps
+    {
+        get
+        {
+            if (State.Name != BiologistRules.Open || Player is not PlayerEntity p || File.Steps.Count == 0) return null;
+            var step = OpenStep;
+            if (p.GetPoint(EPoint.LEVEL) < step.Level) return [new(QuestStepKind.None, "level.step", 0, 1, step.Level)];
+            if (State.GetFlag(BiologistRules.PartFlag) == 1) return [new(QuestStepKind.Item, "piece.step", 0, 1, NameOf(step.Stone))];
+            var asked = new QuestStep(QuestStepKind.Item, "piece.step", Math.Min(State.GetFlag(BiologistRules.GotFlag), step.Count), step.Count, NameOf(step.Piece));
+            var left = State.GetFlag(BiologistRules.WaitFlag) - Now;
+            if (left <= 0) return [asked];
+            return [asked, left > 3600 ? new(QuestStepKind.None, "wait.step", 0, 1, (left + 3599) / 3600) : new(QuestStepKind.None, "wait-soon.step", 0, 1)];
+        }
+    }
 
     /// <summary>Adds the lasting bonuses of the done steps to the sums of the equipment (a recalculation of the equipment bonuses)</summary>
     internal void AddBonuses(int[] sums)

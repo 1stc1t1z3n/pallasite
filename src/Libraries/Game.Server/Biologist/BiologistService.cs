@@ -60,6 +60,13 @@ public sealed class BiologistService(ILogger<BiologistService> logger, IFileProv
             if (monsters.GetMonster(monster) is null) throw new FatalLoadException($"biologist.json: the monster {monster} is not a monster of the table");
         }
 
+        for (var i = 0; i < _file.Steps.Count; i++)
+        {
+            var step = _file.Steps[i];
+            if (step.From.Count == 0) logger.LogWarning("biologist.json: step {Step} has no monsters in 'from', so its piece drops from nobody", i + 1);
+            if (step.Stone != 0 && step.StoneFrom.Count == 0) logger.LogWarning("biologist.json: step {Step} has a stone and no 'stoneFrom', so its stone drops from nobody", i + 1);
+        }
+
         if (_file.Elixir == 0) logger.LogWarning("biologist.json: there is no elixir, so the chance never rises");
     }
 }
