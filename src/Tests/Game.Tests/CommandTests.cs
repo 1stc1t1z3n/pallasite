@@ -1606,6 +1606,74 @@ public class CommandTests : IAsyncLifetime
 
     private ESkillLevel LeadershipLevel => _player.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
 
+    // support skill points: one for each level from 10 on, the same one level at a time or together
+    [Theory]
+    [InlineData(9, 12, 3)]
+    [InlineData(9, 14, 5)]
+    [InlineData(1, 9, 0)]
+    [InlineData(5, 14, 5)]
+    [InlineData(10, 11, 2)]
+    public void SupportPoints_AreOneForEachLevelFromTen_WhetherTheLevelsComeOneByOneOrTogether(int from, int to, uint total)
+    {
+        _player.SetPoint(EPoint.LEVEL, (uint)from);
+        for (var level = from; level < to; level++) _player.AddPoint(EPoint.LEVEL, 1);
+        var oneByOne = _player.GetPoint(EPoint.SUB_SKILL);
+
+        _player.SetPoint(EPoint.LEVEL, (uint)from);
+        _player.SetPoint(EPoint.LEVEL, (uint)to);
+
+        oneByOne.Should().Be(total, "one at a time");
+        _player.GetPoint(EPoint.SUB_SKILL).Should().Be(total, "together it is the same");
+    }
+
+    [Fact]
+    public async Task ASupportPoint_IsSpentByLearning_AndTheClientIsToldAsync()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_B);
+        _player.SetPoint(EPoint.LEVEL, 9);
+        for (var i = 0; i < 3; i++) _player.AddPoint(EPoint.LEVEL, 1); // 12, one at a time
+        _player.GetPoint(EPoint.SUB_SKILL).Should().Be(3);
+
+        for (var i = 0; i < 4; i++) await _commandManager.HandleAsync(_connection, $"/skillup {(uint)ESkill.LEADERSHIP}");
+
+        LeadershipLevel.Should().Be(ESkillLevel.NORMAL03, "three points, three levels: the fourth was refused");
+        _player.GetPoint(EPoint.SUB_SKILL).Should().Be(0);
+        ((MockedGameConnection)_connection).SentPackets.OfType<CharacterPoints>().Last().Points[(int)EPoint.SUB_SKILL].Should().Be(0);
+
+        _player.AddPoint(EPoint.LEVEL, 1);
+        _player.GetPoint(EPoint.SUB_SKILL).Should().Be(1);
+    }
+
+    // points raise a support skill only up to M1: the levels above it came from books and are not paid with points
+    [Fact]
+    public void ASupportSkillAboveM1_TakesNoMoreThanM1FromThePoints()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_B);
+        _player.SetPoint(EPoint.LEVEL, 40);
+        _player.Skills.SetLevel(ESkill.LEADERSHIP, ESkillLevel.MASTER_M1 + 4); // M5
+
+        _player.GetPoint(EPoint.SUB_SKILL).Should().Be(40 - 9 - (uint)ESkillLevel.MASTER_M1);
+    }
+
+    // the defence follows the level and the vitality at once, and the client is told the new value
+    [Fact]
+    public async Task TheDefence_FollowsALevelUp_AVitalityPoint_AndAPointTakenBackAsync()
+    {
+        _player.SetPoint(EPoint.LEVEL, 10);
+        _player.GetPoint(EPoint.DEFENCE).Should().Be(10 + 0); // 10 + 0.8 * 1 vitality
+        _player.AddPoint(EPoint.LEVEL, 1);
+        _player.GetPoint(EPoint.DEFENCE).Should().Be(11, "the level counts at once");
+
+        _player.Player.AvailableStatusPoints = 10; // after the levels: they work the points out again
+        await _commandManager.HandleAsync(_connection, "/stat_val ht 9");
+        _player.GetPoint(EPoint.HT).Should().Be(10);
+        _player.GetPoint(EPoint.DEFENCE).Should().Be(11 + 8, "10 vitality: +8");
+        ((MockedGameConnection)_connection).SentPackets.OfType<CharacterPoints>().Last().Points[(int)EPoint.DEFENCE].Should().Be(19);
+
+        _player.AddPoint(EPoint.HT, -2); // two taken back
+        _player.GetPoint(EPoint.DEFENCE).Should().Be(11 + 6);
+    }
+
     [Fact]
     public async Task SkillUpCommand_PassiveWithoutSkillGroup_DoesNotGoUpAsync()
     {

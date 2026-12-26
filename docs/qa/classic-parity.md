@@ -45,7 +45,7 @@ The short name in the Source column is a link to the page.
 | Taking points back (`/stat-`) | one a reset item, never below the start, not while transformed | no public source | `S/Commands/StatMinusCommand.cs:12` | `CommandTests` | CONFIRMED |
 | Spending several points with one command | the classic command spends one; not sure about a second one | - | any count up to what is left | `CommandTests` | UNKNOWN Q4 |
 | Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
-| Support skill points | 1 a level from level 10 | no public source | a level gained alone gives none; `S/World/Entities/PlayerEntity.cs:2876` | - (a test that fails today belongs to the fix) | WRONG |
+| Support skill points | 1 a level from level 10 | no public source | worked out from the level less the levels spent on support skills, so a level gained alone gives one; `S/Skills/PlayerSkills.cs:199`, `S/World/Entities/PlayerEntity.cs:3633` | `CommandTests.SupportPoints_AreOneForEachLevelFromTen_WhetherTheLevelsComeOneByOneOrTogether`, `CommandTests.ASupportPoint_IsSpentByLearning_AndTheClientIsToldAsync`, `E2E/LevelUpPointsTests` | CONFIRMED |
 | Lycan class | a fifth class of today's game | [status] | four classes | - | MISSING |
 
 ## 2. Combat
@@ -56,7 +56,7 @@ The short name in the Source column is a link to the page.
 | Attack of each class, on foot and riding | 2 x level + (4 STR + 2 DEX) / 3 for the ninja, INT in place of DEX for the shaman, 2 STR for the others; riding adds by the horse level (public pages disagree) | no public source | `S/World/Entities/PlayerEntity.cs:2920` | CP `AttackGradeByClass` | CONFIRMED |
 | Defence without armour | level + 0.8 VIT, cut down (public pages disagree) | no public source | `S/World/Entities/PlayerEntity.cs:2441` | CP `DefenceWithoutArmour` | CONFIRMED |
 | Armour | defence value + 2 x upgrade value of body, helmet, boots and shield | no public source | `S/World/Entities/PlayerEntity.cs:2441` | `CommandTests` | CONFIRMED |
-| Defence follows level and VIT | at once | no public source | only when the equipment changes, at load or with a horse; `S/World/Entities/PlayerEntity.cs:3344`, `:2866` | - (a test that fails today belongs to the fix) | WRONG |
+| Defence follows level and VIT | at once | no public source | worked out again when the level or VIT differs from the last time; `S/World/Entities/PlayerEntity.cs:2444`, `:3621` | `CommandTests.TheDefence_FollowsALevelUp_AVitalityPoint_AndAPointTakenBackAsync`, `E2E/LevelUpPointsTests` | CONFIRMED |
 | Riding: armour part at least the horse's armour | yes | no public source | not there | - | MISSING |
 | Hit rate (multiplies the damage) | (A + 210) / 300 - 0.3 (2E + 5) / (E + 95), with A and E up to 90 from DEX and the ATTACKER's level | no public source | `S/World/Entities/Entity.cs:393` | CP `HitRate` | CONFIRMED |
 | Weapon roll and weapon upgrade bonus | both count twice; the hit rate does not reduce the upgrade bonus | no public source | `S/World/Entities/Entity.cs:435` | `AttackGradeTests`, `NormalHitTests` | CONFIRMED |
@@ -270,10 +270,10 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 43 |
+| CONFIRMED | 45 |
 | TESTED | 8 |
 | DIFFERENT ON PURPOSE | 15 |
-| WRONG | 19 |
+| WRONG | 17 |
 | MISSING | 26 |
 | UNKNOWN | 10 |
 | All | 154 |
@@ -284,31 +284,29 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
-| 1 | Defence does not follow a level-up or a VIT point until the equipment changes | WRONG | S | A level and a VIT point move the defence at once |
-| 2 | Support skill points are not given | WRONG | S | Levels gained one by one from 9 to 12 give one point each, 3 in all |
-| 3 | Natural HP regeneration stops for 10 s after damage | WRONG | S | A seeded tick test: the small amount arrives during a fight |
-| 4 | SP regeneration has the numbers of HP | WRONG | S | A table by kind of class and by resting, moving, attacked |
-| 5 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
-| 6 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
-| 7 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 8 | No red potions for a new character | MISSING | S | E2E: a new character has them, and cannot trade them |
-| 9 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 10 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 11 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 12 | Level 15, no bundle item, armour allowed and villages only, to open a shop | WRONG | S | E2E: each of the four rules |
-| 13 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
-| 14 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
-| 15 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
-| 16 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
-| 17 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
-| 18 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
-| 19 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 20 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 21 | No storage fee and no wait between openings | MISSING | S | E2E: 500 yang once; a second opening waits |
-| 22 | No automatic revival, no protection on entering the game | MISSING | S | 180 s after a death he is in town; protected on entry |
-| 23 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 24 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 25 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 1 | Natural HP regeneration stops for 10 s after damage | WRONG | S | A seeded tick test: the small amount arrives during a fight |
+| 2 | SP regeneration has the numbers of HP | WRONG | S | A table by kind of class and by resting, moving, attacked |
+| 3 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
+| 4 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
+| 5 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
+| 6 | No red potions for a new character | MISSING | S | E2E: a new character has them, and cannot trade them |
+| 7 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 8 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 9 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 10 | Level 15, no bundle item, armour allowed and villages only, to open a shop | WRONG | S | E2E: each of the four rules |
+| 11 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
+| 12 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
+| 13 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
+| 14 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
+| 15 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
+| 16 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
+| 17 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 18 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 19 | No storage fee and no wait between openings | MISSING | S | E2E: 500 yang once; a second opening waits |
+| 20 | No automatic revival, no protection on entering the game | MISSING | S | 180 s after a death he is in town; protected on entry |
+| 21 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 22 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 23 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

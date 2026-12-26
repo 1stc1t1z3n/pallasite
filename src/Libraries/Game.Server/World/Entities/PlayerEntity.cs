@@ -173,6 +173,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     private uint _defence;
+    private (uint Level, uint Ht) _defenceFrom;
 
     // All active affects (passive skills with IsPassive=true + timed buffs/debuffs)
     private readonly List<ActiveAffect> _activeAffects = new();
@@ -2441,6 +2442,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private void CalculateDefence()
     {
+        _defenceFrom = (Player.Level, GetPoint(EPoint.HT));
         _defence = GetPoint(EPoint.LEVEL) + (uint)Math.Floor(0.8 * GetPoint(EPoint.HT));
 
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
@@ -2453,7 +2455,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             _defence += (uint)proto.Values[1] + (uint)proto.Values[5] * 2;
         }
 
-        _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
+        if (_logger.IsEnabled(LogLevel.Debug)) _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
 
         _defence += _defence * GetPoint(EPoint.MALL_DEF_BONUS) / 100; // the potions of the shop (item_proto 510)
 
@@ -2885,7 +2887,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var modeBefore = PvpMode;
 
         AddPoint(EPoint.SKILL, level);
-        AddPoint(EPoint.SUB_SKILL, level < 10 ? 0 : level - Math.Max((int)Player.Level, 9));
 
         Player.Level = (byte)(Player.Level + level);
         RefreshPvpMode();
@@ -3403,6 +3404,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.SKILL:
                 Player.AvailableSkillPoints += (uint)value;
                 break;
+            case EPoint.SUB_SKILL:
+                break; // worked out from the level and the skills (SupportPointsLeft): learning a skill is what spends one
             case EPoint.PLAY_TIME:
                 Player.PlayTime += (uint)value;
                 break;
@@ -3626,6 +3629,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                     Player.PlayerClass.GetClass() == EPlayerClass.SURA && Player.SkillGroup == ESkillGroup.BRANCH_A);
             case EPoint.DEFENCE:
             case EPoint.DEFENCE_GRADE:
+                // the level and the vitality are what it is worked out from, and there are many ways to change them (a level, a point, a point taken back, a command): the value is
+                // worked out again when it is read and either has moved, never on a tick
+                if (_defenceFrom != (Player.Level, GetPoint(EPoint.HT))) CalculateDefence();
                 return _defence + (uint)Math.Max(0,
                     GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE));
             case EPoint.STATUS_POINTS:
@@ -3637,7 +3643,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.SKILL:
                 return Player.AvailableSkillPoints;
             case EPoint.SUB_SKILL:
-                return 1;
+                return Skills is PlayerSkills support ? support.SupportPointsLeft() : 0; // worked out, not kept: see SupportPointsLeft
             case EPoint.HORSE_SKILL:
                 return 0;
             case EPoint.ATTACK_BONUS: // his own attack, with the form's percent on top
