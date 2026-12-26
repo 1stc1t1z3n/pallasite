@@ -5,6 +5,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.Game;
 using Pallasite.Game.Services;
 using Xunit;
 
@@ -41,16 +42,15 @@ public sealed class MapAttributeProviderTests : IDisposable
 
     public enum Damage { Short, Long, Cut, CutToNothing }
 
-    /// <summary>One line names the map, however many are damaged; the ground there is free and every other sectree keeps its cells</summary>
+    /// <summary>The start is refused, never free ground with no walls and no safe zone: the message names the map, how many are damaged and the first</summary>
     [Theory]
-    [InlineData(Damage.Short, "65532 bytes")]
-    [InlineData(Damage.Long, "-1 bytes")]
-    [InlineData(Damage.Cut, "-1 bytes")]
-    [InlineData(Damage.CutToNothing, "0 bytes")]
-    public async Task ADamagedSectree_IsSaidOnceWithTheNameOfTheMap(Damage damage, string said)
+    [InlineData(Damage.Short, "65532 bytes decoded in place of 65536")]
+    [InlineData(Damage.Long, "its block is cut, broken or too long")]
+    [InlineData(Damage.Cut, "its block is cut, broken or too long")]
+    [InlineData(Damage.CutToNothing, "its block is empty")]
+    public async Task ADamagedSectree_StopsTheStart_WithTheNameOfTheMap(Damage damage, string said)
     {
-        var written = Enumerable.Range(0, 16).Select(_ => Whole(CELLS * CELLS, 1)).ToArray();
-        var blocks = written.Select(Stored).ToArray();
+        var blocks = Walls();
         foreach (var s in new[] { 6, 9 })
         {
             blocks[s] = damage switch
@@ -60,13 +60,46 @@ public sealed class MapAttributeProviderTests : IDisposable
                 Damage.Cut => blocks[s][..30_000],
                 _ => []
             };
-            written[s] = Whole(CELLS * CELLS, 0);
         }
 
-        var read = await ReadAsync(blocks);
+        var start = () => ReadAsync(blocks);
 
-        Wrong(read, written).Should().Be(0);
-        _log.Lines.Should().ContainSingle().Which.Should().StartWith("Error Map m: 2 of the 16 sectrees").And.Contain("(2, 1): " + said);
+        (await start.Should().ThrowAsync<FatalLoadException>())
+            .WithMessage("Map m: 2 of the 16 sectrees of maps/m/server_attr are damaged. The first is (2, 1): " + said);
+    }
+
+    /// <summary>With the file cut in the block of (2, 1), in the four bytes of its size or before them, that one and the nine after it are lost</summary>
+    [Theory]
+    [InlineData(1_000)]
+    [InlineData(2)]
+    [InlineData(0)]
+    public async Task AFileThatEndsTooSoon_StopsTheStart_WithTheNameOfTheMap(int left)
+    {
+        var blocks = Walls();
+        var start = () => ReadAsync(blocks, 8 + blocks.Take(6).Sum(b => 4 + b.Length) + left);
+
+        (await start.Should().ThrowAsync<FatalLoadException>())
+            .WithMessage("Map m: 10 of the 16 sectrees of maps/m/server_attr are damaged. The first is (2, 1): the file ends inside it");
+    }
+
+    [Fact]
+    public async Task AFileThatEndsInItsHeader_StopsTheStart_WithTheNameOfTheMap()
+    {
+        var start = () => ReadAsync(Walls(), 5);
+
+        (await start.Should().ThrowAsync<FatalLoadException>()).WithMessage("Map m: maps/m/server_attr ends before its first sectree");
+    }
+
+    /// <summary>A size no block can have: refused without a buffer of that size</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public async Task ASizeThatCannotBe_StopsTheStart_WithTheNameOfTheMap(int size)
+    {
+        var start = () => ReadAsync(Walls(), firstSize: size);
+
+        (await start.Should().ThrowAsync<FatalLoadException>())
+            .WithMessage("Map m: 16 of the 16 sectrees of maps/m/server_attr are damaged. The first is (0, 0): the file ends inside it");
     }
 
     [Fact]
@@ -82,8 +115,11 @@ public sealed class MapAttributeProviderTests : IDisposable
 
     private static uint[] Whole(int cells, uint flags) => [.. Enumerable.Repeat(flags, cells)];
 
-    /// <summary>A map of 4 x 4 sectrees named m, read from a file with these blocks</summary>
-    private async Task<IMapAttributeSet> ReadAsync(byte[][] blocks)
+    /// <summary>The blocks of a map that is all wall</summary>
+    private static byte[][] Walls() => [.. Enumerable.Range(0, 16).Select(_ => Stored(Whole(CELLS * CELLS, 1)))];
+
+    /// <summary>A map of 4 x 4 sectrees named m, read from a file with these blocks, cut at a length or with a wrong size for the first block</summary>
+    private async Task<IMapAttributeSet> ReadAsync(byte[][] blocks, int? cutAt = null, int? firstSize = null)
     {
         var file = Path.Combine(_folder, "maps", "m", "server_attr");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -96,6 +132,14 @@ public sealed class MapAttributeProviderTests : IDisposable
                 Write(stream, block.Length);
                 await stream.WriteAsync(block, TestContext.Current.CancellationToken);
             }
+
+            if (firstSize is { } size)
+            {
+                stream.Position = 8;
+                Write(stream, size);
+            }
+
+            if (cutAt is { } length) stream.SetLength(length);
         }
 
         using var files = new PhysicalFileProvider(_folder);

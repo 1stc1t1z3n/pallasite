@@ -37,7 +37,8 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 
         // header contains length and width in sectree units (which are squares of 128x128 attr cells)
         var headerBuffer = new byte[2 * sizeof(int)];
-        await stream.ReadExactlyAsync(headerBuffer, cancellationToken);
+        if (await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, false, cancellationToken) < headerBuffer.Length)
+            throw new FatalLoadException($"Map {mapName}: {attrPath} ends before its first sectree");
         var sectreesWidth = BinaryPrimitives.ReadInt32LittleEndian(headerBuffer.AsSpan(0 * sizeof(int), sizeof(int)));
         var sectreesHeight = BinaryPrimitives.ReadInt32LittleEndian(headerBuffer.AsSpan(1 * sizeof(int), sizeof(int)));
 
@@ -59,7 +60,7 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         var uniform = new MapAttributeSectree?[byte.MaxValue + 1]; // many sectrees are all sea, all wall or all free: one object for each kind
         var intBuffer = new byte[4];
         var damaged = 0;
-        (int X, int Y, int Length) firstDamaged = default;
+        var firstDamaged = "";
         var seenBits = 0u;
 
         // info for debug logging only
@@ -73,16 +74,35 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         {
             for (var x = 0; x < sectreesWidth; x++)
             {
-                await stream.ReadExactlyAsync(intBuffer, cancellationToken);
-                var blockSize = BinaryPrimitives.ReadInt32LittleEndian(intBuffer);
+                var blockSize = await stream.ReadAtLeastAsync(intBuffer, intBuffer.Length, false, cancellationToken) == intBuffer.Length
+                    ? BinaryPrimitives.ReadInt32LittleEndian(intBuffer)
+                    : -1;
+                var whole = blockSize >= 0 && blockSize <= file.Length; // a size that cannot be is not worth a buffer
+                if (whole)
+                {
+                    if (compressedSectree.Length < blockSize) compressedSectree = new byte[blockSize];
+                    whole = await stream.ReadAtLeastAsync(compressedSectree.AsMemory(0, blockSize), blockSize, false, cancellationToken) == blockSize;
+                }
 
-                if (compressedSectree.Length < blockSize) compressedSectree = new byte[blockSize];
-                await stream.ReadExactlyAsync(compressedSectree.AsMemory(0, blockSize), cancellationToken);
+                if (!whole)
+                {
+                    // nothing after this place can be read: this sectree and all that should follow
+                    if (damaged == 0) firstDamaged = $"({x}, {y}): the file ends inside it";
+                    damaged += sectrees.Length - (y * sectreesWidth + x);
+                    throw Damaged();
+                }
+
                 var length = Lzo.DecodeRaw(compressedSectree, blockSize, decompressedSectree);
                 if (length != decompressedSectree.Length)
                 {
-                    if (damaged++ == 0) firstDamaged = (x, y, length);
-                    continue; // no sectree there: free ground, said below
+                    if (damaged++ == 0)
+                    {
+                        firstDamaged = $"({x}, {y}): " + (blockSize == 0 ? "its block is empty"
+                            : length < 0 ? "its block is cut, broken or too long"
+                            : $"{length} bytes decoded in place of {decompressedSectree.Length}");
+                    }
+
+                    continue; // the others are read too, to say how many
                 }
 
                 var allCellsAttrs = new byte[MapAttributeSet.CELLS_PER_SECTREE];
@@ -124,12 +144,7 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
             }
         }
 
-        if (damaged > 0)
-        {
-            _logger.LogError(
-                "Map {Map}: {Damaged} of the {Total} sectrees of {ServerAttrPath} are damaged and are free ground, with no walls and no safe zone. The first is ({X}, {Y}): {Length} bytes decoded in place of {Expected} (-1: cut, broken or too long)",
-                mapName, damaged, sectrees.Length, attrPath, firstDamaged.X, firstDamaged.Y, firstDamaged.Length, decompressedSectree.Length);
-        }
+        if (damaged > 0) throw Damaged();
 
         if (seenBits > byte.MaxValue)
         {
@@ -157,6 +172,10 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         }
 
         return new MapAttributeSet(sectreesWidth, sectreesHeight, position, sectrees);
+
+        // it stops the start: as free ground the place would have no walls and no safe zone
+        FatalLoadException Damaged() =>
+            new($"Map {mapName}: {damaged} of the {sectrees.Length} sectrees of {attrPath} are damaged. The first is {firstDamaged}");
     }
 
     /// <summary>
