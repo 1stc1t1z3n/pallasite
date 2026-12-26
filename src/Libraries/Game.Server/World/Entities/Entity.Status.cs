@@ -190,7 +190,9 @@ public abstract partial class Entity
             dot.Left--;
             var source = dot.Source ?? this;
             if (dot.Left == 0) dot.Source = null;
-            Damage(source, type, dot.Amount);
+            // poison never kills: its last blow leaves 1 life (burning does kill)
+            var amount = type == EDamageType.POISON ? (int)Math.Min(dot.Amount, Math.Max(0, Health - 1)) : dot.Amount;
+            if (amount > 0 || type != EDamageType.POISON) Damage(source, type, amount);
         }
     }
 
