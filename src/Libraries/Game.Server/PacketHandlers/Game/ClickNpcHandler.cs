@@ -45,7 +45,14 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
         if (entity is HorseEntity called)
         {
             // a click on his own called horse mounts it (within 3 m); on another's, nothing
-            if (player is PlayerEntity owner && called.Owner == owner && owner.GetOnHorse() is { } why) owner.SendText(why);
+            if (player is not PlayerEntity owner || called.Owner != owner) return Task.CompletedTask;
+            if (owner.NameItemInBag is not null)
+            {
+                // with Horse Sugar in the bag the click offers the name (the Stable Boy's quest holds the dialog)
+                GameEventManager.RunWithoutWaiting(_events.OnNpcClickAsync(entity.EntityClass, player, entity.Vid), _logger);
+            }
+            else if (owner.GetOnHorse() is { } why) owner.SendText(why);
+
             return Task.CompletedTask;
         }
 

@@ -1203,6 +1203,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var skill = Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.HORSE_SUMMON) : 0;
         if (RollInclusive(1, 100) > HorseRules.CallChance(skill)) return Texts.Horse.DidNotCome;
 
+        SpawnCalledHorse();
+        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
+        this.SendText(Texts.Horse.Came);
+        return null;
+    }
+
+    /// <summary>The called horse stands beside him: its life runs from now. Used by the call and by a new name (no SP, no dice there)</summary>
+    private void SpawnCalledHorse()
+    {
         var horse = new HorseEntity(_scope.ServiceProvider.GetRequiredService<IAnimationManager>(), _world.GenerateVid(), this, Player.HorseLevel)
         {
             PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
@@ -1211,11 +1220,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
         _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
         SavePlayerSnapshot(); // queued: the clock is on the row from now, as it is when he mounts
-        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
         horse.Asked = Map;
-        Map.SpawnEntity(horse);
-        this.SendText(Texts.Horse.Came);
-        return null;
+        Map?.SpawnEntity(horse);
     }
 
     /// <summary>Sends the called horse home: logout, a map change, death, a copy, getting on and the key. Tick</summary>
@@ -3644,6 +3650,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
         if (_guildEffects) LookAtGuildEffects();
+        if (Player.HorseName is not null) LookAtHorseName();
         if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
         if (Party is null && _role == 0) return;
         _lastRoleLook ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 30 * 100));

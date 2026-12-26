@@ -15,9 +15,10 @@ public partial class PlayerEntity
     /// <param name="Experience">Experience that comes</param>
     /// <param name="Spend">An item of the bag that goes: one of its stack (all of it if it is one)</param>
     /// <param name="InUnit">What the caller queues in the unit besides (the state of a quest)</param>
+    /// <param name="Undo">Puts back what <paramref name="InUnit"/> changed in memory. Run once, only when the unit is known not to be written (refused, the queue stopped, or the failure came before the commit was asked for); never after a commit and never when the outcome is unknown</param>
     /// <param name="SpendCount">How many of <paramref name="Spend"/> go (at most its stack): all of the item when it is its whole stack</param>
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
-        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1);
+        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null);
 
     /// <summary>Why a grant was not made (nothing was touched), or that it was</summary>
     internal enum GrantOutcome { Granted, NoSpace, Unavailable, TooMuchYang }
@@ -146,6 +147,7 @@ public partial class PlayerEntity
                 if (WriteWasNotDone(e, committing, unit, "grant"))
                 {
                     undo();
+                    grant.Undo?.Invoke();
                     if (spend is not null) spend.Count = spendCount;
                     // only what this grant added: the yang and the experience may have changed while the write was awaited (a flow
                     // behind it is refused with it and takes back its own)
