@@ -962,6 +962,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         MountVnum = HorseRules.MountVnum(Math.Max(Player.HorseLevel, (byte)1), Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
         CalculateDefence(); // the horse's VIT counts above his own
         this.SendCharacterUpdate();
+        this.SendPoints(); // the defence and the attack changed: the character window follows at once
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
         return null;
@@ -1235,6 +1236,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (!LeftTheGame)
         {
             this.SendCharacterUpdate();
+            this.SendPoints(); // every way off goes through here (key, click, death, no stamina, form, warp, place): the window follows
             this.SendChatCommand("hide_horse_state");
         }
     }
