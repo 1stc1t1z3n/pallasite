@@ -270,7 +270,7 @@ public class SleepingMonsterTests
 
         Run(world, 60_000);
 
-        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThan(2500, "the leash walked it back");
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThanOrEqualTo(new Pallasite.Game.Extensions.AggroOptions().WanderRadius, "the leash walked it back");
         for (var i = 0; i < 3000 && !mob.Asleep; i++) Run(world, 10);
         mob.Asleep.Should().BeTrue("it sleeps again");
     }

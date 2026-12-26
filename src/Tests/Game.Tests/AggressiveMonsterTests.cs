@@ -640,7 +640,7 @@ public class AggressiveMonsterTests
 
         Run(world, 60_000);
 
-        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThan(2500);
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThanOrEqualTo(new Pallasite.Game.Extensions.AggroOptions().WanderRadius);
     }
 
     [Fact]
@@ -657,7 +657,7 @@ public class AggressiveMonsterTests
 
         Run(world, 60_000);
 
-        MathUtils.Distance(follower.PositionX, follower.PositionY, fx, fy).Should().BeLessThan(2500);
+        MathUtils.Distance(follower.PositionX, follower.PositionY, fx, fy).Should().BeLessThanOrEqualTo(new Pallasite.Game.Extensions.AggroOptions().WanderRadius);
     }
 
     /// <summary>A monster hitting a player who stays at reach does not give up for no reason</summary>
