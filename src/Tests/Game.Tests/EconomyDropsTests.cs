@@ -201,6 +201,24 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(expected);
     }
 
+    /// <summary>The gloves that double the drops are the item of <c>Game:Special:DoubleDropItem</c>: worn, the range of the dice shrinks by half again; another number, nothing</summary>
+    [Theory]
+    [InlineData(70043u, 70043u, 2_666_666)] // 4,000,000 x 100 / 150
+    [InlineData(70043u, 70044u, 4_000_000)]
+    public void TheDoubleDropGloves_AreTheItemOfTheOption(uint worn, uint option, int range)
+    {
+        var drops = new DropProvider(NullLogger<DropProvider>.Instance,
+            Options.Create(new GameOptions { Special = new SpecialItemsOptions { DoubleDropItem = option } }), _items, Substitute.For<IParserService>(),
+            Substitute.For<IFileProvider>(), FixedRandom.Highest);
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+        var player = Substitute.For<IPlayerEntity>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetMobItemRate().Returns(100);
+        player.HasUniqueItemEquipped(worn).Returns(true);
+
+        drops.CalculateDropPercentages(player, mob).dropRange.Should().Be(range);
+    }
+
     // Point 1: the startup check of the configuration
     [Theory]
     [InlineData(0, true)] // none: the original tables

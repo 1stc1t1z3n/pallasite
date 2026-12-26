@@ -311,6 +311,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly QuestOptions _questOptions;
     private readonly int _sashCap;
     private readonly HorseOptions _horse;
+    private readonly SpecialItemsOptions _special;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
     private int _chatInWindow;
@@ -442,6 +443,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _special = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Special ?? new SpecialItemsOptions();
         _polymorph = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Polymorph ?? new PolymorphOptions();
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
@@ -3062,7 +3064,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _alignmentMinuteStart = ctx.Clock.Advance(_alignmentMinuteStart.Value, TimeSpan.FromMinutes(minutes));
             AddAlignment(AlignmentRules.PlayTime(minutes, Alignment,
-                HasUniqueItemEquipped(AlignmentRules.FasterByTimeItem), this.PositionIsAttr(EMapAttributes.NON_PVP)));
+                HasUniqueItemEquipped(_special.AlignmentByTimeItem), this.PositionIsAttr(EMapAttributes.NON_PVP)));
         }
 
         if (Dead && _autoTown > TimeSpan.Zero) RestartByItself();
@@ -3071,6 +3073,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
+            TickWornTime();
             TickQuestArrows();
         }
 
@@ -3210,6 +3213,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         ArgumentNullException.ThrowIfNull(item);
         if (_itemManager.GetItem(item.ItemId) is not { } proto) return false;
+        if (SpecialEnded(item, proto)) return true;
         foreach (var limit in proto.Limits)
         {
             var started = (ELimitType)limit.Type switch
@@ -3254,6 +3258,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         var proto = _itemManager.GetItem(item.ItemId);
         if (proto is null) return;
+        if (CheckRealTimeSpecial(item, proto, now)) return;
         foreach (var limit in proto.Limits)
         {
             var type = (ELimitType)limit.Type;
@@ -3769,6 +3774,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 // (World.DespawnPlayerAsync) gets here, and it runs there (S1-60, S1-53)
                 Skills.Save();
                 SaveAffects();
+                SaveWornTimes();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);
@@ -4734,7 +4740,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 {
                     // Equipment
                     // Make sure item fits in equipment window
-                    if (IsEquippable(item) && !IsPolymorphed && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position))
+                    if (IsEquippable(item) && !IsPolymorphed && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position) &&
+                        WhyNotWearSpecial(item) is null)
                     {
                         return Inventory.EquipmentWindow.GetItem(position) is null;
                     }
@@ -4760,6 +4767,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (proto.WearFlags == 0 && !proto.IsType(EItemType.COSTUME))
         {
             // No wear flags -> not wearable
+            return false;
+        }
+
+        // the mark of the special place with no special type (the old items of the data, potions) is not worn
+        if ((EWearFlags)proto.WearFlags == EWearFlags.UNIQUE && !proto.IsType(EItemType.UNIQUE))
+        {
             return false;
         }
 

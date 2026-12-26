@@ -47,6 +47,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private readonly IFileProvider _fileProvider;
     private readonly DropOptions _options;
     private readonly RatesOptions _rates;
+    private readonly SpecialItemsOptions _special;
     private readonly Features.GameEvents _events;
     private readonly Random _random; // the DI's Random: SecureRandom in production, a fixed one in tests
 
@@ -60,6 +61,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         _logger = logger;
         _options = gameOptions.Value.Drops;
         _rates = gameOptions.Value.Rates;
+        _special = gameOptions.Value.Special;
         _itemManager = itemManager;
         _parserService = parserService;
         _fileProvider = fileProvider;
@@ -284,7 +286,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         deltaPercentage = _events.ItemDrop.Apply(deltaPercentage, new(player, monster));
 
         const int UNIQUE_GROUP_DOUBLE_ITEM = 10002; // todo: magic numbers
-        const int UNIQUE_ITEM_DOUBLE_ITEM = 70043; // todo: magic numbers
+        var doubleDropItem = _special.DoubleDropItem; // Game:Special:DoubleDropItem
 
         // Premium
         if (player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0 ||
@@ -295,14 +297,14 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         // Premium end
 
         var bonus = 0;
-        if (player.HasUniqueItemEquipped(UNIQUE_ITEM_DOUBLE_ITEM) &&
+        if (player.HasUniqueItemEquipped(doubleDropItem) &&
             player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0)
         {
             // irremovable gloves + mall item bonus
             bonus = 100;
             _logger.LogDebug("Player has irremovable gloves and mall item bonus");
         }
-        else if (player.HasUniqueItemEquipped(UNIQUE_ITEM_DOUBLE_ITEM)
+        else if (player.HasUniqueItemEquipped(doubleDropItem)
                  || (player.HasUniqueGroupItemEquipped(UNIQUE_GROUP_DOUBLE_ITEM) &&
                      player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0))
         {

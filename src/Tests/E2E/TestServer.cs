@@ -134,6 +134,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Four levels of one sword (the last has no next one) and the material of their refine set (F2-03)</summary>
     public const uint RefineSword = 5000, RefineMaterial = 9001, RefineStone = 9104;
 
+    /// <summary>Special items for the two special places: a charm in the operator's list of the items that halve the loss at a death, and the original's item of faster rank by kill</summary>
+    public const uint HalvingCharm = 72001, FasterRankRing = 70051;
+
     /// <summary>The refine table of the tests (<c>refine_proto.txt</c>): set 7, 10 000 yang, 60 %, 2 of the material</summary>
     public const string RefineProto = "7 10000 60 9001 2\n";
 
@@ -621,6 +624,8 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
         private static readonly ItemData HorseCarrotProto = UseProto(HorseCarrot, 10);
         private static readonly ItemData HorseHerbProto = UseProto(HorseHerb, 10);
+        private static ItemData SpecialProto(uint id) => new() { Id = id, Name = "Special", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = new int[6] };
+        private static readonly ItemData HalvingCharmProto = SpecialProto(HalvingCharm), FasterRankRingProto = SpecialProto(FasterRankRing);
 
         private static readonly ItemData RedPotionProto = new()
         {
@@ -732,6 +737,7 @@ public sealed class TestServer : IAsyncLifetime
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
+            HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };

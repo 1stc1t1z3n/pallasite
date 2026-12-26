@@ -33,6 +33,9 @@ public class GameOptions
     /// <summary>The experience a monster takes when it kills a character (docs/design/game-loop-and-balance.md, section 2.5)</summary>
     public DeathOptions Death { get; set; } = new();
 
+    /// <summary>The two special equipment places and the items that sit there (docs/design/special-slots.md)</summary>
+    public SpecialItemsOptions Special { get; set; } = new();
+
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
     public ChatOptions Chat { get; set; } = new ChatOptions();
@@ -1595,4 +1598,59 @@ public class QuestLimits
     /// <summary>NPCs no quest of a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons): the realm may add, never take away</summary>
     public uint[] NpcsNeverUsed { get; set; } = [];
 #pragma warning restore CA1819
+}
+
+/// <summary>
+/// The special items: what the two special places take, which items exclude each other, and the three items the code looks for by number.
+/// Which item does what comes from the data of the operator: the item's own applies (the item_proto file) give the bonuses; this class gives the kinds and the few items whose
+/// effect is a rule of the server (<c>Game:Special</c>)
+/// </summary>
+public class SpecialItemsOptions
+{
+    /// <summary>The original's number of the item that makes the rank rise faster by time (<see cref="AlignmentRules"/>)</summary>
+    public uint AlignmentByTimeItem { get; set; } = 70050;
+
+    /// <summary>The original's number of the item that makes the rank rise faster by kill</summary>
+    public uint AlignmentByKillItem { get; set; } = 70051;
+
+    /// <summary>The original's number of the gloves that double the chance of the items of a kill (+100 % of the drop chance with a mall bonus)</summary>
+    public uint DoubleDropItem { get; set; } = 70043;
+
+    /// <summary>
+    /// Items that exclude each other: one list for each kind (all the rings of experience, all the gloves...). Two worn items of the same kind are refused; so
+    /// are two of the same item, always. Empty: which items share a kind is the operator's to say, the original's data does not
+    /// </summary>
+    public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
+
+    /// <summary>Putting a special item on is refused for this long after his own last attack or skill (taking it off is not)</summary>
+    public int PutOnAfterAttackMs { get; set; } = 1500;
+
+    /// <summary>The player is told this many minutes before a worn item runs out (0: never told before)</summary>
+    public int WarnMinutes { get; set; } = 5;
+
+    /// <summary>How often the time left of a worn item is saved, in minutes (it is also saved when it is taken off, at a logout and at a map change)</summary>
+    public int SaveMinutes { get; set; } = 10;
+
+    public bool IsValid => Kinds is not null && Kinds.All(k => !string.IsNullOrWhiteSpace(k.Name) && k.Items is not null) && PutOnAfterAttackMs is >= 0 and <= 60_000
+        && WarnMinutes is >= 0 and <= 1440 && SaveMinutes is >= 1 and <= 1440;
+
+    /// <summary>The two items are the same, or of one kind</summary>
+    public bool Excludes(uint a, uint b)
+    {
+        if (a == b) return true;
+        foreach (var kind in Kinds)
+        {
+            if (kind.Items.Contains(a) && kind.Items.Contains(b)) return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>A kind of special item: the numbers of the items that are one of it</summary>
+public class SpecialKind
+{
+    public string Name { get; set; } = "";
+
+    public IReadOnlyList<uint> Items { get; set; } = [];
 }

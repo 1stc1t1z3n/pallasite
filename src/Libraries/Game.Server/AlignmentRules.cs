@@ -13,10 +13,6 @@ public static class AlignmentRules
     /// <summary>What a player loses for killing a player of his empire outside a duel</summary>
     public const int MurderPenalty = -20000;
 
-    /// <summary>Unique items of the original: faster alignment by kill and by time</summary>
-    public const uint FasterByKillItem = 70051;
-    public const uint FasterByTimeItem = 70050;
-
     /// <summary>The original's default party range: the party members this close to the murderer share the penalty</summary>
     public const int PartyRange = 5000;
 

@@ -22,6 +22,10 @@ public interface IEquipment
 
     /// <summary>The worn arrows (slot 9, <see cref="EquipmentSlot.ARROW"/>) a bow shoots</summary>
     ItemInstance? Arrow { get; }
+
+    /// <summary>The two special places (slots 7 and 8, <see cref="EquipmentSlot.UNIQUE1"/> and <see cref="EquipmentSlot.UNIQUE2"/>): rings, gloves, coins; equal places</summary>
+    ItemInstance? Unique1 { get; }
+    ItemInstance? Unique2 { get; }
     bool SetItem(ItemInstance item);
     bool SetItem(ItemInstance item, ushort position);
     ItemInstance? GetItem(EquipmentSlot slot);

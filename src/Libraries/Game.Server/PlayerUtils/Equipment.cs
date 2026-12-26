@@ -22,6 +22,8 @@ public class Equipment : IEquipment
     public ItemInstance? CostumeWeapon { get; private set; }
     public ItemInstance? Sash { get; private set; }
     public ItemInstance? Arrow { get; private set; }
+    public ItemInstance? Unique1 { get; private set; }
+    public ItemInstance? Unique2 { get; private set; }
 
     private long _offset;
 
@@ -80,6 +82,12 @@ public class Equipment : IEquipment
             case EquipmentSlot.ARROW:
                 Arrow = item;
                 return true;
+            case EquipmentSlot.UNIQUE1:
+                Unique1 = item;
+                return true;
+            case EquipmentSlot.UNIQUE2:
+                Unique2 = item;
+                return true;
         }
 
         return false;
@@ -115,6 +123,10 @@ public class Equipment : IEquipment
                 return Sash;
             case EquipmentSlot.ARROW:
                 return Arrow;
+            case EquipmentSlot.UNIQUE1:
+                return Unique1;
+            case EquipmentSlot.UNIQUE2:
+                return Unique2;
         }
 
         return null;
@@ -168,6 +180,12 @@ public class Equipment : IEquipment
                 return true;
             case EquipmentSlot.ARROW:
                 Arrow = null;
+                return true;
+            case EquipmentSlot.UNIQUE1:
+                Unique1 = null;
+                return true;
+            case EquipmentSlot.UNIQUE2:
+                Unique2 = null;
                 return true;
         }
 
@@ -241,6 +259,16 @@ public class Equipment : IEquipment
         {
             player.SendItem(Arrow);
         }
+
+        if (Unique1 is not null)
+        {
+            player.SendItem(Unique1);
+        }
+
+        if (Unique2 is not null)
+        {
+            player.SendItem(Unique2);
+        }
     }
 
     public bool IsSuitable(IItemManager itemManager, ItemInstance item, ushort position)
@@ -275,6 +303,9 @@ public class Equipment : IEquipment
                 return (wearFlags & EWearFlags.SHIELD) == EWearFlags.SHIELD;
             case EquipmentSlot.ARROW:
                 return (wearFlags & EWearFlags.ARROW) == EWearFlags.ARROW;
+            case EquipmentSlot.UNIQUE1:
+            case EquipmentSlot.UNIQUE2:
+                return (wearFlags & EWearFlags.UNIQUE) == EWearFlags.UNIQUE && proto.IsType(EItemType.UNIQUE);
             case EquipmentSlot.COSTUME:
                 return proto.IsType(EItemType.COSTUME) && proto.IsSubtype(EItemSubtype.COSTUME_BODY);
             case EquipmentSlot.HAIR:
@@ -297,7 +328,9 @@ public class Equipment : IEquipment
             return _offset + (ushort)EquipmentSlot.BODY;
         }
 
-        var slot = proto.GetWearSlot()!;
+        var slot = proto.GetWearSlot()!.Value;
+        // both special places are equal: the first if it is empty, otherwise the second (a third item swaps with the second)
+        if (slot == EquipmentSlot.UNIQUE1 && Unique1 is not null) slot = EquipmentSlot.UNIQUE2;
         return (long)slot + _offset;
     }
 }

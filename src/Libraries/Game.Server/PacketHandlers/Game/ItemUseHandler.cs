@@ -134,6 +134,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         else if (player.IsEquippable(item))
         {
+            if (player is PlayerEntity special && special.WhyNotWearSpecial(item, itemProto) is { } refused)
+            {
+                special.SendText(refused);
+                return;
+            }
+
             var wearSlot = player.Inventory.EquipmentWindow.GetWearPosition(_itemManager, item.ItemId);
 
             if (wearSlot <= ushort.MaxValue)

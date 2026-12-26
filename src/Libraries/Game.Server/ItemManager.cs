@@ -205,6 +205,9 @@ internal sealed class ItemManager : IItemManager, ILoadable
     public ItemInstance CreateItem(ItemData proto, byte count = 1)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        return new ItemInstance { ItemId = proto.Id, Count = count };
+        var item = new ItemInstance { ItemId = proto.Id, Count = count };
+        // a special item on the wearing clock (value 2 = 0): its minutes are written when it is made (socket 2); a real-time one gets its end at the first look
+        if (proto.Type == (byte)EItemType.UNIQUE && proto.Values.Length >= 3 && proto.Values[0] > 0 && proto.Values[2] == 0) item.Sockets[2] = proto.Values[0];
+        return item;
     }
 }

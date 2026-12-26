@@ -63,6 +63,14 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
             }
         }
 
+        // a special item that may not go on now says why (the check itself is in IsSpaceAvailable)
+        if (player is PlayerEntity special && ctx.Packet.ToWindow == WindowType.INVENTORY && ctx.Packet.ToPosition >= player.Inventory.Size &&
+            special.WhyNotWearSpecial(item) is { } refused)
+        {
+            special.SendText(refused);
+            return;
+        }
+
         // Check if target space is available
         if (player.IsSpaceAvailable(item, ctx.Packet.ToWindow, ctx.Packet.ToPosition))
         {
