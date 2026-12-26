@@ -228,7 +228,8 @@ Section: `Game:Storage`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid, and so does one that holds items (it gets its paid row with no charge). `0` makes it free; above 1999999999 stops the start with the name of the key|
+|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid, and so does one that holds items (it gets its paid row with no charge). `0` makes it free (nothing is written on the first opening); above 1999999999 stops the start with the name of the key. If an operator raises it from 0 later: a storage that holds items opens free (it gets its paid row), an empty one pays once|
+|`ReopenSeconds`|`int`|`10`|`false`|`10`, `0`|seconds between two openings of the storage by the same character, as the classic game; 0 to 3600. The player must also stay within about 10 m of the keeper|
 
 ### Restart
 
@@ -240,6 +241,7 @@ Section: `Game:Restart`
 |`TownSeconds`|`int`|`7`|`false`|`7`|seconds after a death before "restart in town"|
 |`ProtectSeconds`|`int`|`5`|`false`|`5`|seconds after "restart here" in which no monster takes the player as its target|
 |`AutoTownSeconds`|`int`|`180`|`false`|`180`, `0`|seconds after a death in which a player who has not chosen is restarted in town by himself, by the same path as the choice. `0` turns it off. Only for the standard rule: a dungeon or an arena copy, a match and a death that a guild war decided keep their own rules and waits|
+|`EntryProtectSeconds`|`int`|`5`|`false`|`5`, `0`|seconds after a character enters the game during which no monster takes him as its target; his own hit or skill ends it. `0` turns it off. Never saved|
 
 ### PrivateShops
 

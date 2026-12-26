@@ -86,6 +86,46 @@ public sealed class ClassicBasicsTests
     }
 
     [Fact]
+    public async Task TheStorageOpensAgainOnlyTenSecondsAfterTheLastOpeningAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.Storage.OpenFee = 0;
+            o.Storage.ReopenSeconds = 10;
+        });
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "cofrewt", "CofreWt", ct);
+        await using var _ = bot;
+        new StorageOptions().ReopenSeconds.Should().Be(10);
+
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Espera ", StringComparison.Ordinal) || m.Message.StartsWith("Wait ", StringComparison.Ordinal), Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.IsActive.Should().BeFalse("two openings need 10 seconds between them"));
+    }
+
+    [Fact]
+    public async Task WhoEntersTheGame_IsNotSeenByTheMonstersForFiveSeconds_AndHisOwnHitEndsItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o => o.Restart.EntryProtectSeconds = 5);
+        new RestartOptions().EntryProtectSeconds.Should().Be(5);
+        var (bot, _) = await server.EnterGameAsync("entradaprot", "EntradaProt", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("EntradaProt");
+
+        await server.OnTheTickAsync(() => player.ReviveProtected.Should().BeTrue());
+        await server.OnTheTickAsync(() =>
+        {
+            player.EndReviveProtection(); // what his own hit does
+            player.ReviveProtected.Should().BeFalse();
+        });
+    }
+
+    [Fact]
     public async Task ANewCharacterGetsItsPotionsOnce_AndALoginDoesNotGiveThemAgainAsync()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -26,6 +26,10 @@ public static partial class Texts
             "Para abrires o armazém pela primeira vez precisas de {0} yang. Só pagas uma vez.",
             "To open the storage for the first time you need {0} yang. You pay only once.");
 
+        public static readonly Text TooSoon = new("storage.too-soon",
+            "Espera {0} segundos para voltares a abrir o armazém.",
+            "Wait {0} seconds before you open the storage again.");
+
         public static readonly Text NotNow = new("storage.not-now",
             "Não podes abrir o armazém agora.",
             "You cannot open the storage now.");

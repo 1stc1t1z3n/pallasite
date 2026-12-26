@@ -443,6 +443,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.RequiredItem = 0; // the bundle is tested in ClassicBasicsTests
             opts.Storage.OpenFee = 0; // the fee is tested in ClassicBasicsTests
+            opts.Storage.ReopenSeconds = 0; // the wait between two openings too
+            opts.Restart.EntryProtectSeconds = 0; // the protection of the entry too (the monsters would not see the test bots)
             opts.PrivateShops.MinDistance = 0;
             // Single's settings turn the PvP modes on; the tests of the modes turn them on again (PvpModeTests)
             opts.Pvp.Modes = false;

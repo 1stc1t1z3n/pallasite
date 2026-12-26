@@ -53,6 +53,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     private ItemInstance?[] _cells = [];
     private int _epoch;
     private bool _busy;
+    private long? _openedAt; // when the last opening began: two openings need <see cref="StorageOptions.ReopenSeconds"/> between them
     private string? _hold; // the token of this window in the lock of the account, once it holds it
 
     public bool IsOpen => _state == State.Open;
@@ -86,6 +87,14 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             return;
         }
 
+        var wait = TimeSpan.FromSeconds(options.ReopenSeconds);
+        if (_openedAt is { } before && time.GetElapsedTime(before) is var since && since < wait)
+        {
+            player.SendText(Texts.Storage.TooSoon, (int)Math.Ceiling((wait - since).TotalSeconds));
+            return;
+        }
+
+        _openedAt = time.GetTimestamp();
         (_state, _npc, _account) = (State.Asking, npc, account);
         _epoch++;
         _cells = [];

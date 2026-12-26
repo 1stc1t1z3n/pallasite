@@ -490,6 +490,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _protectSeconds = Math.Max(0, restart.ProtectSeconds);
+        _entryProtectSeconds = Math.Max(0, restart.EntryProtectSeconds);
         _autoTown = TimeSpan.FromSeconds(Math.Max(0, restart.AutoTownSeconds));
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
@@ -2668,6 +2669,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     private readonly int _protectSeconds;
+    private readonly int _entryProtectSeconds;
     private readonly TimeSpan _autoTown;
 
     /// <summary>
@@ -5186,6 +5188,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lifeToRestore = false;
         RestoreLife();
         this.SendPoints();
+        if (_entryProtectSeconds > 0 && CopyPlace is null && !Dead)
+        {
+            // just in the game: the monsters do not take him for a while, as after a restart on the spot
+            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, _entryProtectSeconds, 0, evenIfZero: true);
+        }
     }
 
     private void PutBack(AffectData[] saved)

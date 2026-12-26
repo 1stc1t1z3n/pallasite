@@ -498,6 +498,12 @@ public class RestartOptions
     /// Only for the standard rule: a dungeon, an arena match and a guild war that killed him have their own
     /// </summary>
     public int AutoTownSeconds { get; set; } = 180;
+
+    /// <summary>
+    /// Seconds after a character enters the game during which no monster takes him as its target; his own hit or skill ends it
+    /// (the classic game: 5). 0 turns it off. Never saved
+    /// </summary>
+    public int EntryProtectSeconds { get; set; } = 5;
 }
 
 /// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
@@ -1149,10 +1155,13 @@ public class StorageOptions
     /// <summary>Yang paid once per account, when the storage is first opened (0: free). Classic: 500</summary>
     public uint OpenFee { get; set; } = 500;
 
-    /// <summary>The fee is below the most yang a character holds, so a player can always have it</summary>
-    public bool IsValid => OpenFee < 2_000_000_000;
+    /// <summary>Seconds between two openings of the storage by the same character (the classic game: 10). 0: none</summary>
+    public int ReopenSeconds { get; set; } = 10;
 
-    public const string Error = "Game:Storage:OpenFee goes from 0 to 1999999999 yang";
+    /// <summary>The fee is below the most yang a character holds, so a player can always have it</summary>
+    public bool IsValid => OpenFee < 2_000_000_000 && ReopenSeconds is >= 0 and <= 3600;
+
+    public const string Error = "Game:Storage:OpenFee goes from 0 to 1999999999 yang and Game:Storage:ReopenSeconds from 0 to 3600";
 }
 
 /// <summary>The private shops (S2-62)</summary>
