@@ -119,7 +119,7 @@ The short name in the Source column is a link to the page.
 | Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
 | How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | CONFIRMED |
 | Red potions on the first login | a new character gets some; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items` | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
-| Those potions cannot be traded | not tradeable | [potion] | they can be traded, dropped and sold: an item has no mark of its own, only the flags of its kind (`S/PlayerUtils/WayOut.cs`) | - | WRONG |
+| Those potions cannot be traded | not tradeable | [potion] | bound with the character (`Bound` on the row and in the kit): no trade, drop, sale, storage, shop or market; a bound stack never joins another | `E2E/ClassicBasicsTests` | TESTED |
 | Monster regeneration | from the first damage, every few seconds, during the fight too | no public source | only out of combat (owner's decision), and off by default; `docs/design/monster-regeneration.md`; `GameOptions` | `MonsterRegenTests` | DIFFERENT ON PURPOSE |
 
 ## 5. Experience
@@ -281,9 +281,9 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 33 |
 | CONFIRMED | 61 |
-| TESTED | 16 |
+| TESTED | 17 |
 | DIFFERENT ON PURPOSE | 14 |
-| WRONG | 7 |
+| WRONG | 6 |
 | MISSING | 15 |
 | UNKNOWN | 12 |
 | All | 158 |
@@ -297,17 +297,16 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
 | 2 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
 | 3 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 4 | The potions of a new character can be traded | WRONG | M | A bound mark on the item (a new column), kept by trade, drop, sale, storage and shop; bound stacks never join |
-| 5 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 6 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 7 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 8 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 9 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 10 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 11 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 12 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 13 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
-| 14 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 4 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 5 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 6 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 7 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 8 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 9 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 10 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 11 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 12 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
+| 13 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

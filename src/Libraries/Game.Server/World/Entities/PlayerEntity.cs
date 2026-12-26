@@ -4241,7 +4241,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         // the flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag. The one way
         // an item of the player reaches the ground is here (the loot of a monster is not his); a trade, a shop or a reward never lays one down
-        if (_itemManager.GetItem(item.ItemId) is { } proto && (proto.AntiFlags & WayOut.Ground) != 0)
+        if (item.Bound || _itemManager.GetItem(item.ItemId) is { } proto && (proto.AntiFlags & WayOut.Ground) != 0)
         {
             this.SendText(Texts.Items.CannotDrop);
             return;

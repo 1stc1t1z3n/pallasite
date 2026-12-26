@@ -17,6 +17,12 @@ public class ItemInstance
     public uint Position { get; set; }
     public byte Count { get; set; }
 
+    /// <summary>
+    /// Bound to its owner (the potions of a new character): it cannot be traded, dropped, sold, stored, put in a shop or on the market, and
+    /// never joins a stack that is not bound. Kept with the row
+    /// </summary>
+    public bool Bound { get; set; }
+
     /// <summary>Only in memory: the stack this item was split from when it was dropped in part (for the movement log)</summary>
     public Guid SplitFrom { get; set; }
 
