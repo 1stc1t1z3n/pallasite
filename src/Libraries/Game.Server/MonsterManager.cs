@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.Threading;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Types;
 
@@ -79,6 +80,7 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
 
         _logger.LogDebug("Loaded {Count} monsters", _proto.Length);
         WarnIfNoYang(_logger, _proto);
+        WarnIfAggressiveWithoutSight(_logger, _proto);
     }
 
     /// <summary>
@@ -92,6 +94,21 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         logger.LogWarning("No monster in mob_proto gives yang (min and max gold are 0 for all {Count}): kills will not drop yang. " +
                           "See docs/design/drop-tables.md (option --yang) for what to do", monsters.Length);
         return true;
+    }
+
+    /// <summary>
+    /// One warning, at the start, when aggressive monsters have a sight of 0: as in the classic game they never attack first (they fight
+    /// back when hit), which is usually a hole in the data. How many, and a few ids to look at; not one line per monster.
+    /// </summary>
+    internal static int WarnIfAggressiveWithoutSight(ILogger logger, ImmutableArray<MonsterData> monsters)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (monsters.IsDefaultOrEmpty) return 0;
+        var blind = monsters.Where(m => m.AiFlag.HasFlag(EAiFlags.AGGRESSIVE) && m.AggressiveSight == 0).ToList();
+        if (blind.Count == 0) return 0;
+        logger.LogWarning("{Count} aggressive monsters of mob_proto have a sight of 0: they never attack first, they only fight back (for example: {Ids}). " +
+                          "Give them a sight in the data if they should", blind.Count, string.Join(", ", blind.Take(5).Select(m => m.Id)));
+        return blind.Count;
     }
 
     public MonsterData? GetMonster(uint id)

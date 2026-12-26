@@ -149,6 +149,13 @@ public class ClassicParityTests
     public void AFailedUpgrade(bool blessingScroll, string outcome) =>
         Refine.Decide(blessingScroll ? RefineScrollKind.Blessing : null, success: false, hasLowerLevel: true).ToString().Should().Be(outcome);
 
+    // https://en-wiki.metin2.gameforge.com/index.php/Magic_Stone: the upgraded item can then neither be destroyed nor downgraded
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AMagicStoneKeepsTheItem(bool aLevelBelowExists) =>
+        Refine.Decide(RefineScrollKind.Stone, success: false, hasLowerLevel: aLevelBelowExists).Should().Be(RefineOutcome.Unchanged);
+
     // https://en-wiki.metin2.gameforge.com/index.php/Guilds (level 40, 200,000 yang, a war needs 8 members)
     // https://de-wiki.metin2.gameforge.com/index.php/Gruppe (8 in a party, 30 levels from the leader at most)
     [Fact]

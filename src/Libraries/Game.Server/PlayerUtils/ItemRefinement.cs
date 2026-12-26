@@ -62,11 +62,12 @@ internal static class Refine
     public static bool Allows(RefineScroll? scroll, int level) =>
         scroll is not { Kind: RefineScrollKind.Fixed } || level >= scroll.MinLevel && level <= scroll.MaxLevel;
 
-    /// <summary>What the client is told, to warn the player: 0 blacksmith, 2 the item may go down, 3 may be destroyed, 5 no warning (it cannot fail)</summary>
+    /// <summary>What the client is told, to warn the player: 0 blacksmith, 2 the item may go down, 3 may be destroyed, 5 no warning (it cannot fail, or fails with no loss)</summary>
     public static byte ClientType(RefineScroll? scroll) => scroll?.Kind switch
     {
         null => NORMAL,
         RefineScrollKind.Destroy => 3,
+        RefineScrollKind.Stone => 5, // the client has no text for "stays as it was": the one with no warning is the true one
         RefineScrollKind.Fixed when scroll.Chances[0] == 100 => 5,
         _ => 2,
     };
@@ -79,6 +80,7 @@ internal static class Refine
         success ? RefineOutcome.Upgraded : scroll switch
         {
             null or RefineScrollKind.Destroy => RefineOutcome.Destroyed,
+            RefineScrollKind.Stone => RefineOutcome.Unchanged,
             _ => hasLowerLevel ? RefineOutcome.Downgraded : RefineOutcome.Unchanged,
         };
 
@@ -220,7 +222,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
 
         try
         {
-            await player.RefineAsync(uses, item, vnum, destroy, cost);
+            await player.RefineAsync(uses, item, vnum, destroy, cost, failed: outcome is RefineOutcome.Unchanged or RefineOutcome.Downgraded);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {

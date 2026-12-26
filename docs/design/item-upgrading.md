@@ -26,6 +26,7 @@ draws, saves and only then shows the result.
 | Hyun iron | from the table | the item is supposed to be destroyed | `destroy` |
 | scrolls with their own probability per level (0 to 8) | per level | goes down one level | `levels c0 ... c8` |
 | of Musin and of memory | 100 %, limited to certain levels | (do not fail) | `fixed 100 min max` |
+| magic stone | from the table | the item stays as it was (not destroyed, not lowered); the stone, the materials and the yang are spent | `stone` |
 | of the blue dragon | 80 %, only for stones of level +4 | goes down one level | **not done** (see below) |
 
 - **Discounts and NPCs:** the only discount in the original is at the guild's refine building (10 % less for
@@ -88,7 +89,7 @@ a busy item).
 - `TPacketGCRefineInformationNew`, header 119, 60 bytes: header, type (1), position (1) and the refine table.
 
 `TPacketGCRefineInformation` (GC 95, without `type`) also exists in the client, but only 119 tells the client the type
-(0 blacksmith, 2 blessing, 3 destroys, 5 no question, only with 100 %), so we only send 119.
+(0 blacksmith, 2 blessing, 3 destroys, 5 no question: with 100 % and for the magic stone, whose failure costs nothing but the materials and the yang), so we only send 119.
 
 ## Messages (PT-PT)
 
@@ -132,6 +133,7 @@ The set is the `refine_set` of the item's `item_proto` (`UpgradeSet`). `refine_s
 # vnum  type
 9100  blessing                      # table chance; failure: goes down one level
 9101  destroy                       # table chance; failure: destroys
+9105  stone                         # table chance; failure: the item stays as it was
 9102  fixed 100 0 3                 # own chance 100 %, only at levels 0 to 3 (the two levels are optional)
 9104  levels 100 90 80 70 60 50 40 30 20   # nine chances, one per level 0 to 8
 ```

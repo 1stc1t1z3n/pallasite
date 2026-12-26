@@ -23,15 +23,15 @@ public partial class PlayerEntity
     /// <paramref name="vnum"/> (0: unchanged), and <paramref name="gold"/> paid. The database gets all or nothing;
     /// the client and the cache follow only after the commit. A refusal puts every count, the vnum and the gold back
     /// and throws <see cref="DeadLetterException"/>. Every item in it is held (<see cref="Inventory.Mark"/>) until
-    /// it is decided. <paramref name="changes"/>, when given, are the sockets and bonuses the target gets (new arrays): a stone,
+    /// it is decided. <paramref name="failed"/> says the refine failed and the item stays (or goes one level down): its own reason in the movement log. <paramref name="changes"/>, when given, are the sockets and bonuses the target gets (new arrays): a stone,
     /// a bonus item or a sash used on it (<see cref="UseOneOnAsync"/>), which is this same write with one item used up.
     /// </summary>
     internal async Task RefineAsync(IReadOnlyList<(ItemInstance Item, byte Uses)> uses, ItemInstance target,
-        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes = null)
+        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes = null, bool failed = false)
     {
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(target);
-        using var move = MoveScope.Begin(destroy ? MoveReason.UpgradeFailed : MoveReason.UpgradeSuccess);
+        using var move = MoveScope.Begin(destroy ? MoveReason.UpgradeFailed : failed ? MoveReason.UpgradeKept : MoveReason.UpgradeSuccess);
         foreach (var (item, _) in uses) Bag.Mark(item);
         Bag.Mark(target);
         try

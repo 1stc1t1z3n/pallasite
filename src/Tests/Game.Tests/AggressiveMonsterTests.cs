@@ -299,6 +299,23 @@ public class AggressiveMonsterTests
         mob.Target.Should().Be(player);
     }
 
+    /// <summary>A sight of 0 in the data: the monster never attacks first, and fights back when it is hit (as the classic)</summary>
+    [Fact]
+    public void WithASightOfZero_ItNeverAttacksFirst_ButFightsBack()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Proto.AggressiveSight = 0;
+        player.Move(mob.PositionX + 100, mob.PositionY);
+
+        Run(world, 3000);
+        mob.Target.Should().BeNull("it does not see anybody");
+
+        mob.Damage(player, EDamageType.NORMAL, 1);
+        world.Tick(10);
+        mob.Target.Should().Be(player);
+    }
+
     /// <summary>
     /// A target given up (more than 4000 away) with the sight wider than that: not taken again on every tick, and a
     /// player who stays outside 3999 is never a target
@@ -356,6 +373,19 @@ public class AggressiveMonsterTests
         }
 
         return i;
+    }
+
+    /// <summary>The poison of the target is damage dealt to it: every tick counts as a hit, so the chase is not given up</summary>
+    [Fact]
+    public void APoisonedMonster_IsNotGivenUpOn_WhileTheTargetsPoisonRuns()
+    {
+        var (world, mob, player, _, y) = Unreachable(true);
+        using var _w = world;
+        mob.Health = 1_000_000;
+        mob.StartDamageOverTime(EDamageType.POISON, player, 10, 100, TimeSpan.FromSeconds(1)).Should().BeTrue();
+
+        Led(world, mob, player, y).Should().Be(40_000, "no 15 s without a hit: the poison hits every second, where it stands");
+        mob.Target.Should().Be(player);
     }
 
     /// <summary>Ticks until it has no target, at most <paramref name="ms"/>; the time it took</summary>
