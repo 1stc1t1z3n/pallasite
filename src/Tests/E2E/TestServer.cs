@@ -125,6 +125,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Fishing extras: the grilled perch (and a second fish for the list of the Book), a Marble, a Book (a special item) and the campfire's item</summary>
     public const uint GrilledPerch = 27421, FishingMarble = 27430, FishingBook = 27440, CampfireItem = 27450, GrilledTrout = 27422;
 
+    /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
+    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
+
     /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
     public const uint CampfireNpc = 20_950;
 
@@ -651,6 +654,18 @@ public sealed class TestServer : IAsyncLifetime
             Values = [0, 0, 0, 0, 0, 0],
         })];
 
+        private static readonly ItemData[] PickaxeProtos = [.. Enumerable.Range(0, 10).Select(i => new ItemData
+        {
+            Id = Pickaxe0 + (uint)i, Name = "Pickaxe +" + i, Size = 3, Type = (byte)EItemType.PICK, Subtype = 0, WearFlags = (uint)EWearFlags.WEAPON,
+            Values = [0, 0, 0, 0, 0, 0],
+        })];
+
+        private static readonly ItemData RawOreProto = new() { Id = RawOre, Name = "Raw Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData RefinedOreProto = new() { Id = RefinedOre, Name = "Refined Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData RawOre2Proto = new() { Id = RawOre2, Name = "Raw Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData RefinedOre2Proto = new() { Id = RefinedOre2, Name = "Refined Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData SpiritStoneProto = new() { Id = SpiritStone, Name = "Spirit Stone", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+
         private static readonly ItemData FishingBaitProto = new()
         {
             Id = FishingBait, Name = "Fishing Bait", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
@@ -760,13 +775,14 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
-        public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
+        public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
+            RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,

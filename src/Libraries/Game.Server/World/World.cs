@@ -166,6 +166,7 @@ public partial class World : IWorld
         LoadShops();
         _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
         _serviceProvider.GetService<Fishing.FishingService>()?.Validate(this);
+        _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
         var nameItem = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.NameItem ?? 0;
         if (nameItem != 0 && _itemManager.GetItem(nameItem) is null)
             _logger.LogWarning("Game:Horse:NameItem {Item} is not an item of the table: nobody can name a horse", nameItem);
