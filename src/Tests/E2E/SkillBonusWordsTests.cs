@@ -61,12 +61,19 @@ public sealed class SkillBonusWordsTests(TestServer server) : IClassFixture<Test
         long health = 0;
         await server.OnTheTickAsync(() =>
         {
+            player.Random = new LowestDice(); // the skill works on 8 hits in 10: this draw is one of them
             player.Health = 500; // set, hit and read in one tick: a bite of the dog between the ticks cannot move the number
             dog.Damage(player, EDamageType.NORMAL, 100);
             health = player.Health;
         });
 
         health.Should().Be(500 + 20, "the table's 20 % of the 100 the dog lost comes back as life");
+    }
+
+    private sealed class LowestDice : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue;
+        public override int Next(int maxValue) => 0;
     }
 
     [Fact]

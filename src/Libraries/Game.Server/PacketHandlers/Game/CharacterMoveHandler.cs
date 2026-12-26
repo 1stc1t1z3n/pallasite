@@ -70,6 +70,13 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
         }
 
         var loops = ctx.Packet.Argument;
+        if (ctx.Connection.Player is PlayerEntity actor)
+        {
+            // for the natural recovery: a blow of his own is the smallest recovery, a step or a skill motion (the skill's hit makes it an attack) comes next
+            if (ctx.Packet.MovementType is CharacterMovementType.ATTACK or CharacterMovementType.COMBO) actor.NoteAttack();
+            else actor.NoteAct();
+        }
+
         if (ctx.Packet.MovementType == CharacterMovementType.MOVE)
         {
             ctx.Connection.Player.Goto(ctx.Packet.PositionX, ctx.Packet.PositionY, ctx.Connection.Server.Clock.Now);

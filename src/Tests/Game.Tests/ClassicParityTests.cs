@@ -250,4 +250,37 @@ public class ClassicParityTests
         (new RestartOptions().ProtectSeconds, PlayerConstants.RESPAWN_HEALTH).Should().Be((5, 50u));
         (new SkillsOptions().CrushStunSeconds, new SkillsOptions().CrushSlideLength, new SkillsOptions().SlowPoints).Should().Be((4, 200, 30));
     }
+
+    /// <summary>The count table of the parity page is the count of its rows by state (it was counted by hand and slipped)</summary>
+    [Fact]
+    public void TheParityPage_CountTable_IsTheCountOfItsRows()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "qa", "classic-parity.md"))) dir = dir.Parent;
+        dir.Should().NotBeNull("the page is found from the test's folder");
+        var page = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "qa", "classic-parity.md")).Replace("\r\n", "\n");
+        var table = page.IndexOf("## Count by state", StringComparison.Ordinal);
+        table.Should().BeGreaterThan(0);
+
+        string[] states = ["PROVEN", "CONFIRMED", "TESTED", "DIFFERENT ON PURPOSE", "WRONG", "MISSING", "UNKNOWN"];
+        var counted = states.ToDictionary(x => x, _ => 0);
+        foreach (var line in page[..table].Split('\n').Where(x => x.StartsWith('|')))
+        {
+            var cells = line.Trim().Trim('|').Split('|').Select(x => x.Trim()).ToArray();
+            if (cells.Length < 5) continue; // the legend of the states has two columns
+            var state = states.FirstOrDefault(x => cells[^1] == x || cells[^1].StartsWith(x + " ", StringComparison.Ordinal));
+            if (state is not null) counted[state]++;
+        }
+
+        var shown = new Dictionary<string, int>();
+        foreach (var line in page[table..].Split('\n').Skip(1).TakeWhile(x => !x.StartsWith("##", StringComparison.Ordinal)))
+        {
+            var cells = line.Trim().Trim('|').Split('|').Select(x => x.Trim()).ToArray();
+            if (cells.Length == 2 && int.TryParse(cells[1], out var n)) shown[cells[0]] = n;
+        }
+
+        shown.Remove("All", out var all).Should().BeTrue();
+        shown.Should().BeEquivalentTo(counted, "the table says what the rows say");
+        all.Should().Be(counted.Values.Sum());
+    }
 }

@@ -263,9 +263,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 #pragma warning restore CA2213
     private volatile bool _disposeRequested;
     private int _scopeDisposed;
-    private static readonly TimeSpan HealthRegenInterval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan ManaRegenInterval = TimeSpan.FromSeconds(3);
-    private const long COMBAT_REGEN_PAUSE_MS = 10_000; // no HP regen for 10s after taking damage
     private const int PICKUP_MAX_DISTANCE = 300; // same as the original
 
     // ponytail: our limit, a fixed 1 s window. The original has none for items (gold only if the quest flag
@@ -472,6 +469,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _attackAbuseMargin = battle?.AttackAbuseMargin ?? 500;
         (_manaBurnPercent, _killRecoverPercent, _hitSpRecover) = (battle?.ManaBurnPercent ?? 100, battle?.KillRecoverPercent ?? 10, battle?.HitSpRecover ?? 5);
         _reflectPercent = battle?.ReflectPercent ?? 100;
+        _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
+        _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
@@ -1059,6 +1058,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>A hit given to or taken from another player: only that counts for <c>Game:Horse:MountAfterPvpHitSeconds</c> (a monster does not)</summary>
     internal void NotePvpHit() => _lastPvpHit = HitClock;
 
+    internal void NotePvpHit(TimeSpan now) => _lastPvpHit = now;
+
     private double PvpHitSecondsAgo => _lastPvpHit is { } at ? (HitClock - at).TotalSeconds : double.MaxValue;
 
     private TimeSpan _rideChangedAt = TimeSpan.FromHours(-1); // not MinValue: the clock minus it would overflow
@@ -1233,7 +1234,36 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
+    internal void NoteHitDealt()
+    {
+        _lastHitDealtTick = Environment.TickCount64;
+    }
+
+    // what the natural recovery looks at (on HitClock): a blow of his own, any step or other act, a blow he took
+    private TimeSpan _lastAttackAt = Never, _lastActAt = Never;
+    private static readonly TimeSpan Never = TimeSpan.FromDays(-100_000); // long before any clock, and far from the overflow of a subtraction
+
+    /// <summary>A blow, a combo step, a shot or an attacking skill of his own: the smallest recovery</summary>
+    internal void NoteAttack() => NoteAttack(HitClock);
+
+    internal void NoteAttack(TimeSpan now) => _lastAttackAt = _lastActAt = now;
+
+    /// <summary>A step, a skill that is not an attack, or a blow received: it counts as moving</summary>
+    internal void NoteAct() => _lastActAt = HitClock;
+
+    internal void NoteAct(TimeSpan now) => _lastActAt = now;
+
+    internal RecoveryState RecoveryNow()
+    {
+        var now = HitClock;
+        if (now - _lastAttackAt < NaturalRecovery.Memory) return RecoveryState.Attacking;
+        return now - _lastActAt < NaturalRecovery.Memory ? RecoveryState.Moving : RecoveryState.Resting;
+    }
+
+    /// <summary>The shaman and the sura of the black path recover spirit by the larger table</summary>
+    private bool RecoversSpiritByMagic =>
+        Player.PlayerClass.GetClass() == EPlayerClass.SHAMAN ||
+        (Player.PlayerClass.GetClass() == EPlayerClass.SURA && Player.SkillGroup == ESkillGroup.BRANCH_B);
 
     /// <summary>The affect that spares the loss of experience at a death (an item of the mall; the original's number 511, named in our words)</summary>
     internal const uint NoDeathLossAffect = 511;
@@ -2346,13 +2376,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         attack += bow.Values[5] * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
-        // the resistance to arrows before the defence, where a ranged skill takes it (a skill's own path does it after)
-        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Entity.Resist(victim, EPoint.RESIST_BOW));
-
         var defence = ignoreDefence
             ? 0
             : (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + GetPoint(EPoint.DEFENCE_BONUS)) / 100);
-        return Math.Max(0, attack - defence) * percent / 100;
+        var hit = Math.Max(0, attack - defence) * percent / 100;
+        // the resistance to arrows comes last, after the defence and the distance (a ranged skill takes it itself, before its own steps: resisted is false for it)
+        return resisted ? Pallasite.Game.Skills.SkillDamage.Resisted(hit, Entity.Resist(victim, EPoint.RESIST_BOW)) : hit;
     }
 
     /// <summary>
@@ -2787,7 +2816,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
-        _stunsInWindow = 0; // the count of the stuns starts anew in each round
+        _stunsInWindow = 0; // the count of the stuns and of the slows starts anew in each round
+        _slowsInWindow = 0;
         var wasDead = Dead;
         if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
         if (wasDead) Revive(false);
@@ -2802,6 +2832,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The match is over for him: up if dead, with what he had at the entry (the place writes it), and out to the exit</summary>
     internal void LeaveMatch()
     {
+        _slowsInWindow = 0; // the counts of a match end with it
+        _stunsInWindow = 0;
         if (CopyPlace is { } place) place.Over = true; // a warp that is pending now is tried again by the world each second
         if (Dead) Revive(false);
         RemoveCameInTheMatch(); // what came upon him inside goes, good or bad; what he brought stays
@@ -3014,55 +3046,54 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (hpBefore, spBefore) = (Health, Mana);
         bool hpChanged = false, spChanged = false;
 
-        var maxHp = GetPoint(EPoint.MAX_HP);
-        if (Health < maxHp && !Dead)
-        {
-            var inCombat = _lastDamagedTick > 0 &&
-                           (Environment.TickCount64 - _lastDamagedTick) < COMBAT_REGEN_PAUSE_MS;
-            if (inCombat)
-            {
-                // Reset timer so the 3-second interval begins fresh once combat ends.
-                _lastHealthRegenTime = null;
-            }
-            else if (!_lastHealthRegenTime.HasValue)
-            {
-                // start counting interval only from first viable reset
-                _lastHealthRegenTime = ctx.Timestamp;
-            }
-            else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= HealthRegenInterval)
-            {
-                var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
-                Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(15 + (int)(maxHp * factor), GetBonus(EApplyType.HP_REGEN), _regenScale));
-                hpChanged = true;
-
-                _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, HealthRegenInterval);
-            }
-        }
-        else
-        {
-            _lastHealthRegenTime = null; // a full bar (or the dead) has no clock: it begins when the bar drops below the maximum
-        }
-
+        // every 3 s, the spirit first and then the life (the spirit of a class looks at whether the life is full); poison and a stun add nothing, and the
+        // clock goes on. A bar at its maximum has no clock: it begins when the bar drops below the maximum
         var maxSp = GetPoint(EPoint.MAX_SP);
+        var maxHp = GetPoint(EPoint.MAX_HP);
         if (Mana < maxSp && !Dead)
         {
             if (!_lastManaRegenTime.HasValue)
             {
-                // start counting interval only from first viable reset
                 _lastManaRegenTime = ctx.Timestamp;
             }
-            else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= ManaRegenInterval)
+            else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= NaturalRecovery.Interval)
             {
-                var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
-                Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(15 + (int)(maxSp * factor), GetBonus(EApplyType.SP_REGEN), _regenScale));
-                spChanged = true;
+                if (!(IsPoisoned || IsStunned))
+                {
+                    var step = NaturalRecovery.Sp((long)maxSp, RecoveryNow(), RecoversSpiritByMagic, Health >= maxHp);
+                    Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.SP_REGEN), _regenScale));
+                    spChanged = true;
+                }
 
-                _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, ManaRegenInterval);
+                _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, NaturalRecovery.Interval);
             }
         }
         else
         {
-            _lastManaRegenTime = null; // the same for the spirit
+            _lastManaRegenTime = null;
+        }
+
+        if (Health < maxHp && !Dead)
+        {
+            if (!_lastHealthRegenTime.HasValue)
+            {
+                _lastHealthRegenTime = ctx.Timestamp;
+            }
+            else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= NaturalRecovery.Interval)
+            {
+                if (!(IsPoisoned || IsStunned))
+                {
+                    var step = NaturalRecovery.Hp((long)maxHp, RecoveryNow());
+                    Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(step, GetBonus(EApplyType.HP_REGEN), _regenScale));
+                    hpChanged = true;
+                }
+
+                _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, NaturalRecovery.Interval);
+            }
+        }
+        else
+        {
+            _lastHealthRegenTime = null;
         }
 
         if (HpRecovery > 0 || SpRecovery > 0)
@@ -5308,6 +5339,38 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!InMatch) return duration;
         if (NoStunWindow()) return duration;
         return _stunsInWindow >= 2 ? TimeSpan.Zero : duration / 2;
+    }
+
+    /// <summary>In an arena match the slows have a window of their own (docs/design/arenas.md, "Slow in a match"): the first lasts at most <see cref="FirstSlowSeconds"/>, the second half of that, the third nothing</summary>
+    private const int FirstSlowSeconds = 4;
+
+    private TimeSpan _slowWindowStart;
+    private int _slowsInWindow;
+
+    internal int SlowCountInWindow => _slowsInWindow;
+
+    private bool NoSlowWindow() => _slowsInWindow == 0 || HitClock - _slowWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);
+
+    private protected override TimeSpan SlowAllowed(TimeSpan duration)
+    {
+        if (!InMatch) return duration;
+        var first = TimeSpan.FromSeconds(FirstSlowSeconds);
+        if (NoSlowWindow()) return duration < first ? duration : first;
+        return _slowsInWindow >= 2 ? TimeSpan.Zero : (duration < first ? duration : first) / 2;
+    }
+
+    private protected override void SlowBegun()
+    {
+        if (!InMatch) return;
+        if (NoSlowWindow())
+        {
+            _slowWindowStart = HitClock;
+            _slowsInWindow = 1;
+        }
+        else
+        {
+            _slowsInWindow++;
+        }
     }
 
     private bool NoStunWindow() => _stunsInWindow == 0 || HitClock - _stunWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);

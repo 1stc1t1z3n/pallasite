@@ -764,7 +764,7 @@ public partial class PlayerSkills
 
         if (stun > 0 && !victim.IsStunned && random.Next(1, 101) <= stun && !victim.IsImmune(Entity.ImmuneStun))
         {
-            victim.StartStun(TimeSpan.FromSeconds(options.BonusStunSeconds));
+            victim.StartStun(TimeSpan.FromSeconds(victim is MonsterEntity ? options.BonusStunMonsterSeconds : options.BonusStunSeconds));
         }
 
         if (slow > 0 && !victim.IsSlowed && random.Next(1, 101) <= slow && !victim.IsImmune(Entity.ImmuneSlow))

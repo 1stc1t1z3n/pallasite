@@ -153,11 +153,10 @@ piece never carries the same bonus twice (an apply the item already has is not d
 | `RESIST_MAGIC` | body, wrist, helmet: 15 % each (the rare 8 % on the body is lower) | **45 %** | No |
 
 **Where the weapon-type resistances count (normal hits).** The victim's `RESIST_SWORD`, `RESIST_TWO_HAND`, `RESIST_DAGGER`, `RESIST_BELL` or
-`RESIST_FAN` (by the weapon the attacker holds) or `RESIST_BOW` (an arrow) takes its percent from the hit **before the defence** is
-subtracted, in full and with no limit: the same place a skill takes it (`SkillDamage.Mitigate`), and the same formula
-(`damage × (100 − resist) / 100`). Bare hands and monsters have no weapon, so nothing is taken from them. At 100 or more the hit is cut to nothing and then
-the scratch of 1 to 5 of any hit under 3 remains (never a heal). The skills keep taking it on their own path, so no hit takes it twice.
-Before this the sword, two-handed, dagger, bell and fan resistances did nothing on normal hits, and the bow's was taken after the defence.
+`RESIST_FAN` (by the weapon the attacker holds) or `RESIST_BOW` (an arrow) takes its percent from the hit **last**: after the defence and the
+scratch of 1 to 5 of any hit under 3 (and, for an arrow, after the distance), in full and with no limit, by the formula `damage × (100 − resist) / 100`. A melee skill takes it
+on its own path, after the area factor and before its own defence (`SkillDamage.Mitigate`), so no hit takes it twice. Bare hands and monsters have no weapon, so nothing
+is taken from them. At 100 or more the hit is cut to nothing (never a heal). A skill's damage never goes below 0 either.
 
 So **no point that makes a hit miss, or that cuts a class's damage to nothing, reaches 100 from the tables**: block 15 and
 dodge 30 are the two that decide a hit, and the class resistance is 0. The sash cannot change that: it absorbs only from a weapon
@@ -216,7 +215,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `POISON_REDUCE` | n/a | n/a | poison from skills | n/a | yes | `PlayerSkills.Attack` |
 | `IMMUNE_STUN`, `IMMUNE_SLOW` | n/a | n/a | stun and slow from skills | n/a | yes | `PlayerEntity.Skills` (`ImmuneFlags`) |
 | `CON`, `INT` | yes | yes | yes | n/a | yes | a bonus point counts as a point of HT or IQ: `GetPoint` (HT, IQ), the defence, the life per HT and the spirit per IQ (kept in fields, `StatPointsMax`), the item limits; the stat stops at 0 and 255 |
-| `STEAL_HP`, `STEAL_SP` | yes | yes | yes | yes | yes | `PlayerEntity.BonusesOfAHit`: the bonus in % of the damage the hit did (at most the life the victim had) comes back as life or spirit, as the public description of the bonus says |
+| `STEAL_HP`, `STEAL_SP` | yes | yes | yes | yes | yes | `PlayerEntity.BonusesOfAHit`: on one plain hit or shot in `Game:Battle:StealOneIn` (10, each of the two on its own draw) the bonus in % of the damage the hit did (at most the life the victim had) comes back as life or spirit, as the public description of the bonus says |
 | `MANA_BURN_PCT` | yes | yes | yes | n/a | yes | `BonusesOfAHit`: a chance of the bonus in %; takes `Game:Battle:ManaBurnPercent` (100) % of the damage from a player's SP. Our own amount |
 | `DAMAGE_SP_RECOVER` | yes | yes | yes | n/a | yes | `BonusesOfBeingHit`: a chance of the bonus in %; gives back `Game:Battle:HitSpRecover` (5) SP. Our own amount |
 | `KILL_HP_RECOVER`, `KILL_SP_RECOVER` | kills | kills | kills | yes | n/a | `BonusesOfAKill`: a chance of the bonus in %; gives back `Game:Battle:KillRecoverPercent` (10) % of the maximum. Our own amount |
@@ -224,7 +223,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `IMMUNE_FALL` | n/a | n/a | n/a | n/a | yes | `Entity.Push`: every push (crush skills, boss pushes, the synced knockback) is refused, 9 times in 10 as the stun and slow immunities; players only, a monster's flag is not read there. The attacker is told the true place of the victim |
 | `HP_REGEN`, `SP_REGEN` | n/a | n/a | n/a | n/a | yes | `PlayerEntity` regeneration: each natural step (every 3 s) is bigger by the bonus in percent, counted at `Game:Battle:RegenBonusScalePercent` (100). The way it is counted is our choice, the public sources give only the values |
 | `EXP_DOUBLE_BONUS` | kills | kills | kills | yes | n/a | `PlayerEntity.ScaleExperience`: a chance in percent, per kill, of `Game:Battle:ExpDoubleFactor` (2) times the experience; the cut of the level comes after it. No cap of ours |
-| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | yes | yes | no (a skill has its own table) | yes | yes | `PlayerSkills.AfflictByBonus`, after a plain hit that left the victim alive: a chance of the bonus in %, then the skills' own rules: the poison's level rule, once for a monster and the victim's reduction; the immunity flags; nothing starts over a status already on. Stun and slow last `Game:Skills:BonusStunSeconds` (2) and `BonusSlowSeconds` (4): our own choice |
+| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | yes | yes | no (a skill has its own table) | yes | yes | `PlayerSkills.AfflictByBonus`, after a plain hit that left the victim alive: a chance of the bonus in %, then the skills' own rules: the poison's level rule, once for a monster and the victim's reduction; the immunity flags; nothing starts over a status already on. Stun lasts `Game:Skills:BonusStunSeconds` (2, and `BonusStunMonsterSeconds` (4) on a monster) and slow `BonusSlowSeconds` (20), the classic's numbers |
 | `REFLECT_MELEE`, `REFLECT_CURSE` | yes | yes | yes (a skill's magic hit for the curse) | n/a | yes | `PlayerEntity.BonusesOfReflect`, after a hit that left the wearer alive: a chance of the bonus in %, then `Game:Battle:ReflectPercent` (100) % of the damage goes back as a hit of its own kind (never reflected, stolen from or afflicted again). Melee is for a plain melee hit, curse for a magic one. The amount is our own choice |
 | `MANASHIELD` (dark protection, skill 79) | yes | yes | yes | n/a | yes | `PlayerEntity.ShieldedByMana`, called first in `Entity.Damage`: the bonus in % of each hit is taken from the SP one for one, as far as it lasts, and the rest hits the life. Our own rule and our own apply number (100): the client has no point for it, so the affect row sends point 0 |
 | `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |

@@ -75,8 +75,9 @@ Section: `Game:Skills`
 |`PoisonLevelChance`|`int[]`|`[100,90,80,70,50,30,10,5,0]`|`false`||Percent chance a poison takes on a victim of a higher level, by levels of difference (the last entry for more). The same level or lower always takes|
 |`SlowPoints`|`int`|`30`|`false`|`30`|Movement speed points a slow takes away|
 |`CrushStunSeconds`|`int`|`4`|`false`|`4`|Seconds a skill that throws its victim stuns the one it was aimed at|
-|`BonusStunSeconds`|`int`|`2`|`false`|`3`|seconds a stun lasts when the stun bonus of the worn items fires. Our own choice|
-|`BonusSlowSeconds`|`int`|`4`|`false`|`6`|seconds a slow lasts when the slow bonus of the worn items fires. Our own choice|
+|`BonusStunSeconds`|`int`|`2`|`false`|`3`|seconds a stun lasts on a player when the stun bonus of the worn items fires (the classic's number)|
+|`BonusStunMonsterSeconds`|`int`|`4`|`false`|`3`|the same on a monster (the classic's number)|
+|`BonusSlowSeconds`|`int`|`20`|`false`|`6`|seconds a slow lasts when the slow bonus of the worn items fires (the classic's number). In an arena match the first slow on a player lasts 4 seconds at most, the second half of that and the third none, inside 10 seconds|
 |`ShotPassMs`|`int`|`175`|`false`|`200`|milliseconds between two arrows of a looped motion (the double shot): the window of the cast grows by this for each arrow after the first. 0 keeps the window at the row's time|
 |`ChainLightningSteps`|`map int to int`|`{1:2, 9:3, 19:4, 24:5}`|`false`|`{"1": 2}`|How many victims one use of the chain lightning strikes, by skill level: the lowest level of each step and its count. Below the first step: none|
 |`ChainLightningDelayMs`|`int`|`200`|`false`|`200`|Wait between one victim of the chain lightning and the next, in milliseconds|
@@ -145,6 +146,7 @@ Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
 |`ProtectBelowLevel`|`int`|`15`|`false`|`15`, `30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
 |`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
 |`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
+|`ForeignMapDamagePercent`|`int`|`90`|`false`|`90`|The share of the damage a player does while he stands on a map of another kingdom (a map of `HomeMaps` that is not his own), 0 to 100: the classic's 90. It covers hits, shots, skills, poison, fire and reflected damage, against players and monsters; a map not listed (neutral, dungeon, war, arena) never counts. 100 turns it off|
 
 ### Battle
 
@@ -183,6 +185,8 @@ Section: `Game:Battle`
 |`RefusedAttacksToKick`|`int`|`10`|`false`|`20`|normal hits refused as out of reach by more than `AttackAbuseMargin` that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it, and the counter loses a correction's worth every 10 s. Above `0`|
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`ManaBurnPercent`|`int`|`100`|`false`|`50`|the mana burn bonus: when it fires, this percent of the damage of the hit is taken from the SP of a player. Our own choice. Cannot be negative|
+|`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
+|`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
 |`KillRecoverPercent`|`int`|`10`|`false`|`5`|the life and spirit recovery bonuses of a kill: when one fires, this percent of the maximum comes back. Our own choice. Cannot be negative|
 |`HitSpRecover`|`int`|`5`|`false`|`10`|the spirit recovery bonus when hit: the SP that comes back when it fires. Our own choice. Cannot be negative|
 |`ReflectPercent`|`int`|`100`|`false`|`50`|the reflect bonuses (melee and curse): when one fires, this percent of the damage of the hit goes back to the attacker. Our own choice. Cannot be negative|

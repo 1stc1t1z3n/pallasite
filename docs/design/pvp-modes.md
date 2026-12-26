@@ -88,6 +88,8 @@ Below level 15 (`Game:Pvp:ProtectBelowLevel`; the international classic game, th
 
 ## What the places change
 
+A player who stands on a map of another kingdom (one of `HomeMaps` that is not his own) causes 90 % of the damage, cut down (`Game:Pvp:ForeignMapDamagePercent`), against players and monsters alike. It is one of the last steps of a hit: after the critical, the piercing, the bonuses and the dark protection. A map that is not in the list never counts.
+
 | Place | Effect |
 |---|---|
 | Safe zone | no hit between players, wars included |
