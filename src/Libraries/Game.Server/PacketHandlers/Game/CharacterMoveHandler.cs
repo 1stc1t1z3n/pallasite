@@ -114,7 +114,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             ctx.Connection.Player.Stop();
         }
 
-        // every movement that was not refused turns the player: an attack or a skill motion on the spot comes with its own angle, and the ambush is judged by it
+        // every movement that was not refused turns the player: an attack or a skill motion on the spot comes with its own angle, and the ambush is judged from where the two stand, not from this angle
         ctx.Connection.Player.Rotation = AngleOf(ctx.Packet.Rotation);
 
         var movement = new CharacterMoveOut

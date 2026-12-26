@@ -541,7 +541,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         }
     }
 
-    // the ambush is judged by the way the player faces: a turn on the spot comes with the attack or the skill motion, not with a walk
+    // the way the player faces is kept for every movement (the ambush itself is judged from where the two stand): a turn on the spot comes with the attack or the skill motion, not with a walk
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
