@@ -650,3 +650,7 @@ Not breaking: `MoveReason.UpgradeKept` (36) is new; it counts in the economy tot
 ## The two special equipment places
 
 `IEquipment` gained `Unique1` and `Unique2` (slots 7 and 8): a class that implements the interface must add them. `EItemType.UNIQUE` (16) is new, and a special item's `GetWearSlot` is now `EquipmentSlot.UNIQUE1` where it was null. `HasUniqueItemEquipped` now finds items, because the places exist. `AlignmentRules.FasterByKillItem` and `FasterByTimeItem` are gone: the numbers are `Game:Special:AlignmentByKillItem` and `AlignmentByTimeItem`.
+
+## Fishing
+
+Not breaking: `MoveReason.Fished` (37) is new; it counts in the economy totals (the fish is made by the catch, the bait on the rod is used up in the same operation). A plugin that switches on every `MoveReason` value needs a case for it. The handler of `FishingAction` is now the server's own (`FishingHandler`), so a feature that took the packet through `AddPacketHandler` must pick another packet.

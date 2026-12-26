@@ -276,7 +276,11 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | State |
 |---|---|---|---|---|
-| Fishing | from level 30, rod, bait, three clicks | [fishing] | the packet is read and ignored; `S/PacketHandlers/Game/NotAvailableYetHandlers.cs:62` | MISSING |
+| Fishing: rod, bait, cast, bite, pull | from level 30, rod worn as the weapon, bait on the rod, a bite after 10 to 40 s, a pull within 6 s; two rolls (the moment, the strength) | [fishing] | `docs/design/fishing.md`; `S/Fishing/`; `FishingRulesTests`, `E2E/FishingTests` | TESTED |
+| Fishing: rod points, training and the Fisherman's upgrade | 1 point in 5 to 210 pulls after a bite, 10 to 420 points, upgrade chance 100 % falling to 33 % | [fishing] | `S/Fishing/FishingRules.cs`; `FishingRulesTests` (the tables), `E2E/FishingTests` (the upgrade, the training) | TESTED |
+| Fishing: water in front | no public page says that water is checked | [fishing] | the server checks the map's water attribute along the cast, 2 to 8 m; `docs/design/fishing.md` section 3 | DIFFERENT ON PURPOSE |
+| Fishing: the clam from a belly | no public source for the chance of a clam | [fishing] | the operator's `special_item_group.txt` group of the belly; the example in `docs/design/fishing.md` uses 5 % for the cheaper fish and 10 % for the others; our choice | DIFFERENT ON PURPOSE |
+| Fishing: the Fishing Marble and Book, the campfire | the Marble and the Book tell the fish at the bite; a campfire grills a stack | [fishing] | none | MISSING |
 | Mining | pickaxe and ore veins | [fishing] | none (CG-07) | MISSING |
 | Biologist | long quests from level 30 with lasting bonuses | [biologist] | none (CG-11) | MISSING |
 | Marriage | - | - | none (CG-10) | MISSING |
@@ -289,12 +293,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 34 |
 | CONFIRMED | 73 |
-| TESTED | 25 |
-| DIFFERENT ON PURPOSE | 19 |
+| TESTED | 27 |
+| DIFFERENT ON PURPOSE | 21 |
 | WRONG | 0 |
 | MISSING | 14 |
 | UNKNOWN | 6 |
-| All | 171 |
+| All | 175 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -304,7 +308,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining, items lost with a negative rank | MISSING | M | A table or E2E each |
 | 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |

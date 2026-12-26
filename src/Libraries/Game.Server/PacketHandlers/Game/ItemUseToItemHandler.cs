@@ -16,7 +16,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 /// item; a failed roll uses it up.
 /// </summary>
 internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTables tables,
-    RefineTables? refine = null)
+    RefineTables? refine = null, Fishing.FishingService? fishing = null)
     : IGamePacketHandler<ItemUseToItem>
 {
     // EUseSubTypes
@@ -45,6 +45,15 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         }
 
         var packet = ctx.Packet;
+        // a bait onto the rod in the hand (the target is worn, so the checks below do not fit it)
+        if (fishing is not null && packet.SourceWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
+            player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } bait && !player.IsHeld(bait) && fishing.File.BaitOf(bait.ItemId) is not null &&
+            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } worn && ReferenceEquals(worn, player.Inventory.EquipmentWindow.Weapon))
+        {
+            await fishing.UseBaitAsync(player, bait, worn);
+            return;
+        }
+
         if (packet.SourceWindow != WindowType.INVENTORY || packet.TargetWindow != WindowType.INVENTORY ||
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is not { } source ||
             player.GetItem(packet.TargetWindow, packet.TargetPosition) is not { } target ||
@@ -204,6 +213,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         !proto.Limits.Any(l => l.Type == (byte)ELimitType.LEVEL && l.Value > 40);
 
     // in the inventory, not worn (the original refuses an equipped target)
+    private static bool InBagPosition(PlayerEntity player, ushort position) => position < player.Inventory.Size;
+
     private static bool InBag(PlayerEntity player, ItemInstance item) =>
         item.Window == WindowType.INVENTORY && item.Position < player.Inventory.Size;
 }

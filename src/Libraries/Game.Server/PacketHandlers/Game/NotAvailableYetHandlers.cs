@@ -54,12 +54,11 @@ public class PrivateShopNotAvailableHandler :
     }
 }
 
-/// <summary>Packets of features the server has not got (fishing, guild bank, name change...): read, nothing answered</summary>
+/// <summary>Packets of features the server has not got (guild bank, name change...): read, nothing answered</summary>
 [PlaceholderHandler]
 public class IgnoredClientPacketsHandler :
     IGamePacketHandler<ItemDropMoney>,
     IGamePacketHandler<WarpRequest>,
-    IGamePacketHandler<FishingAction>,
     IGamePacketHandler<ChangeNameRequest>,
     IGamePacketHandler<DragonSoulRefineRequest>,
     IGamePacketHandler<QuestConfirmAnswer>,
@@ -73,7 +72,6 @@ public class IgnoredClientPacketsHandler :
 {
     public Task ExecuteAsync(GamePacketContext<ItemDropMoney> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<WarpRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<FishingAction> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<ChangeNameRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<DragonSoulRefineRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<QuestConfirmAnswer> ctx, CancellationToken token = default) => Task.CompletedTask;
