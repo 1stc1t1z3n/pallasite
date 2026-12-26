@@ -48,6 +48,29 @@ public sealed class DeathLossTests
     public void WhatADeathTakes_FollowsTheBandOfTheLevel(int level, uint expected) =>
         new DeathOptions().Lost(1_000_000, 900_000, 100, 100, level).Should().Be(expected);
 
+    /// <summary>What an operator writes replaces the classic bands, it is not added to them (the configuration binder adds to a list that has items)</summary>
+    [Fact]
+    public void BandsOfTheOperator_ReplaceTheClassicOnes_FromARealConfiguration()
+    {
+        DeathOptions Read(params (string Key, string Value)[] rows)
+        {
+            var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(rows.ToDictionary(r => "Death:" + r.Key, r => (string?)r.Value)).Build();
+            var options = new DeathOptions();
+            configuration.GetSection("Death").Bind(options);
+            return options;
+        }
+
+        var one = Read(("Bands:0:From", "10"), ("Bands:0:Percent", "7"));
+        one.ShareAt(10).Should().Be(7, "the same From as a classic band: the operator's percent, not the default's");
+        one.ShareAt(70).Should().Be(7, "no classic band is left over");
+        one.ShareAt(9).Should().Be(0);
+
+        var none = Read();
+        (none.ShareAt(10), none.ShareAt(30), none.ShareAt(50), none.ShareAt(70)).Should().Be((4, 3, 2, 1), "nothing written: the classic bands");
+        none.IsValid.Should().BeTrue();
+    }
+
     [Fact]
     public void AFlatShare_StillOverridesTheBands() =>
         new DeathOptions { SharePercent = 5 }.Lost(1_000_000, 900_000, 100, 100, 70).Should().Be(50_000u);
