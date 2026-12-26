@@ -2,7 +2,7 @@ namespace Pallasite.Game;
 
 /// <summary>
 /// What a special item (the two special places) does besides its own applies: the closed list an entry of <c>Game:Special:Kinds</c> picks from by name
-/// (docs/design/special-slots.md). Fishing, the emotion mask, the language ring and the running stamina are not here: the features behind them do not exist
+/// (docs/design/special-slots.md). The emotion mask, the language ring and the running stamina are not here: the features behind them do not exist
 /// </summary>
 internal enum SpecialItemEffect
 {
@@ -31,6 +31,9 @@ internal enum SpecialItemEffect
 
     /// <summary>Movement speed, Percent points more (the original's wind shoes give 30)</summary>
     MoveSpeed,
+
+    /// <summary>The Fishing Book: the fish at a bite is told, and a place's list with the Book is used (docs/design/fishing.md)</summary>
+    FishingBook,
 }
 
 /// <summary>What the two worn special items give, worked out when the equipment changes: one place to ask, nothing counted on a kill or a hit</summary>
@@ -53,6 +56,8 @@ internal readonly record struct SpecialGains
 
     public int MoveSpeed { get; init; }
 
+    public bool FishingBook { get; init; }
+
     /// <summary>The experience after the bonuses: each on the result of the last, as one factor (no worn item: unchanged)</summary>
     public long Experience(long exp) => ExperienceOver10000 is 0 or 10000 ? exp : exp * ExperienceOver10000 / 10000;
 
@@ -67,6 +72,7 @@ internal readonly record struct SpecialGains
         SpecialItemEffect.RankByKill => this with { RankByKill = true },
         SpecialItemEffect.LeaderBook => this with { LeaderBook = LeaderBook + percent },
         SpecialItemEffect.MoveSpeed => this with { MoveSpeed = MoveSpeed + percent },
+        SpecialItemEffect.FishingBook => this with { FishingBook = true },
         _ => this,
     };
 }

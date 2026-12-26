@@ -12,6 +12,12 @@ public class GuildData
     public ushort MaxMemberCount { get; set; }
     public uint Gold { get; set; }
     public int LadderPoints { get; set; }
+    /// <summary>The level (0 to 7) of the six guild skills, in the order of the skill table</summary>
+    public ImmutableArray<byte> SkillLevels { get; set; } = [0, 0, 0, 0, 0, 0];
+
+    /// <summary>The spirit left; <c>null</c> is full (the maximum of the guild's level)</summary>
+    public int? Spirit { get; set; }
+
     public uint Wins { get; set; }
     public uint Draws { get; set; }
     public uint Losses { get; set; }

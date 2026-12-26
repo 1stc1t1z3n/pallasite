@@ -89,6 +89,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private bool _holdsRod;
     private Fishing.FishingService? _fishing;
 
+    /// <summary>The campfire he lit and that still burns (one at a time)</summary>
+    internal Fishing.Campfire? Campfire { get; set; }
+
     /// <summary>The line he has out (fishing), null when none; the tick only</summary>
     internal Fishing.FishingSession? Fishing { get; set; }
 
@@ -103,6 +106,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
     internal DateTimeOffset GuildCommandUntil { get; set; }
+
+    /// <summary>Not before this moment may he ask again about the guild skills (a raise, a cast or a refill)</summary>
+    internal DateTimeOffset GuildSkillUntil { get; set; }
 
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
@@ -962,6 +968,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         MountVnum = HorseRules.MountVnum(Math.Max(Player.HorseLevel, (byte)1), Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
         CalculateDefence(); // the horse's VIT counts above his own
         this.SendCharacterUpdate();
+        this.SendPoints(); // the defence and the attack changed: the character window follows at once
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
         return null;
@@ -1185,6 +1192,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var skill = Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.HORSE_SUMMON) : 0;
         if (RollInclusive(1, 100) > HorseRules.CallChance(skill)) return Texts.Horse.DidNotCome;
 
+        SpawnCalledHorse();
+        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
+        this.SendText(Texts.Horse.Came);
+        return null;
+    }
+
+    /// <summary>The called horse stands beside him: its life runs from now. Used by the call and by a new name (no SP, no dice there)</summary>
+    private void SpawnCalledHorse()
+    {
         var horse = new HorseEntity(_scope.ServiceProvider.GetRequiredService<IAnimationManager>(), _world.GenerateVid(), this, Player.HorseLevel)
         {
             PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
@@ -1193,11 +1209,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
         _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
         SavePlayerSnapshot(); // queued: the clock is on the row from now, as it is when he mounts
-        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
         horse.Asked = Map;
-        Map.SpawnEntity(horse);
-        this.SendText(Texts.Horse.Came);
-        return null;
+        Map?.SpawnEntity(horse);
     }
 
     /// <summary>Sends the called horse home: logout, a map change, death, a copy, getting on and the key. Tick</summary>
@@ -1235,6 +1248,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (!LeftTheGame)
         {
             this.SendCharacterUpdate();
+            this.SendPoints(); // every way off goes through here (key, click, death, no stamina, form, warp, place): the window follows
             this.SendChatCommand("hide_horse_state");
         }
     }
@@ -2623,6 +2637,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);
             Connection.SendGuildRanks(Guild.Ranks);
             Connection.SendGuildInfo(Guild);
+            Connection.SendGuildSkillList(Guild);
             Connection.Send(new GuildName { Id = Guild.Id, Name = Guild.Name });
         }
     }
@@ -3622,6 +3637,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
+        if (_guildEffects) LookAtGuildEffects();
+        if (Player.HorseName is not null) LookAtHorseName();
         if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
         if (Party is null && _role == 0) return;
         _lastRoleLook ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 30 * 100));
@@ -4625,6 +4642,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public override void OnDespawn()
     {
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
+        if (Campfire is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).EndCampfire(this);
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
         Storage.Close(this, notify: false);
@@ -5355,7 +5373,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
             if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
-            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
+            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT || GuildSkills.IsAffect(a.Type) ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {
                 continue;

@@ -919,6 +919,15 @@ public class GuildOptions
     /// </summary>
     public bool WarRestartFull { get; set; } = true;
 
+    /// <summary>
+    /// Seconds each guild skill lasts, in the order Blood, Benediction, Holy Armour, Acceleration, Wrath, Casting Aid (six numbers),
+    /// (no public source: our choice of default). The party role that lengthens good effects adds its seconds, counted from the caster
+    /// </summary>
+    public IReadOnlyList<int> SkillSeconds { get; set; } = [300, 300, 180, 180, 180, 180];
+
+    /// <summary>Seconds before the guild can cast the same skill again (for the whole guild, all channels), same order</summary>
+    public IReadOnlyList<int> SkillWaitSeconds { get; set; } = [600, 600, 480, 480, 480, 480];
+
     /// <summary>Guilds that can ask one guild for a war at the same time</summary>
     public int WarMaxAsked { get; set; } = 3;
 
@@ -927,6 +936,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
     public int MembershipCommandSeconds { get; set; } = 2;
+
+    /// <summary>Seconds a player waits between two requests about the guild skills (raise, cast, refill), whether they were granted or refused: each reads the database</summary>
+    public int SkillCommandSeconds { get; set; } = 1;
 }
 
 public class DropOptions
@@ -1537,6 +1549,11 @@ public class HorseOptions
 
     public int SealHours { get; set; } = 24;
 
+    /// <summary>The item that names the horse (Horse Sugar) and the real days a name lasts</summary>
+    public uint NameItem { get; set; } = 39034;
+
+    public int NameDays { get; set; } = 30;
+
     /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
     public int MountAfterPvpHitSeconds { get; set; }
 
@@ -1550,9 +1567,9 @@ public class HorseOptions
     public int StepGraceMs { get; set; } = 500;
 
     public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && FirstLevel is >= 1 and <= 120 && FirstTestKills > 0 && FirstTestMinutes is > 0 and <= 10080 && FirstPrice is >= 0 and <= 1_000_000_000 && SealHours is >= 0 and <= 8760 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
-        BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
+        BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0 && NameDays is >= 1 and <= 365;
 
-    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000, FirstLevel 1 to 120, FirstTestKills above 0, FirstTestMinutes 1 to 10080, FirstPrice 0 to 1000000000, SealHours 0 to 8760";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, NameDays 1 to 365, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000, FirstLevel 1 to 120, FirstTestKills above 0, FirstTestMinutes 1 to 10080, FirstPrice 0 to 1000000000, SealHours 0 to 8760";
 }
 
 public class QuestOptions

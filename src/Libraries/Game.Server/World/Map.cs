@@ -877,6 +877,18 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>Whether a point is on a portal or within <paramref name="margin"/> units of its edge</summary>
+    internal bool IsNearPortal(int x, int y, int margin)
+    {
+        foreach (var portal in _portals)
+        {
+            long dx = x - portal.Stands.PositionX, dy = y - portal.Stands.PositionY, reach = portal.Radius + margin; // where it stands, not where it leads
+            if (dx * dx + dy * dy <= reach * reach) return true;
+        }
+
+        return false;
+    }
+
     private Portal? PortalUnder(IEntity player)
     {
         foreach (var portal in _portals)

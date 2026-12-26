@@ -101,7 +101,7 @@ public class ClientPacketTests
         ["GuildRemoveMemberRequest"] = new(new GuildRemoveMemberRequest { PlayerId = 0x01020304 }, "50 01 04 03 02 01 00"),
         ["GuildChangeMemberGrade"] = new(new GuildChangeMemberGrade { PlayerId = 0x01020304, Grade = 5 }, "50 08 04 03 02 01 05 00"),
         ["GuildUseSkill"] = new(new GuildUseSkill { SkillId = 0x0A0B0C0D, TargetVid = 0x01020304 }, "50 09 0D 0C 0B 0A 04 03 02 01 00"),
-        ["GuildChargeGsp"] = new(new GuildChargeGsp { Money = 1000 }, "50 0C E8 03 00 00 00"),
+        ["GuildChargeGsp"] = new(new GuildChargeGsp { Points = 1000 }, "50 0C E8 03 00 00 00"),
         ["GuildDepositMoney"] = new(new GuildDepositMoney { Money = 1000 }, "50 0D E8 03 00 00 00"),
         ["GuildWithdrawMoney"] = new(new GuildWithdrawMoney { Money = 1000 }, "50 0E E8 03 00 00 00"),
         ["GuildSymbolUpload"] = new(new GuildSymbolUpload { Handle = 0x01020304, Data = [0xAA, 0xBB, 0xCC] },
@@ -268,6 +268,9 @@ public class ClientPacketTests
         ["GuildMemberGrade"] = new(new GuildMemberGradePacket { PlayerId = 0x01020304, Grade = 5 }, "4B 09 00 0B 04 03 02 01 05", false),
         ["GuildWarPoint"] = new(new GuildWarPoint { Gaining = 0x01020304, Other = 0x05060708, Points = -2 },
             "4B 10 00 13 04 03 02 01 08 07 06 05 FE FF FF FF", false),
+        // TPacketGCGuild sub 12: points free, 12 levels (place = id - 151), spirit now, spirit most; 21 bytes
+        ["GuildSkillList"] = new(new GuildSkillList { Points = 3, Levels = [0, 1, 2, 3, 4, 5, 7, 0, 0, 0, 0, 0], Spirit = 0x012C, SpiritMax = 0x08FC },
+            "4B 15 00 0C 03 00 01 02 03 04 05 07 00 00 00 00 00 2C 01 FC 08", false),
         ["GuildWarList"] = new(new GuildWarList { Pairs = [new GuildWarPair { First = 1, Second = 2 }, new GuildWarPair { First = 3, Second = 4 }] },
             "4B 14 00 11 01 00 00 00 02 00 00 00 03 00 00 00 04 00 00 00", false),
         ["GuildWarEndList"] = new(new GuildWarEndList { Pairs = [new GuildWarPair { First = 1, Second = 2 }] },

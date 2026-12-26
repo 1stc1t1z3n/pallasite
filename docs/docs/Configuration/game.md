@@ -386,6 +386,8 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`FirstTestMinutes`|`int`|`30`|`false`|`Game:Horse:FirstTestMinutes=30`|minutes to do them in, counted from the start of the test (a saved time, a logout does not stop it)|
 |`FirstPrice`|`int`|`100000`|`false`|`Game:Horse:FirstPrice=100000`|yang taken when the test is passed and the seal is ordered; there is no medal|
 |`SealHours`|`int`|`24`|`false`|`Game:Horse:SealHours=24`|hours the Stable Boy needs to make the seal; ready or not, the seal waits for room in the bag|
+|`NameItem`|`uint`|`39034`|`false`|`Game:Horse:NameItem=39034`|the item that names the horse (Horse Sugar); a number that is not in the item table is logged at the start|
+|`NameDays`|`int`|`30`|`false`|`Game:Horse:NameDays=30`|real days a name lasts, 1 to 365; a new name costs another item and starts them again|
 |`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
 |`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
 |`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|
@@ -499,6 +501,9 @@ Section: `Game:Guild`
 |`DeclarationMinutes`|`int`|`5`|`false`|`5`|minutes a declaration waits for the answer before it runs out|
 |`DeclareCooldownMinutes`|`int`|`10`|`false`|`10`|minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war|
 |`LadderStart`|`int`|`1000`|`false`|`1000`|ladder points of a new guild; a guild with none cannot fight a war|
+|`SkillSeconds`|`int[]`|`300, 300, 180, 180, 180, 180`|`false`|`300, 300, 180, 180, 180, 180`|seconds each guild skill lasts, in the order Blood, Benediction, Holy Armour, Acceleration, Wrath, Casting Aid; a number that is missing or 0 uses the default|
+|`SkillCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two requests about the guild skills (raise, cast, refill), granted or refused|
+|`SkillWaitSeconds`|`int[]`|`600, 600, 480, 480, 480, 480`|`false`|`600, 600, 480, 480, 480, 480`|seconds before the guild can cast the same skill again (one wait for the whole guild, on every channel); same order|
 |`LadderRepeatHours`|`int`|`12`|`false`|`12`|hours in which a repeat war of the same two guilds gives the winner half the ladder gain|
 |`LadderMinKills`|`int`|`5`|`false`|`5`|kills of different victims the winning guild needs in a war for the ladder to move (the war counts as won either way)|
 |`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|

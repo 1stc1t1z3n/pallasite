@@ -5,10 +5,12 @@ using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.API.Core.Models;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Fishing;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Services;
@@ -25,31 +27,36 @@ public sealed class FishingTests
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
 
     /// <summary>Water four meters up the map from the start, nothing else</summary>
-    private sealed class Pond : IMapAttributeProvider
+    internal sealed class Pond : IMapAttributeProvider
     {
         public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth,
             uint mapHeight, CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(new Set());
 
         private sealed class Set : IMapAttributeSet
         {
-            public EMapAttributes GetAttributesAt(Coordinates coords) => coords.Y >= TestServer.StartY + 400 ? EMapAttributes.WATER : EMapAttributes.NONE;
+            public EMapAttributes GetAttributesAt(Coordinates coords) => coords.Y >= TestServer.StartY + 400 ? EMapAttributes.WATER : coords.X >= TestServer.StartX + 400 ? EMapAttributes.BLOCK : EMapAttributes.NONE; // water ahead (+Y), a wall to the east (+X)
         }
     }
 
-    private static string File(string timing, string place = TestServer.MapName, int difficulty = 5, int nothing = 0, int weight = 1) => $$"""
-        { "fisherman": {{TestServer.WildDog}}, "rods": [ {{TestServer.FishingRod1}}, {{TestServer.FishingRod2}}, {{TestServer.FishingRod3}} ],
+    internal static string File(string timing, string place = TestServer.MapName, int difficulty = 5, int nothing = 0, int weight = 1, string extra = "", string placeExtra = "") => $$"""
+        { "fisherman": {{TestServer.WildDog}}, {{extra}} "rods": [ {{TestServer.FishingRod1}}, {{TestServer.FishingRod2}}, {{TestServer.FishingRod3}} ],
           "baits": [ { "item": {{TestServer.FishingBait}}, "strength": 10 } ],
           "fish": [ { "id": "perch", "item": {{TestServer.Perch}}, "difficulty": {{difficulty}}, "timing": "{{timing}}" } ],
-          "places": [ { "id": "pond", "maps": [ "{{place}}" ], "nothing": {{nothing}}, "fish": [ { "fish": "perch", "weight": {{weight}} } ] } ] }
+          "places": [ { "id": "pond", "maps": [ "{{place}}" ], "nothing": {{nothing}}, {{placeExtra}} "fish": [ { "fish": "perch", "weight": {{weight}} } ] } ] }
         """;
 
-    private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, ItemInstance Rod, ItemInstance Bait)> StartAsync(
-        string file, Action<FishingOptions>? options = null, CancellationToken ct = default)
+#pragma warning disable CA1068 // the token stays where every caller has it; the options after it are for the few tests that need them
+    internal static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, ItemInstance Rod, ItemInstance Bait)> StartAsync(
+        string file, Action<FishingOptions>? options = null, CancellationToken ct = default, string[]? skillRows = null,
+        EPlayerClassGendered job = EPlayerClassGendered.SURA_MALE, Action<IServiceCollection>? more = null)
     {
         var server = new TestServer
         {
+            Npcs = [TestServer.CampfireNpc],
+            SkillRows = skillRows ?? [],
             GameSettings = o =>
             {
+                o.Special.Kinds = [new SpecialKind { Name = "fishing-book", Items = [TestServer.FishingBook], Effect = "FishingBook" }];
                 o.Fishing.Seed = 7;
                 o.Fishing.MinLevel = 1;
                 o.Fishing.BiteMinSeconds = 1;
@@ -62,12 +69,13 @@ public sealed class FishingTests
             {
                 services.RemoveAll<IMapAttributeProvider>();
                 services.AddSingleton<IMapAttributeProvider, Pond>();
+                more?.Invoke(services);
             },
         };
         await server.InitializeAsync();
         Assert.True(FishingFile.TryParse(file, out var parsed, out var error), error);
         server.Services.GetRequiredService<FishingService>().Set(parsed);
-        var (bot, _) = await server.EnterGameAsync("angler", "Angler", ct);
+        var (bot, _) = await server.EnterGameAsync("angler", "Angler", ct, job);
         var player = (PlayerEntity)server.Player("Angler");
         var rod = await server.GiveItemAsync(player, TestServer.FishingRod1);
         var bait = await server.GiveItemAsync(player, TestServer.FishingBait, i => i.Count = 3);
@@ -76,13 +84,14 @@ public sealed class FishingTests
         var worn = player.Inventory.EquipmentWindow.Weapon!;
         return (server, bot, player, worn, bait);
     }
+#pragma warning restore CA1068
 
-    private static Task UseBaitAsync(HeadlessClient bot, ItemInstance bait, ItemInstance rod, CancellationToken ct) =>
+    internal static Task UseBaitAsync(HeadlessClient bot, ItemInstance bait, ItemInstance rod, CancellationToken ct) =>
         bot.SendAsync(new ItemUseToItem { SourceWindow = bait.Window, SourcePosition = (ushort)bait.Position, TargetWindow = rod.Window, TargetPosition = (ushort)rod.Position }, ct);
 
-    private static Task CastAsync(HeadlessClient bot, CancellationToken ct, byte rotation = 0) => bot.SendAsync(new FishingAction { Rotation = rotation }, ct);
+    internal static Task CastAsync(HeadlessClient bot, CancellationToken ct, byte rotation = 0) => bot.SendAsync(new FishingAction { Rotation = rotation }, ct);
 
-    private static Task WaitForBaitAsync(PlayerEntity player, int strength, CancellationToken ct) =>
+    internal static Task WaitForBaitAsync(PlayerEntity player, int strength, CancellationToken ct) =>
         TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket] == strength), $"bait strength {strength}", ct);
 
     [Fact]
@@ -334,7 +343,7 @@ public sealed class FishingTests
         back.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.PointsSocket].Should().Be(points);
     }
 
-    private static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, Text text, CancellationToken ct) =>
+    internal static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, Text text, CancellationToken ct) =>
         bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt), Wait, ct);
 
     [Fact]
