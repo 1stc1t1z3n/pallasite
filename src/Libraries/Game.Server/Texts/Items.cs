@@ -7,6 +7,26 @@ public static partial class Texts
     /// <summary>Items: equipping, picking up, dropping, potions and the bonus scrolls</summary>
     public static class Items
     {
+        public static readonly Text SpecialNotAfterAttack = new("items.special-not-after-attack",
+            "Não podes equipar este item logo a seguir a atacar.",
+            "You cannot put this item on right after attacking.");
+
+        public static readonly Text SpecialSame = new("items.special-same",
+            "Já tens este item equipado.",
+            "You are already wearing this item.");
+
+        public static readonly Text SpecialSameKind = new("items.special-same-kind",
+            "Já tens equipado um item do mesmo tipo.",
+            "You are already wearing an item of the same kind.");
+
+        public static readonly Text SpecialAboutToEnd = new("items.special-about-to-end",
+            "{0} acaba dentro de {1} minuto(s).",
+            "{0} runs out in {1} minute(s).");
+
+        public static readonly Text SpecialEnded = new("items.special-ended",
+            "{0} chegou ao fim.",
+            "{0} has run out.");
+
         public static readonly Text CannotDrop = new("items.cannot-drop",
             "Este item não pode ser largado no chão.",
             "This item cannot be dropped on the ground.");

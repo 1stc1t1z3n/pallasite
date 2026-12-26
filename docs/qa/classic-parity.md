@@ -175,6 +175,10 @@ The short name in the Source column is a link to the page.
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | CONFIRMED |
 | Level, class and gender to wear | from the item data | - | from the item data | `CommandTests` | TESTED |
 | Belt and its slot | today's game | - | cannot be worn | - | MISSING |
+| The two special places | slots 7 and 8, equal: the first if it is empty, otherwise the second; a third item swaps with the second; only the special type with the special mark is worn | no public source | `S/PlayerUtils/Equipment.cs`, `S/World/Entities/PlayerEntity.Special.cs` | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Time of special items | wearing minutes count only worn and in the game; real-time ones count always; the item goes at 0 | no public source | the same, with a line to the player five minutes before and when it ends (not in the classic game) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 
 ## 9. Monsters and metin stones
 
@@ -206,7 +210,7 @@ The short name in the Source column is a link to the page.
 | Wait before reviving here | not on a public page | no public source | 10 s: the server's own choice; `GameOptions` | `RestartRulesTests` | UNKNOWN |
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
-| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; the halving is written (`Game:Death:HalfLossItems`, none by default, taken after the cap, the item kept) but no item can be worn in the two special places yet: the equipment window has no such slots; `S/World/Entities/PlayerEntity.cs:1296` | `DeathLossTests` (the rule, not the wearing) | MISSING |
+| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; `Game:Death:HalfLossItems` lists the items (none by default) that halve it when worn in a special place, after the cap, not used up; `S/World/Entities/PlayerEntity.cs` (`SettleDeathLoss`) | `DeathLossTests`, `E2E/DeathLossTests` | TESTED |
 | Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
 
 ## 11. Alignment and PvP
@@ -285,12 +289,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 34 |
 | CONFIRMED | 73 |
-| TESTED | 20 |
+| TESTED | 25 |
 | DIFFERENT ON PURPOSE | 19 |
 | WRONG | 0 |
-| MISSING | 15 |
+| MISSING | 14 |
 | UNKNOWN | 6 |
-| All | 167 |
+| All | 171 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -301,7 +305,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 4 | Mining, items lost with a negative rank, item that halves the loss (waits for the special slots) | MISSING | M | A table or E2E each |
+| 4 | Mining, items lost with a negative rank | MISSING | M | A table or E2E each |
 | 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 

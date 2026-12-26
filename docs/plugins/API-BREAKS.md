@@ -646,3 +646,7 @@ Breaking only for code that reads `item_proto` or `mob_proto` itself with the mo
 ## A refine that fails and keeps the item (the magic stone)
 
 Not breaking: `MoveReason.UpgradeKept` (36) is new; it counts in the economy totals (the materials, the scroll and the yang of a failed refine are destroyed). A plugin that switches on every `MoveReason` should handle it. What did change: a refine that failed and lowered or kept the item (a blessing scroll, the magic stone, a scroll with its own chance) was logged as `UpgradeSuccess` (6) and is now logged as `UpgradeKept` (36), so a plugin or a report that counted those under 6 sees them under 36. `UpgradeSuccess` is only a success again, and `UpgradeFailed` (7) is still the item destroyed. `PlayerEntity.RefineAsync` has a new optional parameter `failed`; `RefineScrollKind` has the new member `Stone` (5), written `stone` in `refine_scrolls.txt`.
+
+## The two special equipment places
+
+`IEquipment` gained `Unique1` and `Unique2` (slots 7 and 8): a class that implements the interface must add them. `EItemType.UNIQUE` (16) is new, and a special item's `GetWearSlot` is now `EquipmentSlot.UNIQUE1` where it was null. `HasUniqueItemEquipped` now finds items, because the places exist. `AlignmentRules.FasterByKillItem` and `FasterByTimeItem` are gone: the numbers are `Game:Special:AlignmentByKillItem` and `AlignmentByTimeItem`.

@@ -1,0 +1,186 @@
+﻿using AwesomeAssertions;
+using CsCheck;
+using Core.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Packets.Exchange;
+using Game.Tests.Extensions;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+using Xunit;
+using Microsoft.Extensions.Options;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.API.Packets;
+
+namespace Game.Tests;
+
+// The two special equipment places (docs/design/special-slots.md): where an item goes, what is refused, the bonuses, and the time
+public partial class ItemDropPersistenceTests
+{
+    private ItemInstance? Special(int place) => _player.Inventory.EquipmentWindow.GetItem(place == 1 ? EquipmentSlot.UNIQUE1 : EquipmentSlot.UNIQUE2);
+
+    private bool Said(Text text, params object[] args) => SentTo<ChatOutcoming>(_player).Any(x => x.Message == text.Format(_player.Language, args));
+
+    /// <summary>Both places are equal: the first is taken first, then the second, and a third swaps with the second, which goes back to the bag</summary>
+    [Fact]
+    public async Task TheSpecialPlaces_AreFilledInOrder_AndAThirdSwapsWithTheSecond()
+    {
+        Spawned();
+        var (a, b, c) = (await GiveAsync(RING_A), await GiveAsync(RING_B), await GiveAsync(ALIGNMENT_RING));
+
+        await UseAsync(a);
+        await UseAsync(b);
+        Special(1).Should().BeSameAs(a);
+        Special(2).Should().BeSameAs(b);
+
+        await UseAsync(c);
+
+        Special(1).Should().BeSameAs(a);
+        Special(2).Should().BeSameAs(c);
+        _player.Inventory.Items.Should().Contain(b).And.NotContain(c);
+        (await RowAsync(c)).Position.Should().Be((uint)_player.Inventory.EquipmentWindow.GetWearPosition(_itemManager, ALIGNMENT_RING));
+    }
+
+    /// <summary>The bonus of a worn special item counts, and goes when it is taken off; the items the code looks for by number are found while worn</summary>
+    [Fact]
+    public async Task AWornSpecialItem_GivesItsBonus_AndIsFoundByItsNumber()
+    {
+        Spawned();
+        var ring = await GiveAsync(RING_A);
+        var alignment = await GiveAsync(ALIGNMENT_RING);
+
+        await UseAsync(ring);
+        await UseAsync(alignment);
+
+        _player.GetBonus(EApplyType.EXP_DOUBLE_BONUS).Should().Be(50 + 20);
+        _player.HasUniqueItemEquipped(ALIGNMENT_RING).Should().BeTrue();
+        _player.HasUniqueItemEquipped(RING_B).Should().BeFalse();
+
+        await UseAsync(ring); // used from the body: taken off
+        _player.GetBonus(EApplyType.EXP_DOUBLE_BONUS).Should().Be(20);
+        _player.HasUniqueItemEquipped(ALIGNMENT_RING).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TheSameItem_AndTheSameKind_AreRefused_ButNotAnotherKind()
+    {
+        Spawned();
+        var options = _services.GetRequiredService<IOptions<GameOptions>>().Value.Special;
+        options.Kinds = [new SpecialKind { Name = "rings", Items = [RING_A, RING_B] }];
+        var (a, a2, b, other) = (await GiveAsync(RING_A), await GiveAsync(RING_A), await GiveAsync(RING_B), await GiveAsync(ALIGNMENT_RING));
+
+        await UseAsync(a);
+        await UseAsync(a2);
+        Special(2).Should().BeNull("the same item twice");
+        Said(Texts.Items.SpecialSame).Should().BeTrue();
+
+        await UseAsync(b);
+        Special(2).Should().BeNull("the same kind");
+        Said(Texts.Items.SpecialSameKind).Should().BeTrue();
+
+        await UseAsync(other);
+        Special(2).Should().BeSameAs(other);
+    }
+
+    [Fact]
+    public async Task APutOn_RightAfterAnAttack_IsRefused_AndATakeOffIsNot()
+    {
+        Spawned();
+        var (a, b) = (await GiveAsync(RING_A), await GiveAsync(RING_B));
+        await UseAsync(a);
+
+        _player.NoteAttack();
+        await UseAsync(b);
+        Special(2).Should().BeNull();
+        Said(Texts.Items.SpecialNotAfterAttack).Should().BeTrue();
+
+        await UseAsync(a); // taken off
+        Special(1).Should().BeNull();
+    }
+
+    /// <summary>The mark of the special place with no special type (the old items of the data, a potion) is not worn</summary>
+    [Fact]
+    public async Task TheMarkWithoutTheType_IsNotWorn()
+    {
+        Spawned();
+        var junk = await GiveAsync(RING_NO_TYPE);
+
+        await UseAsync(junk);
+
+        Special(1).Should().BeNull();
+        _player.Inventory.Items.Should().Contain(junk);
+    }
+
+    /// <summary>
+    /// The wearing clock: only a worn item counts, a minute at every 60 seconds, the client is told once a minute and the player five minutes before; at 0 the row
+    /// is deleted and the item leaves the slot, with a line
+    /// </summary>
+    [Fact]
+    public async Task TheWearingClock_CountsOnlyWhileWorn_WarnsAndEnds()
+    {
+        var map = Spawned();
+        var worn = await GiveAsync(RING_A);
+        var kept = await GiveAsync(RING_B);
+        worn.Sockets[2] = kept.Sockets[2] = 2;
+        await UseAsync(worn);
+
+        Tick(map, TimeSpan.FromSeconds(60));
+        worn.Sockets[2].Should().Be(1);
+        kept.Sockets[2].Should().Be(2, "in the bag it does not count");
+        Said(Texts.Items.SpecialAboutToEnd, "Ring", 1).Should().BeTrue();
+
+        Tick(map, TimeSpan.FromSeconds(60));
+        await ExpiryAsync();
+        (await RowsAsync()).Should().NotContain(x => x.Id == worn.Id);
+        Tick(map, TimeSpan.Zero);
+        Special(1).Should().BeNull();
+        _player.GetBonus(EApplyType.EXP_DOUBLE_BONUS).Should().Be(0, "the effect goes with it");
+        Said(Texts.Items.SpecialEnded, "Ring").Should().BeTrue();
+    }
+
+    /// <summary>The seconds of the running minute and the minutes are saved with the item at an interval, and when it is taken off</summary>
+    [Fact]
+    public async Task TheWearingClock_IsSaved_WhenTheItemIsTakenOff_AndAtAnInterval()
+    {
+        var map = Spawned();
+        var ring = await GiveAsync(RING_A);
+        ring.Sockets[2] = 9;
+        await UseAsync(ring);
+
+        Tick(map, TimeSpan.FromSeconds(90));
+        _player.SaveWornTimes(); // what a logout does
+        var row = await RowAsync(ring);
+        (row.Socket1, row.Socket2).Should().Be((30, 8), "8 minutes and 30 seconds of the ninth");
+    }
+
+    /// <summary>The real-time clock counts in the bag too: its end is written at the first look and the item goes past it</summary>
+    [Fact]
+    public async Task TheRealTimeClock_CountsInTheBag_AndEnds()
+    {
+        var map = Spawned();
+        var ring = await GiveAsync(RING_REAL);
+
+        Tick(map, TimeSpan.FromSeconds(1));
+        ring.Sockets[2].Should().Be((int)UnixNow + 120, "the end is written at the first look: its seconds from now");
+
+        Tick(map, TimeSpan.FromSeconds(120));
+        _player.Inventory.Items.Should().Contain(ring, "its last second");
+        Tick(map, TimeSpan.FromSeconds(1));
+        await ExpiryAsync();
+        (await RowsAsync()).Should().NotContain(x => x.Id == ring.Id);
+        Tick(map, TimeSpan.Zero);
+        _player.Inventory.Items.Should().NotContain(ring);
+    }
+}

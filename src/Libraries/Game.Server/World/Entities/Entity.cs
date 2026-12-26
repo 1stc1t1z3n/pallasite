@@ -1005,7 +1005,7 @@ public abstract partial class Entity : IEntity
                 if (!IsStone) attackerPlayer.RaiseKillToQuests(this);
                 if (this is not MonsterEntity { GivesNothing: true }) aligned.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)aligned.GetPoint(EPoint.LEVEL), aligned.Alignment,
-                    aligned.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
+                    aligned.WearsTheFasterByKillItem));
                 attackerPlayer.FeatureEvents.MonsterKilled.Raise(new(attackerPlayer, this));
             }
         }

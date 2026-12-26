@@ -50,6 +50,7 @@ public static class ServiceExtensions
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Death.IsValid, DeathOptions.Error)
+            .Validate(o => o.Special.IsValid, "Game:Special: every kind needs a name and a list, PutOnAfterAttackMs goes from 0 to 60000, WarnMinutes from 0 to 1440 and SaveMinutes from 1 to 1440")
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,

@@ -145,6 +145,12 @@ public static class ItemExtensions
             return EquipmentSlot.ARROW;
         }
 
+        // a special item (the type is checked where it is worn): the first of the two special places; the equipment window picks the second when this one is taken
+        if ((wearFlags & EWearFlags.UNIQUE) == EWearFlags.UNIQUE)
+        {
+            return EquipmentSlot.UNIQUE1;
+        }
+
         // Unknown wear flags: not equippable (avoid crashing the packet handler on odd protos)
         return null;
     }

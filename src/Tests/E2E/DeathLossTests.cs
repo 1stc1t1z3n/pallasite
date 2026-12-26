@@ -104,4 +104,42 @@ public sealed class DeathLossTests
         await server.OnTheTickAsync(() => now = player.GetPoint(EPoint.EXPERIENCE));
         now.Should().Be(1_000 - lost);
     }
+
+    /// <summary>
+    /// The charm in the list of the items that halve the loss, worn in a special place through the client's own packet: the death takes half of the 3 %,
+    /// the client is told that half, and the charm stays on
+    /// </summary>
+    [Fact]
+    public async Task AWornCharmOfTheList_HalvesTheLoss_TheClientIsToldTheHalf_AndTheCharmStaysAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent, o.Restart.HereSeconds, o.Death.HalfLossItems) = (1, 1, 3, 0, [TestServer.HalvingCharm]) };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("amuleto", "Amuleto", ct);
+        await using var _b = bot;
+        var player = server.Player("Amuleto");
+        await server.GiveItemAsync(player, TestServer.HalvingCharm);
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.HalvingCharm, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.HalvingCharm && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+        uint needed = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 4; // the seed table has five levels
+            player.Player.Experience = 1_000;
+            needed = player.GetPoint(EPoint.NEEDED_EXPERIENCE);
+            player.Damage(dog, EDamageType.NORMAL, 1_000_000);
+        });
+
+        await bot.ChatAsync("/restart_here", ct);
+
+        var half = (uint)((long)needed * 3 / 100) / 2;
+        needed.Should().BeGreaterThan(0u);
+        await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.EXPERIENCE && p.Amount == -(int)half, HeadlessClient.DefaultTimeout, ct);
+        var (now, charm) = (0u, 0u);
+        await server.OnTheTickAsync(() => (now, charm) = (player.GetPoint(EPoint.EXPERIENCE), player.Inventory.EquipmentWindow.Unique1?.ItemId ?? 0));
+        (now, charm).Should().Be((1_000 - half, TestServer.HalvingCharm));
+    }
 }

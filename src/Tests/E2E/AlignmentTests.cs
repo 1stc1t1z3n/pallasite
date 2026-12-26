@@ -95,4 +95,26 @@ public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer
         chivalric.Should().BeGreaterThan(neutral, "the best rank adds 5 %");
         negative.Should().BeLessThan(chivalric).And.BeLessThan(neutral + neutral / 10, "a negative rank adds nothing");
     }
+
+    /// <summary>The item of the original that makes the rank rise faster by kill, worn in a special place, doubles what a kill gives a negative rank (7 to 14)</summary>
+    [Fact]
+    public async Task TheFasterRankItem_WornInASpecialPlace_DoublesTheRiseOfAKillAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("veloz", "Veloz", ct);
+        await using var _b = bot;
+        var player = server.Player("Veloz");
+        await server.GiveItemAsync(player, TestServer.FasterRankRing);
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.FasterRankRing, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.FasterRankRing && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => player.AddAlignment(-10005 - player.Alignment));
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await TestServer.KillAsync(bot, player, dog, ct);
+        await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.RankPoints == -999, HeadlessClient.DefaultTimeout, ct);
+
+        player.Alignment.Should().Be(-10005 + 14);
+    }
 }
