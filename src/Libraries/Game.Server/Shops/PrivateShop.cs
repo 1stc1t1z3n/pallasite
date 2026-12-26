@@ -116,11 +116,15 @@ internal sealed class PrivateShop
         {
             var blocks = near is MonsterEntity { Proto.Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO } || near is PlayerEntity { OwnShop: not null } &&
                 !ReferenceEquals(near, owner);
-            if (blocks && owner.DistanceTo(near) < options.MinDistance) return p => p.SendText(Texts.PrivateShops.TooNear, options.MinDistance);
+            if (blocks && owner.DistanceTo(near) < options.MinDistance) return p => p.SendText(Texts.PrivateShops.TooNear, (options.MinDistance + 99) / 100);
         }
 
         return null;
     }
+
+    /// <summary>The name a player reads for an item, for the texts that name one</summary>
+    internal static string ItemName(IItemManager items, uint vnum) =>
+        items.GetItem(vnum) is { } p ? (p.TranslatedName.Length > 0 ? p.TranslatedName : p.Name) : "?";
 
     /// <summary>
     /// Opens the shop of the packet or says why not (a text for the owner, nothing changes). The packet is never
@@ -129,6 +133,8 @@ internal sealed class PrivateShop
     /// </summary>
     internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
+        // first: ending a dialog runs the rest of its script, which may change what is checked below (the bag, the yang, the place)
+        owner.EndQuestions();
         var items = owner.ItemManager;
         if (owner.WhyNot(Activity.OpenShop) is { } why0)
         {
@@ -184,14 +190,14 @@ internal sealed class PrivateShop
 
             if (owner.IsHeld(item))
             {
-                owner.SendText(Texts.PrivateShops.ItemHeld);
+                owner.SendText(Texts.PrivateShops.ItemHeld, ItemName(items, item.ItemId));
                 return null;
             }
 
             var proto = items.GetItem(item.ItemId);
             if (proto is null || (proto.AntiFlags & WayOut.PrivateShop) != 0 || item.Bound)
             {
-                owner.SendText(Texts.PrivateShops.ItemNotAllowed);
+                owner.SendText(Texts.PrivateShops.ItemNotAllowed, ItemName(items, item.ItemId));
                 return null;
             }
 
@@ -296,6 +302,7 @@ internal sealed class PrivateShop
     internal void Visit(PlayerEntity visitor)
     {
         if (_closed || ReferenceEquals(visitor, Owner)) return;
+        visitor.EndQuestions(); // a password or a question of a dialog left unanswered is no reason
         if (visitor.Storage.IsActive)
         {
             visitor.SendText(Texts.PrivateShops.StorageOpen);

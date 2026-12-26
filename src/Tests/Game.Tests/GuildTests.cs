@@ -329,6 +329,41 @@ public class GuildTests(TestDatabases databases)
         (await gm.GetJoinPenaltyAsync(1, ct)).Should().Be(new GuildJoinPenalty(0, 0));
     }
 
+    /// <summary>A member who is offline when the guild is disbanded, or when he is removed, gets the waiting time as one who left: it is written on the database row</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task OfflineMembers_GetTheWaitingTime_WhenRemovedOrTheGuildIsDisbandedAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var services = await SetupServicesAsync(time, database: (provider, await databases.CreateAsync(provider)));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var guild = (await gm.GetGuildForPlayerAsync(1, ct))!;
+        var db = services.GetRequiredService<GameDbContext>();
+        foreach (var id in new uint[] { 2, 3 })
+        {
+            db.Players.Add(new Player
+            {
+                Id = id, AccountId = Guid.NewGuid(), Name = $"Fora{id}", Empire = EEmpire.SHINSOO,
+                CreatedAt = default, UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 1,
+                Experience = 0, Gold = 0, St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1,
+                Mana = 1, Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0,
+                AvailableSkillPoints = 0
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        (await gm.AddMemberAsync(guild.Id, 2, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
+        (await gm.AddMemberAsync(guild.Id, 3, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
+
+        (await gm.TryRemoveMemberAsync(guild.Id, 2, ct)).Should().BeTrue(); // nobody is logged in: removed from the row
+        await gm.RemoveGuildAsync(guild.Id, ct);
+
+        (await gm.GetJoinPenaltyAsync(2, ct)).Should().Be(new GuildJoinPenalty(1, 0), "removed");
+        (await gm.GetJoinPenaltyAsync(3, ct)).Should().Be(new GuildJoinPenalty(1, 0), "a member of a guild that was disbanded");
+        (await gm.GetJoinPenaltyAsync(1, ct)).Should().Be(new GuildJoinPenalty(1, 1), "the leader gets both");
+    }
+
     // S2-07 (review of #167): two accepts for the last slot at once; one gets in, the guild stays at its maximum
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]

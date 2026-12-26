@@ -176,6 +176,21 @@ public sealed class HitBonusTests : IDisposable
         (_target.IsStunned, _target.IsSlowed).Should().Be((false, false));
     }
 
+    /// <summary>Several items with the immunity do not add up: it is one flag, held 9 times in 10 whatever they give together</summary>
+    [Fact]
+    public void ImmunityToStun_FromSeveralItems_StaysNineInTen()
+    {
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+        Give(_target, EApplyType.IMMUNE_STUN, 1);
+        _target.AddAffect(9500, EApplyType.IMMUNE_STUN, 50, 0, 3600, 0); // a second item
+        _target.AddAffect(9501, EApplyType.IMMUNE_STUN, 50, 0, 3600, 0); // and a third
+        _target.Random = FixedRandom.Highest; // the one roll in ten the immunity does not hold
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+
+        _target.IsStunned.Should().BeTrue("three items hold no better than one");
+    }
+
     [Fact]
     public void ReflectMelee_SendsAPlainMeleeHitBack_AndNotACursesOrAKillingOne()
     {

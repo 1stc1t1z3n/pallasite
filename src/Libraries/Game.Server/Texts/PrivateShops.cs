@@ -24,8 +24,8 @@ public static partial class Texts
             "You can only open a shop in the safe zone of a village.");
 
         public static readonly Text TooNear = new("private-shop.too-near",
-            "Estás demasiado perto de um NPC ou de outra loja. Afasta-te pelo menos {0} unidades.",
-            "You are too close to an NPC or another shop. Move at least {0} units away.");
+            "Estás demasiado perto de um NPC ou de outra loja. Afasta-te pelo menos {0} metros.",
+            "You are too close to an NPC or another shop. Move at least {0} metres away.");
 
         public static readonly Text CannotOpen = new("private-shop.cannot-open",
             "Não podes abrir uma loja agora.",
@@ -56,12 +56,12 @@ public static partial class Texts
             "The shop has an item that is not in your inventory.");
 
         public static readonly Text ItemHeld = new("private-shop.item-held",
-            "Um dos itens está em uso e não pode ser vendido agora.",
-            "One of the items is in use and cannot be sold now.");
+            "{0} está em uso e não pode ser vendido agora.",
+            "{0} is in use and cannot be sold now.");
 
         public static readonly Text ItemNotAllowed = new("private-shop.item-not-allowed",
-            "Um dos itens não pode ser vendido numa loja.",
-            "One of the items cannot be sold in a shop.");
+            "{0} não pode ser vendido numa loja.",
+            "{0} cannot be sold in a shop.");
 
         public static readonly Text BadPrice = new("private-shop.price",
             "Cada item precisa de um preço válido, acima de 0 e abaixo do limite de yang.",

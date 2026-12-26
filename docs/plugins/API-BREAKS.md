@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The client is shown what a bound item refuses: `IPlayerEntity.ItemManager`, `ItemExtensions.AntiFlagsOnTheWire`
+
+- `IPlayerEntity` has a new member, `IItemManager ItemManager { get; }`, which a plugin that implements it (a test double) adds.
+- `ItemInstance.AntiFlagsOnTheWire(ItemData?)` gives the anti flags of this very item: the table's plus giving, dropping, selling, the storage and a private shop when it is bound.
+  `SendItem` and the storage window put it in the existing `AntiFlags` field of `SetItem` / `SafeboxSetItem`; the packet layout does not change.
+
 ## Scores: set, raise, recent entries, class and guild: `ScoreChange`, `ScoreEntry`, `ScoreLine`, `IScores`
 
 - `ScoreChange` has two new optional members, `Op` (`ScoreOp.Add` by default, `Set`, `RaiseTo`) and `From`, with the factories `ScoreChange.SetTo(list, player, value)`
@@ -636,3 +642,7 @@ Not breaking: `IArenaMatches.ViewOf(playerId)` is a new member with a default bo
 ## Names of the data files, and numbers in texts
 
 Breaking only for code that reads `item_proto` or `mob_proto` itself with the models: `ItemData.Name` and `TranslatedName`, and `MonsterData.Name` and `TranslatedName`, are read one byte to one char (ISO-8859-1) instead of EUC-KR and ASCII; the game decodes `Name` as EUC-KR (the internal name that the drop files use; for monsters it was ASCII, and nothing looks a monster up by it) and `TranslatedName` with `Game:Data:NameEncoding` (`IItemManager` and `IMonsterManager` give the decoded names, nothing changes for a plugin that uses them). `Text.Format`, `Text.Line` and what is built on them write a whole number of 1000 or more with the separator of the language (`600.000`, `600,000`); `TextFormat` is the new class that does it.
+
+## A refine that fails and keeps the item (the magic stone)
+
+Not breaking: `MoveReason.UpgradeKept` (36) is new; it counts in the economy totals (the materials, the scroll and the yang of a failed refine are destroyed). A plugin that switches on every `MoveReason` should handle it. What did change: a refine that failed and lowered or kept the item (a blessing scroll, the magic stone, a scroll with its own chance) was logged as `UpgradeSuccess` (6) and is now logged as `UpgradeKept` (36), so a plugin or a report that counted those under 6 sees them under 36. `UpgradeSuccess` is only a success again, and `UpgradeFailed` (7) is still the item destroyed. `PlayerEntity.RefineAsync` has a new optional parameter `failed`; `RefineScrollKind` has the new member `Stone` (5), written `stone` in `refine_scrolls.txt`.

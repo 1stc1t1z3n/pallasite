@@ -21,6 +21,10 @@ public static partial class Texts
         public static readonly Text DeathLost = new("combat.death-lost",
             "Perdeste {0} de experiência com a morte.", "You lost {0} experience in the death.");
 
+        public static readonly Text DeathMayCost = new("combat.death-may-cost",
+            "Se recomeçares aqui, podes perder experiência. Na cidade não perdes nada.",
+            "If you restart here, you may lose experience. In town you lose nothing.");
+
         public static readonly Text DeathNothingLost = new("combat.death-nothing-lost",
             "A morte não te custou experiência.", "The death cost you no experience.");
 
