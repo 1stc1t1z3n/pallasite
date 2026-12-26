@@ -18,7 +18,7 @@ The short name in the Source column is a link to the page.
 | DIFFERENT ON PURPOSE | A decision, written where the row says |
 | WRONG | A public source or our own check says otherwise |
 | MISSING | The server does not have the rule |
-| UNKNOWN | No reliable answer. `Q` = the number of the question asked. A test of ours may still pin our choice |
+| UNKNOWN | No reliable answer. A test of ours may still pin our choice |
 
 - The sources are public wikis and player guides. Most describe **today's** game, which is not always the classic one. A
   WRONG against such a page is a lead for the owner to decide, not an order to change: combat and pace do not change
@@ -83,7 +83,7 @@ The short name in the Source column is a link to the page.
 | Reflection of a plain melee hit | the share of the damage so far goes back, before the critical | no public source | the same amount, dealt at the end of the hit; `S/World/Entities/Entity.cs:977` | `HitBonusTests.ReflectMelee_TheAttackersCriticalDoesNotDoubleWhatComesBack` | CONFIRMED |
 | Reflection of a magic hit (reflect curse) | none | - | a bonus of ours, of the final damage; `S/World/Entities/PlayerEntity.HitBonuses.cs:62` | `HitBonusTests.ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne` | DIFFERENT ON PURPOSE |
 | Poison tick and the dark protection | the tick goes through the shield and the 90 % | no public source | the same; `S/World/Entities/Entity.cs:934` | `PoisonTests.ThePoisonTick_GoesThroughTheDarkProtection_LikeAnyHit` | CONFIRMED |
-| Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there | - | MISSING |
+| Item shop attack and defence percents (at most +300 and -200) | taken after the 90 % rule | no public source | not there: the item shop sells looks only (owner's decision) | - | DIFFERENT ON PURPOSE |
 | The ruler's blessing of the kingdom (+10 % attacker's, -10 % victim's) | taken after the 90 % rule | no public source | not there | - | MISSING |
 | Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | CONFIRMED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
@@ -105,7 +105,7 @@ The short name in the Source column is a link to the page.
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
-| Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN Q43 |
+| Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
 
@@ -158,7 +158,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
-| A scroll that keeps the level on failure | a wiki names a magic stone; our own check found none | [upgrade] | no such kind; `S/PlayerUtils/RefineTables.cs:15` | - | UNKNOWN Q25 |
+| A scroll that keeps the level on failure | a wiki names a magic stone; our own check found none | [upgrade] | no such kind; `S/PlayerUtils/RefineTables.cs:15` | - | UNKNOWN |
 | Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
 | Percent bonus to maximum HP and SP | adds at most 3,500 HP and 800 SP | no public source | `S/World/Entities/PlayerEntity.cs:579` | `EquipmentBonusTests` | CONFIRMED |
@@ -179,7 +179,7 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Aggressive sight | from the monster data; with 0 in the data the monster never attacks first, but fights back | no public source | from the data; with 0 it takes 20 m and does attack first (the data folder this was checked against has no aggressive monster with 0 in its sight); `S/World/AI/SimpleBehaviour.cs:104` | `AggressiveMonsterTests` | WRONG |
+| Aggressive sight | from the monster data; with 0 in the data the monster never attacks first, but fights back | no public source | the same: from the data, 0 sees nobody and the monster fights back when hit; `S/World/AI/SimpleBehaviour.cs:786` | `AggressiveMonsterTests.WithASightOfZero_ItNeverAttacksFirst_ButFightsBack` | CONFIRMED |
 | Giving up a chase: distance | target 40 m away: it forgets the target and stays where it is | no public source | `S/World/AI/SimpleBehaviour.cs` (`GIVE_UP_DISTANCE`) | `AggressiveMonsterTests.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
 | Giving up a chase: time | 15 s without being HIT and more than 50 m from where it was last hit (born, when never hit); one that cannot move: 15 s with the target out of reach; in a group only the leader decides | no public source | `S/World/AI/SimpleBehaviour.cs` (`Update`, `FollowedLeader`) | `AggressiveMonsterTests.GivesUpAfterFifteenSeconds_GoesHome_ThenAttacksWhoIsInSight`, `.ADodgingPlayerNearItsPlace_NeverMakesAMovingMonsterGiveUp`, `.ThatCannotMove_GivesUpAfterFifteenSecondsOutOfReach_AndStays`, `.InAGroup_OnlyTheLeaderGivesUp_TheFollowerGoesToIt` | CONFIRMED |
 | Poison keeps a chase alive | the poison of the target counts as a hit | no public source | each tick of poison is damage dealt by the target, so the 15 s without a hit start over; `S/World/Entities/Entity.Status.cs`, `S/World/AI/SimpleBehaviour.cs` (`Hurt`) | `AggressiveMonsterTests.APoisonedMonster_IsNotGivenUpOn_WhileTheTargetsPoisonRuns` | CONFIRMED |
@@ -282,11 +282,11 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 71 |
+| CONFIRMED | 72 |
 | TESTED | 18 |
-| DIFFERENT ON PURPOSE | 15 |
-| WRONG | 1 |
-| MISSING | 20 |
+| DIFFERENT ON PURPOSE | 16 |
+| WRONG | 0 |
+| MISSING | 19 |
 | UNKNOWN | 7 |
 | All | 165 |
 
@@ -296,20 +296,13 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
-| 1 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
-| 2 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
-| 3 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 4 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 5 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 6 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 7 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 8 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 9 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 10 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 11 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 12 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
-| 13 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
-| 14 | A monster with 0 in its aggressive sight takes 20 m and attacks first; the classic one never attacks first | WRONG | S | A monster with sight 0 stands still while a player passes, and fights back when hit |
+| 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 4 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 5 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 6 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 7 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
