@@ -39,7 +39,7 @@ every `time` seconds of its data, counted from its own start, and at a turn fill
 
 - A group is missing once the body of the leader it came with is removed (not "the first one alive"): its followers may stand on. At a turn the old
   group joins the place's leaderless ones and a new group comes.
-- The limit: a place does not fill while the monsters left there without a leader number `MaxLeaderlessGroups` (default 2, `0` is no limit) times its
+- The limit: a place does not fill while the monsters left there without a leader number `MaxLeaderlessGroups` (default 2; `0` is no limit but for a ceiling of 10) times its
   largest group or more. With only leaders killed for an hour the ground stops near 2 to 2.5 times its normal count (a test with a group of 4 ends at
   8 to 10), not at one group an interval.
 - The clocks start within 16 s of the start of the map, so the places fire in step. `SpreadClocks` makes the first turn of each place a random moment

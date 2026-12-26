@@ -4344,7 +4344,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         // While the ownership lasts, only the owner picks the item up; a member of the owner's party who picks it up hands it to the owner
-        // (who must be alive on this map, within PartyExperience.Range of the item, and have room). A stranger, in a party or not, is refused.
+        // (who must be able to receive a reward, on this map, within PartyExperience.Range of the item, and have room). A stranger, in a party or not, is refused.
         PlayerEntity? receiver = null;
         if (!string.IsNullOrEmpty(groundItem.OwnerName) && !string.Equals(groundItem.OwnerName, Name))
         {
@@ -4441,7 +4441,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private PlayerEntity? OwnerInMyParty(IGroundItem groundItem)
     {
         if (Party is not { } party || _world.GetPlayer(groundItem.OwnerName!) is not PlayerEntity owner) return null;
-        if (owner.LeftTheGame || owner.Dead || owner.Map != Map || owner.Party?.Id != party.Id) return null;
+        if (!owner.CanReceiveReward || owner.Map != Map || owner.Party?.Id != party.Id) return null;
         return MathUtils.DistanceApprox(owner.PositionX - groundItem.PositionX, owner.PositionY - groundItem.PositionY) < PartyExperience.Range
             ? owner : null;
     }

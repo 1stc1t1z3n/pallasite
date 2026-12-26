@@ -908,7 +908,7 @@ public class Map : IMap, IMovementTerrain
             foreach (var g in leaderless) left += g.Monsters.Count;
         }
 
-        if (_maxLeaderless > 0 && left >= _maxLeaderless * largest) return;
+        if (left >= (_maxLeaderless > 0 ? Math.Min(_maxLeaderless, RespawnOptions.LeaderlessCeiling) : RespawnOptions.LeaderlessCeiling) * largest) return;
         SpawnGroup(new MonsterGroup { SpawnPoint = spawnPoint });
     }
 

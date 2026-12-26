@@ -180,7 +180,7 @@ public class RespawnOptions
 
     /// <summary>
     /// With <see cref="Classic"/>: a place does not fill while the monsters left there without a leader number this many of its largest groups
-    /// or more (the classic game stops near 2). 0: no limit
+    /// or more (the classic game stops near 2). 0: no limit, but there is still a ceiling of <see cref="LeaderlessCeiling"/> of them
     /// </summary>
     public int MaxLeaderlessGroups { get; set; } = 2;
 
@@ -189,6 +189,9 @@ public class RespawnOptions
     /// place is a random moment of its own time, so the map fills evenly
     /// </summary>
     public bool SpreadClocks { get; set; }
+
+    /// <summary>The most a place keeps without a leader, in its largest groups, whatever the limit says (0 is not infinite: a pile is a risk for the map)</summary>
+    public const int LeaderlessCeiling = 10;
 
     public bool IsValid => MaxLeaderlessGroups >= 0 && ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
                                                                          (m.Value.MinFactor is not { } f || ValidFactor(f)));

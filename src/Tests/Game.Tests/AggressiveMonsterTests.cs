@@ -1,8 +1,10 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Core.Utils;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -24,11 +26,16 @@ public class AggressiveMonsterTests
     }
 
     private static (TickWorld World, MonsterEntity Mob, PlayerEntity Player) Setup(int players = 1,
-        bool aggressive = true, int mobs = 1, Func<Coordinates, EMapAttributes>? ground = null)
+        bool aggressive = true, int mobs = 1, Func<Coordinates, EMapAttributes>? ground = null, bool leash = true)
     {
-        var world = new TickWorld(mobs: mobs, players: players, spreadMobs: true, dice: new Random(1), ground: ground);
+        var world = new TickWorld(mobs: mobs, players: players, spreadMobs: true, dice: new Random(1), ground: ground,
+            // no leash: the random steps do not bring a monster that was led away back to its place (the leash is a rule of its own)
+            configure: leash ? null : services => services.PostConfigure<Pallasite.Game.Extensions.GameOptions>(o => o.Battle.Aggro.WanderRadius = 0));
         var mob = world.Monsters[0];
-        foreach (var other in world.Monsters) ((SimpleBehaviour)other.Behaviour!).IsAggressive = aggressive;
+        foreach (var other in world.Monsters)
+        {
+            ((SimpleBehaviour)other.Behaviour!).IsAggressive = aggressive;
+        }
         foreach (var p in world.Players)
         {
             p.Health = int.MaxValue;
@@ -573,6 +580,94 @@ public class AggressiveMonsterTests
         world.Tick(10); // the follower follows the leader's state on its next update
         follower.Target.Should().BeNull("the leader let go");
         follower.State.Should().Be(EEntityState.MOVING, "more than 10 m from its leader");
+    }
+
+    /// <summary>
+    /// The follower sees a player outside its leader's sight: the group takes him as one, once. The follower does not let him go at its next
+    /// update (the leader had none) to take him again, over and over
+    /// </summary>
+    [Fact]
+    public void AFollowerThatSeesAPlayerTheLeaderDoesNot_GivesHimToTheLeader_OneChaseNoStartAndStop()
+    {
+        var (world, leader, player) = Setup(mobs: 2);
+        using var _w = world;
+        var follower = world.Monsters[1];
+        var group = new Pallasite.Game.World.MonsterGroup();
+        foreach (var m in world.Monsters) ((Pallasite.Game.World.Map)m.Map!).Join(group, m);
+        var (x, y) = (leader.PositionX, leader.PositionY);
+        follower.Move(x, y + 1500);
+
+        player.Move(x, y + 3000); // 15 m from the follower, 30 m from the leader: sight is 20 m
+
+        var starts = 0;
+        var had = false;
+        for (var i = 0; i < 300; i++)
+        {
+            world.Tick(10);
+            var has = follower.Target is not null;
+            if (has && !had) starts++;
+            had = has;
+        }
+
+        starts.Should().Be(1, "one chase");
+        follower.Target.Should().Be(player);
+        leader.Target.Should().Be(player, "the group attacks as one");
+    }
+
+    private static void MoveAway(TickWorld world, MonsterEntity mob, int dx)
+    {
+        mob.Move(mob.PositionX + dx, mob.PositionY);
+    }
+
+    /// <summary>Our own addition (different on purpose): idle more than 50 m from home for a minute with nobody in its sight, it walks home</summary>
+    [Fact]
+    public void AnIdleMonsterFarFromHome_WalksHomeAfterAMinuteWithNobodyThere()
+    {
+        var (world, mob, _) = Setup(aggressive: false, leash: false);
+        using var _w = world;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        MoveAway(world, mob, 6000);
+
+        // the second its walk home begins: it is going to where it was born
+        var started = -1;
+        for (var second = 1; second <= 120 && started < 0; second++)
+        {
+            Run(world, 1000);
+            if (mob.State == EEntityState.MOVING && MathUtils.Distance(mob.TargetPositionX, mob.TargetPositionY, x, y) < 1500) started = second;
+        }
+
+        started.Should().BeInRange(60, 82, "a minute of being idle, far from home, with nobody in its sight, seen at its next step (10 to 20 s apart)");
+    }
+
+    [Fact]
+    public void AnIdleMonsterFarFromHome_StaysWhileAPlayerIsInItsSight()
+    {
+        var (world, mob, player) = Setup(aggressive: false, leash: false);
+        using var _w = world;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        MoveAway(world, mob, 6000);
+        player.Move(mob.PositionX + 1000, mob.PositionY);
+
+        Run(world, 150_000);
+
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeGreaterThan(3500, "somebody is there");
+    }
+
+    [Fact]
+    public void WhenALeaderWalksHome_ItsFollowersGoWithIt()
+    {
+        var (world, leader, _) = Setup(aggressive: false, mobs: 2, leash: false);
+        using var _w = world;
+        var follower = world.Monsters[1];
+        var group = new Pallasite.Game.World.MonsterGroup();
+        foreach (var m in world.Monsters) ((Pallasite.Game.World.Map)m.Map!).Join(group, m);
+        var (fx, fy) = (follower.PositionX, follower.PositionY);
+        MoveAway(world, leader, 6000);
+        MoveAway(world, follower, 6000);
+
+        Run(world, 150_000);
+
+        MathUtils.Distance(follower.PositionX, follower.PositionY, fx, fy).Should().BeLessThan(2500);
     }
 
     /// <summary>A monster hitting a player who stays at reach does not give up for no reason</summary>

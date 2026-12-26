@@ -200,13 +200,15 @@ internal static class DamageSplit
     public static int TurnOrder(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible, long total, Span<int> order)
     {
         var count = 0;
+        Span<long> sums = stackalloc long[damage.Length]; // each character's sum, once
         for (var i = 0; i < damage.Length; i++)
         {
-            if (!eligible[i] || FirstOf(player, eligible, i) != i || SumOf(player, damage, eligible, i) * 10 < total) continue;
+            if (!eligible[i] || FirstOf(player, eligible, i) != i) continue;
+            var sum = sums[i] = SumOf(player, damage, eligible, i);
+            if (sum * 10 < total) continue;
             // an insertion by the sum, behind those with as much: the table is 72 lines at most
             var at = count++;
-            var sum = SumOf(player, damage, eligible, i);
-            while (at > 0 && SumOf(player, damage, eligible, order[at - 1]) < sum)
+            while (at > 0 && sums[order[at - 1]] < sum)
             {
                 order[at] = order[at - 1];
                 at--;

@@ -705,7 +705,7 @@ public abstract partial class Entity : IEntity
     /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
     internal void GiveKillExperience(PlayerEntity killer)
     {
-        var experience = this is MonsterEntity called ? called.ExperienceForPlayers() : (int)GetPoint(EPoint.EXPERIENCE);
+        var experience = this is MonsterEntity called ? called.ExperienceForPlayers() : (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE));
         if (this is MonsterEntity mob && mob.GiveSplitExperience(killer, experience)) return;
         GiveShare(killer, experience, alone: false);
     }
@@ -743,7 +743,7 @@ public abstract partial class Entity : IEntity
     /// experience to <paramref name="shares"/> (no allocation: rule 5). Returns how many.
     /// </summary>
     internal int KillShares(PlayerEntity killer, Span<int> shares) =>
-        KillShares(killer, shares, (int)GetPoint(EPoint.EXPERIENCE), alone: false);
+        KillShares(killer, shares, (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE)), alone: false);
 
     /// <summary>The same for a part of the monster's experience; <paramref name="alone"/>: the killer shares with nobody</summary>
     internal int KillShares(PlayerEntity killer, Span<int> shares, int experience, bool alone)
@@ -965,7 +965,7 @@ public abstract partial class Entity : IEntity
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
                 // the alignment of a kill is the biggest damager's alone, not the killer's (read before the experience frees the table)
-                var aligned = (this as MonsterEntity)?.DropOwner() ?? attackerPlayer;
+                var aligned = (this as MonsterEntity) is { } killed ? killed.KillOwner ?? killed.DropOwner() ?? attackerPlayer : attackerPlayer;
                 attackerPlayer.BonusesOfAKill();
                 // a stone is hit by several groups at once: the kill is told to each of them (before the damage table is freed)
                 if (this is MonsterEntity { IsStone: true } stone) stone.RaiseKillToDamagers(attackerPlayer);

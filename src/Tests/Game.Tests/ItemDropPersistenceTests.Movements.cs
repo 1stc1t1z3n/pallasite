@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using CsCheck;
 using Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -74,6 +74,37 @@ public partial class ItemDropPersistenceTests
         var trail = await scope.ServiceProvider.GetRequiredService<IMovementRepository>().GetItemTrailAsync(item.Id,
             token: TestContext.Current.CancellationToken);
         trail.Select(x => x.Id).Should().Equal(lines.Select(x => x.Id));
+    }
+
+    /// <summary>
+    /// A member of the owner's party picks an owned item up: the log says it came to the owner (from the ground, picked up). The log has
+    /// no column for who bent down for it: only the player it came to is recorded.
+    /// </summary>
+    [Fact]
+    public async Task AnItemHandedToItsOwner_IsLoggedAsPickedUpByTheOwner()
+    {
+        var item = await GiveStackAsync(5);
+        await AddPlayerRowAsync(OTHER_PLAYER, "Other");
+        var map = NewMap();
+        _player.Map = map;
+        using var owner = OtherPlayer(OTHER_PLAYER, "Other", map);
+        var party = new Pallasite.API.Game.Party.PartyData
+        {
+            LeaderId = PLAYER_ID, Members = [new Pallasite.API.Game.Party.PartyMember(PLAYER_ID, _player.Name), new Pallasite.API.Game.Party.PartyMember(OTHER_PLAYER, owner.Name)],
+        };
+        _player.SetParty(party);
+        owner.SetParty(party);
+        _world.GetPlayer(owner.Name).Returns(owner);
+        await _player.DropItemAsync(item, 5);
+        await ClearLogAsync();
+
+        await _player.PickupAsync(Ground(item, 5, owner: owner.Name));
+
+        var (lines, _) = await LogAsync();
+        lines.Select(x => (x.Reason, x.FromPlayerId, x.ToPlayerId, x.Count)).Should().Equal(
+            (R(MoveReason.PickedUp), (uint?)null, (uint?)OTHER_PLAYER, 5));
+        owner.Inventory.Items.Should().ContainSingle();
+        _player.Inventory.Items.Should().BeEmpty();
     }
 
     [Fact]

@@ -106,7 +106,7 @@ public class ClassicRespawnTests
     }
 
     [Fact]
-    public void WithNoLimit_TheSameKillsPileUp()
+    public void WithNoLimit_TheSameKillsPileUp_ToTheCeilingOfTenGroups()
     {
         using var world = Ground(1, On(limit: 0));
         var point = world.Monsters[0].Group!.SpawnPoint!;
@@ -117,7 +117,7 @@ public class ClassicRespawnTests
             for (var t = 0; t < 10; t++) world.ServerTick(100);
         }
 
-        Alive(world).Should().BeGreaterThan(30);
+        Alive(world).Should().BeInRange(40, 48, "10 groups of 4 without a leader, and the one that stands");
     }
 
     /// <summary>With the clocks off step, every place starts within 16 s of the map: 100 places killed together come back in a short window</summary>

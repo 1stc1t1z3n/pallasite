@@ -73,6 +73,7 @@ public class SimpleBehaviour : IBehaviour
     // is in sight is not a target until it gets there or is hit, or the same player brings it back at once and the
     // two rules (the time and the distance from the last hit) start over
     private bool _returning;
+    private ServerTimestamp? _farSince;
     // the weight of each one who fought it (AggroOptions), apart from the damage that shares the drops and the experience
     private readonly Dictionary<uint, double> _weights = new();
     private readonly AggroOptions _aggro;
@@ -99,6 +100,8 @@ public class SimpleBehaviour : IBehaviour
 
     private const long RETURN_TIMEOUT_MS = 15000;
     private const double RETURN_DISTANCE = 5000; // return to spawn if last attack >50m away
+    private const double HOME_DISTANCE = 5000; // idle further than 50 m from its birth place
+    private const long HOME_IDLE_MS = 60000; // for a minute with nobody in its sight, it walks home
     private const double FOLLOW_DISTANCE = 1000; // a follower further than 10 m from its leader goes to it
     private const double GIVE_UP_DISTANCE = 4000; // stop chase if target >40m away
     // the sight used when the mob_proto AggressiveSight is 0
@@ -385,9 +388,12 @@ public class SimpleBehaviour : IBehaviour
         // hitting it every 10-20 s, out of the reach of the hits
         if (Target is null && _entity.State == EEntityState.IDLE)
         {
-            _nextMovementIn -= ctx.Delta;
+            // heading home: this step is not a random one
+            var home = GoHomeWhenLeftFar(ctx);
+            if (home) CalculateNextMovement();
+            else _nextMovementIn -= ctx.Delta;
 
-            if (_nextMovementIn <= TimeSpan.Zero)
+            if (!home && _nextMovementIn <= TimeSpan.Zero)
             {
                 // Move to random location
                 MoveToRandomLocation(ctx.Timestamp);
@@ -406,6 +412,59 @@ public class SimpleBehaviour : IBehaviour
     }
 
     /// <summary>
+    /// Our own addition (docs/qa/classic-parity.md, different on purpose): a monster (leader or single) that stands idle more than 50 m from its
+    /// birth place, with no target and no player in its sight for 60 s, walks home, and its followers with it. Nobody sees it, and monsters that
+    /// were pulled do not pile up where they do not belong. It reads only what the update already has: the idle state, the distance, the view.
+    /// </summary>
+    private bool GoHomeWhenLeftFar(TickContext ctx)
+    {
+        if (_entity is null || _proto is null) return false;
+        if (_weights.Count > 0 || _fleeTarget is not null || _returning || FollowedLeader() is not null ||
+            MathUtils.Distance(_entity.PositionX, _entity.PositionY, _spawnX, _spawnY) < HOME_DISTANCE)
+        {
+            _farSince = null;
+            return false;
+        }
+
+        if (_farSince is not { } since)
+        {
+            _farSince = ctx.Timestamp;
+            return false;
+        }
+
+        if (ctx.ElapsedSince(since) < TimeSpan.FromMilliseconds(HOME_IDLE_MS)) return false;
+        var sight = SightOf(_proto);
+        foreach (var near in _entity.NearbyEntities)
+        {
+            if (near is not IPlayerEntity { Dead: false }) continue;
+            long dx = near.PositionX - _entity.PositionX, dy = near.PositionY - _entity.PositionY;
+            if (dx * dx + dy * dy > (long)sight * sight) continue;
+            _farSince = ctx.Timestamp; // somebody is there: it stays
+            return false;
+        }
+
+        _farSince = null;
+        HeadHome(ctx.Timestamp);
+        if (_entity is MonsterEntity { Group: { } group })
+        {
+            foreach (var member in group.Monsters)
+            {
+                if (!ReferenceEquals(member, _entity) && !member.Dead && member.Behaviour is SimpleBehaviour follower) follower.HeadHome(ctx.Timestamp);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Walks to the place it was born, and does not take a target on the way</summary>
+    private void HeadHome(ServerTimestamp now)
+    {
+        if (_entity is null) return;
+        _returning = TryGoto(new Vector2(_spawnX, _spawnY), now) && _entity.State == EEntityState.MOVING;
+        CalculateNextMovement(); // the walk is not cut short by a random step
+    }
+
+    /// <summary>
     /// A target taken by sight, with no hit before: the time and the place the two rules of Update (15 s without a
     /// hit with the target out of reach, 5000 from where the last one was) count from
     /// </summary>
@@ -416,6 +475,9 @@ public class SimpleBehaviour : IBehaviour
         _lastAttackX = _spawnX; // never hit: the place it was born
         _lastAttackY = _spawnY;
         Target = player;
+        // the group attacks as one: a follower that sees a player the leader does not gives him to the leader, who decides for the group
+        // (or the follower would let go of him at its next update, and take him again, over and over); not while the leader walks home
+        if (FollowedLeader()?.Behaviour is SimpleBehaviour { Target: null, _returning: false, _fleeTarget: null } leader) leader.Aggro(player);
     }
 
     /// <summary>

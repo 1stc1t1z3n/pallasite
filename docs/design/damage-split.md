@@ -32,8 +32,10 @@ When the monster dies:
    characters who did at least a tenth of all the damage and are online, on the map and within 50 m (alive or dead), highest first, and
    begin again after the last; nobody with a tenth: nobody owns them. If the one whose turn it is has a party, the item goes to
    the next member in the party's own turn (one pointer in the party, kept from monster to monster, in the order of the members), who
-   must be online, alive and within 30 m; nobody fits: he keeps it. Yang has no owner. Only the owner picks an owned item up, as before
-   (the owner's party members too is not done).
+   must be online, alive and within 30 m; nobody fits: he keeps it. Yang has no owner. While the ownership lasts, the owner picks the item up,
+   or a member of the owner's own party does and the item goes to the owner: he must be able to receive a reward (online, alive, not leaving
+   or warping), on the same map, within 50 m of the item, and have room; otherwise the picker is told the item is not his, or that the
+   owner has no room, and it stays on the ground (still in his name until the ownership ends). A stranger, in a party or not, is refused.
 
 Alone on a monster, the split is the whole experience and the owner the killer: nothing changes against before.
 

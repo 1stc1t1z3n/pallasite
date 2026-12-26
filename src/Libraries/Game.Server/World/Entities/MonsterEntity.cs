@@ -164,7 +164,7 @@ public sealed class MonsterEntity : Entity
     /// </summary>
     internal int ExperienceForPlayers()
     {
-        var experience = (int)GetPoint(EPoint.EXPERIENCE);
+        var experience = (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE));
         if (CalledBy is not { Dead: false, IsStone: true } stone || stone.Map is not Map { IsCopy: false } || stone.Proto.Experience == 0) return experience;
         stone._extraExperience += experience - experience / 2;
         return experience / 2;
@@ -516,7 +516,7 @@ public sealed class MonsterEntity : Entity
         Span<int> leader = stackalloc int[DamageTable.MaxLines];
         Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
         var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded, out var top);
-        var experience = experienceToShare ?? (int)GetPoint(EPoint.EXPERIENCE);
+        var experience = experienceToShare ?? (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE));
         for (var l = 0; l < n; l++)
         {
             if (leader[l] != l) continue;
@@ -541,6 +541,9 @@ public sealed class MonsterEntity : Entity
     /// first found on a tie. He owns the drops when only one item falls and his level and bonuses make the drop tables. With no damage
     /// recorded, the one who landed the last hit.
     /// </summary>
+    /// <summary>The biggest damager as <see cref="CalculateDrops"/> found him, so the kill does not look for him twice (null: the drops did not run)</summary>
+    internal PlayerEntity? KillOwner { get; private set; }
+
     internal PlayerEntity? DropOwner()
     {
         if (LastAttacker is null || _damagers.Total <= 0) return LastAttacker;
@@ -730,7 +733,7 @@ public sealed class MonsterEntity : Entity
         // no drops if no killer
         if (LastAttacker is null) return;
         if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
-        var owner = DropOwner()!;
+        var owner = KillOwner = DropOwner()!;
 
         var drops = new List<ItemInstance>();
 

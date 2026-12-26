@@ -42,7 +42,7 @@ public class ClassicRewardTests
         IReadOnlyDictionary<string, string?>? settings = null)
     {
         var world = new TickWorld(mobs: 1, players: players, configure: configure, settings: settings, firstPlayerId: 1,
-            items: new TickAllocationTests.Protos(new ItemData { Id = 101, Size = 1 }, new ItemData { Id = 102, Size = 1 }));
+            items: new TickAllocationTests.Protos(new ItemData { Id = 101, Size = 1 }, new ItemData { Id = 102, Size = 1 }, new ItemData { Id = 103, Size = 50 })); // 103 fits no bag
         await ((ILoadable)world.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var mob = world.Monsters[0];
         for (var i = 0; i < world.Players.Count; i++)
@@ -455,5 +455,112 @@ public class ClassicRewardTests
         c.Inventory.Items.Should().BeEmpty();
         a.Inventory.Items.Should().BeEmpty();
         item.TryClaim().Should().BeTrue("nobody took it");
+    }
+
+    [Fact]
+    public async Task AMemberOfTheOwnersParty_IsRefused_WhenTheOwnerHasLeft()
+    {
+        var (world, mob) = await FightAsync(2, Drops(101));
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var party = PartyOf(a, b);
+        a.SetParty(party);
+        b.SetParty(party);
+        var item = await OwnedItemAsync(world, mob, a);
+        a.LeftTheGame = true;
+
+        await b.PickupAsync(item);
+
+        a.Inventory.Items.Should().BeEmpty();
+        item.TryClaim().Should().BeTrue("nobody took it");
+    }
+
+    /// <summary>The owner has no room: the item stays on the ground in his name, for him and for a member who tries, until the ownership ends</summary>
+    [Fact]
+    public async Task AnOwnersFullBag_LeavesTheItemOnTheGroundInHisName()
+    {
+        var (world, mob) = await FightAsync(2, Drops(103));
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var party = PartyOf(a, b);
+        a.SetParty(party);
+        b.SetParty(party);
+        var item = await OwnedItemAsync(world, mob, a);
+
+        await a.PickupAsync(item);
+        await b.PickupAsync(item);
+
+        item.OwnerName.Should().Be(a.Name);
+        a.Inventory.Items.Should().BeEmpty();
+        b.Inventory.Items.Should().BeEmpty();
+        item.TryClaim().Should().BeTrue("still there, for the owner when he has room");
+    }
+
+    /// <summary>The leader left: a party of one. The pointer of the turn may be anywhere (members change under it): it only picks among who is there</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(-3)]
+    public async Task AParty_OfOneLeaderWhoLeft_GivesTheTurnToTheOneThatIsThere_WhateverThePointer(int pointer)
+    {
+        var (world, mob) = await FightAsync(1, Drops(102, 101));
+        using var _w = world;
+        var a = world.Players[0];
+        var party = PartyOf(a);
+        party.ItemTurn = pointer;
+        a.SetParty(party);
+
+        Hit(mob, a, 100);
+
+        Owners(world, mob, 102, 101).Should().Equal(a.Name, a.Name);
+    }
+
+    [Fact]
+    public async Task AMemberWhoLeftThePartyBetweenTwoKills_IsSkipped_WithoutLosingAnItem()
+    {
+        var (world, mob) = await FightAsync(3, Drops(102, 101));
+        using var _w = world;
+        var (a, b, c) = (world.Players[0], world.Players[1], world.Players[2]);
+        var party = PartyOf(a, b, c);
+        party.ItemTurn = 2; // c is next
+        foreach (var p in new[] { a, b, c }) p.SetParty(party);
+        party.Members = [party.Members[0], party.Members[1]]; // c left: the list is shorter than the pointer
+
+        Hit(mob, a, 100);
+
+        Owners(world, mob, 102, 101).Should().OnlyContain(n => n == a.Name || n == b.Name);
+    }
+
+    /// <summary>The extra experience belongs to the stone that was called by; the next stone of the place starts from its own</summary>
+    [Fact]
+    public async Task TheStonesExtraExperience_DoesNotPassToTheNextStone()
+    {
+        var (world, mob) = await FightAsync(1);
+        using var _w = world;
+        var map = (Map)mob.Map!;
+        var first = map.SpawnMonster(44, 5, 5)!;
+        world.Tick(10);
+        mob.CalledBy = first;
+        Hit(mob, world.Players[0], 100);
+        first.GetPoint(EPoint.EXPERIENCE).Should().Be(150);
+        first.Die();
+        world.Tick(10);
+
+        var next = map.SpawnMonster(44, 5, 5)!;
+
+        next.GetPoint(EPoint.EXPERIENCE).Should().Be(100, "the proto's, nothing of the first");
+    }
+
+    [Fact]
+    public async Task AMonsterWithMoreExperienceThanAnIntCanHold_StillGivesTheCappedShare()
+    {
+        var (world, mob) = await FightAsync(1);
+        using var _w = world;
+        mob.Proto.Experience = uint.MaxValue;
+
+        Hit(mob, world.Players[0], 100);
+
+        world.Players[0].GetPoint(EPoint.EXPERIENCE).Should().BeGreaterThan(0, "not a negative number, which gives nothing");
     }
 }
