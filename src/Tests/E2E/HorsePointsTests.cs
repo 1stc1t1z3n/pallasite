@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
@@ -33,6 +34,8 @@ public sealed class HorsePointsTests
 
         await bot.WaitForAsync<CharacterPoints>(c => c.Points[(int)EPoint.DEFENCE_GRADE] == saddle, Timeout, ct);
 
+        // the points of the entry may still wait in the inbox with the on-foot defence: only what comes after the dismount may answer
+        while (bot.TryTake<CharacterPoints>(null, out var old)) { Debug.Assert(old is not null); }
         await Task.Delay(2200, ct); // two seconds between getting on and off
         await server.OnTheTickAsync(() => p.TryGetOffHorse());
         await bot.WaitForAsync<CharacterPoints>(c => c.Points[(int)EPoint.DEFENCE_GRADE] == foot, Timeout, ct);
