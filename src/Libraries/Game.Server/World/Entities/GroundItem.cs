@@ -37,6 +37,9 @@ public class GroundItem : Entity, IGroundItem
         OwnerName = ownerName;
     }
 
+    /// <summary>It lies there: its timers are events of the server</summary>
+    internal override bool AtRest => !PositionChanged && State != EEntityState.MOVING;
+
     // Atomic because pickup handlers still run on the connection threads (ADR-001 not done yet).
     public bool TryClaim() => Interlocked.Exchange(ref _claimed, 1) == 0;
 

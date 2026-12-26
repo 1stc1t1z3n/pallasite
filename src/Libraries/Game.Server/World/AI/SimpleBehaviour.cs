@@ -92,6 +92,7 @@ public class SimpleBehaviour : IBehaviour
     private const int FLEE_DISTANCE = 1500;
 
     // mob idle wander
+    private const int WANDER_MIN_MS = 10000, WANDER_MAX_MS = 20000, WANDER_MEAN_MS = (WANDER_MIN_MS + WANDER_MAX_MS) / 2;
     private const int MOVE_MIN_DISTANCE = 300;
     private const int MOVE_MAX_DISTANCE = 700;
 
@@ -138,7 +139,7 @@ public class SimpleBehaviour : IBehaviour
 
     private void CalculateNextMovement()
     {
-        var delayMs = _random.Next(10000, 20000);
+        var delayMs = _random.Next(WANDER_MIN_MS, WANDER_MAX_MS);
         _nextMovementIn = TimeSpan.FromMilliseconds(delayMs);
     }
 
@@ -241,6 +242,18 @@ public class SimpleBehaviour : IBehaviour
         if (_entity?.State != EEntityState.MOVING) _returning = false; // it got there
         if (Target is not null || _fleeTarget is not null || _weights.Count > 0) return null;
         if (IsAggressive && FindAggroTarget() is not null) return null; // the next Update takes it
+        _asleepSince = ctx.Timestamp;
+        return ctx.Advance(_nextMovementIn);
+    }
+
+    /// <summary>Its random steps do not have to bring it back: it stands round the place where it was put (<see cref="AggroOptions.WanderRadius"/>)</summary>
+    internal bool InsideLeash => _entity is not null && (_aggro.WanderRadius <= 0 ||
+        Vector2.DistanceSquared(_entity.Position(), new Vector2(_spawnX, _spawnY)) <= (double)_aggro.WanderRadius * _aggro.WanderRadius);
+
+    /// <summary>The steps nobody saw are not made up for: the next one is anywhere in the time between two, as it is for a monster met by chance</summary>
+    internal ServerTimestamp WanderAgain(TickContext ctx)
+    {
+        _nextMovementIn = TimeSpan.FromMilliseconds(_random.Next(0, WANDER_MEAN_MS));
         _asleepSince = ctx.Timestamp;
         return ctx.Advance(_nextMovementIn);
     }

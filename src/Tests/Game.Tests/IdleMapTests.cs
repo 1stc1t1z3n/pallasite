@@ -1,0 +1,214 @@
+using AwesomeAssertions;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Core.Utils;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World;
+using Pallasite.Game.World.AI;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+
+namespace Game.Tests;
+
+/// <summary>
+/// The tick visits only what is awake (docs/design/idle-maps.md): a map without players costs nothing, and whoever arrives finds it as it
+/// would have been. What a map with players shows is compared tick by tick in <see cref="SleepingMonsterTests"/>
+/// </summary>
+public class IdleMapTests
+{
+    private const int LEASH = 1500; // AggroOptions.WanderRadius
+
+    private static Map MapOf(TickWorld world) => (Map)world.World.GetMapAt(0, 0)!;
+
+    private static void Run(TickWorld world, int ms, int step = 10)
+    {
+        for (var i = 0; i < ms; i += step) world.ServerTick(step);
+    }
+
+    /// <summary>A world whose only player has left the map</summary>
+    private static (TickWorld World, Map Map, PlayerEntity Player) Empty(int mobs = 100, int respawnTime = 0, IReadOnlyDictionary<string, string?>? settings = null)
+    {
+        var world = new TickWorld(mobs, players: 1, spreadMobs: true, dice: new Random(5), respawnTime: respawnTime, settings: settings);
+        var player = world.Players[0];
+        player.Health = int.MaxValue;
+        world.World.DespawnEntity(player);
+        Run(world, 5000);
+        var map = MapOf(world);
+        map.PlayerCount.Should().Be(0);
+        return (world, map, player);
+    }
+
+    private static void Arrive(TickWorld world, PlayerEntity player, int x, int y)
+    {
+        (player.PositionX, player.PositionY) = (x, y);
+        world.World.SpawnEntity(player);
+        world.ServerTick(10);
+        player.Map.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void WithoutPlayers_TheTickVisitsNoMonster()
+    {
+        var (world, map, _) = Empty();
+        using var _w = world;
+        var places = world.Monsters.Select(m => (m.PositionX, m.PositionY)).ToList();
+        var before = map.Visits;
+
+        Run(world, 60_000);
+
+        (map.Visits - before).Should().Be(0);
+        world.Monsters.Select(m => (m.PositionX, m.PositionY)).Should().Equal(places, "nobody is there to see a step");
+        world.LoggedErrors.Should().Be(0);
+    }
+
+    [Fact]
+    public void WithAPlayerFarAway_TheTickVisitsOnlyHimAndThoseWalking()
+    {
+        const int MOBS = 100, TICKS = 6000;
+        using var world = new TickWorld(MOBS, players: 1, spreadMobs: true, dice: new Random(5));
+        world.Players[0].Move(200_000, 200_000);
+        Run(world, 1000);
+        var before = MapOf(world).Visits;
+
+        Run(world, TICKS * 10);
+
+        // a step takes at most 1.4 s of each 10 to 20
+        (MapOf(world).Visits - before).Should().BeInRange(TICKS + 1, TICKS + TICKS * MOBS * 15 / 100);
+    }
+
+    [Fact]
+    public void APlayerArrivesAfterALongTime_TheyStandByTheirPlacesAndWanderAgainOneByOne()
+    {
+        var (world, _, player) = Empty();
+        using var _w = world;
+        var mobs = world.Monsters;
+        var stood = mobs.Select(m => (X: m.PositionX, Y: m.PositionY)).ToList();
+        Run(world, 600_000, 100);
+
+        Arrive(world, player, 200_000, 200_000);
+
+        var arrived = world.Now;
+        mobs.Count(m => m.State == EEntityState.MOVING).Should().BeLessThan(5, "the steps of ten minutes do not come at once");
+        var most = 0;
+        for (var i = 0; i < 2000; i++)
+        {
+            world.ServerTick(10);
+            most = Math.Max(most, mobs.Count(m => m.MovementStart == world.Now));
+        }
+
+        most.Should().BeLessThan(6, "each at a moment of its own");
+        mobs.Should().OnlyContain(m => m.MovementStart > arrived, "a step comes 0 to 20 s after he does");
+        for (var i = 0; i < mobs.Count; i++)
+            MathUtils.Distance(mobs[i].PositionX, mobs[i].PositionY, stood[i].X, stood[i].Y).Should().BeLessThan(2 * LEASH);
+    }
+
+    [Fact]
+    public void AnAggressiveMonsterThatSleptOn_SeesThePlayerWhoArrives()
+    {
+        var (world, _, player) = Empty(1);
+        using var _w = world;
+        var mob = world.Monsters[0];
+        ((SimpleBehaviour)mob.Behaviour!).IsAggressive = true;
+        Run(world, 120_000, 100);
+
+        Arrive(world, player, mob.PositionX + 1500, mob.PositionY);
+        mob.Target.Should().Be(player);
+        var from = mob.PositionX;
+        Run(world, 500);
+
+        mob.PositionX.Should().BeGreaterThan(from, "it runs to him");
+    }
+
+    [Fact]
+    public void ThePlayerLeavesInAFight_TheMonsterLetsGoAndRests()
+    {
+        var (world, map, player) = Empty(1);
+        using var _w = world;
+        var mob = world.Monsters[0];
+        Arrive(world, player, mob.PositionX + 3000, mob.PositionY);
+        mob.Damage(player, EDamageType.NORMAL, 10);
+        Run(world, 1000);
+        mob.State.Should().Be(EEntityState.MOVING);
+
+        world.World.DespawnEntity(player);
+        Run(world, 60_000);
+
+        mob.Target.Should().BeNull();
+        var before = map.Visits;
+        Run(world, 60_000);
+        map.Visits.Should().Be(before);
+    }
+
+    [Fact]
+    public void AMonsterLeftAwayFromItsPlace_WalksBackWithNobodyThere_ThenRests()
+    {
+        var (world, map, _) = Empty(1);
+        using var _w = world;
+        var mob = world.Monsters[0];
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        mob.Move(x + 6000, y);
+
+        Run(world, 60_000);
+
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThanOrEqualTo(LEASH);
+        var before = map.Visits;
+        Run(world, 60_000);
+        map.Visits.Should().Be(before);
+    }
+
+    [Fact]
+    public void WithoutPlayers_ADeadMonsterLeavesAndItsPlaceFillsOnTime()
+    {
+        var (world, map, _) = Empty(1, respawnTime: 10);
+        using var _w = world;
+        var mob = world.Monsters[0];
+        Run(world, 60_000);
+
+        mob.Die();
+        Run(world, 4900);
+        mob.Map.Should().NotBeNull("a corpse stays 5 s");
+        Run(world, 200);
+        mob.Map.Should().BeNull();
+        Run(world, 9700);
+        map.Entities.Should().BeEmpty();
+        Run(world, 300);
+
+        world.Monsters.Should().ContainSingle().Which.Should().NotBe(mob);
+    }
+
+    [Fact]
+    public void WithoutPlayers_AHurtMonsterRecovers()
+    {
+        var (world, _, player) = Empty(1, settings: new Dictionary<string, string?> { ["Game:Battle:MonsterRegen"] = "true" });
+        using var _w = world;
+        var mob = world.Monsters[0];
+        Arrive(world, player, mob.PositionX + 3000, mob.PositionY);
+        mob.Damage(player, EDamageType.NORMAL, 100);
+        world.World.DespawnEntity(player);
+        Run(world, 1000);
+        mob.Health.Should().BeLessThan(mob.MaxHealth);
+
+        Run(world, 60_000);
+
+        mob.Health.Should().Be(mob.MaxHealth);
+    }
+
+    /// <summary>A metin only answers to hits; it is not visited with a player beside it either, and a kill still takes it away on time</summary>
+    [Fact]
+    public void AMetinIsNotVisited_AndStillDies()
+    {
+        using var world = new TickWorld(0, players: 0, spreadMobs: true);
+        var map = MapOf(world);
+        var stone = map.SpawnMonster(44, 500, 500)!;
+        Run(world, 100);
+        stone.Map.Should().Be(map);
+        var before = map.Visits;
+        Run(world, 1000);
+        map.Visits.Should().Be(before);
+
+        stone.Die();
+        Run(world, 5100);
+
+        stone.Map.Should().BeNull();
+    }
+}

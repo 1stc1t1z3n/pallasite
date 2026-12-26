@@ -87,11 +87,13 @@ internal sealed class TickWorld : IDisposable
     /// <param name="respawnTime">The respawn time of each spawn point, in seconds (0: the point has none)</param>
     /// <param name="spawnGroup">Not 0: each spawn point puts this group of group.txt (give <c>groups</c>) instead of one monster</param>
     /// <param name="configure">Changes to the services before they are built (a substitute for what needs a server that is not here)</param>
+    /// <param name="idleMaps">More maps beside it, each with as many monsters and never a player (needs <paramref name="spreadMobs"/>: they are 64 map units wide)</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
         Func<Coordinates, EMapAttributes>? ground = null, ISpawnGroupProvider? groups = null, IGuildManager? guilds = null,
-        Action<IServiceCollection>? configure = null, uint firstPlayerId = 0, int respawnTime = 0, uint spawnGroup = 0)
+        Action<IServiceCollection>? configure = null, uint firstPlayerId = 0, int respawnTime = 0, uint spawnGroup = 0,
+        int idleMaps = 0)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -125,19 +127,22 @@ internal sealed class TickWorld : IDisposable
                 var mock = Substitute.For<IAtlasProvider>();
                 mock.GetAsync(Arg.Any<IWorld>()).Returns(callInfo =>
                 [
-                    new Map(provider.GetRequiredService<IMonsterManager>(),
+                    MapNamed(callInfo.Arg<IWorld>()!, "test_map", new Coordinates(), 1024),
+                    .. Enumerable.Range(0, idleMaps).Select(i => MapNamed(callInfo.Arg<IWorld>()!, $"idle_map_{i}", new Coordinates((uint)(1024 + i * 64) * Map.MAP_UNIT, 0), 64))
+                ]);
+
+                return mock;
+
+                Map MapNamed(IWorld world, string name, Coordinates at, uint size) =>
+                    new(provider.GetRequiredService<IMonsterManager>(),
                         provider.GetRequiredService<IAnimationManager>(),
-                        provider.GetRequiredService<ICacheManager>(), callInfo.Arg<IWorld>()!,
+                        provider.GetRequiredService<ICacheManager>(), world,
                         provider.GetRequiredService<ILogger<Map>>(),
                         provider.GetRequiredService<ISpawnPointProvider>(),
                         provider.GetRequiredService<IMapAttributeProvider>(),
                         provider.GetRequiredService<IDropProvider>(),
                         provider.GetRequiredService<IServerBase>(),
-                        "test_map", new Coordinates(), 1024, 1024, null, provider
-                    )
-                ]);
-
-                return mock;
+                        name, at, size, size, null, provider);
             }, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(ICacheManager), _ =>
             {
@@ -151,7 +156,7 @@ internal sealed class TickWorld : IDisposable
             .Replace(new ServiceDescriptor(typeof(ISpawnPointProvider), _ =>
             {
                 var mock = Substitute.For<ISpawnPointProvider>();
-                mock.GetSpawnPointsForMapAsync("test_map").Returns([
+                mock.GetSpawnPointsForMapAsync(Arg.Any<string>()).Returns([
                         .. Enumerable
                             .Range(0, mobs)
                             .Select(_ =>

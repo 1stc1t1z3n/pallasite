@@ -132,7 +132,7 @@ public class SleepingMonsterTests
     [Fact]
     public void AfterALongPause_EachStepDueComesOnceAndTheySleepAgain()
     {
-        using var world = new TickWorld(100, players: 0, spreadMobs: true, dice: new Random(3));
+        using var world = new TickWorld(100, players: 1, spreadMobs: true, dice: new Random(3));
         Run(world, 5000); // before the first random step (10-20 s)
         var mobs = world.Monsters;
         mobs.Should().OnlyContain(m => m.Asleep);

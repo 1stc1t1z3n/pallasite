@@ -258,7 +258,30 @@ public sealed class MonsterEntity : Entity
     /// Whatever gives <see cref="Update"/> something to do before the next random step calls this: a new target, a hit,
     /// a move, the death
     /// </summary>
-    internal void Wake() => _asleepUntil = default;
+    internal void Wake()
+    {
+        _asleepUntil = default;
+        NeedTick();
+    }
+
+    /// <summary>When it wakes by itself (<see cref="Asleep"/>)</summary>
+    internal ServerTimestamp AsleepUntil => _asleepUntil;
+
+    /// <summary>When the map has it down to wake; default: it has not</summary>
+    internal ServerTimestamp ListedToWake { get; set; }
+
+    /// <summary>Asleep, or with nothing it does by itself once it stands there: a person, a portal, a metin (it only answers to hits)</summary>
+    internal override bool AtRest => !PositionChanged && !Dead && State == EEntityState.IDLE &&
+                                     (Asleep || (_behaviourInitialized && _behaviour is null or StoneBehaviour));
+
+    /// <summary>Asleep, and all it would wake for is a random step round its place: with no player on the map nobody misses it</summary>
+    internal bool OnlyWanders => Asleep && _behaviour is SimpleBehaviour { InsideLeash: true };
+
+    /// <summary>A player is on the map again: a random step that came due meanwhile comes at a moment of its own, not at once with all the others</summary>
+    internal void WanderAgain(TickContext ctx)
+    {
+        if (Asleep && _asleepUntil <= ctx.Timestamp && _behaviour is SimpleBehaviour ai) _asleepUntil = ai.WanderAgain(ctx);
+    }
 
     public override void Update(TickContext ctx)
     {
