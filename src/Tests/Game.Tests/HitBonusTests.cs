@@ -351,6 +351,22 @@ public sealed class HitBonusTests : IDisposable
         _hitter.Health.Should().Be(5000 + 2, "33 % of 7 is 2.31");
     }
 
+    [Fact]
+    public void ASkillsLifeAndSpiritGivenBack_NeverPassTheLifeTheVictimHad_WhateverThePercent()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.SKILL_HIT_HP, 300);
+        Give(_hitter, EApplyType.SKILL_HIT_SP, 300);
+        _hitter.Health = 1000;
+        _hitter.Mana = 1000;
+        _mob.Health = 100;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Health.Should().Be(1100, "the 100 he had, not 300 % of it");
+        _hitter.Mana.Should().Be(1100);
+    }
+
     [Theory]
     [InlineData(0, true)] // draw 1: within the 80
     [InlineData(79, true)] // draw 80

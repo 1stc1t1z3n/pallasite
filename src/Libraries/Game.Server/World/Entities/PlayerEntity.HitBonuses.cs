@@ -52,14 +52,14 @@ public partial class PlayerEntity
         var skillHp = GetBonus(EApplyType.SKILL_HIT_HP);
         if (skillHp > 0 && Random.Next(1, 101) <= _skillStealChance)
         {
-            var amount = Math.Min(damage, victim.Health) * (long)skillHp / 100;
+            var amount = Math.Min(Math.Min(damage, victim.Health) * (long)skillHp / 100, victim.Health); // a table value above 100 never gives back more than he had
             if (amount > 0) Restore(EPoint.HP, amount);
         }
 
         var skillSp = GetBonus(EApplyType.SKILL_HIT_SP);
         if (skillSp > 0 && Random.Next(1, 101) <= _skillStealChance)
         {
-            var amount = Math.Min(damage, victim.Health) * (long)skillSp / 100;
+            var amount = Math.Min(Math.Min(damage, victim.Health) * (long)skillSp / 100, victim.Health); // a table value above 100 never gives back more than he had
             if (amount > 0) Restore(EPoint.SP, amount);
         }
     }
