@@ -283,14 +283,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 35 |
-| CONFIRMED | 72 |
+| PROVEN | 34 |
+| CONFIRMED | 73 |
 | TESTED | 20 |
-| DIFFERENT ON PURPOSE | 16 |
+| DIFFERENT ON PURPOSE | 19 |
 | WRONG | 0 |
-| MISSING | 17 |
+| MISSING | 15 |
 | UNKNOWN | 6 |
-| All | 166 |
+| All | 167 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -301,9 +301,9 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 5 | Mining, items lost with a negative rank, item that halves the loss (waits for the special slots) | MISSING | M | A table or E2E each |
-| 6 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 7 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 4 | Mining, items lost with a negative rank, item that halves the loss (waits for the special slots) | MISSING | M | A table or E2E each |
+| 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

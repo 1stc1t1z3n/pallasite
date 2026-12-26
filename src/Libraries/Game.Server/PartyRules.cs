@@ -188,6 +188,7 @@ internal static class PartyRules
             var player = world.GetPlayerByPid(member.Id);
             if (player is null) continue;
             (player as PlayerEntity)?.InvalidateMates();
+            (player as PlayerEntity)?.ForgetAsked(removedId); // a call's wait after a "no" does not outlive the membership
 
             if (disbanded)
             {

@@ -181,4 +181,20 @@ public class PartyRoleBonusTests
 
         (flag == ESkillFlags.ATTACK_STUN ? victim.StunLeft : victim.SlowLeft).Should().Be(TimeSpan.FromSeconds(5));
     }
+
+    /// <summary>The defender's number is added after the horse's armour floor: it neither lowers the floor's top-up nor is cut by it</summary>
+    [Fact]
+    public void TheDefendersDefence_ComesAfterTheHorsesArmourFloor()
+    {
+        using var setup = new Setup(0, 40);
+        setup.Member.GiveHorse(25);
+        setup.Member.GetOnHorse(anywhere: true).Should().BeNull();
+        setup.World.Tick(100);
+        var onTheHorse = setup.Member.GetPoint(EPoint.DEFENCE_GRADE);
+
+        setup.Party.Roles = [new PartyRoleHolder(setup.Member.Player.Id, 7)];
+        setup.Member.RoleChanged();
+
+        setup.Member.GetPoint(EPoint.DEFENCE_GRADE).Should().Be(onTheHorse + 36);
+    }
 }

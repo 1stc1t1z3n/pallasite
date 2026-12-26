@@ -636,7 +636,7 @@ public partial class PlayerSkills : IPlayerSkills
                  vars, out duration2)))
             return false;
 
-        // the blocker's seconds on what the skill puts on: good and bad effects alike, only on a skill that lasts
+        // the blocker's seconds on what the skill puts on: the good effects only (never a stun, a slow, poison or fire: see PlayerSkills.Attack), and only on a skill that lasts
         var extra = _player.RoleSkillSeconds;
         if (extra > 0)
         {

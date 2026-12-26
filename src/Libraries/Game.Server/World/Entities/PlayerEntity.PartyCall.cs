@@ -92,6 +92,9 @@ public partial class PlayerEntity
         _ = member.AskCallAsync(this, quest, party);
     }
 
+    /// <summary>A member who left the party is not remembered for the wait after a "no"</summary>
+    internal void ForgetAsked(uint memberId) => _askAgainAt?.Remove(memberId);
+
     private int WaitLeft(TimeSpan? since, int seconds) =>
         since is { } from ? (int)Math.Ceiling((from + TimeSpan.FromSeconds(seconds) - HitClock).TotalSeconds) : 0;
 
