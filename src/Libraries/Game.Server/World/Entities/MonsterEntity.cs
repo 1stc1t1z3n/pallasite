@@ -485,7 +485,7 @@ public sealed class MonsterEntity : Entity
         var n = _damagers.Count;
         Lines<object?> parties = default;
         Span<object?> party = parties;
-        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
+        Span<bool> eligible = stackalloc bool[n];
         for (var i = 0; i < n; i++)
         {
             var line = _damagers[i];
@@ -510,11 +510,28 @@ public sealed class MonsterEntity : Entity
     internal bool GiveSplitExperience(PlayerEntity killer, int? experienceToShare = null)
     {
         if (_damagers.Total <= 0) return false;
+        if (_damagers.Count == 1)
+        {
+            // the common kill, one damager: nothing to sort or to group; the 20 % first and the rest are all his
+            var line = _damagers[0];
+            var only = LineOwner(killer, line.PlayerId);
+            var whole = experienceToShare ?? (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE));
+            if (only is not null && (ReferenceEquals(only, killer) || IsHere(only)))
+            {
+                GiveShare(only, DamageSplit.Experience(whole, line.Damage, line.Damage, isTop: true),
+                    line.PartyId == 0 || only.Party?.Id != line.PartyId);
+            }
+
+            _damagers.Release();
+            return true;
+        }
+
         Lines<PlayerEntity?> found = default;
         Span<PlayerEntity?> players = found;
-        Span<long> damage = stackalloc long[DamageTable.MaxLines];
-        Span<int> leader = stackalloc int[DamageTable.MaxLines];
-        Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
+        var count = _damagers.Count;
+        Span<long> damage = stackalloc long[count];
+        Span<int> leader = stackalloc int[count];
+        Span<long> groupDamage = stackalloc long[count];
         var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded, out var top);
         var experience = experienceToShare ?? (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE));
         for (var l = 0; l < n; l++)
@@ -536,6 +553,15 @@ public sealed class MonsterEntity : Entity
         return true;
     }
 
+    private static PlayerEntity? LineOwner(PlayerEntity killer, uint playerId) =>
+        playerId == killer.Player.Id ? killer : killer.FindOnline(playerId);
+
+    /// <summary>Alive, on this map and within 50 m: still here to be rewarded (the killer always is)</summary>
+    private bool IsHere(PlayerEntity p) => !p.Dead && ReferenceEquals(p.Map, Map) && Near(p);
+
+    private bool Near(PlayerEntity p) =>
+        MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range;
+
     /// <summary>
     /// The biggest damager: ONE character (never a party's sum) alive, online, on this map and within 50 m (the killer always counts); the
     /// first found on a tie. He owns the drops when only one item falls and his level and bonuses make the drop tables. With no damage
@@ -548,9 +574,15 @@ public sealed class MonsterEntity : Entity
     {
         if (LastAttacker is null || _damagers.Total <= 0) return LastAttacker;
         var n = _damagers.Count;
-        Span<uint> ids = stackalloc uint[DamageTable.MaxLines];
-        Span<long> damage = stackalloc long[DamageTable.MaxLines];
-        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
+        if (n == 1) // one damager: he is the biggest, if he is still here
+        {
+            var only = LineOwner(LastAttacker, _damagers[0].PlayerId);
+            return only is not null && (ReferenceEquals(only, LastAttacker) || IsHere(only)) ? only : LastAttacker;
+        }
+
+        Span<uint> ids = stackalloc uint[n];
+        Span<long> damage = stackalloc long[n];
+        Span<bool> eligible = stackalloc bool[n];
         Lines<PlayerEntity?> found = default;
         Span<PlayerEntity?> players = found;
         for (var i = 0; i < n; i++)
@@ -574,10 +606,18 @@ public sealed class MonsterEntity : Entity
     private int ItemTurnOrder(PlayerEntity killer, Span<PlayerEntity?> order)
     {
         var n = _damagers.Count;
-        Span<uint> ids = stackalloc uint[DamageTable.MaxLines];
-        Span<long> damage = stackalloc long[DamageTable.MaxLines];
-        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
-        Span<int> turn = stackalloc int[DamageTable.MaxLines];
+        if (n == 1) // all the damage is his, so he has his tenth if he is here (a dead one has his turn)
+        {
+            var only = LineOwner(killer, _damagers[0].PlayerId);
+            if (only is null || !ReferenceEquals(only.Map, Map) || !Near(only)) return 0;
+            order[0] = only;
+            return 1;
+        }
+
+        Span<uint> ids = stackalloc uint[n];
+        Span<long> damage = stackalloc long[n];
+        Span<bool> eligible = stackalloc bool[n];
+        Span<int> turn = stackalloc int[n];
         Lines<PlayerEntity?> found = default;
         Span<PlayerEntity?> players = found;
         for (var i = 0; i < n; i++)
@@ -773,16 +813,17 @@ public sealed class MonsterEntity : Entity
 
         // Who owns each: the biggest damager when one item falls; with two or more, in turns to those with a tenth of the damage
         // (yang is nobody's, and the quest items are the biggest damager's)
-        var owners = new string?[drops.Count];
+        string?[]? owners = null; // only when items go in turns: with one, they are all the biggest damager's, and no array is made
         var items = 0;
         for (var i = 0; i < plain; i++)
         {
             if (drops[i].ItemId != 1) items++;
         }
 
-        for (var i = 0; i < owners.Length; i++) owners[i] = owner.Name;
         if (items >= 2 && LastAttacker is { } killer)
         {
+            owners = new string?[drops.Count];
+            for (var i = 0; i < owners.Length; i++) owners[i] = owner.Name;
             Lines<PlayerEntity?> line = default;
             Span<PlayerEntity?> order = line;
             var inLine = ItemTurnOrder(killer, order);
@@ -803,7 +844,7 @@ public sealed class MonsterEntity : Entity
             var isYang = drop.ItemId == 1;
             var yang = isYang ? _dropProvider.TableYangAmount(drop.Count) : 0u; // the server's yang rate
             if (isYang && yang == 0) continue; // a yang rate of 0: nothing on the ground, nothing counted
-            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owners[d]);
+            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owners is null ? owner.Name : owners[d]);
             if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, yang); // made here: the ground is in the supply
             else EconomyMeter.Items(MoveReason.MobDrop, drop.Count);
         }
