@@ -902,6 +902,12 @@ public class DropOptions
     public bool NothingWithoutExperience { get; set; }
 
     /// <summary>
+    /// On (the default): the rank of the biggest damager adds to the chance of the items of a kill, +1, +2, +3 or +5 % for the four positive
+    /// ranks (<see cref="AlignmentRules.DropBonusPercent"/>); nothing for the neutral and the negative ones. Off: the rank changes no drop
+    /// </summary>
+    public bool RankBonus { get; set; } = true;
+
+    /// <summary>
     /// Contains the delta chances for normal and boss monsters
     /// <remarks>Delta chance is applied in auxiliary item drop calculations in basis of the monster level that got killed.
     /// Check <see cref="Pallasite.Game.Services.DropProvider"/> for implementation details</remarks>

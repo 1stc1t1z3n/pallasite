@@ -4,6 +4,7 @@ using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.Core.Networking;
 using Pallasite.Game;
+using Pallasite.Game.Services;
 using Pallasite.Game.Persistence;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -52,5 +53,46 @@ public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer
         using var scope = server.Services.CreateScope();
         var saved = await scope.ServiceProvider.GetRequiredService<IPlayerManager>().GetPlayerAsync(character.Id);
         saved!.Alignment.Should().Be(-9998);
+    }
+
+    /// <summary>The rank of a real player in a real server raises the chance of the items of a kill by its step, and the setting turns it off</summary>
+    [Fact]
+    public async Task ThePositiveRank_RaisesTheChanceOfTheItemsOfAKill_AndTheSettingTurnsItOffAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("rankdrop", "Rankdrop", ct);
+        await using var _b = bot;
+        var player = server.Player("Rankdrop");
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        var drops = server.Services.GetRequiredService<IDropProvider>();
+        var options = server.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Drops;
+
+        async Task<int> DeltaAsync(int alignment)
+        {
+            var delta = 0;
+            await server.OnTheTickAsync(() =>
+            {
+                player.AddAlignment(alignment - player.Alignment);
+                delta = drops.CalculateDropPercentages(player, dog).deltaPercentage;
+            });
+            return delta;
+        }
+
+        var neutral = await DeltaAsync(0);
+        var chivalric = await DeltaAsync(120_000);
+        var negative = await DeltaAsync(-120_000);
+        options.RankBonus = false;
+        try
+        {
+            var off = await DeltaAsync(120_000);
+            off.Should().BeLessThan(chivalric);
+        }
+        finally
+        {
+            options.RankBonus = true;
+        }
+
+        chivalric.Should().BeGreaterThan(neutral, "the best rank adds 5 %");
+        negative.Should().BeLessThan(chivalric).And.BeLessThan(neutral + neutral / 10, "a negative rank adds nothing");
     }
 }

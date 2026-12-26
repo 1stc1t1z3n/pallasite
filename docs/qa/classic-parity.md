@@ -150,7 +150,7 @@ The short name in the Source column is a link to the page.
 | Who owns the items | one item: the biggest damager (one character, never a party's sum); two or more: in turn, from the last made, to those with at least 10 % of the damage, highest first, and a party's turn goes round its members within 30 m; nobody with a tenth: no owner; yang has none. In the owner's time only he takes it up, or a member of his own party, who hands it to him (alive on the map, within 50 m of the item, with room; else the usual refusal); a stranger, in a party or not, is refused (`PlayerEntity.OwnerInMyParty`) | no public source | `S/World/Entities/MonsterEntity.cs` (`CalculateDrops`, `ItemTurnOrder`, `PartyTurn`), `S/DamageSplit.cs` | `ClassicRewardTests` | CONFIRMED |
 | Only the owner may pick up | 30 s | no public source | `GameOptions` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Time on the ground | items and monster yang 5 min, yang a player drops 150 s | no public source | `S/World/Entities/GroundItem.cs:17` | CP `OtherConfirmedNumbers` (the 5 min) | CONFIRMED |
-| More drops with a positive rank | +1 % to +5 % | [rank] | none | - | MISSING |
+| More drops with a positive rank | +1 % to +5 % | [rank] | +1, +2, +3, +5 % of the chance for the four positive ranks, nothing for the others; the rank of the one who owns the kill; joins the mall bonus; `Game:Drops:RankBonus` turns it off; `S/AlignmentRules.cs` (`DropBonusPercent`) | `EconomyDropsTests` (`TheRankBonus_*`), E2E `AlignmentTests` | TESTED |
 
 ## 7. Upgrading and item bonuses
 
@@ -283,10 +283,10 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 34 |
 | CONFIRMED | 72 |
-| TESTED | 18 |
+| TESTED | 19 |
 | DIFFERENT ON PURPOSE | 16 |
 | WRONG | 0 |
-| MISSING | 19 |
+| MISSING | 18 |
 | UNKNOWN | 6 |
 | All | 165 |
 
