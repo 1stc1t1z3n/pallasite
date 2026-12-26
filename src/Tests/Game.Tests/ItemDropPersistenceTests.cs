@@ -175,6 +175,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                     { "Database:Provider", provider.ToString() },
                     { "Database:ConnectionString", connectionString },
                     { "Game:Drops:OwnershipSeconds", "7" }, // not the default (30), to see it is read
+                    { "Game:Storage:OpenFee", "0" }, // the fee has its own tests (ClassicBasicsTests); these players have no yang
                 })
                 .Build())
             .AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, _sharedCache)
