@@ -53,6 +53,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     private ItemInstance?[] _cells = [];
     private int _epoch;
     private bool _busy;
+    private long? _openedAt; // when the last opening began: two openings need <see cref="StorageOptions.ReopenSeconds"/> between them
     private string? _hold; // the token of this window in the lock of the account, once it holds it
 
     public bool IsOpen => _state == State.Open;
@@ -86,6 +87,14 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             return;
         }
 
+        var wait = TimeSpan.FromSeconds(options.ReopenSeconds);
+        if (_openedAt is { } before && time.GetElapsedTime(before) is var since && since < wait)
+        {
+            player.SendText(Texts.Storage.TooSoon, (int)Math.Ceiling((wait - since).TotalSeconds));
+            return;
+        }
+
+        _openedAt = time.GetTimestamp();
         (_state, _npc, _account) = (State.Asking, npc, account);
         _epoch++;
         _cells = [];
@@ -254,6 +263,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 if (!inUse && p.Player.Gold < options.OpenFee)
                 {
                     p.SendText(Texts.Storage.NeedsFee, options.OpenFee); // nothing is paid, nothing is counted: the storage never opened
+                    _openedAt = null; // and its 10 seconds do not start
                     Close(p);
                     return;
                 }
@@ -363,6 +373,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (p.Player.Gold < fee || p.YangBusy || p.WhyNot(Activity.Storage) is not null)
         {
             p.SendText(Texts.Storage.NeedsFee, fee);
+            _openedAt = null; // the opening did not go through: its 10 seconds do not start (a wrong password still counts as an opening)
             Close(p);
             return false;
         }
@@ -389,6 +400,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             return false;
         }
 
+        p.SendPointChange(EPoint.GOLD, -(long)fee); // the payment is certain: the bag shows the new yang now
         return epoch == _epoch;
     }
 

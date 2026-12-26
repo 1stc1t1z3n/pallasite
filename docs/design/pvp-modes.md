@@ -59,10 +59,10 @@ the three kingdoms. A map not listed is neutral. An entry for a map this server 
 
 ## Protection of the low levels
 
-Below level 30 (`Game:Pvp:ProtectBelowLevel`) a player is `PROTECTED`.
+Below level 15 (`Game:Pvp:ProtectBelowLevel`; the international classic game, the Korean one has 30) a player is `PROTECTED`.
 - On its own kingdom's maps nobody can hit it and it can hit nobody, a duel apart.
 - On neutral or foreign maps a foreign kingdom may hit it. So may a `FREE`/`GUILD`/`HOSTILE` player of its own kingdom, as the modes allow.
-- At level 30 it becomes `PEACEFUL` by itself, and the client gets the new mode at once (`CharacterUpdate`).
+- At level 15 it becomes `PEACEFUL` by itself, and the client gets the new mode at once (`CharacterUpdate`).
 
 ## What a kill costs
 

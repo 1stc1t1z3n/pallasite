@@ -173,6 +173,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     private uint _defence;
+    private uint _armourPart; // what the worn armours give (their value and twice the upgrade), without the level and the vitality: half of it is in the magic defence
     private (uint Level, uint Ht) _defenceFrom;
 
     // All active affects (passive skills with IsPassive=true + timed buffs/debuffs)
@@ -488,6 +489,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _protectSeconds = Math.Max(0, restart.ProtectSeconds);
+        _entryProtectSeconds = Math.Max(0, restart.EntryProtectSeconds);
         _autoTown = TimeSpan.FromSeconds(Math.Max(0, restart.AutoTownSeconds));
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
@@ -1288,7 +1290,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
         var before = GetPoint(EPoint.EXPERIENCE);
 #pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
-        var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100) : 0;
+        var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100, level) : 0;
 #pragma warning restore CA5394
         if (lost == 0)
         {
@@ -2473,6 +2475,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _defenceFrom = (Player.Level, GetPoint(EPoint.HT));
         _defence = GetPoint(EPoint.LEVEL) + (uint)Math.Floor(0.8 * GetPoint(EPoint.HT));
+        _armourPart = 0;
 
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
         {
@@ -2481,9 +2484,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var proto = _itemManager.GetItem(item.ItemId);
             if (proto is null || !proto.IsType(EItemType.ARMOR)) continue;
 
-            _defence += (uint)proto.Values[1] + (uint)proto.Values[5] * 2;
+            _armourPart += (uint)proto.Values[1] + (uint)proto.Values[5] * 2;
         }
 
+        _defence += _armourPart;
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
 
         _defence += _defence * GetPoint(EPoint.MALL_DEF_BONUS) / 100; // the potions of the shop (item_proto 510)
@@ -2694,6 +2698,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     private readonly int _protectSeconds;
+    private readonly int _entryProtectSeconds;
     private readonly TimeSpan _autoTown;
 
     /// <summary>
@@ -3665,6 +3670,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 if (_defenceFrom != (Player.Level, GetPoint(EPoint.HT))) CalculateDefence();
                 return _defence + (uint)Math.Max(0,
                     GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE));
+            // For the character window only: no damage reads them (the classic game shows them and never uses them). A form (a player that
+            // became a monster) shows the same numbers as its physical ones
+            case EPoint.MAGIC_ATTACK_GRADE:
+                if (Form is not null) return GetPoint(EPoint.ATTACK_GRADE);
+                return (uint)Math.Max(0L, 2L * GetPoint(EPoint.LEVEL) + 2L * GetPoint(EPoint.IQ) + GetBonus(EApplyType.MAGIC_ATT_GRADE));
+            case EPoint.MAGIC_DEFENCE_GRADE:
+                if (Form is not null) return GetPoint(EPoint.DEFENCE_GRADE);
+                if (_defenceFrom != (Player.Level, GetPoint(EPoint.HT))) CalculateDefence();
+                var armour = (long)_armourPart + GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE);
+                return (uint)Math.Max(0L, GetPoint(EPoint.LEVEL) + (3L * GetPoint(EPoint.IQ) + GetPoint(EPoint.HT)) / 3 + armour / 2 +
+                    GetBonus(EApplyType.MAGIC_DEF_GRADE));
             case EPoint.STATUS_POINTS:
                 return Player.AvailableStatusPoints;
             case EPoint.STAT_RESET_COUNT:
@@ -5147,6 +5163,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE or EApplyType.MALL_DEF_BONUS:
                 CalculateDefence();
                 break;
+            case EApplyType.MAGIC_ATT_GRADE or EApplyType.MAGIC_DEF_GRADE:
+                this.SendPoints(); // the character window shows the new numbers
+                return true;
             case EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED:
                 CalculateMovement();
                 CalculateAttackSpeed();
@@ -5200,6 +5219,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lifeToRestore = false;
         RestoreLife();
         this.SendPoints();
+        if (_entryProtectSeconds > 0 && CopyPlace is null && !Dead)
+        {
+            // just in the game: the monsters do not take him for a while, as after a restart on the spot
+            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, _entryProtectSeconds, 0, evenIfZero: true);
+        }
     }
 
     private void PutBack(AffectData[] saved)

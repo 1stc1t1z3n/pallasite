@@ -112,7 +112,7 @@ public class PvpManagerTests
 
         ShouldHaveBeenToldTimes(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name), firstAskerWins ? 2 : 1);
         ShouldNotHaveBeenTold(winner, Say(winner, Texts.Duels.AlreadyAsked, loser.Name));
-        ShouldHaveBeenTold(loser, Texts.Duels.Challenged.Format(loser.Language, winner.Name, (int)PvpManager.ChallengeExpiry.TotalSeconds));
+        ShouldHaveBeenTold(loser, Texts.Duels.Challenged.Format(loser.Language, winner.Name, (int)PvpManager.ChallengeExpiry.TotalMinutes));
         _pvp.CanAttack(winner, loser).Should().BeFalse("it waits for the loser's answer");
 
         _pvp.Request(loser, winner);
@@ -149,7 +149,7 @@ public class PvpManagerTests
     }
 
     [Fact]
-    public void TheWinnersNewChallenge_ThatLapses_GivesTheLoserHisRevengeBack_AndTheOnlookersHearIt()
+    public void TheWinnersNewChallenge_DoesNotTakeTheRevengeAway_WhileItHasTime()
     {
         var watcher = Player(3);
         var (winner, loser) = AFinishedDuel();
@@ -157,9 +157,8 @@ public class PvpManagerTests
         ShouldHaveBeenToldTimes(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name), 2);
         watcher.Connection.Received(1).Send(Arg.Is<Pvp>(p => p.Mode == PvpManager.MODE_AGREE)); // the onlookers of the fight hear the new state
 
-        Wait(PvpManager.ChallengeExpiry + TimeSpan.FromSeconds(1)); // nobody answered
+        Wait(TimeSpan.FromMinutes(9)); // nobody answered yet: the one clock of 10 minutes of the fight is still running
 
-        watcher.Connection.Received(2).Send(Arg.Is<Pvp>(p => p.Mode == PvpManager.MODE_REVENGE)); // the revenge is told again
         _pvp.Request(loser, winner);
         _pvp.CanAttack(winner, loser).Should().BeTrue("the loser's right to avenge stayed, whatever the winner did");
     }
@@ -443,7 +442,7 @@ public class PvpManagerTests
     }
 
     [Fact]
-    public void AChallengeNobodyAnswers_LapsesAfterThirtySeconds()
+    public void AChallengeNobodyAnswers_LapsesAfterTenMinutes()
     {
         var (a, b, watcher) = (Player(1), Player(2), Player(3));
         _pvp.Request(a, b);
@@ -459,13 +458,61 @@ public class PvpManagerTests
         _pvp.IsFight(1, 2).Should().BeFalse();
     }
 
+    /// <summary>The challenge is one clock of 10 minutes, one waiting for each pair, and only a fight is a duel</summary>
+    [Fact]
+    public void AChallengeLastsTenMinutes_OneForEachPair_AndOnlyTheAnswerMakesItADuel()
+    {
+        var (a, b) = (Player(1), Player(2));
+        PvpManager.ChallengeExpiry.Should().Be(TimeSpan.FromMinutes(10));
+        _pvp.Request(a, b);
+
+        // sent only: no fight, no hit, no duel death (no alignment, no mark of a duel)
+        _pvp.IsFight(1, 2).Should().BeFalse();
+        _pvp.InDuel(a, b).Should().BeFalse();
+        _pvp.CanAttack(a, b).Should().BeFalse();
+        _pvp.CanAttack(b, a).Should().BeFalse();
+        _pvp.Died(b, a).Should().BeFalse("a challenge that was only sent is not an agreed duel");
+
+        Wait(TimeSpan.FromMinutes(9)); // far past the old 30 seconds
+        _pvp.Request(a, b); // asked again: one waiting challenge for the pair
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.AlreadyAsked, b.Name));
+        _pvp.Request(b, a); // the answer, still in time
+        _pvp.IsFight(1, 2).Should().BeTrue();
+    }
+
+    [Fact]
+    public void WhoBlocksDuels_TurnsDownTheChallengesWaitingForHim_AndTheSendersAreTold()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+
+        _pvp.SetBlocked(b, true);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Refused, b.Name));
+        _pvp.Request(b, a); // nothing waits any more: this is a new challenge, not an answer
+        _pvp.IsFight(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AtMostFiveChallengesWaitForTheAnswerOfOnePlayer()
+    {
+        var target = Player(1);
+        for (uint id = 2; id <= 6; id++) _pvp.Request(Player(id), target);
+        var sixth = Player(7);
+
+        _pvp.Request(sixth, target);
+
+        ShouldHaveBeenTold(sixth, Texts.Duels.TargetFull.Format(sixth.Language, target.Name, PvpManager.MaxWaitingFor));
+        _pvp.IsFight(7, 1).Should().BeFalse();
+    }
+
     [Fact]
     public void ADuelBeingFought_DoesNotLapseWithTheChallenge()
     {
         var (a, b) = (Player(1), Player(2));
         Duel(a, b);
 
-        Wait(PvpManager.ChallengeExpiry);
+        Wait(PvpManager.ChallengeExpiry - TimeSpan.FromSeconds(1)); // one clock of 10 minutes for the fight, which is not the challenge's lapse
         _pvp.CanAttack(a, b).Should().BeTrue();
     }
 
@@ -476,8 +523,8 @@ public class PvpManagerTests
         Duel(a, b);
         _pvp.Died(b, a);
 
-        Wait(PvpManager.ChallengeExpiry * 2);
-        _pvp.Request(b, a); // the loser takes revenge long after the 30 seconds
+        Wait(PvpManager.ChallengeExpiry - TimeSpan.FromSeconds(1));
+        _pvp.Request(b, a); // the loser takes revenge long after the old 30 seconds, inside the 10 minutes
 
         _pvp.CanAttack(b, a).Should().BeTrue();
     }
@@ -732,15 +779,16 @@ public class PvpManagerTests
     }
 
     [Fact]
-    public void ABlockedPlayer_CanStillChallenge_AndAnswerOneAlreadyWaiting()
+    public void ABlockedPlayer_CanStillChallenge_ButTheOneWaitingForHimWasTurnedDown()
     {
         var (a, b) = (Player(1), Player(2));
         _pvp.Request(a, b);
         _pvp.SetBlocked(b, true);
 
-        _pvp.Request(b, a);
+        _pvp.Request(b, a); // his own challenge: a new one, not the answer to the old
 
-        _pvp.CanAttack(a, b).Should().BeTrue();
+        _pvp.CanAttack(a, b).Should().BeFalse();
+        _pvp.IsFight(1, 2).Should().BeFalse();
     }
 
     [Fact]

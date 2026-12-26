@@ -564,7 +564,9 @@ public sealed class MonsterEntity : Entity
             case EPoint.DX:
                 return Proto.Dx;
             case EPoint.ATTACK_GRADE:
+            case EPoint.MAGIC_ATTACK_GRADE: // the same as the physical one: no damage reads it
                 return (uint)(Proto.Level * 2 + Proto.St * 2);
+            case EPoint.MAGIC_DEFENCE_GRADE:
             case EPoint.DEFENCE_GRADE:
                 return (uint)(Proto.Level + Proto.Ht + Proto.Defence);
             case EPoint.DEFENCE_BONUS:

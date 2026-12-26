@@ -28,6 +28,8 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
         _logger.LogDebug("Move item from {FromWindow},{FromPosition} to {ToWindow},{ToPosition}", ctx.Packet.FromWindow,
             ctx.Packet.FromPosition, ctx.Packet.ToWindow, ctx.Packet.ToPosition);
 
+        if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: nothing in the bag or on the body moves
+
         // Get moved item
         var item = player.GetItem(ctx.Packet.FromWindow, ctx.Packet.FromPosition);
         if (item is null)

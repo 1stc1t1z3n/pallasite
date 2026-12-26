@@ -115,7 +115,8 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |-|-|-|-|-|-|
 |`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes experience|
 |`OneIn`|`int`|`3`|`false`|`3`|One death in this many takes experience. 1 to 1000|
-|`SharePercent`|`int`|`3`|`false`|`3`|The share of the experience the next level needs that is lost. 0 to 100|
+|`SharePercent`|`int`|`0`|`false`|`0`, `3`|a share that is the same at every level, 1 to 100. `0` (the default): the share comes from `Bands`. 0 to 100|
+|`Bands`|list|empty (the classic bands)|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on. Empty: the classic bands, 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63. What you write replaces them (it does not add to them). `From` 1 to 250, `Percent` 0 to 100|
 |`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
 
@@ -142,7 +143,7 @@ Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Modes`|`bool`|`false`|`false`|`true`|The classic PvP modes (`/pkmode`): peaceful, revenge, free and guild, the mark of an attacker and the protection of the low levels. The shipped game configuration turns it on. Off: in one kingdom only a duel or a war allows a hit, and every player is sent as peaceful|
-|`ProtectBelowLevel`|`int`|`30`|`false`|`30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
+|`ProtectBelowLevel`|`int`|`15`|`false`|`15`, `30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
 |`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
 |`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
 |`ForeignMapDamagePercent`|`int`|`90`|`false`|`90`|The share of the damage a player does while he stands on a map of another kingdom (a map of `HomeMaps` that is not his own), 0 to 100: the classic's 90. It covers hits, shots, skills, poison, fire and reflected damage, against players and monsters; a map not listed (neutral, dungeon, war, arena) never counts. 100 turns it off|
@@ -231,7 +232,8 @@ Section: `Game:Storage`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid, and so does one that holds items (it gets its paid row with no charge). `0` makes it free; above 1999999999 stops the start with the name of the key|
+|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid, and so does one that holds items (it gets its paid row with no charge). `0` makes it free (nothing is written on the first opening); above 1999999999 stops the start with the name of the key. If an operator raises it from 0 later: a storage that holds items opens free (it gets its paid row), an empty one pays once|
+|`ReopenSeconds`|`int`|`10`|`false`|`10`, `0`|seconds between two openings of the storage by the same character, as the classic game; 0 to 3600. The player must also stay within about 10 m of the keeper|
 
 ### Restart
 
@@ -243,6 +245,7 @@ Section: `Game:Restart`
 |`TownSeconds`|`int`|`7`|`false`|`7`|seconds after a death before "restart in town"|
 |`ProtectSeconds`|`int`|`5`|`false`|`5`|seconds after "restart here" in which no monster takes the player as its target|
 |`AutoTownSeconds`|`int`|`180`|`false`|`180`, `0`|seconds after a death in which a player who has not chosen is restarted in town by himself, by the same path as the choice. `0` turns it off. Only for the standard rule: a dungeon or an arena copy, a match and a death that a guild war decided keep their own rules and waits|
+|`EntryProtectSeconds`|`int`|`5`|`false`|`5`, `0`|seconds after a character enters the game during which no monster takes him as its target; his own hit or skill ends it. `0` turns it off. Never saved|
 
 ### PrivateShops
 
@@ -252,6 +255,8 @@ Section: `Game:PrivateShops`
 |---|---|---|---|---|---|
 |`RequiredItem`|`uint`|`50200`|`false`|`0`, `50200`|item a player must have in the bag to open a private shop; one of it is used up when the shop opens, and nothing is spent when the opening is refused. The default is the bundle of the classic game (50200, 40 slots): a general store must sell it, at 500 yang (the price another server's wiki gives; not confirmed for the classic game), or the operator gives it out. Without it on sale nobody can open a shop. A value that is not in the item table is warned at the start. `0` asks for none|
 |`MinLevel`|`byte`|`0`|`false`|`0`, `15`|level from which a player may open a shop; `0` is any level, as the classic game|
+|`SafeZoneOnly`|`bool`|`false`|`false`|`true`|`true`: a shop opens only in the safe zone of a village. `false` (the default): on any map, as the classic game (never in a match)|
+|`BodyArmourOff`|`bool`|`true`|`false`|`false`|the body armour must be taken off to open a shop, as the classic game|
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 

@@ -343,6 +343,30 @@ internal sealed class TickWorld : IDisposable
         return new TickContext(_clock, delta, now);
     }
 
+    /// <summary>
+    /// A row in the database for each player (needs <c>firstPlayerId</c>, since a row cannot have id 0): the write queue refuses, and then tries again,
+    /// what it writes for a character that has none, so a test that gives a player items would wait for those tries when the world is disposed
+    /// </summary>
+    public void GiveRows()
+    {
+        using var scope = _services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        foreach (var p in Players)
+        {
+            if (p.Player.Id == 0) throw new InvalidOperationException("GiveRows needs a firstPlayerId: a row cannot have id 0");
+            db.Players.Add(new Pallasite.Game.Persistence.Entities.Player
+            {
+                Id = p.Player.Id, AccountId = Guid.NewGuid(), Name = p.Player.Name, Empire = p.Player.Empire, CreatedAt = default,
+                UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 1, Experience = 0,
+                Gold = 0, St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1,
+                Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0,
+                AvailableSkillPoints = 0
+            });
+        }
+
+        db.SaveChanges();
+    }
+
     public void Dispose()
     {
         // what the players' saves queued is written while the database is still there: after it closes, a write only fails
