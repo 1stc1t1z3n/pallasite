@@ -32,6 +32,37 @@ public sealed class DeathLossTests
     }
 
     [Fact]
+    public async Task ADeathInADuel_IsNotToldToCost_AsItTakesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3) };
+        await server.InitializeAsync();
+        var (red, _) = await server.EnterGameAsync("duelr", "Duelr", ct);
+        await using var _r = red;
+        var (blue, _) = await server.EnterGameAsync("duelb", "Duelb", ct);
+        await using var _b = blue;
+        var (player, other) = (server.Player("Duelr"), server.Player("Duelb"));
+        await red.ChatAsync("/pvp Duelb", ct);
+        await blue.WaitForAsync<Pvp>(p => p.Mode == 1, HeadlessClient.DefaultTimeout, ct);
+        await blue.ChatAsync("/pvp Duelr", ct);
+        await red.WaitForAsync<Pvp>(p => p.Mode == 2, HeadlessClient.DefaultTimeout, ct);
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await red.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 4;
+            player.Player.Experience = 1_000;
+            player.Damage(dog, EDamageType.NORMAL, 1_000_000);
+        });
+
+        await red.WaitForAsync<CharacterDead>(d => d.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
+        await red.SyncAsync(ct);
+
+        red.PacketLog.Count(e => !e.Sent && e.Packet is ChatOutcoming c && c.Message == Texts.Combat.DeathMayCost.Format(player.Language)).Should().Be(0);
+        _ = other;
+    }
+
+    [Fact]
     public async Task AMonsterKills_TheRestartOnTheSpotTakesExperience_AndTheClientIsToldAsync()
     {
         var ct = TestContext.Current.CancellationToken;

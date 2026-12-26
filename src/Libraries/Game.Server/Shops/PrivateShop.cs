@@ -134,7 +134,7 @@ internal sealed class PrivateShop
     internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
         var items = owner.ItemManager;
-        if (owner.WhyNot(Activity.OpenShop) is { } why0)
+        if (owner.WhyNot(Activity.OpenShop, starting: true) is { } why0)
         {
             owner.SendText(why0.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.PrivateShops.CannotOpen);
             return null;
@@ -231,6 +231,7 @@ internal sealed class PrivateShop
             UseUp(owner, bundle);
         }
 
+        owner.EndQuestions();
         var shop = new PrivateShop(owner, sign, slots);
         owner.OwnShop = shop;
         shop.SendSign(null);
@@ -300,7 +301,7 @@ internal sealed class PrivateShop
     internal void Visit(PlayerEntity visitor)
     {
         if (_closed || ReferenceEquals(visitor, Owner)) return;
-        visitor.Storage.EndQuestion(visitor); // a password asked and not answered is no reason
+        visitor.EndQuestions(); // a password or a question of a dialog left unanswered is no reason
         if (visitor.Storage.IsActive)
         {
             visitor.SendText(Texts.PrivateShops.StorageOpen);

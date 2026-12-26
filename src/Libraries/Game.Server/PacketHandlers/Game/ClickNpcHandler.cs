@@ -56,7 +56,7 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
                 if (visitor.CanKeepTrade && visitor.CurrentQuest is null) shop.ShowToOwner();
             }
             else if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute) &&
-                     visitor.WhyNot(Activity.Visit) is null)
+                     visitor.WhyNot(Activity.Visit, starting: true) is null)
             {
                 shop.Visit(visitor);
             }

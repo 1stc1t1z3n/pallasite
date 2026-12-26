@@ -496,6 +496,9 @@ public abstract class Quest : IQuest
     /// </summary>
     public bool Input(string text) => _currentInputTask?.TrySetResult(text) ?? false;
 
+    /// <summary>The dialog waits at an option to choose or a text to type (a [NEXT] is no question)</summary>
+    internal bool WaitsAtQuestion => _currentChoiceTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false };
+
     public void Cancel()
     {
         _currentNextTask?.TrySetCanceled();

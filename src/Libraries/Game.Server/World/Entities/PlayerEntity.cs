@@ -1272,12 +1272,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>A monster killed this character and the experience it takes has not been settled yet: it is, when he restarts on the spot or leaves the game dead</summary>
     private bool _lossDue;
 
-    /// <summary>
-    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/game-loop-and-balance.md 2.5): once for each death that
-    /// asked for it, when he restarts on the spot. One death in <c>OneIn</c>; never below <c>MinLevel</c>, at the top level, by a player, in a duel,
-    /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
-    /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
-    /// </summary>
     /// <summary>A death now could take experience: the rule is on, the level is one that loses, there is a next level and the share is not 0 (the draw is not asked)</summary>
     private bool DeathMayCost()
     {
@@ -1290,6 +1284,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return settings.ShareAt(level) > 0 && settings.CapBase > 0 && (dungeon ?? 100) > 0 && GetPoint(EPoint.EXPERIENCE) > 0;
     }
 
+    /// <summary>
+    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/game-loop-and-balance.md 2.5): once for each death that
+    /// asked for it, when he restarts on the spot. One death in <c>OneIn</c>; never below <c>MinLevel</c>, at the top level, by a player, in a duel,
+    /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
+    /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
+    /// </summary>
     internal void SettleDeathLoss(bool tell = true)
     {
         if (!_lossDue) return;
@@ -4065,6 +4065,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     internal IItemManager ItemManager => _itemManager;
+
+    /// <summary>He starts something (a trade, a shop): a question he left unanswered ends, as an empty answer ends it. Only at a real start</summary>
+    internal void EndQuestions()
+    {
+        Storage.EndQuestion(this);
+        if (CurrentQuest is Quest.Quest { WaitsAtQuestion: true } q) q.Cancel();
+    }
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp)
