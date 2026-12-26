@@ -66,7 +66,7 @@ The short name in the Source column is a link to the page.
 | Block (melee) and dodge (arrows) | the item's percent avoids the hit; skills are not avoided; DEX gives none | [bonuses] | `S/World/Entities/Entity.cs:829` | `DodgeBlockTests` | PROVEN |
 | Resistances to critical and pierce | taken off the attacker's chance | [bonuses] | `S/World/Entities/Entity.cs:857` | `NormalHitTests.Critical_LessTheVictimsResistance` | PROVEN |
 | Bonus against monster families | only the first family that fits, plus the bonus against monsters | no public source | `S/World/Entities/Entity.cs:622` | `AttackBonusTests` | CONFIRMED |
-| Where a weapon resistance applies | after the defence and the damage floor | no public source | before the defence; `docs/design/item-bonuses.md`; `S/World/Entities/Entity.cs:476` | `NormalHitTests` | DIFFERENT ON PURPOSE |
+| Where a weapon resistance applies | normal hit and arrow after the defence, the damage floor and the arrow's distance; a melee skill after its area factor and before its defence; never below 0 | no public source | the same; `docs/design/item-bonuses.md`; `S/World/Entities/Entity.cs:465`, `S/World/Entities/PlayerEntity.cs:2377`, `S/Skills/SkillDamage.cs:29` | `WeaponResistTests` | CONFIRMED |
 | Damage under 3 (melee and skills) | a draw of 1 to 5 | no public source | `S/World/Entities/Entity.cs:461` | `NormalHitTests` | CONFIRMED |
 | A player's arrow | no floor; loses 5 % a metre beyond 5 m plus the range bonus | no public source | `S/World/Entities/PlayerEntity.cs:2331` | `BowTests.ArrowDamage_FallsWithTheDistance_AsTheOriginal` | CONFIRMED |
 | Player attack speed at the start | 100 | [aspd] | `src/Libraries/Pallasite.Protocol/PlayerConstants.cs:8` | CP `DefaultAttackSpeed` | PROVEN |
@@ -273,9 +273,9 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 55 |
+| CONFIRMED | 56 |
 | TESTED | 8 |
-| DIFFERENT ON PURPOSE | 16 |
+| DIFFERENT ON PURPOSE | 15 |
 | WRONG | 10 |
 | MISSING | 23 |
 | UNKNOWN | 12 |

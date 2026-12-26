@@ -2369,13 +2369,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         attack += bow.Values[5] * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
-        // the resistance to arrows before the defence, where a ranged skill takes it (a skill's own path does it after)
-        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Entity.Resist(victim, EPoint.RESIST_BOW));
-
         var defence = ignoreDefence
             ? 0
             : (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + GetPoint(EPoint.DEFENCE_BONUS)) / 100);
-        return Math.Max(0, attack - defence) * percent / 100;
+        var hit = Math.Max(0, attack - defence) * percent / 100;
+        // the resistance to arrows comes last, after the defence and the distance (a ranged skill takes it itself, before its own steps: resisted is false for it)
+        return resisted ? Pallasite.Game.Skills.SkillDamage.Resisted(hit, Entity.Resist(victim, EPoint.RESIST_BOW)) : hit;
     }
 
     /// <summary>

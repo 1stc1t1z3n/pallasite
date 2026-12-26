@@ -448,8 +448,6 @@ public abstract partial class Entity : IEntity
         // todo verify victim is in range
 
         var attack = MeleeAttackValue(victim);
-        // the victim's resistance to the weapon, before the defence, where a melee skill takes it (SkillDamage.Mitigate); none is no cap
-        if (WeaponResistPoint is { } resist) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Resist(victim, resist));
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} With bonus and level {attack}");
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -462,6 +460,9 @@ public abstract partial class Entity : IEntity
         {
             damage = Random.Next(1, 6);
         }
+
+        // the victim's resistance to the weapon comes last: after the defence and the floor (a melee skill takes it before its defence, see SkillDamage.Mitigate); none is no cap
+        if (WeaponResistPoint is { } resist) damage = Pallasite.Game.Skills.SkillDamage.Resisted(damage, Resist(victim, resist));
 
         victim.Damage(this, type, damage);
     }

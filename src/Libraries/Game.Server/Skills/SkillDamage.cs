@@ -26,13 +26,13 @@ internal static class SkillDamage
     internal static int Mitigate(int damage, ESkillType kind, int resistance, int defence, bool ignoreDefence) =>
         kind switch
         {
-            ESkillType.MELEE => Resisted(damage, resistance) - (ignoreDefence ? 0 : defence),
+            ESkillType.MELEE => Math.Max(0, Resisted(damage, resistance) - (ignoreDefence ? 0 : defence)), // a weak skill leaves 0, never less
             ESkillType.RANGE or ESkillType.MAGIC => Resisted(damage, resistance),
             _ => damage
         };
 
     /// <summary>The damage less <paramref name="percent"/> %, in the original's order: times (100 - p), divided by 100</summary>
-    internal static int Resisted(int damage, int percent) => (int)(damage * (100L - percent) / 100);
+    internal static int Resisted(int damage, int percent) => (int)Math.Max(0, damage * (100L - percent) / 100); // never below 0: more than 100 % is not a heal
 
     /// <summary>Whether the victim already stunned or slowed takes it again: the roll is of a thousand</summary>
     internal static bool Lands(int perMille, int roll) => perMille > 0 && roll <= perMille;

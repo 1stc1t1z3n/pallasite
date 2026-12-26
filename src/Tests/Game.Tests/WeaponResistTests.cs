@@ -12,8 +12,8 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// The victim's resistance to the weapon of a normal hit (sword, two-handed, dagger, bell, fan, bow): taken from the hit before the
-/// defence, where a skill takes it, with no cap; a monster holds no weapon and bare hands have no resistance.
+/// The victim's resistance to the weapon of a normal hit (sword, two-handed, dagger, bell, fan, bow): taken from the hit last, after the
+/// defence, the damage floor and the distance of an arrow (a melee skill takes it before its own defence), with no cap; a monster holds no weapon and bare hands have no resistance.
 /// </summary>
 public class WeaponResistTests
 {
@@ -99,12 +99,25 @@ public class WeaponResistTests
         }
     }
 
-    /// <summary>A hundred takes all of the hit and the scratch rule leaves 1 to 5; more than a hundred (no cap) is the same, never a heal</summary>
+    /// <summary>The resistance comes after the defence and the floor: it takes its percent of what is left, not of the attack before the defence</summary>
+    [Theory]
+    [InlineData(SWORD, EPoint.RESIST_SWORD, 50)]
+    [InlineData(SWORD, EPoint.RESIST_SWORD, 20)]
+    [InlineData(BOW, EPoint.RESIST_BOW, 50)]
+    [InlineData(DAGGER, EPoint.RESIST_DAGGER, 80)]
+    public void TheResistance_TakesItsPercentOfWhatTheDefenceLeft(uint weapon, EPoint own, int percent)
+    {
+        var open = Hit(weapon, own, 0);
+
+        Hit(weapon, own, percent).Should().Be(open * (100 - percent) / 100);
+    }
+
+    /// <summary>A hundred takes all of what is left, and more than a hundred (no cap) is the same: never a heal</summary>
     [Theory]
     [InlineData(100)]
     [InlineData(127)]
-    public void AHundredOrMore_LeavesTheScratch(int percent) =>
-        Hit(SWORD, EPoint.RESIST_SWORD, percent).Should().BeInRange(1, 5);
+    public void AHundredOrMore_TakesAll(int percent) =>
+        Hit(SWORD, EPoint.RESIST_SWORD, percent).Should().Be(0);
 
     /// <summary>A monster has no weapon: nothing of the player's weapon resistances applies to what it hits with</summary>
     [Fact]
