@@ -155,4 +155,25 @@ public sealed class ClassicBasicsTests
         await server.OnTheTickAsync(() => player.Die());
         await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "up in town by himself", ct);
     }
+
+    /// <summary>He logs out dead during the wait: the next login is alive, with the life of a restart in town (a dead player is saved so)</summary>
+    [Fact]
+    public async Task WhoLogsOutDead_ComesBackAliveWithTheLifeOfARestartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (first, _) = await server.EnterGameAsync("deadout", "DeadOut", ct);
+        await server.OnTheTickAsync(() => server.Player("DeadOut").Die());
+        server.Player("DeadOut").Dead.Should().BeTrue();
+
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("DeadOut") is null), "left", ct);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        var (again, _) = await server.EnterGameAsync("deadout", "DeadOut", ct);
+        await using var _ = again;
+
+        var back = server.Player("DeadOut");
+        back.Dead.Should().BeFalse();
+        back.Health.Should().Be(PlayerConstants.RESPAWN_HEALTH);
+    }
 }
