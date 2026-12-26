@@ -106,6 +106,8 @@ Section: `Game:Rates`
 |`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/party-experience.md`|
 |`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
 |`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
+|`PartyTimeBonusMinutes`|`int`|`60`|`false`|`60`|Minutes a party has to be together for `PartyTimeBonusPercent` more experience, once, kept while the party lives. 0 turns it off. See `docs/design/party-roles.md`|
+|`PartyTimeBonusPercent`|`int`|`5`|`false`|`5`|The experience the time together gives, in percent, added to the bonus of the number of members|
 
 ### Death
 
@@ -260,6 +262,19 @@ Section: `Game:PrivateShops`
 |`BodyArmourOff`|`bool`|`true`|`false`|`false`|the body armour must be taken off to open a shop, as the classic game|
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
+
+### Party
+
+Section: `Game:Party`. The leader's call of a member: `docs/design/party-roles.md`.
+
+|Key|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`CallFromLeadership`|`int`|`20`|`false`|`20`|The Leadership level from which the leader can call a member. 0 to 40|
+|`CallAnswerSeconds`|`int`|`15`|`false`|`15`|Seconds the member has to answer the question. 1 to 120|
+|`CallWaitSeconds`|`int`|`30`|`false`|`30`|Seconds a leader waits between two calls. 0 to 3600|
+|`CallRetrySeconds`|`int`|`120`|`false`|`120`|Seconds before the same member is asked again after a "no" or no answer. 0 to 3600|
+|`CallFightSeconds`|`int`|`10`|`false`|`10`|Seconds after a hit in which a player counts as in a fight and cannot call or be called. 0 to 300|
+|`CallRadius`|`int`|`250`|`false`|`250`|How far from the leader the member is put, in game units; the first free place of 12 around him. 50 to 1000|
 
 ### Portals
 

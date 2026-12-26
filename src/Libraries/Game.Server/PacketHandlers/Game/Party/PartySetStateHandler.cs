@@ -1,14 +1,19 @@
-﻿using Pallasite.API;
+using Pallasite.API;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets.Party;
+using Pallasite.API.Game.World;
 using Pallasite.API.PluginTypes;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game.Party;
 
-/// <summary>The leader gives or takes a role of a member (CG 75). Only the attacker has an effect (BAL-13); everything else is ignored</summary>
+/// <summary>
+/// The leader gives or takes a role of a member (CG 75, CG-19, docs/design/party-roles.md). The client asks for the roles 2 to 7, flag 1 to give
+/// and 0 to take away. Everything is checked here: who asks, who the member is, what the leader's Leadership opens and how many places there are
+/// (<see cref="IPartyManager.SetRole"/>). Taking away frees the role the member really has, whichever one the packet names
+/// </summary>
 public class PartySetStateHandler : IGamePacketHandler<PartySetState>
 {
     private readonly IPartyManager _partyManager;
@@ -23,16 +28,16 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
         var leader = ctx.Connection.Player;
         var packet = ctx.Packet;
         // the client only asks for roles 2 to 7 (0 is no role, 1 the leader), with the flag 1 (give) or 0 (take)
-        if (leader is null || packet.State is < PartyRoles.AttackerState or > PartyRoles.LastRole || packet.Flag > 1) return Task.CompletedTask;
-        if (packet.State != PartyRoles.AttackerState)
+        if (leader is null || !PartyRoles.IsRole(packet.State) || packet.Flag > 1) return Task.CompletedTask;
+
+        var party = _partyManager.GetPartyByMemberId(leader.Player.Id);
+        if (party is null) return Task.CompletedTask;
+        if (party.LeaderId != leader.Player.Id)
         {
-            if (packet.Flag == 1) leader.SendText(Texts.PartyRole.NotAvailable); // no icon that does nothing
+            leader.SendText(Texts.PartyRole.LeaderOnly);
             return Task.CompletedTask;
         }
 
-        // only the leader of a party gives roles, to a member of it who is here (the id comes from the client: looked up, not trusted)
-        var party = _partyManager.GetPartyByMemberId(leader.Player.Id);
-        if (party is null || party.LeaderId != leader.Player.Id) return Task.CompletedTask;
         var member = leader.Map?.World.GetPlayerByPid(packet.Vid); // the client sends the member's character id (the one of PartyAdd), not the vid
         if (member is null || member.Player.Id == leader.Player.Id) return Task.CompletedTask;
 
@@ -45,20 +50,31 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
         }
 
         var give = packet.Flag == 1;
-        var level = leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
-        switch (_partyManager.SetAttacker(party, member.Player.Id, give, PartyRoles.MaxAttackers(level)))
+        var level = (int)(leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED);
+        var role = packet.State;
+        switch (_partyManager.SetRole(party, member.Player.Id, role, give, level, out var changed))
         {
             case PartyRoleResult.Full:
-                leader.SendText(Texts.PartyRole.AttackersFull, PartyRoles.MaxAttackers(level));
+                leader.SendText(Texts.PartyRole.Full, PartyRoles.Places(role, level), Name(leader, role));
+                break;
+            case PartyRoleResult.Locked:
+                leader.SendText(Texts.PartyRole.Locked, PartyRoles.OpensAt(role), Name(leader, role));
+                break;
+            case PartyRoleResult.HasRole:
+                leader.SendText(Texts.PartyRole.HasRole, member.Name, Name(leader, PartyRoles.RoleOf(party, member.Player.Id)));
+                break;
+            case PartyRoleResult.TotalFull:
+                leader.SendText(Texts.PartyRole.TotalFull, PartyRoles.TotalPlaces(level));
                 break;
             case PartyRoleResult.Changed:
                 party.RoleChangedAtMs = now;
+                (member as PlayerEntity)?.RoleChanged(); // at once, even far away, until the next look
                 foreach (var m in party.Members)
                 {
                     var online = leader.Map!.World.GetPlayerByPid(m.Id);
                     if (online is null) continue;
                     online.Connection.Send(PartyRules.Update(party, member.Player.Id, member.HealthPercentage));
-                    online.SendText(give ? Texts.PartyRole.AttackerGiven : Texts.PartyRole.AttackerTaken, member.Name);
+                    online.SendText(give ? Texts.PartyRole.Given : Texts.PartyRole.Taken, member.Name, Name(online, changed));
                 }
 
                 break;
@@ -66,4 +82,6 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
 
         return Task.CompletedTask;
     }
+
+    private static string Name(IPlayerEntity to, byte role) => Texts.PartyRole.NameOf(role).Format(to.Language);
 }

@@ -73,27 +73,35 @@ public class PartyManager : IPartyManager
 
             _memberIndex.Remove(playerId);
             party.Members = [.. before.Where(m => m.Id != playerId)];
-            party.Attackers = [.. party.Attackers.Where(id => id != playerId)]; // the role goes with the member
+            party.Roles = [.. party.Roles.Where(x => x.MemberId != playerId)]; // the role goes with the member, and its place is free
             return (before, false);
         }
     }
 
-    public PartyRoleResult SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)
+    public PartyRoleResult SetRole(PartyData party, uint memberId, byte role, bool give, int leadership, out byte changed)
     {
         ArgumentNullException.ThrowIfNull(party);
+        changed = 0;
         lock (_lock)
         {
             if (memberId == party.LeaderId || !party.Members.Any(m => m.Id == memberId)) return PartyRoleResult.NotAMember;
-            var has = party.Attackers.Contains(memberId);
-            if (has == give) return PartyRoleResult.Same;
+            var has = PartyRoles.RoleOf(party, memberId);
             if (!give)
             {
-                party.Attackers = [.. party.Attackers.Where(id => id != memberId)];
+                // the role he really has, not the one the packet names: the client could name another and free a place that is not his
+                if (has == 0) return PartyRoleResult.Same;
+                party.Roles = [.. party.Roles.Where(x => x.MemberId != memberId)];
+                changed = has;
                 return PartyRoleResult.Changed;
             }
 
-            if (party.Attackers.Count >= maxAttackers) return PartyRoleResult.Full;
-            party.Attackers = [.. party.Attackers, memberId];
+            if (!PartyRoles.IsRole(role)) return PartyRoleResult.NotAMember;
+            if (has != 0) return has == role ? PartyRoleResult.Same : PartyRoleResult.HasRole;
+            if (leadership < PartyRoles.OpensAt(role)) return PartyRoleResult.Locked;
+            if (party.Roles.Count(x => x.Role == role) >= PartyRoles.Places(role, leadership)) return PartyRoleResult.Full;
+            if (party.Roles.Count >= PartyRoles.TotalPlaces(leadership)) return PartyRoleResult.TotalFull;
+            party.Roles = [.. party.Roles, new PartyRoleHolder(memberId, role)];
+            changed = role;
             return PartyRoleResult.Changed;
         }
     }
