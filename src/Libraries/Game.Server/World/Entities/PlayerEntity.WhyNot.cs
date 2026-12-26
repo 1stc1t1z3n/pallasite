@@ -146,6 +146,7 @@ public partial class PlayerEntity
         if (Trade is not null) return new Refusal(Reason.Trade);
         // a visit to a shop does not refuse another one: the new visit ends the first (PrivateShop.Visit)
         if (Shop is not null || OwnShop is not null || (Visiting is not null && what != Activity.Visit)) return new Refusal(Reason.Shop);
+        if (what != Activity.Storage) Storage.EndQuestion(this); // a password asked and not answered is no reason
         if (what != Activity.Storage && Storage.IsActive) return new Refusal(Reason.Storage);
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);

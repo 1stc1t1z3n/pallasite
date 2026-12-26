@@ -1278,6 +1278,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
     /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
     /// </summary>
+    /// <summary>A death now could take experience: the rule is on, the level is one that loses, there is a next level and the share is not 0 (the draw is not asked)</summary>
+    private bool DeathMayCost()
+    {
+        var settings = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions();
+        var level = (byte)GetPoint(EPoint.LEVEL);
+        var needed = _experienceManager.GetNeededExperience(level);
+        if (!settings.Enabled || level < settings.MinLevel || needed == 0) return false;
+        if (_experienceManager.MaxLevel > 0 && level >= _experienceManager.MaxLevel) return false;
+        var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
+        return settings.ShareAt(level) > 0 && settings.CapBase > 0 && (dungeon ?? 100) > 0 && GetPoint(EPoint.EXPERIENCE) > 0;
+    }
+
     internal void SettleDeathLoss(bool tell = true)
     {
         if (!_lossDue) return;
@@ -1370,6 +1382,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
             _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this);
+            if (_lossDue && DeathMayCost()) this.SendText(Texts.Combat.DeathMayCost); // told only when it can
         }
 
         return dealt;

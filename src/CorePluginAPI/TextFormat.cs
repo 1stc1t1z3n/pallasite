@@ -30,6 +30,20 @@ public sealed class TextFormat : IFormatProvider, ICustomFormatter
         return info;
     }
 
+    private static readonly System.Text.RegularExpressions.Regex OneOfThem = new(
+        @"(?<![\d.,])1 (segundo|minuto|hora|dia|metro|unidade|second|minute|hour|day|metre|unit)s\b",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// A time or a distance of exactly 1 is written in the singular, in either language ("1 segundo", "1 second"): the one place of it, so no text
+    /// needs its own wording for the one. Anything that is not a lone 1 followed by one of these words is left as it is
+    /// </summary>
+    public static string Singular(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Contains("1 ", StringComparison.Ordinal) ? OneOfThem.Replace(text, "1 $1") : text;
+    }
+
     public object? GetFormat(Type? formatType) =>
         formatType == typeof(ICustomFormatter) ? this : formatType == typeof(NumberFormatInfo) ? _numbers : CultureInfo.InvariantCulture.GetFormat(formatType);
 

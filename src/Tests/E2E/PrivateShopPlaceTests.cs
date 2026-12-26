@@ -154,7 +154,7 @@ public sealed class PrivateShopPlaceTests
 
         await OpenAsync(bot, sword, ct);
 
-        await WaitToldAsync(bot, player, Texts.PrivateShops.TooNear, 200, ct);
+        await WaitToldAsync(bot, player, Texts.PrivateShops.TooNear, 2, ct);
         await server.OnTheTickAsync(() => player.OwnShop.Should().BeNull());
     }
 
@@ -216,7 +216,7 @@ public sealed class PrivateShopPlaceTests
         await first.WaitForAsync<ShopSign>(s => s.Vid == p1.Vid && s.Sign == "Loja", Timeout, ct);
 
         await OpenAsync(second, sword2, ct);
-        await WaitToldAsync(second, p2, Texts.PrivateShops.TooNear, 200, ct);
+        await WaitToldAsync(second, p2, Texts.PrivateShops.TooNear, 2, ct);
         await server.OnTheTickAsync(() =>
         {
             p2.OwnShop.Should().BeNull();
