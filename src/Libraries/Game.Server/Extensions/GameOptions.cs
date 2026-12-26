@@ -810,6 +810,12 @@ public class DropOptions
     public int OwnershipSeconds { get; set; } = 30;
 
     /// <summary>
+    /// Off by default. On: a monster whose experience is 0 gives nothing (no drops from the tables, no yang, no alignment), as the classic game.
+    /// Quest items and dungeon copies keep their own rules. The start says how many monsters with drops of their own have no experience.
+    /// </summary>
+    public bool NothingWithoutExperience { get; set; }
+
+    /// <summary>
     /// Contains the delta chances for normal and boss monsters
     /// <remarks>Delta chance is applied in auxiliary item drop calculations in basis of the monster level that got killed.
     /// Check <see cref="Pallasite.Game.Services.DropProvider"/> for implementation details</remarks>

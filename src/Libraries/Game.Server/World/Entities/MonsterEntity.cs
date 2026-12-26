@@ -187,6 +187,7 @@ public sealed class MonsterEntity : Entity
 
     // ---- regeneration out of combat (docs/design/monster-regeneration.md)
     private readonly bool _regen, _regenStones;
+    private readonly bool _nothingWithoutExperience;
     private readonly int _regenIdleSeconds;
     private bool _fought; // hit, or hit someone, since the map last looked at it
     private ServerTimestamp _quietSince;
@@ -211,6 +212,7 @@ public sealed class MonsterEntity : Entity
             (_regen, _regenStones, _regenIdleSeconds) = (true, battle.MonsterRegenStones, Math.Max(1, battle.MonsterRegenIdleSeconds));
         }
 
+        _nothingWithoutExperience = serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.Drops.NothingWithoutExperience ?? false;
         _battle = serviceProvider.GetService<BattleSettings>();
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
@@ -732,27 +734,30 @@ public sealed class MonsterEntity : Entity
 
         var drops = new List<ItemInstance>();
 
-        var (delta, range, yangDelta) = _dropProvider.CalculateDropPercentages(owner, this);
-
-        // Common drops (common_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateCommonDropItems(owner, this, delta, yangDelta, range));
-
-        // Drop Item Group (mob_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateDropItemGroupItems(this, delta, yangDelta, range));
-
-        // Mob Drop Item Group (mob_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(owner, this, delta, range));
-
-        // Level drops (mob_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateLevelDropItems(owner, this, delta, range));
-
-        // Etc item drops (etc_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateEtcDropItems(this, delta, yangDelta, range));
-
-        if (IsStone)
+        if (!GivesNothing) // the setting of a monster with no experience (its quest items below still come)
         {
-            // Spirit stone drops
-            drops.AddRange(_dropProvider.CalculateMetinDropItems(this, delta, range));
+            var (delta, range, yangDelta) = _dropProvider.CalculateDropPercentages(owner, this);
+
+            // Common drops (common_drop_item.txt)
+            drops.AddRange(_dropProvider.CalculateCommonDropItems(owner, this, delta, yangDelta, range));
+
+            // Drop Item Group (mob_drop_item.txt)
+            drops.AddRange(_dropProvider.CalculateDropItemGroupItems(this, delta, yangDelta, range));
+
+            // Mob Drop Item Group (mob_drop_item.txt)
+            drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(owner, this, delta, range));
+
+            // Level drops (mob_drop_item.txt)
+            drops.AddRange(_dropProvider.CalculateLevelDropItems(owner, this, delta, range));
+
+            // Etc item drops (etc_drop_item.txt)
+            drops.AddRange(_dropProvider.CalculateEtcDropItems(this, delta, yangDelta, range));
+
+            if (IsStone)
+            {
+                // Spirit stone drops
+                drops.AddRange(_dropProvider.CalculateMetinDropItems(this, delta, range));
+            }
         }
 
         // the quests of the biggest damager (QM-05): they keep their own rule, never in the turns of the others
@@ -801,13 +806,19 @@ public sealed class MonsterEntity : Entity
         }
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original
-        var gold = _dropProvider.CalculateGoldDrops(owner, this);
+        var gold = GivesNothing ? default : _dropProvider.CalculateGoldDrops(owner, this);
         foreach (var pile in gold.IsDefault ? [] : gold)
         {
             _map.AddGroundItem(pile.Item, PositionX + pile.OffsetX, PositionY + pile.OffsetY, pile.Amount);
             EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount);
         }
     }
+
+    /// <summary>
+    /// A monster with no experience gives nothing (no table drops, no yang, no alignment) when <c>Game:Drops:NothingWithoutExperience</c> is on;
+    /// the quest items and a dungeon's copies keep their own rules
+    /// </summary>
+    internal bool GivesNothing => _nothingWithoutExperience && Proto.Experience == 0 && _map is not Map { IsCopy: true };
 
     /// <summary>A player moved or came back to life in its view: a monster standing still would not notice</summary>
     internal void LookAt(IEntity player) => (_behaviour as SimpleBehaviour)?.LookAt(player);

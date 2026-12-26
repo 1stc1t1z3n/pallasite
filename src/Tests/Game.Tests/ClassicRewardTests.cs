@@ -37,9 +37,10 @@ public class ClassicRewardTests
         services.AddSingleton(drops);
     };
 
-    private static async Task<(TickWorld World, MonsterEntity Mob)> FightAsync(int players, Action<IServiceCollection>? configure = null)
+    private static async Task<(TickWorld World, MonsterEntity Mob)> FightAsync(int players, Action<IServiceCollection>? configure = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
-        var world = new TickWorld(mobs: 1, players: players, configure: configure);
+        var world = new TickWorld(mobs: 1, players: players, configure: configure, settings: settings);
         await ((ILoadable)world.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var mob = world.Monsters[0];
         for (var i = 0; i < world.Players.Count; i++)
@@ -334,5 +335,46 @@ public class ClassicRewardTests
         Hit(mob, world.Players[0], 100); // called by nobody
 
         world.Players[0].GetPoint(EPoint.EXPERIENCE).Should().Be(100);
+    }
+
+    private static readonly Dictionary<string, string?> NothingWithoutExperience = new() { ["Game:Drops:NothingWithoutExperience"] = "true" };
+
+    [Fact]
+    public async Task WithTheSettingOn_AMonsterWithNoExperience_GivesNoItemsAndNoAlignment()
+    {
+        var (world, mob) = await FightAsync(1, Drops(101), NothingWithoutExperience);
+        using var _w = world;
+        mob.Proto.Experience = 0;
+        var before = world.Players[0].Alignment;
+
+        Hit(mob, world.Players[0], 100);
+
+        world.Tick(10);
+        ((Map)mob.Map!).Entities.OfType<GroundItem>().Should().BeEmpty();
+        world.Players[0].Alignment.Should().Be(before);
+    }
+
+    [Fact]
+    public async Task WithTheSettingOn_AMonsterWithExperience_DropsAsAlways()
+    {
+        var (world, mob) = await FightAsync(1, Drops(101), NothingWithoutExperience);
+        using var _w = world;
+
+        Hit(mob, world.Players[0], 100);
+
+        Owners(world, mob, 101).Should().Equal(world.Players[0].Name);
+        world.Players[0].Alignment.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task WithTheSettingOff_AMonsterWithNoExperience_StillDrops()
+    {
+        var (world, mob) = await FightAsync(1, Drops(101));
+        using var _w = world;
+        mob.Proto.Experience = 0;
+
+        Hit(mob, world.Players[0], 100);
+
+        Owners(world, mob, 101).Should().Equal(world.Players[0].Name);
     }
 }

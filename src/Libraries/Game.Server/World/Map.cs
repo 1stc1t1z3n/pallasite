@@ -330,6 +330,8 @@ public class Map : IMap, IMovementTerrain
 
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
 
+        NoteNothingWithoutExperience();
+
         // Populate map
         _spawnFailures = 0;
         _populating = true;
@@ -344,6 +346,22 @@ public class Map : IMap, IMovementTerrain
         {
             _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
         }
+    }
+
+    private static int _experienceNoted;
+
+    /// <summary>
+    /// With <c>Game:Drops:NothingWithoutExperience</c> on, says once (for the process) how many monsters and metins with drops of their own have no
+    /// experience, so an operator sees what he would lose
+    /// </summary>
+    private void NoteNothingWithoutExperience()
+    {
+        if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Drops.NothingWithoutExperience != true) return;
+        if (Interlocked.Exchange(ref _experienceNoted, 1) == 1) return;
+        var monsters = _monsterManager.GetMonsters();
+        var count = monsters.IsDefault ? 0 : monsters.Count(m => m.Experience == 0 && m.Type is EEntityType.MONSTER or EEntityType.STONE &&
+            (_dropProvider.GetMonsterDropsForMob(m.Id) is not null || _dropProvider.GetDropItemsGroupForMob(m.Id) is not null));
+        _logger.LogWarning("Game:Drops:NothingWithoutExperience is on: {Count} monsters with drops of their own have no experience and will drop nothing (quest items and dungeon copies excepted)", count);
     }
 
     /// <summary>How many ticks this map has run: "once in a tick" rules (the push) count with it</summary>

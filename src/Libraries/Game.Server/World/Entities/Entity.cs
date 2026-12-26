@@ -971,7 +971,7 @@ public abstract partial class Entity : IEntity
                 if (this is MonsterEntity { IsStone: true } stone) stone.RaiseKillToDamagers(attackerPlayer);
                 GiveKillExperience(attackerPlayer);
                 if (!IsStone) attackerPlayer.RaiseKillToQuests(this);
-                aligned.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
+                if (this is not MonsterEntity { GivesNothing: true }) aligned.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)aligned.GetPoint(EPoint.LEVEL), aligned.Alignment,
                     aligned.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
                 attackerPlayer.FeatureEvents.MonsterKilled.Raise(new(attackerPlayer, this));
