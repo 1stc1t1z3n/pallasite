@@ -284,9 +284,9 @@ The short name in the Source column is a link to the page.
 | TESTED | 17 |
 | DIFFERENT ON PURPOSE | 14 |
 | WRONG | 6 |
-| MISSING | 15 |
+| MISSING | 21 |
 | UNKNOWN | 12 |
-| All | 158 |
+| All | 164 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
