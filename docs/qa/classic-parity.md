@@ -45,7 +45,7 @@ The short name in the Source column is a link to the page.
 | Taking points back (`/stat-`) | one a reset item, never below the start, not while transformed | no public source | `S/Commands/StatMinusCommand.cs:12` | `CommandTests` | CONFIRMED |
 | Spending several points with one command | the classic command spends one; not sure about a second one | - | any count up to what is left | `CommandTests` | UNKNOWN Q4 |
 | Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
-| Support skill points | 1 a level from level 9 | no public source | from level 10, and a level gained alone gives none; `S/World/Entities/PlayerEntity.cs:2876` | - (a test that fails today belongs to the fix) | WRONG |
+| Support skill points | 1 a level from level 10 | no public source | a level gained alone gives none; `S/World/Entities/PlayerEntity.cs:2876` | - (a test that fails today belongs to the fix) | WRONG |
 | Lycan class | a fifth class of today's game | [status] | four classes | - | MISSING |
 
 ## 2. Combat
@@ -285,7 +285,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
 | 1 | Defence does not follow a level-up or a VIT point until the equipment changes | WRONG | S | A level and a VIT point move the defence at once |
-| 2 | Support skill points are not given | WRONG | S | Levels gained one by one from 9 give one point each |
+| 2 | Support skill points are not given | WRONG | S | Levels gained one by one from 9 to 12 give one point each, 3 in all |
 | 3 | Natural HP regeneration stops for 10 s after damage | WRONG | S | A seeded tick test: the small amount arrives during a fight |
 | 4 | SP regeneration has the numbers of HP | WRONG | S | A table by kind of class and by resting, moving, attacked |
 | 5 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
