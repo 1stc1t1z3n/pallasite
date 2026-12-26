@@ -49,7 +49,7 @@ public class Map : IMap, IMovementTerrain
     /// The entities the tick visits, by their <see cref="Entity.EntryNumber"/>: players, monsters that are awake, whoever moved. The
     /// others are in <see cref="_toWake"/> or wait for something to happen to them (<see cref="Entity.AtRest"/>)
     /// </summary>
-    private readonly List<(long Number, IEntity Entity)> _visits = new();
+    private readonly List<(long Number, IEntity Entity, Entity? Own)> _visits = new(); // Own: the same one, null if it is of another class
     private long _entries;
     private int _visiting = -1; // the place in _visits of the one whose turn it is; -1 out of the walk
 
@@ -586,19 +586,19 @@ public class Map : IMap, IMovementTerrain
         // by index: a visit may wake another monster, which joins the list at its place (Visit)
         for (_visiting = 0; _visiting < _visits.Count; _visiting++)
         {
-            var entity = _visits[_visiting].Entity;
+            var (_, entity, own) = _visits[_visiting];
             var step = "update";
             try
             {
                 entity.Update(ctx);
-                if (entity.PositionChanged)
+                if (own?.PositionChanged ?? entity.PositionChanged)
                 {
                     step = "move";
                     entity.PositionChanged = false;
                     UpdateView(entity);
                 }
 
-                resting |= entity is Entity { AtRest: true };
+                if (own is not null && own.AtRest) resting = true;
             }
             catch (Exception e)
             {
@@ -629,7 +629,7 @@ public class Map : IMap, IMovementTerrain
         }
 
         // ponytail: moves what is after it (400 awake of 4000: some ns). A whole map that wakes at once costs its square, about 1 ms
-        _visits.Insert(from, (entity.EntryNumber, entity));
+        _visits.Insert(from, (entity.EntryNumber, entity, entity));
         if (from <= _visiting) _visiting++;
     }
 
@@ -676,7 +676,7 @@ public class Map : IMap, IMovementTerrain
         var kept = 0;
         for (var i = 0; i < _visits.Count; i++)
         {
-            if (_visits[i].Entity is not Entity { AtRest: true } resting)
+            if (_visits[i].Own is not { AtRest: true } resting)
             {
                 _visits[kept++] = _visits[i];
                 continue;
@@ -736,7 +736,7 @@ public class Map : IMap, IMovementTerrain
         if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving));
 
         _entities.Add(entity);
-        _visits.Add((++_entries, entity)); // the last to enter: its place is the end
+        _visits.Add((++_entries, entity, entity as Entity)); // the last to enter: its place is the end
         if (entity is Entity listed) (listed.EntryNumber, listed.Visited) = (_entries, true);
         if (entity is IPlayerEntity)
         {

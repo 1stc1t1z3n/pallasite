@@ -271,8 +271,8 @@ public sealed class MonsterEntity : Entity
     internal ServerTimestamp ListedToWake { get; set; }
 
     /// <summary>Asleep, or with nothing it does by itself once it stands there: a person, a portal, a metin (it only answers to hits)</summary>
-    internal override bool AtRest => !PositionChanged && !Dead && State == EEntityState.IDLE &&
-                                     (Asleep || (_behaviourInitialized && _behaviour is null or StoneBehaviour));
+    internal override bool AtRest => (Asleep || (_behaviourInitialized && _behaviour is null or StoneBehaviour)) &&
+                                     !PositionChanged && !Dead && State == EEntityState.IDLE;
 
     /// <summary>Asleep, and all it would wake for is a random step round its place: with no player on the map nobody misses it</summary>
     internal bool OnlyWanders => Asleep && _behaviour is SimpleBehaviour { InsideLeash: true };
@@ -287,8 +287,11 @@ public sealed class MonsterEntity : Entity
     {
 
         // most monsters of a map: standing idle, nobody to fight. All they do is wait for their next random step
-        if (ctx.Timestamp < _asleepUntil) return;
-        Wake();
+        if (Asleep)
+        {
+            if (ctx.Timestamp < _asleepUntil) return;
+            Wake();
+        }
 
         if (Map is null) return;
         if (Dead)
