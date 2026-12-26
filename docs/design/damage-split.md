@@ -45,6 +45,9 @@ group that does not hold it. Somebody who makes the others leave (kills them, in
 their part, as he would have by hitting more; a second account that hits once and leaves gives all to the first, which is a
 solo kill.
 
+A monster that was led far from its birth place and then left alone (or whose leader was) comes back by itself: it is the leash of its
+random steps (`Aggro:WanderRadius`) that walks it in, not a rule of the split. There is no separate walk home.
+
 ## A monster called by a metin
 
 A monster a metin stone called (outside a dungeon's copy) gives the players half of its experience, cut down; the other half is added
