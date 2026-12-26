@@ -61,6 +61,27 @@ public class IdleMapTests
         world.LoggedErrors.Should().Be(0);
     }
 
+    /// <summary>
+    /// Whoever has the map as his but is not in it (never entered, or gone) is not updated: a session that ended would save its old gold over the new one
+    /// </summary>
+    [Fact]
+    public void WhoIsNotInTheMap_IsNotVisited_AndOnceInItOncePerTick()
+    {
+        var (world, map, player) = Empty(0);
+        using var _w = world;
+        var before = map.Visits;
+
+        player.Map = map;
+        player.Move(player.PositionX + 100, player.PositionY);
+        Run(world, 1000);
+        map.Visits.Should().Be(before);
+
+        Arrive(world, player, 200_000, 200_000);
+        before = map.Visits;
+        Run(world, 1000);
+        map.Visits.Should().Be(before + 100);
+    }
+
     [Fact]
     public void WithAPlayerFarAway_TheTickVisitsOnlyHimAndThoseWalking()
     {

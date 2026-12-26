@@ -72,7 +72,7 @@ public abstract partial class Entity : IEntity
     /// <summary>In the list of what the tick of its map visits (<see cref="Map.Visit"/>)</summary>
     internal bool Visited { get; set; }
 
-    /// <summary>The number of its entry on the map: the visits of a tick go in this order</summary>
+    /// <summary>The number of its entry on the map: the visits of a tick go in this order. 0: it is not in a map</summary>
     internal long EntryNumber { get; set; }
 
     /// <summary>

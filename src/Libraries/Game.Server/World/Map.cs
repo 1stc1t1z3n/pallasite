@@ -619,7 +619,7 @@ public class Map : IMap, IMovementTerrain
     internal void Visit(Entity entity)
     {
         Simulation?.AssertTick();
-        if (entity.Visited) return;
+        if (entity.Visited || entity.EntryNumber == 0) return; // 0: not in the map, whatever its Map says; the tick never updates (nor saves) such a one
         entity.Visited = true;
         int from = 0, to = _visits.Count;
         while (from < to)
@@ -629,14 +629,20 @@ public class Map : IMap, IMovementTerrain
             else to = middle;
         }
 
-        // ponytail: moves what is after it (400 awake of 4000: some ns). A whole map that wakes at once costs its square, about 1 ms
+        // ponytail: moves what is after it (400 awake of 4000: some ns). 4000 that wake in one tick, which nothing does, took 1 ms in their
+        // order of entry, 8 in any order and 14 backwards (measured). If something ever does: mark them and sort once
         _visits.Insert(from, (entity.EntryNumber, entity, entity));
         if (from <= _visiting) _visiting++;
     }
 
     private void StopVisiting(IEntity gone)
     {
-        if (gone is Entity { Visited: false }) return;
+        if (gone is Entity left)
+        {
+            left.EntryNumber = 0;
+            if (!left.Visited) return;
+        }
+
         for (var i = _visits.Count - 1; i >= 0; i--)
         {
             if (!ReferenceEquals(_visits[i].Entity, gone)) continue;
