@@ -173,6 +173,72 @@ internal static class DamageSplit
         return owner;
     }
 
+    /// <summary>
+    /// The biggest damager of the monster: ONE character, never a party's sum. A character may have several lines (he hit in
+    /// different parties), which are added. Only <paramref name="eligible"/> lines count; the first found stays on a tie. Returns the
+    /// first line of the character, or -1.
+    /// </summary>
+    public static int Biggest(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible)
+    {
+        var best = -1;
+        var bestSum = 0L;
+        for (var i = 0; i < damage.Length; i++)
+        {
+            if (!eligible[i] || FirstOf(player, eligible, i) != i) continue;
+            var sum = SumOf(player, damage, eligible, i);
+            if (best < 0 || sum > bestSum) (best, bestSum) = (i, sum);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The characters in line for the items when two or more fall: those who did at least a tenth of <paramref name="total"/> (all the
+    /// damage, what nobody can be rewarded for too), highest first (the first to hit first on a tie). Fills <paramref name="order"/> with the
+    /// first line of each and returns how many; none: nobody owns the items.
+    /// </summary>
+    public static int TurnOrder(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible, long total, Span<int> order)
+    {
+        var count = 0;
+        for (var i = 0; i < damage.Length; i++)
+        {
+            if (!eligible[i] || FirstOf(player, eligible, i) != i || SumOf(player, damage, eligible, i) * 10 < total) continue;
+            // an insertion by the sum, behind those with as much: the table is 72 lines at most
+            var at = count++;
+            var sum = SumOf(player, damage, eligible, i);
+            while (at > 0 && SumOf(player, damage, eligible, order[at - 1]) < sum)
+            {
+                order[at] = order[at - 1];
+                at--;
+            }
+
+            order[at] = i;
+        }
+
+        return count;
+    }
+
+    private static int FirstOf(ReadOnlySpan<uint> player, ReadOnlySpan<bool> eligible, int line)
+    {
+        for (var j = 0; j < line; j++)
+        {
+            if (eligible[j] && player[j] == player[line]) return j;
+        }
+
+        return line;
+    }
+
+    private static long SumOf(ReadOnlySpan<uint> player, ReadOnlySpan<long> damage, ReadOnlySpan<bool> eligible, int line)
+    {
+        long sum = 0;
+        for (var j = line; j < damage.Length; j++)
+        {
+            if (eligible[j] && player[j] == player[line]) sum += damage[j];
+        }
+
+        return sum;
+    }
+
     /// <summary>The part of the monster's experience for a group that did <paramref name="part"/> of <paramref name="rewarded"/>, cut down and kept in range</summary>
     public static int Experience(int monsterExperience, long part, long rewarded) =>
         Experience(monsterExperience, part, rewarded, isTop: false);

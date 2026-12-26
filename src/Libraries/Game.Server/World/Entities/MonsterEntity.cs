@@ -515,17 +515,86 @@ public sealed class MonsterEntity : Entity
         return true;
     }
 
-    /// <summary>The player the drops belong to: the top of the damage split, or the one who landed the last hit</summary>
+    /// <summary>
+    /// The biggest damager: ONE character (never a party's sum) alive, online, on this map and within 50 m (the killer always counts); the
+    /// first found on a tie. He owns the drops when only one item falls and his level and bonuses make the drop tables. With no damage
+    /// recorded, the one who landed the last hit.
+    /// </summary>
     internal PlayerEntity? DropOwner()
     {
         if (LastAttacker is null || _damagers.Total <= 0) return LastAttacker;
+        var n = _damagers.Count;
+        Span<uint> ids = stackalloc uint[DamageTable.MaxLines];
+        Span<long> damage = stackalloc long[DamageTable.MaxLines];
+        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
         Lines<PlayerEntity?> found = default;
         Span<PlayerEntity?> players = found;
+        for (var i = 0; i < n; i++)
+        {
+            var line = _damagers[i];
+            var p = line.PlayerId == LastAttacker.Player.Id ? LastAttacker : LastAttacker.FindOnline(line.PlayerId);
+            (ids[i], damage[i], players[i]) = (line.PlayerId, line.Damage, p);
+            eligible[i] = p is not null && (ReferenceEquals(p, LastAttacker) || (!p.Dead && ReferenceEquals(p.Map, Map) &&
+                MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range));
+        }
+
+        var best = DamageSplit.Biggest(ids[..n], damage[..n], eligible[..n]);
+        return best >= 0 ? players[best] : LastAttacker;
+    }
+
+    /// <summary>
+    /// Who is in line for the items when two or more fall (docs/design/damage-split.md): the characters with at least a tenth of all the
+    /// damage who are online on this map within 50 m, alive or dead, highest first. Fills <paramref name="order"/>
+    /// (their players) and returns how many; 0: no owner at all.
+    /// </summary>
+    private int ItemTurnOrder(PlayerEntity killer, Span<PlayerEntity?> order)
+    {
+        var n = _damagers.Count;
+        Span<uint> ids = stackalloc uint[DamageTable.MaxLines];
         Span<long> damage = stackalloc long[DamageTable.MaxLines];
-        Span<int> leader = stackalloc int[DamageTable.MaxLines];
-        Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
-        Resolve(LastAttacker, players, damage, leader, groupDamage, out var owner, out _);
-        return owner >= 0 ? players[owner] : LastAttacker;
+        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
+        Span<int> turn = stackalloc int[DamageTable.MaxLines];
+        Lines<PlayerEntity?> found = default;
+        Span<PlayerEntity?> players = found;
+        for (var i = 0; i < n; i++)
+        {
+            var line = _damagers[i];
+            var p = line.PlayerId == killer.Player.Id ? killer : killer.FindOnline(line.PlayerId);
+            (ids[i], damage[i], players[i]) = (line.PlayerId, line.Damage, p);
+            // a dead one still has his turn: he is on the map and near when it falls
+            eligible[i] = p is not null && ReferenceEquals(p.Map, Map) &&
+                          MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range;
+        }
+
+        var count = DamageSplit.TurnOrder(ids[..n], damage[..n], eligible[..n], _damagers.Total, turn);
+        for (var i = 0; i < count; i++) order[i] = players[turn[i]];
+        return count;
+    }
+
+    /// <summary>Within 30 m of the monster: a party member this near may take the turn of another (docs/design/damage-split.md)</summary>
+    internal const int PartyItemRange = 3000;
+
+    /// <summary>
+    /// The player who gets one item whose turn fell to <paramref name="first"/>: himself, or, when he is in a party, the next member in the
+    /// party's own turn (one pointer for the party, kept from monster to monster) who is online, alive, on the map and within 30 m. Nobody
+    /// fits: he keeps it.
+    /// </summary>
+    private PlayerEntity PartyTurn(PlayerEntity first)
+    {
+        if (first.Party is not { Members.Count: > 0 } party) return first;
+        var members = party.Members;
+        var start = Math.Abs(party.ItemTurn) % members.Count;
+        for (var k = 0; k < members.Count; k++)
+        {
+            var at = (start + k) % members.Count;
+            var member = members[at].Id == first.Player.Id ? first : first.FindOnline(members[at].Id);
+            if (member is null || member.Dead || !ReferenceEquals(member.Map, Map) ||
+                MathUtils.DistanceApprox(member.PositionX - PositionX, member.PositionY - PositionY) >= PartyItemRange) continue;
+            party.ItemTurn = (at + 1) % members.Count;
+            return member;
+        }
+
+        return first;
     }
 
     public override int Damage(IEntity attacker, EDamageType damageType, int damage)
@@ -667,22 +736,47 @@ public sealed class MonsterEntity : Entity
             drops.AddRange(_dropProvider.CalculateMetinDropItems(this, delta, range));
         }
 
-        // the quests of the owner (QM-05)
+        // the quests of the biggest damager (QM-05): they keep their own rule, never in the turns of the others
+        var plain = drops.Count;
         if (owner.RollQuestDrops(this) is { } questDrops) drops.AddRange(questDrops);
 
         // todo:
         // - horse riding skill drops
         // - event item drops
 
-        // Finally, drop the items
-        foreach (var drop in drops)
+        // Who owns each: the biggest damager when one item falls; with two or more, in turns to those with a tenth of the damage
+        // (yang is nobody's, and the quest items are the biggest damager's)
+        var owners = new string?[drops.Count];
+        var items = 0;
+        for (var i = 0; i < plain; i++)
         {
+            if (drops[i].ItemId != 1) items++;
+        }
+
+        for (var i = 0; i < owners.Length; i++) owners[i] = owner.Name;
+        if (items >= 2 && LastAttacker is { } killer)
+        {
+            Lines<PlayerEntity?> line = default;
+            Span<PlayerEntity?> order = line;
+            var inLine = ItemTurnOrder(killer, order);
+            var turn = 0;
+            for (var i = plain - 1; i >= 0; i--) // from the last item made to the first
+            {
+                if (drops[i].ItemId == 1) continue;
+                owners[i] = inLine == 0 ? null : PartyTurn(order[turn++ % inLine]!).Name;
+            }
+        }
+
+        // Finally, drop the items
+        for (var d = 0; d < drops.Count; d++)
+        {
+            var drop = drops[d];
             // An item number 1 is yang: its amount is the count the table gave (the pickup credits the amount of the ground item)
-            // Like the original: the killer owns item drops for a while; monster gold has no owner.
+            // Like the original: the owner has the item drops for a while; monster gold has no owner.
             var isYang = drop.ItemId == 1;
             var yang = isYang ? _dropProvider.TableYangAmount(drop.Count) : 0u; // the server's yang rate
             if (isYang && yang == 0) continue; // a yang rate of 0: nothing on the ground, nothing counted
-            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owner.Name);
+            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owners[d]);
             if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, yang); // made here: the ground is in the supply
             else EconomyMeter.Items(MoveReason.MobDrop, drop.Count);
         }

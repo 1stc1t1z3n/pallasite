@@ -26,8 +26,14 @@ When the monster dies:
 3. A group then shares its part as today (`party-experience.md`): the bonus of the members near, the leader's mode, each
    member's level factor, the rate, the cap of a tenth of the level. The line with the most damage in the group speaks for it;
    a group whose line is not in a party (or the player left it) shares with nobody.
-4. The **drops** belong to the player of the line with the most damage in the group that did the most. Ties go to the first
-   line. The same player is the one the drop tables read and the name the ground items carry.
+4. The **drops**. The biggest damager is ONE character (the damage of his lines added, never a party's sum; alive, online, on the
+   map, within 50 m; the killer always; the first on a tie). His level and bonuses make the drop tables, the quest items are his, and
+   when only one item falls it is his. When **two or more items** fall they go in turn, from the last made to the first, to the
+   characters who did at least a tenth of all the damage and are online, on the map and within 50 m (alive or dead), highest first, and
+   begin again after the last; nobody with a tenth: nobody owns them. If the one whose turn it is has a party, the item goes to
+   the next member in the party's own turn (one pointer in the party, kept from monster to monster, in the order of the members), who
+   must be online, alive and within 30 m; nobody fits: he keeps it. Yang has no owner. Only the owner picks an owned item up, as before
+   (the owner's party members too is not done).
 
 Alone on a monster, the split is the whole experience and the owner the killer: nothing changes against before.
 

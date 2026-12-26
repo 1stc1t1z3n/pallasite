@@ -1,8 +1,15 @@
-﻿using AwesomeAssertions;
+﻿using System.Collections.Immutable;
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.Game.Services;
+using Pallasite.Game.World;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 
@@ -15,9 +22,24 @@ namespace Game.Tests;
 /// </summary>
 public class ClassicRewardTests
 {
-    private static async Task<(TickWorld World, MonsterEntity Mob)> FightAsync(int players)
+    /// <summary>A drop provider that makes the items given (ids) every time, and no yang</summary>
+    private static Action<IServiceCollection> Drops(params uint[] ids) => services =>
     {
-        var world = new TickWorld(mobs: 1, players: players);
+        var drops = Substitute.For<IDropProvider>();
+        drops.CalculateDropPercentages(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>()).Returns((100, 100, 100));
+        ImmutableArray<ItemInstance> none = [];
+        drops.CalculateCommonDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateDropItemGroupItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateMobDropItemGroupItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateLevelDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateEtcDropItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns(ids.Select(id => new ItemInstance { ItemId = id, Count = 1 }).ToImmutableArray());
+        services.AddSingleton(drops);
+    };
+
+    private static async Task<(TickWorld World, MonsterEntity Mob)> FightAsync(int players, Action<IServiceCollection>? configure = null)
+    {
+        var world = new TickWorld(mobs: 1, players: players, configure: configure);
         await ((ILoadable)world.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var mob = world.Monsters[0];
         for (var i = 0; i < world.Players.Count; i++)
@@ -110,5 +132,139 @@ public class ClassicRewardTests
         var inside = b.GetPoint(EPoint.EXPERIENCE) + c.GetPoint(EPoint.EXPERIENCE);
         inside.Should().BeGreaterThanOrEqualTo(68, "20 + 80 x 60 / 100, and the party bonus on top");
         b.GetPoint(EPoint.EXPERIENCE).Should().Be(c.GetPoint(EPoint.EXPERIENCE));
+    }
+
+    private static string?[] Owners(TickWorld world, MonsterEntity mob, params uint[] ids)
+    {
+        world.Tick(10); // the ground items come onto the map with the next tick
+        return [.. ids.Select(id => ((Map)mob.Map!).Entities.OfType<GroundItem>().Single(g => g.Item.ItemId == id).OwnerName)];
+    }
+
+    private static string Name(TickWorld world, int player) => world.Players[player].Name;
+
+    /// <summary>A 55, B 30, C 10, D 5 of 100: three items from the last made to the first go to A, B, C; D has less than a tenth</summary>
+    [Fact]
+    public async Task TwoOrMoreItems_GoInTurn_ToThoseWithATenthOfTheDamage_HighestFirst_FromTheLastItem()
+    {
+        var (world, mob) = await FightAsync(4, Drops(101, 102, 103));
+        using var _w = world;
+
+        Hit(mob, world.Players[3], 5);
+        Hit(mob, world.Players[2], 10);
+        Hit(mob, world.Players[1], 30);
+        Hit(mob, world.Players[0], 55);
+
+        Owners(world, mob, 103, 102, 101).Should().Equal(Name(world, 0), Name(world, 1), Name(world, 2));
+    }
+
+    [Fact]
+    public async Task AfterTheLastInTheList_TheTurnsBeginAgain()
+    {
+        var (world, mob) = await FightAsync(2, Drops(101, 102, 103));
+        using var _w = world;
+
+        Hit(mob, world.Players[0], 60);
+        Hit(mob, world.Players[1], 40);
+
+        Owners(world, mob, 103, 102, 101).Should().Equal(Name(world, 0), Name(world, 1), Name(world, 0));
+    }
+
+    [Fact]
+    public async Task OneItem_BelongsToTheBiggestDamager_NotToTheKiller()
+    {
+        var (world, mob) = await FightAsync(2, Drops(101));
+        using var _w = world;
+
+        Hit(mob, world.Players[0], 70);
+        Hit(mob, world.Players[1], 30); // b kills it
+
+        Owners(world, mob, 101).Should().Equal(Name(world, 0));
+    }
+
+    /// <summary>The party has the most damage (60) and wins the 20 % of the experience, but the item is of the biggest character, A with 40</summary>
+    [Fact]
+    public async Task OneItem_BelongsToTheBiggestCharacter_NotToTheBiggestParty()
+    {
+        var (world, mob) = await FightAsync(3, Drops(101));
+        using var _w = world;
+        var (a, b, c) = (world.Players[0], world.Players[1], world.Players[2]);
+        var party = new PartyData { LeaderId = b.Player.Id, Members = [new PartyMember(b.Player.Id, b.Name), new PartyMember(c.Player.Id, c.Name)] };
+        b.SetParty(party);
+        c.SetParty(party);
+
+        Hit(mob, a, 40);
+        Hit(mob, b, 30);
+        Hit(mob, c, 30);
+
+        Owners(world, mob, 101).Should().Equal(a.Name);
+    }
+
+    [Fact]
+    public async Task WhenNobodyHasATenth_TheItemsHaveNoOwner()
+    {
+        var (world, mob) = await FightAsync(12, Drops(101, 102));
+        using var _w = world;
+        mob.Health = 96;
+
+        foreach (var p in world.Players) Hit(mob, p, 8); // 8 of 96 each: under a tenth
+
+        Owners(world, mob, 101, 102).Should().Equal(null, null);
+    }
+
+    /// <summary>
+    /// A is in a party with B (who did nothing); D is alone. A 60, D 40, three items: the last goes to A, whose turn in the party is
+    /// A; the next to D; the first to A again, and the party's pointer has moved to B
+    /// </summary>
+    [Fact]
+    public async Task TheTurnOfAPartyMember_GoesRoundHisPartyInItsOwnOrder_KeptFromMonsterToMonster()
+    {
+        var (world, mob) = await FightAsync(4, Drops(101, 102, 103));
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var party = new PartyData { LeaderId = a.Player.Id, Members = [new PartyMember(a.Player.Id, a.Name), new PartyMember(b.Player.Id, b.Name)] };
+        a.SetParty(party);
+        b.SetParty(party);
+
+        Hit(mob, a, 60);
+        Hit(mob, world.Players[3], 40);
+
+        Owners(world, mob, 103, 102, 101).Should().Equal(a.Name, world.Players[3].Name, b.Name);
+        party.ItemTurn.Should().Be(0, "A, then B, and round again");
+    }
+
+    [Fact]
+    public async Task APartyMemberFarAway_IsSkipped_AndTheOneInLineKeepsTheItem()
+    {
+        var (world, mob) = await FightAsync(3, Drops(101, 102));
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var party = new PartyData { LeaderId = a.Player.Id, Members = [new PartyMember(b.Player.Id, b.Name), new PartyMember(a.Player.Id, a.Name)] };
+        a.SetParty(party);
+        b.SetParty(party);
+        b.Move(mob.PositionX + 3500, mob.PositionY); // 35 m: in the 50 m of the damage, out of the 30 m of the party's turn
+
+        Hit(mob, a, 100);
+
+        Owners(world, mob, 102, 101).Should().Equal(a.Name, a.Name);
+    }
+
+    /// <summary>The owner takes it; a player of another party, or none, may not before the ownership ends</summary>
+    [Fact]
+    public async Task AStrangerInAnotherParty_CannotTakeAnOwnedItem()
+    {
+        var (world, mob) = await FightAsync(3, Drops(101));
+        using var _w = world;
+        var (a, c) = (world.Players[0], world.Players[2]);
+        var other = new PartyData { LeaderId = c.Player.Id, Members = [new PartyMember(c.Player.Id, c.Name), new PartyMember(99, "Ghost")] };
+        c.SetParty(other);
+
+        Hit(mob, a, 100);
+        world.Tick(10);
+        var item = ((Map)mob.Map!).Entities.OfType<GroundItem>().Single();
+        item.OwnerName.Should().Be(a.Name);
+
+        await c.PickupAsync(item);
+
+        item.TryClaim().Should().BeTrue("it was not taken: nobody claimed it");
     }
 }
