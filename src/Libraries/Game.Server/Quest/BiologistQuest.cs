@@ -65,7 +65,7 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
             var asked = new QuestStep(QuestStepKind.Item, "piece.step", Math.Min(State.GetFlag(BiologistRules.GotFlag), step.Count), step.Count, NameOf(step.Piece));
             var left = State.GetFlag(BiologistRules.WaitFlag) - Now;
             if (left <= 0) return [asked];
-            return [asked, left > 3600 ? new(QuestStepKind.None, "wait.step", 0, 1, (left + 3599) / 3600) : new(QuestStepKind.None, "wait-soon.step", 0, 1)];
+            return [asked, left > 3600 ? new(QuestStepKind.None, "wait.step", 0, 1, (left + 3599) / 3600) : new(QuestStepKind.None, "wait_soon.step", 0, 1)];
         }
     }
 
@@ -307,6 +307,7 @@ internal sealed class BiologistQuest(QuestState state, IPlayerEntity player) : Q
     {
         State.SetName(saved.Name);
         foreach (var (flag, value) in saved.Flags) State.SetFlag(flag, value);
+        ((PlayerEntity)Player).RefreshLastingBonuses(); // an equipment change during the write must not keep a bonus that was not written
     };
 
     /// <summary>The step is done: the flags of it are cleared, the pick is kept, and the next step opens or the quest is done (in the unit)</summary>

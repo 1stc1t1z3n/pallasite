@@ -10,6 +10,7 @@ No game table is in this repository: the steps come from the operator's `biologi
 4. With the last piece in, the step asks for its **soul stone** (no wait). Handing it in gives the box of the step and the lasting bonus, and opens the next step.
 5. A step with a choice of bonuses asks which one when the stone is handed in; the pick is kept.
 
+The **quest panel** shows the open step (`content/quests/biologist.json`, PT-PT and EN): the piece or stone asked with how many are accepted, and while the wait runs the hours left (rounded up, updated at each hour; under 1 h says so). A panel line is a text, not a clock.
 The player always sees what is asked, how many were accepted and when they can come back: the talk, and a line after each hand-in, say it. A refused piece says so plainly.
 
 ## Rules
@@ -17,7 +18,10 @@ The player always sees what is asked, how many were accepted and when they can c
 - **Two at once**: the second hand-in meets a pending reward and is answered "busy"; one piece is taken.
 - **The wait runs on the server's clock**, offline too (seconds since 2026-01-01 in a flag). Death and relog change nothing. A character over the level of a step does the steps in order; none is lost.
 - **Lasting bonuses** are not stored: they are worked out from the quest state (the steps done and the picks) at login and at every equipment change, as a third source beside the worn items and the costumes. They show in the character window, have no limit and are kept in a transformation or a copy. There is **no migration**: all state is the quest's name and flags (`step`, `got`, `wait`, `part`, `boost`, `c<n>`).
-- Drops: the quest drop of the step (default 5 % for the piece, 1 % for the stone) for the player of the quest only.
+- Drops: the piece and the stone of a step are quest drops of the monsters in `from` and `stoneFrom`, only while that part of the step is open and the level is reached. A start warning names a step with no `from`, or with a stone and no `stoneFrom`. The items must carry the anti-flags GIVE, SELL, SAFEBOX and MYSHOP (the quest manager checks them).
+- Life at the login: the lasting bonuses are added before the saved life is restored, so a full life with a MAX_HP bonus stays full (a relog test).
+- The file is refused when a step has `choices` and no `stone` (the choice is asked at the stone), or an option label longer than 30 characters or with `;`, `|` or `]`.
+- Drops (old line): the quest drop of the step (default 5 % for the piece, 1 % for the stone) for the player of the quest only.
 
 ## Our choices (no public source for the numbers)
 - 60 % accepted, 90 % with the elixir, 22 h wait; a step may set its own wait. Suggestions, all changeable in the file.

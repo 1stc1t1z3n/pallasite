@@ -1,10 +1,11 @@
 ﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
-using Pallasite.API.Core.Models;
-using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Quest;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game;
 using Pallasite.Game.Biologist;
 using Pallasite.Game.Persistence;
@@ -30,11 +31,11 @@ public sealed class BiologistTests
         public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2030, 3, 1, 12, 0, 0, TimeSpan.Zero) + Ahead;
     }
 
-    private static string File() => $$"""
+    private static string FileText() => $$"""
         { "npc": {{NpcRace}}, "elixir": {{TestServer.BioElixir}},
           "steps": [
-            { "level": 1, "piece": {{TestServer.BioPiece1}}, "count": 2, "stone": {{TestServer.BioStone1}}, "box": {{TestServer.BioBox1}}, "bonus": [ { "apply": "MOV_SPEED", "value": 10 } ] },
-            { "level": 5, "piece": {{TestServer.BioPiece2}}, "count": 1, "stone": {{TestServer.BioStone2}},
+            { "level": 1, "piece": {{TestServer.BioPiece1}}, "count": 2, "from": [ {{TestServer.WildDog}} ], "dropPercent": 100, "stoneFrom": [ {{TestServer.WildDog}} ], "stonePercent": 100, "stone": {{TestServer.BioStone1}}, "box": {{TestServer.BioBox1}}, "bonus": [ { "apply": "MOV_SPEED", "value": 10 } ] },
+            { "level": 5, "piece": {{TestServer.BioPiece2}}, "count": 1, "from": [ {{TestServer.WildDog}} ], "dropPercent": 100, "stoneFrom": [ {{TestServer.WildDog}} ], "stonePercent": 100, "stone": {{TestServer.BioStone2}},
               "choices": [ { "bonuses": [ { "apply": "MAX_HP", "value": 1000 } ] }, { "label": "Defence", "bonuses": [ { "apply": "DEF_GRADE_BONUS", "value": 120 } ] } ] } ] }
         """;
 
@@ -43,9 +44,9 @@ public sealed class BiologistTests
     private static async Task<Scene> StartAsync(int roll, CancellationToken ct, bool open = true)
     {
         var clock = new Clock();
-        var server = new TestServer { ReplaceServices = s => s.AddSingleton<TimeProvider>(clock) };
+        var server = new TestServer { ReplaceServices = s => s.AddSingleton<TimeProvider>(clock), QuestTexts = new Dictionary<string, string> { ["shipped/biologist.json"] = TextsOf() }, GameSettings = o => o.Quests.RefuseBadTexts = true };
         await server.InitializeAsync();
-        Assert.True(BiologistFile.TryParse(File(), out var file, out var error), error);
+        Assert.True(BiologistFile.TryParse(FileText(), out var file, out var error), error);
         var service = server.Services.GetRequiredService<BiologistService>();
         service.Set(file);
         service.Roller = (min, _) => Math.Clamp(roll, min, 100);
@@ -62,6 +63,15 @@ public sealed class BiologistTests
         });
         return new Scene(server, bot, player, npc, player.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "biologist"), service, clock);
     }
+
+#pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
+    private static string TextsOf()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "biologist.json"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/biologist.json"), "content", "quests", "biologist.json"));
+    }
+#pragma warning restore CA1849, VSTHRD103
 
     private static async Task<MonsterEntity> SpawnNpcAsync(TestServer server, HeadlessClient bot, PlayerEntity player, CancellationToken ct)
     {
@@ -287,5 +297,91 @@ public sealed class BiologistTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "open"), "he accepts", ct);
 
         s.Quest.State.GetFlag("step").Should().Be(1);
+    }
+
+    /// <summary>Kills a dog (the monster of the step's drops) and says which of the four items fell</summary>
+    private static async Task<HashSet<uint>> FellAsync(Scene s, CancellationToken ct)
+    {
+        var dog = s.Server.SpawnMonster(TestServer.WildDog, s.Player.PositionX, s.Player.PositionY + 80);
+        await s.Bot.WaitForAsync<SpawnCharacter>(c => c.Vid == dog.Vid, Wait, ct);
+        await s.Server.OnTheTickAsync(() =>
+        {
+            dog.Health = 1;
+            s.Player.Health = s.Player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
+        });
+        await TestServer.KillAsync(s.Bot, s.Player, dog, ct, (int)dog.Proto.Hp - 1);
+        await Task.Delay(300, ct); // the drop goes out in the tick of the death
+        return [.. new[] { TestServer.BioPiece1, TestServer.BioStone1, TestServer.BioPiece2, TestServer.BioStone2 }.Where(i => s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == i, out _))];
+    }
+
+    [Fact]
+    public async Task TheDrops_FollowThePartOfTheStep_TheLevel_AndTheEndAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var s = await StartAsync(roll: 1, ct);
+        await using var _ = s.Server;
+        await using var __ = s.Bot;
+
+        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioPiece1], "part 0: the piece falls and the stone does not");
+
+        await s.Server.OnTheTickAsync(() => s.Quest.State.SetFlag("part", 1));
+        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioStone1], "part 1: the stone falls and the piece does not");
+
+        await s.Server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetFlag("part", 0);
+            s.Quest.State.SetFlag("step", 2); // the step of level 5
+            s.Player.SetPoint(EPoint.LEVEL, 3);
+        });
+        (await FellAsync(s, ct)).Should().BeEmpty("nothing below the level of the step");
+
+        await s.Server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, 10));
+        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioPiece2], "at the level it falls");
+
+        await s.Server.OnTheTickAsync(() => s.Quest.State.SetName("done"));
+        (await FellAsync(s, ct)).Should().BeEmpty("nothing after the end");
+    }
+
+    [Fact]
+    public async Task TheQuestPanel_ShowsTheAskTheCount_AndTheHoursOfTheWaitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var s = await StartAsync(roll: 1, ct);
+        await using var _ = s.Server;
+        await using var __ = s.Bot;
+        await s.Bot.SendAsync(new QuestStepsAsk(), ct);
+        var first = await s.Bot.WaitForAsync<QuestSteps>(null, Wait, ct);
+        first.Steps.Select(x => (x.Kind, x.Done, x.Total)).Should().Equal((QuestSteps.Item, (ushort)0, (ushort)2));
+        first.Steps[0].Text.Should().Contain(PieceName(TestServer.BioPiece1));
+
+        await GiveAsync(s, TestServer.BioPiece1, ct);
+        var changed = await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 2, Wait, ct);
+        changed.Steps[0].Done.Should().Be(1);
+        changed.Steps[1].Text.Should().Contain("22");
+        changed.Steps[1].Text.Should().NotContain("/", "no command is named");
+    }
+
+    [Fact]
+    public async Task ALifeThatWasFull_WithALastingMaxHpBonus_IsFullAfterARelogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var s = await StartAsync(roll: 1, ct, open: false);
+        await using var _ = s.Server;
+        await s.Server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("done");
+            s.Quest.State.SetFlag("step", 3);
+            s.Quest.State.SetFlag("c2", 1); // MAX_HP +1000
+            s.Player.RefreshLastingBonuses();
+            s.Player.Health = s.Player.GetPoint(EPoint.MAX_HP);
+        });
+        var full = s.Player.GetPoint(EPoint.MAX_HP);
+        full.Should().BeGreaterThan(1000);
+
+        s = await RelogAsync(s, ct);
+        await using var __ = s.Bot;
+
+        s.Player.GetPoint(EPoint.MAX_HP).Should().Be(full);
+        s.Player.Health.Should().Be(full, "the life was not clamped to the maximum before the quests were loaded");
     }
 }

@@ -125,6 +125,9 @@ internal sealed class BiologistFile
             if (step.Bonus.Count != 0 && step.Choices.Count != 0) return Fail(out error, $"step {i}: a bonus or choices, not both");
             if (step.Choices.Count == 1 || step.Choices.Count > 8 || step.Choices.Any(c => c.Bonuses.Count == 0))
                 return Fail(out error, $"step {i}: choices are two to eight options, each with at least one bonus");
+            if (step.Choices.Count != 0 && step.Stone == 0) return Fail(out error, $"step {i}: choices are asked when the stone is handed in, so the step needs a stone");
+            if (step.Choices.Any(c => c.Label is { } l && (l.Length > 30 || l.AsSpan().IndexOfAny(";|]") >= 0)))
+                return Fail(out error, $"step {i}: a label is at most 30 characters and has none of ; | ]");
             foreach (var bonus in step.Bonus.Concat(step.Choices.SelectMany(c => c.Bonuses)))
             {
                 if (!Enum.TryParse<EApplyType>(bonus.Apply, ignoreCase: false, out var type) || !Enum.IsDefined(type) || type is EApplyType.NONE or EApplyType.SKILL ||

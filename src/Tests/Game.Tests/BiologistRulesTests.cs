@@ -10,7 +10,7 @@ public class BiologistRulesTests
     private const string TwoSteps = """
         { "npc": 1, "elixir": 9, "steps": [
             { "level": 30, "piece": 10, "count": 3, "stone": 11, "box": 12, "bonus": [ { "apply": "MOV_SPEED", "value": 10 } ] },
-            { "level": 40, "piece": 20, "count": 2, "choices": [ { "bonuses": [ { "apply": "MAX_HP", "value": 1000 } ] }, { "bonuses": [ { "apply": "DEF_GRADE_BONUS", "value": 120 } ] } ] } ] }
+            { "level": 40, "piece": 20, "count": 2, "stone": 21, "choices": [ { "bonuses": [ { "apply": "MAX_HP", "value": 1000 } ] }, { "bonuses": [ { "apply": "DEF_GRADE_BONUS", "value": 120 } ] } ] } ] }
         """;
 
     private static BiologistFile Parse(string text)
@@ -111,6 +111,24 @@ public class BiologistRulesTests
     [InlineData("""{ "npc": 1, "nonsense": 1, "steps": [ { "level": 1, "piece": 2, "count": 1 } ] }""")] // a name nobody reads
     public void ABadFile_IsRefusedAtTheStart(string text) =>
         BiologistFile.TryParse(text, out _, out var error).Should().BeFalse(error);
+
+    private static string Choices(string label) => "{ \"npc\": 1, \"steps\": [ { \"level\": 1, \"piece\": 2, \"count\": 1, \"stone\": 3, \"choices\": [ { \"label\": \"" + label + "\", \"bonuses\": [ { \"apply\": \"MAX_HP\", \"value\": 1 } ] }, { \"bonuses\": [ { \"apply\": \"MAX_SP\", \"value\": 1 } ] } ] } ] }";
+
+    [Theory]
+    [InlineData("A;B")]
+    [InlineData("A|B")]
+    [InlineData("A]")]
+    [InlineData("0123456789012345678901234567890")]
+    public void ALabelThatTheChoicePageCannotShow_IsRefusedAtTheStart(string label) =>
+        BiologistFile.TryParse(Choices(label), out _, out var error).Should().BeFalse(error);
+
+    [Fact]
+    public void ALabelOfThirtyCharacters_IsAccepted() =>
+        BiologistFile.TryParse(Choices("012345678901234567890123456789"), out _, out var error).Should().BeTrue(error);
+
+    [Fact]
+    public void ChoicesAreAskedWithTheStone_SoAStepWithChoicesAndNoStoneIsRefused() =>
+        BiologistFile.TryParse(Choices("A").Replace("\"stone\": 3, ", "", StringComparison.Ordinal), out _, out var error).Should().BeFalse(error);
 
     [Fact]
     public void TheDropChances_DefaultToOurChoice()
