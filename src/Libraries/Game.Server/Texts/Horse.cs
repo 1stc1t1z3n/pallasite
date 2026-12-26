@@ -133,6 +133,8 @@ public static partial class Texts
 
         public static readonly Text TrainWon = new("horse.train.won", "O teu cavalo subiu para o nível {0}.", "Your horse is now level {0}.");
 
+        public static readonly Text TrainMoved = new("horse.train.moved", "Foste levado para outro sítio: o teste terminou.", "You were taken somewhere else: the test is over.");
+
         public static readonly Text TrainLost = new("horse.train.lost", "Não foi desta. A espera foi apagada.", "Not this time. The wait is cleared.");
 
         public static readonly Text TrainNoRoom = new("horse.train.no-room", "Não tens espaço na mochila.", "You have no room in your bag.");

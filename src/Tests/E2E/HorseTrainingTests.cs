@@ -43,6 +43,8 @@ public sealed class HorseTrainingTests
 
         public Task SetFlagAsync(string flag, int value) => server.OnTheTickAsync(() => Quest.State.SetFlag(flag, value));
 
+        public bool Has(uint item) => p.Inventory.Items.ToArray().Any(i => i.ItemId == item);
+
         public int Flag(string flag) => Quest.State.GetFlag(flag);
 
         public async Task<bool> UntilAsync(Func<bool> condition)
@@ -66,7 +68,7 @@ public sealed class HorseTrainingTests
         {
             // the server puts him a step short of the place (a walk of thousands of units is not what is tested), then the client's own step goes in:
             // only the validated step of a client counts as arriving
-            await server.OnTheTickAsync(() => p.Move(x - 150, y));
+            await server.OnTheTickAsync(() => p.PlaceAt(x - 150, y, notify: false));
             await bot.MoveToAsync(x, y, ct);
             await bot.SyncAsync(ct);
         }
@@ -186,9 +188,49 @@ public sealed class HorseTrainingTests
         await s.GoToAsync(x0 + 2600, y0);
         (await s.UntilAsync(() => s.Quest.State.Name == "back")).Should().BeTrue();
         await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.P.Player.HorseLevel == 2)).Should().BeTrue();
+        (await s.UntilAsync(() => s.P.Player.HorseLevel == 2 && !s.Has(TestServer.HorseMedal))).Should().BeTrue(); // the level is in the unit, the medal goes after its commit
         s.P.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseMedal);
         s.Flag("wait").Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task ARide_EndsWhenTheServerPlacesHim_AndALogoutInARideKeepsTheWaitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Train5", at => new HorseTestsFile
+        {
+            Rides = [new() { Levels = [2], Map = TestServer.MapName, Ordered = false, Radius = 300, Points = [new() { X = at.X + 2000, Y = at.Y }] }],
+        }, 1, ct: ct);
+        await using var _s = server;
+        await server.GiveItemAsync(s.P, TestServer.HorseMedal);
+        await s.MountAsync();
+        var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
+        await s.ClickAsync(0);
+        await started;
+        var wait = s.Flag("wait");
+
+        // a place counts only when ridden to: a move of the server's ends the test like getting off, and the wait stays
+        var moved = s.SaidAsync(Texts.Horse.TrainMoved);
+        await server.OnTheTickAsync(() => s.P.Move(s.P.PositionX + 40, s.P.PositionY));
+        await moved;
+        s.Quest.State.Name.Should().BeEmpty();
+        s.Flag("wait").Should().Be(wait);
+
+        // a logout in a ride: the wait is still there at the next login
+        await s.SetFlagAsync("wait", 0);
+        started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
+        await s.ClickAsync(0);
+        await started;
+        wait = s.Flag("wait");
+        wait.Should().BeGreaterThan(0);
+        await s.DisposeAsync();
+        (await s.UntilAsync(() => s.P.LeftTheGame)).Should().BeTrue();
+        var (again, _) = await server.EnterGameAsync("Train5", "Train5", ct);
+        await using var _again = again;
+        var back = (PlayerEntity)server.Player("Train5");
+        var quest = back.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "horse_training");
+        quest.State.Name.Should().BeEmpty();
+        quest.State.GetFlag("wait").Should().Be(wait, "a new ride cannot start at once");
     }
 
     [Fact]
@@ -242,7 +284,7 @@ public sealed class HorseTrainingTests
         await s.SetFlagAsync("ready", 1);
         var before = s.P.Player.Gold;
         await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.P.Player.HorseLevel == 11)).Should().BeTrue();
+        (await s.UntilAsync(() => s.P.Player.HorseLevel == 11 && s.Has(TestServer.HorseBook) && !s.Has(TestServer.HorseSeal))).Should().BeTrue();
         s.P.Player.Gold.Should().Be(before - 1_000);
         s.P.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseBook).And.NotContain(i => i.ItemId == TestServer.HorseSeal);
         s.Quest.State.Name.Should().BeEmpty();

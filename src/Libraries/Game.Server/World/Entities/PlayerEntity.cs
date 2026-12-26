@@ -1259,8 +1259,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal void GiveHorse(byte level)
     {
         GetOffHorse();
-        Player.HorseLevel = level;
+        SetHorseData(level);
         CalculateDefence(); // the horse's VIT counts in the saddle: the level changes under him, the defence follows
+    }
+
+    /// <summary>The horse's row alone: level, full bars, none out. For a write unit; the dismount (<see cref="GiveHorse"/>) comes after it</summary>
+    internal void SetHorseData(byte level)
+    {
+        Player.HorseLevel = level;
         (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
         (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
@@ -1916,7 +1922,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// and to those who see him (a client ignores a move about its own character): without it his next steps and hits count from the old place and
     /// the connection is closed. One who is not on a map yet (a login) is told where he stands by the spawn
     /// </summary>
-    internal void PlaceAt(int x, int y)
+    /// <param name="notify">false: no quest hears of it (a test puts him beside a place before his own step)</param>
+    internal void PlaceAt(int x, int y, bool notify = true)
     {
         _simulation?.AssertTick();
         PositionX = x;
@@ -1927,6 +1934,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Stop();
         _movement.Reset(x, y);
         if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
+        if (notify && MountVnum != 0 && !LeftTheGame) RaiseQuestEvent(new(QuestEventKind.Placed));
     }
 
     /// <summary>

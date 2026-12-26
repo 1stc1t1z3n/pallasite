@@ -39,6 +39,8 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         RegisterEvent(QuestEventKind.Kill, e => KillAsync(e), e => !e.Called &&
             (State.Name == "hunt" ? e.Own && e.Id == (uint)State.GetFlag("monster") : State.Name == "big" && File.BigTestOf(State.GetFlag("target")).Monsters.Contains(e.Id)));
         RegisterEvent(QuestEventKind.Dismount, _ => DismountAsync(), _ => State.Name is "ride" or "hunt");
+        RegisterEvent(QuestEventKind.Logout, _ => { Reset(true); return Task.CompletedTask; }, _ => State.Name is "ride" or "hunt");
+        RegisterEvent(QuestEventKind.Placed, _ => PlacedAsync(), _ => State.Name == "ride"); // a place counts only when ridden to
         var rides = File.Rides;
         for (var i = 0; i < rides.Count; i++)
         {
@@ -52,8 +54,8 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         }
 
         // a test that was open when he left: a ride cannot go on (he walks in on foot), the big test goes on by the clock
-        if (State.Name is "ride" or "hunt") Reset(false);
-        else if (State.Name == "big") ArmTimer();
+        if (State.Name is "ride" or "hunt") Reset(true); // the wait of a test that was open stays
+        else if (State.Name == "big") ArmTimer(quiet: true);
     }
 
     protected override IReadOnlyList<QuestStep>? Steps
@@ -241,6 +243,12 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         }
         else if (State.Name == "big")
         {
+            if (Now > State.GetFlag("until"))
+            {
+                Lose(p, Texts.Horse.TrainBigLate); // the time is out before the timer ran: the kill does not count
+                return Task.CompletedTask;
+            }
+
             var kills = State.AddFlag("kills", 1);
             if (kills == State.GetFlag("need"))
             {
@@ -266,6 +274,29 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         return Task.CompletedTask;
     }
 
+    /// <summary>The server put him somewhere (a call, a staff move): the ride is over like getting off, nothing lost and the wait stays</summary>
+    private Task PlacedAsync()
+    {
+        Reset(true);
+        P.SendText(Texts.Horse.TrainMoved);
+        return Task.CompletedTask;
+    }
+
+    private (string Name, KeyValuePair<string, int>[] Flags) SaveState() => (State.Name, [.. State.Flags]);
+
+    private void RestoreState((string Name, KeyValuePair<string, int>[] Flags) saved)
+    {
+        foreach (var flag in State.Flags.Keys.ToArray()) State.SetFlag(flag, 0);
+        foreach (var (flag, value) in saved.Flags) State.SetFlag(flag, value);
+        State.SetName(saved.Name);
+    }
+
+    private static (byte, int, int, DateTime?, DateTime?, int) SaveHorse(PlayerEntity p) =>
+        (p.Player.HorseLevel, p.Player.HorseHealth, p.Player.HorseStamina, p.Player.HorseOutSince, p.Player.HorseStaminaAt, p.Player.HorseOutMs);
+
+    private static void RestoreHorse(PlayerEntity p, (byte, int, int, DateTime?, DateTime?, int) saved) =>
+        (p.Player.HorseLevel, p.Player.HorseHealth, p.Player.HorseStamina, p.Player.HorseOutSince, p.Player.HorseStaminaAt, p.Player.HorseOutMs) = saved;
+
     /// <summary>A failed test: the medal stays, the wait stays</summary>
     private void Fail(PlayerEntity p)
     {
@@ -274,7 +305,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
     }
 
     /// <summary>The roll of 50 %: a win takes the medal and gives the level, full bars; a loss takes nothing and clears the wait. At 10 and 20 the wait is cleared</summary>
-    private async Task ReportAsync(PlayerEntity p)
+    internal async Task ReportAsync(PlayerEntity p)
     {
         if (State.Name == "bigdone") StartBigWait(p);
         else if (State.Name == "bigwait") await TakeBigAsync(p);
@@ -285,6 +316,12 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
     {
         var o = p.HorseOptions;
         var target = State.GetFlag("target");
+        if (Bag(p, o.MedalItem) is not { } medal)
+        {
+            p.SendText(Texts.Horse.TrainNeedMedal); // nothing lost: the roll is made when he has it
+            return;
+        }
+
         if (p.RollInclusive(1, 100) > 50)
         {
             Reset(false);
@@ -292,25 +329,25 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
             return;
         }
 
-        if (Bag(p, o.MedalItem) is not { } medal)
-        {
-            p.SendText(Texts.Horse.TrainNeedMedal); // nothing lost: the roll is made when he has it
-            return;
-        }
-
-        var (oldLevel, oldHealth, oldStamina) = (p.Player.HorseLevel, p.Player.HorseHealth, p.Player.HorseStamina);
+        var (state, horse) = (SaveState(), SaveHorse(p));
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: medal, InUnit: () =>
         {
             Reset(target is not (10 or 20));
-            p.GiveHorse((byte)target);
-        }, Undo: () => (p.Player.HorseLevel, p.Player.HorseHealth, p.Player.HorseStamina) = (oldLevel, oldHealth, oldStamina)));
-        if (granted.Done) p.SendText(Texts.Horse.TrainWon, target);
+            p.SetHorseData((byte)target); // the dismount and its packets come after the write
+        }, Undo: () =>
+        {
+            RestoreHorse(p, horse);
+            RestoreState(state);
+        }));
+        if (!granted.Done) return;
+        p.GiveHorse((byte)target);
+        p.SendText(Texts.Horse.TrainWon, target);
     }
 
     // ---- a big step
 
-    private Task StartBigAsync(PlayerEntity p)
+    private async Task StartBigAsync(PlayerEntity p)
     {
         var o = p.HorseOptions;
         var target = p.Player.HorseLevel + 1;
@@ -325,14 +362,13 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         {
             // the medal is taken now and one unit holds it with the state, the clock and the count
             var end = Now + big.Minutes * 60;
-            _ = StartBigUnitAsync(p, medal, target, big, end);
+            await StartBigUnitAsync(p, medal, target, big, end);
         }
-
-        return Task.CompletedTask;
     }
 
     private async Task StartBigUnitAsync(PlayerEntity p, ItemInstance medal, int target, BigTest big, int end)
     {
+        var saved = SaveState();
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: medal, InUnit: () =>
         {
@@ -341,20 +377,21 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
             State.SetFlag("kills", 0);
             State.SetFlag("until", end);
             State.SetName("big");
-        }, Undo: () => Reset(true)));
+        }, Undo: () => RestoreState(saved)));
         if (!granted.Done) return;
         ArmTimer();
         p.SendText(Texts.Horse.TrainBigStarted, big.Count, big.Minutes);
     }
 
     /// <summary>The 30 minutes end by themselves, by the server's clock, whatever he does; at a login the rest is armed again (the time runs offline too)</summary>
-    private void ArmTimer()
+    private void ArmTimer(bool quiet = false)
     {
         _timer?.Dispose();
         var left = State.GetFlag("until") - Now;
         if (left <= 0)
         {
-            Lose(P, Texts.Horse.TrainBigLate);
+            if (quiet) Reset(true); // at the login the world is not shown yet: it reads the result when he talks to the Stable Boy
+            else Lose(P, Texts.Horse.TrainBigLate);
             return;
         }
 
@@ -399,14 +436,25 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
 
         var items = new List<ItemInstance> { p.ItemManager.CreateItem(p.ItemManager.GetItem(HorseRules.SealOf((byte)target))!, 1) };
         if (target == 21) items.Add(p.ItemManager.CreateItem(p.ItemManager.GetItem(o.ManualItem) ?? throw new InvalidOperationException($"Game:Horse:ManualItem {o.ManualItem} is not an item of the table"), 1));
-        var (oldLevel, oldHealth, oldStamina) = (p.Player.HorseLevel, p.Player.HorseHealth, p.Player.HorseStamina);
+        var (state, horse, paid) = (SaveState(), SaveHorse(p), false);
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await p.GrantAsync(new PlayerEntity.Grant(items, Spend: old, InUnit: () =>
         {
-            if (big.Price > 0) p.ChangeYang(-big.Price);
+            if (big.Price > 0)
+            {
+                p.ChangeYang(-big.Price);
+                paid = true;
+            }
+
             Reset(false);
-            p.GiveHorse((byte)target);
-        }, Undo: () => (p.Player.HorseLevel, p.Player.HorseHealth, p.Player.HorseStamina) = (oldLevel, oldHealth, oldStamina)));
+            p.SetHorseData((byte)target); // the dismount and its packets come after the write
+        }, Undo: () =>
+        {
+            if (paid) p.ChangeYang(big.Price);
+            RestoreHorse(p, horse);
+            RestoreState(state);
+        }));
+        if (granted.Done) p.GiveHorse((byte)target);
         p.SendText(granted.Outcome switch
         {
             PlayerEntity.GrantOutcome.Granted => Texts.Horse.TrainWon,
