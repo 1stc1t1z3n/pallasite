@@ -203,7 +203,8 @@ public partial class PlayerSkills : IPlayerSkills
         {
             if (skill.Level == ESkillLevel.UNLEARNED || _skillManager.GetSkill(id) is not { Type: ESkillCategoryType.PASSIVE_SKILLS } proto ||
                 (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) != 0) continue;
-            spent += Math.Min((int)skill.Level, proto.MaxLevel);
+            // points raise a skill only up to M1, books do the rest; a level given by a book below M1 counts as spent
+            spent += Math.Min((int)skill.Level, Math.Min((int)ESkillLevel.MASTER_M1, (int)proto.MaxLevel));
         }
 
         return (uint)Math.Max(0, (int)_player.Player.Level - (MINIMUM_LEVEL_SUB_SKILLS - 1) - spent);

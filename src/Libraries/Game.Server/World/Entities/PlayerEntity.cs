@@ -2454,7 +2454,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             _defence += (uint)proto.Values[1] + (uint)proto.Values[5] * 2;
         }
 
-        _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
+        if (_logger.IsEnabled(LogLevel.Debug)) _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
 
         _defence += _defence * GetPoint(EPoint.MALL_DEF_BONUS) / 100; // the potions of the shop (item_proto 510)
 

@@ -1644,6 +1644,17 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.SUB_SKILL).Should().Be(1);
     }
 
+    // points raise a support skill only up to M1: the levels above it came from books and are not paid with points
+    [Fact]
+    public void ASupportSkillAboveM1_TakesNoMoreThanM1FromThePoints()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_B);
+        _player.SetPoint(EPoint.LEVEL, 40);
+        _player.Skills.SetLevel(ESkill.LEADERSHIP, ESkillLevel.MASTER_M1 + 4); // M5
+
+        _player.GetPoint(EPoint.SUB_SKILL).Should().Be(40 - 9 - (uint)ESkillLevel.MASTER_M1);
+    }
+
     // the defence follows the level and the vitality at once, and the client is told the new value
     [Fact]
     public async Task TheDefence_FollowsALevelUp_AVitalityPoint_AndAPointTakenBackAsync()
