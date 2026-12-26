@@ -32,7 +32,7 @@ using Pallasite.Game.PacketHandlers.Game;
 
 namespace Pallasite.Game.World.Entities;
 
-public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
+public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDisposable
 {
     public override EEntityType Type => EEntityType.PLAYER;
     public override EPlayerClass? Job => Player.PlayerClass.GetClass();
@@ -67,6 +67,33 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
+
+    /// <summary>A fishing rod is his weapon: the hit and the skills do nothing (docs/design/fishing.md)</summary>
+    internal bool HoldsRod
+    {
+        get
+        {
+            // worked out when the weapon changes (another item in the place), not at every hit and skill
+            var weapon = Inventory.EquipmentWindow.Weapon;
+            if (!ReferenceEquals(weapon, _rodChecked))
+            {
+                _rodChecked = weapon;
+                _holdsRod = weapon is not null && _itemManager.GetItem(weapon.ItemId)?.Type == (byte)EItemType.ROD;
+            }
+
+            return _holdsRod;
+        }
+    }
+
+    private ItemInstance? _rodChecked;
+    private bool _holdsRod;
+    private Fishing.FishingService? _fishing;
+
+    /// <summary>The line he has out (fishing), null when none; the tick only</summary>
+    internal Fishing.FishingSession? Fishing { get; set; }
+
+    /// <summary>The pace of his casts</summary>
+    internal Fishing.FishingPace FishingPace { get; } = new();
     internal Shops.ShopPace LetterClickPace { get; } = new();
     internal Shops.ShopPace LetterInfoPace { get; } = new();
 
@@ -311,6 +338,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly QuestOptions _questOptions;
     private readonly int _sashCap;
     private readonly HorseOptions _horse;
+    private readonly SpecialItemsOptions _special;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
     private int _chatInWindow;
@@ -442,6 +470,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _special = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Special ?? new SpecialItemsOptions();
         _polymorph = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Polymorph ?? new PolymorphOptions();
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
@@ -643,6 +672,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
+        _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -2511,7 +2541,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         // in a form the speed is the monster's, not his gear's
-        var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
+        var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED) + _specialGains.MoveSpeed;
         MovementSpeed = LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
@@ -3006,6 +3036,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
+        if (Fishing is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).Tick(this);
 
         if (CalledHorse is { } called)
         {
@@ -3043,7 +3074,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _alignmentMinuteStart = ctx.Clock.Advance(_alignmentMinuteStart.Value, TimeSpan.FromMinutes(minutes));
             AddAlignment(AlignmentRules.PlayTime(minutes, Alignment,
-                HasUniqueItemEquipped(AlignmentRules.FasterByTimeItem), this.PositionIsAttr(EMapAttributes.NON_PVP)));
+                _specialGains.RankByTime, this.PositionIsAttr(EMapAttributes.NON_PVP)));
         }
 
         if (Dead && _autoTown > TimeSpan.Zero) RestartByItself();
@@ -3052,6 +3083,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
+            TickWornTime();
             TickQuestArrows();
         }
 
@@ -3191,6 +3223,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         ArgumentNullException.ThrowIfNull(item);
         if (_itemManager.GetItem(item.ItemId) is not { } proto) return false;
+        if (SpecialEnded(item, proto)) return true;
         foreach (var limit in proto.Limits)
         {
             var started = (ELimitType)limit.Type switch
@@ -3235,6 +3268,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         var proto = _itemManager.GetItem(item.ItemId);
         if (proto is null) return;
+        if (CheckRealTimeSpecial(item, proto, now)) return;
         foreach (var limit in proto.Limits)
         {
             var type = (ELimitType)limit.Type;
@@ -3748,6 +3782,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 // (World.DespawnPlayerAsync) gets here, and it runs there (S1-60, S1-53)
                 Skills.Save();
                 SaveAffects();
+                SaveWornTimes();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);
@@ -4072,7 +4107,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp)
     {
-        var scaled = (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
+        var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100)); // each bonus on the result of the last
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
         // no chance, no roll
@@ -4713,7 +4748,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 {
                     // Equipment
                     // Make sure item fits in equipment window
-                    if (IsEquippable(item) && !IsPolymorphed && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position))
+                    if (IsEquippable(item) && !IsPolymorphed && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position) &&
+                        WhyNotWearSpecial(item) is null)
                     {
                         return Inventory.EquipmentWindow.GetItem(position) is null;
                     }
@@ -4739,6 +4775,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (proto.WearFlags == 0 && !proto.IsType(EItemType.COSTUME))
         {
             // No wear flags -> not wearable
+            return false;
+        }
+
+        // the mark of the special place with no special type (the old items of the data, potions) is not worn
+        if ((EWearFlags)proto.WearFlags == EWearFlags.UNIQUE && !proto.IsType(EItemType.UNIQUE))
+        {
             return false;
         }
 

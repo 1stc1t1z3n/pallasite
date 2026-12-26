@@ -134,6 +134,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         else if (player.IsEquippable(item))
         {
+            if (player is PlayerEntity special && special.WhyNotWearSpecial(item, itemProto) is { } refused)
+            {
+                special.SendText(refused);
+                return;
+            }
+
             var wearSlot = player.Inventory.EquipmentWindow.GetWearPosition(_itemManager, item.ItemId);
 
             if (wearSlot <= ushort.MaxValue)
@@ -142,6 +148,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
                 if (item2 is not null)
                 {
+                    if (player is PlayerEntity worn && worn.IsHeld(item2)) return; // the one that would come out is ended or busy: it stays, as for every way out of a cell
                     // Both writes in one unit: the database never has the two items in one slot, and a refusal
                     // puts both back where they were
                     var (from, from2) = (item.Position, item2.Position);

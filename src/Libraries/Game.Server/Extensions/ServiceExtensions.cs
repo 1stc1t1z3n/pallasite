@@ -1,6 +1,8 @@
 ﻿using Core.Persistence.Extensions;
 using Game.Caching.Extensions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.Core.Utils;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -34,6 +36,16 @@ public static class ServiceExtensions
     /// </summary>
     internal static IServiceCollection AddGameOptions(this IServiceCollection services)
     {
+        // the three numbers that were keys of Game:Special are entries of Game:Special:Kinds now: an old key is ignored, and the start says so
+        services.AddOptions<GameOptions>().PostConfigure<IServiceProvider>((_, provider) =>
+        {
+            var section = provider.GetService<IConfiguration>()?.GetSection("Game:Special");
+            var log = provider.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Game:Special");
+            foreach (var key in (string[])["AlignmentByTimeItem", "AlignmentByKillItem", "DoubleDropItem"])
+            {
+                if (section?[key] is not null) log?.LogWarning("Game:Special:{Key} is no longer read: write the item in Game:Special:Kinds with its Effect (docs/docs/Configuration/game.md)", key);
+            }
+        });
         services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")
@@ -50,6 +62,7 @@ public static class ServiceExtensions
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Death.IsValid, DeathOptions.Error)
+            .Validate(o => o.Special.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Special is not valid") // the text says which entry
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
@@ -174,6 +187,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Pallasite.Game.World.IOnlyCopied>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Fishing.FishingService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Fishing.FishingService>());
         services.AddSingleton<Teleporters.TeleporterManager>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();

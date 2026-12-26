@@ -201,6 +201,61 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(expected);
     }
 
+    /// <summary>The chance of the items is doubled once, whatever gives it: the gloves (the effect DropChance of the worn kind), a bought status, or both</summary>
+    [Theory]
+    [InlineData(false, false, 100)]
+    [InlineData(true, false, 200)]
+    [InlineData(false, true, 200)]
+    [InlineData(true, true, 200)] // both: still once
+    public void TheDoubleDropChance_IsOnce_WhateverGivesIt(bool gloves, bool status, int expected)
+    {
+        var drops = Drops(FixedRandom.Highest);
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+        var player = Substitute.For<IPlayerEntity, IHasSpecialGains>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetMobItemRate().Returns(100);
+        player.GetPremiumRemainSeconds(EPremiumType.ITEM).Returns(status ? 60 : 0);
+        ((IHasSpecialGains)player).SpecialGains.Returns(gloves ? default(SpecialGains).With(SpecialItemEffect.DropChance, 0) : default);
+
+        var result = drops.CalculateDropPercentages(player, mob);
+        result.deltaPercentage.Should().Be(expected);
+        result.dropRange.Should().Be(4_000_000, "the range of the roll does not change: the gloves double the chance only");
+    }
+
+    /// <summary>
+    /// The doubled delta reaches each list the same way: the monster's own list, the common drops and the special material (the chance times 2), the list with a kill counter
+    /// (twice on its single roll) and the stones of a Metin (times 2); the list with a minimum player level has a fixed chance and does not read the delta
+    /// </summary>
+    [Theory]
+    [InlineData(1.67)]
+    [InlineData(10)]
+    [InlineData(50)]
+    public void TheDoubledDelta_DoublesEveryListThatReadsIt(double chance)
+    {
+        DropProvider.TableChance(chance, 200).Should().BeInRange(2 * DropProvider.TableChance(chance, 100), 2 * DropProvider.TableChance(chance, 100) + 1, "common, own list and special material");
+        DropProvider.KillGroupChance(40, 200).Should().Be(2 * DropProvider.KillGroupChance(40, 100), "the kill counter list: its single roll");
+        DropProvider.MetinChance((int)chance, 200).Should().Be(2 * DropProvider.MetinChance((int)chance, 100), "the stones of a Metin");
+    }
+
+    /// <summary>The lucky coin doubles the CHANCE of yang, up to 100 %, and once with a bought status too</summary>
+    [Theory]
+    [InlineData(EMonsterLevel.PAWN, false, false, 20)]
+    [InlineData(EMonsterLevel.PAWN, true, false, 40)]
+    [InlineData(EMonsterLevel.PAWN, true, true, 40)] // the coin and the status: once
+    [InlineData(EMonsterLevel.BOSS, true, false, 100)] // 50 doubled
+    [InlineData(EMonsterLevel.KING, true, false, 100)] // never above 100
+    public void TheLuckyCoin_DoublesTheYangChance_UpTo100(EMonsterLevel rank, bool coin, bool status, int expected)
+    {
+        var drops = Drops();
+        var mob = Monster(drops, 1, rank, maxGold: 10);
+        var player = Substitute.For<IPlayerEntity, IHasSpecialGains>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetPremiumRemainSeconds(EPremiumType.GOLD).Returns(status ? 60 : 0);
+        ((IHasSpecialGains)player).SpecialGains.Returns(coin ? default(SpecialGains).With(SpecialItemEffect.YangChance, 0) : default);
+
+        drops.GoldDropPercent(player, mob).Should().Be(expected);
+    }
+
     // Point 1: the startup check of the configuration
     [Theory]
     [InlineData(0, true)] // none: the original tables
@@ -360,6 +415,21 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         var mob = Monster(drops, 1, EMonsterLevel.PAWN);
 
         drops.CalculateLevelDropItems(Player(playerLevel), mob, 100, 4_000_000).Length.Should().Be(expected);
+    }
+
+    /// <summary>The list with a minimum player level has a fixed chance: the doubled chance of the gloves (a delta of twice) does not change what it gives</summary>
+    [Theory]
+    [InlineData(100, 700_000, 0)] // the chance is 60 %: a roll above it, no drop
+    [InlineData(200, 700_000, 0)] // twice the delta: still none (doubled it would be 120 %)
+    [InlineData(200, 400_000, 1)] // the roll is below it: drops at either delta
+    [InlineData(100, 400_000, 1)]
+    public async Task TheMinimumLevelList_IgnoresTheDoubledChance(int delta, int roll, int expected)
+    {
+        var drops = await LoadedAsync("Group\tLimit\n{\n\tMob\t101\n\tType\tlimit\n\tLevel_limit\t20\n\t1\t10\t1\t60\n}\n",
+            new FixedRandom((min, max) => max == DropProvider.LevelDropRange + 1 ? roll : min));
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+
+        drops.CalculateLevelDropItems(Player(25), mob, delta, 4_000_000).Length.Should().Be(expected);
     }
 
     // An item number 1 in a table is yang: the ground item carries the amount of the table, and the meter counts it as yang

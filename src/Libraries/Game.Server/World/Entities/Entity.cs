@@ -776,6 +776,18 @@ public abstract partial class Entity : IEntity
     internal int KillShares(PlayerEntity killer, Span<int> shares) =>
         KillShares(killer, shares, (int)Math.Min(int.MaxValue, GetPoint(EPoint.EXPERIENCE)), alone: false);
 
+    /// <summary>The points of party experience the book of the leader gives: only when he shares this kill (the effect LeaderBook)</summary>
+    internal static int LeaderBookPoints(PlayerEntity?[] members, int count, PartyData? party)
+    {
+        if (party is null) return 0;
+        for (var i = 0; i < count; i++)
+        {
+            if (members[i] is { } member && member.Player.Id == party.LeaderId) return ((IHasSpecialGains)member).SpecialGains.LeaderBook;
+        }
+
+        return 0;
+    }
+
     /// <summary>The same for a part of the monster's experience; <paramref name="alone"/>: the killer shares with nobody</summary>
     internal int KillShares(PlayerEntity killer, Span<int> shares, int experience, bool alone)
     {
@@ -786,7 +798,7 @@ public abstract partial class Entity : IEntity
         Span<uint> levels = stackalloc uint[PartyData.MaxMembers];
         for (var i = 0; i < count; i++) levels[i] = members[i]!.GetPoint(EPoint.LEVEL);
         var party = alone ? null : killer.Party;
-        var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party);
+        var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party) + LeaderBookPoints(members, count, party);
         var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
         PartyExperience.Split(experience, GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
             shares[..count]);
@@ -1033,7 +1045,7 @@ public abstract partial class Entity : IEntity
                 if (!IsStone) attackerPlayer.RaiseKillToQuests(this);
                 if (this is not MonsterEntity { GivesNothing: true }) aligned.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)aligned.GetPoint(EPoint.LEVEL), aligned.Alignment,
-                    aligned.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
+                    aligned.WearsTheFasterByKillItem));
                 attackerPlayer.FeatureEvents.MonsterKilled.Raise(new(attackerPlayer, this));
             }
         }

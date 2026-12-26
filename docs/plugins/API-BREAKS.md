@@ -646,3 +646,15 @@ Breaking only for code that reads `item_proto` or `mob_proto` itself with the mo
 ## A refine that fails and keeps the item (the magic stone)
 
 Not breaking: `MoveReason.UpgradeKept` (36) is new; it counts in the economy totals (the materials, the scroll and the yang of a failed refine are destroyed). A plugin that switches on every `MoveReason` should handle it. What did change: a refine that failed and lowered or kept the item (a blessing scroll, the magic stone, a scroll with its own chance) was logged as `UpgradeSuccess` (6) and is now logged as `UpgradeKept` (36), so a plugin or a report that counted those under 6 sees them under 36. `UpgradeSuccess` is only a success again, and `UpgradeFailed` (7) is still the item destroyed. `PlayerEntity.RefineAsync` has a new optional parameter `failed`; `RefineScrollKind` has the new member `Stone` (5), written `stone` in `refine_scrolls.txt`.
+
+## The two special equipment places
+
+`IEquipment` gained `Unique1` and `Unique2` (slots 7 and 8): a class that implements the interface must add them. `EItemType.UNIQUE` (16) is new, and a special item's `GetWearSlot` is now `EquipmentSlot.UNIQUE1` where it was null. `HasUniqueItemEquipped` now finds items, because the places exist. `AlignmentRules.FasterByKillItem` and `FasterByTimeItem` are gone: the numbers are `Game:Special:AlignmentByKillItem` and `AlignmentByTimeItem`.
+
+## Effects of the special items (`Game:Special`)
+
+Breaking for code and configuration that used the three fixed numbers of the special places: `SpecialItemsOptions.AlignmentByTimeItem`, `AlignmentByKillItem`, `DoubleDropItem` and `SpecialItemsOptions.IsValid` are removed (the options class is `GameOptions.Special`, `IOptions<GameOptions>`). They are now entries of `Game:Special:Kinds`: 70050 `RankByTime`, 70051 `RankByKill` and 70043 `DropChance`, used when the list is empty. The keys `Game:Special:AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` in a configuration are ignored: the start logs a warning for each one and the server uses the entries. `SpecialItemsOptions.Problem()` (text of what is wrong, or null) replaces `IsValid`. The gloves no longer shrink the roll by an extra 50 or 100: they double the chance of the items once (see `docs/design/drop-rates.md`). `ItemManager.CreateItem` writes the end of a real-time special item in socket 2 (it took the first look of the player before). The effect list, `SpecialGains` and `IHasSpecialGains` are internal.
+
+## Fishing
+
+Not breaking: `MoveReason.Fished` (37) is new; it counts in the economy totals (the fish is made by the catch, the bait on the rod is used up in the same operation). A plugin that switches on every `MoveReason` value needs a case for it. The handler of `FishingAction` is now the server's own (`FishingHandler`), so a feature that took the packet through `AddPacketHandler` must pick another packet.

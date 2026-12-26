@@ -68,6 +68,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     private const uint BAD_QUICK_POTION = 27012, BAD_POTION = 27013; // negative values
     private const uint QUICK_POTION = 27011; // USE_POTION_NODELAY: 100 HP at once
     private const uint SASH = 85004; // F2-04, grade 4
+    private const uint RING_A = 71010, RING_B = 71011, RING_REAL = 71012, RING_NO_TYPE = 71013, ALIGNMENT_RING = 70050; // the special places
 
     private ServiceProvider _services = null!;
     private AsyncServiceScope _scope;
@@ -146,6 +147,13 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                         Value = 60,
                     },
                 ],
+            },
+            RING_A or RING_B or RING_REAL or RING_NO_TYPE or ALIGNMENT_RING => new ItemData
+            {
+                Id = call.Arg<uint>(), Name = "Ring", Size = 1, Type = (byte)(call.Arg<uint>() == RING_NO_TYPE ? EItemType.USE : EItemType.UNIQUE), WearFlags = (uint)EWearFlags.UNIQUE,
+                // value 0 is the time, value 2 the clock: 0 wearing minutes, anything else real seconds
+                Values = [call.Arg<uint>() == RING_REAL ? 120 : 2, 0, call.Arg<uint>() == RING_REAL ? 1 : 0, 0, 0, 0],
+                Applies = [new ItemApplyData { Type = (byte)EApplyType.EXP_DOUBLE_BONUS, Value = call.Arg<uint>() == RING_A ? 50u : 20u }],
             },
             SASH => new ItemData
             {

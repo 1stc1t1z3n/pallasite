@@ -284,38 +284,19 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         deltaPercentage = _events.ItemDrop.Apply(deltaPercentage, new(player, monster));
 
         const int UNIQUE_GROUP_DOUBLE_ITEM = 10002; // todo: magic numbers
-        const int UNIQUE_ITEM_DOUBLE_ITEM = 70043; // todo: magic numbers
 
-        // Premium
-        if (player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0 ||
+        // The chance is doubled once, whatever gives it: a bought status, the gloves of a kind with the effect DropChance, or both
+        if (player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0 || GainsOf(player).DropChance ||
             player.HasUniqueGroupItemEquipped(UNIQUE_GROUP_DOUBLE_ITEM))
         {
             deltaPercentage += deltaPercentage;
-        }
-        // Premium end
-
-        var bonus = 0;
-        if (player.HasUniqueItemEquipped(UNIQUE_ITEM_DOUBLE_ITEM) &&
-            player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0)
-        {
-            // irremovable gloves + mall item bonus
-            bonus = 100;
-            _logger.LogDebug("Player has irremovable gloves and mall item bonus");
-        }
-        else if (player.HasUniqueItemEquipped(UNIQUE_ITEM_DOUBLE_ITEM)
-                 || (player.HasUniqueGroupItemEquipped(UNIQUE_GROUP_DOUBLE_ITEM) &&
-                     player.GetPremiumRemainSeconds(EPremiumType.ITEM) > 0))
-        {
-            // irremovable gloves OR removeable gloves + mall item bonus
-            bonus = 50;
-            _logger.LogDebug("Player has irremovable gloves OR removeable gloves and mall item bonus");
         }
 
         var itemDropBonus = (int)Math.Min(100, player.GetPoint(EPoint.ITEM_DROP_BONUS));
 
         var empireBonusDrop = 0; // todo: implement server / empire rates
 
-        var dropRange = DropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
+        var dropRange = DropRange * 100 / (100 + empireBonusDrop + itemDropBonus);
 
         // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
         // item a monster or a stone drops by chance (docs/design/drop-rates.md)
@@ -350,6 +331,9 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private static readonly int[] GoldPercentByRank = [20, 20, 25, 30, 50, 100];
 
     private const uint GOLD_VNUM = 1;
+
+    /// <summary>What the worn special items give, worked out when the equipment changed (no player of the server: nothing)</summary>
+    internal static SpecialGains GainsOf(IPlayerEntity player) => player is IHasSpecialGains has ? has.SpecialGains : default;
     private const uint LuckyGoldGroup = 10024; // todo: magic numbers, like the double item group
 
     /// <summary>
@@ -365,7 +349,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         long percent = GoldPercentByRank[Math.Clamp((int)monster.Rank, 0, GoldPercentByRank.Length - 1)];
         percent += percent * player.GetPoint(EPoint.MALL_GOLD_BONUS) / 100;
         if (player.GetPremiumRemainSeconds(EPremiumType.GOLD) > 0 ||
-            player.HasUniqueGroupItemEquipped(LuckyGoldGroup))
+            GainsOf(player).YangChance || player.HasUniqueGroupItemEquipped(LuckyGoldGroup))
         {
             percent += percent;
         }

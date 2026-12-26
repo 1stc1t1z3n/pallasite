@@ -175,6 +175,16 @@ The short name in the Source column is a link to the page.
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | CONFIRMED |
 | Level, class and gender to wear | from the item data | - | from the item data | `CommandTests` | TESTED |
 | Belt and its slot | today's game | - | cannot be worn | - | MISSING |
+| The two special places | slots 7 and 8, equal: the first if it is empty, otherwise the second; a third item swaps with the second; only the special type with the special mark is worn | no public source | `S/PlayerUtils/Equipment.cs`, `S/World/Entities/PlayerEntity.Special.cs` | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Time of special items | wearing minutes count only worn and in the game; real-time ones count always; the item goes at 0 | no public source | the same, with a line to the player five minutes before and when it ends (not in the classic game) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Experience bonuses of worn items | each bonus on the result of the last: 50 % and 20 % make x1.8 | no public source | `S/SpecialItemEffects.cs`, `PlayerEntity.ScaleExperience`; effect `Experience` of a kind in `Game:Special:Kinds` | `SpecialEffectsTests`, `E2E/SpecialEffectsTests` | TESTED |
+| Chance of items doubled | once, whether from a bought status, the gloves or both | no public source | `S/Services/DropProvider.cs`, effect `DropChance` (the chance times 2 once, in every list that reads it; the range of the roll does not change, no public source for it; the list with a minimum player level has a fixed chance; the old +50 / +100 range bonus is gone) | `EconomyDropsTests.TheDoubleDropChance_IsOnce_WhateverGivesIt` | TESTED |
+| Lucky coin | doubles the chance of yang, up to 100 %, not the amount | no public source | `S/Services/DropProvider.cs`, effect `YangChance` | `EconomyDropsTests.TheLuckyCoin_DoublesTheYangChance_UpTo100` | TESTED |
+| Leader's book | worn by the leader: +30 points of party experience | no public source | `Entity.LeaderBookPoints`, effect `LeaderBook` (30 is written in the kind) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Third hand | the yang of a kill goes straight to the purse | no public source | `PlayerEntity.TryTakeYangAtOnce`, effect `ThirdHand`; a purse that cannot take it leaves the pile on the ground | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Wind shoes | +30 movement speed | no public source | effect `MoveSpeed` (30 is written in the kind) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 
 ## 9. Monsters and metin stones
 
@@ -206,7 +216,7 @@ The short name in the Source column is a link to the page.
 | Wait before reviving here | not on a public page | no public source | 10 s: the server's own choice; `GameOptions` | `RestartRulesTests` | UNKNOWN |
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
-| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; the halving is written (`Game:Death:HalfLossItems`, none by default, taken after the cap, the item kept) but no item can be worn in the two special places yet: the equipment window has no such slots; `S/World/Entities/PlayerEntity.cs:1296` | `DeathLossTests` (the rule, not the wearing) | MISSING |
+| The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; `Game:Death:HalfLossItems` lists the items (none by default) that halve it when worn in a special place, after the cap, not used up; `S/World/Entities/PlayerEntity.cs` (`SettleDeathLoss`) | `DeathLossTests`, `E2E/DeathLossTests` | TESTED |
 | Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
 
 ## 11. Alignment and PvP
@@ -272,12 +282,17 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | State |
 |---|---|---|---|---|
-| Fishing | from level 30, rod, bait, three clicks | [fishing] | the packet is read and ignored; `S/PacketHandlers/Game/NotAvailableYetHandlers.cs:62` | MISSING |
+| Fishing: rod, bait, cast, bite, pull | from level 30, rod worn as the weapon, bait on the rod, a bite after 10 to 40 s, a pull within 6 s; two rolls (the moment, the strength) | [fishing] | `docs/design/fishing.md`; `S/Fishing/`; `FishingRulesTests`, `E2E/FishingTests` | TESTED |
+| Fishing: rod points, training and the Fisherman's upgrade | 1 point in 5 to 210 pulls after a bite, 10 to 420 points, upgrade chance 100 % falling to 33 % | [fishing] | `S/Fishing/FishingRules.cs`; `FishingRulesTests` (the tables), `E2E/FishingTests` (the upgrade, the training) | TESTED |
+| Fishing: water in front | no public page says that water is checked | [fishing] | the server checks the map's water attribute along the cast, 2 to 8 m; `docs/design/fishing.md` section 3 | DIFFERENT ON PURPOSE |
+| Fishing: the clam from a belly | no public source for the chance of a clam | [fishing] | the operator's `special_item_group.txt` group of the belly; the example in `docs/design/fishing.md` uses 5 % for the cheaper fish and 10 % for the others; our choice | DIFFERENT ON PURPOSE |
+| Fishing: the Fishing Marble and Book, the campfire | the Marble and the Book tell the fish at the bite; a campfire grills a stack | [fishing] | none | MISSING |
 | Mining | pickaxe and ore veins | [fishing] | none (CG-07) | MISSING |
 | Biologist | long quests from level 30 with lasting bonuses | [biologist] | none (CG-11) | MISSING |
 | Marriage | - | - | none (CG-10) | MISSING |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
+| Special items of features we lack | fugitive's cape (shown rank 0 in fights), fishing book, emotion mask, language ring, orc stubbornness | no public source | none: the fishing, emotion, language and stamina features are missing; the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 
 ## Count by state
 
@@ -285,12 +300,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 34 |
 | CONFIRMED | 73 |
-| TESTED | 20 |
-| DIFFERENT ON PURPOSE | 19 |
+| TESTED | 33 |
+| DIFFERENT ON PURPOSE | 21 |
 | WRONG | 0 |
 | MISSING | 15 |
 | UNKNOWN | 6 |
-| All | 167 |
+| All | 182 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -300,8 +315,8 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 4 | Mining, items lost with a negative rank, item that halves the loss (waits for the special slots) | MISSING | M | A table or E2E each |
+| 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
+| 4 | Mining, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 

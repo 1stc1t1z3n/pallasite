@@ -1,0 +1,56 @@
+# The two special equipment places
+
+State: built. The rules come from the classic game; where a number is ours it says so.
+
+## What goes in
+- The two places are slots 7 and 8 of the equipment. They are equal: an item goes to the first if it is empty, otherwise to the second, whichever
+  place the player pointed at. A third item, used from the bag, swaps with the second, which goes back to the bag. Dragging onto a full place is refused.
+- An item needs the type "special item" (16) **and** the wear mark "special place". The old items that have the mark and no type, and the
+  potions that have it, are not worn.
+- Refused with a line: the same item as one already worn, or an item of the same **kind**. The kinds are lists written by the operator in
+  `Game:Special:Kinds` (each with a `Name`, the `Items` and an optional effect); the shipped list is empty and means the three kinds of the original, because the original's data does not say
+  which other items share a kind. An operator who wants "all rings of experience are one kind" writes that list (a full example is in `docs/docs/Configuration/game.md`).
+- Putting on is refused within 1.5 s (`Game:Special:PutOnAfterAttackMs`) of the player's own last attack or skill, and while transformed. Taking off is always allowed.
+  Level, class, sex and the four stats are checked as for every item.
+
+## What they do
+- The bonus of a worn item is the item's own applies (the item data), as for every worn item. A rule of the server comes from the **effect** of its kind
+  (`Game:Special:Kinds`, a name from a closed list and a percent where it has one). One place, `PlayerEntity.WornSpecialGains`, adds up what the two worn items
+  give; it runs when the equipment changes, never on a kill or a hit. With no list, the three of the original are the same entries: 70050 `RankByTime`,
+  70051 `RankByKill`, 70043 `DropChance`.
+
+| Effect | Does | Where it works |
+|---|---|---|
+| `Experience` (Percent) | experience of a kill, each bonus on the result of the last: 50 % and 20 % give x1.8 | `ScaleExperience`, after the rate and the shop's bonus |
+| `DropChance` | the chance of the items doubled, once (a bought status, the gloves or both) | `DropProvider.CalculateDropPercentages` |
+| `YangChance` | the chance of yang doubled, up to 100 %, not the amount | `DropProvider.GoldDropPercent` |
+| `ThirdHand` | the yang of a kill goes straight to the purse; a full purse leaves it on the ground | `MonsterEntity` gold piles |
+| `RankByTime` / `RankByKill` | a negative rank recovers 12 a minute (not 6) / gains 1.4 a kill (not 0.7) | `AlignmentRules` |
+| `LeaderBook` (Percent) | points of party experience, worn by the leader who shares the kill | `Entity.KillShares` |
+| `MoveSpeed` (Percent) | movement speed points | `CalculateMovement` |
+
+  An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
+- A worn item of `Game:Death:HalfLossItems` halves the experience a death takes (after the cap; not used up; the death text says the half).
+- Not built, because the feature behind them does not exist here: the **fishing book** (no fishing: the packet is read and ignored), the **emotion mask** and the
+  **language ring** (no emotion or language feature), the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
+  **fugitive's cape** (the shown rank becomes 0 for the rules of fights while the real rank rules the losses) is not small: it touches every fight rule that reads the rank,
+  so it waits (listed on the parity page). Left out on purpose: the bone jewels, the lovers' items (no marriage), the event rings, the mount seals and the versions of today's official game.
+- The effects of today's official game are not here. Items whose effect the classic data does not show, and the removable-gloves group item (10002), have
+  no rule: `HasUniqueGroupItemEquipped` still answers no.
+
+## Time
+The clock of an item is written in its data (value 0 is the time, value 2 the clock):
+- **Wearing time** (value 2 is 0, value 0 is minutes): the minutes left are in socket 2 and the seconds counted of the running minute in socket 1, written when the
+  item is made. They count only while the item is worn and the player is in the game (on the tick, one second at a time, no allocation). The client
+  gets the item again once a minute.
+- **Real time** (value 2 is not 0, value 0 is seconds): the end is in socket 2, written when the item is made (drops, rewards, shops, the item commands: `ItemManager.CreateItem`); an item made before that rule gets it at the first look; it counts in the bag, worn, and offline.
+  (Items of the other real-time kinds, with a limit of their own in the item data, keep the clock they already had.)
+- The time travels with the item (sockets): trading, storing, selling or dropping it changes nothing.
+- Saving: the row of a worn item on the wearing clock is queued every `Game:Special:SaveMinutes` (10) minutes and in the unit of the logout; not once a minute. A crash
+  loses at most those minutes. Another session of the same character cannot write: the rows go with the session number.
+- Ours, not the classic's: a line five minutes before the end (`Game:Special:WarnMinutes`) and a line at the end. The classic game says nothing.
+- The end: the row is deleted first, then the item leaves the place or the bag, with the effect.
+
+## Not done
+- Items in the storage do not count their real time until they come out (the same as every item with a duration here).
+- The item shop's "status" versions (a bought effect without an item) are a separate piece, as are the mounts and the lovers' items.

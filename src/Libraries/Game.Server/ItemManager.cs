@@ -34,8 +34,11 @@ internal sealed class ItemManager : IItemManager, ILoadable
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // register korean locale
     }
 
-    public ItemManager(ILogger<ItemManager> logger, IFileProvider fileProvider, IOptions<GameOptions> options)
+    private readonly TimeProvider _time;
+
+    public ItemManager(ILogger<ItemManager> logger, IFileProvider fileProvider, IOptions<GameOptions> options, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _logger = logger;
         _fileProvider = fileProvider;
         _options = options;
@@ -205,6 +208,12 @@ internal sealed class ItemManager : IItemManager, ILoadable
     public ItemInstance CreateItem(ItemData proto, byte count = 1)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        return new ItemInstance { ItemId = proto.Id, Count = count };
+        var item = new ItemInstance { ItemId = proto.Id, Count = count };
+        // a special item: the minutes of the wearing clock (value 2 = 0), or the end of the real-time one (unix seconds), are written when it is made (socket 2)
+        if (proto.Type == (byte)EItemType.UNIQUE && proto.Values.Length >= 3 && proto.Values[0] > 0)
+        {
+            item.Sockets[2] = proto.Values[2] == 0 ? proto.Values[0] : (int)Math.Min(int.MaxValue, _time.GetUtcNow().ToUnixTimeSeconds() + proto.Values[0]);
+        }
+        return item;
     }
 }
