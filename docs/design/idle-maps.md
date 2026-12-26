@@ -26,10 +26,10 @@ machine with other work on it, 26 Dec 2026.
 
 | | Before | After |
 |---|--:|--:|
-| one tick, settled | 5.2 to 6.4 ms | 0.02 to 0.03 ms |
-| share of a core | 54 to 64 % | 1.2 to 2.5 % |
-| one tick with the classic respawn clocks | 7.8 ms | 0.03 to 0.1 ms |
-| memory of the process | 1,885 MB | 792 MB |
+| one tick, settled | 5.2 to 6.4 ms | 0.01 to 0.03 ms |
+| share of a core | 54 to 64 % | 1.1 to 3.3 % |
+| one tick with the classic respawn clocks | 7.8 ms | 0.04 to 0.1 ms |
+| memory of the process | 1,885 MB | 766 MB |
 | allocated by the start | 4.4 GB | 0.6 GB |
 
 The memory and the start are the terrain: a byte for each cell in place of four, and one buffer for all the sectrees. The first tick still takes 0.5 to 1.4 s: every monster enters in it.
