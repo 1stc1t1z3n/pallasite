@@ -234,6 +234,33 @@ public sealed class HorseTrainingTests
     }
 
     [Fact]
+    public async Task ARide_APlaceReachedByAPushDoesNotCount_ButRidingIntoItDoesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Train6", at => new HorseTestsFile
+        {
+            Rides = [new() { Levels = [2], Map = TestServer.MapName, Ordered = false, Radius = 300, Points = [new() { X = at.X + 2000, Y = at.Y }] }],
+        }, 1, ct: ct);
+        await using var _s = server;
+        await using var _b = s;
+        var (x0, y0) = (s.P.PositionX, s.P.PositionY);
+        await server.GiveItemAsync(s.P, TestServer.HorseMedal);
+        await s.MountAsync();
+        var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
+        await s.ClickAsync(0);
+        await started;
+
+        await server.OnTheTickAsync(() => s.P.PushTo(x0 + 2000, y0)); // a monster's blow, a sync: into the circle
+        await s.GoToAsync(x0 + 2010, y0); // his own step inside it
+        s.Flag("got").Should().Be(0);
+        s.Quest.State.Name.Should().Be("ride");
+
+        await s.GoToAsync(x0 + 2700, y0); // out of it
+        await s.GoToAsync(x0 + 2000, y0); // and into it again
+        (await s.UntilAsync(() => s.Quest.State.Name == "back")).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task AHunt_CountsHisOwnKillsInTheSaddle_AndLevel20ClearsTheWaitAsync()
     {
         var ct = TestContext.Current.CancellationToken;

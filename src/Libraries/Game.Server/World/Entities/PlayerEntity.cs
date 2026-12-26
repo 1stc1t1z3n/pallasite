@@ -1904,6 +1904,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         PositionY = y;
         _putHere = true; // no portal takes who was pushed on it
         _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+        CheckQuestAreas(x, y, pushed: true); // a place reached by a push does not count as arrived
     }
 
     /// <summary>S2-08: refused syncs forgiven so far (as the original, never reset). Tick only.</summary>
