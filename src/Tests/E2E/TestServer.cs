@@ -121,7 +121,8 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Fishing: three rods (+1 to +3), a bait that stacks and a fish</summary>
     /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
-    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
+    public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532,
+        BioPiece1 = 27541, BioStone1 = 27542, BioBox1 = 27543, BioElixir = 27544, BioPiece2 = 27545, BioStone2 = 27546;
 
     public const uint FishingRod1 = 27401, FishingRod2 = 27402, FishingRod3 = 27403, FishingBait = 27410, Perch = 27420;
 
@@ -664,6 +665,8 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData RefinedOreProto = new() { Id = RefinedOre, Name = "Refined Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RawOre2Proto = new() { Id = RawOre2, Name = "Raw Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RefinedOre2Proto = new() { Id = RefinedOre2, Name = "Refined Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static ItemData BioProto(uint id) => new() { Id = id, Name = "Bio " + id, Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static readonly ItemData BioPiece1Proto = BioProto(BioPiece1), BioStone1Proto = BioProto(BioStone1), BioBox1Proto = BioProto(BioBox1), BioElixirProto = BioProto(BioElixir), BioPiece2Proto = BioProto(BioPiece2), BioStone2Proto = BioProto(BioStone2);
         private static readonly ItemData SpiritStoneProto = new() { Id = SpiritStone, Name = "Spirit Stone", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
 
         private static readonly ItemData FishingBaitProto = new()
@@ -782,6 +785,7 @@ public sealed class TestServer : IAsyncLifetime
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
+            BioPiece1 => BioPiece1Proto, BioStone1 => BioStone1Proto, BioBox1 => BioBox1Proto, BioElixir => BioElixirProto, BioPiece2 => BioPiece2Proto, BioStone2 => BioStone2Proto,
             RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
