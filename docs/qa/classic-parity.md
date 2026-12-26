@@ -43,7 +43,7 @@ The short name in the Source column is a link to the page.
 | Each quarter of a level refills HP and SP | yes | no public source | `S/World/Entities/PlayerEntity.cs:3320` | `KillExperiencePacketTests` (the points are sent) | CONFIRMED |
 | Most a stat can be raised | 90, the start value included | no public source | `S/Commands/StatValCommand.cs:18` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Taking points back (`/stat-`) | one a reset item, never below the start, not while transformed | no public source | `S/Commands/StatMinusCommand.cs:12` | `CommandTests` | CONFIRMED |
-| Spending several points with one command | the classic command spends one; not sure about a second one | - | any count up to what is left | `CommandTests` | UNKNOWN Q4 |
+| Spending several points with one command | the classic command spends one | no public source | any count up to what is left (the owner's choice); `S/Commands/StatValCommand.cs` | `CommandTests` | DIFFERENT ON PURPOSE |
 | Skill points | 4 at level 5, then 1 a level (level - 1 in all) | [exp] | `S/Skills/PlayerSkills.cs:184` | `ClearSkillsTests.AReset_LeavesLevelLessOnePoints` | PROVEN |
 | Support skill points | 1 a level from level 10 | no public source | worked out from the level less the levels spent on support skills, so a level gained alone gives one; `S/Skills/PlayerSkills.cs:199`, `S/World/Entities/PlayerEntity.cs:3633` | `CommandTests.SupportPoints_AreOneForEachLevelFromTen_WhetherTheLevelsComeOneByOneOrTogether`, `CommandTests.ASupportPoint_IsSpentByLearning_AndTheClientIsToldAsync`, `E2E/LevelUpPointsTests` | CONFIRMED |
 | Lycan class | a fifth class of today's game | [status] | four classes | - | MISSING |
@@ -75,7 +75,7 @@ The short name in the Source column is a link to the page.
 | Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `GameOptions` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Push of the last blow of a combo | the client decides; the server takes it within limits | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
 | Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s (4 s on a monster), slow -30 for 20 s; `S/Extensions/GameOptions.cs:991`, `S/Skills/PlayerSkills.Attack.cs:767` | `HitBonusTests.TheStunAndSlowOfAPlainHit_LastTheClassicsTime_StunTwiceAsLongOnAMonster` | CONFIRMED |
-| Immunity to stun and slow | works 9 times in 10; the part that gathers the item immunities may be a change of the private server it was read from | no public source | 9 times in 10, from items and from monsters; `S/World/Entities/Entity.Status.cs:32` | `HitBonusTests.StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit` | UNKNOWN |
+| Immunity to stun and slow | works 9 times in 10; several items with it do not add up | no public source | 9 times in 10, from items and from monsters; the items give one flag, so three of them hold no better than one; `S/World/Entities/Entity.Status.cs:32`, `S/World/Entities/PlayerEntity.Skills.cs:15` | `HitBonusTests.StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit`, `.ImmunityToStun_FromSeveralItems_StaysNineInTen` | CONFIRMED |
 | Slow in an arena match | no rule | - | the first slow lasts 4 s at most, the second half, the third nothing, in 10 s; `docs/design/arenas.md`; `S/World/Entities/PlayerEntity.cs:5323` | `ArenaSlowTests`, `E2E/ArenaSlowTests` | DIFFERENT ON PURPOSE |
 | HP and SP steal | 1 hit in 10, of the damage after the critical and the piercing and before the percent steps, the percent of the smaller of that and what the victim has; the victim loses it on top of the damage (a monster's spirit is not touched) | no public source | the same, `Game:Battle:StealOneIn` (10); `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` (`TheSteal_IsOfTheDamageAfterTheCritical_AndBeforeThePercentBonuses`, `TheVictimLosesWhatWasStolen_OnTopOfTheDamage`, `TheSpiritSteal_TakesFromAPlayerVictim_NeverBelowZero_AndNothingFromAMonster`, `Steal_WorksOnOneHitInTen`), `HitOrderTests`, `E2E/CombatTests` | CONFIRMED |
 | Life or spirit given back by a skill on a plain hit (Enchanted Blade) | a rule of its own, not the items' steal: 80 % of the plain hits, the skill's percent of the smaller of the damage and the victim's life (also for spirit), rounded down, at the steal's step; the victim loses nothing; plain hits and shots, not blocked or dodged ones | no public source | the same; `Game:Battle:SkillStealChance` (80); `S/World/Entities/PlayerEntity.HitBonuses.cs:48` | `HitBonusTests.ASkillsLifeGivenBack_*`, `HitBonusTests.ASkillsSpiritGivenBack_*`, `HitBonusTests.TheItemsSteal_AndASkillsGiveBack_*`, `E2E/SkillBonusWordsTests` | CONFIRMED |
@@ -168,7 +168,7 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Bag | pages of 45; not sure how many the classic had (maybe 2) | - | 4 pages; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | UNKNOWN Q27 |
+| Bag | pages of 45; the number of pages is not on a public page | no public source | 4 pages: the server's own choice; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | UNKNOWN |
 | Largest stack | 200 | no public source | `S/PlayerUtils/Inventory.cs:426` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Most yang held | 1,999,999,999 | [shop] | `S/YangLimit.cs:12` | CP `YangAndShopLimits`, `YangLimitTests` | PROVEN |
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | CONFIRMED |
@@ -179,12 +179,14 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Aggressive sight | from the monster data; not sure of the classic values | - | from the data, else 20 m; `S/World/AI/SimpleBehaviour.cs:104` | `AggressiveMonsterTests` | UNKNOWN Q28 |
+| Aggressive sight | from the monster data; with 0 in the data the monster never attacks first, but fights back | no public source | from the data; with 0 it takes 20 m and does attack first (the data folder this was checked against has no aggressive monster with 0 in its sight); `S/World/AI/SimpleBehaviour.cs:104` | `AggressiveMonsterTests` | WRONG |
 | Giving up a chase: distance | target 40 m away: it forgets the target and stays where it is | no public source | `S/World/AI/SimpleBehaviour.cs` (`GIVE_UP_DISTANCE`) | `AggressiveMonsterTests.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
 | Giving up a chase: time | 15 s without being HIT and more than 50 m from where it was last hit (born, when never hit); one that cannot move: 15 s with the target out of reach; in a group only the leader decides | no public source | `S/World/AI/SimpleBehaviour.cs` (`Update`, `FollowedLeader`) | `AggressiveMonsterTests.GivesUpAfterFifteenSeconds_GoesHome_ThenAttacksWhoIsInSight`, `.ADodgingPlayerNearItsPlace_NeverMakesAMovingMonsterGiveUp`, `.ThatCannotMove_GivesUpAfterFifteenSecondsOutOfReach_AndStays`, `.InAGroup_OnlyTheLeaderGivesUp_TheFollowerGoesToIt` | CONFIRMED |
+| Poison keeps a chase alive | the poison of the target counts as a hit | no public source | each tick of poison is damage dealt by the target, so the 15 s without a hit start over; `S/World/Entities/Entity.Status.cs`, `S/World/AI/SimpleBehaviour.cs` (`Hurt`) | `AggressiveMonsterTests.APoisonedMonster_IsNotGivenUpOn_WhileTheTargetsPoisonRuns` | CONFIRMED |
+| Stolen life and aggression | the life a steal takes on top is not part of the hit | no public source | the weight of a hit is its damage; the steal is not added; `S/World/Entities/Entity.cs` | `MonsterAggroTests.TheLifeStolenOnTopOfAHit_IsNotCountedForTheAggression` | CONFIRMED |
 | After giving up | walks back to where it was last hit; when the target was too far it stays; followers more than 10 m away go to the leader | no public source | `S/World/AI/SimpleBehaviour.cs` | `AggressiveMonsterTests.ItWalksBackToWhereItWasLastHit_NotToWhereItWasBorn`, `.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
 | Respawn | each place has its own clock that fills what is missing, every `time` seconds from its own start (within 16 s of the map's start, or spread by a setting); a group is missing once the body of the leader it came with is gone; a place does not fill while its leaderless monsters number 2 of its largest groups or more | no public source | built behind `Game:Respawn:Classic` (off): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`; with it off, a group comes back when all of it is dead | `ClassicRespawnTests` | BUILT, OFF |
-| How long a body stays | about 2 s, not sure | - | 5 s; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN Q31 |
+| How long a body stays | not on a public page | no public source | 5 s: the server's own choice; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `GameOptions` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | CONFIRMED |
 | Monster skills | in the monster data | - | off by default; `GameOptions` | `MonsterSkillTests` | TESTED |
@@ -200,7 +202,7 @@ The short name in the Source column is a link to the page.
 | Nothing lost in town or to a player | yes | [exp] | `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests.WhatTheRuleSpares_LosesNothingAsync` | PROVEN |
 | Chance of losing, lowest level | 1 death in 3, from level 10 | no public source | `GameOptions` | `DeathLossTests` | CONFIRMED |
 | Reviving in town, HP, protection | 7 s; 50 HP; 5 s of protection after "here", ended by the first attack | no public source | `GameOptions` | CP `OtherConfirmedNumbers`, `RestartRulesTests` | CONFIRMED |
-| Wait before reviving here | 10 s is likely, not sure | - | 10 s; `GameOptions` | `RestartRulesTests` | UNKNOWN Q18 |
+| Wait before reviving here | not on a public page | no public source | 10 s: the server's own choice; `GameOptions` | `RestartRulesTests` | UNKNOWN |
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it (no item gives it by default); no halving item; `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests` | MISSING |
@@ -233,8 +235,8 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Founding | level 40, 200,000 yang | [guild] | `GameOptions` | CP `GuildAndPartyLimits`, `E2E/GuildFoundingTests` | PROVEN |
 | A war needs | 8 members and ranking points on both sides, the other master online; no guild level (a wiki of today's game says level 2) | no public source | `S/GuildWars/GuildWarManager.cs:330` | CP `GuildAndPartyLimits`, `E2E/GuildWarTests` | CONFIRMED |
-| Wait after leaving or disbanding | 1 day or 3 and 7: not sure (a wiki of today's game says 7) | [guild] | 1 and 1; `GameOptions` | `GuildTests` | UNKNOWN Q37 |
-| Members by guild level | 32, then +2 a level, 90 at most | [guild] | from the operator's data file; `S/PlayerUtils/GuildExperienceManager.cs:26` | - | UNKNOWN |
+| Wait after leaving or disbanding | 1 day for both at the start; a wiki of today's game says 7 | [guild] | 1 and 1, each a setting (`Game:Guild:WithdrawDelayDays`, `DisbandDelayDays`); a removed member and a member of a disbanded guild count as one who left, offline or not | `GuildTests` | CONFIRMED |
+| Members by guild level | 32 at the start, then 2 more a level | [guild] | 32 at founding (`GuildConstants.MEMBERS_MAX_DEFAULT`); the later levels come from `exp_guild.csv`, which is not in the repository; `S/PlayerUtils/GuildExperienceManager.cs:26` | `GuildTests` | TESTED |
 | Guild skills and points | 1 point a level, skills up to 7 | [guild] | none (CG-12) | - | MISSING |
 | Land and buildings | exist | [guild] | none (CG-14) | - | MISSING |
 
@@ -280,13 +282,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 33 |
-| CONFIRMED | 67 |
-| TESTED | 17 |
-| DIFFERENT ON PURPOSE | 14 |
-| WRONG | 0 |
+| CONFIRMED | 71 |
+| TESTED | 18 |
+| DIFFERENT ON PURPOSE | 15 |
+| WRONG | 1 |
 | MISSING | 20 |
-| UNKNOWN | 12 |
-| All | 163 |
+| UNKNOWN | 7 |
+| All | 165 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -307,6 +309,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 11 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 12 | No item shop attack and defence percents | MISSING | S | A table: the percent taken after the 90 % rule, capped +300 and -200 |
 | 13 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 14 | A monster with 0 in its aggressive sight takes 20 m and attacks first; the classic one never attacks first | WRONG | S | A monster with sight 0 stands still while a player passes, and fights back when hit |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
