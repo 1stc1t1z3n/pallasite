@@ -12,10 +12,12 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Exchange;
 using Game.Tests.Extensions;
+using Pallasite.API.Game.Party;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Quest;
+using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 using Xunit;
@@ -173,7 +175,7 @@ public partial class ItemDropPersistenceTests
         var ring = await GiveAsync(RING_REAL);
 
         Tick(map, TimeSpan.FromSeconds(1));
-        ring.Sockets[2].Should().Be((int)UnixNow + 120, "the end is written at the first look: its seconds from now");
+        ring.Sockets[2].Should().Be((int)UnixNow + 120, "an item made before the end was written at creation gets it at the first look: its seconds from now");
 
         Tick(map, TimeSpan.FromSeconds(120));
         _player.Inventory.Items.Should().Contain(ring, "its last second");
@@ -182,5 +184,160 @@ public partial class ItemDropPersistenceTests
         (await RowsAsync()).Should().NotContain(x => x.Id == ring.Id);
         Tick(map, TimeSpan.Zero);
         _player.Inventory.Items.Should().NotContain(ring);
+    }
+
+    /// <summary>What the two worn items give is worked out when the equipment changes: wearing adds it, taking off removes it, with no work on a kill</summary>
+    [Fact]
+    public async Task TheGainsOfTheWornItems_AreWorkedOutAtTheChangeOfTheEquipment()
+    {
+        Spawned();
+        _services.GetRequiredService<IOptions<GameOptions>>().Value.Special.Kinds =
+        [
+            new SpecialKind { Name = "shoes", Items = [RING_A], Effect = "MoveSpeed", Percent = 30 },
+            new SpecialKind { Name = "hand", Items = [RING_B], Effect = "ThirdHand" },
+        ];
+        var before = _player.MovementSpeed;
+        var (a, b) = (await GiveAsync(RING_A), await GiveAsync(RING_B));
+
+        await UseAsync(a);
+        await UseAsync(b);
+        ((IHasSpecialGains)_player).SpecialGains.Should().Be(default(SpecialGains).With(SpecialItemEffect.MoveSpeed, 30).With(SpecialItemEffect.ThirdHand, 0));
+        _player.MovementSpeed.Should().Be((byte)(before + 30));
+
+        await UseAsync(a); // taken off
+        ((IHasSpecialGains)_player).SpecialGains.Should().Be(default(SpecialGains).With(SpecialItemEffect.ThirdHand, 0));
+        _player.MovementSpeed.Should().Be(before);
+    }
+
+    /// <summary>The third hand: the pile goes to the purse at once; without it, or with a purse that cannot take it, the pile stays for the ground</summary>
+    [Fact]
+    public async Task TheThirdHand_TakesTheYangAtOnce_ExceptWhereItDoesNotFit()
+    {
+        var map = Spawned();
+        _services.GetRequiredService<IOptions<GameOptions>>().Value.Special.Kinds = [new SpecialKind { Name = "hand", Items = [RING_A], Effect = "ThirdHand" }];
+        _player.SetPoint(EPoint.GOLD, 1000);
+        _player.TryTakeYangAtOnce(50).Should().BeFalse("not worn");
+
+        await UseAsync(await GiveAsync(RING_A));
+        _player.TryTakeYangAtOnce(50).Should().BeTrue();
+        _player.GetPoint(EPoint.GOLD).Should().Be(1050);
+        _player.YangInFlight.Should().Be(1, "a yang unit is open until the commit answers: a logout waits for it");
+        await SettleYangAsync(map);
+        (await DbGoldAsync()).Should().Be(1050, "written");
+
+        _player.SetPoint(EPoint.GOLD, uint.MaxValue - 10);
+        _player.TryTakeYangAtOnce(50).Should().BeFalse("it does not fit");
+        _player.GetPoint(EPoint.GOLD).Should().Be(uint.MaxValue - 10);
+    }
+
+    private async Task SettleYangAsync(Map map)
+    {
+        for (var i = 0; i < 400 && _player.YangInFlight > 0; i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+            Tick(map, TimeSpan.Zero); // what comes after the commit is posted to the tick
+        }
+
+        _player.YangInFlight.Should().Be(0);
+    }
+
+    /// <summary>The third hand with a write the database refuses: the yang is taken back, the piles fall to the ground (the callback runs on the tick), nothing is kept</summary>
+    [Fact]
+    public async Task TheThirdHand_WhenTheWriteIsRefused_GivesTheYangBackToTheGround()
+    {
+        var map = Spawned();
+        _services.GetRequiredService<IOptions<GameOptions>>().Value.Special.Kinds = [new SpecialKind { Name = "hand", Items = [RING_A], Effect = "ThirdHand" }];
+        _player.SetPoint(EPoint.GOLD, 1000);
+        (await DbGoldAsync()).Should().Be(1000);
+        await UseAsync(await GiveAsync(RING_A));
+        await FailOnAsync(FAIL_PLAYER_UPDATE);
+        var fell = 0;
+
+        _player.TryTakeYangAtOnce(50, () => fell++).Should().BeTrue();
+        await SettleYangAsync(map);
+
+        fell.Should().Be(1, "the callback of the refusal ran once");
+        _player.GetPoint(EPoint.GOLD).Should().Be(1000, "taken back");
+        (await DbGoldAsync()).Should().Be(1000);
+    }
+
+    /// <summary>A worn item whose time ran out while a write was in flight is not given a new time: the end is tried again at the next second</summary>
+    [Fact]
+    public async Task AnEndingItem_ThatWasBusy_IsEndedAtTheNextSecond()
+    {
+        var map = Spawned();
+        var ring = await GiveAsync(RING_A);
+        ring.Sockets[2] = 1;
+        await UseAsync(ring);
+        _player.Bag.Mark(ring); // a write in flight
+
+        Tick(map, TimeSpan.FromSeconds(60));
+        Tick(map, TimeSpan.FromSeconds(2));
+        ring.Sockets[2].Should().Be(PlayerEntity.EndedMark, "the time stays at its end (never 0: a later session would read 0 as never written)");
+        Special(1).Should().BeSameAs(ring);
+
+        _player.Bag.Unmark(ring);
+        Tick(map, TimeSpan.FromSeconds(1));
+        await ExpiryAsync();
+        (await RowsAsync()).Should().NotContain(x => x.Id == ring.Id);
+        Said(Texts.Items.SpecialEnded, "Ring").Should().BeTrue();
+    }
+
+    /// <summary>An ended item is saved with the mark, not 0; a bag item that carries the mark in a new session is ended at once</summary>
+    [Fact]
+    public async Task AnEndedItem_IsNeverSavedAsZero_AndIsEndedInAnyLaterSession()
+    {
+        var map = Spawned();
+        var ring = await GiveAsync(RING_A);
+        ring.Sockets[2] = 1;
+        await UseAsync(ring);
+        _player.Bag.Mark(ring); // busy at the very minute of its end
+
+        Tick(map, TimeSpan.FromSeconds(60));
+        _player.Bag.Unmark(ring);
+        await _player.SavePlayerCommittedAsync();
+        _player.SaveWornTimes();
+        (await RowAsync(ring)).Socket2.Should().BeLessThan(0, "a save at that moment never writes 0");
+
+        // a later session reads the row: the mark means ended, so it is held and it goes at the next second wherever it is
+        var again = await GiveAsync(RING_B);
+        again.Sockets[2] = PlayerEntity.EndedMark;
+        _player.IsExpired(again).Should().BeTrue();
+        Tick(map, TimeSpan.FromSeconds(1));
+        await ExpiryAsync();
+        (await RowsAsync()).Should().NotContain(x => x.Id == again.Id);
+    }
+
+    /// <summary>In the swap with a worn item, the one that would come out is held like every item: busy, it stays and nothing moves</summary>
+    [Fact]
+    public async Task TheSwap_RefusesAWornItemThatIsBusy()
+    {
+        Spawned();
+        var (a, b, c) = (await GiveAsync(RING_A), await GiveAsync(RING_B), await GiveAsync(ALIGNMENT_RING));
+        await UseAsync(a);
+        await UseAsync(b);
+        _player.Bag.Mark(b);
+
+        await UseAsync(c);
+
+        Special(2).Should().BeSameAs(b);
+        _player.Inventory.Items.Should().Contain(c);
+        _player.Bag.Unmark(b);
+    }
+
+    /// <summary>The leader's book: its points count when the leader who wears it shares the kill; a book on a member, or a leader who does not share, adds nothing</summary>
+    [Fact]
+    public async Task TheLeadersBook_CountsOnlyForTheLeaderWhoSharesTheKill()
+    {
+        Spawned();
+        _services.GetRequiredService<IOptions<GameOptions>>().Value.Special.Kinds = [new SpecialKind { Name = "book", Items = [RING_A], Effect = "LeaderBook", Percent = 30 }];
+        await UseAsync(await GiveAsync(RING_A));
+        var party = new PartyData { LeaderId = _player.Player.Id, Members = [new PartyMember(_player.Player.Id, _player.Name)] };
+        var near = new PlayerEntity?[] { _player };
+
+        Entity.LeaderBookPoints(near, 1, party).Should().Be(30);
+        Entity.LeaderBookPoints(near, 1, new PartyData { LeaderId = _player.Player.Id + 1, Members = party.Members }).Should().Be(0, "he wears it but is not the leader");
+        Entity.LeaderBookPoints(near, 0, party).Should().Be(0, "the leader is not among those who share");
+        Entity.LeaderBookPoints(near, 1, null).Should().Be(0, "no party");
     }
 }

@@ -1646,24 +1646,15 @@ public class QuestLimits
 }
 
 /// <summary>
-/// The special items: what the two special places take, which items exclude each other, and the three items the code looks for by number.
-/// Which item does what comes from the data of the operator: the item's own applies (the item_proto file) give the bonuses; this class gives the kinds and the few items whose
-/// effect is a rule of the server (<c>Game:Special</c>)
+/// The special items: what the two special places take, which items exclude each other and what each kind does (docs/design/special-slots.md). The
+/// bonuses that are plain applies (wind shoes, bone jewels) come from the item data and need no entry here; an entry gives an item a rule of the server
 /// </summary>
 public class SpecialItemsOptions
 {
-    /// <summary>The original's number of the item that makes the rank rise faster by time (<see cref="AlignmentRules"/>)</summary>
-    public uint AlignmentByTimeItem { get; set; } = 70050;
-
-    /// <summary>The original's number of the item that makes the rank rise faster by kill</summary>
-    public uint AlignmentByKillItem { get; set; } = 70051;
-
-    /// <summary>The original's number of the gloves that double the chance of the items of a kill (+100 % of the drop chance with a mall bonus)</summary>
-    public uint DoubleDropItem { get; set; } = 70043;
-
     /// <summary>
-    /// Items that exclude each other: one list for each kind (all the rings of experience, all the gloves...). Two worn items of the same kind are refused; so
-    /// are two of the same item, always. Empty: which items share a kind is the operator's to say, the original's data does not
+    /// The kinds: one list for each, with the numbers of the items, and the effect they have (<see cref="SpecialItemEffect"/>, by name) with its percent
+    /// where it has one. Two worn items of one kind are refused, as are two of the same item. Empty (the default): the three of the original, 70050 (the
+    /// rank recovers faster by time), 70051 (faster by kill) and 70043 (the chance of the items doubled). An entry here replaces them all
     /// </summary>
     public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
 
@@ -1673,29 +1664,104 @@ public class SpecialItemsOptions
     /// <summary>The player is told this many minutes before a worn item runs out (0: never told before)</summary>
     public int WarnMinutes { get; set; } = 5;
 
-    /// <summary>How often the time left of a worn item is saved, in minutes (it is also saved when it is taken off, at a logout and at a map change)</summary>
+    /// <summary>How often the time left of a worn item is saved, in minutes (it is also saved when it is taken off and at a logout; a map change does not save)</summary>
     public int SaveMinutes { get; set; } = 10;
 
-    public bool IsValid => Kinds is not null && Kinds.All(k => !string.IsNullOrWhiteSpace(k.Name) && k.Items is not null) && PutOnAfterAttackMs is >= 0 and <= 60_000
-        && WarnMinutes is >= 0 and <= 1440 && SaveMinutes is >= 1 and <= 1440;
+    /// <summary>The three of the original: the same behaviour as when their numbers were fixed in the code</summary>
+    public static readonly IReadOnlyList<SpecialKind> OriginalKinds =
+    [
+        new() { Name = "rank-by-time", Items = [70050], Effect = nameof(SpecialItemEffect.RankByTime) },
+        new() { Name = "rank-by-kill", Items = [70051], Effect = nameof(SpecialItemEffect.RankByKill) },
+        new() { Name = "double-items", Items = [70043], Effect = nameof(SpecialItemEffect.DropChance) },
+    ];
+
+    /// <summary>The kinds in use: the operator's, or the original's</summary>
+    public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : OriginalKinds;
+
+    /// <summary>The index of one list of kinds: one reference, read once, so a reader never sees a list with the index of another</summary>
+    private sealed class KindIndex(IReadOnlyList<SpecialKind> from, Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> map)
+    {
+        public IReadOnlyList<SpecialKind> From { get; } = from;
+
+        public Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> Map { get; } = map;
+    }
+
+    private volatile KindIndex? _index;
+
+    /// <summary>The kind, the effect and the percent of an item, or null: one lookup, no allocation (the index is built when the list changes)</summary>
+    internal (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item)
+    {
+        var inUse = InUse;
+        var cached = _index;
+        if (cached is null || !ReferenceEquals(cached.From, inUse))
+        {
+            var index = new Dictionary<uint, (int, SpecialItemEffect, int)>();
+            for (var k = 0; k < inUse.Count; k++)
+            {
+                _ = Enum.TryParse<SpecialItemEffect>(inUse[k].Effect, ignoreCase: true, out var effect);
+                foreach (var vnum in inUse[k].Items) index.TryAdd(vnum, (k, effect, inUse[k].Percent));
+            }
+
+            _index = cached = new KindIndex(inUse, index);
+        }
+
+        return cached.Map.TryGetValue(item, out var found) ? found : null;
+    }
+
+    /// <summary>What is wrong with the entries, in words, or null</summary>
+    public string? Problem()
+    {
+        if (PutOnAfterAttackMs is < 0 or > 60_000) return "Game:Special:PutOnAfterAttackMs goes from 0 to 60000";
+        if (WarnMinutes is < 0 or > 1440) return "Game:Special:WarnMinutes goes from 0 to 1440";
+        if (SaveMinutes is < 1 or > 1440) return "Game:Special:SaveMinutes goes from 1 to 1440";
+        var seen = new Dictionary<uint, string>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kind in InUse)
+        {
+            if (kind is null || string.IsNullOrWhiteSpace(kind.Name)) return "Game:Special:Kinds: every kind needs a Name";
+            if (!names.Add(kind.Name)) return $"Game:Special:Kinds: the name '{kind.Name}' is used twice";
+            if (kind.Items is null || kind.Items.Count == 0 || kind.Items.Count > 1000 || kind.Items.Any(v => v == 0)) return $"Game:Special:Kinds '{kind.Name}': Items needs 1 to 1000 item numbers, none 0";
+            var effect = SpecialItemEffect.None;
+            if (!string.IsNullOrEmpty(kind.Effect) && (!Enum.TryParse(kind.Effect, ignoreCase: true, out effect) || effect == SpecialItemEffect.None || !kind.Effect.All(char.IsAsciiLetter)))
+            {
+                return $"Game:Special:Kinds '{kind.Name}': the effect '{kind.Effect}' is not known; the effects are {string.Join(", ", Enum.GetNames<SpecialItemEffect>().Where(n => n != nameof(SpecialItemEffect.None)))}";
+            }
+
+            var most = effect switch { SpecialItemEffect.Experience => 1000, SpecialItemEffect.LeaderBook or SpecialItemEffect.MoveSpeed => 100, _ => 0 };
+            if (most > 0 ? kind.Percent < 1 || kind.Percent > most : kind.Percent != 0)
+            {
+                return most > 0
+                    ? $"Game:Special:Kinds '{kind.Name}': {effect} needs a Percent from 1 to {most}"
+                    : $"Game:Special:Kinds '{kind.Name}': the effect {effect} has no Percent: leave it out";
+            }
+
+            foreach (var vnum in kind.Items)
+            {
+                if (!seen.TryAdd(vnum, kind.Name)) return $"Game:Special:Kinds: item {vnum} is in two kinds ('{seen[vnum]}' and '{kind.Name}')";
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>The two items are the same, or of one kind</summary>
     public bool Excludes(uint a, uint b)
     {
         if (a == b) return true;
-        foreach (var kind in Kinds)
-        {
-            if (kind.Items.Contains(a) && kind.Items.Contains(b)) return true;
-        }
-
-        return false;
+        return Find(a) is { } x && Find(b) is { } y && x.Kind == y.Kind;
     }
 }
 
-/// <summary>A kind of special item: the numbers of the items that are one of it</summary>
+/// <summary>A kind of special item: the numbers of the items, and what they do</summary>
 public class SpecialKind
 {
     public string Name { get; set; } = "";
 
     public IReadOnlyList<uint> Items { get; set; } = [];
+
+    /// <summary>The name of a <see cref="SpecialItemEffect"/>; empty: the kind only excludes (two of it cannot be worn)</summary>
+    public string Effect { get; set; } = "";
+
+    /// <summary>The percent (or points) of the effect, for those that have one (Experience, LeaderBook, MoveSpeed); 0 for the others</summary>
+    public int Percent { get; set; }
 }

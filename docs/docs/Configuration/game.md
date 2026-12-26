@@ -121,6 +121,63 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |`Bands`|list|empty (the classic bands)|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on. Empty: the classic bands, 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63. What you write replaces them (it does not add to them). `From` 1 to 250, `Percent` 0 to 100|
 |`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
+|`HalfLossItems`|list of item numbers|empty|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. Each number from 1, up to 100 items|
+
+### Special
+
+Section: `Game:Special`. The two special equipment places and what the items worn in them do (design: `docs/design/special-slots.md`). The bonuses an item gives by its own applies come from the item data and need no entry here; an entry gives an item a rule of the server.
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Kinds`|list|empty (the three of the original)|`false`|see below|The kinds of special items. Each has a `Name` (unique), the `Items` (item numbers, none in two kinds) and optionally an `Effect` and a `Percent`. Two worn items of one kind are refused, and so are two of the same item. Empty: the three kinds of the original (see below). Writing the list **replaces** them: copy the ones you still want|
+|`PutOnAfterAttackMs`|`int`|`1500`|`false`|`1500`|Putting a special item on is refused for this long after the player's own attack or skill. 0 to 60000|
+|`WarnMinutes`|`int`|`5`|`false`|`5`|The player is told this many minutes before a worn item runs out. 0 to 1440 (0: no warning)|
+|`SaveMinutes`|`int`|`10`|`false`|`10`|How often the time left of a worn item is saved. It is also saved when the item is taken off and at a logout (not at a map change). 1 to 1440|
+
+The effects (a name from this closed list; a wrong name, a missing or surplus `Percent`, or an item in two kinds stops the start with a text that names the entry):
+
+|Effect|`Percent`|What it does|
+|-|-|-|
+|`Experience`|1 to 1000, required|More experience from kills. Two bonuses (two worn items, or one and the shop's) are each on the result of the last: 50 and 20 give x1.8|
+|`DropChance`|none|The chance of the items of a kill is doubled, once whatever else gives it (a bought status, other gloves)|
+|`YangChance`|none|The chance that a kill drops yang is doubled, up to 100 % (the chance, not the amount)|
+|`ThirdHand`|none|The yang of a kill goes straight to the purse (a purse that cannot take it leaves the pile on the ground)|
+|`RankByTime`|none|A negative rank recovers 12 points a minute instead of 6|
+|`RankByKill`|none|A negative rank gains 1.4 a kill instead of 0.7|
+|`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
+|`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
+
+The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
+
+The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
+
+The original's three kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`) and `double-items` (70043, `DropChance`).
+
+A full example (the item numbers are an example: write the ones of your item data):
+
+```json
+{
+  "Game": {
+    "Special": {
+      "PutOnAfterAttackMs": 1500,
+      "WarnMinutes": 5,
+      "SaveMinutes": 10,
+      "Kinds": [
+        { "Name": "rank-by-time", "Items": [70050], "Effect": "RankByTime" },
+        { "Name": "rank-by-kill", "Items": [70051], "Effect": "RankByKill" },
+        { "Name": "double-items", "Items": [70043], "Effect": "DropChance" },
+        { "Name": "experience-ring", "Items": [71001, 71002], "Effect": "Experience", "Percent": 50 },
+        { "Name": "diligence-medal", "Items": [71003], "Effect": "Experience", "Percent": 20 },
+        { "Name": "lucky-coin", "Items": [71004], "Effect": "YangChance" },
+        { "Name": "third-hand", "Items": [71005], "Effect": "ThirdHand" },
+        { "Name": "leader-book", "Items": [71006], "Effect": "LeaderBook", "Percent": 30 },
+        { "Name": "wind-shoes", "Items": [71007], "Effect": "MoveSpeed", "Percent": 30 },
+        { "Name": "plain-ring", "Items": [71008, 71009] }
+      ]
+    }
+  }
+}
+```
 
 ### Sash
 

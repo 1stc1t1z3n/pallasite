@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -856,11 +857,28 @@ public sealed class MonsterEntity : Entity
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original
         var gold = GivesNothing ? default : _dropProvider.CalculateGoldDrops(owner, this);
-        foreach (var pile in gold.IsDefault ? [] : gold)
+        if (gold.IsDefault) return;
+        long total = 0;
+        foreach (var pile in gold)
         {
-            _map.AddGroundItem(pile.Item, PositionX + pile.OffsetX, PositionY + pile.OffsetY, pile.Amount);
-            EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount);
+            EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount); // made here, wherever it goes
+            total += pile.Amount;
         }
+
+        // the third hand takes all the piles of the kill in one write; if it is refused or does not fit, they fall to the ground as usual
+        // asked first, so a player without it makes no closure
+        if (owner.HasThirdHand)
+        {
+            var (map, x, y) = (_map, PositionX, PositionY);
+            if (owner.TryTakeYangAtOnce((uint)Math.Min(total, uint.MaxValue), () => DropGold(map, x, y, gold))) return;
+        }
+
+        DropGold(_map, PositionX, PositionY, gold);
+    }
+
+    private static void DropGold(IMap map, int x, int y, ImmutableArray<GoldDrop> gold)
+    {
+        foreach (var pile in gold) map.AddGroundItem(pile.Item, x + pile.OffsetX, y + pile.OffsetY, pile.Amount);
     }
 
     /// <summary>
