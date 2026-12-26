@@ -176,6 +176,8 @@ public sealed class PrivateShopPlaceTests
         await bot.SendAsync(new ItemMove { FromWindow = armour.Window, FromPosition = armour.Position, ToWindow = armour.Window,
             ToPosition = (ushort)(player.Inventory.Size + (byte)EquipmentSlot.BODY), Count = 1 }, ct);
         await bot.SendAsync(new ItemDrop { Window = sword.Window, Position = sword.Position, Count = 1 }, ct);
+        await bot.SendAsync(new ItemDrop { Window = armour.Window, Position = armour.Position, Count = 1 }, ct); // an item the shop does not list
+        await bot.SendAsync(new ItemDestroy { Window = armour.Window, Position = armour.Position }, ct);
         await bot.SyncAsync(ct);
 
         await server.OnTheTickAsync(() =>
@@ -183,6 +185,7 @@ public sealed class PrivateShopPlaceTests
             listed.Position.Should().Be(cell, "the listed item stays where the shop shows it");
             player.Inventory.EquipmentWindow.Body.Should().BeNull("the body armour is not put on while the shop is open");
             player.Inventory.Items.Should().Contain(listed);
+            player.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.Armour, "nothing was dropped or destroyed");
         });
     }
 

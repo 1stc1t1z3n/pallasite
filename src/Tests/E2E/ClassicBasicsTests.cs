@@ -137,7 +137,7 @@ public sealed class ClassicBasicsTests
     public async Task WhoEntersTheGame_IsNotSeenByTheMonstersForFiveSeconds_AndHisOwnHitEndsItAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(o => o.Restart.EntryProtectSeconds = 5);
+        await using var server = await StartAsync(o => o.Restart.EntryProtectSeconds = 600); // long: only his own hit may end it
         new RestartOptions().EntryProtectSeconds.Should().Be(5);
         var (bot, _) = await server.EnterGameAsync("entradaprot", "EntradaProt", ct);
         await using var _ = bot;
