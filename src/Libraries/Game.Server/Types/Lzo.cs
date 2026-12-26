@@ -35,6 +35,14 @@ public class Lzo
         return buffer;
     }
 
+    /// <summary>Into a buffer of the caller, whole: what the data does not fill is 0</summary>
+    internal static void DecodeRaw(byte[] data, int length, byte[] destination)
+    {
+        using var src = new MemoryStream(data, 0, length, writable: false);
+        Array.Clear(destination);
+        Decompress(src, destination);
+    }
+
     private static int ConsumeZeroByteLength(MemoryStream src)
     {
         var pos = src.Position;

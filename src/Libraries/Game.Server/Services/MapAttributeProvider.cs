@@ -53,7 +53,10 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 #pragma warning disable CA1814 // no multi dimensional arrays - is okay we want a grid here
         var sectrees = new MapAttributeSectree?[sectreesHeight, sectreesWidth];
 #pragma warning restore CA1814
-        var lzoDecompressor = new Lzo(MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint));
+        // the same two buffers for every sectree: a realm has thousands of them, 64 KB each when decoded
+        var compressedSectree = Array.Empty<byte>();
+        var decompressedSectree = new byte[MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint)];
+        var uniform = new MapAttributeSectree?[byte.MaxValue + 1]; // many sectrees are all sea, all wall or all free: one object for each kind
         var intBuffer = new byte[4];
 
         // info for debug logging only
@@ -70,28 +73,18 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
                 await stream.ReadExactlyAsync(intBuffer, cancellationToken);
                 var blockSize = BinaryPrimitives.ReadInt32LittleEndian(intBuffer);
 
-                var compressedSectree = new byte[blockSize];
-                await stream.ReadExactlyAsync(compressedSectree, cancellationToken);
+                if (compressedSectree.Length < blockSize) compressedSectree = new byte[blockSize];
+                await stream.ReadExactlyAsync(compressedSectree.AsMemory(0, blockSize), cancellationToken);
+                Lzo.DecodeRaw(compressedSectree, blockSize, decompressedSectree);
 
-                var decompressedSectree = lzoDecompressor.DecodeRaw(compressedSectree);
-                if (decompressedSectree.Length != MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint))
-                {
-                    _logger.LogWarning(
-                        "{ServerAttrPath} failed to decode sectree ({X}, {Y}): unexpected size {DecompressedSectorLength}",
-                        attrPath, x, y, decompressedSectree.Length);
-                    sectrees[y, x] = MapAttributeSectree.Empty;
-                    continue;
-                }
-
-                var allCellsAttrs = new EMapAttributes[MapAttributeSet.CELLS_PER_SECTREE];
+                var allCellsAttrs = new byte[MapAttributeSet.CELLS_PER_SECTREE];
                 for (var i = 0; i < allCellsAttrs.Length; i++)
                 {
                     var rawCellFlags = BinaryPrimitives.ReadUInt32LittleEndian(
                         decompressedSectree.AsSpan(i * sizeof(uint), sizeof(uint))
                     );
-                    // all set bits of `rawCellFlags` are preserved when cast to enum - individual flags can be tested bitwise
                     var cellAttrFlags = (EMapAttributes)rawCellFlags;
-                    allCellsAttrs[i] = cellAttrFlags;
+                    allCellsAttrs[i] = (byte)rawCellFlags; // every flag of EMapAttributes is in the low byte; the others mean nothing to us
 
                     // saving debug info if server_attr is corrupted or wrong format
                     if (_logger.IsEnabled(LogLevel.Debug))
@@ -126,7 +119,10 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
                     }
                 }
 
-                sectrees[y, x] = new MapAttributeSectree(allCellsAttrs);
+                var first = allCellsAttrs[0];
+                sectrees[y, x] = allCellsAttrs.AsSpan().ContainsAnyExcept(first)
+                    ? new MapAttributeSectree(allCellsAttrs)
+                    : uniform[first] ??= new MapAttributeSectree(allCellsAttrs);
             }
         }
 
@@ -217,13 +213,12 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         }
     }
 
-    private sealed class MapAttributeSectree(EMapAttributes[] values)
+    /// <summary>A byte for each cell, not the enum's four: a realm has some 60 million cells</summary>
+    private sealed class MapAttributeSectree(byte[] values)
     {
-        public static MapAttributeSectree Empty { get; } = new(new EMapAttributes[MapAttributeSet.CELLS_PER_SECTREE]);
-
         public EMapAttributes Get(int x, int y)
         {
-            return values[y * MapAttributeSet.CELLS_PER_AXIS + x];
+            return (EMapAttributes)values[y * MapAttributeSet.CELLS_PER_AXIS + x];
         }
     }
 }
