@@ -22,6 +22,17 @@ public class Guild
     /// <summary>Ladder points: a guild needs more than zero to fight a war (docs/design/guild-wars.md)</summary>
     public int LadderPoints { get; set; } = 1000;
 
+    /// <summary>The level (0 to 7) of each guild skill, in the order of <c>GuildSkills.All</c>; the points free are worked out, not stored</summary>
+    public byte SkillBlood { get; set; }
+    public byte SkillBenediction { get; set; }
+    public byte SkillArmour { get; set; }
+    public byte SkillAcceleration { get; set; }
+    public byte SkillWrath { get; set; }
+    public byte SkillCasting { get; set; }
+
+    /// <summary>The guild's spirit left; <c>null</c> is full (the maximum of the guild's level), so a level gained or an old guild needs no write</summary>
+    public int? Spirit { get; set; }
+
     public uint Wins { get; set; }
     public uint Draws { get; set; }
     public uint Losses { get; set; }

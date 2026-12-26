@@ -90,6 +90,8 @@ public sealed partial class WriteBehindQueue
             if (e.Hold is { } hold && !await MarketHoldsAsync(db, hold, token)) return MarketRefused();
             if (e.Take is { } take && !await MarketTakeHoldsAsync(db, take, token)) return MarketRefused();
 
+            if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
+
             foreach (var row in e.InStorage)
             {
                 if (_claimedStorage.Contains(row.Id)) return false;
@@ -151,6 +153,10 @@ public sealed partial class WriteBehindQueue
 
         return true;
     }
+
+    /// <summary>The fill is the update: a guild whose spirit has room for it gets it, in the transaction of the batch (the next unit sees it)</summary>
+    private static Task<bool> SpiritFillHoldsAsync(GameDbContext db, SpiritFill fill, CancellationToken token) =>
+        GuildSpirit.FillAsync(db, fill.GuildId, fill.Add, token);
 
     private static bool HasStorageExpectations(in Op op)
     {
