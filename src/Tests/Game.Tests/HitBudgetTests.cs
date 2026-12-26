@@ -321,7 +321,8 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
 
     private TickWorld World(int mobs)
     {
-        var world = new TickWorld(mobs: mobs, players: 1, data: motions.Files, items: Items()); // the kick is on (Game:Battle:FastAttacksToKick, 50): an honest player is never closed
+        var world = new TickWorld(mobs: mobs, players: 1, data: motions.Files, items: Items(), firstPlayerId: 1000);
+        world.GiveRows(); // the kick is on (Game:Battle:FastAttacksToKick, 50): an honest player is never closed
 #pragma warning disable VSTHRD002 // a test's setup, before any tick
         world.Get<ComboSpeeds>().LoadAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
@@ -334,7 +335,7 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
         player.Player.PlayerClass = kind.Race;
         var bag = (Inventory)player.Inventory;
         var position = (ushort)(bag.Size + (long)EquipmentSlot.WEAPON);
-        var item = new ItemInstance { Id = Guid.NewGuid(), ItemId = kind.Weapon, Count = 1, Window = WindowType.INVENTORY, Position = position };
+        var item = new ItemInstance { Id = Guid.NewGuid(), PlayerId = player.Player.Id, ItemId = kind.Weapon, Count = 1, Window = WindowType.INVENTORY, Position = position };
         bag.SetEquipment(item, position);
         player.Health = int.MaxValue;
         player.AttackSpeed = 170;
