@@ -358,6 +358,19 @@ public class AggressiveMonsterTests
         return i;
     }
 
+    /// <summary>The poison of the target is damage dealt to it: every tick counts as a hit, so the chase is not given up</summary>
+    [Fact]
+    public void APoisonedMonster_IsNotGivenUpOn_WhileTheTargetsPoisonRuns()
+    {
+        var (world, mob, player, _, y) = Unreachable(true);
+        using var _w = world;
+        mob.Health = 1_000_000;
+        mob.StartDamageOverTime(EDamageType.POISON, player, 10, 100, TimeSpan.FromSeconds(1)).Should().BeTrue();
+
+        Led(world, mob, player, y).Should().Be(40_000, "no 15 s without a hit: the poison hits every second, where it stands");
+        mob.Target.Should().Be(player);
+    }
+
     /// <summary>Ticks until it has no target, at most <paramref name="ms"/>; the time it took</summary>
     private static int Dodge(TickWorld world, MonsterEntity mob, PlayerEntity player, int ms)
     {

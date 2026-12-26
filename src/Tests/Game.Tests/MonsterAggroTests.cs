@@ -3,6 +3,7 @@ using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
 using Pallasite.Game.World.AI;
@@ -132,6 +133,22 @@ public class MonsterAggroTests
 
         mob.Target.Should().Be(a);
         mob.State.Should().NotBe(EEntityState.MOVING);
+        WeightOf(mob, a).Should().Be(100);
+    }
+
+    /// <summary>The life a steal takes on top of a hit is not part of the hit for the aggression: the weight is the damage</summary>
+    [Fact]
+    public void TheLifeStolenOnTopOfAHit_IsNotCountedForTheAggression()
+    {
+        using var world = World();
+        var (mob, a) = (world.Monsters[0], world.Players[0]);
+        a.Random = FixedRandom.Lowest; // the one hit in ten that steals
+        a.AddAffect(9000, EApplyType.STEAL_HP, 30, 0, 3600, 0);
+        var before = mob.Health;
+
+        mob.Damage(a, EDamageType.NORMAL, 100);
+
+        (before - mob.Health).Should().Be(130, "the damage and the 30 % taken on top");
         WeightOf(mob, a).Should().Be(100);
     }
 
