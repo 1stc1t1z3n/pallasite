@@ -190,6 +190,8 @@ public static class ServiceExtensions
         services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Biologist.BiologistService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Biologist.BiologistService>());
+        services.AddSingleton<Horse.HorseTestsService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Horse.HorseTestsService>());
         services.AddSingleton<Mining.MiningService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Mining.MiningService>());
         services.AddSingleton<Fishing.FishingService>();
