@@ -11,7 +11,7 @@ now live in [classic-parity.md](classic-parity.md).
 | Attack CG 0x02 | 8 bytes (type, victim VID, check) or the 48 bytes we read | open (S0-02, S2-36); a client that sends 8 loses the stream |
 | AttackBroadcast GC 0xDC | the original client does not know this header | open (S0-02, S2-36); see the option below |
 | HackCheck CG 0x69 | a text of 256 bytes; we declare 255 | open (S0-02) |
-| Encryption | whether the client starts a key exchange of its own | open (S0-02). Our server does none with it: the XTEA keys of the login are ignored (ADR-002), and our negotiated cipher (ADR-005) is off by default |
+| Encryption | whether the client starts a key exchange of its own | open (S0-02; see ADR-002 and ADR-005) |
 
 ### AttackBroadcast until the capture (built, S2-36)
 

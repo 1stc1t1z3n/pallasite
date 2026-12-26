@@ -73,7 +73,7 @@ The short name in the Source column is a link to the page.
 | Highest attack and movement speed | 170 and 200; monsters 250 (public pages disagree) | no public source | `S/World/Entities/Entity.cs:125` | CP `OtherConfirmedNumbers` | CONFIRMED |
 | Damage on another empire's map | the attacker does 90 %, against players and monsters | no public source | not there | - | MISSING |
 | Skills that push | 2 m on every hit that lands, 4 m for the long kind; the main target is stunned 4 s | no public source | `S/Extensions/GameOptions.cs:1014`, `:970` | CP `OtherConfirmedNumbers` | CONFIRMED |
-| Push of the last blow of a combo | the client decides; the server takes it within limits (2.5 m to take hold, 3 s held) | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
+| Push of the last blow of a combo | the client decides; the server takes it within limits | no public source | `S/PacketHandlers/Game/SyncPositionHandler.cs:23` | `SyncPositionRulesTests` | CONFIRMED |
 | Stun and slow from a normal hit | stun 2 s (4 s from a player on a monster), slow -30 for 20 s | no public source | stun 2 s for all, slow 4 s; `S/Extensions/GameOptions.cs:976` | `HitBonusTests` | WRONG |
 | HP and SP steal | works on 1 hit in 10 | no public source | on every hit; `S/World/Entities/PlayerEntity.HitBonuses.cs:23` | `HitBonusTests` | WRONG |
 | Poison | never kills | no public source | can kill; `S/World/Entities/Entity.Status.cs:193` | - | WRONG |
@@ -139,7 +139,7 @@ The short name in the Source column is a link to the page.
 | Bursts of yang | 1 kill in 100: 10 piles; a boss: 25 to 35 piles; rare x10 and x5 | no public source | `S/Services/DropProvider.cs:375` | `EconomyDropsTests`, `E2E/MonsterGoldTests` | CONFIRMED |
 | Who owns the items | with several items they go in turn to those with at least 10 % of the damage; a party rotates | no public source | all to one owner; `S/World/Entities/MonsterEntity.cs:639` | `DamageSplitTests` | WRONG |
 | Only the owner may pick up | 30 s | no public source | `S/Extensions/GameOptions.cs:801` | CP `OtherConfirmedNumbers` | CONFIRMED |
-| Time on the ground | items and monster yang 5 min, yang a player drops 150 s | no public source | `S/World/Entities/GroundItem.cs:17` | CP `OtherConfirmedNumbers` | CONFIRMED |
+| Time on the ground | items and monster yang 5 min, yang a player drops 150 s | no public source | `S/World/Entities/GroundItem.cs:17` | CP `OtherConfirmedNumbers` (the 5 min) | CONFIRMED |
 | More drops with a positive rank | +1 % to +5 % | [rank] | none | - | MISSING |
 
 ## 7. Upgrading and item bonuses
