@@ -99,6 +99,7 @@ public class SimpleBehaviour : IBehaviour
 
     private const long RETURN_TIMEOUT_MS = 15000;
     private const double RETURN_DISTANCE = 5000; // return to spawn if last attack >50m away
+    private const double FOLLOW_DISTANCE = 1000; // a follower further than 10 m from its leader goes to it
     private const double GIVE_UP_DISTANCE = 4000; // stop chase if target >40m away
     // the sight used when the mob_proto AggressiveSight is 0
     private const int DEFAULT_AGGRESSIVE_SIGHT = 2000;
@@ -280,32 +281,32 @@ public class SimpleBehaviour : IBehaviour
         if (Target is not null)
         {
             var targetLost = Target.Dead || Target.Map != _entity.Map || Target is PlayerEntity { Hidden: true }; // a hidden one is lost, as when he is out of sight
-            var tooLong = false;
+            var tooLong = false; // gave up by the time rule: it walks back to where it was last hit
+            var follower = FollowedLeader();
 
-            if (!targetLost && GIVE_UP_DISTANCE <= MathUtils.Distance(_entity.PositionX, _entity.PositionY,
-                    Target.PositionX, Target.PositionY))
+            if (follower is not null)
             {
-                targetLost = true;
+                // in a group only the leader decides: a follower lets go of its target when the leader has none
+                if (!targetLost && follower.Behaviour is SimpleBehaviour { Target: null }) targetLost = true;
             }
-
-            if (!targetLost && _lastAttackTime.HasValue)
+            else
             {
-                if (ctx.ElapsedSince(_lastAttackTime.Value) > TimeSpan.FromMilliseconds(RETURN_TIMEOUT_MS))
+                if (!targetLost && GIVE_UP_DISTANCE <= MathUtils.Distance(_entity.PositionX, _entity.PositionY,
+                        Target.PositionX, Target.PositionY))
                 {
-                    if (HitRange < _entity.DistanceTo(Target))
+                    targetLost = true; // too far: it forgets the target and stays where it is
+                }
+
+                if (!targetLost && _lastAttackTime.HasValue &&
+                    ctx.ElapsedSince(_lastAttackTime.Value) > TimeSpan.FromMilliseconds(RETURN_TIMEOUT_MS))
+                {
+                    // 15 s without being hit: it gives up when it is far from where it was last hit; one that cannot
+                    // move gives up when the target is out of its reach
+                    var far = RETURN_DISTANCE <= MathUtils.Distance(_entity.PositionX, _entity.PositionY, _lastAttackX, _lastAttackY);
+                    if (far || (_proto.MoveSpeed == 0 && HitRange < _entity.DistanceTo(Target)))
                     {
                         targetLost = true;
                         tooLong = true;
-                    }
-
-                    if (!targetLost)
-                    {
-                        if (RETURN_DISTANCE <= MathUtils.Distance(_entity.PositionX, _entity.PositionY,
-                                _lastAttackX, _lastAttackY))
-                        {
-                            targetLost = true;
-                            tooLong = true;
-                        }
                     }
                 }
             }
@@ -322,9 +323,16 @@ public class SimpleBehaviour : IBehaviour
                 {
                     _lastAttackTime = null;
                     ResetChangeAttackPositionTimer(ctx);
-                    // not for a target that died or left, or one out of the sight: the next one in it is a target
-                    _returning = TryGoto(new Vector2(_spawnX, _spawnY), ctx.Timestamp) && tooLong &&
-                                 _entity.State == EEntityState.MOVING;
+                    // only for the time rule, back to the place of the last hit (the birth place when never hit); a target
+                    // that died, left or was too far is just forgotten. The followers of a group go to their leader
+                    if (tooLong)
+                    {
+                        _returning = TryGoto(new Vector2(_lastAttackX, _lastAttackY), ctx.Timestamp) && _entity.State == EEntityState.MOVING;
+                    }
+                    else if (follower is not null && MathUtils.Distance(_entity.PositionX, _entity.PositionY, follower.PositionX, follower.PositionY) > FOLLOW_DISTANCE)
+                    {
+                        TryGoto(follower.Position(), ctx.Timestamp);
+                    }
                 }
             }
 
@@ -405,8 +413,8 @@ public class SimpleBehaviour : IBehaviour
     {
         if (_entity?.Map is not Map map) return;
         _lastAttackTime = map.Clock.Now;
-        _lastAttackX = _entity.PositionX;
-        _lastAttackY = _entity.PositionY;
+        _lastAttackX = _spawnX; // never hit: the place it was born
+        _lastAttackY = _spawnY;
         Target = player;
     }
 
@@ -572,6 +580,22 @@ public class SimpleBehaviour : IBehaviour
             }
         }
     }
+
+    /// <summary>The leader of this monster's group when it is a follower (the first of the group that is alive), else null</summary>
+    private MonsterEntity? FollowedLeader()
+    {
+        if (_entity is not MonsterEntity { Group: { } group } self) return null;
+        foreach (var member in group.Monsters)
+        {
+            if (member.Dead) continue;
+            return ReferenceEquals(member, self) ? null : member;
+        }
+
+        return null;
+    }
+
+    /// <summary>Walking back after giving up a fight: it, or the leader of its group, which the followers wait for</summary>
+    private bool Returning => _returning || FollowedLeader()?.Behaviour is SimpleBehaviour { _returning: true };
 
     private IEntity? NextTarget()
     {
@@ -742,7 +766,7 @@ public class SimpleBehaviour : IBehaviour
     /// </summary>
     private IEntity? FindAggroTarget()
     {
-        if (_entity is null || _proto is null || Target is not null || _fleeTarget is not null || _returning)
+        if (_entity is null || _proto is null || Target is not null || _fleeTarget is not null || Returning)
         {
             return null;
         }
@@ -774,7 +798,7 @@ public class SimpleBehaviour : IBehaviour
     /// <summary>A player appeared or moved in its view</summary>
     internal void LookAt(IEntity player)
     {
-        if (IsAggressive && Target is null && _fleeTarget is null && !_returning && IsInAggressiveSight(player))
+        if (IsAggressive && Target is null && _fleeTarget is null && !Returning && IsInAggressiveSight(player))
         {
             Aggro(player);
         }
