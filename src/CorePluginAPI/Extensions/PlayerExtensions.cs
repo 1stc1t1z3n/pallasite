@@ -122,7 +122,11 @@ public static class PlayerExtensions
             Debug.Assert(item.PlayerId == player.Player.Id);
 
             var (window, position) = player.ToClientItemPosition(item.Window, item.Position);
-            var p = new SetItem { Window = window, Position = position, ItemId = item.ItemId, Count = item.Count };
+            var p = new SetItem
+            {
+                Window = window, Position = position, ItemId = item.ItemId, Count = item.Count,
+                AntiFlags = item.AntiFlagsOnTheWire(player.ItemManager.GetItem(item.ItemId)),
+            };
             item.Sockets.AsSpan(0, ItemInstance.SOCKET_COUNT).CopyTo(p.Sockets);
             for (var i = 0; i < ItemInstance.ATTRIBUTE_COUNT; i++)
             {

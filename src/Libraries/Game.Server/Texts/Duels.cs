@@ -43,6 +43,14 @@ public static partial class Texts
             "{0} não aceita duelos.",
             "{0} takes no duels.");
 
+        public static readonly Text BlockedNow = new("pvp.blocked-now",
+            "{0} não está a aceitar duelos neste momento.",
+            "{0} is not taking duels right now.");
+
+        public static readonly Text Left = new("pvp.left",
+            "O desafio com {0} terminou: saiu do jogo ou mudou de mapa.",
+            "The challenge with {0} ended: they left the game or changed map.");
+
         public static readonly Text BlockOn = new("pvp.block-on",
             "Já não recebes desafios para duelos. Podes voltar a ativá-los.",
             "You no longer get duel challenges. You can turn them back on.");
