@@ -30,12 +30,13 @@ public sealed class DamageSplitTests
         hit.Should().BePositive();
         await TestServer.KillAsync(second, b, dog, ct, hit);
 
-        // the dog gives 15; each takes the part of the damage they did, the overkill counting for nothing
+        // the dog gives 15: 3 (a fifth) to whoever did more damage, the other 12 by the damage each did, the overkill counting for nothing
         var hp = (int)dog.Proto.Hp;
         await TestServer.WaitForExperienceAsync(second, timeout, ct);
         await first.SyncAsync(ct);
-        a.GetPoint(EPoint.EXPERIENCE).Should().Be((uint)(15 * hit / hp));
-        b.GetPoint(EPoint.EXPERIENCE).Should().Be((uint)(15 * (hp - hit) / hp));
+        var (aDamage, bDamage) = (hit, hp - hit);
+        a.GetPoint(EPoint.EXPERIENCE).Should().Be((uint)(12 * aDamage / hp + (aDamage >= bDamage ? 3 : 0)));
+        b.GetPoint(EPoint.EXPERIENCE).Should().Be((uint)(12 * bDamage / hp + (bDamage > aDamage ? 3 : 0)));
         (a.GetPoint(EPoint.EXPERIENCE) + b.GetPoint(EPoint.EXPERIENCE)).Should().BeLessThanOrEqualTo(15);
     }
 }

@@ -455,7 +455,11 @@ public sealed class MonsterEntity : Entity
     /// in its party's group only if the player is still in the party he hit in; the others stand alone.
     /// </summary>
     private int Resolve(PlayerEntity killer, Span<PlayerEntity?> players, Span<long> damage, Span<int> leader,
-        Span<long> groupDamage, out int owner, out long rewarded)
+        Span<long> groupDamage, out int owner, out long rewarded) =>
+        Resolve(killer, players, damage, leader, groupDamage, out owner, out rewarded, out _);
+
+    private int Resolve(PlayerEntity killer, Span<PlayerEntity?> players, Span<long> damage, Span<int> leader,
+        Span<long> groupDamage, out int owner, out long rewarded, out int top)
     {
         var n = _damagers.Count;
         Lines<object?> parties = default;
@@ -473,7 +477,7 @@ public sealed class MonsterEntity : Entity
             damage[i] = line.Damage;
         }
 
-        owner = DamageSplit.Group(damage[..n], party[..n], eligible[..n], leader, groupDamage, out rewarded);
+        owner = DamageSplit.Group(damage[..n], party[..n], eligible[..n], leader, groupDamage, out rewarded, out top);
         return n;
     }
 
@@ -490,7 +494,7 @@ public sealed class MonsterEntity : Entity
         Span<long> damage = stackalloc long[DamageTable.MaxLines];
         Span<int> leader = stackalloc int[DamageTable.MaxLines];
         Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
-        var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded);
+        var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded, out var top);
         var experience = (int)GetPoint(EPoint.EXPERIENCE);
         for (var l = 0; l < n; l++)
         {
@@ -504,7 +508,7 @@ public sealed class MonsterEntity : Entity
 
             // a line alone shares with nobody, whatever party the player is in now
             var alone = _damagers[best].PartyId == 0 || players[best]!.Party?.Id != _damagers[best].PartyId;
-            GiveShare(players[best]!, DamageSplit.Experience(experience, groupDamage[l], rewarded), alone);
+            GiveShare(players[best]!, DamageSplit.Experience(experience, groupDamage[l], rewarded, l == top), alone);
         }
 
         _damagers.Release();

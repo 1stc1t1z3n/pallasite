@@ -17,11 +17,11 @@ public class DamageSplitTests
         eligible ??= Enumerable.Repeat(true, n).ToArray();
         var leader = new int[n];
         var groupDamage = new long[n];
-        var owner = DamageSplit.Group(damage, party, eligible, leader, groupDamage, out var rewarded);
+        var owner = DamageSplit.Group(damage, party, eligible, leader, groupDamage, out var rewarded, out var top);
         var experience = new int[n];
         for (var i = 0; i < n; i++)
         {
-            if (leader[i] == i) experience[i] = DamageSplit.Experience(monsterExperience, groupDamage[i], rewarded);
+            if (leader[i] == i) experience[i] = DamageSplit.Experience(monsterExperience, groupDamage[i], rewarded, i == top);
         }
 
         return (experience, owner);
@@ -34,18 +34,30 @@ public class DamageSplitTests
         (exp[0], owner).Should().Be((1000, 0));
     }
 
+    [Theory]
+    [InlineData(1000, 840, 160)]
+    [InlineData(5, 4, 0)]
+    [InlineData(4, 3, 0)]
+    public void TheFirstTakesAFifthCutDown_ThenTheDamageShareOfTheRest(int monster, int first, int second)
+    {
+        // 100 and 25: the first has 4/5 of the damage; 20 % of 5 is 1 (cut), of 4 is 0
+        var (exp, _) = Split(monster, [100, 25], [null, null]);
+        (exp[0] + exp[1]).Should().BeLessThanOrEqualTo(monster);
+        (exp[0], exp[1]).Should().Be((first, second));
+    }
+
     [Fact]
     public void TwoOutsideAParty_SplitByDamage_TheMostOwnsTheDrops()
     {
         var (exp, owner) = Split(1000, [300, 100], [null, null]);
-        (exp[0], exp[1], owner).Should().Be((750, 250, 0));
+        (exp[0], exp[1], owner).Should().Be((800, 200, 0), "the one with the most damage takes 20 % first, then 80 % by the damage: 200 + 600, 200");
     }
 
     [Fact]
     public void ATieOnDamage_GoesToTheFirstToHit()
     {
         var (exp, owner) = Split(1000, [50, 50], [null, null]);
-        (exp[0], exp[1], owner).Should().Be((500, 500, 0));
+        (exp[0], exp[1], owner).Should().Be((600, 400, 0), "a tie on damage: the 20 % goes to the first");
     }
 
     [Fact]
@@ -53,8 +65,8 @@ public class DamageSplitTests
     {
         // A alone 200, the party 100 + 100 + 150: the party did 350 and wins; its member that did 150 owns the drops
         var (exp, owner) = Split(1100, [200, 100, 100, 150], [null, PartyOne, PartyOne, PartyOne]);
-        exp[0].Should().Be(400);
-        exp[1].Should().Be(700, "the party's part, 350 of 550, goes to its leader entry");
+        exp[0].Should().Be(320);
+        exp[1].Should().Be(780, "the party's 350 of 550 is the most: 20 % of 1100 and 350/550 of the rest, to its leader entry");
         (exp[2], exp[3]).Should().Be((0, 0), "not leaders: the party shares its part as the party rule says");
         owner.Should().Be(3);
     }
@@ -63,7 +75,7 @@ public class DamageSplitTests
     public void TwoParties_AreTwoAttackers()
     {
         var (exp, owner) = Split(1000, [100, 100, 100, 300], [PartyOne, PartyOne, PartyTwo, PartyTwo]);
-        (exp[0], exp[2], owner).Should().Be((333, 666, 3));
+        (exp[0], exp[2], owner).Should().Be((266, 733, 3));
     }
 
     [Fact]
@@ -79,7 +91,7 @@ public class DamageSplitTests
     {
         // B and C are in a party, C is far away: the group is B's 100 and the total 400 (A 300 + B 100)
         var (exp, owner) = Split(1000, [300, 100, 100], [null, PartyOne, PartyOne], [true, true, false]);
-        (exp[0], exp[1], exp[2], owner).Should().Be((750, 250, 0, 0));
+        (exp[0], exp[1], exp[2], owner).Should().Be((800, 200, 0, 0));
     }
 
     [Fact]

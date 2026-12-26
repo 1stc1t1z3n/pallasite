@@ -127,7 +127,16 @@ internal static class DamageSplit
     /// drops: the line with the most damage in the group with the most (the first on a tie), or -1.
     /// </summary>
     public static int Group(ReadOnlySpan<long> damage, ReadOnlySpan<object?> party, ReadOnlySpan<bool> eligible,
-        Span<int> leader, Span<long> groupDamage, out long rewarded)
+        Span<int> leader, Span<long> groupDamage, out long rewarded) =>
+        Group(damage, party, eligible, leader, groupDamage, out rewarded, out _);
+
+    /// <summary>
+    /// As above; <paramref name="top"/> is the group with the largest sum of damage (a party counts as one, all its members' damage
+    /// added), as the line of its leader: the one that gets the 20 % of the experience (<see cref="Experience(int,long,long,bool)"/>).
+    /// The first on a tie, -1 when nobody can be rewarded.
+    /// </summary>
+    public static int Group(ReadOnlySpan<long> damage, ReadOnlySpan<object?> party, ReadOnlySpan<bool> eligible,
+        Span<int> leader, Span<long> groupDamage, out long rewarded, out int top)
     {
         rewarded = 0;
         for (var i = 0; i < damage.Length; i++)
@@ -149,7 +158,7 @@ internal static class DamageSplit
             rewarded += damage[i];
         }
 
-        var top = -1;
+        top = -1;
         for (var i = 0; i < damage.Length; i++)
         {
             if (leader[i] == i && (top < 0 || groupDamage[i] > groupDamage[top])) top = i;
@@ -165,10 +174,18 @@ internal static class DamageSplit
     }
 
     /// <summary>The part of the monster's experience for a group that did <paramref name="part"/> of <paramref name="rewarded"/>, cut down and kept in range</summary>
-    public static int Experience(int monsterExperience, long part, long rewarded)
+    public static int Experience(int monsterExperience, long part, long rewarded) =>
+        Experience(monsterExperience, part, rewarded, isTop: false);
+
+    /// <summary>
+    /// The classic rule (docs/design/damage-split.md): the group with the most damage first takes a fifth of the experience, cut
+    /// down, and its share of the other four fifths like the rest. Alone, the 20 % and the 80 % are the whole.
+    /// </summary>
+    public static int Experience(int monsterExperience, long part, long rewarded, bool isTop)
     {
         if (rewarded <= 0 || monsterExperience <= 0 || part <= 0) return 0;
-        var share = (decimal)monsterExperience * part / rewarded; // decimal: the product of two longs would not fit a long
-        return (int)Math.Clamp(Math.Floor(share), 0, monsterExperience);
+        var first = monsterExperience / 5;
+        var share = (decimal)(monsterExperience - first) * part / rewarded; // decimal: the product of two longs would not fit a long
+        return (int)Math.Clamp(Math.Floor(share) + (isTop ? first : 0), 0, monsterExperience);
     }
 }
