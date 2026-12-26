@@ -201,22 +201,42 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(expected);
     }
 
-    /// <summary>The gloves that double the drops are the item of <c>Game:Special:DoubleDropItem</c>: worn, the range of the dice shrinks by half again; another number, nothing</summary>
+    /// <summary>The chance of the items is doubled once, whatever gives it: the gloves (the effect DropChance of the worn kind), a bought status, or both</summary>
     [Theory]
-    [InlineData(70043u, 70043u, 2_666_666)] // 4,000,000 x 100 / 150
-    [InlineData(70043u, 70044u, 4_000_000)]
-    public void TheDoubleDropGloves_AreTheItemOfTheOption(uint worn, uint option, int range)
+    [InlineData(false, false, 100)]
+    [InlineData(true, false, 200)]
+    [InlineData(false, true, 200)]
+    [InlineData(true, true, 200)] // both: still once
+    public void TheDoubleDropChance_IsOnce_WhateverGivesIt(bool gloves, bool status, int expected)
     {
-        var drops = new DropProvider(NullLogger<DropProvider>.Instance,
-            Options.Create(new GameOptions { Special = new SpecialItemsOptions { DoubleDropItem = option } }), _items, Substitute.For<IParserService>(),
-            Substitute.For<IFileProvider>(), FixedRandom.Highest);
+        var drops = Drops(FixedRandom.Highest);
         var mob = Monster(drops, 1, EMonsterLevel.PAWN);
-        var player = Substitute.For<IPlayerEntity>();
+        var player = Substitute.For<IPlayerEntity, IHasSpecialGains>();
         player.GetPoint(EPoint.LEVEL).Returns(1u);
         player.GetMobItemRate().Returns(100);
-        player.HasUniqueItemEquipped(worn).Returns(true);
+        player.GetPremiumRemainSeconds(EPremiumType.ITEM).Returns(status ? 60 : 0);
+        ((IHasSpecialGains)player).SpecialGains.Returns(gloves ? default(SpecialGains).With(SpecialItemEffect.DropChance, 0) : default);
 
-        drops.CalculateDropPercentages(player, mob).dropRange.Should().Be(range);
+        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(expected);
+    }
+
+    /// <summary>The lucky coin doubles the CHANCE of yang, up to 100 %, and once with a bought status too</summary>
+    [Theory]
+    [InlineData(EMonsterLevel.PAWN, false, false, 20)]
+    [InlineData(EMonsterLevel.PAWN, true, false, 40)]
+    [InlineData(EMonsterLevel.PAWN, true, true, 40)] // the coin and the status: once
+    [InlineData(EMonsterLevel.BOSS, true, false, 100)] // 50 doubled
+    [InlineData(EMonsterLevel.KING, true, false, 100)] // never above 100
+    public void TheLuckyCoin_DoublesTheYangChance_UpTo100(EMonsterLevel rank, bool coin, bool status, int expected)
+    {
+        var drops = Drops();
+        var mob = Monster(drops, 1, rank, maxGold: 10);
+        var player = Substitute.For<IPlayerEntity, IHasSpecialGains>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetPremiumRemainSeconds(EPremiumType.GOLD).Returns(status ? 60 : 0);
+        ((IHasSpecialGains)player).SpecialGains.Returns(coin ? default(SpecialGains).With(SpecialItemEffect.YangChance, 0) : default);
+
+        drops.GoldDropPercent(player, mob).Should().Be(expected);
     }
 
     // Point 1: the startup check of the configuration

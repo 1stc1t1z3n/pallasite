@@ -179,6 +179,12 @@ The short name in the Source column is a link to the page.
 | Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Time of special items | wearing minutes count only worn and in the game; real-time ones count always; the item goes at 0 | no public source | the same, with a line to the player five minutes before and when it ends (not in the classic game) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Experience bonuses of worn items | each bonus on the result of the last: 50 % and 20 % make x1.8 | no public source | `S/SpecialItemEffects.cs`, `PlayerEntity.ScaleExperience`; effect `Experience` of a kind in `Game:Special:Kinds` | `SpecialEffectsTests`, `E2E/SpecialEffectsTests` | TESTED |
+| Chance of items doubled | once, whether from a bought status, the gloves or both | no public source | `S/Services/DropProvider.cs`, effect `DropChance` (the old range bonus of the gloves is gone) | `EconomyDropsTests.TheDoubleDropChance_IsOnce_WhateverGivesIt` | TESTED |
+| Lucky coin | doubles the chance of yang, up to 100 %, not the amount | no public source | `S/Services/DropProvider.cs`, effect `YangChance` | `EconomyDropsTests.TheLuckyCoin_DoublesTheYangChance_UpTo100` | TESTED |
+| Leader's book | worn by the leader: +30 points of party experience | no public source | `Entity.LeaderBookPoints`, effect `LeaderBook` (30 is written in the kind) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Third hand | the yang of a kill goes straight to the purse | no public source | `PlayerEntity.TryTakeYangAtOnce`, effect `ThirdHand`; a purse that cannot take it leaves the pile on the ground | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Wind shoes | +30 movement speed | no public source | effect `MoveSpeed` (30 is written in the kind) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 
 ## 9. Monsters and metin stones
 
@@ -282,6 +288,7 @@ The short name in the Source column is a link to the page.
 | Marriage | - | - | none (CG-10) | MISSING |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
+| Special items of features we lack | fugitive's cape (shown rank 0 in fights), fishing book, emotion mask, language ring, orc stubbornness | no public source | none: the fishing, emotion, language and stamina features are missing; the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 
 ## Count by state
 
@@ -289,12 +296,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 34 |
 | CONFIRMED | 73 |
-| TESTED | 25 |
+| TESTED | 31 |
 | DIFFERENT ON PURPOSE | 19 |
 | WRONG | 0 |
-| MISSING | 14 |
+| MISSING | 15 |
 | UNKNOWN | 6 |
-| All | 171 |
+| All | 178 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -305,7 +312,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 4 | Mining, items lost with a negative rank | MISSING | M | A table or E2E each |
+| 4 | Mining, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 

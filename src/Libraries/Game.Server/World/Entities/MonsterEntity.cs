@@ -858,6 +858,12 @@ public sealed class MonsterEntity : Entity
         var gold = GivesNothing ? default : _dropProvider.CalculateGoldDrops(owner, this);
         foreach (var pile in gold.IsDefault ? [] : gold)
         {
+            if (owner.TryTakeYangAtOnce(pile.Amount))
+            {
+                EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount); // made here, and picked up by the owner: the same two entries as on the ground
+                continue;
+            }
+
             _map.AddGroundItem(pile.Item, PositionX + pile.OffsetX, PositionY + pile.OffsetY, pile.Amount);
             EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount);
         }

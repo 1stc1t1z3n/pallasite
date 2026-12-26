@@ -32,7 +32,7 @@ using Pallasite.Game.PacketHandlers.Game;
 
 namespace Pallasite.Game.World.Entities;
 
-public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
+public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDisposable
 {
     public override EEntityType Type => EEntityType.PLAYER;
     public override EPlayerClass? Job => Player.PlayerClass.GetClass();
@@ -645,6 +645,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
+        _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -2513,7 +2514,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         // in a form the speed is the monster's, not his gear's
-        var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
+        var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED) + _specialGains.MoveSpeed;
         MovementSpeed = LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
@@ -3045,7 +3046,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _alignmentMinuteStart = ctx.Clock.Advance(_alignmentMinuteStart.Value, TimeSpan.FromMinutes(minutes));
             AddAlignment(AlignmentRules.PlayTime(minutes, Alignment,
-                HasUniqueItemEquipped(_special.AlignmentByTimeItem), this.PositionIsAttr(EMapAttributes.NON_PVP)));
+                _specialGains.RankByTime, this.PositionIsAttr(EMapAttributes.NON_PVP)));
         }
 
         if (Dead && _autoTown > TimeSpan.Zero) RestartByItself();
@@ -4078,7 +4079,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp)
     {
-        var scaled = (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
+        var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100)); // each bonus on the result of the last
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
         // no chance, no roll
