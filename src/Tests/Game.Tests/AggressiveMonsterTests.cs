@@ -1,6 +1,9 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Core.Utils;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -22,11 +25,14 @@ public class AggressiveMonsterTests
     }
 
     private static (TickWorld World, MonsterEntity Mob, PlayerEntity Player) Setup(int players = 1,
-        bool aggressive = true)
+        bool aggressive = true, int mobs = 1, Func<Coordinates, EMapAttributes>? ground = null)
     {
-        var world = new TickWorld(mobs: 1, players: players, spreadMobs: true, dice: new Random(1));
+        var world = new TickWorld(mobs: mobs, players: players, spreadMobs: true, dice: new Random(1), ground: ground);
         var mob = world.Monsters[0];
-        ((SimpleBehaviour)mob.Behaviour!).IsAggressive = aggressive;
+        foreach (var other in world.Monsters)
+        {
+            ((SimpleBehaviour)other.Behaviour!).IsAggressive = aggressive;
+        }
         foreach (var p in world.Players)
         {
             p.Health = int.MaxValue;
@@ -334,6 +340,24 @@ public class AggressiveMonsterTests
         return (world, mob, player, x, y);
     }
 
+    /// <summary>
+    /// The player walks away 1000 ahead of the monster, in its sight and out of its reach, until it lets go (at most 40 s);
+    /// then he stands where he is. The time it took.
+    /// </summary>
+    private static int Led(TickWorld world, MonsterEntity mob, PlayerEntity player, int y)
+    {
+        var px = player.PositionX;
+        var i = 0;
+        for (; i < 40_000 && (i == 0 || mob.Target is not null); i += 10)
+        {
+            px = Math.Max(px, mob.PositionX + 1000);
+            player.Move(px, y);
+            world.Tick(10);
+        }
+
+        return i;
+    }
+
     /// <summary>Ticks until it has no target, at most <paramref name="ms"/>; the time it took</summary>
     private static int Dodge(TickWorld world, MonsterEntity mob, PlayerEntity player, int ms)
     {
@@ -352,8 +376,9 @@ public class AggressiveMonsterTests
     }
 
     /// <summary>
-    /// 15 s with the target out of reach: it gives up and goes home, and the player, who never left its sight, is not
-    /// taken again on the way (that restarted the two rules, and the player took the monster where he wanted)
+    /// 15 s without a hit and more than 50 m from where it was last hit: it gives up and walks back there, and the
+    /// player, who never left its sight, is not taken again on the way (that restarted the two rules, and the player
+    /// took the monster where he wanted)
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -362,12 +387,12 @@ public class AggressiveMonsterTests
     {
         var (world, mob, player, x, y) = Unreachable(hitFirst);
         using var _w = world;
-        var lost = Dodge(world, mob, player, 16_000);
-        lost.Should().BeInRange(15_000, 15_500, "15 s without a hit, out of reach");
+        var lost = Led(world, mob, player, y);
+        lost.Should().BeInRange(15_000, 15_600, "15 s without a hit, and 50 m from where it was hit");
         mob.Target.Should().BeNull();
         mob.State.Should().Be(EEntityState.MOVING, "home is not where it is");
         player.Move(x + 1000, y); // still, in the sight of the monster and of its home
-        for (var i = 0; i < 300 && mob.Target is null; i++)
+        for (var i = 0; i < 2500 && mob.Target is null; i++)
         {
             world.Tick(10);
             if (mob.Target is null && mob.PositionX != x) mob.State.Should().Be(EEntityState.MOVING, "it is walking home");
@@ -383,11 +408,11 @@ public class AggressiveMonsterTests
     {
         var (world, mob, player, x, y) = Unreachable(false);
         using var _w = world;
-        Dodge(world, mob, player, 16_000).Should().BeLessThan(16_000);
+        Led(world, mob, player, y).Should().BeLessThan(40_000);
         mob.Target.Should().BeNull();
 
         player.Move(x + 3000, y);
-        Run(world, 8_000);
+        Run(world, 25_000);
 
         (mob.PositionX, mob.PositionY).Should().Be((x, y));
         mob.Target.Should().BeNull();
@@ -398,7 +423,7 @@ public class AggressiveMonsterTests
     {
         var (world, mob, player, x, y) = Unreachable(false);
         using var _w = world;
-        Dodge(world, mob, player, 16_000).Should().BeLessThan(16_000);
+        Led(world, mob, player, y).Should().BeLessThan(40_000);
         mob.Target.Should().BeNull();
         mob.State.Should().Be(EEntityState.MOVING);
 
@@ -439,6 +464,187 @@ public class AggressiveMonsterTests
         Run(world, 25_000);
         mob.PositionX.Should().BeLessThan(from, "it goes back");
         Math.Abs(mob.PositionX - x).Should().BeLessThan(10);
+    }
+
+    /// <summary>
+    /// Classic: out of reach is no reason for a monster that can move. A player who keeps dodging near its place for a
+    /// minute is still its target: it is neither 50 m from where it was hit nor was its target 40 m away
+    /// </summary>
+    [Fact]
+    public void ADodgingPlayerNearItsPlace_NeverMakesAMovingMonsterGiveUp()
+    {
+        var (world, mob, player, _, _) = Unreachable(true);
+        using var _w = world;
+        Dodge(world, mob, player, 60_000).Should().Be(60_000);
+        mob.Target.Should().Be(player);
+    }
+
+    /// <summary>One that cannot move gives up after 15 s with the target out of its reach, and stays where it stands</summary>
+    [Fact]
+    public void ThatCannotMove_GivesUpAfterFifteenSecondsOutOfReach_AndStays()
+    {
+        var wall = int.MaxValue;
+        var (world, mob, player) = Setup(aggressive: false, ground: at => at.X >= (uint)wall ? EMapAttributes.BLOCK : EMapAttributes.NONE);
+        using var _w = world;
+        mob.Proto.MoveSpeed = 0;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        player.Move(x + 700, y);
+        wall = x + 300; // after he stands there: a way to him that it cannot take
+        mob.Damage(player, EDamageType.NORMAL, 1);
+        world.Tick(10);
+        mob.Target.Should().Be(player);
+        Run(world, 14_000);
+        mob.Target.Should().Be(player, "not yet 15 s");
+        Run(world, 2_000);
+        mob.Target.Should().BeNull();
+        (mob.PositionX, mob.PositionY).Should().Be((x, y));
+    }
+
+    /// <summary>
+    /// The last hit is where it stood when hit, not where it was born: led away, hit once, led on for 15 s it walks back to
+    /// that place
+    /// </summary>
+    [Fact]
+    public void ItWalksBackToWhereItWasLastHit_NotToWhereItWasBorn()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        player.Move(x + 1000, y);
+        world.Tick(10);
+        var px = x + 1000;
+        for (var i = 0; i < 800; i++) // 8 s, 8000 units on
+        {
+            px = Math.Max(px, mob.PositionX + 1000);
+            player.Move(px, y);
+            world.Tick(10);
+        }
+
+        mob.Target.Should().Be(player, "15 s have not passed");
+        var hitX = mob.PositionX;
+        hitX.Should().BeGreaterThan(x + 2000);
+        mob.Damage(player, EDamageType.NORMAL, 1);
+        Led(world, mob, player, y).Should().BeInRange(15_000, 15_600);
+        var gone = mob.TargetPositionX;
+        gone.Should().BeInRange(hitX - 50, hitX + 50, "back to where it was hit, not to its birth place at " + x);
+    }
+
+    /// <summary>A target 40 m away is forgotten at once and the monster stays where it is: it does not walk home</summary>
+    [Fact]
+    public void ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Proto.AggressiveSight = 9000;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        player.Move(x + 1500, y);
+        world.Tick(10);
+        mob.Target.Should().Be(player);
+        Run(world, 500); // it goes after him
+        var at = (mob.PositionX, mob.PositionY);
+        player.Move(mob.PositionX + 4200, y);
+        mob.Target.Should().Be(player);
+        Run(world, 100);
+        mob.Target.Should().BeNull();
+        for (var i = 0; i < 2_000 && mob.State == EEntityState.MOVING; i++) world.Tick(10); // it ends the step it was on
+        at = (mob.PositionX, mob.PositionY);
+        Run(world, 8_000);
+        (mob.PositionX, mob.PositionY).Should().Be(at, "no walk home");
+        Math.Abs(at.Item1 - x).Should().BeGreaterThan(300, "it did not go back to where it was born");
+    }
+
+    /// <summary>
+    /// In a group only the leader (the first alive) decides: the follower, hit by the same player, keeps the target until
+    /// the leader lets go, then forgets it and, being more than 10 m from the leader, goes to it
+    /// </summary>
+    [Fact]
+    public void InAGroup_OnlyTheLeaderGivesUp_TheFollowerGoesToIt()
+    {
+        var (world, leader, player) = Setup(mobs: 2);
+        using var _w = world;
+        var follower = world.Monsters[1];
+        var group = new Pallasite.Game.World.MonsterGroup();
+        foreach (var m in world.Monsters) ((Pallasite.Game.World.Map)m.Map!).Join(group, m);
+        follower.Move(leader.PositionX, leader.PositionY + 1500); // 15 m behind the leader
+        var (x, y) = (leader.PositionX, leader.PositionY);
+        player.Move(x + 1000, y);
+        leader.Damage(player, EDamageType.NORMAL, 1);
+        world.Tick(10);
+        follower.Target.Should().Be(player, "the leader's hit gave it a share");
+
+        var lost = Led(world, leader, player, y);
+        lost.Should().BeInRange(15_000, 15_600);
+        world.Tick(10); // the follower follows the leader's state on its next update
+        follower.Target.Should().BeNull("the leader let go");
+        follower.State.Should().Be(EEntityState.MOVING, "more than 10 m from its leader");
+    }
+
+    /// <summary>
+    /// The follower sees a player outside its leader's sight: the group takes him as one, once. The follower does not let him go at its next
+    /// update (the leader had none) to take him again, over and over
+    /// </summary>
+    [Fact]
+    public void AFollowerThatSeesAPlayerTheLeaderDoesNot_GivesHimToTheLeader_OneChaseNoStartAndStop()
+    {
+        var (world, leader, player) = Setup(mobs: 2);
+        using var _w = world;
+        var follower = world.Monsters[1];
+        var group = new Pallasite.Game.World.MonsterGroup();
+        foreach (var m in world.Monsters) ((Pallasite.Game.World.Map)m.Map!).Join(group, m);
+        var (x, y) = (leader.PositionX, leader.PositionY);
+        follower.Move(x, y + 1500);
+
+        player.Move(x, y + 3000); // 15 m from the follower, 30 m from the leader: sight is 20 m
+
+        var starts = 0;
+        var had = false;
+        for (var i = 0; i < 300; i++)
+        {
+            world.Tick(10);
+            var has = follower.Target is not null;
+            if (has && !had) starts++;
+            had = has;
+        }
+
+        starts.Should().Be(1, "one chase");
+        follower.Target.Should().Be(player);
+        leader.Target.Should().Be(player, "the group attacks as one");
+    }
+
+    private static void MoveAway(MonsterEntity mob, int dx) => mob.Move(mob.PositionX + dx, mob.PositionY);
+
+    /// <summary>
+    /// A monster led far from its birth place and left alone comes back by itself: the leash of the random steps (<c>Aggro:WanderRadius</c>,
+    /// 1500 by default) walks it in at its next step, 10 to 20 s later
+    /// </summary>
+    [Fact]
+    public void ALedAwayMonsterLeftAlone_ComesBackNearItsBirthPlace_ByTheLeash()
+    {
+        var (world, mob, _) = Setup(aggressive: false);
+        using var _w = world;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        MoveAway(mob, 6000);
+
+        Run(world, 60_000);
+
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThan(2500);
+    }
+
+    [Fact]
+    public void ALedAwayFollowerLeftAlone_ComesBackToo()
+    {
+        var (world, leader, _) = Setup(aggressive: false, mobs: 2);
+        using var _w = world;
+        var follower = world.Monsters[1];
+        var group = new Pallasite.Game.World.MonsterGroup();
+        foreach (var m in world.Monsters) ((Pallasite.Game.World.Map)m.Map!).Join(group, m);
+        var (fx, fy) = (follower.PositionX, follower.PositionY);
+        MoveAway(leader, 6000);
+        MoveAway(follower, 6000);
+
+        Run(world, 60_000);
+
+        MathUtils.Distance(follower.PositionX, follower.PositionY, fx, fy).Should().BeLessThan(2500);
     }
 
     /// <summary>A monster hitting a player who stays at reach does not give up for no reason</summary>

@@ -36,4 +36,10 @@ public class PartyData
     /// changed in place: a reader on any thread always iterates a consistent snapshot.
     /// </summary>
     public IReadOnlyList<PartyMember> Members { get; set; } = [];
+
+    /// <summary>
+    /// Whose turn it is to get the next item that falls to a member of this party (a position in <see cref="Members"/>): one pointer for the
+    /// party, kept from one monster to the next. Written on the tick only.
+    /// </summary>
+    public int ItemTurn { get; set; }
 }
