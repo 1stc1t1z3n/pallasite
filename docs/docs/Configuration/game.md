@@ -147,6 +147,10 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
 
+The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
+
+The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
+
 The original's three kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`) and `double-items` (70043, `DropChance`).
 
 A full example (the item numbers are an example: write the ones of your item data):
