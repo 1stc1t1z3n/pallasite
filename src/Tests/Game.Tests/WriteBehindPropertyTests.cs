@@ -92,6 +92,9 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     private string _connectionString = null!;
     // the refused writes outlive a crash, like the triggers they replace (World.FailItemsAsync)
     private readonly WriteFailures _writeFailures = new();
+
+    /// <summary>The operations of the sample that ran last, for the message when the next reset finds a late write (a crash replaces the world, so it is not the world's)</summary>
+    private static volatile string s_lastSample = "none";
     private readonly IItemManager _itemManager = Substitute.For<IItemManager, ILoadable>();
     private World? _world;
     private int _created; // gives every single its own sockets and bonuses
@@ -929,6 +932,28 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         player.Dispose();
     }
 
+    /// <summary>
+    /// A session of an earlier sample that never left the world: the end of one of its affects (600 s of ticks later)
+    /// saved its whole set of affects over the database of the sample that follows. The reset makes it leave
+    /// </summary>
+    [Fact]
+    public async Task AnEarlierSamplesAffectEnding_NeverWritesIntoTheNextSample()
+    {
+        var world = _world!;
+        await world.ResetAsync();
+        var old = await world.LoginAsync();
+        old.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        old.AddAffect(BUFF, EApplyType.ATTACK_SPEED, 10, 0, 600, 0);
+        await world.Queue.FlushAsync();
+        old.Dispose(); // the sample's end
+
+        await world.ResetAsync();
+        world.Tick(601); // the timer of the old session's affect, before the next sample logs in (and so supersedes it)
+        await world.Queue.FlushAsync();
+
+        (await SavedAffectsAsync()).Should().BeEmpty("only a sample writes now");
+    }
+
     // Review of #156: the scroll's affect goes in the unit that uses the scroll up. With them in two units, a crash
     // right after the use left the scroll gone and no affect in the database
     [Fact]
@@ -988,7 +1013,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     {
         var world = _world!;
         await world.ResetAsync();
-        world.LastSample = string.Join(", ", ops.Select(x => x.ToString()));
+        s_lastSample = string.Join(", ", ops.Select(x => x.ToString()));
         var session = await world.LoginAsync();
         var history = new List<State> { State.Of(session, world.Map) }; // since the database was last == memory
         var failing = 0; // operations left with the database failing
@@ -1444,12 +1469,15 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             Map.Update(ctx);
         }
 
-        /// <summary>The operations of the sample that ran last, for the message when the next reset finds a late write</summary>
-        public string LastSample { get; set; } = "none";
-
         /// <summary>A new sample: no items, the start gold, nothing on the ground; fails if a write of the sample before landed after the clean-up</summary>
+        private readonly List<PlayerEntity> _logins = [];
+
         public async Task ResetAsync()
         {
+            // the samples before left the game as a player does (World.DespawnPlayerOnTheTickAsync clears the affects): else the end
+            // of one of their timers, minutes of ticks later, saves their affects over this sample's database
+            foreach (var gone in _logins) gone.ClearAffects();
+            _logins.Clear();
             await FailItemsAsync(false); // a failed sample (while shrinking) can stop in the middle of a failure
             await Queue.FlushAsync();
             await using var scope = Services.CreateAsyncScope();
@@ -1471,7 +1499,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             if (left != State.SavedKey([], START_GOLD, []))
             {
                 throw new InvalidOperationException(
-                    $"The database was not clean after the reset: a write of the sample before it (operations: {LastSample}) landed late: {left}");
+                    $"The database was not clean after the reset: a write of the sample before it (operations: {s_lastSample}) landed late: {left}");
             }
         }
 
@@ -1508,6 +1536,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             var connection = Substitute.For<IGameConnection>();
             connection.Server.Clock.Returns(_clock); // the warp counts the play time
             var player = ActivatorUtilities.CreateInstance<PlayerEntity>(Services, data, connection);
+            _logins.Add(player);
             connection.Player.Returns(player);
             player.RollInclusive = (min, max) => min + ++_rolls * 37 % (max - min + 1); // stones hold or break, replayable
             await player.LoadAsync();
