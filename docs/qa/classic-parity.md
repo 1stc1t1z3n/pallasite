@@ -282,14 +282,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 34 |
-| CONFIRMED | 72 |
+| PROVEN | 33 |
+| CONFIRMED | 73 |
 | TESTED | 18 |
-| DIFFERENT ON PURPOSE | 16 |
+| DIFFERENT ON PURPOSE | 19 |
 | WRONG | 0 |
-| MISSING | 19 |
+| MISSING | 17 |
 | UNKNOWN | 6 |
-| All | 165 |
+| All | 166 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 

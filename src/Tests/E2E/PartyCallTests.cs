@@ -84,7 +84,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
     }
 
     [Fact]
-    public async Task AYesWhileATradeIsOpen_MovesNobody_AndTheOptionNotToBeAskedAgainIsKeptAsync()
+    public async Task AYesWhileAShopIsOpen_MovesNobody_AndTheOptionNotToBeAskedAgainIsKeptAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var (leader, _) = await server.EnterGameAsync("chamd1", "ChamD1", ct);
@@ -103,14 +103,14 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
             m.PositionY = l.PositionY;
         });
 
-        // the member says yes, but a trade opened in between: nobody is moved, the leader is told
+        // the member says yes, but a shop opened in between: nobody is moved, the leader is told
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
-        await server.OnTheTickAsync(() => m.Trade = (Pallasite.Game.PlayerUtils.Trade)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Pallasite.Game.PlayerUtils.Trade)));
+        await server.OnTheTickAsync(() => m.OwnShop = (Pallasite.Game.Shops.PrivateShop)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Pallasite.Game.Shops.PrivateShop)));
         await member.AnswerQuestAsync(0, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Busy.Format(Language.Pt, "ChamD2"), Timeout, ct);
         Math.Abs(m.PositionX - l.PositionX).Should().BeGreaterThan(2_000);
-        await server.OnTheTickAsync(() => m.Trade = null);
+        await server.OnTheTickAsync(() => m.OwnShop = null);
 
         // "stay, and do not ask again": the next call is not even put to him
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
