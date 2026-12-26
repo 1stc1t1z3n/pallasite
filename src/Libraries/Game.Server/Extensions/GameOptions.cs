@@ -488,13 +488,32 @@ public class DeathOptions
     /// <summary>Nothing is lost below this level</summary>
     public int MinLevel { get; set; } = 10;
 
+    /// <summary>
+    /// The vnums of the items that halve the experience a death takes while worn in one of the two special places (the unique slots). Not used
+    /// up by a death. Empty (the default): no item does. The half is taken after the cap, so what the death text says is what is lost
+    /// </summary>
+    // Empty by default: the configuration binder adds to a list that already has items.
+    public IReadOnlyList<uint> HalfLossItems { get; set; } = [];
+
+    /// <summary>One of <see cref="HalfLossItems"/> is worn, as <paramref name="isWorn"/> says</summary>
+    public bool Halves(Func<uint, bool> isWorn)
+    {
+        ArgumentNullException.ThrowIfNull(isWorn);
+        foreach (var vnum in HalfLossItems)
+        {
+            if (isWorn(vnum)) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>The most one death takes, before the rate: it is multiplied by the experience rate of the level (<c>Game:Rates:Exp</c>) so that it costs the same time</summary>
     public long CapBase { get; set; } = 800_000;
 
-    public bool IsValid => OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000 &&
+    public bool IsValid => HalfLossItems is not null && HalfLossItems.Count <= 100 && HalfLossItems.All(v => v != 0) && OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000 &&
                            Bands is not null && Bands.All(b => b.From is >= 1 and <= 250 && b.Percent is >= 0 and <= 100);
 
-    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000; each of Bands has a From from 1 to 250 and a Percent from 0 to 100";
+    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000; HalfLossItems has up to 100 vnums, none 0; each of Bands has a From from 1 to 250 and a Percent from 0 to 100";
 
     /// <summary>What a death takes of a character with <paramref name="current"/> experience of a level that needs <paramref name="needed"/>, at a rate in percent. Never more than it has</summary>
     public uint Lost(uint needed, uint current, int ratePercent, int dungeonPercent = 100, int level = 0)
@@ -900,6 +919,12 @@ public class DropOptions
     /// Quest items and dungeon copies keep their own rules. The start says how many monsters with drops of their own have no experience.
     /// </summary>
     public bool NothingWithoutExperience { get; set; }
+
+    /// <summary>
+    /// On (the default): the rank of the biggest damager adds to the chance of the items of a kill, +1, +2, +3 or +5 % for the four positive
+    /// ranks (<see cref="AlignmentRules.DropBonusPercent"/>); nothing for the neutral and the negative ones. Off: the rank changes no drop
+    /// </summary>
+    public bool RankBonus { get; set; } = true;
 
     /// <summary>
     /// Contains the delta chances for normal and boss monsters

@@ -174,7 +174,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private uint _defence;
     private uint _armourPart; // what the worn armours give (their value and twice the upgrade), without the level and the vitality: half of it is in the magic defence
-    private (uint Level, uint Ht) _defenceFrom;
+    private (uint Level, uint Ht, byte Ride, bool Named) _defenceFrom;
 
     // All active affects (passive skills with IsPassive=true + timed buffs/debuffs)
     private readonly List<ActiveAffect> _activeAffects = new();
@@ -1305,6 +1305,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 #pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
         var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100, level) : 0;
 #pragma warning restore CA5394
+        if (lost > 0 && settings.Halves(HasUniqueItemEquipped)) lost /= 2; // after the cap; the text and the loss are this number
         if (lost == 0)
         {
             if (tell) this.SendText(Texts.Combat.DeathNothingLost);
@@ -2485,11 +2486,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _pvp.ShowMatchAgain(this);
     }
 
+    /// <summary>What the defence is worked out from: the level, the vitality, and the horse (its level and whether it has a name)</summary>
+    private (uint Level, uint Ht, byte Ride, bool Named) DefenceKey() => (Player.Level, GetPoint(EPoint.HT), RidingLevel, RidingLevel > 0 && HorseIsNamed); // a rider only: a hit on someone on foot reads no clock and no name
+
+    /// <summary>The horse has a name, and the name has not run out</summary>
+    private bool HorseIsNamed => !string.IsNullOrEmpty(Player.HorseName) && (Player.HorseNameUntil is not { } until || until > UtcNow.UtcDateTime);
+
     private void CalculateDefence()
     {
-        _defenceFrom = (Player.Level, GetPoint(EPoint.HT));
+        _defenceFrom = DefenceKey();
         _defence = GetPoint(EPoint.LEVEL) + (uint)Math.Floor(0.8 * GetPoint(EPoint.HT));
         _armourPart = 0;
+        uint fourPieces = 0; // body, head, feet and shield: what a horse's armour is measured against
 
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
         {
@@ -2498,7 +2506,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var proto = _itemManager.GetItem(item.ItemId);
             if (proto is null || !proto.IsType(EItemType.ARMOR)) continue;
 
-            _armourPart += (uint)proto.Values[1] + (uint)proto.Values[5] * 2;
+            var armour = (uint)proto.Values[1] + (uint)proto.Values[5] * 2;
+            _armourPart += armour;
+            if (slot is EquipmentSlot.BODY or EquipmentSlot.HEAD or EquipmentSlot.SHOES or EquipmentSlot.SHIELD) fourPieces += armour;
+        }
+
+        // in the saddle the four pieces count at least as much as the horse's armour, and a named horse adds 20 on top
+        if (RidingLevel > 0)
+        {
+            _armourPart += (uint)Math.Max(0, HorseRules.Armour(RidingLevel) - (int)fourPieces);
+            if (HorseIsNamed) _armourPart += HorseRules.NamedArmour;
         }
 
         _defence += _armourPart;
@@ -3681,7 +3698,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.DEFENCE_GRADE:
                 // the level and the vitality are what it is worked out from, and there are many ways to change them (a level, a point, a point taken back, a command): the value is
                 // worked out again when it is read and either has moved, never on a tick
-                if (_defenceFrom != (Player.Level, GetPoint(EPoint.HT))) CalculateDefence();
+                if (_defenceFrom != DefenceKey()) CalculateDefence();
                 return _defence + (uint)Math.Max(0,
                     GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE));
             // For the character window only: no damage reads them (the classic game shows them and never uses them). A form (a player that
@@ -3691,7 +3708,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 return (uint)Math.Max(0L, 2L * GetPoint(EPoint.LEVEL) + 2L * GetPoint(EPoint.IQ) + GetBonus(EApplyType.MAGIC_ATT_GRADE));
             case EPoint.MAGIC_DEFENCE_GRADE:
                 if (Form is not null) return GetPoint(EPoint.DEFENCE_GRADE);
-                if (_defenceFrom != (Player.Level, GetPoint(EPoint.HT))) CalculateDefence();
+                if (_defenceFrom != DefenceKey()) CalculateDefence();
                 var armour = (long)_armourPart + GetBonus(EApplyType.DEF_GRADE_BONUS) + GetBonus(EApplyType.DEF_GRADE);
                 return (uint)Math.Max(0L, GetPoint(EPoint.LEVEL) + (3L * GetPoint(EPoint.IQ) + GetPoint(EPoint.HT)) / 3 + armour / 2 +
                     GetBonus(EApplyType.MAGIC_DEF_GRADE));

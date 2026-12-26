@@ -273,9 +273,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         deltaPercentage = deltaPercentage * player.GetMobItemRate() / 100;
 
-        if (player.GetPoint(EPoint.MALL_ITEM_BONUS) > 0)
+        // the rank of the one who owns the kill joins the mall bonus: both are percentages of the same chance, added together, not one on the other
+        long itemBonus = player.GetPoint(EPoint.MALL_ITEM_BONUS);
+        if (_options.RankBonus) itemBonus += AlignmentRules.DropBonusPercent(player.Alignment);
+        if (itemBonus > 0)
         {
-            deltaPercentage += deltaPercentage * player.GetPoint(EPoint.MALL_ITEM_BONUS) / 100;
+            deltaPercentage += deltaPercentage * itemBonus / 100;
         }
 
         deltaPercentage = _events.ItemDrop.Apply(deltaPercentage, new(player, monster));
