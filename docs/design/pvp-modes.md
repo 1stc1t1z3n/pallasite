@@ -126,6 +126,7 @@ The killer mark changes nothing here: only the rank counts. A marked player with
 - **The outcome is not known** (the connection to the database is lost at the commit): nothing lies on the ground and the session ends. The next login has what the database has.
 - **The connection is lost, or the player warps, right after the death:** the unit is queued already, before the save of the logout. The items fall all the same, once.
 - **The server stops between the write and the ground:** the items are gone, as for an item dropped by hand. Never twice.
+- **The copy of a dungeon closes between the write and the ground:** the items are gone too, as at a stop of the server: a copy that is closing takes nothing new. The player is still told what he lost.
 
 **Who picks them up.** Anyone, at once, for the 5 minutes of an item dropped by a player: they have no owner.
 
