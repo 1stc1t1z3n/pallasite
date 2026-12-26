@@ -107,6 +107,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
     internal DateTimeOffset GuildCommandUntil { get; set; }
 
+    /// <summary>Not before this moment may he ask again about the guild skills (a raise, a cast or a refill)</summary>
+    internal DateTimeOffset GuildSkillUntil { get; set; }
+
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
     public IQuest? CurrentQuest { get; set; }
@@ -1257,9 +1260,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>In a match of an arena (any state of it)</summary>
     internal bool InMatch => _pvp.InMatch(this);
-
-    /// <summary>In a guild war (its field or its fight)</summary>
-    internal bool InGuildWar => _pvp.InWar(this);
 
     /// <summary>In a match from the waiting to the end of the last round</summary>
     internal bool InRound => _pvp.InRound(this);
@@ -2629,6 +2629,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);
             Connection.SendGuildRanks(Guild.Ranks);
             Connection.SendGuildInfo(Guild);
+            Connection.SendGuildSkillList(Guild);
             Connection.Send(new GuildName { Id = Guild.Id, Name = Guild.Name });
         }
     }
@@ -3628,6 +3629,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
+        if (_guildEffects) LookAtGuildEffects();
         if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
         if (Party is null && _role == 0) return;
         _lastRoleLook ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 30 * 100));
@@ -5362,7 +5364,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
             if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
-            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
+            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT || GuildSkills.IsAffect(a.Type) ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {
                 continue;

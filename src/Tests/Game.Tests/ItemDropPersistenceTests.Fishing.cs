@@ -105,4 +105,64 @@ public partial class ItemDropPersistenceTests
         rod.Sockets[FishingService.BaitSocket].Should().Be(0);
         _player.Fishing.Should().BeNull();
     }
+
+    private FishingService MarbleService(string extra = "")
+    {
+        var service = new FishingService(NullLogger<FishingService>.Instance, Options.Create(new GameOptions()), Substitute.For<IFileProvider>(), _itemManager, _events);
+        FishingFile.TryParse($$"""{ "marbles": [ { "item": {{MARBLE_ITEM}}, "minutes": 20 } ] {{extra}} }""", out var file, out var error).Should().BeTrue(error);
+        service.Set(file);
+        return service;
+    }
+
+    private const uint MARBLE_ITEM = 27430;
+
+    [Fact]
+    public async Task AMarble_RefusedByTheDatabase_GivesTheItemBack_AndLeavesNoAffect()
+    {
+        var service = MarbleService();
+        var marble = new ItemInstance { ItemId = MARBLE_ITEM, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(marble)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync(FAIL_DELETE);
+
+        try
+        {
+            await service.TryUseAsync(_player, marble);
+        }
+        catch (DeadLetterException)
+        {
+            // the unit is refused: either way the item and the affect are what is checked
+        }
+
+        _player.HasAffect(FishingService.MarbleAffect).Should().BeFalse("the unit was refused: no affect");
+        _player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, marble) && i.Count == 1, "the item is back");
+    }
+
+    [Fact]
+    public async Task AMarble_WhoseUnitIsDone_PutsTheAffectOn()
+    {
+        var service = MarbleService();
+        var marble = new ItemInstance { ItemId = MARBLE_ITEM, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(marble)).Should().BeTrue();
+        await Queue.FlushAsync();
+
+        await service.TryUseAsync(_player, marble);
+
+        _player.HasAffect(FishingService.MarbleAffect).Should().BeTrue();
+        _player.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, marble));
+    }
+
+    [Fact]
+    public void AGrilledItemThatStacksToLess_ThanItsFish_StopsTheStart()
+    {
+        const uint fish = FISH_ITEM, grilled = 27421;
+        _itemManager.GetItem(fish).Returns(new ItemData { Id = fish, Size = 1, Flags = Pallasite.Game.PlayerUtils.Inventory.StackableFlag });
+        _itemManager.GetItem(grilled).Returns(new ItemData { Id = grilled, Size = 1 });
+        var service = MarbleService($$""", "grill": [ { "from": {{fish}}, "to": {{grilled}} } ]""");
+        _itemManager.GetItem(MARBLE_ITEM).Returns(new ItemData { Id = MARBLE_ITEM, Size = 1 });
+
+        var start = () => service.Validate(Substitute.For<Pallasite.API.Game.World.IWorld>());
+
+        start.Should().Throw<Pallasite.Game.FatalLoadException>().WithMessage($"*{grilled}*stacks*");
+    }
 }

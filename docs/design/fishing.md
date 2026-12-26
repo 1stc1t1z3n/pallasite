@@ -61,7 +61,7 @@ uses `fishWithBook`, an optional second list on a place, instead of its usual on
 1 m ahead on walkable ground that is not water, not within 2 m of a portal's edge, and not in the copy of a dungeon, a war field or an arena; one for each
 player; it goes when its time ends or its owner leaves. A refused fire keeps the item. The NPC of `CampfireVnum` must be of the NPC kind in the monster data: it has no
 behaviour, and nothing hurts it (a blow, a skill, an area, an arrow), it gives no experience, drops, quest count or map rule, belongs to no spawn group, and is never saved. A stack of fish given to it
-within 3 m becomes the grilled item, the whole stack in one write unit; with no room nothing changes. What the grilled item does is the item's own data.
+within 3 m becomes the grilled item, the whole stack in one write unit; with no room nothing changes. What the grilled item does is the item's own data. The start refuses a `grill` entry whose grilled item stacks to less than its fish (a stack of fish would not become one stack). The Marble's affect goes on only after its write unit is done: a refused unit gives the item back and leaves no affect. A fire that anything takes from the map ends the owner's fire too.
 
 ## 3. What the server adds
 

@@ -47,5 +47,6 @@ public sealed partial class YangLedgerReasonTests
         ((short)MoveReason.TeleporterPrice).Should().Be(33);
         ((short)MoveReason.GuildFounded).Should().Be(34);
         ((short)MoveReason.StorageFee).Should().Be(35);
+        ((short)MoveReason.GuildSpirit).Should().Be(38);
     }
 }

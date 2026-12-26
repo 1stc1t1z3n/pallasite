@@ -412,6 +412,12 @@ public class GuildManager : IGuildManager
                 .SetProperty(g => g.Level, level)
                 .SetProperty(g => g.Experience, experience)
                 .SetProperty(g => g.MaxMemberCount, maxMembers), token);
+            // a level gained fills the spirit completely (null is full)
+            if (level != guild.Level)
+            {
+                await _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.Spirit, (int?)null), token);
+            }
+
             commitStarted = true;
             await transaction.CommitAsync(CancellationToken.None); // once committing, commit
             return used;
@@ -423,6 +429,48 @@ public class GuildManager : IGuildManager
             throw new WriteOutcomeUnknownException("The guild's experience may or may not have been written", e);
         }
     }
+
+    /// <summary>
+    /// Gives skill <paramref name="index"/> (0 to 5) one level, in one conditional update: only while the skill is below 7 and the guild has a point free
+    /// (a point for each level after the first, minus the levels given). Two members, or two processes, cannot both take the last point.
+    /// </summary>
+    /// <returns><c>false</c> if nothing was free or the skill is at 7 (nothing changed)</returns>
+    public async Task<bool> RaiseSkillAsync(uint guildId, int index, CancellationToken token = default)
+    {
+        var free = _db.Guilds.Where(x => x.Id == guildId &&
+            x.Level - 1 > x.SkillBlood + x.SkillBenediction + x.SkillArmour + x.SkillAcceleration + x.SkillWrath + x.SkillCasting);
+        var max = (byte)GuildSkills.MaxLevel;
+        return index switch
+        {
+            0 => await free.Where(x => x.SkillBlood < max).ExecuteUpdateAsync(x => x.SetProperty(g => g.SkillBlood, g => (byte)(g.SkillBlood + 1)), token) == 1,
+            1 => await free.Where(x => x.SkillBenediction < max).ExecuteUpdateAsync(x => x.SetProperty(g => g.SkillBenediction, g => (byte)(g.SkillBenediction + 1)), token) == 1,
+            2 => await free.Where(x => x.SkillArmour < max).ExecuteUpdateAsync(x => x.SetProperty(g => g.SkillArmour, g => (byte)(g.SkillArmour + 1)), token) == 1,
+            3 => await free.Where(x => x.SkillAcceleration < max).ExecuteUpdateAsync(x => x.SetProperty(g => g.SkillAcceleration, g => (byte)(g.SkillAcceleration + 1)), token) == 1,
+            4 => await free.Where(x => x.SkillWrath < max).ExecuteUpdateAsync(x => x.SetProperty(g => g.SkillWrath, g => (byte)(g.SkillWrath + 1)), token) == 1,
+            5 => await free.Where(x => x.SkillCasting < max).ExecuteUpdateAsync(x => x.SetProperty(g => g.SkillCasting, g => (byte)(g.SkillCasting + 1)), token) == 1,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Takes <paramref name="cost"/> of the guild's spirit in one conditional update, only while the guild has that much (a spirit never saved is full:
+    /// the maximum of its level). Two casts at once, on any process, cannot both spend the same spirit.
+    /// </summary>
+    /// <returns><c>false</c> if the guild has less (nothing changed)</returns>
+    public virtual Task<bool> SpendSpiritAsync(uint guildId, int cost, CancellationToken token = default) =>
+        GuildSpirit.SpendAsync(_db, guildId, cost, token);
+
+    /// <summary>
+    /// Adds <paramref name="add"/> to the guild's spirit in one conditional update, only while it still fits in the maximum of the guild's level (a spirit never
+    /// saved is full). The write unit of a refill does the same inside its transaction (<c>WriteBehindQueue.FillGuildSpirit</c>); this is for a host without that queue.
+    /// </summary>
+    /// <returns><c>false</c> if it does not fit (nothing changed)</returns>
+    public Task<bool> FillSpiritAsync(uint guildId, int add, CancellationToken token = default) =>
+        GuildSpirit.FillAsync(_db, guildId, add, token);
+
+    /// <summary>Gives back spirit a cast took and did not use (never above the maximum of the guild's level)</summary>
+    public Task GiveBackSpiritAsync(uint guildId, int cost, CancellationToken token = default) =>
+        GuildSpirit.GiveBackAsync(_db, guildId, cost, token);
 
     /// <summary>
     /// What a guild at <paramref name="level"/> with <paramref name="experience"/> takes of <paramref name="amount"/>:

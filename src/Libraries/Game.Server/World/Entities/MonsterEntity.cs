@@ -909,6 +909,7 @@ public sealed class MonsterEntity : Entity
     public override void OnDespawn()
     {
         _damagers.Release();
+        if (CampfireOf is { Campfire: { } own } owner && ReferenceEquals(own.Fire, this)) owner.Campfire = null; // taken from the map by anything: the owner has no fire either
         if (Group is not null)
         {
             Group.Monsters.Remove(this);

@@ -14,6 +14,7 @@ using Pallasite.API.Packets;
 using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
@@ -84,6 +85,15 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
                      .Concat(_file.Grill.SelectMany(g => new[] { g.From, g.To })).Concat(_file.CampfireItem == 0 ? [] : [_file.CampfireItem]))
         {
             if (items.GetItem(item) is null) throw new FatalLoadException($"fishing.json: the item {item} is not an item of the table");
+        }
+
+        foreach (var row in _file.Grill)
+        {
+            var (from, to) = (items.GetItem(row.From)!, items.GetItem(row.To)!);
+            if (Inventory.MostInOnePlace(to.Flags) < Inventory.MostInOnePlace(from.Flags))
+            {
+                throw new FatalLoadException($"fishing.json: the grilled item {row.To} stacks to {Inventory.MostInOnePlace(to.Flags)}, less than the fish {row.From} ({Inventory.MostInOnePlace(from.Flags)})");
+            }
         }
 
         foreach (var map in _file.Places.SelectMany(p => p.Maps))
@@ -500,9 +510,10 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         if (_file.MarbleOf(item.ItemId) is { } marble)
         {
             using var move = MoveScope.BeginWithLines(MoveReason.Used);
-            var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, InUnit: () =>
-                p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true)));
-            p.SendText(granted.Done ? Texts.Angling.MarbleOn : Texts.Angling.UpgradeBusy, marble.Minutes);
+            var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item));
+            // the affect goes on only once the unit is done: a unit the database refuses gives the item back and leaves no affect
+            if (granted.Done) p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true);
+            p.SendText(granted.Done ? Texts.Angling.MarbleOn : Texts.Angling.MarbleBusy, marble.Minutes);
             return true;
         }
 
@@ -574,7 +585,7 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item));
         if (!granted.Done)
         {
-            p.SendText(Texts.Angling.UpgradeBusy);
+            p.SendText(Texts.Angling.CampfireBusy);
             return;
         }
 
@@ -631,10 +642,10 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         }
 
         var count = item.Count;
-        var made = (proto.Flags & 4) != 0 ? [items.CreateItem(proto, count)] : Enumerable.Range(0, count).Select(_ => items.CreateItem(proto, 1)).ToList();
+        var made = (proto.Flags & Inventory.StackableFlag) != 0 ? [items.CreateItem(proto, count)] : Enumerable.Range(0, count).Select(_ => items.CreateItem(proto, 1)).ToList();
         using var move = MoveScope.BeginWithLines(MoveReason.Used);
         var granted = await p.GrantAsync(new PlayerEntity.Grant(made, Spend: item, SpendCount: count));
-        p.SendText(granted.Done ? Texts.Angling.Grilled : granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Angling.NoRoom : Texts.Angling.UpgradeBusy,
+        p.SendText(granted.Done ? Texts.Angling.Grilled : granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Angling.NoRoom : Texts.Angling.GrillBusy,
             proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name);
         return true;
     }

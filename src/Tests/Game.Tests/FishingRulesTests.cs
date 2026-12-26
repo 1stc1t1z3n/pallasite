@@ -191,6 +191,13 @@ public class FishingRulesTests
         FishingFile.TryParse(text, out _, out var error).Should().BeFalse(error);
 
     [Fact]
+    public void AFileThatStillHasTheOldBooksList_IsToldWhereTheBookWentAtTheStart()
+    {
+        FishingFile.TryParse("{ \"books\": [ 27440 ] }", out _, out var error).Should().BeFalse();
+        error.Should().Contain("books").And.Contain("FishingBook");
+    }
+
+    [Fact]
     public void ATwiceListedMap_IsRefused()
     {
         var text = Good.Replace("\"places\": [", "\"places\": [ { \"id\": \"other\", \"maps\": [ \"map_a\" ], \"nothing\": 1 },");

@@ -123,6 +123,18 @@ public static partial class Texts
             "Grelhaste: {0}.",
             "Grilled: {0}.");
 
+        public static readonly Text MarbleBusy = new("fishing.marble-busy",
+            "Não podes usar a Conta de Pesca agora.",
+            "You cannot use the Fishing Marble now.");
+
+        public static readonly Text CampfireBusy = new("fishing.campfire-busy",
+            "Não podes acender a fogueira agora.",
+            "You cannot light the campfire now.");
+
+        public static readonly Text GrillBusy = new("fishing.grill-busy",
+            "Não podes grelhar isto agora.",
+            "You cannot grill this now.");
+
         public static readonly Text UpgradeBusy = new("fishing.upgrade-busy",
             "Não podes melhorar a cana agora.",
             "You cannot upgrade the rod now.");

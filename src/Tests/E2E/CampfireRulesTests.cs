@@ -199,6 +199,22 @@ public sealed class CampfireRulesTests
     }
 
     [Fact]
+    public async Task AFireThatSomethingElseTakesFromTheMap_IsNotTheOwnersFireAnyMoreAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, _, _) = await StartAsync(FishingTests.File("always", extra: Extras), ct);
+        await using var _ = server;
+        await using var __ = bot;
+        var fire = await LightAsync(server, bot, player, ct);
+
+        await server.OnTheTickAsync(() => fire.Map!.DespawnEntity(fire));
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is null), "the owner has no fire", ct);
+        var again = await LightAsync(server, bot, player, ct);
+        again.Should().NotBeSameAs(fire, "he may light another");
+    }
+
+    [Fact]
     public async Task ACampfireThatBurnsOut_LeavesNothingBehind_NoDropNoRespawnAsync()
     {
         var ct = TestContext.Current.CancellationToken;

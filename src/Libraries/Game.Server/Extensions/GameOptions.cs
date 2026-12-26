@@ -919,6 +919,15 @@ public class GuildOptions
     /// </summary>
     public bool WarRestartFull { get; set; } = true;
 
+    /// <summary>
+    /// Seconds each guild skill lasts, in the order Blood, Benediction, Holy Armour, Acceleration, Wrath, Casting Aid (six numbers),
+    /// (no public source: our choice of default). The party role that lengthens good effects adds its seconds, counted from the caster
+    /// </summary>
+    public IReadOnlyList<int> SkillSeconds { get; set; } = [300, 300, 180, 180, 180, 180];
+
+    /// <summary>Seconds before the guild can cast the same skill again (for the whole guild, all channels), same order</summary>
+    public IReadOnlyList<int> SkillWaitSeconds { get; set; } = [600, 600, 480, 480, 480, 480];
+
     /// <summary>Guilds that can ask one guild for a war at the same time</summary>
     public int WarMaxAsked { get; set; } = 3;
 
@@ -927,6 +936,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
     public int MembershipCommandSeconds { get; set; } = 2;
+
+    /// <summary>Seconds a player waits between two requests about the guild skills (raise, cast, refill), whether they were granted or refused: each reads the database</summary>
+    public int SkillCommandSeconds { get; set; } = 1;
 }
 
 public class DropOptions

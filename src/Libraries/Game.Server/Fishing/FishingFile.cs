@@ -137,7 +137,9 @@ internal sealed class FishingFile
         }
         catch (JsonException e)
         {
-            error = e.Message;
+            error = e.Message.Contains("'books'", StringComparison.OrdinalIgnoreCase)
+                ? "books: the Fishing Book is now an item of Game:Special:Kinds with the effect FishingBook; take the list out of fishing.json"
+                : e.Message;
             return false;
         }
 
