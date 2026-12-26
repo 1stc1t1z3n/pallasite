@@ -503,7 +503,10 @@ public class Inventory : IInventory
 
     /// <summary>Two different stacks of the same item, both plain</summary>
     internal bool CanJoin(ItemInstance a, ItemInstance b) =>
-        !ReferenceEquals(a, b) && a.ItemId == b.ItemId && a.Bound == b.Bound && CanStack(a) && CanStack(b);
+        !ReferenceEquals(a, b) && SameKind(a, b) && CanStack(a) && CanStack(b);
+
+    /// <summary>The one rule of which stacks may join: the same item and the same mark. <see cref="CanJoin"/>, <see cref="PlanJoins"/> and the bag sort all follow it</summary>
+    internal static bool SameKind(ItemInstance a, ItemInstance b) => a.ItemId == b.ItemId && a.Bound == b.Bound;
 
     /// <summary>
     /// How an item would fill the stacks of its kind, in slot order (the original's order): each stack and what it takes,
@@ -514,10 +517,10 @@ public class Inventory : IInventory
         var plan = new List<(ItemInstance, byte)>();
         if (Sealed || !CanStack(item)) return plan;
         var left = (int)item.Count;
-        foreach (var stack in _items.Where(s => s.ItemId == item.ItemId && s.Count < MaxStack).OrderBy(s => s.Position))
+        foreach (var stack in _items.Where(s => SameKind(s, item) && s.Count < MaxStack).OrderBy(s => s.Position))
         {
             if (left == 0) break;
-            if (!CanStack(stack) || stack.Bound != item.Bound || held?.Invoke(stack) == true) continue;
+            if (!CanStack(stack) || held?.Invoke(stack) == true) continue;
             var add = (byte)Math.Min(left, MaxStack - stack.Count);
             plan.Add((stack, add));
             left -= add;
