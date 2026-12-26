@@ -271,6 +271,9 @@ public sealed class PvpManager
         Broadcast(duel, state);
         if (started)
         {
+            // the guild's skills do not reach a duel: what both carry ends now, not at the next look a second later
+            (from as Pallasite.Game.World.Entities.PlayerEntity)?.EndGuildEffects();
+            (to as Pallasite.Game.World.Entities.PlayerEntity)?.EndGuildEffects();
             Tell(from, Notice.Ended, to, 0, DuelReason.Started, Texts.Duels.Started, to.Name);
             Tell(to, Notice.Ended, from, 0, DuelReason.Started, Texts.Duels.Started, from.Name);
         }
