@@ -244,7 +244,8 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             // it counts as paid, and the row says so with no charge. Only an empty one without the row pays
             IReadOnlyList<ItemInstance>? held = null;
             var inUse = false;
-            if (!settings.Paid)
+            var free = options.OpenFee == 0; // no fee: nothing to pay, nothing to write
+            if (!settings.Paid && !free)
             {
                 held = await ReadItemsAsync(p, epoch);
                 if (held is null) return;
@@ -281,7 +282,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 if (!await SaveSettingsAsync(p, settings, epoch)) return;
             }
 
-            if (!settings.Paid)
+            if (!settings.Paid && !free)
             {
                 if (!await PayAsync(p, settings, epoch)) return;
                 settings = settings with { Paid = true };
