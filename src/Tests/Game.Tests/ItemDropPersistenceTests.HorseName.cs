@@ -38,12 +38,16 @@ public partial class ItemDropPersistenceTests
         return await RunAsync(sugar, inUnit);
     }
 
-    private async Task<(Pallasite.Game.World.Entities.PlayerEntity.Granted? Granted, int Undone, Exception? Error)> RunAsync(ItemInstance sugar, Action? inUnit)
+    private async Task<(Pallasite.Game.World.Entities.PlayerEntity.Granted? Granted, int Undone, Exception? Error)> RunAsync(ItemInstance sugar, Action? inUnit, bool undoThrows = false)
     {
         var undone = 0;
         try
         {
-            var granted = await _player.GrantAsync(new Pallasite.Game.World.Entities.PlayerEntity.Grant([], Spend: sugar, InUnit: inUnit, Undo: () => undone++));
+            var granted = await _player.GrantAsync(new Pallasite.Game.World.Entities.PlayerEntity.Grant([], Spend: sugar, InUnit: inUnit, Undo: () =>
+            {
+                undone++;
+                if (undoThrows) throw new InvalidOperationException("the undo failed");
+            }));
             return (granted, undone, null);
         }
         catch (Exception e)
@@ -88,5 +92,18 @@ public partial class ItemDropPersistenceTests
         var (_, undone, error) = await RunAsync(sugar, null);
         error.Should().BeOfType<Pallasite.Game.Persistence.WriteOutcomeUnknownException>();
         undone.Should().Be(0, "the row may be stored: nothing is put back");
+    }
+
+    [Fact]
+    public async Task Grant_RefusedAndTheUndoThrows_StillPutsTheItemBack_AndTheRefusalGoesOnAsync()
+    {
+        var sugar = new ItemInstance { ItemId = VNUM, Count = 3 };
+        (await _player.Inventory.PlaceItemAsync(sugar)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync("UPDATE Items");
+        var (_, undone, error) = await RunAsync(sugar, null, undoThrows: true);
+        error.Should().BeOfType<DeadLetterException>("the refusal is not hidden by the failed undo");
+        undone.Should().Be(1);
+        sugar.Count.Should().Be(3, "the grant's own restorations come before the undo");
     }
 }
