@@ -968,6 +968,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendPoints(); // the defence and the attack changed: the character window follows at once
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
+        RaiseQuestEvent(new(QuestEventKind.Mount));
         return null;
     }
 
@@ -1237,6 +1238,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (!_ridingHired) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         _ridingHired = false;
         MountVnum = 0;
+        RaiseQuestEvent(new(QuestEventKind.Dismount));
         CalculateDefence();
         _movement.Cap(FootSpeed * MovementValidator.BurstMs); // what a walker may have, from this moment
         _throwAt = TimeSpan.MaxValue;

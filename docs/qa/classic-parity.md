@@ -281,7 +281,12 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `GameOptions` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
 | Highest horse level | 40 today | [horse] | 30; `docs/design/horse.md` section 4; `S/HorseRules.cs:13` | `HorseRulesTests` | DIFFERENT ON PURPOSE |
-| Horse levels 2 to 30 by test | medals and tests, war horse at 35, military at 50 | [horse] | only the first horse; `docs/design/horse.md` | - | MISSING |
+| First horse: medal and seal wait | 1 medal at the start, then a wait of 8 to 16 hours | no public source | no medal, seal after 24 hours (`Game:Horse:SealHours`); `docs/design/horse.md` | `E2E/HorseFirstTests` | DIFFERENT ON PURPOSE |
+| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | CONFIRMED |
+| Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | CONFIRMED |
+| Horse levels 22 to 30 | no test is known | no public source | not built; a proposal is in `docs/design/horse.md` | - | UNKNOWN |
+| The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | CONFIRMED |
+| The horse's name: the menu without sugar | the click always opens the menu and says which item is missing | no public source | the click mounts | `E2E/HorseNameTests` | DIFFERENT ON PURPOSE |
 | Riding skills | from horse level 11 and up | [horse] | none | - | MISSING |
 
 ## 16. The rest that is missing
@@ -305,13 +310,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 36 |
-| CONFIRMED | 77 |
+| CONFIRMED | 80 |
 | TESTED | 33 |
-| DIFFERENT ON PURPOSE | 22 |
+| DIFFERENT ON PURPOSE | 24 |
 | WRONG | 0 |
-| MISSING | 14 |
-| UNKNOWN | 6 |
-| All | 188 |
+| MISSING | 13 |
+| UNKNOWN | 7 |
+| All | 193 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 

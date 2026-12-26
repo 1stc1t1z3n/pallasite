@@ -1554,6 +1554,11 @@ public class HorseOptions
 
     public int NameDays { get; set; } = 30;
 
+    /// <summary>The Horse Medal a step of the horse's levels looks for (kept) or takes (a big test, a won roll), and the Horse Riding Manual the military horse brings</summary>
+    public uint MedalItem { get; set; } = 50050;
+
+    public uint ManualItem { get; set; } = 50060;
+
     /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
     public int MountAfterPvpHitSeconds { get; set; }
 

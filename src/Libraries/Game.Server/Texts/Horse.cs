@@ -87,6 +87,72 @@ public static partial class Texts
 
         public static readonly Text NameNotSaved = new("horse.name.not-saved", "O nome não ficou guardado. Tenta outra vez.", "The name was not saved. Try again.");
 
+        public static readonly Text TrainName = new("horse.train.name", "Treino do cavalo", "Horse training");
+
+        public static readonly Text TrainStart = new("horse.train.start", "Treinar o meu cavalo", "Train my horse");
+
+        public static readonly Text TrainBigStart = new("horse.train.big-start", "Começar o grande teste", "Start the big test");
+
+        public static readonly Text TrainProgress = new("horse.train.progress", "Como vai o teste?", "How is the test going?");
+
+        public static readonly Text TrainGiveUp = new("horse.train.give-up", "Desistir do teste", "Give up the test");
+
+        public static readonly Text TrainReport = new("horse.train.report", "Dar conta do teste", "Report the test");
+
+        public static readonly Text TrainTake = new("horse.train.take", "Receber o cavalo", "Receive the horse");
+
+        public static readonly Text TrainClose = new("horse.train.close", "Fechar", "Close");
+
+        public static readonly Text TrainNoTest = new("horse.train.no-test", "Não há teste para o próximo nível do teu cavalo.", "There is no test for the next level of your horse.");
+
+        public static readonly Text TrainNeedMedal = new("horse.train.need-medal", "Precisas de uma Medalha de Cavalo.", "You need a Horse Medal.");
+
+        public static readonly Text TrainNeedRide = new("horse.train.need-ride", "Tens de estar montado.", "You must be riding.");
+
+        public static readonly Text TrainTired = new("horse.train.tired", "O teu cavalo tem de ter mais de 10 % de vida e de resistência.", "Your horse needs more than 10 % of health and stamina.");
+
+        public static readonly Text TrainWait = new("horse.train.wait", "Ainda não podes fazer outro teste: faltam cerca de {0} horas.", "You cannot take another test yet: about {0} hours are left.");
+
+        public static readonly Text TrainNeedLevel = new("horse.train.need-level", "Precisas de nível {0}.", "You need level {0}.");
+
+        public static readonly Text TrainNeedItem = new("horse.train.need-item", "Falta-te o item {0}.", "You lack the item {0}.");
+
+        public static readonly Text TrainNeedHorse = new("horse.train.need-horse", "O teu cavalo tem de estar vivo e ser do nível {0}.", "Your horse must be alive and of level {0}.");
+
+        public static readonly Text TrainRideStarted = new("horse.train.ride-started", "O teste começou: cavalga até {0} sítios sem desmontar.", "The test has begun: ride to {0} places without getting off.");
+
+        public static readonly Text TrainRideOrdered = new("horse.train.ride-ordered", "Pela ordem dada.", "In the given order.");
+
+        public static readonly Text TrainHuntStarted = new("horse.train.hunt-started", "O teste começou: abate {0} monstros {1} sem desmontar.", "The test has begun: slay {0} {1} without getting off.");
+
+        public static readonly Text TrainStep = new("horse.train.step", "Feito: {0} de {1}.", "Done: {0} of {1}.");
+
+        public static readonly Text TrainBack = new("horse.train.back", "Voltaste ao fim do teste: fala com o Rapaz do Estábulo.", "The test is done: talk to the Stable Boy.");
+
+        public static readonly Text TrainFailed = new("horse.train.failed", "O teste falhou. A medalha e a espera ficam como estavam.", "The test failed. The medal and the wait stay as they were.");
+
+        public static readonly Text TrainWon = new("horse.train.won", "O teu cavalo subiu para o nível {0}.", "Your horse is now level {0}.");
+
+        public static readonly Text TrainLost = new("horse.train.lost", "Não foi desta. A espera foi apagada.", "Not this time. The wait is cleared.");
+
+        public static readonly Text TrainNoRoom = new("horse.train.no-room", "Não tens espaço na mochila.", "You have no room in your bag.");
+
+        public static readonly Text TrainBigStarted = new("horse.train.big-started", "O grande teste começou: {0} abates em {1} minutos. Contam os do teu grupo. A medalha ficou com o Rapaz.", "The big test has begun: {0} kills in {1} minutes. Your party's count. The Stable Boy kept the medal.");
+
+        public static readonly Text TrainBigProgress = new("horse.train.big-progress", "{0} de {1}; faltam cerca de {2} minutos.", "{0} of {1}; about {2} minutes are left.");
+
+        public static readonly Text TrainBigPassed = new("horse.train.big-passed", "Passaste! Fala com o Rapaz do Estábulo.", "You passed! Talk to the Stable Boy.");
+
+        public static readonly Text TrainBigLate = new("horse.train.big-late", "O tempo acabou. A medalha perdeu-se.", "Time is up. The medal is lost.");
+
+        public static readonly Text TrainBigGaveUp = new("horse.train.big-gave-up", "Desististe. A medalha perdeu-se.", "You gave up. The medal is lost.");
+
+        public static readonly Text TrainBigReported = new("horse.train.big-reported", "Está bem. Volta daqui a cerca de {0} horas.", "Very well. Come back in about {0} hours.");
+
+        public static readonly Text TrainBigWaiting = new("horse.train.big-waiting", "Ainda faltam cerca de {0} horas.", "About {0} hours are left.");
+
+        public static readonly Text TrainBigPay = new("horse.train.big-pay", "Precisas de {0} Yang e do item {1}.", "You need {0} Yang and the item {1}.");
+
         public static readonly Text NameDone = new("horse.name.done", "O nome do cavalo foi mudado.", "The name of the horse has been changed.");
 
         public static readonly Text NameEnding = new("horse.name.ending", "O nome do teu cavalo acaba daqui a menos de 1 dia.", "The name of your horse ends in less than 1 day.");
