@@ -1084,8 +1084,8 @@ public class PvpOptions
     /// <summary>The modes are used. Off: in one kingdom only a duel or a war allows a hit, and every player is peaceful</summary>
     public bool Modes { get; set; }
 
-    /// <summary>Below this level a player is protected and cannot choose a mode</summary>
-    public int ProtectBelowLevel { get; set; } = 30;
+    /// <summary>Below this level a player is protected and cannot choose a mode (15, as the international classic game; 30 in the Korean one)</summary>
+    public int ProtectBelowLevel { get; set; } = 15;
 
     /// <summary>How long the mark of an attacker lasts from the hit that set it</summary>
     public int MarkSeconds { get; set; } = 30;
