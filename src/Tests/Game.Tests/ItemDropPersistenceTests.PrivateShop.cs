@@ -248,7 +248,7 @@ public partial class ItemDropPersistenceTests
     public void TheClassicDefaults_AnyLevel_AndOneBundleFromTheStore()
     {
         var shops = new PrivateShopOptions();
-        (shops.MinLevel, shops.RequiredItem, shops.SafeZoneOnly).Should().Be(((byte)0, 50200u, true));
+        (shops.MinLevel, shops.RequiredItem, shops.SafeZoneOnly).Should().Be(((byte)0, 50200u, false));
     }
 
     [Fact]

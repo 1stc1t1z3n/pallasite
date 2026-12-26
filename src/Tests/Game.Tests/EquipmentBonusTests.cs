@@ -202,6 +202,23 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
         (this[EPoint.MIN_WEAPON_DAMAGE], this[EPoint.MAX_WEAPON_DAMAGE]).Should().Be((15u, 25u));
     }
 
+    /// <summary>
+    /// Magic attack = 2 × level + 2 × INT + the bonus to it; magic defence = level + (3 × INT + VIT) / 3 + half of the armour part (the value, twice
+    /// the upgrade and the defence bonuses) + the bonus to it. A level 10 with INT 5 and VIT 10: 30 and 18; with a sword of +7 magic attack and an
+    /// armour of 40, upgrade 2 (so 44), +20 defence and +5 magic defence: 37, and 10 + 25 / 3 + (44 + 20) / 2 + 5 = 55. No damage reads them
+    /// </summary>
+    [Fact]
+    public void MagicAttackAndDefence_AreWorkedOutForTheWindow()
+    {
+        (this[EPoint.MAGIC_ATTACK_GRADE], this[EPoint.MAGIC_DEFENCE_GRADE]).Should().Be((30u, 18u));
+
+        Wear(Piece(WEAPON, (EApplyType.MAGIC_ATT_GRADE, 7)));
+        Wear(Piece(ARMOR, (EApplyType.DEF_GRADE_BONUS, 20), (EApplyType.MAGIC_DEF_GRADE, 5)));
+
+        (this[EPoint.MAGIC_ATTACK_GRADE], this[EPoint.MAGIC_DEFENCE_GRADE]).Should().Be((37u, 55u));
+        this[EPoint.ATTACK_GRADE].Should().Be(60, "the physical attack does not move with the magic bonus");
+    }
+
     /// <summary>The percentage of max HP/SP adds at most 3500 HP and 800 SP (as the original)</summary>
     /// <summary>
     /// A bonus point counts as a point of the stat, where the server uses the stat: CON feeds the defence (level + 0.8 HT) and the life per HT of the job

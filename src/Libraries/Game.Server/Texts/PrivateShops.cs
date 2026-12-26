@@ -15,6 +15,10 @@ public static partial class Texts
             "Só podes abrir uma loja a partir do nível {0}.",
             "You can open a shop from level {0}.");
 
+        public static readonly Text ArmourOn = new("private-shop.armour-on",
+            "Tira a armadura do corpo para abrir uma loja.",
+            "Take off your body armour to open a shop.");
+
         public static readonly Text NotHere = new("private-shop.not-here",
             "Só podes abrir uma loja na zona segura de uma aldeia.",
             "You can only open a shop in the safe zone of a village.");

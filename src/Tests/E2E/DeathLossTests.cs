@@ -16,7 +16,7 @@ public sealed class DeathLossTests
     public async Task AMonsterKills_TheRestartOnTheSpotTakesExperience_AndTheClientIsToldAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Restart.HereSeconds) = (1, 1, 0) };
+        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent, o.Restart.HereSeconds) = (1, 1, 3, 0) }; // a flat 3 % at level 4, below the classic bands
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("cai", "Cai", ct);
         await using var _b = bot;

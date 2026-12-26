@@ -89,6 +89,69 @@ public sealed class ClassicBasicsTests
     }
 
     [Fact]
+    public async Task TheStorageOpensAgainOnlyTenSecondsAfterTheLastOpeningAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.Storage.OpenFee = 0;
+            o.Storage.ReopenSeconds = 10;
+        });
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "cofrewt", "CofreWt", ct);
+        await using var _ = bot;
+        new StorageOptions().ReopenSeconds.Should().Be(10);
+
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Espera ", StringComparison.Ordinal) || m.Message.StartsWith("Wait ", StringComparison.Ordinal), Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.IsActive.Should().BeFalse("two openings need 10 seconds between them"));
+    }
+
+    [Fact]
+    public async Task AnOpeningRefusedForTheFee_DoesNotStartTheTenSecondsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o => o.Storage.ReopenSeconds = 10);
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "cofrefw", "CofreFw", ct);
+        await using var _ = bot;
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 10));
+
+        await AskAsync(bot, keeper, ct); // cannot pay: refused for the fee
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Storage.IsActive), "the window closed", ct);
+        await Task.Delay(300, ct); // the lock of the account is let go in the background
+
+        await AskAsync(bot, keeper, ct); // at once again: no wait, because nothing was opened
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() => player.Storage.Close(player));
+
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct); // an opening that went through: the 10 seconds run
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.TooSoon.Format(player.Language, 10), Wait, ct);
+    }
+
+    [Fact]
+    public async Task WhoEntersTheGame_IsNotSeenByTheMonstersForFiveSeconds_AndHisOwnHitEndsItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o => o.Restart.EntryProtectSeconds = 600); // long: only his own hit may end it
+        new RestartOptions().EntryProtectSeconds.Should().Be(5);
+        var (bot, _) = await server.EnterGameAsync("entradaprot", "EntradaProt", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("EntradaProt");
+
+        await server.OnTheTickAsync(() => player.ReviveProtected.Should().BeTrue());
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(x => x.Vid == dog.Vid, Wait, ct);
+        await TestServer.KillAsync(bot, player, dog, ct); // his own hit ends it
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() => player.ReviveProtected.Should().BeFalse());
+    }
+
+    [Fact]
     public async Task ANewCharacterGetsItsPotionsOnce_AndALoginDoesNotGiveThemAgainAsync()
     {
         var ct = TestContext.Current.CancellationToken;

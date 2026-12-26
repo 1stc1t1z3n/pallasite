@@ -76,12 +76,12 @@ public class ClassicParityTests
     public void ExperienceOfAMonsterAtOrBelowThePlayer(int difference, int percent) =>
         ExperienceConstants.GetPercent(50, (uint)(50 + difference)).Should().Be(percent);
 
-    // https://en-wiki.metin2.gameforge.com/index.php/Experience (3 % of the level, at most 800,000; rate x1)
+    // https://en-wiki.metin2.gameforge.com/index.php/Experience (a share of the level, at most 800,000; rate x1)
     [Theory]
     [InlineData(1_000_000u, 30_000u)]
     [InlineData(100_000_000u, 800_000u)]
-    public void ADeathTakesThreePercent_AtMost800000(uint needed, uint lost) =>
-        new DeathOptions().Lost(needed, needed, 100).Should().Be(lost);
+    public void ADeathTakesAShare_AtMost800000(uint needed, uint lost) =>
+        new DeathOptions().Lost(needed, needed, 100, level: 30).Should().Be(lost);
 
     // https://en-wiki.metin2.gameforge.com/index.php/Experience (a point a quarter, the fourth is the level);
     // https://ro-wiki.metin2.gameforge.com/index.php/Status (none after level 90)
