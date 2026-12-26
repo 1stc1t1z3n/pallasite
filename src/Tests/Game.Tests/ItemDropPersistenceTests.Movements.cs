@@ -246,6 +246,34 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task RefineThatFailsAndKeepsTheItem_IsUpgradeKeptAsync()
+    {
+        var target = await GiveAsync(WEAPON_A);
+        var material = await GiveAsync(STONE);
+        await ClearLogAsync();
+
+        await _player.RefineAsync([(material, 1)], target, 0, destroy: false, gold: 0, failed: true);
+
+        var (items, _) = await LogAsync();
+        items.Should().OnlyContain(x => x.Reason == R(MoveReason.UpgradeKept));
+        items.Select(x => x.ItemId).Should().BeEquivalentTo([material.Id], "only what was used up; the item has no line");
+    }
+
+    [Fact]
+    public async Task RefineThatFailsAndLowersTheItem_IsUpgradeKeptAsync()
+    {
+        var target = await GiveAsync(WEAPON_B);
+        var material = await GiveAsync(STONE);
+        await ClearLogAsync();
+
+        await _player.RefineAsync([(material, 1)], target, WEAPON_A, destroy: false, gold: 0, failed: true);
+
+        var (items, _) = await LogAsync();
+        items.Should().OnlyContain(x => x.Reason == R(MoveReason.UpgradeKept));
+        items.Should().Contain(x => x.ItemId == target.Id && x.PreviousVnum == WEAPON_B && x.Vnum == WEAPON_A);
+    }
+
+    [Fact]
     public async Task Refine_ChangesTheVnum_TheLineHasTheOldOneAsync()
     {
         var target = await GiveAsync(WEAPON_A);

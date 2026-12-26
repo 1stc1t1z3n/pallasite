@@ -317,8 +317,11 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenWithScroll(_player, scroll, sword);
         RefineOffers().Should().ContainSingle().Which.Should().Match<RefineInformation>(o => o.Type == 5 && o.Probability == 60);
 
+        await ClearLogAsync();
         await ConfirmAsync(sword, type: 5);
 
+        var (lines, _) = await LogAsync();
+        lines.Should().NotBeEmpty().And.OnlyContain(x => x.Reason == R(MoveReason.UpgradeKept), "a failure that keeps the item is not a success");
         (sword.ItemId, sword.Sockets[0], scroll.Count).Should().Be((REFINE_0 + 2, 3, (byte)1));
         _player.Inventory.GetItem((ushort)sword.Position).Should().BeSameAs(sword);
         (await RowAsync(sword)).ItemId.Should().Be(REFINE_0 + 2);

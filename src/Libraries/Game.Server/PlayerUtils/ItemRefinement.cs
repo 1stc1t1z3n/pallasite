@@ -222,7 +222,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
 
         try
         {
-            await player.RefineAsync(uses, item, vnum, destroy, cost);
+            await player.RefineAsync(uses, item, vnum, destroy, cost, failed: outcome is RefineOutcome.Unchanged or RefineOutcome.Downgraded);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {

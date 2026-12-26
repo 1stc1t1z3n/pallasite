@@ -98,6 +98,9 @@ public enum MoveReason : short
 
     /// <summary>The fee of opening the storage the first time: yang that leaves the game</summary>
     StorageFee = 35,
+
+    /// <summary>A refine that failed and left the item as it was or one level down: the materials, the scroll and the yang are gone, the item is not. Not a success, and not a destruction of the item</summary>
+    UpgradeKept = 36,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>
