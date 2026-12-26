@@ -16,9 +16,11 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
     private readonly ILogger<ItemGiveHandler> _logger;
     private readonly GameEventManager _events;
     private readonly Fishing.FishingService? _fishing;
+    private readonly Mining.MiningService? _mining;
 
-    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events, Fishing.FishingService? fishing = null)
+    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events, Fishing.FishingService? fishing = null, Mining.MiningService? mining = null)
     {
+        _mining = mining;
         _fishing = fishing;
         _logger = logger;
         _events = events;
@@ -66,6 +68,9 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         {
             return fishing.UpgradeAsync(angler, item);
         }
+
+        // The pickaxe NPC upgrades a pickaxe, a smelter smelts raw ore (docs/design/mining.md)
+        if (player is PlayerEntity miner && _mining is { } mining && mining.Takes(entity.EntityClass, item)) return mining.GivenAsync(miner, entity.EntityClass, item);
 
         // The blacksmith refines what is given to it (F2-03): its own window, not a dialog, unless a quest asks for the item
         if (player is PlayerEntity smith && smith.Refinement.IsBlacksmith(entity.EntityClass) &&

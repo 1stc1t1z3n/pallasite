@@ -287,7 +287,12 @@ The short name in the Source column is a link to the page.
 | Fishing: water in front | no public page says that water is checked | [fishing] | the server checks the map's water attribute along the cast, 2 to 8 m; `docs/design/fishing.md` section 3 | DIFFERENT ON PURPOSE |
 | Fishing: the clam from a belly | no public source for the chance of a clam | [fishing] | the operator's `special_item_group.txt` group of the belly; the example in `docs/design/fishing.md` uses 5 % for the cheaper fish and 10 % for the others; our choice | DIFFERENT ON PURPOSE |
 | Fishing: the Fishing Marble and Book, the campfire | the Marble and the Book tell the fish at the bite; a campfire grills a stack | [fishing] | none | MISSING |
-| Mining | pickaxe and ore veins | [fishing] | none (CG-07) | MISSING |
+| Mining: the dig and its roll | a pickaxe worn as the weapon from level 30, 5 to 15 strokes of 2 s, one roll of 20 % + the pickaxe (3 to 50 %) + the skill (1 % per 4 levels, 11 % at 40), a stack of 1 to 90 ore on the ground | [mining] | `docs/design/mining.md`; `S/Mining/`; `MiningRulesTests` (the tables), `E2E/MiningTests` (a dig, too far at the start and at the end, a step away, a hit, the pickaxe taken off, a full bag, a relog) | TESTED |
+| Mining: pickaxe points and the upgrade | 1 point for each dig that reaches its end, 6,000 to 1,536,000 points to be full, the upgrade chance 100 % falling to 33 %, given to the NPC | [mining] | `S/Mining/MiningRules.cs`; `MiningRulesTests`, `E2E/MiningTests` (the upgrade, not full) | TESTED |
+| Mining: a failed upgrade | the pickaxe goes one grade down with no points (the public page of today says it loses 10 % of its points and stays) | [mining] | 10 % of the points go and the pickaxe stays; `Game:Mining:FailedUpgrade` = `OneGradeDown` is the classic rule; `docs/design/mining.md` | DIFFERENT ON PURPOSE |
+| Mining: smelting | at least 100 raw ore, 1 spirit stone and the price in yang give 1 refined ore, 60 % at the smelter of that ore and 30 % at another, a failure loses all | [mining] | `S/Mining/MiningService.cs`, `PlayerEntity.SmeltAsync` in one write unit; `MiningRulesTests`, `E2E/MiningTests` (success, failure, a missing stone, a missing yang) | TESTED |
+| Mining: the veins | veins live 7 to 15 minutes, a place makes one about each hour (59 to 62 minutes), within 100 m, kinds by weight | [mining] | the operator's `mining.json` (none by default), one timer for each place, a vein is a target no blow hurts; `docs/design/mining.md` | DIFFERENT ON PURPOSE |
+| Mining: the guide of the skill, the smelter on guild land, the change of the kind of a vein, the use of the ores | the Mining Guide teaches the skill; a guild smelter keeps a cut; ores go into the sockets of accessories | [mining] | none | MISSING |
 | Biologist | long quests from level 30 with lasting bonuses | [biologist] | none (CG-11) | MISSING |
 | Marriage | - | - | none (CG-10) | MISSING |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
@@ -300,12 +305,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 34 |
 | CONFIRMED | 73 |
-| TESTED | 33 |
-| DIFFERENT ON PURPOSE | 21 |
+| TESTED | 36 |
+| DIFFERENT ON PURPOSE | 23 |
 | WRONG | 0 |
 | MISSING | 15 |
 | UNKNOWN | 6 |
-| All | 182 |
+| All | 187 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -316,7 +321,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
-| 4 | Mining, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
+| 4 | Mining's guide, guild smelter, change of kind and use of ores, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
@@ -344,4 +349,5 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
 [horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
 [fishing]: https://en-wiki.metin2.gameforge.com/index.php/Fishing
+[mining]: https://en-wiki.metin2.gameforge.com/index.php/Mining
 [biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests

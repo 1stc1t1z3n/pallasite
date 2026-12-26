@@ -104,6 +104,12 @@ public enum MoveReason : short
 
     /// <summary>A fish caught (docs/design/fishing.md): the fish is made here, the bait on the rod is used up, in one operation. Counts in the economy (the fish is made here)</summary>
     Fished = 37,
+
+    /// <summary>A stack of raw ore that a dig made on the ground (docs/design/mining.md). Counts in the economy: the ore is made here</summary>
+    Mined = 38,
+
+    /// <summary>A smelting (docs/design/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
+    Smelted = 39,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

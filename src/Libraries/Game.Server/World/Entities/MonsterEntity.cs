@@ -665,8 +665,12 @@ public sealed class MonsterEntity : Entity
         return first;
     }
 
+    /// <summary>It is a vein of ore (docs/design/mining.md): a target that no blow hurts and that digging never uses up</summary>
+    internal Mining.MiningVein? Vein { get; set; }
+
     public override int Damage(IEntity attacker, EDamageType damageType, int damage)
     {
+        if (Vein is not null) return -1; // nothing hurts a vein
         damage = base.Damage(attacker, damageType, damage);
 
         if (damage >= 0)

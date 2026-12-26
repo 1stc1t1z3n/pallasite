@@ -166,6 +166,7 @@ public partial class World : IWorld
         LoadShops();
         _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
         _serviceProvider.GetService<Fishing.FishingService>()?.Validate(this);
+        _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
         var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         foreach (var name in portals.MinLevel.Keys)
         {

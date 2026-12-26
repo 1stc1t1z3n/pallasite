@@ -658,3 +658,7 @@ Breaking for code and configuration that used the three fixed numbers of the spe
 ## Fishing
 
 Not breaking: `MoveReason.Fished` (37) is new; it counts in the economy totals (the fish is made by the catch, the bait on the rod is used up in the same operation). A plugin that switches on every `MoveReason` value needs a case for it. The handler of `FishingAction` is now the server's own (`FishingHandler`), so a feature that took the packet through `AddPacketHandler` must pick another packet.
+
+## Mining
+
+Not breaking: `MoveReason.Mined` (38) and `MoveReason.Smelted` (39) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.

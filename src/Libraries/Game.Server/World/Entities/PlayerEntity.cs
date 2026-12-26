@@ -68,7 +68,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
 
-    /// <summary>A fishing rod is his weapon: the hit and the skills do nothing (docs/design/fishing.md)</summary>
+    /// <summary>A fishing rod or a pickaxe is his weapon: the hit and the skills do nothing (docs/design/fishing.md, docs/design/mining.md)</summary>
     internal bool HoldsRod
     {
         get
@@ -78,7 +78,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             if (!ReferenceEquals(weapon, _rodChecked))
             {
                 _rodChecked = weapon;
-                _holdsRod = weapon is not null && _itemManager.GetItem(weapon.ItemId)?.Type == (byte)EItemType.ROD;
+                _holdsRod = weapon is not null && _itemManager.GetItem(weapon.ItemId)?.Type is (byte)EItemType.ROD or (byte)EItemType.PICK;
             }
 
             return _holdsRod;
@@ -3037,6 +3037,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
         if (Fishing is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).Tick(this);
+        if (Digging is not null) (_mining ??= Services.GetRequiredService<Mining.MiningService>()).Tick(this);
 
         if (CalledHorse is { } called)
         {
