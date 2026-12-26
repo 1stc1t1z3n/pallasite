@@ -936,6 +936,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
     public int MembershipCommandSeconds { get; set; } = 2;
+
+    /// <summary>Seconds a player waits between two requests about the guild skills (raise, cast, refill), whether they were granted or refused: each reads the database</summary>
+    public int SkillCommandSeconds { get; set; } = 1;
 }
 
 public class DropOptions

@@ -16,8 +16,11 @@ public partial class PlayerEntity
     /// <summary>A war of this player's guild has begun and not ended (any kind)</summary>
     internal bool InGuildWar => Player.GuildId is not null && _pvp.InWar(this);
 
-    /// <summary>Whether the member can receive the effect: online and alive</summary>
-    internal bool CanReceiveGuildSkill => !Dead && !LeftTheGame;
+    /// <summary>Where the guild's skills do not reach: in a match of an arena, in a duel, and in a copy of a map (a dungeon). The one place that asks it</summary>
+    internal bool OutOfGuildSkills => InMatch || InDuel || Map is Pallasite.Game.World.Map { IsCopy: true };
+
+    /// <summary>Whether the member can receive the effect: online, alive, and not out of its reach</summary>
+    internal bool CanReceiveGuildSkill => !Dead && !LeftTheGame && !OutOfGuildSkills;
 
     /// <summary>
     /// Puts the effect of skill <paramref name="index"/> on this member for <paramref name="seconds"/>, replacing the one it had. A transformed member
@@ -36,10 +39,10 @@ public partial class PlayerEntity
         _guildEffectsOf = guild;
     }
 
-    /// <summary>Once a second (<see cref="CheckPartyBonus"/>): the effects end with the war, and with the guild</summary>
+    /// <summary>Once a second (<see cref="CheckPartyBonus"/>): the effects end with the war, with the guild, and in a match, a duel or a copy (a copy at once: <c>World.Places</c> ends them)</summary>
     private void LookAtGuildEffects()
     {
-        if (Player.GuildId != _guildEffectsOf || !InGuildWar)
+        if (Player.GuildId != _guildEffectsOf || !InGuildWar || OutOfGuildSkills)
         {
             EndGuildEffects();
             return;

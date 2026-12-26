@@ -1,3 +1,4 @@
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game.Types.Items;
 
 namespace Pallasite.Game;
@@ -41,7 +42,7 @@ public static class GuildSkills
     public static int Cost(int level) => level is < 1 or > MaxLevel ? 0 : 150 + 150 * level / MaxLevel;
 
     /// <summary>The most spirit a guild of that level keeps: 400 + 100 x (level - 1)</summary>
-    public static int MaxSpirit(int guildLevel) => 400 + 100 * (Math.Max(1, guildLevel) - 1);
+    public static int MaxSpirit(int guildLevel) => GuildSpirit.Max(guildLevel);
 
     /// <summary>The spirit now: <c>null</c> is full</summary>
     public static int SpiritNow(int guildLevel, int? stored) => Math.Min(stored ?? int.MaxValue, MaxSpirit(guildLevel));

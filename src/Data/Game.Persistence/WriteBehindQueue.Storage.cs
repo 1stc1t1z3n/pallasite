@@ -155,13 +155,8 @@ public sealed partial class WriteBehindQueue
     }
 
     /// <summary>The fill is the update: a guild whose spirit has room for it gets it, in the transaction of the batch (the next unit sees it)</summary>
-    private static async Task<bool> SpiritFillHoldsAsync(GameDbContext db, SpiritFill fill, CancellationToken token)
-    {
-        var (id, add) = (fill.GuildId, fill.Add);
-        return await db.Guilds
-            .Where(g => g.Id == id && (g.Spirit ?? 400 + 100 * (g.Level - 1)) + add <= 400 + 100 * (g.Level - 1))
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.Spirit, g => (g.Spirit ?? 400 + 100 * (g.Level - 1)) + add), token) == 1;
-    }
+    private static Task<bool> SpiritFillHoldsAsync(GameDbContext db, SpiritFill fill, CancellationToken token) =>
+        GuildSpirit.FillAsync(db, fill.GuildId, fill.Add, token);
 
     private static bool HasStorageExpectations(in Op op)
     {

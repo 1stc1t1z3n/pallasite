@@ -44,11 +44,30 @@ internal static class GuildSkillActions
         return false;
     }
 
+    /// <summary>
+    /// A player's requests about the guild skills go a second apart (<c>Game:Guild:SkillCommandSeconds</c>), granted or not: each reads the database.
+    /// <c>true</c> when this one is too soon
+    /// </summary>
+    private static bool Paced(PlayerEntity player)
+    {
+        var now = player.UtcNow;
+        if (now < player.GuildSkillUntil)
+        {
+            player.SendText(Texts.Guild.TooFast);
+            return true;
+        }
+
+        var seconds = player.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild.SkillCommandSeconds;
+        player.GuildSkillUntil = now.AddSeconds(seconds);
+        return false;
+    }
+
     /// <summary>The leader gives a point to a skill: one level, any skill, any order, up to 7, only while a point is free</summary>
     public static async Task RaiseAsync(PlayerEntity player, uint skillId, CancellationToken token = default)
     {
         var index = GuildSkills.IndexOf(skillId);
         if (index < 0 || player.Dead) return; // 151 and any other number do nothing here
+        if (Paced(player)) return;
         if (player.Player.GuildId is not { } guildId)
         {
             player.SendText(Texts.Guild.NotInGuild);
@@ -80,7 +99,7 @@ internal static class GuildSkillActions
     public static async Task CastAsync(PlayerEntity caster, uint skillId, CancellationToken token = default)
     {
         var index = GuildSkills.IndexOf(skillId);
-        if (index < 0 || caster.Dead) return;
+        if (index < 0 || caster.Dead || Paced(caster)) return;
         if (caster.Player.GuildId is not { } guildId)
         {
             caster.SendText(Texts.Guild.NotInGuild);
@@ -98,6 +117,7 @@ internal static class GuildSkillActions
         if (!StillAble(caster, guildId, out var refusal)) { caster.SendText(refusal!); return; }
         var cost = GuildSkills.Cost(level);
         if (GuildSkills.SpiritNow(guild.Level, guild.Spirit) < cost) { caster.SendText(Texts.GuildSkill.NoSpirit, cost); return; }
+        // the caster counts as a receiver: a cast that nobody else would get is allowed (our choice, docs/design/guilds.md)
         if (Receivers(caster, guildId).Count == 0) { caster.SendText(Texts.GuildSkill.NoReceiver); return; }
 
         var key = WaitKey(guildId, index);
@@ -121,6 +141,9 @@ internal static class GuildSkillActions
             }
 
             spent = true;
+            // the rank may have changed while the database was asked: read the right again before anything is given
+            var now = await guilds.GetGuildByIdAsync(guildId, token);
+            if (now is null || !MayCast(now, RankOf(now, caster.Player.Id))) { caster.SendText(Texts.GuildSkill.NotAllowed); return; }
             var receivers = Receivers(caster, guildId);
             if (!StillAble(caster, guildId, out refusal) || receivers.Count == 0)
             {
@@ -195,7 +218,7 @@ internal static class GuildSkillActions
     /// </summary>
     public static async Task FillAsync(PlayerEntity player, uint asked, CancellationToken token = default)
     {
-        if (player.Dead) return;
+        if (player.Dead || Paced(player)) return;
         if (player.Player.GuildId is not { } guildId)
         {
             player.SendText(Texts.Guild.NotInGuild);
@@ -238,6 +261,10 @@ internal static class GuildSkillActions
         }
         else
         {
+            // BeginYang is not called here: it keeps the snapshots of the player back while a unit of several steps has an outcome that is not yet known
+            // (the market's). This unit has no step between the charge and the commit, the charge and its snapshot are queued inside it, and a refusal
+            // of the whole unit (StorageConflictException) is known at the await: the yang is given back at once, with a snapshot of its own. An outcome that
+            // cannot be known is the one KnownNotWritten decides below. Another yang flow already in flight is kept out by WhyNot(Activity.Found) above.
             var committing = false;
             using var move = MoveScope.Begin(MoveReason.GuildSpirit);
             using var unit = player.BeginCommitUnit();

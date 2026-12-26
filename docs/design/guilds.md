@@ -132,6 +132,13 @@ of the guild who is online on the same process and alive, wherever he is: the ru
 all six can be on together. The effects are affects 520 to 525 (Acceleration has two); they are not saved with the character and end at the next
 check (once a second) when the war is over or the member is no longer in that guild. Dying does not take them.
 
+**Who is not reached.** A member in a match of the arena, in a duel or in a copy of a map (a dungeon) gets nothing, and the effect he already carries ends
+when he enters one: at once for a copy and a match (the place that puts him there), within a second for a duel. One property asks it
+(`PlayerEntity.OutOfGuildSkills`). **The caster counts as a receiver (our choice):** a cast that nobody else would get is allowed, and costs the same.
+After the awaits of a cast (the wait, the spirit) the caster's right is read again: a rank that was changed meanwhile refuses the cast, and the spirit
+and the wait go back. The requests about the skills (raise, cast, refill) go a second apart (`Game:Guild:SkillCommandSeconds`), granted or refused,
+before they reach the database.
+
 **Several channels.** The effect is put on the members who are online on the process where the cast is made; nothing carries it to the other
 processes. The spirit and the wait are the guild's, so a cast takes them for the whole guild and the members on other channels get nothing and see no
 message, while the guild window shows the new spirit there. The default is one channel, where this never happens; a guild spread over channels
@@ -168,7 +175,7 @@ level places (the place is the skill id minus 151, so 152 to 157 are places 1 to
 (2 bytes): 21 bytes with the header and the size. It is sent when a member enters and to every online member when the points, the levels or the spirit
 change; a spirit above 65,535 is sent as 65,535. Refusals are said in the chat; nothing else is.
 
-**Settings.** `Game:Guild:SkillSeconds` (300, 300, 180, 180, 180, 180) and `Game:Guild:SkillWaitSeconds` (600, 600, 480, 480, 480, 480).
+**Settings.** `Game:Guild:SkillSeconds` (300, 300, 180, 180, 180, 180), `Game:Guild:SkillWaitSeconds` (600, 600, 480, 480, 480, 480) and `Game:Guild:SkillCommandSeconds` (1).
 **Tests.** `GuildSkillsTests` (the tables of each skill, the points, the spirit and the conditional updates), `MigrateTests` (an old guild reads as
 full with no skill, on the three providers), `ClientPacketTests` (the bytes of the list), `E2E/GuildSkillsTests` (raise, the refusals, two casters at
 once, the refill, the end of the war).

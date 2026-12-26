@@ -231,6 +231,24 @@ public class GuildSkillsTests
         guild.SkillLevels[4].Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public async Task TheMaximumOfTheSpirit_IsTheSameInTheUpdatesAndInTheCodeAsync(byte level)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (services, guilds, id) = await SetupAsync();
+        await using var _ = services;
+        await LevelAsync(services, id, level);
+        GuildSkills.MaxSpirit(level).Should().Be(GuildSpirit.Max(level));
+        (await guilds.FillSpiritAsync(id, 1, ct)).Should().BeFalse("a spirit never saved is the maximum of the level in the update too");
+        (await guilds.SpendSpiritAsync(id, GuildSkills.MaxSpirit(level), ct)).Should().BeTrue();
+        (await ReadAsync(guilds, id)).Spirit.Should().Be(0, "the update's maximum is the code's, to the point");
+        (await guilds.SpendSpiritAsync(id, 1, ct)).Should().BeFalse();
+        (await guilds.FillSpiritAsync(id, GuildSkills.MaxSpirit(level), ct)).Should().BeTrue();
+        (await guilds.FillSpiritAsync(id, 1, ct)).Should().BeFalse();
+    }
+
     private static async Task LevelAsync(ServiceProvider services, uint id, byte level) =>
         await services.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == id)
             .ExecuteUpdateAsync(x => x.SetProperty(g => g.Level, level), TestContext.Current.CancellationToken);

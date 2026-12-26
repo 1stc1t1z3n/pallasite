@@ -1,6 +1,7 @@
 #pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using Xunit;
@@ -92,5 +93,23 @@ public partial class ItemDropPersistenceTests
         var results = await Task.WhenAll(RefillAsync(), RefillAsync());
         results.Count(x => x).Should().Be(1, "both paying for the same missing spirit would overshoot");
         (await SpiritOfAsync(guild)).Should().Be(400);
+    }
+
+    [Fact]
+    public async Task AUnitThatOnlyChecksTheMarket_KeepsItsEarlyReturn_NothingToWriteMeansNoCheckAsync()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0);
+        var row = (await ListingsAsync()).Single();
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        (await repo.TryHoldAsync(row.Number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().NotBeNull();
+
+        using (var unit = Queue.BeginCommitUnit())
+        {
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, Guid.NewGuid(), null); // not the holder, and nothing else in the unit
+            await unit.CommitAsync(); // nothing to write: not asked, not refused (the refill of the spirit is the one check that is a write)
+        }
+
+        (await ListingsAsync()).Should().ContainSingle();
     }
 }

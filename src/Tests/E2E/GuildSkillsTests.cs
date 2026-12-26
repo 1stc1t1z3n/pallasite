@@ -22,6 +22,9 @@ namespace E2E;
 public sealed class SpiritTrap
 {
     public bool Armed { get; set; }
+
+    /// <summary>Runs once, right after the next spend of the spirit succeeded (a rank that changes while the database is asked)</summary>
+    public Func<Task>? AfterSpend { get; set; }
 }
 
 internal sealed class TrapGuilds(GameDbContext db, IGuildExperienceManager table, TimeProvider time, IOptions<GameOptions> options, SpiritTrap trap)
@@ -29,9 +32,21 @@ internal sealed class TrapGuilds(GameDbContext db, IGuildExperienceManager table
 {
     public override Task<bool> SpendSpiritAsync(uint guildId, int cost, CancellationToken token = default)
     {
-        if (!trap.Armed) return base.SpendSpiritAsync(guildId, cost, token);
+        if (!trap.Armed) return SpendAsync(guildId, cost, token);
         trap.Armed = false;
         return Task.FromResult(false);
+    }
+
+    private async Task<bool> SpendAsync(uint guildId, int cost, CancellationToken token)
+    {
+        var spent = await base.SpendSpiritAsync(guildId, cost, token);
+        if (spent && trap.AfterSpend is { } after)
+        {
+            trap.AfterSpend = null;
+            await after();
+        }
+
+        return spent;
     }
 }
 
@@ -49,6 +64,7 @@ public sealed class GuildSkillsServer : IAsyncLifetime
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarStartSeconds = 1;
                 o.Guild.WarSeconds = 40; // the whole scenario fits in one war
+                o.Guild.SkillCommandSeconds = 0; // the pace has its own test
             },
             ReplaceServices = services =>
             {
@@ -185,6 +201,21 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         (await SpiritAsync(x)).Should().Be(left, "the spirit was spent once");
         await cris.WaitForAsync<GuildSkillList>(l => l.Spirit == left, Timeout, ct);
 
+        // his rank changes while the spirit is being taken: the right is read again, the cast is refused, the spirit and the wait go back
+        fixture.Trap.AfterSpend = async () =>
+        {
+            using var scope = Server.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().SetMemberRankAsync(x, Server.Player("Habil2").Player.Id, 3);
+        };
+        await ben.SendAsync(new GuildUseSkill { SkillId = 157 }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.NotAllowed), Timeout, ct);
+        (await SpiritAsync(x)).Should().Be(left, "the spirit of the refused cast went back");
+        await ana.SendAsync(new GuildUseSkill { SkillId = 157 }, ct); // the wait went back too: the leader casts it at once
+        await cris.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 5, Timeout, ct);
+        left -= 171;
+        (await SpiritAsync(x)).Should().Be(left);
+        await cris.WaitForAsync<GuildSkillList>(l => l.Spirit == left, Timeout, ct);
+
         // any member refills with his own yang: only what is missing, 100 a point
         var crisPlayer = Server.Player("Habil3");
         var missing = 900 - left;
@@ -196,6 +227,15 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         await cris.SendAsync(new GuildChargeGsp { Points = 1 }, ct);
         await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.SpiritFull), Timeout, ct);
         crisPlayer.Player.Gold.Should().Be(100_000u - (uint)missing * 100);
+
+        // a duel: the effect he carries ends, and nothing reaches him while it lasts, the war goes on
+        await cris.ChatAsync("/pvp Habil4", ct);
+        await dan.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
+        await dan.ChatAsync("/pvp Habil3", ct);
+        await cris.WaitForAsync<AffectRemove>(a => a.Type == GuildSkills.FirstAffect, Timeout, ct);
+        bool reaches = true;
+        await Server.OnTheTickAsync(() => reaches = ((PlayerEntity)crisPlayer).CanReceiveGuildSkill);
+        reaches.Should().BeFalse();
 
         // the war ends: the effects go
         await ana.WaitForAsync<AffectRemove>(a => a.Type == GuildSkills.FirstAffect + 1, TimeSpan.FromSeconds(60), ct);

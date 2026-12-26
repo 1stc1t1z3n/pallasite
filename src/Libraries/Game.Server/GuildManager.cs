@@ -457,32 +457,20 @@ public class GuildManager : IGuildManager
     /// the maximum of its level). Two casts at once, on any process, cannot both spend the same spirit.
     /// </summary>
     /// <returns><c>false</c> if the guild has less (nothing changed)</returns>
-    public virtual async Task<bool> SpendSpiritAsync(uint guildId, int cost, CancellationToken token = default)
-    {
-        if (cost <= 0) return true;
-        return await _db.Guilds
-            .Where(g => g.Id == guildId && (g.Spirit ?? 400 + 100 * (g.Level - 1)) >= cost)
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.Spirit, g => (g.Spirit ?? 400 + 100 * (g.Level - 1)) - cost), token) == 1;
-    }
+    public virtual Task<bool> SpendSpiritAsync(uint guildId, int cost, CancellationToken token = default) =>
+        GuildSpirit.SpendAsync(_db, guildId, cost, token);
 
     /// <summary>
     /// Adds <paramref name="add"/> to the guild's spirit in one conditional update, only while it still fits in the maximum of the guild's level (a spirit never
     /// saved is full). The write unit of a refill does the same inside its transaction (<c>WriteBehindQueue.FillGuildSpirit</c>); this is for a host without that queue.
     /// </summary>
     /// <returns><c>false</c> if it does not fit (nothing changed)</returns>
-    public async Task<bool> FillSpiritAsync(uint guildId, int add, CancellationToken token = default) =>
-        add > 0 && await _db.Guilds
-            .Where(g => g.Id == guildId && (g.Spirit ?? 400 + 100 * (g.Level - 1)) + add <= 400 + 100 * (g.Level - 1))
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.Spirit, g => (g.Spirit ?? 400 + 100 * (g.Level - 1)) + add), token) == 1;
+    public Task<bool> FillSpiritAsync(uint guildId, int add, CancellationToken token = default) =>
+        GuildSpirit.FillAsync(_db, guildId, add, token);
 
     /// <summary>Gives back spirit a cast took and did not use (never above the maximum of the guild's level)</summary>
-    public async Task GiveBackSpiritAsync(uint guildId, int cost, CancellationToken token = default)
-    {
-        if (cost <= 0) return;
-        await _db.Guilds.Where(g => g.Id == guildId && g.Spirit != null)
-            .ExecuteUpdateAsync(s => s.SetProperty(g => g.Spirit,
-                g => g.Spirit + cost > 400 + 100 * (g.Level - 1) ? (int?)(400 + 100 * (g.Level - 1)) : g.Spirit + cost), token);
-    }
+    public Task GiveBackSpiritAsync(uint guildId, int cost, CancellationToken token = default) =>
+        GuildSpirit.GiveBackAsync(_db, guildId, cost, token);
 
     /// <summary>
     /// What a guild at <paramref name="level"/> with <paramref name="experience"/> takes of <paramref name="amount"/>:

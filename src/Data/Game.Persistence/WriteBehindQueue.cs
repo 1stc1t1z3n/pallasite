@@ -531,7 +531,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// Adds <paramref name="add"/> points of spirit to the guild, in the unit it is queued in (with the charge of the yang): the check is the
     /// update, in the batch's own transaction, so it runs only while the guild's spirit plus <paramref name="add"/> still fits in the maximum of its
     /// level (a spirit never saved is full). If it does not fit (another member filled it first, or the guild is gone) the unit is refused
-    /// whole with a <see cref="StorageConflictException"/> and nothing is charged. The maximum is <c>400 + 100 x (level - 1)</c>.
+    /// whole with a <see cref="StorageConflictException"/> and nothing is charged. The maximum is <see cref="GuildSpirit.Max"/>.
     /// </summary>
     public void FillGuildSpirit(uint playerId, uint guildId, int add, PlayerSession? session)
     {
@@ -1767,11 +1767,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly List<object> MarketSeq = new(); // inserts, seals and balance adds, in the order they were queued
         public readonly List<GuildFoundingOp> Foundings = new();
         public bool HasExpectations;
+        public bool HasSpiritFill;
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasExpectations; // a check that did its update (a refill of the spirit) is a change
+                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1794,6 +1795,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             StorageTries.Clear();
             MarketSeq.Clear();
             HasExpectations = false;
+            HasSpiritFill = false;
             Foundings.Clear();
             Sessions.Clear();
         }
@@ -1841,6 +1843,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(expect.Session, expect.PlayerId));
                 HasExpectations = true;
+                if (expect.Fill is not null) HasSpiritFill = true;
             }
             else if (op.Row is MarketInsertOp mInsert)
             {

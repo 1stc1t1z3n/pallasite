@@ -104,6 +104,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
     internal DateTimeOffset GuildCommandUntil { get; set; }
 
+    /// <summary>Not before this moment may he ask again about the guild skills (a raise, a cast or a refill)</summary>
+    internal DateTimeOffset GuildSkillUntil { get; set; }
+
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
     public IQuest? CurrentQuest { get; set; }
