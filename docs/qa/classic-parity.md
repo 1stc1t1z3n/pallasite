@@ -57,7 +57,8 @@ The short name in the Source column is a link to the page.
 | Defence without armour | level + 0.8 VIT, cut down (public pages disagree) | no public source | `S/World/Entities/PlayerEntity.cs:2441` | CP `DefenceWithoutArmour` | CONFIRMED |
 | Armour | defence value + 2 x upgrade value of body, helmet, boots and shield | no public source | `S/World/Entities/PlayerEntity.cs:2441` | `CommandTests` | CONFIRMED |
 | Defence follows level and VIT | at once | no public source | worked out again when the level or VIT differs from the last time; `S/World/Entities/PlayerEntity.cs:2444`, `:3621` | `CommandTests.TheDefence_FollowsALevelUp_AVitalityPoint_AndAPointTakenBackAsync`, `E2E/LevelUpPointsTests` | CONFIRMED |
-| Riding: armour part at least the horse's armour | yes | no public source | not there | - | MISSING |
+| Riding: armour part at least the horse's armour | body, head, feet and shield together count at least the horse's armour (32 at level 1, 37 at 10, 41 at 11, 46 at 20, 50 at 21, 59 at 30), 20 more for a named horse, the worn bonuses after; the levels between are in a straight line | no public source | `S/HorseRules.cs` (`Armour`), `S/World/Entities/PlayerEntity.cs` (`CalculateDefence`) | `HorseRulesTests`, `HorseStateTests` | TESTED |
+| Riding: the horse's four stats by level | STR, DEX, VIT and INT of each of the 30 levels; each counts only above the rider's own points, the worn bonuses are added after; the maximum HP and SP do not rise | [horse] | the same table (level 30 from the owner's facts: the wiki's row is a later one); `S/HorseRules.cs` | `HorseRulesTests.Stats_AsTheTable`, `AttackSpeedTests` | PROVEN |
 | Hit rate (multiplies the damage) | (A + 210) / 300 - 0.3 (2E + 5) / (E + 95), with A and E up to 90 from DEX and the ATTACKER's level | no public source | `S/World/Entities/Entity.cs:393` | CP `HitRate` | CONFIRMED |
 | Weapon roll and weapon upgrade bonus | both count twice; the hit rate does not reduce the upgrade bonus | no public source | `S/World/Entities/Entity.cs:435` | `AttackGradeTests`, `NormalHitTests` | CONFIRMED |
 | Critical hit | double damage, the percent as it is | [bonuses], [pierce] | `S/World/Entities/Entity.cs:857` | `NormalHitTests.Critical_OnNormalHits_IsTheRawPercentage` | PROVEN |
@@ -281,14 +282,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 34 |
+| PROVEN | 35 |
 | CONFIRMED | 72 |
-| TESTED | 19 |
+| TESTED | 20 |
 | DIFFERENT ON PURPOSE | 16 |
 | WRONG | 0 |
-| MISSING | 18 |
+| MISSING | 17 |
 | UNKNOWN | 6 |
-| All | 165 |
+| All | 166 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -301,7 +302,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
 | 4 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
 | 5 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 6 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 6 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 7 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status

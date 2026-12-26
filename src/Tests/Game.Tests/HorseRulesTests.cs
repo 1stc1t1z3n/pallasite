@@ -131,11 +131,26 @@ public class HorseRulesTests
     }
 
     [Theory]
-    [InlineData(1, 26, 34, 17, 8)]
-    [InlineData(10, 35, 46, 23, 11)]
-    [InlineData(11, 40, 53, 26, 13)]
-    [InlineData(21, 54, 72, 36, 18)]
-    [InlineData(30, 63, 84, 42, 21)]
-    public void Stats_AsTheNumbers(byte level, int str, int dex, int vit, int iq) =>
+    [InlineData(1, 26, 35, 18, 9)] // the wiki's table and the original's: every row, the kinds begin at 1, 11 and 21
+    [InlineData(5, 30, 40, 20, 10)]
+    [InlineData(10, 35, 46, 23, 12)]
+    [InlineData(11, 40, 53, 27, 13)]
+    [InlineData(16, 44, 59, 30, 15)]
+    [InlineData(20, 48, 64, 32, 16)]
+    [InlineData(21, 53, 71, 36, 18)]
+    [InlineData(23, 57, 74, 38, 19)]
+    [InlineData(29, 65, 87, 43, 22)]
+    [InlineData(30, 67, 89, 45, 22)]
+    public void Stats_AsTheTable(byte level, int str, int dex, int vit, int iq) =>
         HorseRules.Stats(level).Should().Be((str, dex, vit, iq));
+
+    /// <summary>Armour: the six public values, the levels between in a straight line</summary>
+    [Theory]
+    [InlineData(1, 32)]
+    [InlineData(10, 37)]
+    [InlineData(11, 41)]
+    [InlineData(20, 46)]
+    [InlineData(21, 50)]
+    [InlineData(30, 59)]
+    public void Armour_AsTheTable(byte level, int armour) => HorseRules.Armour(level).Should().Be(armour);
 }

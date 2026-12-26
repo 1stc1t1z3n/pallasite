@@ -16,14 +16,56 @@ public static class HorseRules
     public static int Kind(byte level) => (level - 1) / 10;
 
     /// <summary>
-    /// The horse's own STR, DEX, VIT and INT (docs/design/horse-numbers.md): STR is 25 + level + 4 for each kind after the first,
-    /// DEX four thirds of it, VIT two thirds, INT one third. Each counts for the rider only where it is above his own
+    /// The horse's values by its level (the public wiki's "Horse stats" table, the same as the original game; level 30 is the classic
+    /// row): STR, DEX, VIT, INT and armour. Each stat counts for the rider only where it is above his own; the armour counts where
+    /// it is above what he wears on body, head, feet and shield together. Only the armour of the first level, the last of each kind
+    /// (10, 20, 30) and the first of the next kind are public: the levels between are interpolated in a straight line (docs/design/horse-numbers.md)
     /// </summary>
+    private static readonly (int Str, int Dex, int Vit, int Int, int Armour)[] Table =
+    [
+        (26, 35, 18, 9, 32), // 1
+        (27, 36, 18, 9, 32), // 2
+        (28, 38, 19, 9, 33), // 3
+        (29, 39, 19, 10, 33), // 4
+        (30, 40, 20, 10, 34), // 5
+        (31, 41, 21, 10, 34), // 6
+        (32, 42, 21, 11, 35), // 7
+        (33, 44, 22, 11, 35), // 8
+        (34, 45, 22, 11, 36), // 9
+        (35, 46, 23, 12, 37), // 10
+        (40, 53, 27, 13, 41), // 11
+        (41, 54, 27, 14, 41), // 12
+        (42, 56, 28, 14, 42), // 13
+        (43, 57, 28, 14, 42), // 14
+        (44, 58, 29, 15, 43), // 15
+        (44, 59, 30, 15, 43), // 16
+        (45, 60, 30, 15, 44), // 17
+        (46, 62, 31, 15, 44), // 18
+        (47, 63, 31, 16, 45), // 19
+        (48, 64, 32, 16, 46), // 20
+        (53, 71, 36, 18, 50), // 21
+        (55, 74, 37, 18, 51), // 22
+        (57, 74, 38, 19, 52), // 23
+        (59, 78, 39, 20, 53), // 24
+        (60, 80, 40, 20, 54), // 25
+        (61, 81, 40, 20, 55), // 26
+        (62, 83, 42, 21, 56), // 27
+        (63, 84, 42, 21, 57), // 28
+        (65, 87, 43, 22, 58), // 29
+        (67, 89, 45, 22, 59), // 30
+    ];
+
     public static (int Str, int Dex, int Vit, int Int) Stats(byte level)
     {
-        var str = 25 + level + 4 * Kind(level);
-        return (str, str * 4 / 3, str * 2 / 3, str / 3);
+        var row = Table[Math.Clamp(level, (byte)1, MaxLevel) - 1];
+        return (row.Str, row.Dex, row.Vit, row.Int);
     }
+
+    /// <summary>The armour of the horse at this level, as the rider's body, head, feet and shield together must reach at least (+20 for a named horse, added by the caller)</summary>
+    public static int Armour(byte level) => Table[Math.Clamp(level, (byte)1, MaxLevel) - 1].Armour;
+
+    /// <summary>What a named horse adds to the rider's armour, over the "at least"</summary>
+    public const int NamedArmour = 20;
 
     /// <summary>The seals that call a horse (Horse Picture, Armed Horse Book, Military Horse Book): used, not used up</summary>
     public static bool IsSeal(uint vnum) => vnum is >= 50051 and <= 50053;

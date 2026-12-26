@@ -331,7 +331,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
 
         player.GetOnHorse(anywhere: true).Should().BeNull();
 
-        var str = Math.Max(player.Player.St, 63u);
+        var str = Math.Max(player.Player.St, 67u);
         player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ST).Should().Be(str);
         player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ATTACK_GRADE).Should().Be(
             PlayerEntity.AttackGrade(player.Player.Level, str, str, 0, mounted: true, 30));
@@ -346,7 +346,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
     [Theory]
     [InlineData(0, 50u)] // on foot: 40 + 10
     [InlineData(1, 50u)] // a horse of 26: below his own 40, so 40 + 10
-    [InlineData(30, 73u)] // a horse of 63: above, so 63 + 10
+    [InlineData(30, 77u)] // a horse of 67: above, so 67 + 10
     public void InTheSaddle_TheBonusOfStrengthComesOnTopOfTheLarger(byte horse, uint expected)
     {
         using var world = World();

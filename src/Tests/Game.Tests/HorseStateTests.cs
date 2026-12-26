@@ -2,6 +2,7 @@
 using Pallasite.API.Game;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Commands;
@@ -120,6 +121,30 @@ public sealed class HorseStateTests : IDisposable
         rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
         rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue("2.6 times the burst is not spent by 2000");
         rider.AcceptClientPosition(rider.PositionX + 6400, rider.PositionY).Should().BeFalse("one step above the speed of the horse is corrected");
+    }
+
+    /// <summary>In the saddle the armour of the four pieces is at least the horse's, plus 20 for a named horse; the stats are not summed with the horse's</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(30, false)]
+    [InlineData(30, true)]
+    public void MountedDefence_IsTheHorsesArmourAtLeast_AndTwentyMoreForANamedHorse(byte horse, bool named)
+    {
+        var rider = Rider(horse);
+        if (named) rider.Player.HorseName = "Bolt";
+        var foot = rider.GetPoint(EPoint.DEFENCE);
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
+
+        var vit = rider.GetPoint(EPoint.HT); // the higher of his own and the horse's, never the sum
+        vit.Should().Be((uint)HorseRules.Stats(horse).Vit);
+        var expected = rider.GetPoint(EPoint.LEVEL) + (uint)Math.Floor(0.8 * vit) + (uint)HorseRules.Armour(horse) + (named ? 20u : 0u);
+        rider.GetPoint(EPoint.DEFENCE).Should().Be(expected);
+
+        clock.Advance(TimeSpan.FromSeconds(3));
+        rider.TryGetOffHorse().Should().BeNull();
+        rider.GetPoint(EPoint.DEFENCE).Should().Be(foot, "getting off gives it all back");
     }
 
     [Fact]
