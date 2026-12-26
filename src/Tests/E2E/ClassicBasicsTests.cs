@@ -73,16 +73,19 @@ public sealed class ClassicBasicsTests
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
         await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(499u));
         bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize).Should().Be(0, "the storage did not open");
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is CharacterPointChange { Type: (byte)EPoint.GOLD }).Should().Be(0, "a refused fee tells nothing");
 
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
         await AskAsync(bot, keeper, ct);
         await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await bot.WaitForAsync<CharacterPointChange>(c => c.Type == (byte)EPoint.GOLD && c.Value == 100 && c.Amount == -500, Wait, ct); // the bag shows the new yang now
         await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u));
 
         await server.OnTheTickAsync(() => player.Storage.Close(player));
         await AskAsync(bot, keeper, ct);
         await bot.WaitForAsync<SafeboxSize>(s => bot.PacketLog.Count(e => !e.Sent && e.Packet is SafeboxSize) == 2, Wait, ct);
         await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(100u, "the second opening is free"));
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is CharacterPointChange { Type: (byte)EPoint.GOLD }).Should().Be(1, "nothing is told at the second opening");
     }
 
     [Fact]
