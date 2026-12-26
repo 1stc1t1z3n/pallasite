@@ -8,7 +8,7 @@ times a second, to find that it had nothing to do. Now it does not look.
 | | |
 |---|---|
 | The visits | each map keeps a list of the entities its tick visits (`Map._visits`), in the order they entered: the players, the monsters that are awake or walking, a corpse, whoever was moved |
-| At rest | an entity with nothing to do (`Entity.AtRest`) leaves the list at the end of the tick: a monster asleep until its next random step, a person, a portal, a metin, an item on the ground |
+| At rest | an entity with nothing to do (`Entity.AtRest`) leaves the list at the end of the tick: a monster asleep until its next random step, a person, a portal, a metin, an item on the ground. A monster with a skill in its warning does not fall asleep before the blow |
 | Waking by the clock | a monster asleep is in a queue by time (`Map._toWake`). The tick looks only at the first of it |
 | Waking by an event | a hit, a target, a goal, a death, a move by a command: all go through `Entity.NeedTick`, which puts it back in the list, in its place. A monster woken by one before it in the list still acts in the same tick, as before |
 | No player on the map | a monster whose time comes only to take a random step round its place is not woken: it stays asleep, out of the queue |

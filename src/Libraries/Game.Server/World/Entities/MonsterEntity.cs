@@ -325,7 +325,8 @@ public sealed class MonsterEntity : Entity
 
         if (!Dead && State == EEntityState.IDLE && _behaviour is SimpleBehaviour ai)
         {
-            _asleepUntil = ai.SleepUntil(ctx) ?? default;
+            // not with a cast in its warning: the blow would wait for the next step, and fall on whoever is there by then
+            _asleepUntil = Skills is { Casting: true } ? default : ai.SleepUntil(ctx) ?? default;
             MayRest = Asleep;
         }
     }

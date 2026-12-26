@@ -182,6 +182,35 @@ public class MonsterSkillTests
         root.Delete(true);
     }
 
+    /// <summary>
+    /// Everybody leaves during the warning: the monster stays awake until the blow, which hits nobody. Asleep with it, the blow would fall on whoever
+    /// came next, with no warning
+    /// </summary>
+    [Fact]
+    public async Task EverybodyLeavesDuringTheWarning_TheBlowIsOverOnTime_AndDoesNotWaitForTheNextOneAsync()
+    {
+        var (world, boss, caster, root) = await SetUpAsync(players: 1);
+        using var _1 = world;
+        var player = world.Players[0];
+        boss.Target = player;
+        for (var i = 0; i < 500 && !caster.Casting; i++) world.Tick(10);
+        caster.Casting.Should().BeTrue();
+
+        var game = player.Map!.World;
+        game.DespawnEntity(player);
+        world.Tick(10);
+        boss.Target.Should().BeNull();
+        (caster.Casting, boss.Asleep).Should().Be((true, false), "the blow is still to come");
+        for (var i = 0; i < 60; i++) world.Tick(10);
+        (caster.Casting, boss.Asleep).Should().Be((false, true), "the warning is 0.6 s");
+
+        var health = player.Health;
+        game.SpawnEntity(player);
+        for (var i = 0; i < 50; i++) world.Tick(10);
+        player.Health.Should().Be(health);
+        root.Delete(true);
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(2, true)]
