@@ -15,10 +15,12 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
 
     private readonly Dungeons.IDungeonGuards? _dungeons;
     private readonly GameEventManager _events;
+    private readonly Mining.MiningService? _mining;
 
     public ClickNpcHandler(ILogger<ClickNpcHandler> logger, GameEventManager events, IOptions<GameOptions>? options = null,
-        Dungeons.IDungeonGuards? dungeons = null)
+        Dungeons.IDungeonGuards? dungeons = null, Mining.MiningService? mining = null)
     {
+        _mining = mining;
         _logger = logger;
         _events = events;
         _dungeons = dungeons;
@@ -69,6 +71,13 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             }
 
             _ = seller;
+            return Task.CompletedTask;
+        }
+
+        // a vein: the dig (docs/design/mining.md)
+        if (entity is MonsterEntity { Vein: not null } vein && player is PlayerEntity digger && _mining is { } mining)
+        {
+            mining.Click(digger, vein);
             return Task.CompletedTask;
         }
 
