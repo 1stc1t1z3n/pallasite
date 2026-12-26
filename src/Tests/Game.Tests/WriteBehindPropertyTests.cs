@@ -900,6 +900,35 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     public Task ScrollThenReadDuringTheWait_ThenCrash_BookAndAffectTogether() =>
         RunAsync([new Buy(5), new Read(0), new Buy(6), new Scroll(0), new Flush(), new Read(0), new Crash()]);
 
+    /// <summary>
+    /// A batch is one transaction: the affects of a player are deleted and written again in it, so a refusal of the
+    /// write (after the delete went through) leaves the affects the database had, on the three databases
+    /// </summary>
+    [Fact]
+    public async Task TheAffectsInsertRefused_AfterTheirDelete_TheDatabaseKeepsTheOnesItHad()
+    {
+        var world = _world!;
+        await world.ResetAsync();
+        var player = await world.LoginAsync();
+        player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        await world.Queue.FlushAsync();
+        var saved = (await SavedAffectsAsync()).Keys.ToArray();
+        saved.Should().NotBeEmpty();
+        _writeFailures.When(WriteFailures.Matches("INSERT", "PlayerAffects"));
+        try
+        {
+            player.AddAffect(BUFF, EApplyType.ATTACK_SPEED, 10, 0, 600, 0);
+            await world.Queue.FlushAsync();
+        }
+        finally
+        {
+            _writeFailures.Stop();
+        }
+
+        (await SavedAffectsAsync()).Keys.Should().BeEquivalentTo(saved, "the delete was rolled back with the failed insert");
+        player.Dispose();
+    }
+
     // Review of #156: the scroll's affect goes in the unit that uses the scroll up. With them in two units, a crash
     // right after the use left the scroll gone and no affect in the database
     [Fact]
@@ -959,6 +988,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     {
         var world = _world!;
         await world.ResetAsync();
+        world.LastSample = string.Join(", ", ops.Select(x => x.ToString()));
         var session = await world.LoginAsync();
         var history = new List<State> { State.Of(session, world.Map) }; // since the database was last == memory
         var failing = 0; // operations left with the database failing
@@ -1414,7 +1444,10 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             Map.Update(ctx);
         }
 
-        /// <summary>A new sample: no items, the start gold, nothing on the ground</summary>
+        /// <summary>The operations of the sample that ran last, for the message when the next reset finds a late write</summary>
+        public string LastSample { get; set; } = "none";
+
+        /// <summary>A new sample: no items, the start gold, nothing on the ground; fails if a write of the sample before landed after the clean-up</summary>
         public async Task ResetAsync()
         {
             await FailItemsAsync(false); // a failed sample (while shrinking) can stop in the middle of a failure
@@ -1432,6 +1465,14 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
                 .SetProperty(p => p.SkillGroup, (byte)ESkillGroup.BRANCH_A)); // else no book can be read
             foreach (var ground in Ground(Map)) Map.DespawnEntity(ground);
             Tick();
+            // nothing of an earlier sample may still be on its way to the database: a row found here was written
+            // after the deletes above, so by the sample before this one
+            var left = await DatabaseStateAsync();
+            if (left != State.SavedKey([], START_GOLD, []))
+            {
+                throw new InvalidOperationException(
+                    $"The database was not clean after the reset: a write of the sample before it (operations: {LastSample}) landed late: {left}");
+            }
         }
 
         /// <summary>Uses an item as the client does (ItemUse): equips it, swaps it or takes it off</summary>
