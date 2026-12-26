@@ -97,7 +97,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
         var names = DataNames.Of(_options.Value.Data.NameEncoding, _logger);
         _items = data.Select(proto => new ItemData
         {
-            Applies = [.. proto.Applies.Select(x => new ItemApplyData { Type = x.Type, Value = x.Value })],
+            Applies = TableApplies(_logger, proto.Id, proto.Applies),
             Flags = proto.Flags,
             Id = proto.Id,
             Limits = [.. proto.Limits.Select(x => new ItemLimitData { Type = x.Type, Value = x.Value })],
@@ -124,6 +124,28 @@ internal sealed class ItemManager : IItemManager, ILoadable
         _byId = _items.DistinctBy(x => x.Id).ToFrozenDictionary(x => x.Id); // the first of a repeated id, as before
         WarnElementAppliesAboveCap(_logger, _items, _options.Value.Battle.ElementApplyCap);
         WarnShopItemMissing(_logger, _byId, _options.Value.PrivateShops.RequiredItem);
+    }
+
+    /// <summary>
+    /// The applies of one item as the item table defines them: a type from <see cref="ApplyTypes.FirstOwn"/> up is the server's own
+    /// (what a skill gives) and is left out, with one log line for the item; the rest loads as it is
+    /// </summary>
+    internal static ItemApplyData[] TableApplies(ILogger logger, uint id, IEnumerable<ItemApplyData> applies)
+    {
+        var kept = new List<ItemApplyData>();
+        var left = new List<byte>();
+        foreach (var apply in applies)
+        {
+            if (apply.Type >= ApplyTypes.FirstOwn) left.Add(apply.Type);
+            else kept.Add(new ItemApplyData { Type = apply.Type, Value = apply.Value });
+        }
+
+        if (left.Count > 0)
+        {
+            logger.LogWarning("Item proto {Id} has apply type(s) {Types}, which the item table does not define: left out", id, string.Join(", ", left));
+        }
+
+        return [.. kept];
     }
 
     /// <summary>The item a private shop needs is not in the table: nobody could ever own it, so no shop could open</summary>

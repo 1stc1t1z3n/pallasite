@@ -51,7 +51,7 @@ public partial class PlayerEntity
         var items = bag.ItemList.Where(i => i.Window == WindowType.INVENTORY && i.Position < bag.Size).OrderBy(i => i.Position).ToList();
         var (width, height, pages) = bag.Layout;
         var entries = items.Select((item, index) => new BagSort.Entry(index, item.ItemId, item.Count, bag.CellsOf(item), bag.SortKindOf(item),
-            bag.CanStack(item) && item.Count <= PlayerUtils.Inventory.MaxStack, (int)item.Position)).ToList();
+            bag.CanStack(item) && item.Count <= PlayerUtils.Inventory.MaxStack, (int)item.Position, item.Bound)).ToList();
         if (BagSort.Sort(entries, width, height, pages, PlayerUtils.Inventory.MaxStack) is not { } plan) return default;
 
         // what changes: a new cell, a new count, or gone into another stack

@@ -19,11 +19,15 @@ public class WeaponResistTests
 {
     private const uint SWORD = 10, TWO = 11, DAGGER = 12, BELL = 13, FAN = 14, BOW = 15, ARROW = 16;
 
-    private static TickWorld World() =>
-        new(mobs: 1, players: 2, unpacedAttacks: true, items: new TickAllocationTests.Protos(
+    private static TickWorld World()
+    {
+        var world = new TickWorld(mobs: 1, players: 2, unpacedAttacks: true, firstPlayerId: 1000, items: new TickAllocationTests.Protos(
             Weapon(SWORD, EWeaponType.SWORD), Weapon(TWO, EWeaponType.TWO_HANDED), Weapon(DAGGER, EWeaponType.DAGGER),
             Weapon(BELL, EWeaponType.BELL), Weapon(FAN, EWeaponType.FAN), Weapon(BOW, EWeaponType.BOW),
             Weapon(ARROW, EWeaponType.ARROW)));
+        world.GiveRows(); // the items worn below are written for a character that has a row
+        return world;
+    }
 
     private static ItemData Weapon(uint vnum, EWeaponType type) => new()
     {
@@ -38,7 +42,7 @@ public class WeaponResistTests
         var position = (ushort)(bag.Size + (long)slot);
         bag.SetEquipment(new ItemInstance
         {
-            Id = Guid.NewGuid(), ItemId = vnum, Count = 50, Window = WindowType.INVENTORY, Position = position,
+            Id = Guid.NewGuid(), PlayerId = player.Player.Id, ItemId = vnum, Count = 50, Window = WindowType.INVENTORY, Position = position,
         }, position);
     }
 

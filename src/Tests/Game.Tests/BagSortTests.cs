@@ -10,8 +10,8 @@ public class BagSortTests
 {
     private const int W = 5, H = 9, PAGES = 4, MAX = 200;
 
-    private static BagSort.Entry E(int index, uint item, int count, int position, int size = 1, int kind = BagSort.KindRest, bool stackable = false) =>
-        new(index, item, count, size, kind, stackable, position);
+    private static BagSort.Entry E(int index, uint item, int count, int position, int size = 1, int kind = BagSort.KindRest, bool stackable = false, bool bound = false) =>
+        new(index, item, count, size, kind, stackable, position, bound);
 
     private static BagSort.Plan Sort(params BagSort.Entry[] entries) => BagSort.Sort(entries, W, H, PAGES, MAX)!;
 
@@ -47,6 +47,20 @@ public class BagSortTests
         by[2].MergedInto.Should().Be(1);
         by[3].Count.Should().Be(5, "another item");
         plan.Items.Sum(p => p.Count).Should().Be(315);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ABoundStack_NeverJoinsAPlainOne_InTheLowerOrTheHigherCell(bool boundFirst)
+    {
+        var plan = Sort(E(0, 7, 20, 0, stackable: true, bound: boundFirst), E(1, 7, 30, 1, stackable: true, bound: !boundFirst),
+            E(2, 7, 5, 2, stackable: true, bound: boundFirst), E(3, 7, 6, 3, stackable: true, bound: !boundFirst));
+
+        var by = plan.Items.ToDictionary(p => p.Index);
+
+        (by[0].Count, by[2].Count, by[0].MergedInto, by[2].MergedInto).Should().Be((25, 0, -1, 0), "the stacks of one mark join");
+        (by[1].Count, by[3].Count, by[1].MergedInto, by[3].MergedInto).Should().Be((36, 0, -1, 1));
     }
 
     [Fact]

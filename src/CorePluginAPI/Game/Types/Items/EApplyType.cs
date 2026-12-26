@@ -106,3 +106,10 @@ public enum EApplyType : byte
     /// <summary>The share of each hit the spirit takes instead of the life (the table word MANASHIELD)</summary>
     MANASHIELD = 100
 }
+
+/// <summary>Where the apply types of the item data end</summary>
+public static class ApplyTypes
+{
+    /// <summary>The types from here on are the server's own (what a skill gives): the item and bonus tables never define them, and data that does is left out at load</summary>
+    public const byte FirstOwn = (byte)EApplyType.MANASHIELD;
+}

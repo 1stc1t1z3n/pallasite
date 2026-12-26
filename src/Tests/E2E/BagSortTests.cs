@@ -10,6 +10,28 @@ namespace E2E;
 /// <summary>Sorting the bag (S2-67) over the network: <c>/sort_bag</c> puts equipment before potions and tells the client the two cells</summary>
 public sealed class BagSortTests(TestServer server) : IClassFixture<TestServer>
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SortBag_KeepsABoundStackApartFromAPlainOne_WhicheverCellIsLowerAsync(bool boundFirst)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (login, name) = boundFirst ? ("ligadoord1", "Ligadoord1") : ("ligadoord2", "Ligadoord2");
+        var (bot, _) = await server.EnterGameAsync(login, name, ct);
+        await using var _ = bot;
+        var player = server.Player(name);
+        await server.GiveItemAsync(player, TestServer.StackPotion, i => (i.Count, i.Bound) = (20, boundFirst));
+        await server.GiveItemAsync(player, TestServer.StackPotion, i => (i.Count, i.Bound) = (30, !boundFirst));
+        await bot.SyncAsync(ct);
+
+        await bot.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/sort_bag" }, ct);
+        await bot.SyncAsync(ct);
+
+        await server.OnTheTickAsync(() => player.Inventory.Items.Where(i => i.ItemId == TestServer.StackPotion)
+            .Select(i => (i.Bound, (int)i.Count)).OrderBy(x => x.Bound).ThenBy(x => x.Item2)
+            .Should().Equal([(false, boundFirst ? 30 : 20), (true, boundFirst ? 20 : 30)]));
+    }
+
     [Fact]
     public async Task SortBag_PutsTheSwordBeforeThePotion_AndAnswersOnlyWithTheCellsThatChangedAsync()
     {

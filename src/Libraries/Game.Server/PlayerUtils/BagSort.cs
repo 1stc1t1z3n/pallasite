@@ -13,8 +13,9 @@ internal static class BagSort
 
     /// <param name="Index">Where the caller finds the item</param>
     /// <param name="Size">Cells it covers, down its column (1 to 3)</param>
+    /// <param name="Bound">The mark of the item: stacks join only with the same item and the same mark, as <see cref="Inventory.CanJoin"/> says</param>
     /// <param name="Stackable">Plain and stackable: may join another of the same item (<see cref="Inventory.CanStack"/>)</param>
-    internal readonly record struct Entry(int Index, uint ItemId, int Count, int Size, int Kind, bool Stackable, int Position);
+    internal readonly record struct Entry(int Index, uint ItemId, int Count, int Size, int Kind, bool Stackable, int Position, bool Bound = false);
 
     /// <summary>Where an item ends up and its count; <paramref name="MergedInto"/> is the item whose stack took it when its count went to 0 (else -1)</summary>
     internal readonly record struct Placed(int Index, int Position, int Count, int MergedInto);
@@ -85,7 +86,7 @@ internal static class BagSort
     private static void Join(IReadOnlyList<Entry> entries, int[] counts, int[] mergedInto, int maxStack)
     {
         foreach (var group in Enumerable.Range(0, entries.Count).Where(i => entries[i].Stackable && counts[i] > 0)
-                     .GroupBy(i => entries[i].ItemId))
+                     .GroupBy(i => (entries[i].ItemId, entries[i].Bound)))
         {
             var stacks = group.OrderBy(i => entries[i].Position).ToList();
             if (stacks.Count < 2 || stacks.Any(i => counts[i] > maxStack)) continue;
@@ -104,6 +105,8 @@ internal static class BagSort
         var c = a.Kind.CompareTo(b.Kind);
         if (c != 0) return c;
         c = a.ItemId.CompareTo(b.ItemId);
+        if (c != 0) return c;
+        c = a.Bound.CompareTo(b.Bound);
         if (c != 0) return c;
         c = countB.CompareTo(countA); // the fuller stack first
         return c != 0 ? c : a.Position.CompareTo(b.Position); // the same as before: sorting twice changes nothing

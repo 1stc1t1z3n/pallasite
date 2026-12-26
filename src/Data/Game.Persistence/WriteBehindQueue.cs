@@ -340,7 +340,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         // Copies the slots: the item may change again before the batch is written
         return new ItemOp(false, item.Id, item.PlayerId, item.ItemId, item.Window, item.Position, item.Count,
-            [.. item.Sockets], [.. item.Attributes], MoveScope.Current);
+            [.. item.Sockets], [.. item.Attributes], MoveScope.Current, item.Bound);
     }
 
     private static ItemOp ItemDelete(Guid id, uint playerId) =>
@@ -1242,6 +1242,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                         Window = (byte)op.Window,
                         Position = op.Position,
                         Count = op.Count,
+                        Bound = op.Bound,
                         Socket0 = op.Sockets[0],
                         Socket1 = op.Sockets[1],
                         Socket2 = op.Sockets[2],
@@ -1424,7 +1425,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 {
                     Id = id, PlayerId = op.PlayerId, ItemId = op.ItemId, Window = op.Window,
                     Position = op.Position, Count = op.Count, Sockets = [.. op.Sockets],
-                    Attributes = [.. op.Attributes]
+                    Attributes = [.. op.Attributes], Bound = op.Bound
                 }));
             }
 
@@ -1689,7 +1690,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         byte Count,
         int[] Sockets,
         ItemAttribute[] Attributes,
-        MoveTag? Tag = null);
+        MoveTag? Tag = null,
+        bool Bound = false);
 
     /// <summary>All the affects of a player, replacing the saved ones</summary>
     private sealed record AffectsOp(uint PlayerId, AffectData[] Rows, PlayerSession? Session);

@@ -35,7 +35,7 @@ into the repo (rule 9). The formulas below are described in words.
      2026-12-20): ~163 h to 75 and ~1,300 h of dedicated play to 99. It goes in the launch profile of
      `Game:Rates` (BAL-01); the code default stays ×1.
 6. **Experience rules worked out on 22 Dec 2026** (sections 2.4, 2.5 and 3.5): one level-difference table for every
-   monster, the one these hours were computed with; a death by a monster costs 3 % of the level, one time in three, with a
+   monster, the one these hours were computed with; a death by a monster costs 4, 3, 2 or 1 % of the level (by level band: 10, 28, 45, 63), one time in three, with a
    cap that follows the rate; and a +9 from level 45 up is rare by the original's chances, so what we tune is how many
    scrolls drop.
 

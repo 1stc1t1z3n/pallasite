@@ -317,7 +317,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     private bool ProtoRefuses(PlayerEntity p, ItemInstance item)
     {
         if (items.GetItem(item.ItemId) is not { } proto) return true;
-        if ((proto.AntiFlags & WayOut.Market) != 0) return true;
+        if ((proto.AntiFlags & WayOut.Market) != 0 || item.Bound) return true;
         return proto.Limits.Any(l => (ELimitType)l.Type is ELimitType.REAL_TIME or ELimitType.REAL_TIME_START_FIRST_USE);
     }
 

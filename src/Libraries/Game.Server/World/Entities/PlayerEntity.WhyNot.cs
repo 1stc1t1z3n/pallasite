@@ -3,8 +3,11 @@ namespace Pallasite.Game.World.Entities;
 /// <summary>What the player wants to do. The checks that every one of them shares are written once, in <see cref="PlayerEntity.WhyNot"/></summary>
 internal enum Activity
 {
-    /// <summary>Starting a trade (and opening a private shop)</summary>
+    /// <summary>Starting a trade</summary>
     Trade,
+
+    /// <summary>Opening a private shop: what a trade asks, and not inside a copy of a map (a dungeon, an arena) nor in a guild war</summary>
+    OpenShop,
 
     /// <summary>Opening the storage at its NPC: the NPC's dialog and the storage itself are what it is doing</summary>
     Storage,
@@ -130,10 +133,16 @@ public partial class PlayerEntity
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (InMatch) return new Refusal(Reason.Match);
-        if (Hidden && what is Activity.Trade) return new Refusal(Reason.Hidden);
-        if (MountVnum != 0 && what is Activity.Trade or Activity.Storage or Activity.Visit) return new Refusal(Reason.Mounted);
+        if (Hidden && what is Activity.Trade or Activity.OpenShop) return new Refusal(Reason.Hidden);
+        if (MountVnum != 0 && what is Activity.Trade or Activity.OpenShop or Activity.Storage or Activity.Visit) return new Refusal(Reason.Mounted);
         if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);
+        if (what is Activity.OpenShop)
+        {
+            if (CopyPlace is not null) return new Refusal(Reason.Copy);
+            if (_pvp.InWar(this)) return new Refusal(Reason.War);
+        }
+
         if (Trade is not null) return new Refusal(Reason.Trade);
         // a visit to a shop does not refuse another one: the new visit ends the first (PrivateShop.Visit)
         if (Shop is not null || OwnShop is not null || (Visiting is not null && what != Activity.Visit)) return new Refusal(Reason.Shop);

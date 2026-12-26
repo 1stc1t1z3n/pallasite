@@ -317,10 +317,14 @@ public class BowTests
 
     private const int BYTES_PER_SHOT = 32 + 344 + 201;
 
-    private static TickWorld World(int players = 1, bool paced = false, Animation? mobAttack = null) =>
-        new(mobs: 1, players: players, unpacedAttacks: !paced, mobAttack: mobAttack, items: new TickAllocationTests.Protos(
+    private static TickWorld World(int players = 1, bool paced = false, Animation? mobAttack = null)
+    {
+        var world = new TickWorld(mobs: 1, players: players, unpacedAttacks: !paced, mobAttack: mobAttack, firstPlayerId: 1000, items: new TickAllocationTests.Protos(
             Weapon(BOW, EWeaponType.BOW, [0, 0, 0, 10, 20, 0]), Weapon(SWORD, EWeaponType.SWORD, [0, 0, 0, 10, 20, 0]),
             Weapon(ARROW, EWeaponType.ARROW, [0, 0, 0, 7, 0, 0])));
+        world.GiveRows(); // the items worn below are written for a character that has a row
+        return world;
+    }
 
     private static ItemData Weapon(uint vnum, EWeaponType type, int[] values) => new()
     {
@@ -350,7 +354,7 @@ public class BowTests
         var position = (ushort)(bag.Size + (long)slot);
         bag.SetEquipment(new ItemInstance
         {
-            Id = Guid.NewGuid(), ItemId = vnum, Count = count, Window = WindowType.INVENTORY, Position = position,
+            Id = Guid.NewGuid(), PlayerId = player.Player.Id, ItemId = vnum, Count = count, Window = WindowType.INVENTORY, Position = position,
         }, position);
     }
 

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Packets;
+using Pallasite.Game.World.Entities;
 using Pallasite.API.PluginTypes;
 
 namespace Pallasite.Game.PacketHandlers.Game;
@@ -23,6 +24,8 @@ public class ItemDropHandler : IGamePacketHandler<ItemDrop>
             ctx.Connection.Close();
             return;
         }
+
+        if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: nothing in the bag or on the body moves
 
         if (ctx.Packet.Won > 0)
         {

@@ -144,7 +144,8 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
     /// <summary>A world with <paramref name="data"/> as the game data, the combo speeds loaded from it</summary>
     private static TickWorld World(int mobs, IFileProvider? data, IReadOnlyDictionary<string, string?>? settings = null)
     {
-        var world = new TickWorld(mobs: mobs, players: 1, settings: settings, data: data, items: Items());
+        var world = new TickWorld(mobs: mobs, players: 1, settings: settings, data: data, items: Items(), firstPlayerId: 1000);
+        world.GiveRows();
 #pragma warning disable VSTHRD002 // a test's setup, before any tick: no context to deadlock on
         world.Get<ComboSpeeds>().LoadAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
@@ -168,7 +169,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         var position = (ushort)(bag.Size + (long)EquipmentSlot.WEAPON);
         var item = new ItemInstance
         {
-            Id = Guid.NewGuid(), ItemId = vnum, Count = 1, Window = WindowType.INVENTORY, Position = position,
+            Id = Guid.NewGuid(), PlayerId = player.Player.Id, ItemId = vnum, Count = 1, Window = WindowType.INVENTORY, Position = position,
         };
         bag.SetEquipment(item, position);
         player.Inventory.EquipmentWindow.Weapon.Should().BeSameAs(item);

@@ -179,13 +179,14 @@ public sealed class PvpModeTests : IDisposable
     public void BelowTheLevel_TheModeIsProtected_AndCannotBeChanged_ItEndsAtTheLevel()
     {
         var (a, _, _) = Start();
-        a.SetPoint(EPoint.LEVEL, 29);
+        new Pallasite.Game.Extensions.PvpOptions().ProtectBelowLevel.Should().Be(15);
+        a.SetPoint(EPoint.LEVEL, 14);
 
         a.ChoosePvpMode((int)EPvpMode.PEACEFUL).Should().BeFalse(); // not even peaceful: that would end the protection
         a.ChoosePvpMode((int)EPvpMode.FREE).Should().BeFalse();
 
         a.PvpMode.Should().Be(EPvpMode.PROTECTED);
-        a.SetPoint(EPoint.LEVEL, 30);
+        a.SetPoint(EPoint.LEVEL, 15);
         a.PvpMode.Should().Be(EPvpMode.PEACEFUL);
         a.ChoosePvpMode((int)EPvpMode.PROTECTED).Should().BeFalse();
         a.ChoosePvpMode(5).Should().BeFalse();

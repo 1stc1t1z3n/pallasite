@@ -120,6 +120,7 @@ public static class QueryExtensions
             Window = (WindowType)x.Window,
             Position = x.Position,
             Count = x.Count,
+            Bound = x.Bound,
             Sockets = new[] { x.Socket0, x.Socket1, x.Socket2 },
             Attributes = new[]
             {

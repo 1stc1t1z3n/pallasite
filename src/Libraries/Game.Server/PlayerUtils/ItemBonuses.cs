@@ -63,7 +63,7 @@ internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, I
 
             var cells = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (cells.Length != 15 || !Enum.TryParse<EApplyType>(cells[0], true, out var apply) ||
-                apply == EApplyType.NONE || !int.TryParse(cells[1], out var probability) || probability < 0 ||
+                apply == EApplyType.NONE || (byte)apply >= ApplyTypes.FirstOwn || !int.TryParse(cells[1], out var probability) || probability < 0 ||
                 !TryParseAll(cells[2..7], out short[] values) || !TryParseAll(cells[7..], out byte[] levels) ||
                 levels.Any(x => x > ItemBonuses.MAX_LEVEL))
             {
