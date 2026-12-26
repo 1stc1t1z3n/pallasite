@@ -303,4 +303,36 @@ public class ClassicRewardTests
         a.Alignment.Should().BeGreaterThan(before.Item1);
         (b.Alignment, c.Alignment).Should().Be((before.Item2, before.Item3));
     }
+
+    /// <summary>A monster called by a metin gives the players half; the other half goes to the stone, which pays it when it breaks</summary>
+    [Fact]
+    public async Task AMonsterCalledByAStone_GivesHalfToThePlayers_AndHalfToTheStoneThatPaysItWhenItBreaks()
+    {
+        var (world, mob) = await FightAsync(2);
+        using var _w = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        var stone = ((Map)mob.Map!).SpawnMonster(44, 5, 5)!;
+        world.Tick(10);
+        mob.CalledBy = stone;
+
+        Hit(mob, a, 100);
+
+        a.GetPoint(EPoint.EXPERIENCE).Should().Be(50, "half of the 100");
+        stone.GetPoint(EPoint.EXPERIENCE).Should().Be(150, "its own 100 and the other half");
+        stone.Health = 10;
+        stone.Move(a.PositionX + 100, a.PositionY);
+        Hit(stone, b, 10);
+        b.GetPoint(EPoint.EXPERIENCE).Should().Be(150, "the stone pays what it holds to who breaks it");
+    }
+
+    [Fact]
+    public async Task AMonsterThatTheStoneDoesNotHold_GivesAllItsExperience()
+    {
+        var (world, mob) = await FightAsync(1);
+        using var _w = world;
+
+        Hit(mob, world.Players[0], 100); // called by nobody
+
+        world.Players[0].GetPoint(EPoint.EXPERIENCE).Should().Be(100);
+    }
 }

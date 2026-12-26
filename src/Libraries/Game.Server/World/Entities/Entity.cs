@@ -705,8 +705,9 @@ public abstract partial class Entity : IEntity
     /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
     internal void GiveKillExperience(PlayerEntity killer)
     {
-        if (this is MonsterEntity mob && mob.GiveSplitExperience(killer)) return;
-        GiveShare(killer, (int)GetPoint(EPoint.EXPERIENCE), alone: false);
+        var experience = this is MonsterEntity called ? called.ExperienceForPlayers() : (int)GetPoint(EPoint.EXPERIENCE);
+        if (this is MonsterEntity mob && mob.GiveSplitExperience(killer, experience)) return;
+        GiveShare(killer, experience, alone: false);
     }
 
     /// <summary>

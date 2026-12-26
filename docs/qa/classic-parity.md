@@ -129,7 +129,7 @@ The short name in the Source column is a link to the page.
 | Range to share and to count an attacker | 50 m from the monster | no public source | `S/PartyExperience.cs:12` | CP `OtherConfirmedNumbers`, `E2E/PartyExperienceTests` | CONFIRMED |
 | A member who does nothing gets nothing | not in the classic game | - | 120 s of taking part; `docs/design/party-taking-part.md` | `PartyTakingPartTests` | DIFFERENT ON PURPOSE |
 | Several attackers: experience | the one with the most damage (a party counts as one, its members' damage added) first gets 20 %, the rest is split by damage | no public source | `S/DamageSplit.cs` (`Experience`), `S/World/Entities/MonsterEntity.cs` (`GiveSplitExperience`) | `ClassicRewardTests`, `DamageSplitTests` | CONFIRMED |
-| A monster called by a metin stone | gives half its experience to the stone | no public source | the whole goes to the players | - | MISSING |
+| A monster called by a metin stone | the players get half of its experience; the other half is added to the stone's own, shared out by the usual rules when the stone breaks (and lost with it when it does not); a stone with no experience gets nothing; a dungeon's copy keeps its own rules | no public source | `S/World/Entities/MonsterEntity.cs` (`ExperienceForPlayers`, `CalledBy`), `S/World/AI/StoneBehaviour.cs` | `ClassicRewardTests.AMonsterCalledByAStone_GivesHalfToThePlayers_AndHalfToTheStoneThatPaysItWhenItBreaks` | CONFIRMED |
 
 ## 6. Drops and yang
 
@@ -180,7 +180,7 @@ The short name in the Source column is a link to the page.
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | CONFIRMED |
 | Monster skills | in the monster data | - | off by default; `S/Extensions/GameOptions.cs:1124` | `MonsterSkillTests` | TESTED |
 | Metin stone calls its groups | 10 waves: 1, 1, 2, 2, 2, 2, up to 3, 3, 3, 3 | [metin] | `S/World/AI/StoneBehaviour.cs:112` | CP `MetinStoneWaves` | PROVEN |
-| At which HP each wave | the first at the first real damage, then each 10 %; only the lowest of skipped steps | no public source | `S/World/AI/StoneBehaviour.cs:90` | `MetinStoneTests` | CONFIRMED |
+| At which HP each wave | the first at the first real damage (99 %), then at 90, 80 ... 10 %; only the lowest of skipped steps. Checked once a second | no public source | `S/World/AI/StoneBehaviour.cs:90`: the same steps; differs only at exactly 90, 80 ... % (ours waits for the next point of life) and in that it looks at each hit, not once a second. Not changed | `MetinStoneTests` | CONFIRMED |
 
 ## 10. Death
 

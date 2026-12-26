@@ -43,6 +43,13 @@ group that does not hold it. Somebody who makes the others leave (kills them, in
 their part, as he would have by hitting more; a second account that hits once and leaves gives all to the first, which is a
 solo kill.
 
+## A monster called by a metin
+
+A monster a metin stone called (outside a dungeon's copy) gives the players half of its experience, cut down; the other half is added
+to the stone's own experience, which the rules above share out when the stone breaks. A stone that goes away unbroken takes it along.
+A stone with no experience of its own gets nothing, and then the monster gives the players all of it. The cap of one kill (a tenth of the
+level) stays, on each receiver.
+
 ## Who is rewarded
 
 | Case | What happens |

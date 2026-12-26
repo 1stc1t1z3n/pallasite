@@ -151,6 +151,25 @@ public sealed class MonsterEntity : Entity
     /// </summary>
     internal bool Called { get; set; }
 
+    /// <summary>The metin that called it (outside a dungeon's copy): half of its experience goes to that stone (<see cref="ExperienceForPlayers"/>)</summary>
+    internal MonsterEntity? CalledBy { get; set; }
+
+    /// <summary>What called monsters gave this stone: part of its experience, shared out when it breaks and gone when it does not</summary>
+    private long _extraExperience;
+
+    /// <summary>
+    /// The experience a kill of this monster gives the players. A monster called by a metin that stands, outside a dungeon's copy, gives them
+    /// half of it (cut down); the other half is added to the stone's own experience, which the usual rules share out when it breaks.
+    /// A stone with no experience of its own gets nothing and the monster gives all. Once per kill.
+    /// </summary>
+    internal int ExperienceForPlayers()
+    {
+        var experience = (int)GetPoint(EPoint.EXPERIENCE);
+        if (CalledBy is not { Dead: false, IsStone: true } stone || stone.Map is not Map { IsCopy: false } || stone.Proto.Experience == 0) return experience;
+        stone._extraExperience += experience - experience / 2;
+        return experience / 2;
+    }
+
     /// <summary>Called by a stone, a boss or a wave, or gives no loot: a kill of it is not one that a quest counts for a reward (anyone can make it happen at will)</summary>
     internal bool CalledOrEmpty => Called || NoLoot || (_map is Map { Rules: { } rules } && rules.NoDrops(this));
 
@@ -486,7 +505,7 @@ public sealed class MonsterEntity : Entity
     /// <see cref="Entity.KillShares"/> does. Returns false when no damage was recorded: then the killer takes it all, as
     /// before.
     /// </summary>
-    internal bool GiveSplitExperience(PlayerEntity killer)
+    internal bool GiveSplitExperience(PlayerEntity killer, int? experienceToShare = null)
     {
         if (_damagers.Total <= 0) return false;
         Lines<PlayerEntity?> found = default;
@@ -495,7 +514,7 @@ public sealed class MonsterEntity : Entity
         Span<int> leader = stackalloc int[DamageTable.MaxLines];
         Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
         var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded, out var top);
-        var experience = (int)GetPoint(EPoint.EXPERIENCE);
+        var experience = experienceToShare ?? (int)GetPoint(EPoint.EXPERIENCE);
         for (var l = 0; l < n; l++)
         {
             if (leader[l] != l) continue;
@@ -646,7 +665,7 @@ public sealed class MonsterEntity : Entity
             case EPoint.SKILL_DEFEND_BONUS:
                 return 0;
             case EPoint.EXPERIENCE:
-                return Proto.Experience;
+                return (uint)Math.Min(uint.MaxValue, Proto.Experience + _extraExperience);
             case EPoint.MAX_HP:
                 return (uint)Math.Min(MaxHealth, uint.MaxValue);
             // the mob_proto resistances, in the order of both: sword, two-handed, dagger, bell, fan, bow, fire,
