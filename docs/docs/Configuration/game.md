@@ -227,7 +227,7 @@ Section: `Game:Storage`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid. `0` makes it free|
+|`OpenFee`|`uint`|`500`|`false`|`500`, `0`|yang the account pays once, when its storage is first opened (taken with the row of the storage in one write unit). A player who cannot pay is told and pays nothing; every opening after the first is free. Storages that existed before the fee count as paid, and so does one that holds items (it gets its paid row with no charge). `0` makes it free; above 1999999999 stops the start with the name of the key|
 
 ### Restart
 
@@ -246,7 +246,7 @@ Section: `Game:PrivateShops`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`RequiredItem`|`uint`|`50200`|`false`|`0`, `50200`|item a player must have in the bag to open a private shop; one of it is used up when the shop opens, and nothing is spent when the opening is refused. The default is the bundle of the classic game (50200, 40 slots): a general store must sell it, at 500 yang (the price another server's wiki gives; not confirmed for the classic game), or the operator gives it out. Without it on sale nobody can open a shop. `0` asks for none|
+|`RequiredItem`|`uint`|`50200`|`false`|`0`, `50200`|item a player must have in the bag to open a private shop; one of it is used up when the shop opens, and nothing is spent when the opening is refused. The default is the bundle of the classic game (50200, 40 slots): a general store must sell it, at 500 yang (the price another server's wiki gives; not confirmed for the classic game), or the operator gives it out. Without it on sale nobody can open a shop. A value that is not in the item table is warned at the start. `0` asks for none|
 |`MinLevel`|`byte`|`0`|`false`|`0`, `15`|level from which a player may open a shop; `0` is any level, as the classic game|
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|

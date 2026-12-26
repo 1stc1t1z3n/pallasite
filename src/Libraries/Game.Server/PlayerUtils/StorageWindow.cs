@@ -240,11 +240,22 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             if (epoch != _epoch) return;
-            if (!settings.Paid && p.Player.Gold < options.OpenFee)
+            // a storage that holds items is in use (it was before the fee, and has no row when its password never changed nor failed):
+            // it counts as paid, and the row says so with no charge. Only an empty one without the row pays
+            IReadOnlyList<ItemInstance>? held = null;
+            var inUse = false;
+            if (!settings.Paid)
             {
-                p.SendText(Texts.Storage.NeedsFee, options.OpenFee); // nothing is paid, nothing is counted: the storage never opened
-                Close(p);
-                return;
+                held = await ReadItemsAsync(p, epoch);
+                if (held is null) return;
+                if (epoch != _epoch) return;
+                inUse = held.Count > 0;
+                if (!inUse && p.Player.Gold < options.OpenFee)
+                {
+                    p.SendText(Texts.Storage.NeedsFee, options.OpenFee); // nothing is paid, nothing is counted: the storage never opened
+                    Close(p);
+                    return;
+                }
             }
 
             var now = time.GetUtcNow().UtcDateTime;
@@ -264,9 +275,9 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 return;
             }
 
-            if (settings.FailedTries != 0 || settings.LockedUntil is not null)
+            if (settings.FailedTries != 0 || settings.LockedUntil is not null || inUse)
             {
-                settings = settings with { FailedTries = 0, LockedUntil = null };
+                settings = settings with { FailedTries = 0, LockedUntil = null, Paid = settings.Paid || inUse };
                 if (!await SaveSettingsAsync(p, settings, epoch)) return;
             }
 
@@ -276,23 +287,8 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 settings = settings with { Paid = true };
             }
 
-            IReadOnlyList<ItemInstance> items;
-            try
-            {
-                items = await p.StorageRepository!.GetItemsAsync(_account);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.LogError(e, "Reading the storage of an account failed");
-                if (epoch == _epoch)
-                {
-                    p.SendText(Texts.Storage.Failed);
-                    Close(p);
-                }
-
-                return;
-            }
-
+            var items = held ?? await ReadItemsAsync(p, epoch);
+            if (items is null) return;
             if (epoch != _epoch) return;
             if (p.WhyNot(Activity.Storage) is not null) // the reads took time: a market request or a yang unit may have begun
             {
@@ -334,6 +330,26 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (!saved) p.SendText(Texts.Storage.Failed);
         else if (locked) p.SendText(Texts.Storage.Locked, (int)LockTime.TotalMinutes);
         Close(p);
+    }
+
+    /// <summary>The items of the storage, or null (the player is told and the window closed) when the read failed</summary>
+    private async Task<IReadOnlyList<ItemInstance>?> ReadItemsAsync(PlayerEntity p, int epoch)
+    {
+        try
+        {
+            return await p.StorageRepository!.GetItemsAsync(_account);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "Reading the storage of an account failed");
+            if (epoch == _epoch)
+            {
+                p.SendText(Texts.Storage.Failed);
+                Close(p);
+            }
+
+            return null;
+        }
     }
 
     /// <summary>

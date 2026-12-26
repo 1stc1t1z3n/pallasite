@@ -109,7 +109,8 @@ The short name in the Source column is a link to the page.
 | Poison and regeneration | poison stops it | no public source | it goes on | - | WRONG |
 | Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
 | How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | CONFIRMED |
-| Red potions on the first login | a new character gets some, not tradeable; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items`; can be traded | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
+| Red potions on the first login | a new character gets some; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items` | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
+| Those potions cannot be traded | not tradeable | [potion] | they can be traded, dropped and sold: an item has no mark of its own, only the flags of its kind (`S/PlayerUtils/WayOut.cs`) | - | WRONG |
 | Monster regeneration | from the first damage, every few seconds, during the fight too | no public source | only out of combat (owner's decision), and off by default; `docs/design/monster-regeneration.md`; `S/Extensions/GameOptions.cs:480` | `MonsterRegenTests` | DIFFERENT ON PURPOSE |
 
 ## 5. Experience
@@ -237,7 +238,7 @@ The short name in the Source column is a link to the page.
 | Level to open a shop | none | [shop] | none (`MinLevel` 0); `S/Extensions/GameOptions.cs` | `ItemDropPersistenceTests` (defaults), `E2E/ClassicBasicsTests` | CONFIRMED |
 | Item needed to open a shop | a bundle (50200), used up at each opening | [shop] | the bundle, one used up in the write unit of the opening, nothing spent when it is refused; `S/Shops/PrivateShop.cs` | `ItemDropPersistenceTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | Worn armour while opening | body armour must be off | no public source | not asked; `S/Shops/PrivateShop.cs:109` | - | WRONG |
-| Where a shop may open | anywhere (today: a market map) | no public source | safe zones of villages (`SafeZoneOnly`): tidier and safer | `E2E/PrivateShopPlaceTests` | DIFFERENT ON PURPOSE |
+| Where a shop may open | anywhere (today: a market map) | no public source | safe zones of villages (`SafeZoneOnly`); no decision of the owner is written yet | `E2E/PrivateShopPlaceTests` | WRONG |
 | Price limits | no bound items; own yang plus all prices under 2,000 million | no public source | `S/Shops/PrivateShop.cs:197` | `E2E/PrivateShopTests` | CONFIRMED |
 | Tax on a sale | a server setting, 0 when not set (a wiki of today's game says 3 %) | no public source | no tax and no setting | `E2E/PrivateShopTests` | CONFIRMED |
 | Storage page and first password | 45 places, `000000` | [store] | `S/PlayerUtils/StorageWindow.cs:35`, `S/PlayerUtils/StoragePassword.cs:14` | `E2E/StorageTests` (does not compare with 45) | TESTED |
@@ -272,11 +273,11 @@ The short name in the Source column is a link to the page.
 | PROVEN | 33 |
 | CONFIRMED | 49 |
 | TESTED | 8 |
-| DIFFERENT ON PURPOSE | 16 |
-| WRONG | 14 |
+| DIFFERENT ON PURPOSE | 15 |
+| WRONG | 16 |
 | MISSING | 23 |
 | UNKNOWN | 11 |
-| All | 154 |
+| All | 155 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -289,10 +290,11 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 3 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
 | 4 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
 | 5 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
+| 6 | The potions of a new character can be traded | WRONG | M | A bound mark on the item (a new column), kept by trade, drop, sale, storage and shop; bound stacks never join |
 | 7 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 8 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 9 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 10 | Body armour must be off to open a shop (not asked) | WRONG | S | E2E: a worn body armour refuses the opening |
+| 10 | Body armour must be off to open a shop (not asked), and shops open anywhere here, in villages only | WRONG | S | E2E: a worn body armour refuses the opening; the place waits for the owner |
 | 11 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
 | 12 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
 | 13 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |

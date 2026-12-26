@@ -123,6 +123,16 @@ internal sealed class ItemManager : IItemManager, ILoadable
         }).ToImmutableArray();
         _byId = _items.DistinctBy(x => x.Id).ToFrozenDictionary(x => x.Id); // the first of a repeated id, as before
         WarnElementAppliesAboveCap(_logger, _items, _options.Value.Battle.ElementApplyCap);
+        WarnShopItemMissing(_logger, _byId, _options.Value.PrivateShops.RequiredItem);
+    }
+
+    /// <summary>The item a private shop needs is not in the table: nobody could ever own it, so no shop could open</summary>
+    internal static void WarnShopItemMissing(ILogger logger, IReadOnlyDictionary<uint, ItemData> byId, uint required)
+    {
+        if (required != 0 && !byId.ContainsKey(required))
+        {
+            logger.LogWarning("Game:PrivateShops:RequiredItem {Vnum} is not in the item table: nobody can open a private shop (set 0 to ask for none)", required);
+        }
     }
 
     /// <summary>

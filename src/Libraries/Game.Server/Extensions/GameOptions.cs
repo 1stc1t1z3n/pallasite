@@ -1107,6 +1107,11 @@ public class StorageOptions
 {
     /// <summary>Yang paid once per account, when the storage is first opened (0: free). Classic: 500</summary>
     public uint OpenFee { get; set; } = 500;
+
+    /// <summary>The fee is below the most yang a character holds, so a player can always have it</summary>
+    public bool IsValid => OpenFee < 2_000_000_000;
+
+    public const string Error = "Game:Storage:OpenFee goes from 0 to 1999999999 yang";
 }
 
 /// <summary>The private shops (S2-62)</summary>

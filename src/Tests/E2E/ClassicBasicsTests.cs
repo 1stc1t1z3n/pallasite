@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.PrivateShop;
@@ -175,5 +176,32 @@ public sealed class ClassicBasicsTests
         var back = server.Player("DeadOut");
         back.Dead.Should().BeFalse();
         back.Health.Should().Be(PlayerConstants.RESPAWN_HEALTH);
+    }
+
+    /// <summary>A storage that holds items and has no settings row (its password never changed nor failed) is in use: it opens with no charge and gets its row</summary>
+    [Fact]
+    public async Task AStorageThatHoldsItems_NeverPays_AndGetsItsPaidRowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "oldbox", "OldBox", ct);
+        await using var _ = bot;
+        var account = player.Connection.AccountId!.Value;
+        var sword = await server.GiveItemAsync(player, TestServer.Sword);
+        var stored = new ItemInstance
+        {
+            Id = Guid.NewGuid(), ItemId = sword.ItemId, Count = 1, Window = WindowType.INVENTORY,
+            Sockets = [.. sword.Sockets], Attributes = [.. sword.Attributes],
+        };
+        server.Services.GetRequiredService<WriteBehindQueue>().SaveStorageItem(account, stored, 5, player.Player.Id, player.Session);
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.GOLD).Should().Be(0u, "nothing is charged"));
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<IStorageRepository>().GetSettingsAsync(account)).Paid.Should().BeTrue("the row says so");
     }
 }
