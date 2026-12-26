@@ -7,7 +7,7 @@ server, and developers who want to extend one without depending on the old C++ c
 
 The name: a pallasite is a rare stony-iron meteorite with gems inside, a nod to the metin stones.
 
-> **Early development, no release yet.** Pallasite is an independent project. It is not affiliated with Webzen or
+> **Early development: pre-releases only.** Pallasite is an independent project. It is not affiliated with Webzen or
 > Gameforge. Metin2 and its art belong to their owners. This repository contains no game assets and no code of the
 > original server; you need a client and game data of your own.
 
@@ -24,8 +24,11 @@ The name: a pallasite is a rare stony-iron meteorite with gems inside, a nod to 
 - **Operation:** GM commands with a log, account sanctions (suspend, ban, mute), OpenTelemetry metrics, and MySQL,
   PostgreSQL or SQLite as the database.
 
-Not there yet: private and offline shops, storage, friends list, guild wars, dungeons, mounts, pets, fishing and mining,
-and most quest content. The [backlog](docs/plan/BACKLOG.md) has the full list.
+Also built: storage, private shops, a friends list, guild wars, fishing, the first horse and the engine for dungeons.
+
+Not there yet: offline shops, mining, pets, the mount costume, horse levels and riding skills, belts, marriage, the
+classic dungeons (no ready-made dungeon ships), and most quest content. The [backlog](docs/plan/BACKLOG.md) and the
+[parity list](docs/qa/classic-parity.md) have the full picture.
 
 Most of this is proven with headless bots. Not every system has been tried with the graphical client yet; the backlog
 says where.
@@ -55,7 +58,14 @@ says where.
 Measured results are in [docs/perf](docs/perf/reference-benchmarks.md) and
 [docs/qa](docs/qa/performance-2026-12-20.md).
 
-## Quick start
+## Run a server
+
+No programming and no .NET install needed: take the download for Windows or Linux (x64) from the
+[Releases page](https://github.com/1stc1t1z3n/pallasite/releases), unpack it and follow `START-HERE.md`
+(Portuguese: `COMECAR-AQUI.md`). No game data and no client are included. The same instructions:
+[START-HERE](.github/release/START-HERE.md), [COMECAR-AQUI](.github/release/COMECAR-AQUI.md).
+
+## Quick start for developers
 
 You need the [.NET SDK 11](https://dotnet.microsoft.com/download) (the exact version is in
 [src/global.json](src/global.json)). Docker is only needed for Aspire and for the tests that use a real database or
@@ -68,7 +78,7 @@ dotnet build Pallasite.slnx -warnaserror
 dotnet run --project Executables/Single     # auth and game in one process, SQLite, in-memory cache
 ```
 
-`Single` listens on port 11002 (auth) and 13001 (game). `dotnet run` uses the `Development` environment, where the
+`Single` listens on port 11002 (auth) and 13001 (game), on this computer only. `dotnet run` uses the `Development` environment, where the
 account `admin` / `admin` exists; outside `Development` that password is disabled.
 
 The server starts without game data and warns about each main file that is missing, but there is nothing to play: at the
