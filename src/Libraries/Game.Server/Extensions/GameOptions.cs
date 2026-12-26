@@ -451,6 +451,12 @@ public class RestartOptions
     /// and his own hit or skill ends it. 0 turns it off. Never saved
     /// </summary>
     public int ProtectSeconds { get; set; } = 5;
+
+    /// <summary>
+    /// Seconds after a death in which a player who has not chosen is restarted in town by himself (the same path as the choice). 0 turns it off.
+    /// Only for the standard rule: a dungeon, an arena match and a guild war that killed him have their own
+    /// </summary>
+    public int AutoTownSeconds { get; set; } = 180;
 }
 
 /// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>

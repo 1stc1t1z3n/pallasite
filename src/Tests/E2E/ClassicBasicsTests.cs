@@ -2,7 +2,9 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Storage;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -101,5 +103,56 @@ public sealed class ClassicBasicsTests
         await using var _ = again;
 
         server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+    }
+
+    /// <summary>The whole start of the classic game in one session: potions, the storage fee, a shop with its bundle, a death left alone</summary>
+    [Fact]
+    public async Task TheClassicStart_PotionsStorageShopAndTheTownByItselfAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(o =>
+        {
+            o.NewCharacter.Enabled = true;
+            o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.NewcomerPotion, 20)];
+            o.PrivateShops.RequiredItem = TestServer.AddBonus; // the bundle of the test's item table
+            o.Restart.AutoTownSeconds = 2;
+            o.Restart.TownSeconds = 1;
+        });
+        var (bot, player, keeper) = await WithAKeeperAsync(server, "classic1", "Classic1", ct);
+        await using var _ = bot;
+
+        // a new character: the potions, level 1, no yang
+        player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+        player.GetPoint(EPoint.LEVEL).Should().Be(1u);
+
+        // the storage: no yang, no storage and nothing paid; with 600 it opens and 100 are left
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Storage.NeedsFee.Format(player.Language, 500u), Wait, ct);
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 600));
+        await AskAsync(bot, keeper, ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, Wait, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.GetPoint(EPoint.GOLD).Should().Be(100u);
+            player.Storage.Close(player);
+        });
+
+        // the shop at level 1: it needs the bundle, and uses it up
+        var sword = await server.GiveItemAsync(player, TestServer.Sword);
+        var shop = new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = WindowType.INVENTORY, Position = (ushort)sword.Position, Price = 300 }]
+        };
+        await bot.SendAsync(shop, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.PrivateShops.NeedsItem.Format(player.Language), Wait, ct);
+        await server.GiveItemAsync(player, TestServer.AddBonus);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.AddBonus, Wait, ct);
+        await bot.SendAsync(shop, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Wait, ct);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.AddBonus));
+
+        // a death left alone: in the town by himself
+        await server.OnTheTickAsync(() => player.Die());
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "up in town by himself", ct);
     }
 }
