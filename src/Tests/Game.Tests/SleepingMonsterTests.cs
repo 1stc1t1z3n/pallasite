@@ -3,6 +3,7 @@ using NSubstitute;
 using Pallasite.API.Game.World.AI;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Core.Utils;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -224,8 +225,12 @@ public class SleepingMonsterTests
         mob.Asleep.Should().BeFalse();
     }
 
+    /// <summary>
+    /// The target leaves the map: the monster forgets it and does not walk straight home (the classic does not either); it stops and falls asleep
+    /// where it stands
+    /// </summary>
     [Fact]
-    public void TheLastPlayerLeavesInTheMiddleOfAChase_ItGoesBackAndThenSleeps()
+    public void TheLastPlayerLeavesInTheMiddleOfAChase_ItForgetsAndSleepsWhereItStands()
     {
         var (world, mob, player) = Asleep();
         using var _w = world;
@@ -239,11 +244,35 @@ public class SleepingMonsterTests
         player.Map!.World.DespawnEntity(player);
         Run(world, 200);
         mob.NearbyEntities.Count.Should().Be(0);
-        mob.Asleep.Should().BeFalse("it walks back");
+        mob.Target.Should().BeNull("the target is gone");
         Run(world, 3000);
 
-        (mob.PositionX, mob.PositionY).Should().Be((x, y), "it is back where it was");
-        mob.Asleep.Should().BeTrue();
+        mob.PositionX.Should().BeGreaterThan(x + 500, "it did not go back at once");
+        for (var i = 0; i < 3000 && !mob.Asleep; i++) Run(world, 10);
+        mob.Asleep.Should().BeTrue("it falls asleep");
+    }
+
+    /// <summary>
+    /// It is not stuck far from home: asleep or not, with nobody near its random steps (the leash, 1500 by default) bring it inside again, and
+    /// it sleeps once more
+    /// </summary>
+    [Fact]
+    public void ALedAwayMonsterWithNobodyNear_StillComesHomeByItsRandomSteps_ThenSleeps()
+    {
+        var (world, mob, player) = Asleep();
+        using var _w = world;
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        player.Map!.World.DespawnEntity(player);
+        Run(world, 200);
+        mob.Move(x + 6000, y);
+        Run(world, 1000);
+        mob.Asleep.Should().BeTrue("far from home, and asleep until its next step");
+
+        Run(world, 60_000);
+
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeLessThan(2500, "the leash walked it back");
+        for (var i = 0; i < 3000 && !mob.Asleep; i++) Run(world, 10);
+        mob.Asleep.Should().BeTrue("it sleeps again");
     }
 
     [Fact]
