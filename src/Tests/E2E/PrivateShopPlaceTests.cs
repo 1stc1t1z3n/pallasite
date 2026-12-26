@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.Game;
@@ -96,6 +97,32 @@ public sealed class PrivateShopPlaceTests
 
         await WaitToldAsync(bot, player, Texts.PrivateShops.NotHere, null, ct);
         await server.OnTheTickAsync(() => player.OwnShop.Should().BeNull());
+    }
+
+    [Fact]
+    public async Task WithTheDefaults_TheShopOpensOnAnyMap_ButNotWithTheBodyArmourOnAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var defaults = new PrivateShopOptions();
+        (defaults.SafeZoneOnly, defaults.BodyArmourOff).Should().Be((false, true));
+        await using var server = await StartAsync(r => r.SafeZoneOnly = false);
+        var (bot, player, sword) = await SellerAsync(server, "Lojaa1", TestServer.StartX, ct); // outside the zone
+        await using var _ = bot;
+        await server.GiveItemAsync(player, TestServer.Armour);
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour, Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour && i.Position != bag.Position, Timeout, ct);
+
+        await OpenAsync(bot, sword, ct);
+
+        await WaitToldAsync(bot, player, Texts.PrivateShops.ArmourOn, null, ct);
+        await server.OnTheTickAsync(() => player.OwnShop.Should().BeNull());
+
+        var worn = player.Inventory.EquipmentWindow.Body!.Position; // the armour off again: the shop opens here
+        await bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)worn }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Body is null), "the armour taken off", ct);
+        await OpenAsync(bot, sword, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Timeout, ct);
     }
 
     [Fact]

@@ -1170,8 +1170,11 @@ public class PrivateShopOptions
     /// <summary>Shop windows one player may ask for in a minute</summary>
     public int VisitsPerMinute { get; set; } = 30;
 
-    /// <summary>A shop opens only where fighting players is banned (the safe zone of a village, <c>NON_PVP</c>)</summary>
-    public bool SafeZoneOnly { get; set; } = true;
+    /// <summary>A shop opens only where fighting players is banned (the safe zone of a village, <c>NON_PVP</c>). Off: on any map (the classic game)</summary>
+    public bool SafeZoneOnly { get; set; }
+
+    /// <summary>The body armour must be taken off to open a shop (the classic game: the shop shows the seller without it)</summary>
+    public bool BodyArmourOff { get; set; } = true;
 
     /// <summary>Level from which a player may open a shop (0: any, as the classic game)</summary>
     public byte MinLevel { get; set; }

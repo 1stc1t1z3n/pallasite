@@ -110,6 +110,7 @@ internal sealed class PrivateShop
     {
         if (owner.Player.Level < options.MinLevel) return p => p.SendText(Texts.PrivateShops.Level, options.MinLevel);
         if (options.SafeZoneOnly && !owner.PositionIsAttr(EMapAttributes.NON_PVP)) return p => p.SendText(Texts.PrivateShops.NotHere);
+        if (options.BodyArmourOff && owner.Inventory.EquipmentWindow.Body is not null) return p => p.SendText(Texts.PrivateShops.ArmourOn);
         if (options.MinDistance <= 0) return null;
         foreach (var near in owner.NearbyEntities)
         {

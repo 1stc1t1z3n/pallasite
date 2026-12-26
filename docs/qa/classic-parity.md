@@ -238,7 +238,7 @@ The short name in the Source column is a link to the page.
 | Level to open a shop | none | [shop] | none (`MinLevel` 0); `S/Extensions/GameOptions.cs` | `ItemDropPersistenceTests` (defaults), `E2E/ClassicBasicsTests` | CONFIRMED |
 | Item needed to open a shop | a bundle (50200), used up at each opening | [shop] | the bundle, one used up in the write unit of the opening, nothing spent when it is refused; `S/Shops/PrivateShop.cs` | `ItemDropPersistenceTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | Worn armour while opening | body armour must be off | no public source | not asked; `S/Shops/PrivateShop.cs:109` | - | WRONG |
-| Where a shop may open | anywhere (today: a market map) | no public source | safe zones of villages (`SafeZoneOnly`); no decision of the owner is written yet | `E2E/PrivateShopPlaceTests` | WRONG |
+| Where a shop may open | anywhere, with the body armour off | no public source | any map (`SafeZoneOnly` false); body armour off (`BodyArmourOff`); never in a match | `E2E/PrivateShopPlaceTests` | TESTED |
 | Price limits | no bound items; own yang plus all prices under 2,000 million | no public source | `S/Shops/PrivateShop.cs:197` | `E2E/PrivateShopTests` | CONFIRMED |
 | Tax on a sale | a server setting, 0 when not set (a wiki of today's game says 3 %) | no public source | no tax and no setting | `E2E/PrivateShopTests` | CONFIRMED |
 | Storage page and first password | 45 places, `000000` | [store] | `S/PlayerUtils/StorageWindow.cs:35`, `S/PlayerUtils/StoragePassword.cs:14` | `E2E/StorageTests` (does not compare with 45) | TESTED |

@@ -249,6 +249,8 @@ Section: `Game:PrivateShops`
 |---|---|---|---|---|---|
 |`RequiredItem`|`uint`|`50200`|`false`|`0`, `50200`|item a player must have in the bag to open a private shop; one of it is used up when the shop opens, and nothing is spent when the opening is refused. The default is the bundle of the classic game (50200, 40 slots): a general store must sell it, at 500 yang (the price another server's wiki gives; not confirmed for the classic game), or the operator gives it out. Without it on sale nobody can open a shop. A value that is not in the item table is warned at the start. `0` asks for none|
 |`MinLevel`|`byte`|`0`|`false`|`0`, `15`|level from which a player may open a shop; `0` is any level, as the classic game|
+|`SafeZoneOnly`|`bool`|`false`|`false`|`true`|`true`: a shop opens only in the safe zone of a village. `false` (the default): on any map, as the classic game (never in a match)|
+|`BodyArmourOff`|`bool`|`true`|`false`|`false`|the body armour must be taken off to open a shop, as the classic game|
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
