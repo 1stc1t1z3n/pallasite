@@ -46,8 +46,8 @@ Start listening for connections on 127.0.0.1:13001 (game)
 ```
 
 Alguns avisos antes delas são normais: a base de dados está a ser criada e o servidor diz que ficheiros opcionais não
-encontrou. Um aviso sobre `item_proto`, `mob_proto` ou `atlasinfo.txt` quer dizer que a pasta `data` não está completa. `127.0.0.1` quer dizer que **só este
-computador se consegue ligar**.
+encontrou. Um aviso sobre `item_proto`, `mob_proto` ou `atlasinfo.txt` quer dizer que a pasta `data` não está
+completa. `127.0.0.1` quer dizer que **só este computador se consegue ligar**.
 
 ## 4. Criar a primeira conta
 
@@ -64,8 +64,9 @@ No teu cliente, o `serverinfo.py` tem de apontar para o IP `127.0.0.1`, porta de
 
 ## Parar
 
-Carrega em **Ctrl+C** na janela do servidor e espera pela linha `Write-behind stopped` com `0 not written`. Não feches só a janela: as últimas alterações
-podem não ficar gravadas. Se o Windows perguntar se queres *terminar o ficheiro batch*, o servidor já parou.
+Carrega em **Ctrl+C** na janela do servidor e espera pela linha `Write-behind stopped` com `0 not written`. Não feches
+só a janela: as últimas alterações podem não ficar gravadas. Se o Windows perguntar se queres *terminar o ficheiro
+batch*, o servidor já parou.
 
 ## Cópias de segurança
 

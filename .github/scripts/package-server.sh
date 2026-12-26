@@ -2,6 +2,7 @@
 # Builds one download of the server: the self-contained Single server with its start files and instructions.
 # Usage: package-server.sh <win-x64|linux-x64> <version> <output folder>
 # Not single-file and not trimmed: features, EF and reflection are used.
+# The version is the one given (1.2.3 or 1.2.3-test), not the one GitVersion reads from the history.
 set -euo pipefail
 rid="$1"
 version="$2"
@@ -14,7 +15,8 @@ files="$root/.github/release"
 rm -rf "$stage"
 
 cd "$root/src"
-dotnet publish Executables/Single -c Release -r "$rid" --self-contained -p:DebugType=None -p:DebugSymbols=false -o "$stage" "${@:4}"
+dotnet publish Executables/Single -c Release -r "$rid" --self-contained -p:DebugType=None -p:DebugSymbols=false \
+  -p:DisableGitVersionTask=true -p:Version="$version" -o "$stage" "${@:4}"
 cd "$root"
 .github/scripts/check-shipped-quests.sh "$stage/data/quests/shipped"
 

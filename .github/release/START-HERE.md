@@ -48,8 +48,8 @@ Start listening for connections on 127.0.0.1:13001 (game)
 ```
 
 Warnings before them are normal at first: the database is being made, and the server says which optional files it did
-not find. A warning about `item_proto`, `mob_proto` or `atlasinfo.txt` means that `data` is not complete. `127.0.0.1` means that **only this computer
-can connect**.
+not find. A warning about `item_proto`, `mob_proto` or `atlasinfo.txt` means that `data` is not complete. `127.0.0.1`
+means that **only this computer can connect**.
 
 ## 4. Make the first account
 
@@ -69,8 +69,9 @@ file and how to pack it again:
 
 ## Stopping
 
-Press **Ctrl+C** in the server window and wait until you see the line `Write-behind stopped` with `0 not written`. Do not just close the window: the
-last changes may not be saved. If Windows then asks *Terminate batch job?*, the server has already stopped.
+Press **Ctrl+C** in the server window and wait until you see the line `Write-behind stopped` with `0 not written`. Do
+not just close the window: the last changes may not be saved. If Windows then asks *Terminate batch job?*, the server
+has already stopped.
 
 ## Back up
 
