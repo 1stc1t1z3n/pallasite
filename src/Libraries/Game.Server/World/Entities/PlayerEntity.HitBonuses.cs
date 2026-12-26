@@ -20,7 +20,7 @@ public partial class PlayerEntity
     /// its own draw, the bonus is the percent of the smaller of the damage and what the victim has that comes to this player. The victim loses the same on top of the damage
     /// (<paramref name="victimLife"/>, <paramref name="victimSpirit"/>); a monster has no spirit to lose, so its spirit is only the base of the spirit stolen
     /// </summary>
-    internal void StealOfAHit(Entity victim, int damage, out int victimLife, out long victimSpirit)
+    internal void StealOfAHit(Entity victim, int damage, out long victimLife, out long victimSpirit)
     {
         victimLife = 0;
         victimSpirit = 0;
@@ -28,11 +28,11 @@ public partial class PlayerEntity
         var hp = GetBonus(EApplyType.STEAL_HP);
         if (hp > 0 && Random.Next(_stealOneIn) == 0)
         {
-            var amount = Math.Min(damage, victim.Health) * hp / 100;
+            var amount = Math.Min(Math.Min(damage, victim.Health) * (long)hp / 100, victim.Health); // the bonus has no limit, what is taken never passes the life he has
             if (amount > 0)
             {
                 Restore(EPoint.HP, amount);
-                victimLife = (int)Math.Min(amount, int.MaxValue);
+                victimLife = amount;
             }
         }
 
@@ -40,7 +40,7 @@ public partial class PlayerEntity
         if (sp > 0 && Random.Next(_stealOneIn) == 0)
         {
             var had = victim is PlayerEntity target ? target.Mana : victim.Health; // a monster's share is of its life, and it loses nothing
-            var amount = Math.Min(damage, had) * sp / 100;
+            var amount = Math.Min(Math.Min(damage, had) * (long)sp / 100, had);
             if (amount > 0)
             {
                 Restore(EPoint.SP, amount);

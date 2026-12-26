@@ -818,6 +818,7 @@ public abstract partial class Entity : IEntity
         else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
+        if (normal && attacker is PlayerEntity swinger) swinger.NoteAttack(); // the blow itself, also one that is blocked or dodged: he is not resting
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;
         if (damageType == EDamageType.MAGIC)
@@ -894,7 +895,7 @@ public abstract partial class Entity : IEntity
         }
 
         // the steal takes its share of the damage after the critical and the piercing and before the percent steps below; the victim loses it on top of the damage
-        var stolenLife = 0;
+        long stolenLife = 0;
         long stolenSpirit = 0;
         if (normal && damage > 0 && attacker is PlayerEntity thief) thief.StealOfAHit(this, damage, out stolenLife, out stolenSpirit);
 
@@ -944,7 +945,8 @@ public abstract partial class Entity : IEntity
                 attackerPlayer.Worked(Math.Min(damage, Health));
             }
 
-            OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
+            // the damage and the life the steal takes on top are one tally, up to the life he had: a steal that makes the kill is the killing hit
+            OnDamageDealt(attackerPlayer, Math.Min(damage + stolenLife, Health), damage + stolenLife >= Health);
         }
 
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
@@ -953,8 +955,7 @@ public abstract partial class Entity : IEntity
         // The life stops at 0: the client reads it unsigned (-15 showed as 4,294,967,281). What the overkill was is
         // not needed after this: the shares count the hit up to the life it had (OnDamageDealt, above)
         var before = Health;
-        Health = Math.Max(0, before - damage);
-        if (stolenLife > 0) Health = Math.Max(0, Health - stolenLife); // what the thief took, on top of the damage; a death by it goes the normal way below
+        Health = Math.Max(0, before - damage - stolenLife);
         if (stolenSpirit > 0 && victimPlayer is not null && victimPlayer.Mana > 0)
         {
             var lost = Math.Min(stolenSpirit, victimPlayer.Mana);
@@ -971,7 +972,7 @@ public abstract partial class Entity : IEntity
         // what comes after the damage, in this order (docs/design/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
         // the victim gets back, the afflictions of the attacker's bonuses, the reflection (last, so a reflected kill finds everything of this hit done)
         // steal, burn and the spirit when hit come from plain hits and shots only: not from skills, from the ticks of poison and fire, nor from a reflected hit
-        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health - stolenLife)); // the burn is of the damage, not of what the steal took on top
+        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)Math.Min(damage, before)); // the burn is of the damage, not of what the steal took on top
         if (normal && damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
         // a plain melee hit reflects from the damage so far (before the critical); a magic one (reflect curse, ours) from the final damage
         var reflectBase = damageType == EDamageType.NORMAL ? reflectFrom : damage;

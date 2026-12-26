@@ -17,6 +17,8 @@ The steps of `Entity.Damage` after the attack value is made (`MeleeAttack`, `Arr
 | The ruler's blessing of the kingdom (+10 % for the attacker's, -10 % for the victim's) | not built: MISSING |
 | No damage in a safe place; half damage of a stone-skin monster under its limit | the safe place is checked first (nothing is rolled); the stone skin is not built |
 
+The steal is taken from the damage at its step, so the dark protection, the defence bonus and the 90 % rule after it do not reduce it; a hit that ends at 0 after the shield or the 90 % can still steal. What the thief takes is never more than the life the victim has, and the bonus has no limit. The damage tally of a monster counts the damage and the stolen life together, up to the life it had, so a steal that makes the kill is the killing hit; the number shown to players stays the damage of the hit. The poison tick looks at the map where the poisoner stands at that tick for the 90 % rule.
+
 ## One hit before and after
 
 Attacker with life steal 30 %, critical 100 %, normal-hit damage +20 %; victim with reflect 100 %. A hit of 500 after the defence and the floor, 1 in 10 draw won, victim with 5000 life.

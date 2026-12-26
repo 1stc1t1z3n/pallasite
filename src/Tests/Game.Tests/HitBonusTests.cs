@@ -261,6 +261,55 @@ public sealed class HitBonusTests : IDisposable
     }
 
     [Fact]
+    public void TheTally_CountsTheDamageAndTheStolenLifeTogether_UpToTheLifeTheMonsterHad()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 30);
+        var start = _mob.Health;
+        for (var i = 0; i < 20; i++) _mob.Damage(_hitter, EDamageType.NORMAL, 1000 + i);
+
+        _mob.DamageTotal.Should().Be(start - _mob.Health, "the life it lost, the steal included");
+    }
+
+    [Fact]
+    public void ASteal_ThatMakesTheKill_IsTheKillingHit_AndTheTallyIsCappedAtTheLifeItHad()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 100);
+        _mob.Health = 1500;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _mob.Dead.Should().BeTrue();
+        _mob.DamageTotal.Should().Be(1500, "1000 and 500 of the steal, not 1000, and not more than it had");
+    }
+
+    [Fact]
+    public void ABonusOverAHundred_NeverTakesMoreThanTheLifeTheVictimHas()
+    {
+        _hitter.Random = FixedRandom.Lowest;
+        Give(_hitter, EApplyType.STEAL_HP, 400);
+        _mob.Health = 600;
+
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+
+        _hitter.Health.Should().Be(5000 + 600);
+        _mob.DamageTotal.Should().Be(600);
+    }
+
+    [Fact]
+    public void ABlockedHit_StillMakesTheAttackerAnAttacker_NotAResting()
+    {
+        Give(_target, EApplyType.BLOCK, 100);
+        _world.Tick(5_000);
+        _hitter.RecoveryNow().Should().Be(Pallasite.Game.PlayerUtils.RecoveryState.Resting);
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+
+        _hitter.RecoveryNow().Should().Be(Pallasite.Game.PlayerUtils.RecoveryState.Attacking);
+    }
+
+    [Fact]
     public void StunAndSlow_AreRolledBeforeTheBlock_AndABlockDoesNotCancelThem()
     {
         Give(_hitter, EApplyType.STUN_PCT, 100);

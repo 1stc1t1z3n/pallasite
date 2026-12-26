@@ -390,6 +390,9 @@ public sealed class MonsterEntity : Entity
         return true;
     }
 
+    /// <summary>What the table of damage holds in all, for the tests: it must be what the monster lost</summary>
+    internal long DamageTotal => _damagers.Total;
+
     internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>
         _damagers.Add(attacker.Player.Id, attacker.Party?.Id ?? 0, dealt, lethal);
 

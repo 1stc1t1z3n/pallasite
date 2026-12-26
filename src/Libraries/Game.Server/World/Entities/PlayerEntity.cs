@@ -1245,7 +1245,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>A step, a skill that is not an attack, or a blow received: it counts as moving</summary>
     internal void NoteAct() => _lastActAt = HitClock;
 
-    private RecoveryState RecoveryNow()
+    internal RecoveryState RecoveryNow()
     {
         var now = HitClock;
         if (now - _lastAttackAt < NaturalRecovery.Memory) return RecoveryState.Attacking;
@@ -2822,6 +2822,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The match is over for him: up if dead, with what he had at the entry (the place writes it), and out to the exit</summary>
     internal void LeaveMatch()
     {
+        _slowsInWindow = 0; // the counts of a match end with it
+        _stunsInWindow = 0;
         if (CopyPlace is { } place) place.Over = true; // a warp that is pending now is tried again by the world each second
         if (Dead) Revive(false);
         RemoveCameInTheMatch(); // what came upon him inside goes, good or bad; what he brought stays
@@ -5316,6 +5318,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private TimeSpan _slowWindowStart;
     private int _slowsInWindow;
+
+    internal int SlowCountInWindow => _slowsInWindow;
 
     private bool NoSlowWindow() => _slowsInWindow == 0 || HitClock - _slowWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);
 

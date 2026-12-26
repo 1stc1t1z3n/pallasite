@@ -54,6 +54,19 @@ public sealed class ArenaSlowTests
     }
 
     [Fact]
+    public void LeavingAMatch_ClearsTheCountOfTheSlows()
+    {
+        var (world, player) = Fighter(inMatch: true);
+        using var _ = world;
+        SlowOnce(player, 20);
+        SlowOnce(player, 20).Should().Be(TimeSpan.FromSeconds(2));
+
+        player.LeaveMatch();
+
+        player.SlowCountInWindow.Should().Be(0);
+    }
+
+    [Fact]
     public void OutsideAMatch_EverySlowIsWhole()
     {
         var (world, player) = Fighter(inMatch: false);
