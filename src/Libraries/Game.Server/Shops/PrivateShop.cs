@@ -189,7 +189,7 @@ internal sealed class PrivateShop
             }
 
             var proto = items.GetItem(item.ItemId);
-            if (proto is null || (proto.AntiFlags & WayOut.PrivateShop) != 0)
+            if (proto is null || (proto.AntiFlags & WayOut.PrivateShop) != 0 || item.Bound)
             {
                 owner.SendText(Texts.PrivateShops.ItemNotAllowed);
                 return null;

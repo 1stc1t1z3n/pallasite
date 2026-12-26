@@ -12,6 +12,7 @@ public class Item
     public required byte Window { get; init; }
     public required uint Position { get; init; }
     public required byte Count { get; init; }
+    public bool Bound { get; init; }
     // Flat columns, as the original item table: queryable, and the same on the three providers
     public int Socket0 { get; init; }
     public int Socket1 { get; init; }

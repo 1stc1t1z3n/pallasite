@@ -236,7 +236,7 @@ public class PlayerManager : IPlayerManager
             }
 
             for (var r = 0; r < height; r++) taken[place + r * width] = true;
-            items.Add(new StartingItem(item.Vnum, count, (byte)WindowType.INVENTORY, (uint)place));
+            items.Add(new StartingItem(item.Vnum, count, (byte)WindowType.INVENTORY, (uint)place, item.Bound));
         }
 
         return items;

@@ -110,7 +110,7 @@ The short name in the Source column is a link to the page.
 | Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
 | How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | CONFIRMED |
 | Red potions on the first login | a new character gets some; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items` | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
-| Those potions cannot be traded | not tradeable | [potion] | they can be traded, dropped and sold: an item has no mark of its own, only the flags of its kind (`S/PlayerUtils/WayOut.cs`) | - | WRONG |
+| Those potions cannot be traded | not tradeable | [potion] | bound with the character (`Bound` on the row and in the kit): no trade, drop, sale, storage, shop or market; a bound stack never joins another | `E2E/ClassicBasicsTests` | TESTED |
 | Monster regeneration | from the first damage, every few seconds, during the fight too | no public source | only out of combat (owner's decision), and off by default; `docs/design/monster-regeneration.md`; `GameOptions` | `MonsterRegenTests` | DIFFERENT ON PURPOSE |
 
 ## 5. Experience
@@ -272,9 +272,9 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 33 |
 | CONFIRMED | 49 |
-| TESTED | 16 |
+| TESTED | 17 |
 | DIFFERENT ON PURPOSE | 13 |
-| WRONG | 13 |
+| WRONG | 12 |
 | MISSING | 20 |
 | UNKNOWN | 11 |
 | All | 155 |
@@ -290,19 +290,18 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 3 | Monsters respawn counted from the death of the whole group | WRONG | M | A clock test: a place fills at its own tick, a group when its leader is gone |
 | 4 | Monsters give up by not attacking, and always walk home | WRONG | S | A monster that is hit does not give up; one that lost its target stays |
 | 5 | Experience of a shared monster has no share for the biggest damager, and all items have one owner | WRONG | M | A split table with two attackers; items alternate |
-| 6 | The potions of a new character can be traded | WRONG | M | A bound mark on the item (a new column), kept by trade, drop, sale, storage and shop; bound stacks never join |
-| 7 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 8 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
-| 9 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 10 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
-| 11 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
-| 12 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
-| 13 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
-| 14 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 15 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 16 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 17 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 18 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 6 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
+| 7 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 8 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
+| 9 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
+| 10 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
+| 11 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
+| 12 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
+| 13 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 14 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 15 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 16 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 17 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
