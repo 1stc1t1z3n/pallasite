@@ -1,9 +1,19 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Core.Event;
 using Pallasite.Core.Utils;
+using Pallasite.Game;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Mining;
+using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
@@ -251,5 +261,46 @@ public class IdleMapTests
         Run(world, 5100);
 
         stone.Map.Should().BeNull();
+    }
+
+    /// <summary>A vein of ore (docs/design/mining.md) on a map without players: its place's clock brings it, it stands still, and its life's end takes it away</summary>
+    [Fact]
+    public void AVeinAppears_IsNotVisited_NeverWanders_AndGoesAtItsLifesEnd()
+    {
+        const uint VEIN = 45, ORE = 1;
+        var items = Substitute.For<IItemManager>();
+        items.GetItem(ORE).Returns(new ItemData { Id = ORE, Name = "Ore", Size = 1 });
+        using var world = new TickWorld(0, players: 0, items: items, spreadMobs: true, configure: s => s.AddSingleton(Substitute.For<INpcTranslationManager>()));
+        var monsters = world.Get<IMonsterManager>();
+        monsters.GetMonster(VEIN).Returns(new MonsterData { Id = VEIN, Name = "vein", TranslatedName = "Vein", Type = EEntityType.NPC, Hp = 1000 });
+        var map = MapOf(world);
+        var mining = new MiningService(NullLogger<MiningService>.Instance, world.Get<IOptions<GameOptions>>(), new NullFileProvider(), items, world.Get<EventSystem>());
+        mining.Set(new MiningFile
+        {
+            Ores = [new OreKind { Ore = ORE, Refined = ORE }],
+            Places = [new VeinPlace { Id = "hill", Map = map.Name, X = 500, Y = 500, Range = 10, EveryMinSeconds = 3600, EveryMaxSeconds = 3600, LivesMinSeconds = 600, LivesMaxSeconds = 600, Kinds = [new VeinKind { Vein = VEIN, Ore = ORE, Weight = 10 }] }],
+        });
+        mining.Validate(world.World, monsters);
+        Run(world, 3_599_000, 100);
+        map.Entities.Should().BeEmpty();
+        map.Visits.Should().Be(0);
+
+        Run(world, 2000, 100);
+
+        var vein = world.Monsters.Should().ContainSingle().Subject;
+        vein.Vein.Should().NotBeNull();
+        vein.AtRest.Should().BeTrue();
+        var (x, y, before) = (vein.PositionX, vein.PositionY, map.Visits);
+        before.Should().Be(1, "only the visit of its entry");
+        Run(world, 595_000, 100);
+        (vein.PositionX, vein.PositionY).Should().Be((x, y));
+        vein.Map.Should().Be(map);
+        map.Visits.Should().Be(before);
+
+        Run(world, 5000, 100);
+
+        vein.Map.Should().BeNull();
+        map.Entities.Should().BeEmpty();
+        world.LoggedErrors.Should().Be(0);
     }
 }
