@@ -165,7 +165,7 @@ public sealed class PvpModeTests
             HeadlessClient.DefaultTimeout, ct);
 
         await low.ChatAsync("/pkmode 2", ct);
-        await low.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.PvpModes.TooLow.Format(l.Language, 30),
+        await low.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.PvpModes.TooLow.Format(l.Language, 15),
             HeadlessClient.DefaultTimeout, ct);
         l.PvpMode.Should().Be(EPvpMode.PROTECTED);
 
