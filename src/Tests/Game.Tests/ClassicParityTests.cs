@@ -132,10 +132,16 @@ public class ClassicParityTests
             .Sum(level => (long)(uint)reads.Invoke(null, [(ESkillLevel)level])!).Should().Be(55);
     }
 
-    // https://en-wiki.metin2.gameforge.com/index.php/Experience (5 % more once the group has been together 30 minutes)
     [Fact]
-    public void PartyTimeBonus() =>
-        (PartyExperience.TimeBonusPercent, PartyExperience.TimeBonusAfter).Should().Be((5, TimeSpan.FromMinutes(30)));
+    public void PartyTimeBonus()
+    {
+        var rates = new RatesOptions();
+        rates.PartyTimeBonusFor(TimeSpan.FromMinutes(59)).Should().Be(0);
+        rates.PartyTimeBonusFor(TimeSpan.FromMinutes(60)).Should().Be(5, "once, after 60 minutes");
+        rates.PartyTimeBonusFor(TimeSpan.FromHours(10)).Should().Be(5, "and it does not grow");
+        new RatesOptions { PartyTimeBonusMinutes = 0 }.PartyTimeBonusFor(TimeSpan.FromHours(10)).Should().Be(0, "0 turns it off");
+        new RatesOptions { PartyTimeBonusMinutes = 30, PartyTimeBonusPercent = 8 }.PartyTimeBonusFor(TimeSpan.FromMinutes(30)).Should().Be(8, "both are settings");
+    }
 
     // https://en-wiki.metin2.gameforge.com/index.php/Metin:List (10 waves: two of one group, four of two, four of up to three)
     [Fact]

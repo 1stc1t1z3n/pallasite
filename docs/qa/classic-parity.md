@@ -134,7 +134,7 @@ The short name in the Source column is a link to the page.
 | Highest level | 120 today | [exp] | 99 (owner's decision, same page) | - | DIFFERENT ON PURPOSE |
 | Server rate | x1 on official servers | - | x1 by default; the launch rates are the owner's; `GameOptions` | `RatesOptionsTests` | TESTED |
 | Party bonus for 2 to 8 | 12, 18, 26, 40, 53, 70, 100 % | [exp], [party] | `GameOptions` | `PartyExperienceTests.TheDefaultBonus_IsTheWikisBySharingMembers` | PROVEN |
-| Party together for 30 minutes | +5 % | [exp] | `S/PartyExperience.cs:15` | CP `PartyTimeBonus` | PROVEN |
+| Party together for 60 minutes | +5 %, once, kept until the party ends, added to the bonus of the members; needs 2 near | no public source | the same; `Game:Rates:PartyTimeBonusMinutes` and `PartyTimeBonusPercent`, `S/Extensions/GameOptions.cs` | CP `PartyTimeBonus` | CONFIRMED |
 | Party split | equal, or in proportion to the levels | [party] | `S/PartyExperience.cs` | `PartyExperienceTests.ByLevel_ShareInProportionToLevel_EachWithItsOwnLevelFactor` | PROVEN |
 | Range to share and to count an attacker | 50 m from the monster | no public source | `S/PartyExperience.cs:12` | CP `OtherConfirmedNumbers`, `E2E/PartyExperienceTests` | CONFIRMED |
 | A member who does nothing gets nothing | not in the classic game | - | 120 s of taking part; `docs/design/party-taking-part.md` | `PartyTakingPartTests` | DIFFERENT ON PURPOSE |
@@ -231,8 +231,9 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Members, level gap to the leader | 8, 30 levels | [party] | `S/PartyRules.cs:25` | CP `GuildAndPartyLimits`, `PartyGuildHandlerTests` | PROVEN |
 | The leader leaves, or only two are left | the party ends; logging out keeps the member | no public source | `S/PartyManager.cs:67` | `PartyGuildHandlerTests`, `E2E/PartyTests` | CONFIRMED |
-| Leaving inside a dungeon | not possible | no public source | possible; `S/PacketHandlers/Game/Party/PartyLeaveHandler.cs:25` | - | MISSING |
-| Roles given by the leader | several: attack, speed, defence and others, by Leadership | [leadership] | only the attacker; `S/PartyRoles.cs:13` | `PartyRolesTests` | MISSING |
+| Leaving, removing and ending a party inside a dungeon | refused when the one who asks is inside | no public source | refused when the one who asks or the member concerned is inside (an ending: anybody in the game); a text says so; `S/PacketHandlers/Game/Party/PartyLeaveHandler.cs` | `E2E/PartyCallTests` | DIFFERENT ON PURPOSE |
+| Roles given by the leader | six (attacker, blade fighter, blocker, skill master, berserker, defender), opened by the leader's Leadership, one role a member, none for the leader; the bonus needs the member near (5,000 units, or the same dungeon), looked at again every 3 s; a role stays when the member is far or the leader away; the blocker adds seconds to good and bad effects alike | no public source | the same, except the blocker: its seconds go only to the good effects the member puts on himself or others, never to a stun, a slow, poison or fire (a stun a minute longer would end a fight); the power is a table of the Leadership's own made from the public numbers of the attacker (levels 5, 10, 20, 30, 40), straight lines between them (`S/PartyRoles.cs`) | `PartyRolesTests`, `PartyRoleBonusTests`, `E2E/PartyRolesTests` | DIFFERENT ON PURPOSE |
+| Calling a member to the leader | from Leadership 20, at once, no question | no public source | from Leadership 20, but the member is asked and says yes; a wait between calls (longer after a "no"), and the member may refuse them until he leaves the party; nothing open or pending on either side; same map and channel; not in a dungeon, a war, an arena, a duel, a fight or dead; a place to stand with a free walk to it (`Game:Party`) | `E2E/PartyCallTests` | DIFFERENT ON PURPOSE |
 
 ## 13. Guild
 
@@ -286,14 +287,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 35 |
-| CONFIRMED | 72 |
+| PROVEN | 34 |
+| CONFIRMED | 73 |
 | TESTED | 25 |
-| DIFFERENT ON PURPOSE | 16 |
+| DIFFERENT ON PURPOSE | 19 |
 | WRONG | 0 |
-| MISSING | 16 |
+| MISSING | 14 |
 | UNKNOWN | 6 |
-| All | 170 |
+| All | 171 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -304,10 +305,9 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 3 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 4 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 5 | Mining, items lost with a negative rank | MISSING | M | A table or E2E each |
-| 6 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 7 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 4 | Mining, items lost with a negative rank | MISSING | M | A table or E2E each |
+| 5 | Belt, guild skills and land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

@@ -72,6 +72,18 @@ public static partial class Texts
             "<Grupo> Entraste no grupo de {0}.",
             "<Party> You joined {0}'s party.");
 
+        public static readonly Text InDungeonLeave = new("party.dungeon-leave",
+            "<Grupo> Não podes sair do grupo dentro de uma masmorra.",
+            "<Party> You cannot leave the party inside a dungeon.");
+
+        public static readonly Text InDungeonKick = new("party.dungeon-kick",
+            "<Grupo> Não podes expulsar um membro enquanto tu ou ele estão numa masmorra.",
+            "<Party> You cannot remove a member while you or he is inside a dungeon.");
+
+        public static readonly Text InDungeonDisband = new("party.dungeon-disband",
+            "<Grupo> Não podes desfazer o grupo enquanto tu ou um membro estão numa masmorra.",
+            "<Party> You cannot end the party while you or a member is inside a dungeon.");
+
         public static readonly Text LeaderKicksOnly = new("party.leader-kicks-only",
             "<Grupo> Só o líder pode expulsar membros do grupo.",
             "<Party> Only the leader can kick members from the party.");

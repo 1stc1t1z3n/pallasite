@@ -486,6 +486,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
+        _partyOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Party ?? new PartyOptions();
         _pvpOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp ?? new PvpOptions();
         _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
@@ -554,7 +555,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private uint MaxWithBonus(uint stored, EApplyType flat, EApplyType percent, long percentCap, long fromStat)
     {
         var real = Math.Max(0, stored + fromStat);
-        var add = Math.Min(percentCap, real * GetBonus(percent) / 100) + GetBonus(flat);
+        // the role's life and spirit are flat, after the percent and outside its limit
+        var add = Math.Min(percentCap, real * GetBonus(percent) / 100) + GetBonus(flat) +
+                  (flat == EApplyType.MAX_HP ? RoleMaxHp : flat == EApplyType.MAX_SP ? RoleMaxSp : 0);
         return (uint)Math.Max(0, real + add);
     }
 
@@ -1485,10 +1488,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Takes part now (the one function that the party and the dungeons ask), with the rule on; with it off everybody does</summary>
     internal bool IsTakingPart => _rates.PartyTakePartSeconds <= 0 || HitClock <= _takesPartUntil;
 
-    /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
+    /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and the bonus of the time together (once, after <c>Game:Rates:PartyTimeBonusMinutes</c>)</summary>
     internal int PartyBonusPercent(int sharing, PartyData? party) =>
-        _rates.PartyBonusFor(sharing) + (party is not null && UtcNow - party.CreatedAt >= PartyExperience.TimeBonusAfter
-            ? PartyExperience.TimeBonusPercent : 0);
+        _rates.PartyBonusFor(sharing) + (party is not null ? _rates.PartyTimeBonusFor(UtcNow - party.CreatedAt) : 0);
 
     /// <summary>
     /// Who shares the experience of a kill by this player: the killer and each online party member alive, on the
@@ -1522,33 +1524,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return count;
     }
 
-    /// <summary>
-    /// The attacker role (BAL-13): while the leader is online, alive, on this map and under 5,000 units away, each physical hit gets
-    /// the flat bonus of the leader's leadership level, to the first attackers up to what that level allows (two, three at P). The role is
-    /// kept while the leader is away; only the bonus stops.
-    /// Looked at on each hit; nothing is allocated.
-    /// </summary>
+    /// <summary>The attack the role of attacker gives, as of the last look (<see cref="LookAtRole"/>); read on each hit, nothing is worked out</summary>
     internal int PartyBonus => PartyAttackBonus();
 
-    protected override int PartyAttackBonus()
-    {
-        var party = Party;
-        if (party is null || party.LeaderId == Player.Id) return 0;
-        var attackers = party.Attackers;
-        var index = -1;
-        for (var i = 0; i < attackers.Count; i++)
-        {
-            if (attackers[i] == Player.Id) index = i;
-        }
-
-        if (index < 0 || LeaderOf(party) is not { Dead: false, LeftTheGame: false } leader || !ReferenceEquals(leader.Map, Map)) return 0;
-        long dx = leader.PositionX - PositionX, dy = leader.PositionY - PositionY;
-        if (dx * dx + dy * dy >= PartyRoles.RangeSquared) return 0;
-        var leadership = leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
-        // roles are given in order: when the leader's leadership falls below P (or another leads) a third attacker keeps the role
-        // but not the bonus, which goes to the first two only
-        return index < PartyRoles.MaxAttackers(leadership) ? PartyRoles.AttackBonus(leadership) : 0;
-    }
+    protected override int PartyAttackBonus() => _role == PartyRoles.AttackerState ? _roleValue : 0;
 
     /// <summary>
     /// The party's leader as an online entity: from the members' entities kept on this player (no lock of the world for each hit); off the tick,
@@ -2520,7 +2499,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (HorseIsNamed) _armourPart += HorseRules.NamedArmour;
         }
 
-        _defence += _armourPart;
+        _defence += _armourPart + (uint)RoleDefence; // the defender's defence is added like armour, not as a percent
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
 
         _defence += _defence * GetPoint(EPoint.MALL_DEF_BONUS) / 100; // the potions of the shop (item_proto 510)
@@ -2541,7 +2520,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private void CalculateAttackSpeed()
     {
-        var point = Form is { AttackSpeed: > 0 } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
+        var point = Form is { AttackSpeed: > 0 } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED) + RoleAttackSpeed;
         AttackSpeed = LimitPoint(point, PLAYER_ATTACK_SPEED_LIMIT);
     }
 
@@ -2666,7 +2645,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var old = Party;
         Party = party;
         InvalidateMates();
+        if (!ReferenceEquals(old, party)) _callsRefusedFor = null; // a refusal of the calls lasts until he leaves that party
         if (!ReferenceEquals(old, party) && Map is not null) PartyChangedWhileNear(old);
+        if (_role != 0 || party is not null) LookAtRole(); // joined, left, or back after a logout: the role of this player is looked at now
     }
 
     // The online entities of the members of the party, by the index of Party.Members (the own entry is this player; null: not online).
@@ -3603,10 +3584,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private static PlaceView ViewOfPlace(PlayerEntity p) => new(p.Player.Id, p.Map, p.PositionX, p.PositionY, p.LeftTheGame, p.InMatch || p.InDuel || p.InWarFight);
 
     /// <summary>
-    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
-    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
-    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
-    /// at the edge of the distance costs one packet a second at most
+    /// Once a second, for each player from a different start (a tenth of a second apart by character id, so not all in one tick): the places of the party,
+    /// every 2 s; and every <see cref="RoleLookInterval"/> the bonus of the member's role (<see cref="LookAtRole"/>), which comes and goes with the party,
+    /// the leader's Leadership and the distance to him. A player with no party and no role costs nothing here
     /// </summary>
     internal void CheckPartyBonus(TickContext ctx)
     {
@@ -3614,11 +3594,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
         if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
-        if (Party is null && _shownPartyBonus == 0) return;
-        var bonus = PartyAttackBonus();
-        if (bonus == _shownPartyBonus) return;
-        _shownPartyBonus = bonus;
-        this.SendPoints();
+        if (Party is null && _role == 0) return;
+        _lastRoleLook ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 30 * 100));
+        if (ctx.ElapsedSince(_lastRoleLook.Value) < RoleLookInterval) return;
+        _lastRoleLook = ctx.Timestamp;
+        LookAtRole();
     }
 
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
@@ -3650,7 +3630,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private uint ShownAttack(int weaponRoll) => (uint)Math.Max(AttackBeforeVictim(weaponRoll, 1), 0);
 
     /// <summary>The party's attacker bonus the window last showed (it is part of every hit, so of the attack shown)</summary>
-    private int _shownPartyBonus;
 
     public override uint GetPoint(EPoint point)
     {

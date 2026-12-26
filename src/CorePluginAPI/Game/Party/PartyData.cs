@@ -2,6 +2,9 @@ namespace Pallasite.API.Game.Party;
 
 public sealed record PartyMember(uint Id, string Name);
 
+/// <summary>A member and the role (2 to 7) the leader gave him</summary>
+public readonly record struct PartyRoleHolder(uint MemberId, byte Role);
+
 public class PartyData
 {
     public const int MaxMembers = 8;
@@ -16,14 +19,17 @@ public class PartyData
     /// <summary>How a kill's experience is shared, chosen by the leader: 0 by level (the default), 1 equal parts</summary>
     public byte DistributeMode { get; set; }
 
-    /// <summary>When the party was formed: after 30 minutes together it earns a little more experience (docs/design/party-experience.md)</summary>
+    /// <summary>When the party was formed: after the time of <c>Game:Rates:PartyTimeBonusMinutes</c> together it earns a little more experience (docs/design/party-experience.md)</summary>
     public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>
-    /// The members the leader gave the attacker role (BAL-13): at most two, three when the leader's leadership is at P.
+    /// The roles the leader gave (one at most for a member, none for the leader): who holds which of the numbers 2 to 7 of the party packets.
     /// Only <see cref="IPartyManager"/> replaces this list, under its lock, and it is never changed in place.
     /// </summary>
-    public IReadOnlyList<uint> Attackers { get; set; } = [];
+    public IReadOnlyList<PartyRoleHolder> Roles { get; set; } = [];
+
+    /// <summary>The members who hold the attacker role (2); a copy each time: the server reads <see cref="Roles"/></summary>
+    public IReadOnlyList<uint> Attackers => [.. Roles.Where(x => x.Role == 2).Select(x => x.MemberId)];
 
     /// <summary>The least time between two role changes of the leader (each writes to the whole party), in milliseconds</summary>
     internal int RoleChangeIntervalMs { get; set; } = 1000;

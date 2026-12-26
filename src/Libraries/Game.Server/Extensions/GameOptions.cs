@@ -67,6 +67,9 @@ public class GameOptions
     /// <summary>The party finder (docs/design/party-finder.md)</summary>
     public PartyFinderOptions PartyFinder { get; set; } = new();
 
+    /// <summary>The leader's call of a member (docs/design/party-roles.md)</summary>
+    public PartyOptions Party { get; set; } = new();
+
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
@@ -354,7 +357,7 @@ public class RatesOptions
 
     /// <summary>
     /// Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (seven values). Empty:
-    /// <see cref="DefaultPartyBonus"/>. The 30 minutes bonus (<see cref="PartyExperience.TimeBonusPercent"/>) is added to it.
+    /// <see cref="DefaultPartyBonus"/>. The bonus of the time together (<see cref="PartyTimeBonusPercent"/>) is added to it.
     /// </summary>
     public IReadOnlyList<int> PartyBonus { get; set; } = [];
 
@@ -367,6 +370,19 @@ public class RatesOptions
 
     /// <summary>The most seconds a blessing on another member counts as taking part, however long the blessing lasts</summary>
     public int PartyBlessingMaxSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Minutes a party has to be together for <see cref="PartyTimeBonusPercent"/> more experience, once: it does not grow, stays while the party lives
+    /// (also when members change) and is added to the bonus of the number of members. 0 turns it off
+    /// </summary>
+    public int PartyTimeBonusMinutes { get; set; } = 60;
+
+    /// <summary>The experience in percent the time together gives, once (<see cref="PartyTimeBonusMinutes"/>)</summary>
+    public int PartyTimeBonusPercent { get; set; } = 5;
+
+    /// <summary>The bonus of the time together, in percent, for a party that has been together this long</summary>
+    public int PartyTimeBonusFor(TimeSpan together) =>
+        PartyTimeBonusMinutes > 0 && together >= TimeSpan.FromMinutes(PartyTimeBonusMinutes) ? PartyTimeBonusPercent : 0;
 
     /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
     public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
@@ -415,7 +431,8 @@ public class RatesOptions
                            Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
                            PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus) &&
-                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600;
+                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600 &&
+                           PartyTimeBonusMinutes is >= 0 and <= 10_080 && PartyTimeBonusPercent is >= 0 and <= MaxPartyBonus;
 
     /// <summary>The most a bonus of the list may be, in percent</summary>
     public const int MaxPartyBonus = 1000;
@@ -1436,6 +1453,31 @@ public class MarketOptions
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;
+}
+
+/// <summary>The leader's call of a member to his side (docs/design/party-roles.md)</summary>
+public class PartyOptions
+{
+    /// <summary>The Leadership level from which the leader can call a member</summary>
+    public int CallFromLeadership { get; set; } = 20;
+
+    /// <summary>Seconds the member has to answer the question of a call</summary>
+    public int CallAnswerSeconds { get; set; } = 15;
+
+    /// <summary>Seconds a leader waits between two calls (counted from the question)</summary>
+    public int CallWaitSeconds { get; set; } = 30;
+
+    /// <summary>Seconds before the same member is asked again after a "no" or no answer</summary>
+    public int CallRetrySeconds { get; set; } = 120;
+
+    /// <summary>Seconds after a hit given or taken in which a member is in a fight and cannot be called (the leader cannot call either)</summary>
+    public int CallFightSeconds { get; set; } = 10;
+
+    /// <summary>How far from the leader the member is put, in game units (100 = 1 m); of 12 places around him the first free one is used</summary>
+    public int CallRadius { get; set; } = 250;
+
+    public bool IsValid => CallFromLeadership is >= 0 and <= 40 && CallAnswerSeconds is >= 1 and <= 120 && CallWaitSeconds is >= 0 and <= 3600 && CallRetrySeconds is >= 0 and <= 3600 &&
+                           CallFightSeconds is >= 0 and <= 300 && CallRadius is >= 50 and <= 1000;
 }
 
 /// <summary>The only setting of the party finder</summary>
