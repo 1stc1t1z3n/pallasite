@@ -128,7 +128,7 @@ public partial class PlayerEntity
     /// A module that has its own wording uses <see cref="Refusal.Reason"/> with its text, and sends <see cref="Refusal.Text"/> when it has none.
     /// </summary>
     /// <param name="ownMarketRequest">The market's own request is the one in flight and is asking again (after its hold): that alone is not a reason</param>
-    internal Refusal? WhyNot(Activity what, bool ownMarketRequest = false, bool starting = false)
+    internal Refusal? WhyNot(Activity what, bool ownMarketRequest = false)
     {
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
@@ -146,11 +146,10 @@ public partial class PlayerEntity
         if (Trade is not null) return new Refusal(Reason.Trade);
         // a visit to a shop does not refuse another one: the new visit ends the first (PrivateShop.Visit)
         if (Shop is not null || OwnShop is not null || (Visiting is not null && what != Activity.Visit)) return new Refusal(Reason.Shop);
-        // a question left unanswered (the password, a choice or a text of a dialog) is no reason for the one who starts something now: the
-        // caller ends it (EndQuestions) when it really starts. The question is only asked here: nobody else's is ended by it
-        if (what != Activity.Storage && (starting ? Storage.IsOpen : Storage.IsActive)) return new Refusal(Reason.Storage);
+        // only asked here: a question left unanswered is ended by the one who starts something (EndQuestions), before he asks, never by this
+        if (what != Activity.Storage && Storage.IsActive) return new Refusal(Reason.Storage);
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
-        if (what != Activity.Storage && CurrentQuest is not null && !(starting && CurrentQuest is Quest.Quest { WaitsAtQuestion: true })) return new Refusal(Reason.Dialog);
+        if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
         if (what is Activity.Arena)
         {

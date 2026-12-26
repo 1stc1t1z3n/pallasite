@@ -84,7 +84,9 @@ internal sealed class Trade
             return;
         }
 
-        if (me.WhyNot(Activity.Trade, starting: true) is { } mine)
+        // first: ending a dialog runs the rest of its script, which may change what is checked below, on both sides
+        me.EndQuestions();
+        if (me.WhyNot(Activity.Trade) is { } mine)
         {
             me.SendText(mine.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.Trade.CannotTradeNow);
             return;
@@ -128,7 +130,6 @@ internal sealed class Trade
             return;
         }
 
-        me.EndQuestions(); // what he asked and left unanswered; the other side is not asked: it refused above if it waits at one
         me.Trade = other.Trade = new Trade(me, other);
         other.Connection.Send(Reply(ExchangeEvent.Start, false, me.Vid));
         me.Connection.Send(Reply(ExchangeEvent.Start, false, other.Vid));
