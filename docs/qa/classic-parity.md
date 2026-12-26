@@ -97,7 +97,7 @@ The short name in the Source column is a link to the page.
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN Q43 |
-| Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | not worked out | - | MISSING |
+| Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
 
 ## 4. Regeneration and potions
@@ -186,13 +186,13 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Experience lost | levels 10-27: 4 %, 28-44: 3 %, 45-62: 2 %, 63 and above: 1 % of the level | no public source | always 3 %; `docs/design/game-loop-and-balance.md` 2.5; `S/Extensions/GameOptions.cs:416` | CP `ADeathTakesThreePercent_AtMost800000` | DIFFERENT ON PURPOSE |
-| Most lost | 800,000 | [exp] | `S/Extensions/GameOptions.cs:422` | CP `ADeathTakesThreePercent_AtMost800000` | PROVEN |
+| Experience lost | levels 10-27: 4 %, 28-44: 3 %, 45-62: 2 %, 63 and above: 1 % of the level | no public source | the same bands (`Game:Death:Bands`); `docs/design/game-loop-and-balance.md` 2.5 | `DeathLossTests` | TESTED |
+| Most lost | 800,000 | [exp] | `S/Extensions/GameOptions.cs:422` | CP `ADeathTakesAShare_AtMost800000` | PROVEN |
 | Nothing lost in town or to a player | yes | [exp] | `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests.WhatTheRuleSpares_LosesNothingAsync` | PROVEN |
 | Chance of losing, lowest level | 1 death in 3, from level 10 | no public source | `S/Extensions/GameOptions.cs:413` | `DeathLossTests` | CONFIRMED |
 | Reviving in town, HP, protection | 7 s; 50 HP; 5 s of protection after "here", ended by the first attack | no public source | `S/Extensions/GameOptions.cs:438` | CP `OtherConfirmedNumbers`, `RestartRulesTests` | CONFIRMED |
 | Wait before reviving here | 10 s is likely, not sure | - | 10 s; `S/Extensions/GameOptions.cs:441` | `RestartRulesTests` | UNKNOWN Q18 |
-| Protection on entering the game | 5 s | no public source | only after "here" | - | MISSING |
+| Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it (no item gives it by default); no halving item; `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests` | MISSING |
 | Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
@@ -205,9 +205,9 @@ The short name in the Source column is a link to the page.
 | Murder of one's own kingdom | 2,000, shared by the group | [rank], [party] | `S/AlignmentRules.cs:14` | CP `AlignmentOfAMurder`, `AlignmentTests` | PROVEN |
 | Alignment from monsters | at most 10 levels below; +0.2, or +0.7 while negative (a wiki says 9 and more for higher ones) | no public source | `S/AlignmentRules.cs:29` | `AlignmentTests.MonsterKill_ByTheLevelDifferenceAndTheAlignment` | CONFIRMED |
 | Who gets it | the biggest damager | no public source | the one who hits last; `S/World/Entities/Entity.cs:975` | - | WRONG |
-| Protection of the low levels | below level 15, on the maps of one's own empire | no public source | below level 30; `S/Extensions/GameOptions.cs:1038` | `PvpModeTests` | WRONG |
+| Protection of the low levels | below level 15, on the maps of one's own empire | no public source | below level 15 (`Game:Pvp:ProtectBelowLevel`) | `PvpModeTests` | TESTED |
 | Killer mark | 30 s from the first attack, not renewed, gone at death | no public source | `S/Extensions/GameOptions.cs:1040` | CP `OtherConfirmedNumbers`, `PvpModeTests` | CONFIRMED |
-| A challenge nobody answers | stays 10 minutes, as a duel does | no public source | lapses after 30 s; `docs/design/pvp-duels.md` | `PvpManagerTests` | DIFFERENT ON PURPOSE |
+| A challenge nobody answers | stays 10 minutes, as a duel does | no public source | lapses after 10 minutes, one waiting for each pair; `docs/design/pvp-duels.md` | `PvpManagerTests` | TESTED |
 
 ## 12. Party
 
@@ -243,7 +243,7 @@ The short name in the Source column is a link to the page.
 | Tax on a sale | a server setting, 0 when not set (a wiki of today's game says 3 %) | no public source | no tax and no setting | `E2E/PrivateShopTests` | CONFIRMED |
 | Storage page and first password | 45 places, `000000` | [store] | `S/PlayerUtils/StorageWindow.cs:35`, `S/PlayerUtils/StoragePassword.cs:14` | `E2E/StorageTests` (does not compare with 45) | TESTED |
 | Storage fee | 500 yang once | [store] | 500 once per account, with the storage row in one write unit; `Game:Storage:OpenFee`; `S/PlayerUtils/StorageWindow.cs` | `E2E/ClassicBasicsTests` | CONFIRMED |
-| Wait between two openings of the storage | 10 s | no public source | none | - | MISSING |
+| Wait between two openings of the storage | 10 s | no public source | 10 s (`Game:Storage:ReopenSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | One market for the three kingdoms; one channel at opening | three kingdom markets, several channels | - | one of each (owner's decision); `docs/design/player-market.md`, `docs/design/channels.md` | `E2E/MarketTests` | DIFFERENT ON PURPOSE |
 
 ## 15. Horse
@@ -272,10 +272,10 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 33 |
 | CONFIRMED | 49 |
-| TESTED | 8 |
-| DIFFERENT ON PURPOSE | 15 |
-| WRONG | 16 |
-| MISSING | 23 |
+| TESTED | 15 |
+| DIFFERENT ON PURPOSE | 13 |
+| WRONG | 14 |
+| MISSING | 20 |
 | UNKNOWN | 11 |
 | All | 155 |
 
@@ -294,20 +294,15 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 7 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 8 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
 | 9 | Fishing | MISSING | M | E2E: rod and bait catch from a seeded draw |
-| 10 | Body armour must be off to open a shop (not asked), and shops open anywhere here, in villages only | WRONG | S | E2E: a worn body armour refuses the opening; the place waits for the owner |
-| 11 | Protection up to level 30 | WRONG | S | The default of the option is 15 |
-| 12 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
-| 13 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
-| 14 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
-| 15 | No magic attack and magic defence of a player | MISSING | S | A table of both, as the character window shows them; the damage does not change |
-| 16 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
-| 17 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
-| 18 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
-| 19 | No wait between two openings of the storage | MISSING | S | E2E: a second opening waits 10 s |
-| 20 | No protection on entering the game | MISSING | S | Protected 5 s on entry |
-| 21 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
-| 22 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
-| 23 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 10 | Poison can kill, and regeneration goes on under it | WRONG | S | A last tick leaves 1 HP; no regeneration while poisoned |
+| 11 | HP and SP steal work on every hit | WRONG | S | A seeded test: 1 hit in 10 |
+| 12 | Stun and slow from normal hits are shorter | WRONG | S | A table: 2 s, 4 s on a monster, slow 20 s |
+| 13 | No 90 % damage on another empire's map | MISSING | S | The same hit on the two maps |
+| 14 | Alignment goes to the last hitter | WRONG | S | Two attackers: the one with most damage gets it |
+| 15 | Only the attacker role in a party; leaving inside a dungeon | MISSING | M | A test a role; refused inside a copy |
+| 16 | A metin's monsters give it no share of their experience | MISSING | S | Half the experience with a stone's monster |
+| 17 | Mining, positive rank drop bonus, items lost with a negative rank, item that halves the loss | MISSING | M | A table or E2E each |
+| 18 | Belt, guild skills and land, horse armour floor, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
