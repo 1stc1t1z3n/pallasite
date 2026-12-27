@@ -137,6 +137,7 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     /// <summary>A character was deleted (his row went with him): the ones online who had him as their partner lose the pair, on the tick</summary>
     public void PartnerDeleted(uint deletedId)
     {
+        NotePairChanged();
         foreach (var other in world.GetPlayers())
         {
             if (other is not PlayerEntity { Marriage: { } view } online || view.PartnerId != deletedId) continue;

@@ -181,6 +181,37 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task AMarble_RefusedAfterItsUserLeft_LeavesTheEarlierOneSavedWithItsTimeLeftAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var service = MarbleService();
+        _player.AddAffect(FishingService.MarbleAffect, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
+        var marble = new ItemInstance { ItemId = MARBLE_ITEM, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(marble)).Should().BeTrue();
+        await Queue.FlushAsync();
+        // the row as an older save left it: more time than he has now
+        await _db.PlayerAffects.Where(x => x.PlayerId == _player.Player.Id && x.Type == FishingService.MarbleAffect)
+            .ExecuteUpdateAsync(x => x.SetProperty(a => a.Duration, 1000), ct);
+        await FailOnAsync(FAIL_DELETE);
+
+        var use = service.TryUseAsync(_player, marble);
+        _player.LeftTheGame = true;
+        try
+        {
+            await use;
+        }
+        catch (DeadLetterException)
+        {
+            // the unit is refused
+        }
+
+        await Queue.FlushAsync();
+        _db.ChangeTracker.Clear();
+        (await _db.PlayerAffects.AsNoTracking().SingleAsync(x => x.PlayerId == _player.Player.Id && x.Type == FishingService.MarbleAffect, ct))
+            .Duration.Should().BeInRange(1, 600, "the one he had, with the time it had left");
+    }
+
+    [Fact]
     public async Task AMarble_WhoseUnitIsDone_PutsTheAffectOn()
     {
         var service = MarbleService();

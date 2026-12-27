@@ -1,6 +1,10 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Pallasite.Core.Event;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
@@ -75,6 +79,36 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
             await server.OnTheTickAsync(() => gone = Pl("Viuva1").Marriage is null);
             return gone;
         }, "the pair is gone", ct);
+    }
+
+    private sealed class HookedScopes(IServiceScopeFactory inner) : IServiceScopeFactory
+    {
+        public int Count;
+        public Action? DuringTheFirst;
+
+        public IServiceScope CreateScope()
+        {
+            if (++Count == 1) DuringTheFirst?.Invoke();
+            return inner.CreateScope();
+        }
+    }
+
+    [Fact]
+    public async Task APartnerDeletedWhileThePairIsRead_HasItReadAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await server.EnterGameAsync("leitora1", "Leitora1", ct);
+        await using var _ = ana;
+        var scopes = new HookedScopes(server.Services.GetRequiredService<IServiceScopeFactory>());
+        var marriages = new MarriageService(NullLogger<MarriageService>.Instance, scopes, server.World, TimeProvider.System,
+            server.Services.GetRequiredService<IOptions<GameOptions>>(), server.Services.GetRequiredService<EventSystem>());
+        scopes.DuringTheFirst = () => marriages.PartnerDeleted(4_000_000);
+
+        var read = Task.CompletedTask;
+        await server.OnTheTickAsync(() => read = marriages.EnterAsync(Pl("Leitora1")));
+        await read;
+
+        scopes.Count.Should().Be(2);
     }
 
     [Fact]
