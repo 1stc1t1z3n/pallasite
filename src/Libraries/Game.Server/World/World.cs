@@ -303,7 +303,10 @@ public partial class World : IWorld
         // the keys of a dungeon: with nobody holding one this is the whole of it
         SweepKeys();
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
+        if (_copies.Count > 0) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
     }
+
+    private Marriages.MarriageService? _weddings;
 
     private DungeonManager? _dungeonManager;
     private bool _dungeonManagerLooked;
@@ -350,21 +353,21 @@ public partial class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false)
+    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false, int? weddingCap = null)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
         var made = 0;
         foreach (var existing in _copies)
         {
-            if (existing.ForArena == arena) made++;
+            if (existing.ForArena == arena && existing.ForWedding == weddingCap is not null) made++;
         }
 
-        if (made >= (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies)) return null; // each has its own cap
+        if (made >= (weddingCap ?? (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies))) return null; // each kind has its own cap
 
         if (owner != 0 && WaitingOf(owner) >= Dungeons.MaxWaitingPerOwner) return null;
         var copy = Map.CopyOf(original, ++_copyNumber);
-        (copy.Owner, copy.ForArena) = (owner, arena);
+        (copy.Owner, copy.ForArena, copy.ForWedding) = (owner, arena, weddingCap is not null);
         _copies.Add(copy);
         return copy;
     }

@@ -6,4 +6,7 @@ public enum ESpecialEffect : byte
     NONE = 0,
     CRITICAL = 5,
     PENETRATE = 6,
+
+    /// <summary>The amulet of the lovers' items was just put on</summary>
+    LOVERS_AMULET = 24,
 }

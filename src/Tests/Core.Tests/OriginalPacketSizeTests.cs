@@ -384,11 +384,48 @@ public class OriginalPacketSizeTests
     [Theory]
     [InlineData(ESpecialEffect.CRITICAL, 5)]
     [InlineData(ESpecialEffect.PENETRATE, 6)]
+    [InlineData(ESpecialEffect.LOVERS_AMULET, 24)]
     public void SpecialEffect_Is6(ESpecialEffect effect, byte number)
     {
         var bytes = Serialize(new SpecialEffect { Effect = effect, Vid = 0xA0000001 }, 6, header: 0x72, sequence: false);
 
         bytes.Should().Equal(0x72, number, 0x01, 0x00, 0x00, 0xA0);
+    }
+
+    // TPacketGCLoverInfo (GC 131): header, the name (25: 24 characters and an end byte), the love points (1)
+    [Fact]
+    public void LoverInfo_Is27()
+    {
+        var packet = new LoverInfo { Name = "Ana", Points = 77 };
+        var bytes = Serialize(packet, 27, header: 0x83, sequence: false);
+
+        bytes.Should().Equal(new byte[] { 0x83, (byte)'A', (byte)'n', (byte)'a' }.Concat(new byte[22]).Append((byte)77));
+        ReadsBack(packet, bytes);
+    }
+
+    // the longest name, with its end byte, and a letter past ASCII: one byte each in the client's code page
+    [Theory]
+    [InlineData("Abcdefghijklmnopqrstuvwx", "4162636465666768696A6B6C6D6E6F707172737475767778")]
+    [InlineData("Jo\u00E3o", "4A6FE36F")]
+    public void LoverInfo_WritesTheNameInOneByteALetter(string name, string hex)
+    {
+        var packet = new LoverInfo { Name = name, Points = 7 };
+        var bytes = Serialize(packet, 27, header: 0x83, sequence: false);
+
+        var letters = Convert.FromHexString(hex);
+        bytes.Should().Equal(new byte[] { 0x83 }.Concat(letters).Concat(new byte[25 - letters.Length]).Append((byte)7));
+        ReadsBack(packet, bytes);
+    }
+
+    // TPacketGCLovePointUpdate (GC 132): header, the love points (1)
+    [Fact]
+    public void LovePointUpdate_Is2()
+    {
+        var packet = new LovePointUpdate { Points = 100 };
+        var bytes = Serialize(packet, 2, header: 0x84, sequence: false);
+
+        bytes.Should().Equal(0x84, 100);
+        ReadsBack(packet, bytes);
     }
 
     // TPacketGCFlyTargeting (HEADER_GC_FLY_TARGETING): header, ShooterVID (4), TargetVID (4), x (4), y (4)

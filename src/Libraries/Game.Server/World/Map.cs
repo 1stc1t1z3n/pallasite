@@ -212,6 +212,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy of the arena: it counts against <c>Game:Dungeons:MaxArenaCopies</c> and not against the dungeons' <c>MaxCopies</c></summary>
     internal bool ForArena { get; set; }
 
+    /// <summary>A copy of a wedding (it counts in its own cap)</summary>
+    internal bool ForWedding { get; set; }
+
     /// <summary>Who asked for this copy (a party, for example); 0: nobody. Copies of one owner that wait for their first player are limited</summary>
     internal long Owner { get; set; }
 

@@ -94,7 +94,7 @@ public sealed class MarriageDivorceTests
     }
 
     [Fact]
-    public async Task ADivorceTogether_BothSayYes_BothRingsGo_BothPayHalf_AndTheRowGoesAsync()
+    public async Task ADivorceTogether_BothSayYes_TheRingsStay_BothPayHalf_AndTheRowGoesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = await StartAsync();
@@ -108,8 +108,8 @@ public sealed class MarriageDivorceTests
         await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.Divorced), Timeout, ct);
         await c.B.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.Divorced), Timeout, ct);
 
-        (await StateAsync(server, c.PA)).Should().Be((0, Fortune - 500_000));
-        (await StateAsync(server, c.PB)).Should().Be((0, Fortune - 500_000));
+        (await StateAsync(server, c.PA)).Should().Be((1, Fortune - 500_000));
+        (await StateAsync(server, c.PB)).Should().Be((1, Fortune - 500_000));
         (await RowsAsync(server)).Should().Be(0);
         (c.PA.Marriage, c.PB.Marriage).Should().Be((null, null));
     }
@@ -145,8 +145,8 @@ public sealed class MarriageDivorceTests
         await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.Divorced), Timeout, ct);
         await c.B.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.DivorcedYou, "Sozi1"), Timeout, ct);
 
-        (await StateAsync(server, c.PA)).Should().Be((0, Fortune - 1_000_000));
-        (await StateAsync(server, c.PB)).Should().Be((1, Fortune), "the ring of the other stays in his bag, he paid nothing");
+        (await StateAsync(server, c.PA)).Should().Be((1, Fortune - 1_000_000));
+        (await StateAsync(server, c.PB)).Should().Be((1, Fortune), "the rings stay, and the other paid nothing");
         (await RowsAsync(server)).Should().Be(0);
         (c.PA.Marriage, c.PB.Marriage).Should().Be((null, null));
 
