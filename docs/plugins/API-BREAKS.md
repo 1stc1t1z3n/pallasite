@@ -25,7 +25,7 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 Not breaking: `MoveReason.Brewed` (45, what a brew takes and gives) is new.
 
-## Quest texts: new keys in `sino_01`, `sino_02` and `sino_06`
+## Quest texts: new keys in `sino_01`, `sino_02`, `sino_05` and `sino_06`
 
 Nothing breaks for a plugin. A realm that replaces lines of these quests in its own `quests/<id>.json` has to change the keys, because each talk is now one text that wraps by
 itself where it was several lines cut by hand.
@@ -41,9 +41,15 @@ itself where it was several lines cut by hand.
 | | `armor.1` to `armor.6` | `armor.hello` |
 | | `armor.rewarded.1` to `.3` | `armor.rewarded` |
 | | `buy.step`, `equip.step` | `potion.step`, `worn.step` |
+| `sino_05` | `captain.1` to `captain.3` | `captain.hello` |
+| | `captain.4` to `captain.6` | `captain.group` |
+| | `captain.rewarded.1` to `.4` | `captain.rewarded` |
+| `sino_06` | `trial.1` to `trial.6` | `trial.hello` |
+| | `trial.7` to `trial.9` | `trial.wolves` |
+| | `trial.rewarded.1` to `.4` | `trial.rewarded` |
 
-These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full` and `armor.busy` (the server's own words are used;
-`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of these two and `trial.back` of `sino_06`.
+These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full`, `armor.busy`, `captain.full`, `captain.busy`, `trial.full` and `trial.busy` (the server's own words are used;
+`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`.
 
 ## Questions to the player: `InternalQuest.AskAsync` has a plain no, and returns `QuestionAnswer?`
 
