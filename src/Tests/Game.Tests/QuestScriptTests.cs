@@ -18,6 +18,9 @@ namespace Game.Tests;
 /// <summary>The quest language (docs/design/quests/quest-language.md): what is read, what is refused and in which words, and what an event asks of the memory</summary>
 public sealed class QuestScriptTests
 {
+    private const string LongText = "\"Abate todos os lobos que vires " + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + "e fica aqui..................." + "\"";
+    private const string Fifty = "e depois volta outra vez a falar comigo na praça, ";
+
     private static readonly string Good = """
         // The Captain asks for wolves.
         quest hunt "A Caçada" | "The Hunt"
@@ -93,12 +96,19 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'raise skill', 'count' and 'talk'.")]
-    [InlineData("kill 10 wolf", "bring 10 wolf", "hunt.quest, line 23, column 18: 'bring' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
+    [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
+    [InlineData("kill 10 wolf", "bring 10 potion to smith", "hunt.quest, line 22, column 6: things are brought to 'smith', but the step 'field' has no 'on talk smith': that is also what he says when he takes them.")]
+    [InlineData("    back to captain", "    drop potion from wulf 20% up to 5\n    back to captain", "hunt.quest, line 24, column 22: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
+    [InlineData("    back to captain", "    drop potion from wolf 0% up to 5\n    back to captain", "hunt.quest, line 24, column 27: the chance goes from 1 to 100.")]
+    [InlineData("    back to captain", "    drop potion from wolf 20%\n    back to captain", "hunt.quest, line 24, column 29: the line ends too early: 'up' is missing.")]
+    [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman.")]
+    [InlineData("kill 10 wolf", "win 10 wolf", "hunt.quest, line 23, column 18: 'win' is a word of the language that this server does not have yet.")]
     [InlineData("kill 10 wolf", "kill 0 wolf", "hunt.quest, line 23, column 23: how many goes from 1 to 10000.")]
     [InlineData("if not done {", "fi not done {", "hunt.quest, line 27, column 9: 'fi' is not something an event does. Did you mean 'if'?")]
     [InlineData("\"Abate lobos.\" | \"Slay wolves.\"", "\"Abate lobos.\"", "hunt.quest, line 18, column 18: the English text is missing: \"português\" | \"english\".")]
-    [InlineData("\"Abate lobos.\"", "\"Abate todos os lobos que vires antes que cheguem perto\"", "hunt.quest, line 18, column 18: the Portuguese text is 54 letters long. A line of a talk has room for 50.")]
+    [InlineData("\"Abate lobos.\"", LongText, "hunt.quest, line 18, column 18: the Portuguese text is 611 letters long. A text of a talk has room for 600.")]
     [InlineData("\"Abate lobos.\"", "\"Abate lobos.", "hunt.quest, line 18, column 18: a quote (\") is missing on this line.")]
     [InlineData("\"{left:wolves} left.\"", "\"Some left.\"", "hunt.quest, line 28, column 48: the English text does not have '{left:wolves}', which the Portuguese one has.")]
     [InlineData("captain: wait", "captain: wiat", "hunt.quest, line 41, column 26: there is no text called 'wiat' in this quest. Did you mean 'wait'?")]
@@ -344,7 +354,7 @@ public sealed class QuestScriptTests
     public void TheExamplesOfThePageForWriters_AreRightAndInForm()
     {
         var all = Documented();
-        all.Should().HaveCount(3);
+        all.Should().HaveCount(4);
         foreach (var (name, script) in all)
         {
             Compile(script, name).Faults.Should().BeEmpty(name);
@@ -402,6 +412,39 @@ public sealed class QuestScriptTests
         var script = Compile(Good).Quest!.Script!;
         ScriptTools.Describe(script, pt: false, new GameMarkNames(null, null)).Should().Be("The Hunt (hunt)\n  Who: captain (20355), level 5+\n  field: kill 10 wolf (102) or wolf (103). Then back to captain (20355)\n  Prize: 100 experience, 2 potion (27001)\n");
         ScriptTools.Describe(script, pt: true, new GameMarkNames(null, null)).Should().StartWith("A Caçada (hunt)\n  Quem: captain (20355), nível 5+\n  field: matar 10 wolf (102)");
+    }
+
+    /// <summary>What is brought and what falls are read, told in the summary, and there for the checks of the realm's items</summary>
+    [Fact]
+    public void BringAndDrop_AreReadAndTold()
+    {
+        var script = Good.Replace("goal wolves: kill 10 wolf", "drop claw from wolf 20% up to 5\n    goal wolves: bring 5 claw to captain", StringComparison.Ordinal)
+            .Replace("item potion = 27001", "item potion = 27001\nitem claw = 30028\nitem weapon = by class {\n    warrior 10\n    ninja 11\n    sura 12\n    shaman 13\n}", StringComparison.Ordinal)
+            .Replace("item 2 potion", "item 2 potion for ninja, sura path b\n                    item 1 weapon", StringComparison.Ordinal);
+
+        var (quest, faults) = Compile(script);
+
+        faults.Should().BeEmpty();
+        var step = quest!.Script!.Steps[0];
+        step.Goals.Should().ContainSingle(g => g.Kind == GoalKind.Bring && g.Item == 30028 && g.Count == 5 && g.Npc == 20355);
+        step.Drops.Should().ContainSingle().Which.Should().BeEquivalentTo(new DropDef([102, 103], 30028, 20, 5));
+        quest.Steps[0].Drops.Should().HaveCount(1, "the server binds what a quest drops, and checks it");
+        quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should()
+            .Equal((27001u, "ninja,sura", "b"), (10u, "warrior", ""), (11u, "ninja", ""), (12u, "sura", ""), (13u, "shaman", ""));
+        ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("field: bring 5 claw (30028) to captain (20355)").And.Contain("claw (30028): 20% from wolf (102) or wolf (103)");
+        Compile(script.Replace("    sura 12\n", "", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'weapon' has nothing for sura. Every class must be there.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheOldLinesOfOnePerson_AreJoinedIntoOneText()
+    {
+        const string Old = "step s {\n    on talk a {\n        a: \"Um *dois*\" | \"One *two*\"\n        a: \"*três* {item:x}\" | \"*three* {item:x}\"\n        a: \"quatro.\" |\n            \"four.\"\n        page\n        a: \"Cinco.\" | \"Five.\"\n        // a note\n        a: \"Seis.\" | \"Six.\"\n        a: @seven \"Sete.\" | \"Seven.\"\n        tell \"Oito,\" | \"Eight,\"\n        tell \"nove.\" | \"nine.\"\n    }\n}\n";
+
+        var joined = ScriptTools.Join(Old);
+
+        joined.Should().Be("step s {\n    on talk a {\n        a: \"Um *dois três* {item:x} quatro.\" | \"One *two three* {item:x} four.\"\n        page\n        a: \"Cinco.\" | \"Five.\"\n        // a note\n        a: \"Seis.\" | \"Six.\"\n        a: @seven \"Sete.\" | \"Seven.\"\n        tell \"Oito, nove.\" | \"Eight, nine.\"\n    }\n}\n");
+        ScriptTools.Join(joined!).Should().Be(joined);
+        ScriptTools.Join("step s {\n").Should().BeNull();
     }
 
     // ---- the hot path

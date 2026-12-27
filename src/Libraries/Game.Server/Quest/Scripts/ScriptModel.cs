@@ -9,7 +9,11 @@ internal delegate int ScriptValue(ScriptQuest quest, ScriptRun? run);
 internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? ByClass = null);
 
 /// <summary>What stands in a place of a text: a number, or another text</summary>
-internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text);
+internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
+{
+    /// <summary>The name of an item that is another one for each class</summary>
+    public uint[]? Item { get; init; }
+}
 
 /// <summary>What an event does, one line of the script each</summary>
 internal abstract record Act(int Line);
@@ -43,15 +47,21 @@ internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(L
 /// </summary>
 internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line);
 
-internal enum GoalKind { Kill, Talk, RaiseSkill, Count }
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring }
 
-internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint Npc, string TextKey);
+/// <param name="Flag">The saved name that counts it, or null for a talk</param>
+/// <param name="Npc">Whom to talk to, or whom to bring the <paramref name="Item"/> to</param>
+internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint Npc, string TextKey, uint Item = 0);
 
 internal sealed class ScriptStep
 {
     public required string Name { get; init; }
     public required int Index { get; init; }
     public List<ScriptGoal> Goals { get; } = [];
+
+    /// <summary>What falls for this player only, while he is in the step</summary>
+    public List<DropDef> Drops { get; } = [];
+
     public uint BackNpc { get; set; }
     public string? BackKey { get; set; }
     public string? BackName { get; set; }

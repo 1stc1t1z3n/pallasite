@@ -201,7 +201,7 @@ internal sealed partial class QuestManager
                 var why = sold.Contains(item) ? "is sold by a shop"
                     : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
                     : others.Contains(item) ? "is the prize or the delivery of another quest" : null;
-                if (why is not null) own.Error(d.Source, $"/steps/{s}/drops/{i}/item", QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. A quest's drop is bound to its owner, so this would bind it for everybody.");
+                if (why is not null) own.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. A quest's drop is bound to its owner, so this would bind it for everybody.");
             }
         }
     }

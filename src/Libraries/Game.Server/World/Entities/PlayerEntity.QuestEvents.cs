@@ -49,6 +49,9 @@ public partial class PlayerEntity
     /// <inheritdoc />
     public bool NoticesAsked => QuestStepsAsked && Connection is IKnowsNewerPackets { KnowsNewerPackets: true };
 
+    /// <summary>The vid of the NPC he gave an item to last: a quest that goes on talking looks at whether he is still near it</summary>
+    internal uint GivingTo { get; set; }
+
     /// <summary>The vid of the NPC whose talk opened the window of the skill path for this player (0: none). The choice is accepted only while it holds</summary>
     internal uint SkillPathOfferedBy { get; private set; }
 

@@ -87,6 +87,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         }
 
         _logger.LogInformation("Item give to {Entity}", entity);
+        if (player is PlayerEntity giver) giver.GivingTo = entity.Vid;
         // Not awaited, like ClickNpcHandler: the quest may answer with a dialog
         GameEventManager.RunWithoutWaiting(
             _events.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);

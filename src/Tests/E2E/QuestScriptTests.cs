@@ -33,12 +33,63 @@ public sealed class QuestScriptTests
 
     private static TestServer NewServer() => new()
     {
-        QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road") },
+        QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road"), ["long_tale.quest"] = Tale.ReplaceLineEndings("\n") },
         ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")),
         GameSettings = o => o.Quests.RefuseBadTexts = true,
         Npcs = [Newcomer.Captain, Newcomer.Guard],
         Copies = [Wolf, 171, 172],
     };
+
+    private const string Tale = """
+        // A person who talks for two pages, in one text.
+        quest long_tale "O Conto" | "The Tale"
+
+        npc guard = 20354
+        npc captain = 20355
+
+        start {
+            from guard
+            level 5 to 5
+            offer {
+                guard: "Quando eu era novo, esta aldeia tinha um sino que se ouvia até ao rio. Tocava de manhã, ao meio-dia e quando havia *perigo a sério, daquele que não espera por ninguém*. Uma noite caiu do céu uma pedra negra e o sino calou-se. Desde então ninguém dorme descansado, e os lobos vêm beber à fonte da praça como se fosse deles. Diz isto ao {npc:captain|Capitão}." |
+                    "Short."
+            }
+        }
+
+        step news {
+            goal talk captain "Contar ao Capitão" | "Tell the Captain"
+
+            on talk captain {
+                finish {
+                    yang 10
+                }
+            }
+        }
+        """;
+
+    /// <summary>A text of any length is written once: it is broken between words into lines of 50 letters and pages of six, for who has the original client</summary>
+    [Fact]
+    public async Task ALongText_WrapsItself_OverLinesAndPagesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Of("clear_road").State.SetName("done")); // the Guard has one quest to speak of
+
+        var first = await s.TalkAsync(s.Guard);
+        first.HasNext.Should().BeTrue();
+        await s.Bot.ContinueQuestAsync(ct);
+        var second = await s.ReadAsync();
+        second.Choices.Should().HaveCount(2);
+
+        var lines = $"{first.Text}\n{second.Text}".ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCountGreaterThan(6).And.OnlyContain(l => l.Length <= 50);
+        string.Join(" ", lines).Should().StartWith("Quando eu era novo, esta aldeia tinha").And.Contain("perigo a sério, daquele que não espera por ninguém. Uma").And.EndWith("Diz isto ao Capitão.");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync("long_tale", "news");
+    }
 
     private sealed record Scene(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Captain, MonsterEntity Guard, CancellationToken Ct)
     {

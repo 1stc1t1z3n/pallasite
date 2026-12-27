@@ -12,7 +12,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// QC-04, M4 "The Cracked Clapper" (sino_04) played by a bot with the real text file: the claws drop from the Alpha and Blue Wolves and their
+/// QC-04, M4 "The Cracked Clapper" (sino_04) played by a bot with the real script: the claws drop from the Alpha and Blue Wolves and their
 /// second kinds, the handover takes only what is missing from the server's own stack, and the reward is the weapon of the class and path.
 /// </summary>
 public sealed class CrackedClapperQuestTests
@@ -21,17 +21,13 @@ public sealed class CrackedClapperQuestTests
 
     private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null, uint clawAntiFlags = 0)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_04.json"))) dir = dir.Parent;
-        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_04.json"), "content", "quests");
         return new TestServer
         {
-            ClawAntiFlags = clawAntiFlags, // as in the realm's table: none; the server binds what the file quest drops
+            ClawAntiFlags = clawAntiFlags, // as in the realm's table: none; the server binds what a quest drops
             ExtraExperience = "6000\n8000\n",
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
-                ["shipped/sino_04.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_04.quest.json")),
+                ["shipped/sino_04.quest"] = Newcomer.Shipped("sino_04.quest"),
                 ["shipped/sino_03.json"] = TwoPaths.StubTexts, // M3 must be on to be done
                 ["shipped/sino_03.quest.json"] = TwoPaths.StubFile,
                 ["shipped/sino_02.json"] = WellEquipped.StubTexts,

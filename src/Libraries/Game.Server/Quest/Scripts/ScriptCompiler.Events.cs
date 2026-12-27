@@ -476,7 +476,12 @@ internal sealed partial class ScriptCompiler
                     case "item":
                         var count = w.Number("how many", 1, 255);
                         var item = w.Next("the name of the item");
-                        items.Add(new ItemDef(Known(_items, item, "item"), (byte)count, [], []));
+                        var numbers = Known(_items, item, "item");
+                        var whom = w.Peek;
+                        var (classes, paths) = For(w);
+                        if (numbers.Length == 1) items.Add(new ItemDef(numbers[0], (byte)count, classes, paths));
+                        else if (classes.Length > 0) throw new ScriptFault(whom, ContentCodes.BadValue, $"'{item.Text}' is already another item for each class: leave 'for' out.");
+                        else items.AddRange(numbers.Select((n, i) => new ItemDef(n, (byte)count, [ClassNames[i]], [])));
                         break;
                     case "set" or "add":
                         sets.Add(Set(word, w));
@@ -513,6 +518,14 @@ internal sealed partial class ScriptCompiler
         }
 
         return pay;
+    }
+
+    /// <summary><c>for ninja path b</c>: who gets it, when not everybody does</summary>
+    private static (string[] Classes, string[] Paths) For(Words w)
+    {
+        if (!w.Take("for")) return ([], []);
+        var classes = OneOf(w, ClassNames, "class");
+        return (classes, w.Take("path") ? OneOf(w, PathNames, "path") : []);
     }
 
     // ---- conditions: every answer is a number, and 0 is no

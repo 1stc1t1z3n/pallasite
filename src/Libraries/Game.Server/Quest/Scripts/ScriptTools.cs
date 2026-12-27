@@ -11,7 +11,7 @@ namespace Pallasite.Game.Quest.Scripts;
 /// </summary>
 internal static class ScriptTools
 {
-    public const string FormatOption = "--format-quests", DescribeOption = "--describe-quests";
+    public const string FormatOption = "--format-quests", DescribeOption = "--describe-quests", JoinOption = "--join";
 
     /// <summary>
     /// The script in the one form: four spaces for each block, one space between words, one empty line between the blocks of the top and between the events of a
@@ -66,6 +66,55 @@ internal static class ScriptTools
         }
     }
 
+    /// <summary>
+    /// The script with the lines that one person says one after the other made one text, which wraps itself. Lines with a name (<c>@key</c>), with a note or an empty
+    /// line between them stay apart. Null when the script cannot be read
+    /// </summary>
+    public static string? Join(string text)
+    {
+        if (Format(text) is not { } formed) return null;
+        var into = new List<string>();
+        (string Who, string Pt, string En)? open = null;
+        var from = formed.Split('\n');
+        var lines = ScriptReader.Lines(formed, (_, _, _) => { });
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var at = i;
+            var words = lines[i];
+            if (words is [.., { Text: "|", Kind: TokenKind.Mark }] && i + 1 < lines.Count) words = [.. words, .. lines[++i]];
+            if (words is [{ Kind: TokenKind.Word } who, .. var speech] && (speech is [{ Text: ":" }, .. var said] || who.Text == "tell" && (said = speech) is not null) &&
+                said is [{ Kind: TokenKind.Text } pt, { Text: "|" }, { Kind: TokenKind.Text } en])
+            {
+                if (open is { } o && o.Who == who.Text && o.Pt.Length + pt.Raw.Length < QuestTexts.TalkMax && o.En.Length + en.Raw.Length < QuestTexts.TalkMax) open = (o.Who, Two(o.Pt, pt.Raw), Two(o.En, en.Raw));
+                else
+                {
+                    Close();
+                    open = (who.Text, pt.Raw, en.Raw);
+                }
+
+                continue;
+            }
+
+            Close();
+            into.AddRange(from[at..(i + 1)]);
+        }
+
+        Close();
+        return Format(string.Join('\n', into));
+
+        void Close()
+        {
+            if (open is not { } o) return;
+            var one = $"{o.Who}{(o.Who == "tell" ? "" : ":")} {o.Pt} |";
+            if (one.Length + o.En.Length < 140) into.Add($"{one} {o.En}");
+            else into.AddRange([one, o.En]);
+            open = null;
+        }
+
+        // the raw texts, with their quotes: a strong that ends one line and begins the next is one
+        static string Two(string a, string b) => a.EndsWith("*\"", StringComparison.Ordinal) && b.StartsWith("\"*", StringComparison.Ordinal) ? $"{a[..^2]} {b[2..]}" : $"{a[..^1]} {b[1..]}";
+    }
+
     private static bool Apart(Token before, Token now) =>
         !(before.Is("(") || now.Is(":") || now.Is(",") || now.Is(")") || now.Is("%") ||
           now.Is("(") && before.Kind == TokenKind.Word && before.Text is not ("and" or "or" or "not" or "if"));
@@ -84,17 +133,20 @@ internal static class ScriptTools
             {
                 GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {string.Join(pt ? " ou " : " or ", g.Monsters.Select(m => Called(m, MarkKind.Monster)))}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npc, MarkKind.Npc)}",
+                GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npc, MarkKind.Npc)}",
                 GoalKind.RaiseSkill => pt ? "pôr um ponto numa habilidade" : "put a point in a skill",
                 _ => $"{shown}: {g.Count}",
             };
         }
+
+        string Whose(ItemDef i) => i.Classes.Length == 0 ? "" : $" [{string.Join("/", i.Classes)}{(i.Paths.Length == 0 ? "" : $" {string.Join("/", i.Paths)}")}]";
 
         string Prize(PayAct p)
         {
             var parts = new List<string>();
             if (p.Reward.Experience > 0) parts.Add($"{p.Reward.Experience} {(pt ? "de experiência" : "experience")}");
             if (p.Reward.Yang > 0) parts.Add($"{p.Reward.Yang} yang");
-            parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}"));
+            parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}{Whose(i)}"));
             return parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts);
         }
 
@@ -110,6 +162,8 @@ internal static class ScriptTools
             into.Append(c, $"  {step.Name}: {string.Join("; ", step.Goals.Select(Goal))}");
             if (step.BackName is not null) into.Append(c, $". {(pt ? "Depois voltar a" : "Then back to")} {Called(step.BackNpc, MarkKind.Npc)}");
             into.Append('\n');
+            foreach (var d in step.Drops)
+                into.Append(c, $"    {Called(d.Item, MarkKind.Item)}: {d.Percent}% {(pt ? "de" : "from")} {string.Join(pt ? " ou " : " or ", d.Monsters.Select(m => Called(m, MarkKind.Monster)))}\n");
         }
 
         foreach (var pay in s.Pays) into.Append(c, $"  {(pay.Mark is null ? pt ? "Prémio" : "Prize" : (pt ? "Pago uma vez, " : "Paid once, ") + pay.Mark)}: {Prize(pay)}\n");
@@ -146,7 +200,7 @@ internal static class ScriptTools
             }
 
             if (ContentFiles.Decode(name, bytes, report) is not { } text) continue;
-            if (Format(text) is not { } formed)
+            if ((args.Contains(JoinOption) ? Join(text) : Format(text)) is not { } formed)
             {
                 ScriptCompiler.Read(name, bytes, report); // a script with a fault is not touched: the faults are said
                 continue;

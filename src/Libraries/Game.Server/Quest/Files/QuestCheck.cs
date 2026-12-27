@@ -111,7 +111,7 @@ public static class QuestCheck
             else definitions.Add(definition);
         }
 
-        var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], report);
+        var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Where(d => d.Script is not null).Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
         foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary);
         FolderFaults(definitions, report);
@@ -153,7 +153,7 @@ public static class QuestCheck
         foreach (var fault in shipped.Faults) report.Warn(fault.File, fault.Pointer, fault.Code, "the shipped file: " + fault.Message);
     }
 
-    private static QuestTexts LoadTexts(List<(string, string)> all, ContentReport report)
+    private static QuestTexts LoadTexts(List<(string, string)> all, HashSet<string> scripts, ContentReport report)
     {
         var recorder = new Recorder();
         var valid = new List<(string, string)>();
@@ -170,7 +170,7 @@ public static class QuestCheck
             }
         }
 
-        var texts = new QuestTexts(recorder, new NullFileProvider(), Options.Create(new GameOptions()));
+        var texts = new QuestTexts(recorder, new NullFileProvider(), Options.Create(new GameOptions())) { ScriptIds = scripts };
         texts.Load(valid);
         foreach (var problem in recorder.Problems)
         {
