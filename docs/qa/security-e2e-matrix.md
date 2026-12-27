@@ -405,7 +405,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Defense:** already exists. **Today: should pass already.** `GetItem`/`IsSpaceAvailable` in
   `src/Libraries/Game.Server/PlayerUtils/Inventory.cs` and `GetItem` in
   `src/Libraries/Game.Server/PlayerUtils/Equipment.cs` check bounds and return null/false;
-  `src/Libraries/Game.Server/PlayerUtils/QuickSlotBar.cs` limits to 8 positions.
+  `src/Libraries/Game.Server/PlayerUtils/QuickSlotBar.cs` limits to 32 positions (four pages of 8).
 - **Bot:** normal (with values by hand).
 
 ### SEC-26 · NPC and shop from a distance
