@@ -27,7 +27,7 @@ public partial class KingdomWarTests
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(int places = 66, TimeProvider? clock = null, string? regen = null)
+    private static async Task<TestServer> StartAsync(int places = 66, TimeProvider? clock = null, string? regen = null, int keyHold = 0)
     {
         var server = new TestServer
         {
@@ -50,6 +50,7 @@ public partial class KingdomWarTests
                 o.KingdomWar.Enabled = true;
                 o.KingdomWar.Places = places;
                 o.KingdomWar.GateSeconds = 1;
+                o.KingdomWar.KeyHoldSeconds = keyHold;
                 o.Restart.TownSeconds = 0;
                 (o.KingdomWar.MinLevel, o.KingdomWar.MaxLevel) = (3, 4); // the seed has five levels
                 o.Maps.Closed = [KingdomWarFileTests.Access, KingdomWarFileTests.Holy];

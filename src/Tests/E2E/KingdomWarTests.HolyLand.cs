@@ -37,6 +37,7 @@ public partial class KingdomWarTests
         await using var red = await EnterAsync(server, "Guerreiro1", ct);
         await using var mate = await EnterAsync(server, "Guerreiro2", ct);
         var yellow = await EnterAsync(server, "Guerreiro3", ct, kingdom: EEmpire.CHUNJO);
+        await using var outside = await EnterAsync(server, "Guerreiro4", ct, kingdom: EEmpire.CHUNJO);
         var npc = await AdministratorAsync(server, "Guerreiro1", ct);
         await GoInAsync(server, red, "Guerreiro1", npc, ct);
         await GoInAsync(server, mate, "Guerreiro2", npc, ct);
@@ -48,7 +49,12 @@ public partial class KingdomWarTests
         await server.OnTheTickAsync(() => CanHit(server, "Guerreiro1", "Guerreiro3").Should().BeFalse("Jinno's gate is shut"));
         clock.Advance(TimeSpan.FromMinutes(16));
         await server.WaitOnTheTickAsync(() => CanHit(server, "Guerreiro1", "Guerreiro3"), "the fight", ct);
-        await server.OnTheTickAsync(() => CanHit(server, "Guerreiro1", "Guerreiro2").Should().BeFalse("one kingdom"));
+        await server.OnTheTickAsync(() =>
+        {
+            CanHit(server, "Guerreiro1", "Guerreiro2").Should().BeFalse("one kingdom");
+            CanHit(server, "Guerreiro4", "Guerreiro1").Should().BeFalse("who is outside hits nobody of the war");
+            CanHit(server, "Guerreiro1", "Guerreiro4").Should().BeFalse();
+        });
 
         // a fall: up at the start with a full life, and nobody may hit him for a while
         await server.OnTheTickAsync(() => Of(server, "Guerreiro3").Die());

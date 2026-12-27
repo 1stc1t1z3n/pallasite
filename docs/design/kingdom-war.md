@@ -48,9 +48,9 @@ from. So a logout in a fight heals nothing.
 
 **On the war grounds** only players of different kingdoms can hit each other. Duels, guild wars, private shops and trade are refused (our choice).
 
-**The key** is for the seal and does not stay in a bag: after `KeyHoldSeconds` (180; our choice) it goes back to the boss's place, with a warning 30 s before,
-and the same character cannot take it again for as long. At the server's run speed (about 6 m a second) 180 s is about 1 km, there and back on a ground 500 m
-across. No map ships: an operator whose ground is larger raises it.
+**A limit on holding the key** (our rule, off: `KeyHoldSeconds` is 0). Set from 30 to 3600, the key is for the seal and does not stay in a bag: after that long
+it goes back to the boss's place, with a warning 30 s before, and the same character cannot take it again for as long. At the server's run speed (about 6 m a
+second) 180 s is about 1 km, there and back on a ground 500 m across. No map ships: an operator picks the number for its ground.
 
 The key is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
 bag of who kills the boss. Only a player of that kingdom can pick it up, and only its own seal takes it; the server checks both. If its holder leaves the ground

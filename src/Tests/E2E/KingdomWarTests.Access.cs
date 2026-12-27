@@ -163,7 +163,7 @@ public partial class KingdomWarTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new Clock();
-        await using var server = await StartAsync(clock: clock);
+        await using var server = await StartAsync(clock: clock, keyHold: 180);
         await using var staff = await OpenAsync(server, ct);
         await using var one = await EnterAsync(server, "Guerreiro1", ct);
         var two = await EnterAsync(server, "Guerreiro2", ct);
@@ -217,6 +217,35 @@ public partial class KingdomWarTests
             await Of(server, "Guerreiro1").PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]);
             Key(server, "Guerreiro1").Should().NotBeNull();
         });
+    }
+
+    [Fact]
+    public async Task WithNoLimitSet_TheKeyStaysInTheBagAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        await using var red = await EnterAsync(server, "Guerreiro1", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, red, "Guerreiro1", npc, ct);
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await server.WaitOnTheTickAsync(() => Key(server, "Guerreiro1") is not null, "the key", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(155));
+            War(server).Update();
+            clock.Advance(TimeSpan.FromSeconds(60));
+            War(server).Update();
+            Key(server, "Guerreiro1").Should().NotBeNull();
+        });
+
+        // a line sent after it: had the warning gone out, it would have come first
+        await server.OnTheTickAsync(() => War(server).Close());
+        var (warning, later) = (Pt(Texts.KingdomWar.KeyWarning, 30), Pt(Texts.KingdomWar.SignUpClosed));
+        var first = await red.WaitForAsync<ChatOutcoming>(m => m.Message == warning || m.Message == later, Timeout, ct);
+        first.Message.Should().Be(later);
     }
 
     [Fact]

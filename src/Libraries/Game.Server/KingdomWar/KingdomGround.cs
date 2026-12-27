@@ -89,7 +89,7 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
 
     /// <summary>
     /// Once a tick. There is one key, and it cannot be lost: with nobody who holds it and none on the ground, it lies at the boss's place.
-    /// Nor does it stay in a bag: after <c>KeyHoldSeconds</c> in all, dropped and taken again or not, it goes back there
+    /// With <c>KeyHoldSeconds</c> set it does not stay in a bag: after that long in all, dropped and taken again or not, it goes back there
     /// </summary>
     public void KeepTheKey(World.World world)
     {
@@ -109,6 +109,7 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
 
     private void Count(PlayerEntity holder, TimeSpan step, long now)
     {
+        if (_holdLimit == TimeSpan.Zero) return;
         if (!_holds.TryGetValue(holder.Player.Id, out var hold)) _holds[holder.Player.Id] = hold = new KeyHold();
         hold.Held += step;
         var left = _holdLimit - hold.Held;
