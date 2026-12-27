@@ -20,7 +20,7 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "place", "server", "use", "daily", "arrive", "win", "wait", "hand", "limit", "take", "together", "spawn", "move", "notice", "bonus",
+        "boss", "place", "server", "use", "daily", "arrive", "wait", "hand", "limit", "take", "together", "spawn", "move", "notice", "bonus",
         "pick", "let", "forget", "chance", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
     };
 
@@ -584,7 +584,7 @@ internal sealed partial class ScriptCompiler
     private void Count(ScriptStep step, Words w, Token name)
     {
         w.Need(":");
-        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'bring', 'buy', 'wear', 'raise skill' or 'count')");
+        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill' or 'count')");
         ScriptGoal goal;
         switch (kind.Text)
         {
@@ -592,6 +592,13 @@ internal sealed partial class ScriptCompiler
                 var count = w.Number("how many", 1, 10_000);
                 var monster = w.Next("the name of the monster");
                 goal = new ScriptGoal(GoalKind.Kill, name.Text, count, Known(_monsters, monster, "monster"), [], "");
+                if (w.Take("with"))
+                {
+                    w.Need("party");
+                    w.Need("of");
+                    goal = goal with { Party = w.Number("the party", 2, Pallasite.API.Game.Party.PartyData.MaxMembers) };
+                }
+
                 break;
             case "bring":
                 var brought = w.Number("how many", 1, 10_000);
@@ -606,6 +613,13 @@ internal sealed partial class ScriptCompiler
             case "wear":
                 goal = new ScriptGoal(GoalKind.Wear, name.Text, 1, [], [], "") { Worn = Known(_items, w.Next("the name of the item"), "item") };
                 break;
+            case "finish":
+                w.Need("duel");
+                var level = w.Take("level") ? w.Number("the level", 1, 250) : 0;
+                var another = w.Take("other");
+                if (another) w.Need("account");
+                goal = new ScriptGoal(GoalKind.Duel, name.Text, 1, [], [], "") { OtherLevel = level, OtherAccount = another };
+                break;
             case "raise":
                 w.Need("skill");
                 goal = new ScriptGoal(GoalKind.RaiseSkill, name.Text, 1, [], [], "");
@@ -615,7 +629,7 @@ internal sealed partial class ScriptCompiler
                 goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], [], "");
                 break;
             default:
-                throw Unknown(kind, ["kill", "bring", "buy", "wear", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'raise skill', 'count' and 'talk'.");
+                throw Unknown(kind, ["kill", "bring", "buy", "wear", "finish", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.");
         }
 
         goal = goal with { TextKey = StepText(w, name.Text + ".step") };

@@ -1,0 +1,64 @@
+// The stone that fell in the fields. It needs a group of at least two; every group that hit it and is
+// near when it falls has it counted. The Captain pays with the first armor of the player's class.
+quest sino_05 "A Pedra Caída" | "The Fallen Stone"
+
+npc captain = 20355
+monster stone_of_the_fields = 8002
+
+item armor = by class {
+    warrior 11210
+    ninja 11410
+    sura 11610
+    shaman 11810
+}
+
+full @captain.full "Arranja espaço no inventário e volta." | "Make room in your bag and come back."
+busy @captain.busy "Estou ocupado. Volta a falar comigo." | "I am busy. Talk to me again."
+
+start {
+    from captain
+    level 10 otherwise @captain.green "Ainda és verde para isto. Volta no nível 10." | "Still too green for this. Come back at level 10."
+    after sino_04
+    offer {
+        captain: @captain.1 "O Ferreiro tem razão. A pedra é uma Metin," | "The Smith is right. The stone is a Metin,"
+        captain: @captain.2 "e uma Metin envenena tudo à volta dela." | "and a Metin poisons all around it."
+        captain: @captain.3 "Sozinho não lhe fazes mossa." | "Alone, you will not dent it."
+        a_group()
+    }
+}
+
+step stone {
+    goal stone: kill 1 stone_of_the_fields with party of 2 @stone.step "Destruir a Metin com um grupo" | "Destroy the Metin with a group"
+    letter "Destrói a Metin com um grupo." | "Destroy the Metin with a group."
+
+    on talk captain {
+        a_group()
+    }
+
+    on done {
+        go fell
+    }
+}
+
+step fell {
+    goal talk captain @fell.step "Voltar ao Capitão" | "Go back to the Captain"
+    letter "Volta ao Capitão." | "Go back to the Captain."
+
+    on talk captain {
+        finish {
+            experience 15000
+            yang 8000
+            item armor
+        }
+        captain: @captain.rewarded.1 "Ouvi-a rebentar daqui. A terra já respira." | "I heard it burst from here. The land breathes."
+        captain: @captain.rewarded.2 "Leva isto, que bem o ganhaste." | "Take this, you earned it."
+        captain: @captain.rewarded.3 "Quando fores mais forte, volta. Quero ver" | "When you are stronger, return. I want to see"
+        captain: @captain.rewarded.4 "do que és capaz frente a outra pessoa." | "what you can do against another person."
+    }
+}
+
+piece a_group() {
+    captain: @captain.4 "Junta um grupo de pelo menos 2 pessoas" | "Form a group of at least 2 people"
+    captain: @captain.5 "e destruam-na. Para convidar alguém, clica" | "and destroy it. To invite someone, click"
+    captain: @captain.6 "no jogador e escolhe «Grupo»." | "the player and choose «Party»."
+}
