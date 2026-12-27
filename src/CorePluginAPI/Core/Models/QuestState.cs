@@ -6,8 +6,8 @@ namespace Pallasite.API.Core.Models;
 /// <param name="QuestId">The stable id of the quest (<c>[Quest("sino_01")]</c>), not the name of its class</param>
 /// <param name="State">The state name, "" for none</param>
 /// <param name="Flags">The flags, never with a 0 (a flag at 0 is a flag that is not there)</param>
-/// <param name="Replaces">Old ids (aliases) of the quest whose rows this one replaces: written once, on the first
-/// save after a rename</param>
+/// <param name="Replaces">Old ids (aliases) of the quest whose rows this one replaces: every save of the quest names them, so a
+/// first save that the database refused is made good by the next</param>
 public sealed record QuestStateData(string QuestId, string State, IReadOnlyList<KeyValuePair<string, int>> Flags,
     IReadOnlyList<string>? Replaces = null);
 

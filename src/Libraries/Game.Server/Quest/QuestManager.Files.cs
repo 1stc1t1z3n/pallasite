@@ -201,14 +201,15 @@ internal sealed partial class QuestManager
                 var why = sold.Contains(item) ? "is sold by a shop"
                     : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
                     : others.Contains(item) ? "is the prize or the delivery of another quest" : null;
-                if (why is not null) own.Error(d.Source, $"/steps/{s}/drops/{i}/item", QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. A quest's drop is bound to its owner, so this would bind it for everybody.");
+                if (why is not null) own.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. A quest's drop is bound to its owner, so this would bind it for everybody.");
             }
         }
     }
 
     /// <summary>
     /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
-    /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound
+    /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound.
+    /// It must stay: the "up to" of a drop counts what he carries, so with an item that could be given away or stored a quest would drop it without an end
     /// </summary>
     private void BindDrops()
     {
@@ -223,6 +224,9 @@ internal sealed partial class QuestManager
 
         if (bound.Count > 0) _logger.LogInformation("Quests: {Count} items bound to their owner (not given, sold, stored, put in a shop or on the ground): {Items}", bound.Count, string.Join(", ", bound));
     }
+
+    /// <summary>Every item number the quests from files give, ask for or drop</summary>
+    internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
 
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
         (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Script?.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));

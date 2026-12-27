@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using CsCheck;
 using Pallasite.Game.Quest;
 using Xunit;
 
@@ -7,6 +8,62 @@ namespace Game.Tests;
 /// <summary>The marks of a quest text (quests-from-files.md, 5c): read once, shown plain to the original client and as tokens to our window</summary>
 public sealed class QuestMarksTests
 {
+    private sealed class LongNames : IMarkNames
+    {
+        public string? NameOf(MarkKind kind, string arg) => "Garra de Lobo Azul";
+
+        public uint IdOf(MarkKind kind, string arg) => 7;
+    }
+
+    private static string[] Wrapped(string template, int max = 20) =>
+        [.. QuestMarks.Wrap(QuestMarks.Parse(template, [])!, new LongNames(), max).Select(l => (l.Goes ? "+" : "") + QuestMarks.RenderPlain(l.Pieces, new LongNames(), []))];
+
+    [Fact]
+    public void Wrap_BreaksBetweenWords_NeverInsideAName()
+    {
+        Wrapped("Traz-me cinco garras de lobo, depressa.").Should().Equal("Traz-me cinco garras", "+de lobo, depressa.");
+        Wrapped("Traz {item:7}, e volta.").Should().Equal("Traz", "+Garra de Lobo Azul,", "+e volta.");
+        Wrapped("Um.{p}Dois e três.").Should().Equal("Um.", "Dois e três.");
+        Wrapped("aaaaaaaaaaaaaaaaaaaaaaaaa b").Should().Equal("aaaaaaaaaaaaaaaaaaaa", "+aaaaa b");
+        Wrapped("").Should().BeEmpty();
+    }
+
+    /// <summary>A strong that goes over the end of a line is closed there and opened again, so a line and a page stand alone</summary>
+    [Fact]
+    public void Wrap_ClosesAStrongAtTheEndOfALine()
+    {
+        var lines = QuestMarks.Wrap(QuestMarks.Parse("Lê: *do céu caiu a noite em pedaços*.", [])!, new LongNames(), 12);
+
+        lines.Should().HaveCountGreaterThan(2);
+        lines.Should().OnlyContain(l => l.Pieces.Count(p => p.Kind == PieceKind.Strong) % 2 == 0);
+        string.Join(" ", lines.Select(l => QuestMarks.RenderPlain(l.Pieces, new LongNames(), []))).Should().Be("Lê: do céu caiu a noite em pedaços.");
+    }
+
+    /// <summary>The window wraps by itself: a line that goes on is joined to the one before, another text is a new paragraph</summary>
+    [Fact]
+    public void TheWindow_GetsTheTextWhole()
+    {
+        List<WrappedLine> lines = [.. QuestMarks.Wrap(QuestMarks.Parse("Traz cinco garras de lobo.", [])!, Known, 12), .. QuestMarks.Wrap(QuestMarks.Parse("Depressa.", [])!, Known, 12)];
+
+        lines.Should().HaveCount(4);
+        System.Text.Encoding.UTF8.GetString(QuestWindow.BodyOf(lines, Known)).Should().Be("Traz cinco garras de lobo.\u0004Depressa.");
+    }
+
+    private static readonly string[] Bits = ["a", "lobo", "extraordinariamente", "{item:7}", "*x", "y*", " ", "  ", "{p}", "{{", "é,"];
+
+    [Fact]
+    public void Wrap_OfAnyText_KeepsEveryWord_AndNoLineIsTooLong() =>
+        Gen.Select(Gen.Int[0, Bits.Length - 1].Select(i => Bits[i]).Array[0, 40], Gen.Int[18, 50]).Sample((parts, max) =>
+        {
+            if (QuestMarks.Parse(string.Concat(parts), []) is not { } pieces) return;
+            var lines = QuestMarks.Wrap(pieces, new LongNames(), max);
+            var shown = lines.Select(l => QuestMarks.RenderPlain(l.Pieces, new LongNames(), [])).ToArray();
+            string.Concat(shown).Replace(" ", "", StringComparison.Ordinal).Should().Be(QuestMarks.RenderPlain(pieces, new LongNames(), []).Replace(" ", "", StringComparison.Ordinal));
+            lines.Should().OnlyContain(l => l.Pieces.Count(p => p.Kind == PieceKind.Strong) % 2 == 0);
+            // only what is glued to a name may go over
+            shown.Should().OnlyContain(s => s.Length > 0 && (s.Length <= max || !s.Contains("  ", StringComparison.Ordinal) && s.Contains("Garra", StringComparison.Ordinal)));
+        });
+
     private sealed class Names(Dictionary<(MarkKind, string), string> known) : IMarkNames
     {
         public string? NameOf(MarkKind kind, string arg) => known.GetValueOrDefault((kind, arg));

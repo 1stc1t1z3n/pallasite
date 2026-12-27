@@ -48,6 +48,38 @@ public sealed class QuestCheckTests : IDisposable
         code.Should().Be(0);
     }
 
+    /// <summary>A map that a script asks about and the realm does not have: the question would never be true</summary>
+    [Fact]
+    public async Task AMapTheRealmDoesNotHave_IsAWarning_WithTheData()
+    {
+        Write("q_map.quest", """
+            quest q_map "Mapa" | "Map"
+            npc captain = 20355
+            start {
+                from captain
+                offer {
+                    if map is village or map is not vilage {
+                        captain: "Olá." | "Hello."
+                    }
+                }
+            }
+            step talk {
+                goal talk captain "Falar" | "Talk"
+                on talk captain {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+            """);
+        Write("atlasinfo.txt", "village\t409600\t896000\t4\t5\n");
+        using var output = new StringWriter();
+
+        await QuestCheck.RunAsync(["--check-quests", Path.Combine(_folder, "q_map.quest"), "--data", _folder, "--text"], output, TestContext.Current.CancellationToken);
+
+        output.ToString().Should().Contain("'map is vilage' is never true").And.NotContain("'map is village'").And.Contain("line 6");
+    }
+
     [Fact]
     public async Task EveryFaultComesAtOnce_FromTheFiles_TheTextsAndTheFolder()
     {
@@ -63,6 +95,37 @@ public sealed class QuestCheckTests : IDisposable
         codes.Should().Contain([("q_three.quest.json", "unknown_field"), ("q_one.quest.json", "over_limit"), ("q_one.quest.json", "unknown_quest"), ("q_one.quest.json", "circular_after"), ("q_one.json", "bad_text"), ("q_two.quest.json", "unknown_text_key")]);
         code.Should().Be(1);
         faults.EnumerateArray().Should().OnlyContain(f => f.GetProperty("message").GetString()!.Length > 0 && f.GetProperty("severity").GetString() != null);
+    }
+
+    /// <summary>A quest begins at every number of its person, so the other quest of the second number is found too</summary>
+    [Fact]
+    public async Task AQuestOnTheSecondNumberOfAPerson_IsAWarningToo()
+    {
+        Write("q_one.quest.json", Definition("q_one"));
+        Write("q_one.json", Texts);
+        Write("q_two.quest", """
+            // A test.
+            quest q_two "Dois" | "Two"
+            npc guardian = 20354, 20355
+            start {
+                from guardian
+                offer {
+                    guardian: "Olá." | "Hello."
+                }
+            }
+            step talk {
+                goal talk guardian "Falar" | "Talk"
+                on talk guardian {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var (_, faults) = await RunAsync(_folder);
+
+        faults.EnumerateArray().Select(f => f.GetProperty("code").GetString()).Should().Equal("same_npc_overlap");
     }
 
     [Fact]

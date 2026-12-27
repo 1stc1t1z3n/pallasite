@@ -748,8 +748,7 @@ public class MigrateTests(TestDatabases databases)
                 cfg.ClearProviders();
                 cfg.AddSerilog(new LoggerConfiguration()
                     .WriteTo.Console()
-                    .WriteTo.Console()
-                    .MinimumLevel.Debug()
+                    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", Serilog.Events.LogEventLevel.Warning)
                     .CreateLogger());
             })
             .AddSingleton(hostEnvironment ?? Substitute.For<IHostEnvironment>())

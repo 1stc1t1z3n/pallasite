@@ -3,6 +3,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -26,7 +27,7 @@ public partial class PlayerEntity
         var health = HorseRules.Health(Player, now, _horse);
         if (health == 0) return Texts.Horse.Dead;
         if (health >= HorseRules.MaxHealth(Player.HorseLevel)) return Texts.Horse.NotHungry;
-        food ??= Inventory.Items.FirstOrDefault(i => i.Window == WindowType.INVENTORY && i.ItemId == suits);
+        food ??= Inventory.Items.OfNumber(suits).FirstOrDefault(i => i.Window == WindowType.INVENTORY);
         if (food is null) return Texts.Horse.NoFood;
 
         var (kept, outMs, outSince) = (Player.HorseHealth, Player.HorseOutMs, Player.HorseOutSince);
@@ -54,7 +55,7 @@ public partial class PlayerEntity
         var now = UtcNow.UtcDateTime;
         if (HorseRules.Health(Player, now, _horse) > 0) return Texts.Horse.NotDead;
         var herbId = HorseRules.HerbOf(Player.HorseLevel);
-        if (Inventory.Items.FirstOrDefault(i => i.Window == WindowType.INVENTORY && i.ItemId == herbId) is not { } herb) return Texts.Horse.NoHerb;
+        if (Inventory.Items.OfNumber(herbId).FirstOrDefault(i => i.Window == WindowType.INVENTORY) is not { } herb) return Texts.Horse.NoHerb;
 
         var before = (Player.HorseHealth, Player.HorseStamina, Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs);
         await UseOneAsync(herb, effect: () => HorseRules.Revive(Player),

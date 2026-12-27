@@ -6,6 +6,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Horse;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.Quest;
 
@@ -184,7 +185,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
 
     // ---- a normal step
 
-    private static ItemInstance? Bag(PlayerEntity p, uint item) => p.Inventory.Items.FirstOrDefault(i => i.ItemId == item);
+    private static ItemInstance? Bag(PlayerEntity p, uint item) => p.Inventory.Items.OfNumber(item).FirstOrDefault();
 
     private Task StartAsync(PlayerEntity p)
     {

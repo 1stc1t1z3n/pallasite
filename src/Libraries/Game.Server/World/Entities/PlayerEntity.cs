@@ -506,6 +506,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _reflectPercent = battle?.ReflectPercent ?? 100;
         _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
         _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
+        (_berserkAtFullK, _fearAtFullK) = (battle?.BerserkDamageTakenPercent ?? 25, battle?.FearPercent ?? 30);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
@@ -688,6 +689,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
+        RefreshLoversOfThePair();
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -1452,6 +1454,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
+        if (attacker is MonsterEntity) NoteMonsterFight();
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
@@ -1737,6 +1740,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             CopyPlace = null;
         }
 
+        LetKeysFall(); // any way out of where he stands: before the warp's save
         _logger.LogInformation("Warp!");
         ClearFlyTargets();
         var packet = new Warp
@@ -3147,6 +3151,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
             TickWornTime();
+            RefreshLovers();
             TickQuestArrows();
         }
 
@@ -3272,7 +3277,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </para>
     /// </summary>
     internal bool IsHeld(ItemInstance item) =>
-        IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
+        IsKey(item) || IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
         (Inventory is Inventory bag && bag.IsBusy(item));
 
     internal Inventory Bag => (Inventory)Inventory;
@@ -4199,6 +4204,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100)); // each bonus on the result of the last
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
+        if (Marriage is not null && Lovers.Experience > 0) scaled = (int)Math.Min(int.MaxValue, (long)scaled * (100 + Lovers.Experience) / 100);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
         // no chance, no roll
         return chance > 0 ? PlayerUtils.BonusRules.Experience(scaled, chance, RollInclusive(1, 100), _expDoubleFactor) : scaled;
@@ -4240,7 +4246,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Queues the row of an item (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItem(ItemInstance item)
     {
-        if (!_deadLettered) _writeBehind?.SaveItem(item, _session);
+        if (!_deadLettered && KeyRunOf(item) is null) _writeBehind?.SaveItem(item, _session);
     }
 
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
@@ -4330,7 +4336,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Queues the delete of the item's row in the bag (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItemDelete(ItemInstance item)
     {
-        if (!_deadLettered) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
+        if (!_deadLettered && !item.IsKey && KeyRunOf(item) is null) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
     }
 
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
@@ -4365,6 +4371,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         ArgumentNullException.ThrowIfNull(item);
         if (RefuseInMatch() || RefuseHidden()) return;
+        if (KeyRunOf(item) is { } run)
+        {
+            if (count <= item.Count && TryTakeDrop()) run.DropKey(this, item);
+            return;
+        }
+
         using var move = MoveScope.Begin(MoveReason.Dropped);
         if (count > item.Count)
         {
@@ -4529,6 +4541,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (this.DistanceTo(groundItem) > PICKUP_MAX_DISTANCE)
         {
+            return;
+        }
+
+        if (groundItem is GroundItem { KeyOf: { } keys } key)
+        {
+            keys.PickKey(this, key);
             return;
         }
 
@@ -4933,6 +4951,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public async Task<bool> DestroyItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsKey(item)) return false; // a key of a dungeon is not destroyed by hand
         using var move = MoveScope.BeginIfNone(MoveReason.Destroyed);
         Bag.Mark(item);
         try
@@ -5708,6 +5727,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             ReviveProtected = false;
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
+        else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });

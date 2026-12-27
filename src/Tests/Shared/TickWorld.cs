@@ -97,7 +97,7 @@ internal sealed class TickWorld : IDisposable
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
-        var spread = spreadMobs ? (int)(768 * Math.Sqrt(mobs / 4000d)) : 0;
+        var spread = spreadMobs ? (int)(768 * Math.Sqrt(mobs * (spawnGroup == 0 ? 1 : 4) / 4000d)) : 0;
         var centre = 500 + spread;
         var values = new Dictionary<string, string?>
         {

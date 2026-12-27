@@ -82,7 +82,7 @@ public sealed class QuestDropTests
         server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Gatherer));
         var (bot, _) = await server.EnterGameAsync("coletor", "Coletor", ct);
         await using var _ = bot;
-        var player = server.Player("Coletor");
+        var player = (PlayerEntity)server.Player("Coletor");
         var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Smith);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, HeadlessClient.DefaultTimeout, ct);
 
@@ -91,6 +91,9 @@ public sealed class QuestDropTests
         await bot.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
         Assert.True(await DropsAsync(server, bot, ct), "with the step, at 100 %, it always drops");
+
+        await server.OnTheTickAsync(() => player.Bag.TryPlaceFirstFree(new ItemInstance { ItemId = TestServer.QuestClaw, Count = 2, IsKey = true }));
+        Assert.True(await DropsAsync(server, bot, ct), "a dungeon key of the same number is not one of the quest's");
 
         await server.GiveItemAsync(player, TestServer.QuestClaw);
         await server.GiveItemAsync(player, TestServer.QuestClaw);

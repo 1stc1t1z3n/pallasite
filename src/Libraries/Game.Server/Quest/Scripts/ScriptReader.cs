@@ -134,6 +134,8 @@ internal static class ScriptReader
                     if (c is '\u201C' or '\u201D' or '\u00AB' or '\u00BB') Bad(from + 1, "write texts between straight quotes: \"...\".");
                     else if (c is >= 'A' and <= 'Z') Bad(from + 1, "names and words are written in small letters.");
                     else if (c == ';') Bad(from + 1, "a line does not end in ';'.");
+                    else if (c == '.' && from > 0 && char.IsAsciiDigit(line[from - 1]) && i + 1 < line.Length && char.IsAsciiDigit(line[i + 1])) Bad(from + 1, "a number has no dots: write 35000, not 35.000.");
+                    else if (char.IsLetter(c)) Bad(from + 1, $"names and words have no accents: '{c}' cannot stand here. They have the letters a to z, digits and '_'.");
                     else Bad(from + 1, "this sign has no meaning here.");
                     i++;
                     while (i < line.Length && (char.IsLetterOrDigit(line[i]) || line[i] == '_')) i++; // the rest of the same word is not another fault
@@ -147,11 +149,16 @@ internal static class ScriptReader
     }
 
     /// <summary>The tree of the file: the lines, joined where one goes on (after <c>|</c> or a comma), each with its block</summary>
-    public static List<Node> Tree(List<List<Token>> lines, Action<Token, string> fault)
+    /// <param name="lines">The words of each line</param>
+    /// <param name="fault">Where the faults go. Of the braces only the first is told: the others follow from it</param>
+    /// <param name="broken">The braces do not match, so what stands inside what is a guess</param>
+    public static List<Node> Tree(List<List<Token>> lines, Action<Token, string> fault, out bool broken)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var root = new List<Node>();
-        var open = new Stack<(Node Node, List<Node> Around, Token Brace)>();
+        var open = new Stack<(Node Node, List<Node> Around, Token Brace, int Column)>();
+        var unmatched = false;
+        Token? suspect = null; // the first block whose '}' stands under another column than the line that opened it: most likely its own '}' is the one that is missing
         var into = root;
         List<Token>? going = null;
         foreach (var raw in lines)
@@ -180,21 +187,32 @@ internal static class ScriptReader
             into = Line(going, into);
         }
 
-        while (open.Count > 0) fault(open.Pop().Brace, "this '{' is never closed. A '}' is missing.");
+        if (open.Count > 0) Brace(suspect ?? open.Peek().Brace, "this '{' is never closed. A '}' is missing.");
+        broken = unmatched;
         return root;
+
+        void Brace(Token at, string message)
+        {
+            if (!unmatched) fault(at, message);
+            unmatched = true;
+        }
+
+        static bool Heads(string word, Node node) => node.Head.Count > 0 && node.Head[0].Is(word);
 
         List<Node> Line(List<Token> words, List<Node> here)
         {
             Node? after = null;
+            var column = words[0].Column;
             if (words[0].Is("}"))
             {
                 if (open.Count == 0)
                 {
-                    fault(words[0], "there is no block to close here.");
+                    Brace(words[0], "there is no block to close here.");
                     return here;
                 }
 
-                var (closed, around, _) = open.Pop();
+                var (closed, around, brace, at) = open.Pop();
+                if (at != column) suspect ??= brace;
                 here = around;
                 if (words.Count == 1) return here;
                 if (!words[1].Is("else") && !words[1].Is("otherwise"))
@@ -207,10 +225,11 @@ internal static class ScriptReader
                 words = words[1..];
             }
 
-            // a step inside a step is a forgotten '}': said at the line where it shows, with the brace it belongs to
-            if (after is null && open.Count > 0 && TopWords.Contains(words[0].Text) && words[^1].Is("{") && !(words.Count > 1 && words[1].Is(":")))
+            // a step inside a step, an option inside an option and an event inside an event are a forgotten '}': said at the line where it shows, with the block it belongs to
+            if (after is null && open.Count > 0 && words[^1].Is("{") && !(words.Count > 1 && words[1].Is(":")) &&
+                (TopWords.Contains(words[0].Text) || words[0].Is("on") && open.Count > 1 || words[0].Is("option") && !Heads("choose", open.Peek().Node) && open.Any(o => Heads("choose", o.Node))))
             {
-                fault(words[0], $"a '}}' is missing before this line: the block of line {open.Peek().Brace.Line} is still open.");
+                Brace(words[0], $"a '}}' is missing before this line: the block of line {(suspect ?? open.Peek().Brace).Line} is still open.");
                 open.Clear();
                 here = root;
             }
@@ -226,7 +245,7 @@ internal static class ScriptReader
             if (!opens) return here;
             node.Body = [];
             if (open.Count == MaxDepth) fault(words[^1], $"blocks inside blocks go {MaxDepth} deep at most. Use a piece.");
-            open.Push((node, here, words[^1]));
+            open.Push((node, here, words[^1], column));
             return open.Count > MaxDepth ? [] : node.Body; // what is too deep is read for its braces and thrown away
         }
     }

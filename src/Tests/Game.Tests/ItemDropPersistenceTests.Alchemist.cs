@@ -1,0 +1,47 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Alchemist;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>The Alchemist (docs/design/alchemist.md) with a real queue: a unit the database refuses leaves the piece and makes no fragment</summary>
+public partial class ItemDropPersistenceTests
+{
+    private const uint OLD_PIECE = 27601, FRAGMENT_ITEM = 27600;
+
+    [Fact]
+    public async Task Dismantling_RefusedByTheDatabase_KeepsThePiece_AndMakesNoFragmentAsync()
+    {
+        _itemManager.GetItem(OLD_PIECE).Returns(new ItemData
+        {
+            Id = OLD_PIECE, Size = 1, Type = (byte)EItemType.WEAPON, Limits = [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = 1 }],
+        });
+        _itemManager.GetItem(FRAGMENT_ITEM).Returns(new ItemData { Id = FRAGMENT_ITEM, Size = 1, Flags = 1 << 2 });
+        var made = new ItemInstance { ItemId = FRAGMENT_ITEM, Count = 4 };
+        _itemManager.CreateItem(Arg.Any<ItemData>(), Arg.Any<byte>()).Returns(made);
+        var piece = new ItemInstance { ItemId = OLD_PIECE, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(piece)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync(FAIL_INSERT); // the fragments cannot be written
+
+        var service = new AlchemistService(NullLogger<AlchemistService>.Instance, Substitute.For<IFileProvider>(), _itemManager) { Roller = (_, _) => 0 };
+        AlchemistFile.TryParse($$"""
+            { "npcs": [ 9001 ], "fragment": {{FRAGMENT_ITEM}}, "playerLevel": 1, "amounts": [ 4 ], "bands": [ { "fromLevel": 1, "percent": [ 100 ] } ] }
+            """, out var file, out var error).Should().BeTrue(error);
+        service.Set(file);
+
+        var taking = () => service.ExchangeAsync(_player, piece);
+
+        await taking.Should().ThrowAsync<DeadLetterException>();
+        _player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, piece));
+        _player.Inventory.Items.Should().NotContain(i => i.ItemId == FRAGMENT_ITEM);
+    }
+}

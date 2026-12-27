@@ -28,7 +28,6 @@ Nothing of one monster is fixed in the code.
 
 ## Not done
 
-- **The throw.** A crush of a player throws the victims; the server has no push of an entity (not for the players' skills either), so a boss's does not throw yet.
 - The special motion's blow in the original is a sphere of radius 150 placed 300 in front of the boss; we use the skill's radius (300) around the boss, only the time comes from the motion.
 - Only one skill for a monster (the row's slot); the other slots wait for another boss that needs them.
 

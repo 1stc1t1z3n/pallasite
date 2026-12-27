@@ -6,6 +6,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -182,7 +183,7 @@ public abstract class Quest : IQuest
         label ??= Files?.Find(State.QuestId, "title"); // two quests on one person: each button carries its quest's title, not the person's name
         NpcClickEvents.Add(new GameEventManager.NpcClickEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label, OfAQuest = true
         });
     }
 
@@ -192,7 +193,7 @@ public abstract class Quest : IQuest
         Func<IPlayerEntity, ItemInstance, byte, bool>? condition = null) =>
         NpcGiveEvents.Add(new GameEventManager.NpcGiveEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, OfAQuest = true
         });
 
     private const string EndOfDialogue = "[DONE]";
@@ -216,20 +217,35 @@ public abstract class Quest : IQuest
     /// as they stand, and the prizes of <paramref name="reward"/>, which must be the one that <see cref="CompleteAsync"/> pays. Nothing is sent to a client
     /// that did not ask (it gets the plain lines through <see cref="Line"/>). Call it before the lines of the page. <paramref name="reward"/> is the list that
     /// <see cref="CompleteAsync"/> is given (at most 6 prizes are shown; the reader keeps a file's reward within 6); <paramref name="fits"/> is the question the
-    /// payment asks of each item (his class and path), so that the window and the payment agree; none: every prize is his. <paramref name="argsOf"/>: what each
-    /// line has in its own <c>{0}</c>, when the lines do not share <paramref name="args"/>. Tick only
+    /// payment asks of each item (his class and path), so that the window and the payment agree; none: every prize is his. Tick only
     /// </summary>
-    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null, object?[]? args = null, IReadOnlyList<object?[]>? argsOf = null)
+    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null, object?[]? args = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
+        ShowPage(state, page, pages, names => QuestWindow.BodyOf(Files!, State.QuestId, keys, Player.Language, names, args), reward, level, speaker, choose, fits);
+    }
+
+    /// <summary>The same with the lines of a script, which were wrapped already</summary>
+    private protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<WrappedLine> lines, QuestReward? reward, int level) =>
+        ShowPage(state, page, pages, names => QuestWindow.BodyOf(lines, names), reward, level, "", false, null);
+
+    private void ShowPage(QuestPageState state, int page, int pages, Func<IMarkNames, byte[]> body, QuestReward? reward, int level, string speaker, bool choose, Func<QuestRewardItem, bool>? fits)
+    {
         if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is not { } files) return;
         if ((state == QuestPageState.Running && !HasLetter) || files.Find(State.QuestId, "title") is null) return; // an offer and a paid reward have their page too
         var names = new QuestNames(this, files.Names);
         var steps = (Steps ?? []).Select(s => new QuestPageStep((byte)s.Kind, (ushort)Math.Clamp(s.Done, 0, ushort.MaxValue), (ushort)Math.Clamp(s.Total, 1, ushort.MaxValue), s.Arg is null ? Say(s.Key) : Say(s.Key, s.Arg), ""));
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
         connection.Send(QuestWindow.Build(index, state, page, pages, State.QuestId, level, Say("title"), speaker,
-            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names, args, argsOf), steps, reward, choose, fits));
+            body(names), steps, reward, choose, fits));
     }
+
+    /// <summary>A text of a script in the lines it takes (<see cref="QuestTexts.Lines"/>)</summary>
+    private protected List<WrappedLine> Wrapped(string key, object?[] args) =>
+        Files?.Lines(State.QuestId, key, Player.Language, args, new QuestNames(this, Files.Names)) ?? [new([new MarkPiece(PieceKind.Text, $"<{State.QuestId}.{key}>")], false)];
+
+    /// <summary>The line for the original client</summary>
+    private protected string Plain(WrappedLine line) => QuestMarks.RenderPlain(line.Pieces, new QuestNames(this, Files?.Names), []);
 
     /// <summary>The names of a quest's marks: the game's for items and monsters, and a count by the step it names (<c>{count:wolves}</c> is the step <c>wolves.step</c>)</summary>
     private sealed class QuestNames(Quest owner, IMarkNames? inner) : IMarkNames
@@ -737,6 +753,34 @@ public abstract class Quest : IQuest
             PlayerEntity.GrantOutcome.Unavailable => QuestRewardResult.Unavailable,
             _ => QuestRewardResult.Granted
         };
+    }
+
+    private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
+
+    /// <summary>How many of the item the player carries, without what a hand-over is taking now</summary>
+    private protected int Carried(uint item) => Math.Max(0, Player.Inventory.Items.CountOf(item) - _taking);
+
+    /// <summary>
+    /// Takes <paramref name="take"/> of a stack the player handed over and counts them in <paramref name="flag"/>, in one unit (the way a reward is paid): a stop
+    /// between them cannot leave the credit without the item, or the item without the credit. False: he could not give now, and nothing changed
+    /// </summary>
+    private protected async Task<bool> TakeInAsync(string flag, ItemInstance item, int take)
+    {
+        _taking += take; // counted by the step and still in the bag until the unit is done: the letter counts them once
+        var before = State.GetFlag(flag);
+        var taken = false;
+        try
+        {
+            taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () => State.AddFlag(flag, take),
+                Undo: () => State.SetFlag(flag, before)))).Done; // not a catch here: a failure after the commit (the cache) must keep the credit, the item is gone
+        }
+        finally
+        {
+            _taking -= take;
+        }
+
+        if (taken) SendLetter(); // the item left the bag after the counter went up: what the line shows is the new count, not both
+        return taken;
     }
 
     protected void Done(bool silent = false)

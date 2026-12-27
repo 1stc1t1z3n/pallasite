@@ -113,7 +113,20 @@ public partial class ItemDropPersistenceTests
     [InlineData(100, 5)]
     [InlineData(80, 2)]
     public void Refine_FixedScroll_WarnsUnlessItCannotFail(int chance, byte type) =>
-        Refine.ClientType(new RefineScroll(RefineScrollKind.Fixed, [chance])).Should().Be(type);
+        Refine.ClientType(new RefineScroll(RefineScrollKind.Fixed, [chance]), chance).Should().Be(type);
+
+    /// <summary>A hundred points over the table's chance cannot fail either</summary>
+    [Theory]
+    [InlineData(100, 5)]
+    [InlineData(99, 2)]
+    public void Refine_TableScroll_WarnsUnlessItCannotFail(int points, byte type) =>
+        Refine.ClientType(new RefineScroll(RefineScrollKind.Table, [points]), Refine.Chance(new RefineScroll(RefineScrollKind.Table, [points]), 0, level: 3))
+            .Should().Be(type);
+
+    /// <summary>The points and the step together reach the hundred: it cannot fail</summary>
+    [Fact]
+    public void Refine_TableScroll_ThatReachesAHundredWithTheStep_WarnsOfNothing() =>
+        Refine.ClientType(new RefineScroll(RefineScrollKind.Table, [10]), chance: 100).Should().Be(5);
 
     // ---- the offer ----
 
