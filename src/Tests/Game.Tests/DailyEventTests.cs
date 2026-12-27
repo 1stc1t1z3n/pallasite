@@ -24,6 +24,7 @@ public class DailyEventTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero)); // a Tuesday; Lisbon is on UTC
     private readonly IWorld _world = Substitute.For<IWorld>();
     private readonly IGameTimers _timers = Substitute.For<IGameTimers>();
+    private readonly IEventPeriods _periods = Substitute.For<IEventPeriods>();
     private readonly List<IPlayerEntity> _players = [];
     private Action _check = null!;
     private readonly List<string> _warnings = [];
@@ -55,7 +56,7 @@ public class DailyEventTests
         configuration.Bind(options);
         _world.GetPlayers().Returns(_players);
         _timers.Every(TimeSpan.FromSeconds(1), Arg.Do<Action>(x => _check = x));
-        return new DailyEvent(Options.Create(options), _timers, _world, _time, new Warnings(_warnings));
+        return new DailyEvent(Options.Create(options), _timers, _world, _time, new Warnings(_warnings), _periods);
     }
 
     private static DateTimeOffset Utc(string time) => DateTimeOffset.Parse(time + "Z", CultureInfo.InvariantCulture);
@@ -172,7 +173,7 @@ public class DailyEventTests
         var clock = new MovedClock(_time);
         _world.GetPlayers().Returns(_players);
         _timers.Every(TimeSpan.FromSeconds(1), Arg.Do<Action>(x => _check = x));
-        var daily = new DailyEvent(Options.Create(new DailyEventOptions { ItemDropPercent = 100 }), _timers, _world, clock, new Warnings(_warnings));
+        var daily = new DailyEvent(Options.Create(new DailyEventOptions { ItemDropPercent = 100 }), _timers, _world, clock, new Warnings(_warnings), _periods);
         daily.Start(30).Should().BeTrue();
 
         clock.Moved = TimeSpan.FromMinutes(jump);
@@ -259,6 +260,7 @@ public class DailyEventTests
     [InlineData("Schedule:0:Minutes", "1441", "Minutes goes from 1 to 1440")]
     [InlineData("TimeZone", "Europe/Lisboa", "tzdata")]
     [InlineData("StaffMinutesPerDay", "1441", "StaffMinutesPerDay goes from 0")]
+    [InlineData("Schedule:0:Period", "easter", "Period names a period")]
     public void ABadSetting_StopsTheStart(string key, string value, string problem)
     {
         var settings = new Dictionary<string, string?>
@@ -269,13 +271,29 @@ public class DailyEventTests
         settings[$"Features:daily-event:{key}"] = value;
         using var server = new ServiceCollection().AddLogging()
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
-            .AddSingleton<GameEvents>().AddSingleton<FeatureHost>().AddSingleton(_timers).AddSingleton(_world)
+            .AddSingleton<GameEvents>().AddSingleton<FeatureHost>().AddSingleton(_timers).AddSingleton(_world).AddSingleton(_periods)
             .AddSingleton<TimeProvider>(_time).AddFeature<DailyEventFeature>().BuildServiceProvider();
 
         var start = () => server.GetRequiredService<FeatureHost>()
             .Start(Substitute.For<ICommandManager>(), Substitute.For<IQuestManager>());
 
         start.Should().Throw<FatalLoadException>().WithMessage($"Feature 'daily-event' could not start:*{problem}*");
+    }
+
+    [Fact]
+    public void AnEntryWithAPeriod_CountsOnlyInsideIt_AndEndsWithIt()
+    {
+        _periods.TryGet("easter", out Arg.Any<DateTimeOffset>(), out Arg.Any<DateTimeOffset>()).Returns(x =>
+        {
+            (x[1], x[2]) = (Utc("2026-12-23 00:00"), Utc("2026-12-24 20:30"));
+            return true;
+        });
+        var daily = Event(("Schedule:0:Start", "20:00"), ("Schedule:0:Period", "easter"));
+
+        daily.Scheduled(Utc("2026-12-22 20:00")).Should().BeNull("before the period");
+        daily.Scheduled(Utc("2026-12-23 20:00")).Should().Be(Utc("2026-12-23 21:00"));
+        daily.Scheduled(Utc("2026-12-24 20:00")).Should().Be(Utc("2026-12-24 20:30"), "the period ends inside the hour");
+        daily.Scheduled(Utc("2026-12-24 20:30")).Should().BeNull("the period is over");
     }
 
     [Fact]
