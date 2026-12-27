@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game.Persistence;
@@ -18,6 +19,7 @@ public partial class ItemDropPersistenceTests
         _player.HorseOptions.ManualItem = VNUM;
         var quest = new RidingSkillsQuest(new QuestState("riding_skills"), _player);
         _player.Quests[typeof(RidingSkillsQuest).FullName!] = quest;
+        quest.Flags.Changed += changed => _player.SaveQuestState(changed.ToData()); // the hook a login attaches: the flags are saved as they change
         _player.Player.Level = 60;
         _player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
         _player.RollInclusive = (min, _) => min; // a win
@@ -32,5 +34,29 @@ public partial class ItemDropPersistenceTests
         manual.Count.Should().Be(2);
         quest.Flags.GetFlag("points").Should().Be(0);
         quest.Flags.GetFlag("next").Should().Be(0);
+        await Queue.FlushAsync();
+        (await _db.PlayerQuestFlags.AsNoTracking().AnyAsync(f => f.PlayerId == PLAYER_ID && f.Name == "points" && f.Value > 0, TestContext.Current.CancellationToken))
+            .Should().BeFalse("the point is written in the manual's unit, so the refusal keeps it out of the database too");
+    }
+
+    [Fact]
+    public async Task RidingManual_TwoReadsAtOnce_GiveOnePointAndUseOneManualAsync()
+    {
+        _player.HorseOptions.ManualItem = VNUM;
+        var quest = new RidingSkillsQuest(new QuestState("riding_skills"), _player);
+        _player.Quests[typeof(RidingSkillsQuest).FullName!] = quest;
+        _player.Player.Level = 60;
+        _player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        _player.RollInclusive = (min, _) => min;
+        var first = new ItemInstance { ItemId = VNUM, Count = 2 };
+        var second = new ItemInstance { ItemId = VNUM, Count = 2 };
+        (await _player.Inventory.PlaceItemAsync(first)).Should().BeTrue();
+        (await _player.Inventory.PlaceItemAsync(second)).Should().BeTrue();
+        await Queue.FlushAsync();
+
+        await Task.WhenAll(_player.ReadRidingManualAsync(first), _player.ReadRidingManualAsync(second));
+
+        quest.Flags.GetFlag("points").Should().Be(1);
+        (first.Count + second.Count).Should().Be(3, "one manual went");
     }
 }

@@ -231,8 +231,12 @@ public partial class PlayerSkills : IPlayerSkills
 
     private void ResetSubSkills()
     {
+        // the riding skills are kept: their points are not the level's, so a reset could not give them back
+        var riding = _skills.Where(s => IsRidingSkill(s.Key)).ToArray();
+
         // Assign default values to passive skills
         AssignDefaultPassiveSkills();
+        foreach (var (id, skill) in riding) _skills[id] = skill;
 
         SendSkillLevelsPacket();
     }
@@ -378,6 +382,7 @@ public partial class PlayerSkills : IPlayerSkills
                     idx = EPoint.SKILL;
                     break;
                 case ESkillCategoryType.HORSE_SKILLS:
+                    if (!IsRidingSkill(skillId)) return; // a riding point goes only into the four riding skills
                     idx = EPoint.HORSE_SKILL;
                     break;
                 default:

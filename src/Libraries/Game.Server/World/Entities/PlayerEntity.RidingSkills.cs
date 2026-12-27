@@ -9,6 +9,8 @@ namespace Pallasite.Game.World.Entities;
 /// <summary>The riding skills (137 to 140) and the Horse Riding Manual that gives their points (docs/design/horse.md)</summary>
 public partial class PlayerEntity
 {
+    private bool _readingManual;
+
     private const string PointsFlag = "points", NextFlag = "next";
 
     private QuestState? RidingFlags => GetQuestInstance<RidingSkillsQuest>()?.Flags;
@@ -33,7 +35,7 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task ReadRidingManualAsync(ItemInstance item)
     {
-        if (Skills is not PlayerSkills skills || RidingFlags is not { } flags) return;
+        if (Skills is not PlayerSkills skills || RidingFlags is not { } flags || _readingManual) return; // one read at a time: the checks below hold until its write is done
         var o = HorseOptions;
         var now = (int)UtcNow.ToUnixTimeSeconds();
         var waiting = now < flags.GetFlag(NextFlag);
@@ -46,19 +48,28 @@ public partial class PlayerEntity
         {
             var skip = waiting; // the book that skips a wait is used up with the read
             var won = RollInclusive(1, 100) <= o.ManualChance;
-            var (points, next) = (flags.GetFlag(PointsFlag), flags.GetFlag(NextFlag));
+            var next = flags.GetFlag(NextFlag);
             var wait = RollInclusive(o.ManualWaitMinHours, o.ManualWaitMaxHours) * 3600;
-            await UseOneAsync(item, skip ? [.. AffectsToSave().Where(x => x.Type != PlayerSkills.NoBookDelayAffect)] : null,
-                won ? () =>
-                {
-                    flags.SetFlag(PointsFlag, points + 1);
-                    flags.SetFlag(NextFlag, now + wait);
-                } : null,
-                won ? () =>
-                {
-                    flags.SetFlag(PointsFlag, points);
-                    flags.SetFlag(NextFlag, next);
-                } : null);
+            _readingManual = true;
+            try
+            {
+                await UseOneAsync(item, skip ? [.. AffectsToSave().Where(x => x.Type != PlayerSkills.NoBookDelayAffect)] : null,
+                    won ? () =>
+                    {
+                        flags.SetFlag(PointsFlag, flags.GetFlag(PointsFlag) + 1); // added to what is there when the unit runs, not to what was read before
+                        flags.SetFlag(NextFlag, now + wait);
+                    } : null,
+                    won ? () =>
+                    {
+                        flags.SetFlag(PointsFlag, Math.Max(0, flags.GetFlag(PointsFlag) - 1));
+                        flags.SetFlag(NextFlag, next);
+                    } : null);
+            }
+            finally
+            {
+                _readingManual = false;
+            }
+
             if (skip) RemoveAffects(PlayerSkills.NoBookDelayAffect);
             this.SendText(won ? Texts.Horse.ManualWon : Texts.Horse.ManualFailed);
             if (won) this.SendPointChange(EPoint.HORSE_SKILL, 1);

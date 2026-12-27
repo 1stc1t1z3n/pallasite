@@ -23,6 +23,7 @@ public sealed class RidingSkillsTests
     [
         "137\tHorsebackSlash\t5\t1\t40\t0\tHP\t-100\t10\t0\t0\t1\t-100\t0\tATTACK,SPLASH\t\tNONE\t0\t0\t\t0\t0\tMELEE\t4\t1\t0\t200",
         "140\tArrowStorm\t5\t1\t40\t0\tHP\t-60\t10\t0\t0\t1\t-60\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t1\t1\t2000\t0",
+        "131\tHorseSummon\t5\t1\t40\t0\tHP\t-100\t10\t0\t0\t1\t-100\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t1\t1\t500\t0",
         "138\tHorseStump\t5\t1\t40\t0\tHP\t\t\t0\t0\t\t\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t1\t1\t500\t0",
     ];
 
@@ -167,5 +168,36 @@ public sealed class RidingSkillsTests
 
         await bot.SyncAsync(ct);
         dog.Health.Should().BeLessThan(full, "{0} hit it from the saddle", skill);
+    }
+
+    /// <summary>A riding point goes only into the four riding skills, though the table calls other skills horse skills; a reset of the class skills keeps the riding skills</summary>
+    [Fact]
+    public async Task ARidingPoint_GoesOnlyIntoTheRidingSkills_AndAResetKeepsThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { SkillRows = Rows };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("Riding7", "Riding7", ct);
+        await using var _b = bot;
+        var p = (PlayerEntity)server.Player("Riding7");
+        await server.OnTheTickAsync(() =>
+        {
+            p.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            p.AddPoint(EPoint.HORSE_SKILL, 1);
+        });
+        p.RidingPoints.Should().Be(1);
+        await bot.ChatAsync("/skillup 131", ct);
+        await bot.SyncAsync(ct);
+        p.RidingPoints.Should().Be(1, "Horse Summon is not a riding skill");
+        p.Skills[ESkill.HORSE_SUMMON]!.Level.Should().Be(ESkillLevel.UNLEARNED);
+
+        await server.OnTheTickAsync(() =>
+        {
+            p.Skills.SetLevel(ESkill.HORSE_WILD_ATTACK, ESkillLevel.NORMAL05);
+            p.Skills.ClearSkills();
+            p.Skills.ClearSubSkills();
+        });
+        p.Skills[ESkill.HORSE_WILD_ATTACK]!.Level.Should().Be(ESkillLevel.NORMAL05, "a reset of the skills does not touch the riding skills");
+        p.RidingPoints.Should().Be(1);
     }
 }
