@@ -126,7 +126,7 @@ public sealed class FloodLimitTests
         await using var __ = bot;
         var player = server.Player("Grita");
 
-        player.AddPoint(EPoint.STATUS_POINTS, 30);
+        await server.OnTheTickAsync(() => player.AddPoint(EPoint.STATUS_POINTS, 30));
         for (var i = 0; i < 30; i++) await bot.ChatAsync("/stat st", ct);
         await bot.SyncAsync(ct);
         player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0u, "every command ran");

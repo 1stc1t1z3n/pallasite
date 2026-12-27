@@ -51,8 +51,8 @@ public sealed class MarriageRingTests
         }
 
         var service = server.Services.GetRequiredService<MarriageService>();
-        await service.EnterAsync(pa);
-        await service.EnterAsync(pb);
+        await server.OnTheTickAsync(() => service.EnterAsync(pa));
+        await server.OnTheTickAsync(() => service.EnterAsync(pb));
         await server.GiveItemAsync(pa, Wedding);
         var slot = await a.WaitForAsync<SetItem>(i => i.ItemId == Wedding, Timeout, ct);
         var cost = await OnTheTickAsync(server, () =>
@@ -87,7 +87,7 @@ public sealed class MarriageRingTests
         // no pair
         await server.OnTheTickAsync(() => pa.Marriage = null);
         await RefusedAsync("no pair", Texts.Marriage.NoPair);
-        await service.EnterAsync(pa);
+        await server.OnTheTickAsync(() => service.EnterAsync(pa));
 
         // a partner who is hidden is answered as away
         await server.OnTheTickAsync(() => pb.AddAffect(HideAffect, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 600, 0, evenIfZero: true));

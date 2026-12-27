@@ -333,8 +333,8 @@ internal sealed partial class ScriptCompiler
         var script = new ScriptDefinition
         {
             Id = id, Title = title, From = begin.From, Uses = [.. _uses], MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
-            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
-            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas, PaidWhen = _paidWhen, OldFlags = [.. _stepWas.Values.SelectMany(w => w).SelectMany(w => w.When).Select(x => x.Flag).Concat(_paidWhen.SelectMany(p => p.When).Select(x => x.Flag)).Distinct(StringComparer.Ordinal).Where(f => !IsSaved(f))],
+            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], PlaceNames = _spots, Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], Variables = _saved, StepWas = _stepWas, FlagWas = _flagWas, PaidWhen = _paidWhen, OldFlags = [.. _stepWas.Values.SelectMany(w => w).SelectMany(w => w.When).Select(x => x.Flag).Concat(_paidWhen.SelectMany(p => p.When).Select(x => x.Flag)).Distinct(StringComparer.Ordinal).Where(f => !IsSaved(f))],
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
@@ -666,7 +666,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
+    internal static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
 
     private void StepGoals(ScriptStep step, List<Node> body)
     {
@@ -856,7 +856,7 @@ internal sealed partial class ScriptCompiler
         public Act[]? Accepted;
     }
 
-    private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "repeats", "offer", "accept", "refuse", "refused", "on"];
+    internal static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "repeats", "offer", "accept", "refuse", "refused", "on"];
     internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
     internal static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 
@@ -938,7 +938,7 @@ internal sealed partial class ScriptCompiler
         return [.. all];
     }
 
-    // ---- what the rest of the server sees: the same shape as a quest of a JSON file, so the checks of a realm and of a folder are one
+    // ---- what the rest of the server sees: what the checks of a realm and of a folder ask
 
     /// <summary>A person of several numbers is one name for each here: <c>guardian</c>, <c>guardian/1</c>, ...</summary>
     private static string NumberOf(string person, int i) => i == 0 ? person : $"{person}/{i}";
@@ -947,14 +947,7 @@ internal sealed partial class ScriptCompiler
     {
         Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
         Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(NumberOf(n.Key, i), vnum))).ToDictionary(StringComparer.Ordinal),
-        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, null, s.After, [], Daily: s.Rest is not null),
-        // what is brought and what falls is there for the checks of the realm's items; the rest of a step is the script's own
-        Steps = [.. s.Steps.Select(x => new StepDef
-        {
-            Id = x.Name, Kind = StepKind.All, Flag = x.Name, Drops = [.. x.Drops],
-            Steps = [.. x.Goals.Where(g => g.Kind is GoalKind.Bring or GoalKind.Hand).Select(g => new StepDef { Id = g.Flag!, Kind = StepKind.Deliver, Flag = g.Flag!, Item = g.Item, Count = g.Count })],
-        })],
-        Reward = null,
+        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, s.After, s.Rest is not null),
         TextKeys = [.. _keysOnly],
         KillIds = [.. s.Steps.SelectMany(x => x.Goals).SelectMany(g => g.Monsters)],
     };

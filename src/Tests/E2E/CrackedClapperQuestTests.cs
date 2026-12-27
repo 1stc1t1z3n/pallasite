@@ -29,10 +29,8 @@ public sealed class CrackedClapperQuestTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_04.quest"] = Newcomer.Shipped("sino_04.quest"),
-                ["shipped/sino_03.json"] = TwoPaths.StubTexts, // M3 must be on to be done
-                ["shipped/sino_03.quest.json"] = TwoPaths.StubFile,
-                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
-                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
+                ["shipped/sino_03.quest"] = TwoPaths.Stub, // M3 must be on to be done
+                ["shipped/sino_02.quest"] = WellEquipped.Stub,
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             ReplaceServices = services =>

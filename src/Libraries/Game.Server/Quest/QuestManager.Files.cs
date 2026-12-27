@@ -14,15 +14,12 @@ namespace Pallasite.Game.Quest;
 /// <summary>The quests that come from files (docs/design/quests/quests-from-files.md): found at the start, checked at the first player</summary>
 internal sealed partial class QuestManager
 {
-    public const string DefinitionSuffix = ".quest.json";
-
     /// <summary>
-    /// Reads <c>quests/shipped/*.quest.json</c> (what the server ships) and <c>quests/*.quest.json</c> (the realm's): a realm's definition replaces the
+    /// Reads <c>quests/shipped/*.quest</c> (what the server ships) and <c>quests/*.quest</c> (the realm's): a realm's definition replaces the
     /// shipped one of the same id whole. Every fault of every file is gathered and a faulty, unreadable or doubled file stops the start with all of them
-    /// (<see cref="FatalLoadException"/>), as for the dungeons: nothing runs in the place of a quest that is wrong. Only <c>"enabled": false</c> switches a
-    /// quest off, and that file must be right too. Loaded here only: a change needs a restart
+    /// (<see cref="FatalLoadException"/>), as for the dungeons: nothing runs in the place of a quest that is wrong, and a quest in JSON, the form before, is a fault too. Loaded here only: a change needs a restart
     /// </summary>
-    private async Task LoadDefinitionsAsync(CancellationToken token)
+    internal async Task LoadDefinitionsAsync(CancellationToken token)
     {
         if (_serviceProvider.GetService<IFileProvider>() is not { } files) return;
         var report = new ContentReport();
@@ -44,13 +41,7 @@ internal sealed partial class QuestManager
         foreach (var id in shipped.Keys.Concat(realm.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             var use = realm.GetValueOrDefault(id) ?? shipped.GetValueOrDefault(id)!;
-            _loaded.Add(use); // a quest that is off binds its drops as well: taking the file away frees them
-            if (!use.Enabled)
-            {
-                _logger.LogInformation("Quest {Id} is off: \"enabled\": false in {Source}", id, use.Source);
-                continue;
-            }
-
+            _loaded.Add(use);
             RegisterDefinition(use);
         }
     }
@@ -66,7 +57,7 @@ internal sealed partial class QuestManager
     /// <summary>The quests from files that run</summary>
     internal int FileQuestCount => _quests.Values.Count(r => r.Definition is not null);
 
-    /// <summary>Every definition read, the ones that are off too</summary>
+    /// <summary>Every definition read</summary>
     private readonly List<QuestDefinition> _loaded = [];
 
     private static string Describe(ContentFault f) => $"{f.File}{f.Pointer}: {f.Code}: {f.Message}";
@@ -76,7 +67,7 @@ internal sealed partial class QuestManager
         var result = new Dictionary<string, QuestDefinition>(StringComparer.Ordinal);
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return result;
-        var found = folder.Where(f => !f.IsDirectory && QuestDefinitionReader.IsQuest(f.Name)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+        var found = folder.Where(f => !f.IsDirectory && QuestDefinition.IsQuest(f.Name)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
         if (found.Count > ContentFiles.MaxFiles)
         {
             report.Error(path, "", ContentCodes.TooManyFiles, $"{found.Count} files: at most {ContentFiles.MaxFiles} are read");
@@ -91,7 +82,7 @@ internal sealed partial class QuestManager
             {
                 // the shared safe reading: inside its folder, no link out, the size before the bytes
                 var own = new ContentReport();
-                bytes = ContentFiles.Read(Path.GetDirectoryName(physical)!, physical, QuestDefinitionReader.MaxBytes, own);
+                bytes = ContentFiles.Read(Path.GetDirectoryName(physical)!, physical, Scripts.ScriptCompiler.MaxBytes, own);
                 foreach (var fault in own.Faults) report.Error(label, fault.Pointer, fault.Code, fault.Message);
             }
             else
@@ -111,7 +102,7 @@ internal sealed partial class QuestManager
             }
 
             if (bytes is null) continue;
-            if (QuestDefinitionReader.ReadAny(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
+            if (QuestDefinition.Read(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
             {
                 report.Error(label, "", ContentCodes.DuplicateId, $"The id '{definition.Id}' is in another file of the same folder.");
             }
@@ -128,7 +119,8 @@ internal sealed partial class QuestManager
     internal void ValidateDefinitions()
     {
         var report = new ContentReport();
-        var options = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
+        var game = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value ?? new GameOptions();
+        var options = game.Quests;
         var limits = options.Limits;
         var never = new HashSet<uint>();
         if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
@@ -147,7 +139,7 @@ internal sealed partial class QuestManager
         {
             var d = registered.Definition!;
             var own = new ContentReport();
-            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places);
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game);
             PlainDrops(d, own, sold, dungeonPrizes);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
@@ -207,11 +199,11 @@ internal sealed partial class QuestManager
     private void PlainDrops(QuestDefinition d, ContentReport own, HashSet<uint> sold, HashSet<uint> dungeonPrizes)
     {
         var others = _loaded.Where(o => o != d).SelectMany(OwnItems).ToHashSet();
-        for (var s = 0; s < d.Steps.Length; s++)
+        for (var s = 0; s < d.Script.Steps.Length; s++)
         {
-            for (var i = 0; i < d.Steps[s].Drops.Length; i++)
+            for (var i = 0; i < d.Script.Steps[s].Drops.Count; i++)
             {
-                var item = d.Steps[s].Drops[i].Item;
+                var item = d.Script.Steps[s].Drops[i].Item;
                 var why = sold.Contains(item) ? "is sold by a shop"
                     : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
                     : others.Contains(item) ? "is the prize or the delivery of another quest" : null;
@@ -229,7 +221,7 @@ internal sealed partial class QuestManager
     {
         var items = _serviceProvider.GetService<IItemManager>();
         var bound = new List<uint>();
-        foreach (var item in _loaded.SelectMany(d => d.Steps).SelectMany(s => s.Drops).Select(x => x.Item).Distinct())
+        foreach (var item in _loaded.SelectMany(d => d.Script.Steps).SelectMany(s => s.Drops).Select(x => x.Item).Distinct())
         {
             if (items?.GetItem(item) is not { } proto) continue;
             proto.AntiFlags |= QuestDefinitionChecks.QuestPropertyMask;
@@ -240,10 +232,10 @@ internal sealed partial class QuestManager
     }
 
     /// <summary>Every item number the quests from files give, ask for or drop</summary>
-    internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
+    internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Script.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
 
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
-        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Script?.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item)).Concat(d.Script?.Taken ?? []);
+        d.Script.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item).Concat(d.Script.Steps.SelectMany(s => s.Goals).Where(g => g.Kind is Scripts.GoalKind.Bring or Scripts.GoalKind.Hand).Select(g => g.Item));
 
     private void RegisterDefinition(QuestDefinition definition)
     {

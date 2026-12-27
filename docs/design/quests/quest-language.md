@@ -276,12 +276,12 @@ mill_wolf.quest, line 90, column 17: this prize gives 120000 yang. This realm al
 Beside syntax and names, the check finds: a step nothing enters or nothing leaves; a circle of steps that always goes round without the player doing anything; a goal without a line for the panel; a text missing in a language, too long, or that names a command; `choose` where nobody talks; a reward outside `finish` and `pay`; two payments with one name; an option for Esc that changes something; a `limit` or a boss with no way back; a circle of `after`; two quests that overlap on one person; and, with `--data`, every item, monster, NPC and place.
 A shipped quest that names what a realm does not have is left out with one line in the log, as today.
 
-## 7. Beside the JSON files, and how they move
+## 7. What came before, and how it moved
 
-1. **Both are read.** `<id>.quest` and `<id>.quest.json` with one id in one folder is a fault; the realm's file replaces the shipped one whichever of the two each is. The texts files stay for `@keys` and for the other texts with a name (title, counter, letter, goal, `text`); a text with no name has its line and column for a key, which moves, so a texts file that uses one is refused. A script runs in a new class beside `FileQuest`, on the same base class, so dialogs, letters, arrows, drops, timers and `CompleteAsync` are the ones of today.
-2. **A command writes the first version**: `--convert-quests <folder>` turns a JSON quest and its texts into a script, with the keys kept (`@idosa.1 "..." | "..."`) so that a realm's own lines go on replacing them. A person then makes it pleasant to read.
+1. **Only scripts are read.** While the quests moved, a JSON quest and a script ran side by side. Now a `<id>.quest.json` in the folder stops the start, with its name and the page that says how to write it as a script. The texts files stay for `@keys` and for the other texts with a name (title, counter, letter, goal, `text`); a text with no name has its line and column for a key, which moves, so a texts file that uses one is refused. A script runs in one class, `ScriptQuest`, on the same base class as the quests of code, so dialogs, letters, arrows, drops, timers and `CompleteAsync` are the ones of today.
+2. **No command converts a file.** One was planned (`--convert-quests`). The few quests there were moved by hand, better written than a command would have left them, and [writing-quests.md](../../docs/Guides/writing-quests.md) says field by field where each thing goes.
 3. **One quest for each move.** The names of steps and flags are the same words, so there is no migration. The proof is what ADR-010 asked: the E2E tests of the quest pass with their assertions unchanged (only the helper that says which file to load finds the new one), and so does the test that plays on from every state the old version saved.
-4. **When the last one moved, JSON goes**: the parser, the definitions, the step kinds, `FileQuest` and the converter are deleted, in one release that says so. JSON does not stay as a compiled form: a script compiles in milliseconds at the start, and a generated file beside its source can only disagree with it.
+4. **When the last one moved, JSON went**: the parser, the definitions, the step kinds and the class that ran them are deleted. JSON does not stay as a compiled form: a script compiles in milliseconds at the start, and a generated file beside its source can only disagree with it.
 
 ## 8. Tools
 
@@ -296,26 +296,30 @@ A shipped quest that names what a realm does not have is left out with one line 
     Prize:  3000 experience, 1000 yang
   ```
 
-- **`--play-quest <file>`**: plays a quest in the terminal with no client, server or database. It compiles as the server does and runs the same code against a player that only exists in memory.
+- **`--play-quest <file>`** (built): plays a quest in the terminal with no client, server or database. It compiles as the server does and runs the same code against a player that only exists in memory: the server's own services, without a database, a shared cache or a queue of writes, a clock that only `wait` moves and dice that `roll` can lay down.
 
   ```
-  > --play-quest content/quests/mill_wolf.quest --level 18 --class sura --language en
-  [offer] Captain: The old wolf of the mill took 3 sheep.
-    0 Accept   1 Not now
-  > 0
-  [step plan] panel: Decide with the Captain
   > talk captain
-  Captain: How do you want to catch it?
-    0 By force.   1 With bait.   2 I do not know yet.
+    The old wolf of the mill took 3 sheep.
+      0  Accept
+      1  Not now
+  > 0
+  [step] plan
+  [panel] Decide with the Captain
+  > talk captain
+    How do you want to catch it?
+      0  By force.
+      1  With bait.
   > 1
-  [saved] way = bait   [step boars]
+  [step] boars
+  [saved] way = bait
   > kill boar 10
   > wait 11 minutes
   > relog
   ```
 
-  Also `arrive`, `hand`, `bag full`, `roll 10` (the next chance), `lose`, `state`, `back`. Commands may come from a file, so a quest has a cheap test, and `--all-ways` walks every option and both sides of every chance and prints the talks: what a proof-reader wants.
-- **VS Code**: `tools/vscode-quests`, a grammar file for the colours, brackets and comments, plus a task that runs the check, so that faults are red lines and entries of the Problems list. No language server.
+  `help` lists the commands; `back` takes the last one back. `--commands <file>` reads them from a file, where `expect <text>` makes a cheap test of a quest, and `--all-ways` walks every option and both ends of every draw from every state it reaches and prints the talks: what a proof-reader wants. It stops, and says so, at 500 states or 5,000 ways.
+- **VS Code** (built): `tools/vscode-quests`, a grammar file for the colours, brackets and comments, plus a task that runs the check, so that faults are red lines and entries of the Problems list. No language server.
 - **Reload without a restart** is possible, with rules, and comes last: `/questreload` (staff) reads and checks the folder off the tick; any fault and nothing changes. Then, between two ticks, it changes a quest **only if no online player is in it or talking**, and lists those it did not. A player who is offline reads the new version at his login, exactly as after a restart. What binds items for the whole server (a new `drop`) still needs a restart.
 
 ## 9. Examples
@@ -718,12 +722,12 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | PR | What | Size | Done when |
 |---|---|---|---|
 | 1* | **The language for talks and hunts**: parser, faults, compile, run. `start`, `offer`, `step`, `goal kill`, `goal talk`, `goal raise skill`, `back`, `letter`, `on talk`, `on done`, `on path chosen`, speech and `tell`, `choose`, `if`, `saved`, `text`, `by class`, `piece`, the skill path, `go`, `stop`, `page`, `pay`, `finish`, the re-check after an answer, the counted budget, `--check-quests` with `--text`, `--format-quests`, `--describe-quests`; `writing-quests.md` with its test. **Usable alone** | L | A bot plays a new quest to the prize, with a relog in the middle; a stop between the prize and its save pays once; `sino_03` as a script passes its E2E tests with the assertions unchanged; a table of wrong scripts gives the exact messages; random input neither throws nor hangs; a kill that nobody asked for allocates 0 bytes |
-| 2 | `--play-quest`, the colours and the check task of VS Code; the names of the realm printed by `--check-quests --data` | M | The dry run and the server give the same talk for the same answers, in a test |
+| 2 | `--play-quest`, the colours and the check task of VS Code (**built**); the names of the realm printed by `--check-quests --data` | M | The dry run and the server give the same talk for the same answers, in a test |
 | 3* | `bring`, `drop`, `take`, `hand`, `together`, `buy`, `wear`, `duel`, `party`, `by` for items, `item ... for`, `server`, `notice`, `daily`, `use` of shared pieces; the benchmark of a kill that counts | L | A test for each word; no more than 5 % against `main` |
-| 4 | `--convert-quests`; the other seven quests move, one commit each | M | All E2E tests of the chain, the run of quests 1 to 7 in a row, and the tests of saved states |
+| 4 | The other seven quests move, one commit each | M | All E2E tests of the chain, the run of quests 1 to 7 in a row, and the tests of saved states |
 | 5 | `chance`, `pick`, `time`, `wait`, `limit`, `use item`, `level`, `login`, places and `arrive`, the start without a person | M | E2E: a limit that ends while the player is away; `free_retry` found |
 | 6* | `boss` and `spawn`, `move`, `bonus` | M | E2E of the two examples 9.2 and 9.3; a stranger cannot hurt the boss; a restart in the middle; no boss is left behind after 1,000 calls |
-| 7 | JSON is removed, with its pages | S | Nothing reads `.quest.json`; ADR-010 says what replaced it |
+| 7 | JSON is removed, with its pages (**built**) | S | Nothing reads `.quest.json`, and the start says so when it finds one; ADR-010 says what replaced it |
 | 8* | `/questreload` | M | A quest with a player in it is refused; faults change nothing; offline players go on |
 | 9* | `finish`/`pay` that also take yang (`cost`), `read` (the closed list of the realm's files that a script may take numbers from), `input`, `was ... when`. The horse's first test and the Soul Stone move | M | Their E2E tests, unchanged |
 | 10* | `ride` and `hunt` goals in the saddle, `on dismount`, `on placed`, `on logout`. The horse's training moves | L | Its E2E tests, unchanged |
@@ -745,7 +749,7 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | `sino_05`, `sino_06` | a script | `kill ... with party of`, `finish duel` | 4 | moved |
 | `sino_07` | a script | `server`, `notice` | 4 | moved |
 | `sino_d1` | a script | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | moved |
-| New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |
+| New quests of the levels 17 to 30 | not merged | those above | their own | written as scripts |
 | `horse`: the first horse's test | a script | `limit`, `time`, `kill ... alone`, `take ... into` and `give back`, `horse level 1`, `on counted` | 9 | moved |
 | `horse_training`: levels 2 to 21 | a script; the rides and hunts are the realm's own | `repeats`, `arrive ... mounted`, `kill ... alone mounted`, a place for each kingdom, `chance`, `limit`, `time`, `on dismount or placed or logout`, `horse level next`, `was ... when` | 10 | moved |
 | `soul_stone`: the Soul Stone (grand master) | a script, no saved state | `on use item`, `choose skill`, `input`, `train skill` as one action of the engine (its cost, chance and wait stay in C#) | 9 | moved |

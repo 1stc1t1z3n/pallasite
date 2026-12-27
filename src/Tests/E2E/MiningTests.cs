@@ -493,7 +493,7 @@ public sealed class MiningTests
         vein.Should().NotBeNull();
         place.Alive.Should().BeSameAs(vein);
 
-        vein!.Damage(player, EDamageType.NORMAL, 100).Should().Be(-1);
+        await server.OnTheTickAsync(() => vein!.Damage(player, EDamageType.NORMAL, 100).Should().Be(-1));
         vein.Health.Should().Be(vein.MaxHealth, "nothing hurts a vein");
         await server.OnTheTickAsync(() => mining.Grow(server.World, place, place.Kinds[0]).Should().BeNull("one vein at a time in a place"));
 

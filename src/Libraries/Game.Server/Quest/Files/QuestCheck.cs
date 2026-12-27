@@ -13,7 +13,7 @@ namespace Pallasite.Game.Quest.Files;
 
 /// <summary>
 /// <c>Pallasite.Game --check-quests &lt;folder|file&gt; [--data &lt;folder&gt;]</c> (docs/design/quests/quests-from-files.md, section 3): the check of quest files without
-/// starting the server, with no database and no keys, writing nothing. It reads every quest (<c>*.quest</c>, <c>*.quest.json</c>) of the folder with the texts beside it, reports
+/// starting the server, with no database and no keys, writing nothing. It reads every quest (<c>*.quest</c>) of the folder with the texts beside it, reports
 /// <b>every fault at once</b> as a JSON array and exits 1 on an error. Given a file, it checks its whole folder and reports that file's faults.
 /// With <c>--data</c> (the server's data folder, with <c>item_proto</c> and <c>mob_proto</c>) it also checks that the items and monsters exist
 /// </summary>
@@ -39,12 +39,13 @@ public static class QuestCheck
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
-        if (Array.IndexOf(args, "--help") >= 0 && (Array.IndexOf(args, Option) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.FormatOption) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.DescribeOption) >= 0))
+        if (Array.IndexOf(args, "--help") >= 0 && (Array.IndexOf(args, Option) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.FormatOption) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.DescribeOption) >= 0 || Array.IndexOf(args, Scripts.QuestPlayTool.Option) >= 0))
         {
             await output.WriteLineAsync(Help.AsMemory(), token);
             return 0;
         }
 
+        if (await Scripts.QuestPlayTool.RunAsync(args, Console.In, output, token) is { } played) return played;
         var data = ValueOf(args, "--data");
         var config = ValueOf(args, "--config");
         var shipped = ValueOf(args, "--shipped");
@@ -60,7 +61,7 @@ public static class QuestCheck
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
             Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places);
-            foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal) || f.File == Path.ChangeExtension(only, ".json")))
+            foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             }
@@ -69,7 +70,7 @@ public static class QuestCheck
 
     private const string Help = """
         --check-quests <folder|file> [--data <folder>] [--config <file>]
-          Checks the quest files (*.quest, *.quest.json) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
+          Checks the quest files (*.quest) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
           --text    a line for each fault, for a person, in the place of the JSON.
           --data    the server's data folder (item_proto, mob_proto, the drop tables, chests and refine recipes): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
           --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
@@ -80,9 +81,14 @@ public static class QuestCheck
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
         --describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]
           Tells each script in a few lines: who gives it, the levels, the steps and the prizes. --texts adds every number of each person and all that the player reads, in one language.
+        --play-quest <file> [--level n] [--class warrior|ninja|sura|shaman] [--kingdom shinsoo|chunjo|jinno] [--language pt|en] [--data <folder>] [--config <file>]
+          Plays a script in the terminal, with no server, client or database: the player exists only here. 'help' lists what he can do.
+          --commands <file>  the commands come from a file, one on each line: exit 1 at the first that cannot be done, or when an 'expect' is not met.
+          --all-ways         every answer, both ends of every draw and every step, told at once. With --commands, the file first makes the player what he has to be (his path, his horse).
+          --data             the realm's own items, monsters and experience; without it every number exists and has the name the script gives it.
         """;
 
-    private static string? ValueOf(string[] args, string name)
+    internal static string? ValueOf(string[] args, string name)
     {
         var at = Array.IndexOf(args, name);
         return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
@@ -107,20 +113,20 @@ public static class QuestCheck
     internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null)
     {
         var definitions = new List<QuestDefinition>();
-        foreach (var (name, bytes) in files.Where(f => QuestDefinitionReader.IsQuest(f.Name)))
+        foreach (var (name, bytes) in files.Where(f => QuestDefinition.IsQuest(f.Name)))
         {
-            if (QuestDefinitionReader.ReadAny(name, bytes, report) is not { } definition) continue;
+            if (QuestDefinition.Read(name, bytes, report) is not { } definition) continue;
             if (definitions.Exists(d => d.Id == definition.Id)) report.Error(name, "", ContentCodes.DuplicateId, $"The id '{definition.Id}' is in another file of the same folder.");
             else definitions.Add(definition);
         }
 
-        var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Where(d => d.Script is not null).Select(d => d.Id)], report);
+        var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
         foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places);
         if (maps is not null)
         {
             foreach (var d in definitions)
-                foreach (var map in d.Script?.Maps ?? [])
+                foreach (var map in d.Script.Maps)
                     if (!maps.Contains(map)) report.Warn(d.Source, d.PlaceOf($"/maps/{map}"), "unknown_map", $"The realm has no map '{map}', so 'map is {map}' is never true.");
         }
 
@@ -136,7 +142,7 @@ public static class QuestCheck
     {
         foreach (var d in definitions)
         {
-            foreach (var bare in d.Script?.BareNames ?? [])
+            foreach (var bare in d.Script.BareNames)
             {
                 if (report.Faults.Count >= ContentReport.MaxFaults / 2) return;
                 if (names.NameOf(bare.Kind, bare.Number.ToString(CultureInfo.InvariantCulture)) is not { } shows) continue;
@@ -151,8 +157,7 @@ public static class QuestCheck
     {
         foreach (var d in definitions)
         {
-            if (d.Script is not { } script) continue;
-            foreach (var key in texts.AddScript(script.Id, script.Texts))
+            foreach (var key in texts.AddScript(d.Id, d.Script.Texts))
                 report.Error(d.Source, "", "position_key", $"The texts file of the quest replaces '{key}', which is a place in the script: it moves with the next line written above it. Give the text a name in the script (@some.name before it) and use that name.");
         }
     }
@@ -161,19 +166,19 @@ public static class QuestCheck
     private static void DroppedSteps(List<QuestDefinition> definitions, string shippedFolder, ContentReport report)
     {
         var shipped = new ContentReport();
-        foreach (var path in ContentFiles.List(shippedFolder, QuestManager.DefinitionSuffix, shipped).Concat(ContentFiles.List(shippedFolder, Scripts.ScriptCompiler.Suffix, shipped)))
+        foreach (var path in ContentFiles.List(shippedFolder, Scripts.ScriptCompiler.Suffix, shipped))
         {
-            if (ContentFiles.Read(shippedFolder, path, QuestDefinitionReader.MaxBytes, shipped) is not { } bytes) continue;
-            if (QuestDefinitionReader.ReadAny(Path.GetFileName(path), bytes, shipped) is not { } ours) continue;
+            if (ContentFiles.Read(shippedFolder, path, Scripts.ScriptCompiler.MaxBytes, shipped) is not { } bytes) continue;
+            if (QuestDefinition.Read(Path.GetFileName(path), bytes, shipped) is not { } ours) continue;
             if (definitions.FirstOrDefault(d => d.Id == ours.Id) is not { } own) continue;
-            foreach (var step in ours.Steps.Where(s => own.StepNamed(s.Id) is null && own.Script?.StepWas.ContainsKey(s.Id) != true))
+            foreach (var step in ours.Script.Steps.Where(s => own.Script.StepNamed(s.Name) is null && !own.Script.StepWas.ContainsKey(s.Name)))
             {
-                report.Warn(own.Source, own.PlaceOf("/steps"), "step_dropped", $"The shipped file has the step '{step.Id}' and this one does not: a player saved on it has no step to play on.");
+                report.Warn(own.Source, own.PlaceOf("/steps"), "step_dropped", $"The shipped file has the step '{step.Name}' and this one does not: a player saved on it has no step to play on.");
             }
 
-            foreach (var mark in ours.Script?.Pays.Select(p => p.Mark).OfType<string>().Distinct() ?? [])
+            foreach (var mark in ours.Script.Pays.Select(p => p.Mark).OfType<string>().Distinct())
             {
-                if (own.Script is { } script && (script.Pays.Any(p => p.Mark == mark) || script.FlagWas.ContainsKey(mark))) continue;
+                if (own.Script.Pays.Any(p => p.Mark == mark) || own.Script.FlagWas.ContainsKey(mark)) continue;
                 report.Warn(own.Source, own.PlaceOf("/pays/0"), "payment_dropped", $"The shipped file has the payment saved as '{mark}' and this one does not: under a new name it is paid again to whoever had it. If it was only renamed, write 'pay new_name was {(mark.StartsWith("paid_", StringComparison.Ordinal) ? mark[5..] : "saved as " + mark)} {{'.");
             }
         }
@@ -240,8 +245,8 @@ public static class QuestCheck
     internal static void UseClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
     {
         var owner = new Dictionary<uint, string>();
-        foreach (var d in definitions.Where(d => d.Enabled))
-            foreach (var use in d.Script?.Uses ?? [])
+        foreach (var d in definitions)
+            foreach (var use in d.Script.Uses)
                 if (!owner.TryAdd(use.Item, d.Id)) report.Error(d.Source, d.PlaceOf($"/takes/{use.Item}"), ContentCodes.BadValue, $"'{d.Id}' and '{owner[use.Item]}' both have an 'on use' for item {use.Item}. Only one quest can say what it does.");
     }
 
@@ -257,8 +262,8 @@ public static class QuestCheck
                 if (!byId.ContainsKey(after)) report.Warn(d.Source, d.PlaceOf("/start/after"), "unknown_quest", $"'after' names the quest '{after}', which is not a file in this folder (fine when it is a quest of the server's own).");
             }
 
-            foreach (var asked in d.Script?.Reads ?? [.. d.Start.After])
-                if (byId.TryGetValue(asked, out var never) && never.Script?.Repeats == true) report.Warn(d.Source, d.PlaceOf("/start/after"), "never_reached", $"the quest '{asked}' 'repeats', so it is never done: whoever waits for that waits for ever.");
+            foreach (var asked in d.Script.Reads)
+                if (byId.TryGetValue(asked, out var never) && never.Script.Repeats) report.Warn(d.Source, d.PlaceOf("/start/after"), "never_reached", $"the quest '{asked}' 'repeats', so it is never done: whoever waits for that waits for ever.");
 
             if (Reaches(d, d, byId, [])) report.Error(d.Source, d.PlaceOf("/start/after"), "circular_after", "The quests that come after each other make a circle.");
         }
@@ -276,23 +281,21 @@ public static class QuestCheck
         }
     }
 
-    /// <summary>Two quests that set the same server flag (a name with <c>{empire}</c> is each of the three kingdoms') are one flag to everything that reads it: a warning for each pair</summary>
-    /// <remarks>Where one of the two is a script it is an error, unless both are scripts that say <c>shared</c></remarks>
+    /// <summary>Two quests that set the same server flag (a name with <c>{kingdom}</c> is each of the three kingdoms') are one flag to everything that reads it: a fault, unless both say <c>shared</c></summary>
     internal static void ServerFlagClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
     {
-        var owner = new Dictionary<string, (string Id, bool Script, bool Shared)>(StringComparer.Ordinal);
+        var owner = new Dictionary<string, (string Id, bool Shared)>(StringComparer.Ordinal);
         foreach (var d in definitions)
         {
-            var set = d.Script?.ServerNumbers.Select(n => (Name: n.Value.Number, n.Value.Shared, At: $"/server/{n.Key}")) ?? (d.Reward?.ServerFlag is { } flag ? [(flag, false, "/reward/serverFlag")] : []);
+            var set = d.Script.ServerNumbers.Select(n => (Name: n.Value.Number, n.Value.Shared, At: $"/server/{n.Key}"));
             foreach (var (written, shared, at) in set)
             {
                 for (var empire = 1; empire <= 3; empire++)
                 {
                     var number = empire.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    var name = written.Replace("{empire}", number, StringComparison.Ordinal).Replace("{kingdom}", number, StringComparison.Ordinal);
-                    if (!owner.TryGetValue(name, out var other)) owner[name] = (d.Id, d.Script is not null, shared);
+                    var name = written.Replace("{kingdom}", number, StringComparison.Ordinal);
+                    if (!owner.TryGetValue(name, out var other)) owner[name] = (d.Id, shared);
                     else if (other.Id == d.Id || shared && other.Shared) continue;
-                    else if (d.Script is null && !other.Script) report.Warn(d.Source, at, ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' set the same server flag '{name}'.");
                     else
                     {
                         report.Error(d.Source, d.PlaceOf(at), ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' add to the same number of the server, '{name}'. Give it another name or, when it is meant, write 'shared' at the end of the line in both scripts.");
@@ -309,9 +312,9 @@ public static class QuestCheck
         var sums = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var d in definitions)
         {
-            for (var i = 0; i < (d.Script?.Pays.Count ?? 0); i++)
+            for (var i = 0; i < d.Script.Pays.Count; i++)
             {
-                foreach (var bonus in d.Script!.Pays[i].Bonuses)
+                foreach (var bonus in d.Script.Pays[i].Bonuses)
                 {
                     var sum = sums[bonus.Name] = sums.GetValueOrDefault(bonus.Name) + bonus.Value;
                     if (!limits.LastingBonuses.TryGetValue(bonus.Name, out var most))

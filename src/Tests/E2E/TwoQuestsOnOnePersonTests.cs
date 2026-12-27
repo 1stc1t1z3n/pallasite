@@ -11,13 +11,7 @@ public sealed class TwoQuestsOnOnePersonTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private const uint Person = 20355, Wolf = 106;
 
-    private static string Definition(string id) => $$"""
-        { "format": 1, "id": "{{id}}", "npcs": { "boss": {{Person}} }, "start": { "npc": "boss", "ask": false, "pages": [["start"]] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
-            "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{Wolf}}], "count": 3, "shows": { "text": "w.step", "kind": "monster" } }] }] }
-        """;
-
-    private static string Texts(string pt, string en) => $$"""{ "title": { "pt": "{{pt}}", "en": "{{en}}" }, "start": { "pt": "Vai.", "en": "Go." }, "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""";
+    private static string Quest(string id, string title, string level = "") => Newcomer.Stub(id, Person, title, "run", Wolf, level);
 
     [Fact]
     public async Task EachButtonCarriesTheTitleOfItsQuestAsync()
@@ -29,10 +23,8 @@ public sealed class TwoQuestsOnOnePersonTests
             Copies = [Wolf],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/pair_a.quest.json"] = Definition("pair_a"),
-                ["shipped/pair_a.json"] = Texts("A primeira", "The first"),
-                ["shipped/pair_b.quest.json"] = Definition("pair_b"),
-                ["shipped/pair_b.json"] = Texts("A segunda", "The second"),
+                ["shipped/pair_a.quest"] = Quest("pair_a", "\"A primeira\" | \"The first\""),
+                ["shipped/pair_b.quest"] = Quest("pair_b", "\"A segunda\" | \"The second\""),
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
@@ -60,10 +52,8 @@ public sealed class TwoQuestsOnOnePersonTests
             Copies = [Wolf],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/pair_a.quest.json"] = Definition("pair_a").Replace("\"npc\": \"boss\", \"ask\": false, \"pages\"", "\"npc\": \"boss\", \"ask\": false, \"level\": { \"max\": 5 }, \"pages\""),
-                ["shipped/pair_a.json"] = Texts("A primeira", "The first"),
-                ["shipped/pair_b.quest.json"] = Definition("pair_b"),
-                ["shipped/pair_b.json"] = Texts("A segunda", "The second"),
+                ["shipped/pair_a.quest"] = Quest("pair_a", "\"A primeira\" | \"The first\"", "level 1 to 5"),
+                ["shipped/pair_b.quest"] = Quest("pair_b", "\"A segunda\" | \"The second\""),
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
@@ -78,8 +68,9 @@ public sealed class TwoQuestsOnOnePersonTests
         await bot.SendAsync(new ClickNpc { Vid = person.Vid }, ct);
 
         var shown = await bot.ReadQuestAsync(Timeout, ct);
-        shown.Choices.Should().BeEmpty($"the first quest is for levels up to 5: only the second answers, and talks at once");
+        shown.Choices.Should().NotContain("A primeira", "the first quest is for levels up to 5: only the second answers, and talks at once").And.HaveCount(2);
+        await bot.SendAsync(new Pallasite.API.Packets.Quest.QuestAnswer { Answer = 0 }, ct);
+        await TestServer.WaitUntilAsync(() => server.ReadAsync(() => player.QuestOf("pair_b").State.Name == "run"), "the second quest began", ct);
         player.QuestOf("pair_a").State.Name.Should().BeEmpty();
-        player.QuestOf("pair_b").State.Name.Should().Be("run");
     }
 }

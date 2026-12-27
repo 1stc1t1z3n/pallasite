@@ -73,7 +73,7 @@ public sealed class BlockModeTests(TestServer server) : IClassFixture<TestServer
             await scope.ServiceProvider.GetRequiredService<IGuildManager>().CreateGuildAsync("Bloqueios", pa.Player.Id, ct);
         }
 
-        await pa.RefreshGuildAsync();
+        await server.OnTheTickAsync(() => pa.RefreshGuildAsync());
         await a.SendAsync(new GuildInviteIncoming { InvitedPlayerId = pb.Vid }, ct);
         await a.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.War.InviteBlocked.Format(Language.Pt), Timeout, ct);
         await b.SyncAsync(ct);

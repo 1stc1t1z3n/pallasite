@@ -487,6 +487,29 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
     }
 
+    /// <summary>
+    /// Whether the rules above give this item a use of its own, which a script's <c>on use</c> would hide. Told by the kind and the numbers of the item alone, so that the
+    /// check of the quest files can ask it with no server
+    /// ponytail: by hand beside the chain above. A new branch there with an item of its own number wants its line here; without it only a warning is missing
+    /// </summary>
+    internal static bool HasOwnUse(ItemData proto, GameOptions options)
+    {
+        var (id, v) = (proto.Id, proto.Values);
+        int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
+        if (id == 0) return false;
+        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0) return true;
+        if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
+        if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
+        if (proto.IsType(EItemType.SKILLBOOK) || proto.IsType(EItemType.POLYMORPH) || proto.IsType(EItemType.BLEND) || proto.Type == TYPE_GIFTBOX) return true;
+        return proto.IsType(EItemType.USE) && proto.Subtype switch
+        {
+            USE_SCROLL => Value(0) is SCROLL_TO_TOWN or SCROLL_RETURN,
+            USE_ABILITY_UP or USE_AFFECT => Value(0) != 0,
+            Potions.USE_POTION or Potions.USE_POTION_NODELAY => Value(0) > 0 || Value(1) > 0 || Value(3) > 0 || Value(4) > 0, // 0 is also the kind of an item with nothing in its fields
+            _ => false,
+        };
+    }
+
     /// <summary>His script that has an <c>on use</c> for this item, or null. The start refuses two of them for one item</summary>
     private static Quest.Scripts.ScriptQuest? QuestOfUse(Pallasite.API.Game.World.IPlayerEntity player, uint item)
     {

@@ -29,7 +29,7 @@ Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.
 In round two **a monster counts 1** (our choice, `MonsterPoints`). Each round starts from 0: the
 [wiki page as revised in January 2023](https://de-wiki.metin2.gameforge.com/index.php?title=Reichsschlacht&oldid=266543) says so; those of 2009 to 2012 do not say.
 
-**The bonus** (our choice): +50 % experience and +20 % drop for 12 hours, for every character of the kingdom, also one that logs in later or is made later.
+**The bonus**: +50 % experience for 12 hours (wiki of 2014) and +20 % drop (our choice), for every character of the kingdom, also one that logs in later or is made later.
 50 % for 12 hours is what the wiki of 2014 gives the first place of its later form; no page of 2009 to 2012 gives a number. It is written once, when the last
 boss falls by the winner's blow, as a flag of the server with the time it ends, so a restart of the server changes nothing. A second win while it runs renews the time and
 never adds to the amount.

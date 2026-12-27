@@ -1284,7 +1284,7 @@ public sealed class TestServer : IAsyncLifetime
         // S1-60: a debug check that failed in a handler is only logged there (and not always); here it fails the test
         if (simulation is not null && simulation.FailedChecks.TryPeek(out var offTheTick))
         {
-            throw new InvalidOperationException($"The world was changed off the tick: {offTheTick}");
+            throw new InvalidOperationException($"The world was read or changed off the tick: {offTheTick}");
         }
     }
 
