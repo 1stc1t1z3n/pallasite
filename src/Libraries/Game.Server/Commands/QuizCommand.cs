@@ -2,10 +2,11 @@ using CommandLine;
 using Pallasite.API.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Quiz;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
-[Command("quiz", "Leads the quiz event: /quiz open | close | stop | status")]
+[Command("quiz", "Leads the quiz event: /quiz open | close | question | skip | stop | status")]
 internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizCommandOptions>
 {
     public Task ExecuteAsync(CommandContext<QuizCommandOptions> context)
@@ -21,6 +22,8 @@ internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizComman
         {
             "open" => quiz.Open(),
             "close" => quiz.CloseEntry(),
+            "question" => player is PlayerEntity staff ? quiz.Ask(staff) : null,
+            "skip" => quiz.Skip(),
             "stop" => quiz.Stop(),
             "status" => quiz.Current is null ? Texts.Quiz.NotOpen : null,
             _ => Texts.Quiz.Usage,

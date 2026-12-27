@@ -539,6 +539,112 @@ public sealed class DungeonRunTests
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 1 }), "the floor above", ct);
     }
 
+    /// <summary>The whole floor: three with no party, one below the level. One breaks the stone; who may goes up, the other stays</summary>
+    [Fact]
+    public async Task TheSharedFloor_OfEverybody_TakesUpStrangers_AndLeavesWhoMayNotAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var whole = SharedFile.Replace("\"afterSeconds\"", "\"goes\": \"floor\", \"most\": 32, \"afterSeconds\"").Replace("\"minLevel\": 1,", "\"minLevel\": 5,");
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["stone_tower.json"] = whole },
+            GameSettings = o => o.Portals.WarpSeconds = 0,
+        };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("andar1", "Andar1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("andar2", "Andar2", ct);
+        await using var _b = b;
+        var (c, _) = await server.EnterGameAsync("andar3", "Andar3", ct);
+        await using var _c = c;
+        PlayerEntity P(int i) => (PlayerEntity)server.Player($"Andar{i}");
+        await server.OnTheTickAsync(() =>
+        {
+            P(1).SetPoint(EPoint.LEVEL, 10);
+            P(2).SetPoint(EPoint.LEVEL, 10);
+        });
+        var floor = (Map)server.World.GetMapByName(TestServer.MapName)!;
+        MonsterEntity? stone = null;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () =>
+            (stone = floor.Entities.OfType<MonsterEntity>().FirstOrDefault(m => m.Proto.Id == 101 && !m.Dead)) is not null), "the stone", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            P(2).Die(); // the dead of the floor go up too, and stand up inside
+            stone!.Damage(P(1), EDamageType.NORMAL, 1_000_000);
+        });
+
+        await Task.WhenAll(server.FollowWarpAsync("andar1", a, "Andar1", ct), server.FollowWarpAsync("andar2", b, "Andar2", ct));
+        (P(2).Dead, P(2).GetPoint(EPoint.HP) < P(2).GetPoint(EPoint.MAX_HP)).Should().Be((false, true));
+        P(1).SpawnedOn.Should().BeSameAs(P(2).SpawnedOn);
+        ((Map)P(1).SpawnedOn!).IsCopy.Should().BeTrue();
+        P(3).SpawnedOn.Should().BeSameAs(floor, "below the level of the dungeon");
+    }
+
+    /// <summary>A rider goes in by the guard, out by the close of the copy, in the saddle; a dungeon that refuses horses puts him on foot</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARider_InADungeon_KeepsHisHorse_UnlessTheFileRefusesItAsync(bool noHorses)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = SharedFile.Replace("\"sharedFloor\"", $"\"noHorses\": {(noHorses ? "true" : "false")}, \"sharedFloor\"", StringComparison.Ordinal);
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["stone_tower.json"] = file },
+            GameSettings = o => (o.Portals.WarpSeconds, o.Horse.ToggleSeconds, o.Horse.StepGraceMs) = (0, 1, 0),
+        };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("cavalo1", "Cavalo1", ct);
+        await using var _a = a;
+        PlayerEntity P() => (PlayerEntity)server.Player("Cavalo1");
+        var floor = (Map)server.World.GetMapByName(TestServer.MapName)!;
+        MonsterEntity? stone = null;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () =>
+            (stone = floor.Entities.OfType<MonsterEntity>().FirstOrDefault(m => m.Proto.Id == 101 && !m.Dead)) is not null), "the stone", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            P().GiveHorse(5);
+            P().GetOnHorse(anywhere: true).Should().BeNull("setup");
+            stone!.Damage(P(), EDamageType.NORMAL, 1_000_000);
+        });
+
+        await server.FollowWarpAsync("cavalo1", a, "Cavalo1", ct);
+        var copy = (Map)P().SpawnedOn!;
+        copy.IsCopy.Should().BeTrue();
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => noHorses || P().MountVnum != 0), "in the saddle", ct);
+        if (noHorses)
+        {
+            (await OnTheTickAsync(server, () => (P().MountVnum, P().GetOnHorse(anywhere: true)))).Should().Be((0u, Pallasite.Game.Texts.Horse.NotHere));
+            return;
+        }
+
+        // off the horse and a horse called inside, then the copy closes over him: he is out, the called horse is nowhere
+        await Task.Delay(1100, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            P().GetOffHorse();
+            P().Mana = 10_000;
+            P().RollInclusive = (_, _) => 1;
+            P().CallHorse(out _).Should().BeNull();
+        });
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => P().CalledHorse is { } h && h.Map == copy), "the called horse", ct);
+        await Task.Delay(1100, ct);
+        HorseEntity? called = null;
+        await server.OnTheTickAsync(() =>
+        {
+            called = P().CalledHorse;
+            called.Should().NotBeNull("it stays with him in the copy");
+            P().GetOnHorse(anywhere: true).Should().BeNull("he mounts inside");
+            copy.Closing = true;
+        });
+
+        await server.FollowWarpAsync("cavalo1", a, "Cavalo1", ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => P().MountVnum != 0), "in the saddle outside", ct);
+        P().SpawnedOn.Should().BeSameAs(floor);
+        (await OnTheTickAsync(server, () => (P().CalledHorse, floor.Entities.OfType<HorseEntity>().Count()))).Should().Be(((HorseEntity?)null, 0));
+    }
+
     private const string ComeBackFile = """
         {
           "id": "back_cave", "map": "metin2_map_a1",

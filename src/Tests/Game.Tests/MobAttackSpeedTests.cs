@@ -253,7 +253,7 @@ public class MobAttackSpeedTests
         await ((SkillManager)world.Get<ISkillManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var mob = world.Monsters[0];
         mob.Skills = new MonsterSkillCaster(mob, world.Get<ISkillManager>().GetMonsterSkill(900)!, 27,
-            new MonsterSkillRow { FirstUseMinSeconds = 0, FirstUseMaxSeconds = 0 }, new MonsterSkillsOptions(), motionHit: null);
+            new MonsterSkillRow { ChancePercent = 100 }, new MonsterSkillsOptions(), motionHit: null);
         var player = world.Players[0];
         player.Health = int.MaxValue;
         player.Move(mob.PositionX + 100, mob.PositionY);

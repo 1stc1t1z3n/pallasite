@@ -15,7 +15,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
-    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null)
+    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null, bool NoHorses = false)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
@@ -117,6 +117,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (Entry.MinPlayers is < 1 or > 8 || Entry.MaxPlayers is < 1 or > 8 || Entry.MinPlayers > Entry.MaxPlayers)
                 Fail("/entry", "entry.minPlayers and maxPlayers are 1 to 8, the first not above the second");
             if (Entry.X < 0 || Entry.Y < 0 || (Exit?.X ?? 0) < 0 || (Exit?.Y ?? 0) < 0) Fail("/entry", "a coordinate is not negative");
+            if (Entry.Guard is { } at && (at.X < 0 || at.Y < 0)) Fail("/entry/guard", "a coordinate is not negative");
         }
 
         if (SharedFloor?.Why() is { } floorWhy) Fail("/sharedFloor", $"sharedFloor: {floorWhy}");
@@ -143,19 +144,30 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
     }
 }
 
-/// <summary>The guard and who may pass; X and Y are where they land on <c>map</c>. <c>Map</c> is where the guard stands: the map of the dungeon when not said</summary>
-internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null);
+/// <summary>
+/// The guard and who may pass; X and Y are where they land on <c>map</c>. <c>Map</c> is where the guard stands: the map of the dungeon when not said.
+/// <c>Guard</c> is where on that map, for a file that wants only the one there: a click on the same NPC elsewhere is not the dungeon's
+/// </summary>
+internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null, DungeonPoint? Guard = null);
 
 internal sealed record DungeonExit(string Map, int X, int Y);
 
 /// <summary>
 /// A first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, with a stone at X and Y every
-/// <c>EverySeconds</c>. The group of whoever breaks it goes up into a copy of its own, <c>AfterSeconds</c> later
+/// <c>EverySeconds</c>. <c>AfterSeconds</c> after it falls, a copy of its own takes up who <c>Goes</c> says: <c>party</c>, the group of whoever
+/// broke it (at most <c>entry.maxPlayers</c>), or <c>floor</c>, everybody on the map (at most <c>Most</c>)
 /// </summary>
-internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6)
+internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6,
+    string Goes = "party", int Most = 0)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WholeFloor => Goes == "floor";
+
     public string? Why() =>
-        Stone == 0 ? "stone is the vnum of the stone"
+        Goes is not ("party" or "floor") ? "goes is party or floor"
+        : Goes == "floor" && Most is < 1 or > 32 ? "with goes floor, most is 1 to 32"
+        : Goes == "party" && Most != 0 ? "most is for goes floor: a party has entry.maxPlayers"
+        : Stone == 0 ? "stone is the vnum of the stone"
         : X < 0 || Y < 0 ? "a coordinate is not negative"
         : EverySeconds is < 10 or > 86_400 ? "everySeconds is 10 to 86400"
         : RetrySeconds < 1 || RetrySeconds > EverySeconds ? "retrySeconds is 1 to everySeconds"

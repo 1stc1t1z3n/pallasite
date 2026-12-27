@@ -138,6 +138,8 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The bundle that opens a private shop</summary>
     public const uint Bundle = 50200;
 
+    public const uint BraveryCape = 70038;
+
     public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
 
     /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>

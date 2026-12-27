@@ -83,7 +83,9 @@ public partial class World
         {
             player.DismissHorse();
             player.EndGuildEffects(); // the guild skills do not reach into a copy or a match
-            player.GetOffHorse(); // no horse in a copy or a match: the one place that gives a place (the dungeons and the arena both come here)
+            // the one place that gives a place (the dungeons and the arena both come here): a rider stays in the saddle only for a copy that takes horses,
+            // and his warp gets him on again where he arrives
+            if (!copy.Horses) player.GetOffHorse();
             player.CopyPlace = place;
             player.SavePlayerSnapshot();
         }
