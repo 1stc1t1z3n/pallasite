@@ -311,7 +311,7 @@ public partial class World : IWorld
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
         if (_copies.Count > 0) (_quiz ??= _serviceProvider.GetService<Quiz.QuizService>())?.Update();
         if (_copies.Count > 0) (_war ??= _serviceProvider.GetService<KingdomWar.KingdomWarService>())?.Update();
-        if (_copies.Count > 0) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
+        if (_copies.Count > 0 || _weddings is { GiftsWait: true }) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
     }
 
     private Marriages.MarriageService? _weddings;
