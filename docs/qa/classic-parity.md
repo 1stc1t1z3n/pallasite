@@ -28,7 +28,7 @@ The short name in the Source column is a link to the page.
   repository, so nothing here can prove them.
 - `S/` is `src/Libraries/Game.Server/`. `CP` is `src/Tests/Game.Tests/ClassicParityTests.cs`. Other test names are
   classes of `src/Tests/Game.Tests` unless they start with `E2E/`.
-- Off by default: monster regeneration, dynamic respawn, monster skills, and the PvP
+- Off by default: monster regeneration, dynamic respawn, and the PvP
   modes in code (the shipped configuration turns the modes on). All rates are x1.
 
 ## 1. Characters: stats, HP and SP, points
@@ -211,7 +211,8 @@ The short name in the Source column is a link to the page.
 | How long a body stays | not on a public page | no public source | 5 s: the server's own choice; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `GameOptions` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | TESTED |
-| Monster skills | in the monster data | - | off by default; `GameOptions` | `MonsterSkillTests` | TESTED |
+| Monster skills: when one is used and where it hits | bosses have one or two skills, shown only by their motion | no public source | at an attack within the plain range +15 %, two slots in order, 50 % each, a cooldown each; hits at points ahead fixed at the start; on for the classic bosses; `S/Skills/MonsterSkillCaster.cs` | `MonsterSkillTests`, `E2E/MonsterSkillTests` | TESTED |
+| Monster skills: radius, cooldown, damage and push | not said | no public source | the numbers of `S/Skills/ClassicRows.cs`; our choice | `MonsterSkillTests.TheClassicRows_AreValid_AndAnOperatorsRowTakesTheirPlace` | TESTED |
 | Metin stone calls its groups | 10 waves: 1, 1, 2, 2, 2, 2, up to 3, 3, 3, 3 | [metin] | `S/World/AI/StoneBehaviour.cs:112` | CP `MetinStoneWaves` | PROVEN |
 | At which HP each wave | the first at the first real damage (99 %), then at 90, 80 ... 10 %; only the lowest of skipped steps. Checked once a second | no public source | `S/World/AI/StoneBehaviour.cs:90`: the same steps; differs only at exactly 90, 80 ... % (ours waits for the next point of life) and in that it looks at each hit, not once a second. Not changed | `MetinStoneTests` | TESTED |
 

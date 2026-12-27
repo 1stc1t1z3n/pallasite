@@ -13,6 +13,7 @@ using Pallasite.API.Game.World.AI;
 using Pallasite.API.Packets;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 
 
@@ -347,9 +348,11 @@ public class SimpleBehaviour : IBehaviour
                 }
             }
 
+            // a skill (docs/design/monster-skills.md): while it runs the monster stands; else it is tried at an attack's moment
+            if (Target is not null && _entity is MonsterEntity { Skills: { } skills } && SkillHolds(skills, Target, ctx)) { }
             // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
             // the step is in those two branches only, and a monster that stands in reach goes the way it always did
-            if (Target is not null)
+            else if (Target is not null)
             {
                 if (_entity.State == EEntityState.MOVING)
                 {
@@ -370,11 +373,6 @@ public class SimpleBehaviour : IBehaviour
                     if (outOfReach)
                     {
                         MoveTo(Target, ctx);
-                    }
-                    else if (_entity is MonsterEntity { Skills: { } skill } && skill.TryStart(ctx))
-                    {
-                        // a skill is cast or being cast: the next normal hit waits a whole interval after it
-                        _nextBlowAt = ctx.TotalElapsed + ((MonsterEntity)_entity).AttackInterval;
                     }
                     else
                     {
@@ -562,6 +560,25 @@ public class SimpleBehaviour : IBehaviour
     {
         _lastChangeAttackPositionTime =
             ctx.Rewind(TimeSpan.FromMilliseconds(CHANGE_ATTACK_POSITION_TIME_NEAR_MS));
+    }
+
+    // the moment of an attack reaches this much further for a skill than for the plain hit
+    private const double SkillReach = 1.15;
+    private TimeSpan _triedFor = TimeSpan.MinValue; // the moment the skills were last asked for: one draw for each attack
+
+    private bool SkillHolds(MonsterSkillCaster skills, IEntity target, TickContext ctx)
+    {
+        if (!skills.Casting)
+        {
+            if (_nextBlowAt > ctx.TotalElapsed || _triedFor == _nextBlowAt || HitRange * SkillReach < _entity!.DistanceTo(target)) return false;
+            _triedFor = _nextBlowAt;
+            if (!skills.TryStart(ctx)) return false;
+            _entity!.Stop();
+        }
+
+        // the next attack waits a whole interval after the skill's last hit
+        _nextBlowAt = ctx.TotalElapsed + ((MonsterEntity)_entity!).AttackInterval;
+        return true;
     }
 
     private void Attack(IEntity victim, TickContext ctx)
