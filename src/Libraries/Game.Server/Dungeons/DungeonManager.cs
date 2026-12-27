@@ -269,6 +269,52 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
     }
 
+    /// <summary>A key number that the realm gives or asks for stops the start: called when everything that names items is loaded</summary>
+    internal void CheckKeyItems(IReadOnlySet<uint> taken)
+    {
+        foreach (var dungeon in _byId.Values.Where(d => d.Enabled))
+        {
+            var clash = dungeon.PhaseList.SelectMany(KeyNumbers).FirstOrDefault(taken.Contains);
+            if (clash != 0)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the key {clash} is an item that the realm gives or asks for (a drop, a shop, a chest, a recipe, a quest, a prize): a key needs a number of its own");
+        }
+    }
+
+    private static IEnumerable<uint> KeyNumbers(DungeonPhase phase) =>
+        (phase.Keys ?? []).SelectMany(k => new[] { k.Item, k.OpensInto }).Where(x => x != 0);
+
+    /// <summary>The keys and objects of a phase against the realm: items of one cell, NPCs, and monsters that the phase puts and puts again</summary>
+    private void CheckKeys(World.World? real, Map map, DungeonFile dungeon, DungeonPhase phase, int i)
+    {
+        FatalLoadException Fault(string what) => new($"dungeons/{dungeon.Id}: phases[{i}] {what}");
+
+        foreach (var number in KeyNumbers(phase))
+        {
+            if (items is null) break;
+            var proto = items.GetItem(number) ?? throw Fault($"has the key {number}, which is not in item_proto");
+            if (proto.Size != 1) throw Fault($"has the key {number}, which is larger than one cell");
+        }
+
+        foreach (var o in phase.Objects ?? [])
+        {
+            if (monsters is not null && monsters.GetMonster(o.Npc) is not { Type: EEntityType.NPC }) throw Fault($"has the object {o.Npc}, which is no NPC of mob_proto");
+            if (!map.IsPositionInside(Corner(map, o.X, o.Y).X, Corner(map, o.X, o.Y).Y)) throw Fault($"has an object outside the map {map.Name}");
+        }
+
+        if (real is null || phase.Keys is not { Count: > 0 } keys) return;
+        IEnumerable<uint> Vnums(uint monster, uint group) =>
+            group == 0 ? [monster] : real.GetGroup(group) is { } g ? g.Members.Select(m => m.Id).Append(g.Leader) : [];
+
+        var put = (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []).SelectMany(s => Vnums(s.Monster, s.Group))
+            .Concat((phase.Thresholds ?? []).SelectMany(t => Vnums(t.Monster, t.Group))).ToHashSet();
+        var again = (phase.Spawn ?? []).Where(s => s.BackAfterSeconds is not null).Concat(phase.Waves?.Spawn ?? []).SelectMany(s => Vnums(s.Monster, s.Group)).ToHashSet();
+        foreach (var key in keys)
+        {
+            if (key.From!.FirstOrDefault(m => !put.Contains(m)) is var missing and not 0) throw Fault($"has a key from the monster {missing}, which the phase never puts");
+            if (!key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
+        }
+    }
+
     private void CheckExit(IWorld loaded, DungeonFile dungeon)
     {
         var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
@@ -302,6 +348,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             {
                 var phase = dungeon.PhaseList[i];
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                CheckKeys(loaded as World.World, map, dungeon, phase, i);
                 if (loaded is World.World real)
                 {
                     foreach (var (what, list) in new[] { ("spawn", phase.AtStart()), ("waves.spawn", phase.Waves?.Spawn) })

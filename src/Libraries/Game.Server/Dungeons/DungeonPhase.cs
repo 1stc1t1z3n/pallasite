@@ -10,7 +10,8 @@ namespace Pallasite.Game.Dungeons;
 /// the run is lost when the time runs out. <c>RestSeconds</c> pass before the next one.
 /// </summary>
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
-    IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null)
+    IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
+    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5)
 {
     public const int MaxTrueOnePlaces = 12;
 
@@ -59,8 +60,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (Waves is { } w && (w.Spawn is not { Count: > 0 } || w.EverySeconds is < 5 or > 600 || w.MaxAlive < 1 || w.MaxAlive > most))
             return $"waves need a spawn, everySeconds 5 to 600 and maxAlive 1 to {most}";
         var kind = Until.Kind;
-        if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum}, {\"killed\":\"true\"} or {\"kills\":[min,max]}";
-        if (Waves is not null && kind != PhaseEnd.EndKind.Kills) return "a phase with waves ends by kills: nothing else could ever come";
+        if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum}, {\"killed\":\"true\"}, {\"kills\":[min,max]} or {\"used\":{\"item\":n}}";
+        if (Waves is not null && kind is not (PhaseEnd.EndKind.Kills or PhaseEnd.EndKind.Used)) return "a phase with waves ends by kills or used: nothing else could ever come";
         if (kind == PhaseEnd.EndKind.All && Spawn is not { Count: > 0 }) return "killed all needs a spawn";
         if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0))
             return "killed names a monster that the phase does not put";
@@ -83,9 +84,46 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             }
         }
 
-        return null;
+        return WhyKeys();
+    }
+
+    private string? WhyKeys()
+    {
+        if (MostInBag is < 1 or > 45) return "mostInBag is 1 to 45";
+        var objects = Objects ?? [];
+        var keys = Keys ?? [];
+        if (objects.Count > 45 || objects.Any(o => o is null || o.Npc == 0 || o.X < 0 || o.Y < 0)) return "an object needs an npc and a place that is not negative, and there are at most 45";
+        if (keys.Count > 10) return "at most 10 keys";
+        foreach (var k in keys)
+        {
+            if (k is null || k.Item == 0 || k.From is not { Length: > 0 } || k.From.Contains(0u)) return "a key needs an item and the monsters it falls from";
+            if (k.EveryKills is not { Length: 2 } || k.EveryKills[0] < 1 || k.EveryKills[0] > k.EveryKills[1] || k.EveryKills[1] > 500) return "everyKills is [min, max], 1 to 500";
+            if ((k.OpensInto == 0) != (k.EveryOpened is null)) return "opensInto and everyOpened go together";
+            if (k.EveryOpened is { } opened && (opened.Length != 2 || opened[0] < 1 || opened[0] > opened[1] || opened[1] > 20)) return "everyOpened is [min, max], 1 to 20";
+            if (k.False && k.OpensInto != 0) return "a false key opens nothing";
+        }
+
+        if (keys.Select(k => k.Item).Distinct().Count() != keys.Count) return "two keys have the same item";
+        if (keys.Any(k => k.OpensInto != 0 && keys.Any(o => o.Item == k.OpensInto))) return "opensInto names an item that falls by itself";
+        if (Until.Used is not { } used)
+            return objects.Count > 0 ? "objects need until {\"used\":{\"item\":...,\"on\":npc}}" : null;
+        if (keys.Any(k => k.False && k.Item == used.Item)) return "until used names a false key";
+        if (!keys.Any(k => (k.Item == used.Item && k.OpensInto == 0) || k.OpensInto == used.Item)) return "until used names an item that no key of the phase gives";
+        if (used.On == 0) return objects.Count > 0 ? "objects need until used with on" : null;
+        return objects.Any(o => o.Npc == used.On) ? null : "until used on an npc that no object of the phase is";
     }
 }
+
+/// <summary>An NPC of the copy that takes keys (a seal), at (x, y)</summary>
+internal sealed record PhaseObject(uint Npc, int X, int Y);
+
+/// <summary>A key: an item that falls from the monsters of <c>from</c>, after a number of their kills drawn between the two of <c>everyKills</c></summary>
+/// <param name="False">Lost when it is dragged onto an object</param>
+/// <param name="OpensInto">Used with a right click it turns into this item at the one drawn between the two of <c>everyOpened</c>; the others are empty</param>
+internal sealed record PhaseKey(uint Item, uint[]? From, int[]? EveryKills, bool False = false, uint OpensInto = 0, int[]? EveryOpened = null);
+
+/// <summary><c>{"used":{"item":1,"on":101}}</c>: every object of that NPC has taken one; with no <c>on</c>, the item is used with a right click</summary>
+internal sealed record PhaseUsed(uint Item, uint On = 0);
 
 /// <summary>When the boss is hurt below <c>belowPercent</c> of its life, once: a group of group.txt, or <c>count</c> monsters, appear where it stands</summary>
 internal sealed record PhaseThreshold(int BelowPercent, uint Group = 0, uint Monster = 0, int Count = 1, TextPair? Say = null);
@@ -108,12 +146,13 @@ internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySec
     public const int DefaultExperiencePercent = 25;
 }
 
-internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null)
+internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null, PhaseUsed? Used = null)
 {
-    public enum EndKind { Bad, All, Vnum, Kills, True }
+    public enum EndKind { Bad, All, Vnum, Kills, True, Used }
 
     public EndKind Kind =>
-        Kills is { Length: 2 } && Killed is null ? EndKind.Kills
+        Used is not null ? (Killed is null && Kills is null && Used.Item != 0 ? EndKind.Used : EndKind.Bad)
+        : Kills is { Length: 2 } && Killed is null ? EndKind.Kills
         : Kills is null && Killed is { ValueKind: JsonValueKind.String } k && k.ValueEquals("all") ? EndKind.All
         : Kills is null && Killed is { ValueKind: JsonValueKind.String } word && word.ValueEquals("true") ? EndKind.True
         : Kills is null && Killed is { ValueKind: JsonValueKind.Number } n && n.TryGetUInt32(out var v) && v > 0 ? EndKind.Vnum

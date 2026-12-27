@@ -32,7 +32,7 @@ public partial class PlayerEntity
             {
                 if (drop.Monster != kind || (drop.Condition is not null && !drop.Condition())) continue;
                 var held = 0;
-                foreach (var item in Inventory.Items) if (item.ItemId == drop.Item) held += item.Count;
+                foreach (var item in Inventory.Items) if (item.ItemId == drop.Item && !item.IsKey) held += item.Count;
 #pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
                 if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
 #pragma warning restore CA5394

@@ -93,6 +93,21 @@ public static partial class Texts
         public static readonly Text PhaseLost = new("dungeon.phase-lost",
             "O tempo acabou. A dungeon foi perdida.", "Time is up. The dungeon is lost.");
 
+        public static readonly Text KeyEnough = new("dungeon.key-enough",
+            "Não podes levar mais destes.", "You cannot carry more of these.");
+
+        public static readonly Text OtherKey = new("dungeon.other-key",
+            "Isto pede outra chave.", "This asks for another key.");
+
+        public static readonly Text FalseKey = new("dungeon.false-key",
+            "A chave era falsa.", "The key was a false one.");
+
+        public static readonly Text SealsClosed = new("dungeon.seals-closed",
+            "{0} de {1}.", "{0} of {1}.");
+
+        public static readonly Text Empty = new("dungeon.key-empty",
+            "Está vazio.", "It is empty.");
+
         public static readonly Text ClosesIn = new("dungeon.closes-in",
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
 

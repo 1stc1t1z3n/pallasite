@@ -21,11 +21,11 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
-## Planned, not built: the bag can hold the key of a dungeon
+## The bag can hold the key of a dungeon: `ItemInstance.IsKey`
 
 With the key items of [dungeon-pieces.md](../design/dungeon-pieces.md) (P2), `IPlayerEntity.Inventory.Items` can list an item that is no item of the player: a key that lives
-in memory while a dungeon runs and has no row. `ItemInstance` will carry a mark for it. A plugin that counts the bag by item number, or takes from it, must pass over an item
-with the mark. Nothing breaks at compile time. The name of the mark comes here with the PR that builds it.
+in memory while a dungeon runs and has no row. It has `ItemInstance.IsKey` set. A plugin that counts the bag by item number, or takes from it, must pass over such an item.
+Nothing breaks at compile time, and the server writes no row for one.
 
 ## Items lost at death: `MoveReason.DroppedAtDeath`, `EAntiFlags.PK_DROP`, `EItemType.QUEST`
 

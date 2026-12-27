@@ -38,7 +38,7 @@ public sealed partial class DungeonPhaseTests : IDisposable
         return provider;
     }
 
-    private readonly TickWorld _tick = new(0, 0, groups: Groups());
+    private readonly TickWorld _tick = new(0, 0, groups: Groups(), items: Protos());
     private uint _nextId = 700;
 
     public void Dispose() => _tick.Dispose();

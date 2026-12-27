@@ -231,7 +231,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
     private int Shown(StepDef part) => part.Kind == StepKind.Deliver
-        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count) - _taking))
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.Where(i => i.ItemId == part.Item && !i.IsKey).Sum(i => (int)i.Count) - _taking))
         : Done(part);
 
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>

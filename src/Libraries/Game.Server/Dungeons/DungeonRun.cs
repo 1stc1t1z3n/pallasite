@@ -11,7 +11,7 @@ namespace Pallasite.Game.Dungeons;
 /// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
 /// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
 /// </summary>
-internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null) : ICopyRules, IHealthWatch
+internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null) : ICopyRules, IHealthWatch
 {
     /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
     internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
@@ -120,6 +120,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
+        CountForKeys(monster);
         if (monster.Line > 0 && --_lines[monster.Line - 1].Alive == 0)
             (_lines[monster.Line - 1].Since, _lines[monster.Line - 1].Wait) = (_now, File.PhaseList[Phase].Spawn![monster.Line - 1].BackAfterSeconds!.Value);
         if (_first.Remove(monster) && _true is { } real && real.Monster != monster) _falseFell = true; // only noted: Step says it
@@ -296,6 +297,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private bool End()
     {
+        EndKeys();
         Copy.Closing = true;
         return true;
     }
@@ -368,6 +370,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
         PhaseEnd.EndKind.Kills => _kills >= _target,
         PhaseEnd.EndKind.True => _true is { } real && !_alive.Contains(real.Monster),
+        PhaseEnd.EndKind.Used => _used,
         _ => false,
     };
 
@@ -376,6 +379,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         ClosePhase();
         _since = ctx.Timestamp;
         LogTrueOne();
+        EndKeys();
         TakeAway(); // what the waves left does not walk into the next phase
         if (Phase + 1 >= File.PhaseList.Count)
         {
@@ -394,6 +398,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private void Lose()
     {
         _lost = true;
+        EndKeys();
         LogTrueOne();
         if (File.SayLost is { } line) Announce(line);
         else Tell(Texts.Dungeons.PhaseLost);
@@ -504,6 +509,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             while (_mark < LeftMarks.Length && LeftMarks[_mark] >= limit) _mark++; // only those that fit
         }
 
+        BeginKeys(phase);
         var start = phase.AtStart();
         _lines = start.Any(s => s.BackAfterSeconds is not null) ? new Line[start.Count] : [];
         Put(start, first: true);

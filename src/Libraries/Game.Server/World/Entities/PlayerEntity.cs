@@ -1737,6 +1737,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             CopyPlace = null;
         }
 
+        LetKeysFall(); // any way out of where he stands: before the warp's save
         _logger.LogInformation("Warp!");
         ClearFlyTargets();
         var packet = new Warp
@@ -3272,7 +3273,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </para>
     /// </summary>
     internal bool IsHeld(ItemInstance item) =>
-        IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
+        IsKey(item) || IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
         (Inventory is Inventory bag && bag.IsBusy(item));
 
     internal Inventory Bag => (Inventory)Inventory;
@@ -4220,7 +4221,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Queues the row of an item (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItem(ItemInstance item)
     {
-        if (!_deadLettered) _writeBehind?.SaveItem(item, _session);
+        if (!_deadLettered && KeyRunOf(item) is null) _writeBehind?.SaveItem(item, _session);
     }
 
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
@@ -4310,7 +4311,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Queues the delete of the item's row in the bag (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItemDelete(ItemInstance item)
     {
-        if (!_deadLettered) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
+        if (!_deadLettered && !item.IsKey && KeyRunOf(item) is null) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
     }
 
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
@@ -4345,6 +4346,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         ArgumentNullException.ThrowIfNull(item);
         if (RefuseInMatch() || RefuseHidden()) return;
+        if (KeyRunOf(item) is { } run)
+        {
+            if (count <= item.Count && TryTakeDrop()) run.DropKey(this, item);
+            return;
+        }
+
         using var move = MoveScope.Begin(MoveReason.Dropped);
         if (count > item.Count)
         {
@@ -4509,6 +4516,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (this.DistanceTo(groundItem) > PICKUP_MAX_DISTANCE)
         {
+            return;
+        }
+
+        if (groundItem is GroundItem { KeyOf: { } keys } key)
+        {
+            keys.PickKey(this, key);
             return;
         }
 
@@ -4913,6 +4926,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public async Task<bool> DestroyItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsKey(item)) return false; // a key of a dungeon is not destroyed by hand
         using var move = MoveScope.BeginIfNone(MoveReason.Destroyed);
         Bag.Mark(item);
         try
