@@ -1164,7 +1164,7 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
-    /// <summary>A point that is empty for want of ground counts once, and says so once an hour at most (the line has the point, not the try)</summary>
+    /// <summary>A point that is not full for want of ground counts once, and says so once an hour at most (the line has the point, not the try)</summary>
     private void NoteNoGround(SpawnPoint spawnPoint)
     {
         if (!spawnPoint.NoGround)
@@ -1177,7 +1177,7 @@ public class Map : IMap, IMovementTerrain
         if (now < spawnPoint.NextNoGroundLog) return;
         spawnPoint.NextNoGroundLog = now + NoGroundLogEvery;
         if (_populating) return; // the start has its one line for the map (InitializeAsync); the point speaks after an hour
-        _logger.LogWarning("Map {Map}: the spawn point at {X}|{Y} (monster or group {Monster}) found no free ground and is empty; it is tried again after its respawn time",
+        _logger.LogWarning("Map {Map}: the spawn point at {X}|{Y} (monster or group {Monster}) found no free ground and is not full; it is tried again after its respawn time",
             Name, spawnPoint.X, spawnPoint.Y, spawnPoint.Monster);
     }
 

@@ -29,6 +29,13 @@ internal class SpawnPointProvider : ISpawnPointProvider
         await AddSpawnPointsFromFileAsync($"maps/{name}/stone.txt", list);
         await AddSpawnPointsFromFileAsync($"maps/{name}/boss.txt", list);
 
+        // a line with no time never appears on a map of the world (no public source); copies read no spawn file
+        var timeless = list.RemoveAll(x => x.RespawnTime <= 0);
+        if (timeless > 0)
+        {
+            _logger.LogWarning("Map {Map}: {Count} spawn lines have a time of 0 and were left out; a line appears once it has a time", name, timeless);
+        }
+
         _logger.LogDebug("Found {Count:D} spawn points for map {Map}", list.Count, name);
 
         return list.ToArray();

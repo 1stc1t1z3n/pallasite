@@ -11,6 +11,28 @@ namespace E2E;
 /// <summary>The count of a spawn line (no public source): so many of it alive at the same time, and a turn of its clock brings back all that are missing</summary>
 public sealed class SpawnCountTests
 {
+    /// <summary>A line of a map's file with a time of 0 never appears (no public source), and the start says how many were left out</summary>
+    [Fact]
+    public async Task ALineWithATimeOfZero_NeverAppears_AndTheMapSaysHowManyWereLeftOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            DataFiles = new Dictionary<string, string>
+            {
+                [$"maps/{TestServer.MapName}/regen.txt"] = "m\t700\t701\t3\t3\t0\t0\t0s\t100\t5\t101\nm\t690\t701\t3\t3\t0\t0\t2s\t100\t2\t101\n",
+                [$"maps/{TestServer.MapName}/npc.txt"] = "m\t680\t701\t0\t0\t0\t1\t0s\t100\t1\t101\n",
+            },
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("semtempo", "Semtempo", ct);
+        await using var _ = bot;
+        var map = (Map)server.Player("Semtempo").Map!;
+
+        await server.WaitOnTheTickAsync(() => map.Entities.OfType<MonsterEntity>().Count() == 2, "the two of the line with a time", ct);
+        server.Logs.Should().ContainSingle(l => l.Contains("2 spawn lines have a time of 0", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ALineOfThreeGroupsAndOneOfFiveMonsters_AreWholeAgainAfterTheirLeadersDieAsync()
     {
