@@ -467,7 +467,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         foreach (var (monster, _) in _places)
         {
             if (monster == _true.Value.Monster) continue;
-            (monster.NoLoot, monster.HelpPercent, monster.Watch) = (true, 0, this); // marks of the server alone: one blow that kills gives nothing either
+            (monster.NoLoot, monster.NoKill, monster.HelpPercent, monster.Watch) = (true, true, 0, this); // marks of the server alone: killed by one blow, it is as one that goes
         }
     }
 
@@ -477,7 +477,12 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (Phase < 0) return;
         if (File.PhaseList[Phase].TrueOne is { FalseGoesAtPercent: { } goes })
         {
-            if (boss.Health * 100L <= boss.MaxHealth * (100L - goes)) _going.Add(boss); // only a false one is watched here
+            if (boss.Health * 100L <= boss.MaxHealth * (100L - goes)) // only a false one is watched here
+            {
+                _going.Add(boss);
+                boss.Watch = null; // once is enough
+            }
+
             return;
         }
 

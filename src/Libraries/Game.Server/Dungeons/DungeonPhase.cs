@@ -6,7 +6,7 @@ namespace Pallasite.Game.Dungeons;
 /// A step of a dungeon (docs/design/instances.md section 5). <c>At</c> is where the floor starts (units of 100, as <c>/goto</c>): a phase whose <c>At</c> is not the
 /// one before moves the players there. <c>Spawn</c> is put when the phase begins; <c>Waves</c> are put again and again until it ends. It ends by <c>Until</c>:
 /// <c>{"killed":"all"}</c> (what it put at the start), <c>{"killed":vnum}</c> (every monster of that vnum), or <c>{"kills":[min,max]}</c> (any kills,
-/// the number drawn when the phase begins). <c>TrueOne</c> instead of <c>Spawn</c> ends by <c>{"killed":"true"}</c>. With <c>LimitSeconds</c> the phase
+/// the number drawn when the phase begins). <c>TrueOne</c> instead of <c>Spawn</c> ends by <c>{"killed":"true"}</c>. With <c>LimitSeconds</c>
 /// the run is lost when the time runs out. <c>RestSeconds</c> pass before the next one.
 /// </summary>
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
@@ -43,6 +43,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             if (hidden.FalseGoesAtPercent is < 1 or > 99) return "trueOne.falseGoesAtPercent is 1 to 99";
             if (Spawn is not null || Waves is not null) return "trueOne puts the monsters itself: no spawn or waves beside it";
             if (hidden.SayFalse?.Why() is { } falseWhy) return $"trueOne.sayFalse: {falseWhy}";
+            if (Thresholds is { Count: > 0 }) return "a phase with trueOne has no thresholds: they are for a boss";
             if (Until.Kind != PhaseEnd.EndKind.True) return "a phase with trueOne ends by {\"killed\":\"true\"}";
         }
         else if (Until.Kind == PhaseEnd.EndKind.True)

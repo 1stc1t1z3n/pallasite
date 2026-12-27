@@ -1,8 +1,10 @@
 using AwesomeAssertions;
+using Pallasite.API.Features;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Features;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -195,6 +197,32 @@ public sealed partial class DungeonPhaseTests
         (run.Alive, FalseLines(player)).Should().Be((6, 1));
     }
 
+    private sealed class Kills : IOn<MonsterKilled>
+    {
+        public int Count;
+        public void On(in MonsterKilled e) => Count++;
+    }
+
+    [Fact]
+    public void AFalseOne_ThatDiesOrGoes_CountsAsNoKill_AndIsNotedOnce()
+    {
+        var kills = new Kills();
+        _tick.Get<GameEvents>().Add("test", kills);
+        var (stone, player, run, _) = OneFalse();
+
+        stone.Damage(player, EDamageType.NORMAL, 1_000_000);
+        kills.Count.Should().Be(0, "a false one that is killed counts as one that goes");
+        Step(run);
+
+        var other = run.AliveMonsters.First(m => m != run.TrueOne);
+        other.Damage(player, EDamageType.NORMAL, (int)(other.MaxHealth / 2));
+        other.Watch.Should().BeNull("once noted, more blows note nothing");
+        Step(run);
+
+        run.TrueOne!.Damage(player, EDamageType.NORMAL, 1_000_000);
+        kills.Count.Should().Be(1, "the true one is a kill");
+    }
+
     [Fact]
     public void AWrongTrueOneOrLimit_IsRefused_WithItsReason()
     {
@@ -212,6 +240,7 @@ public sealed partial class DungeonPhaseTests
                      ($"{at}, {True(2)}, \"waves\": {{ {spawn}, \"everySeconds\": 5, \"maxAlive\": 5 }}, {killedTrue}", "no spawn or waves"),
                      ($"{at}, {spawn}, {killedTrue}", "needs trueOne"),
                      ($"{at}, {True(2)}, \"until\": {{ \"killed\": 42 }}", "ends by"),
+                     ($"{at}, {True(2)}, {killedTrue}, \"thresholds\": [ {{ \"belowPercent\": 50, \"monster\": 43 }} ]", "no thresholds"),
                      ($"{at}, \"trueOne\": {{ \"monster\": 42, \"places\": [ {one}, {one} ], \"falseGoesAtPercent\": 100 }}, {killedTrue}", "falseGoesAtPercent is 1 to 99"),
                      ($"{at}, {spawn}, \"until\": {{ \"killed\": \"all\" }}, \"limitSeconds\": 29", "limitSeconds is 30 to 3600"),
                      ($"{at}, {spawn}, \"until\": {{ \"killed\": \"all\" }}, \"limitSeconds\": 3601", "limitSeconds is 30 to 3600"),

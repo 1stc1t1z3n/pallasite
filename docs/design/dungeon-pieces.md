@@ -66,7 +66,7 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 | The draw is written to the log when the phase **ends**, never before | staff and players are told the same |
 | All fall in the same tick: the true one was among them, so the phase is won, and `sayFalse` is not said | |
 
-`"falseGoesAtPercent"` (1 to 99, off when absent): a false one that has lost that much of its life goes away with the `sayFalse` line. False ones then leave no loot and give no experience, also when one blow kills them. The true one gives no sign.
+`"falseGoesAtPercent"` (1 to 99, off when absent): a false one that has lost that much of its life goes away with the `sayFalse` line. False ones then leave no loot, give no experience and count as no kill, also when one blow kills them. The true one gives no sign.
 
 `Why()` refuses: fewer than 2 or more than 12 places, `spawn` or `waves` beside it, `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
 
@@ -362,7 +362,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 28 | all | 30 copies of 260 monsters alive, with keys and monsters that come back, 8 players in each; the same at 60 is the baseline | tick p99 below 20 ms, half of the 40 ms between two ticks at 25 Hz (the target of the [ROADMAP](../plan/ROADMAP.md)); no allocation in the tick. **The gate for raising `MaxMonstersAtOnce`** |
 | 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | the run is lost, everybody outside; won |
 | 30 | P11 | the time said, for limits of 900, 600, 90 and 30 | at the start and at 10, 5 and 1 minutes left, those that fit |
-| 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience; the same |
+| 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience, no kill; the same |
 | 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
 | 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
 | 34 | P12 | 6 s after the stone falls: strangers, a dead one, one outside the area, one with a shop, 33 people | one copy, all in one step of the tick; stands up; stays; stays; 32 go and one is told |
