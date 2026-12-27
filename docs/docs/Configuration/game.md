@@ -736,3 +736,49 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 The server does not start with a negative `RetentionDays` or `Pause`, or with `BatchSize` or `Interval` at 0. At the start the log says for how long the lines are kept.
 
 The totals of consumables and of yang picked up (one line per player and minute) are always on; their window is not a setting.
+
+## The kingdom war
+
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** so far the server only reads and checks its file.
+Leave it off. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`false`|off: the server has no kingdom war|
+|`MinLevel`, `MaxLevel`|`int`|`50`, `99`|who may sign up|
+|`Places`|`int`|`66`|characters of one kingdom|
+|`GateSeconds`|`int`|`10`|from the key on the seal to the move|
+|`RoundPoints`|`int`|`250`|end rounds one and two|
+|`MonsterPoints`|`int`|`1`|a monster in round two|
+|`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|
+|`SameVictimSeconds`|`int`|`300`|the same killer and victim count again after this|
+|`AccessMinutes`, `RoundOneMinutes`, `RoundTwoMinutes`, `BossMinutes`|`int`|`15`, `20`, `20`, `10`|time limits|
+|`Falls`|`int`|`3`|falls on the Holy Land that put a character out|
+|`ProtectSeconds`, `StandUpFull`|`int`, `bool`|`5`, `true`|standing up again|
+|`ExpBonus`, `DropBonus`, `BonusHours`|`int`|`50`, `20`, `12`|the winners' bonus|
+
+`kingdom-war.json` (places are meters from the corner of the map; `count` is 1 if left out):
+
+```text
+{
+  "npc": <Battle Administrator>,
+  "keyItem": <an item of one cell that nothing else gives>,
+  "access": {
+    "shinsoo": {
+      "map": "<map>",
+      "entry": { "x": , "y": },
+      "monsters": [ { "monster": , "x": , "y": , "count": } ],
+      "boss": { "monster": , "x": , "y": },
+      "seal": { "npc": , "x": , "y": }
+    },
+    "chunjo": { ... }, "jinno": { ... }
+  },
+  "holyLand": {
+    "map": "<map>",
+    "start": { "shinsoo": { "x": , "y": }, "chunjo": { ... }, "jinno": { ... } },
+    "monsters": [ { "monster": , "x": , "y": , "count": } ],
+    "respawnSeconds": ,
+    "boss": { "monster": , "x": , "y": }
+  }
+}
+```
