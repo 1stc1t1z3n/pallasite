@@ -36,6 +36,13 @@ public partial class ParserService : IParserService
         if (string.IsNullOrWhiteSpace(line)) return null;
         var splitted = SplitByWhitespaceRegex().Split(line.Trim());
         if (string.IsNullOrWhiteSpace(splitted[0]) || splitted[0].StartsWith("//")) return null;
+        var count = long.Parse(splitted[9], CultureInfo.InvariantCulture);
+        if (count is < 1 or > SpawnPoint.MostAtOnce)
+        {
+            _logger.LogWarning("The spawn line '{Line}' has a count of {Count}: it is 1 to {Most}, cut to {Used}",
+                line, count, SpawnPoint.MostAtOnce, Math.Clamp(count, 1, SpawnPoint.MostAtOnce));
+        }
+
         return new SpawnPoint
         {
             Type = Enums.Parse<ESpawnPointType>(splitted[0].AsSpan()[..1], true, EnumFormat.EnumMemberValue),
@@ -48,7 +55,7 @@ public partial class ParserService : IParserService
             Direction = (ESpawnPointDirection)int.Parse(splitted[6]),
             RespawnTime = ParseSecondsFromTimespanString(splitted[7].Trim()),
             Chance = short.Parse(splitted[8]),
-            MaxAmount = short.Parse(splitted[9]),
+            MaxAmount = (short)Math.Clamp(count, 1, SpawnPoint.MostAtOnce),
             Monster = uint.Parse(splitted[10])
         };
     }

@@ -24,8 +24,7 @@ Quests are **C# classes** compiled into `Game.Server`. There is no Lua and no qu
 | `Quest` (base) | `Game.Server/Quest/Quest.cs` | Dialog API: `Text`, `Next`, `ChoiceAsync`, `Done`, `SetSkin`; registers NPC events per player (`RegisterNpcClickEvent`, `RegisterNpcGiveEvent`) |
 | `GameEventManager` | `Game.Server/GameEventManager.cs` | Joins the shared events (shops, registered on startup in `World.cs`) with the player's quest ones. With more than one event on the same NPC it shows a choice (`InternalQuest.SelectQuestAsync`) |
 | `InternalQuest` | `Game.Server/Quest/InternalQuest.cs` | The only quest with `[Quest]`: it serves the "which of these conversations?" menu |
-| `TestQuest` | `Game.Server/Quest/TestQuest.cs` | Example without `[Quest]` (NPC 20354 and 20016). It only runs if registered by hand |
-| `LevelUpQuest`, `QuestState` | `Game.Server/Quest/LevelUpQuest.cs`, `CorePluginAPI/Core/Models/QuestState.cs` | Empty classes |
+| `QuestState` | `CorePluginAPI/Core/Models/QuestState.cs` | The step and the flags of one quest of one player |
 | Packets | `Libraries/Pallasite.Protocol/Packets/Game/Quest/` | `QuestScript` (GC 0x2D) and `QuestAnswer` (CG 0x1D) |
 | Tests | `Tests/Game.Tests/QuestEventTests.cs` | Concurrent loads do not write the shared events and the player is not stuck after logout (S1-23) |
 

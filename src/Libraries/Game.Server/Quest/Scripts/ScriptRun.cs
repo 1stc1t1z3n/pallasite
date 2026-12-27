@@ -41,5 +41,14 @@ internal sealed class ScriptRun(ScriptQuest quest, string? person)
     /// <summary>The yang that went back to him in this event, for the words that follow: it is not saved any more</summary>
     public (string Name, int Yang)? GivenBack { get; set; }
 
+    /// <summary>The stack he used: the event ends when it is not his any more</summary>
+    public Pallasite.API.Core.Models.ItemInstance? Used { get; init; }
+
+    /// <summary>The skill he chose, with the level and the cost it had then</summary>
+    public Skills.GrandMasterTraining.Choice? Skill { get; set; }
+
+    /// <summary>Whether the training worked; null before it</summary>
+    public bool? Trained { get; set; }
+
     public int Get(string flag) => Pending.TryGetValue(flag, out var value) ? value : quest.State.GetFlag(flag);
 }

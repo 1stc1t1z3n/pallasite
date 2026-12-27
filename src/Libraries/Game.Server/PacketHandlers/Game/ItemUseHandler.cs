@@ -259,6 +259,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 }
             }
         }
+        else if (QuestOfUse(player, item.ItemId) is { } quest)
+        {
+            // a script's 'on use', in the place of whatever the item does by itself. Not awaited: the dialog waits for answers this packet loop has to read
+            GameEventManager.RunWithoutWaiting(quest.UseAsync(item), _logger);
+        }
         // Skills related
         // note: Should maybe create an ItemUseHandler<ItemId> for this ? Similarly to the commands and packet handlers
         else if (_alchemist?.File.Crystal?.Item == itemProto.Id && player is PlayerEntity charged)
@@ -441,13 +446,6 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 undo: () => resetter.AddPoint(EPoint.STAT_RESET_COUNT, -1));
             resetter.SendPoints();
         }
-        else if (itemProto.Id == _skillsOptions.SoulStoneId && player is PlayerEntity reader &&
-                 reader.GetQuestInstance<GrandMasterQuest>() is { } training)
-        {
-            // The original's quest on 50513.use: a dialog, then the grand master read, which uses one stone up.
-            // Not awaited: the dialog waits for answers this packet loop has to read (GameEventManager)
-            GameEventManager.RunWithoutWaiting(training.UseSoulStoneAsync(item), _logger);
-        }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_SCROLL && itemProto.Values[0] == SCROLL_TO_TOWN &&
                  player is PlayerEntity scroller)
         {
@@ -487,6 +485,13 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // what no rule above takes: said, and not used up
             idle.SendText(NothingYet(itemProto) ? Texts.Items.NoEffectYet : Texts.Items.NoUseAlone);
         }
+    }
+
+    /// <summary>His script that has an <c>on use</c> for this item, or null. The start refuses two of them for one item</summary>
+    private static Quest.Scripts.ScriptQuest? QuestOfUse(Pallasite.API.Game.World.IPlayerEntity player, uint item)
+    {
+        foreach (var quest in player.Quests.Values) if (quest is Quest.Scripts.ScriptQuest script && script.UseOf(item) is not null) return script;
+        return null;
     }
 
     /// <summary>The books of the Leadership and the Combo are told by their numbers: the skill and the book's place among the three</summary>

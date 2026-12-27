@@ -466,9 +466,12 @@ public abstract class Quest : IQuest
     /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
     internal void TickArrow()
     {
-        if (CountsWhatIsCarried) SendLetter(); // the counter follows the bag: nothing tells the quest that an item came or went
+        if (CountsWhatIsCarried || PanelMoved()) SendLetter(); // the counter follows the bag: nothing tells the quest that an item came or went
         else SendArrow();
     }
+
+    /// <summary>A line of the panel that follows the clock says something else than the last time this was asked</summary>
+    private protected virtual bool PanelMoved() => false;
 
     /// <summary>The step he is in counts what he carries (a hand-over), so its line is looked at again every second: a pickup changes it with no event of the quest</summary>
     protected virtual bool CountsWhatIsCarried => false;

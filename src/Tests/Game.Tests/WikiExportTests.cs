@@ -96,7 +96,7 @@ public sealed class WikiExportTests : IDisposable
         // two groups with the same chance, one of them with two wolves; one alone in the centre; a metin; the seller
         Write("maps/secret_folder/regen.txt", "r\t10\t11\t5\t5\t0\t0\t30s\t100\t1\t900\nm\t384\t385\t5\t5\t0\t0\t90s\t100\t1\t101\n");
         Write("maps/secret_folder/stone.txt", "m\t700\t701\t5\t5\t0\t0\t1h\t100\t1\t8001\n");
-        Write("maps/secret_folder/npc.txt", "m\t702\t13\t0\t0\t0\t1\t0s\t100\t1\t9001\nm\t5\t5\t0\t0\t0\t1\t0s\t100\t1\t10001\n");
+        Write("maps/secret_folder/npc.txt", "m\t702\t13\t0\t0\t0\t1\t1s\t100\t1\t9001\nm\t5\t5\t0\t0\t0\t1\t1s\t100\t1\t10001\n");
         Write("group.txt", "Group\ta\n{\n\tLeader\tx\t101\n\tVnum\t50\n\t1\tx\t101\n}\nGroup\tb\n{\n\tLeader\tx\t101\n\tVnum\t51\n}\n");
         Write("group_group.txt", "Group\tc\n{\n\tVnum\t900\n\t1\t50\t1\n\t2\t51\t1\n}\n");
         Write("mob_drop_item.txt",
@@ -306,7 +306,7 @@ public sealed class WikiExportTests : IDisposable
         // the group of 10,11 touches the first cell; the wolf of 384,385 four; the seller is one point, and gets a whole cell
         (await BuildAsync(spots: true))["spots"].Select(s => s.ToString()).Should().Equal(
             """{"map":7,"left":0,"top":0,"width":1536,"height":3072,"respawnMin":30,"respawnMax":30,"monsters":[{"monster":101,"count":1.5}]}""",
-            """{"map":7,"left":69120,"top":0,"width":1536,"height":1536,"respawnMin":0,"respawnMax":0,"monsters":[{"monster":9001,"count":1}]}""",
+            """{"map":7,"left":69120,"top":0,"width":1536,"height":1536,"respawnMin":1,"respawnMax":1,"monsters":[{"monster":9001,"count":1}]}""",
             """{"map":7,"left":36864,"top":36864,"width":3072,"height":3072,"respawnMin":90,"respawnMax":90,"monsters":[{"monster":101,"count":1}]}""");
     }
 

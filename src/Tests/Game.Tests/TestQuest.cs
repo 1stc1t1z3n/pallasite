@@ -2,13 +2,12 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
 
-namespace Pallasite.Game.Quest;
+namespace Game.Tests;
 
 /// <summary>
-/// Example of the quest API. Not marked <see cref="QuestAttribute"/>: it would take over the click on NPC 20354
-/// and the give on NPC 20016 (blacksmith) for every player. Register it explicitly to try it.
+/// A quest class with a click on NPC 20354 and a give on NPC 20016, for the tests that register it themselves.
 /// </summary>
-public class TestQuest : Quest
+public class TestQuest : Pallasite.Game.Quest.Quest
 {
     private readonly IItemManager _itemManager;
 

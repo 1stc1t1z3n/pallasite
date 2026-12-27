@@ -1141,6 +1141,96 @@ public sealed class QuestScriptTests
         Compile(Handed.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
     }
 
+    /// <summary>The same events for several steps, and no silent choice between two of one kind</summary>
+    [Theory]
+    [InlineData("steps field, two", "on logout {\n stop\n }", "'on logout'", true)] // each step is told what the event lacks
+    [InlineData("steps field, two", "on level {\n }", "'on level'", true)]
+    [InlineData("steps field, two", "on talk captain {\n captain: wait\n }", "the step 'field' has an 'on talk captain' already.", false)]
+    [InlineData("steps field, tow", "on done {\n }", "there is no step called 'tow' in this quest. Did you mean 'two'?", false)]
+    [InlineData("steps two, two", "on done {\n }", "'two' is there twice.", false)]
+    [InlineData("steps two", "letter \"a\" | \"b\"", "'steps' holds only 'on ...' blocks. Goals, drops and the rest are each step's own.", false)]
+    public void EventsOfSeveralSteps_StandOnce(string head, string line, string fault, bool part)
+    {
+        var faults = Compile(Good + Tail + $"\n{head} {{\n{line}\n}}\n").Faults;
+
+        if (part) faults.Should().NotBeEmpty();
+        else faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EventsOfSeveralSteps_AreEachStepsOwn()
+    {
+        var script = (Good + Tail).Replace("                captain: \"Toma.\" | \"Here.\"\n", "", StringComparison.Ordinal).Replace("finish {\n                    experience 100\n                    item 2 potion\n                }", "go two", StringComparison.Ordinal)
+            + "\nsteps field, two {\n    on path chosen {\n        tell \"Bem.\" | \"Well.\"\n    }\n}\n";
+
+        var (quest, faults) = Compile(script);
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Steps.Should().HaveCount(2).And.OnlyContain(s => s.PathChosen != null);
+        Compile(ScriptTools.Format(script)!).Faults.Should().BeEmpty();
+    }
+
+    // ---- the use of an item
+
+    private const string Stone = """
+        // a stone that trains
+        quest hunt "A Pedra" | "The Stone"
+
+        item stone = 50513
+
+        on use stone {
+            choose skill "Qual?" | "Which?" otherwise {
+                tell "Nada." | "Nothing."
+            }
+            tell "{skill}, {skill_grade}, {training_cost}." | "{skill}, {skill_grade}, {training_cost}."
+            input "train"
+            train skill
+            if trained {
+                tell "Bem." | "Well."
+            }
+        }
+
+        """;
+
+    [Fact]
+    public void AnItemThatIsUsed_IsAWholeQuest_ReadAndTold()
+    {
+        var script = Stone.ReplaceLineEndings("\n");
+        var (quest, faults) = Compile(script);
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Uses.Should().ContainSingle(u => u.Item == 50513);
+        quest.Script.Taken.Should().Contain(50513u, "the start checks that the item is there");
+        quest.Start.Npcs.Should().BeEmpty();
+        ScriptTools.Format(script).Should().Be(script);
+        ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Be("The Stone (hunt)\n  On use: stone (50513)\n");
+
+        var twin = Compile(script.Replace("quest hunt", "quest other", StringComparison.Ordinal), "other.quest").Quest!;
+        var report = new ContentReport();
+        QuestCheck.UseClashes([quest, twin], report);
+        report.ToText().Should().Contain("'other' and 'hunt' both have an 'on use' for item 50513.");
+    }
+
+    [Theory]
+    [InlineData("on use stone {", "on use rock {", "there is no item called 'rock' in this quest.")]
+    [InlineData("on use stone {", "on talk stone {", "only 'on use' stands at the top of the file. Put 'on talk' inside a step.")]
+    [InlineData("on use stone {", "saved warned yes or no\non use stone {", "a quest with 'on use' remembers nothing, so it has no 'saved'.")]
+    [InlineData("on use stone {", "on use stone {\n stop\n}\non use stone {", "the quest has an 'on use stone' already.")]
+    [InlineData("on use stone {", "step field {\n}\non use stone {", "a quest with 'on use' has no 'start' and no steps: what the item does stands in the 'on use' alone.")]
+    [InlineData("    train skill", "    go field", "'go' cannot stand in an 'on use'. There are 'tell', 'page', 'choose', 'again', 'if', 'stop', 'input', 'train'.")]
+    [InlineData("    input \"train\"", "    choose skill \"A\" | \"B\"", "he chose a skill already.")]
+    [InlineData("    input \"train\"", "    input \"\"", "the word he has to write has 1 to 30 letters.")]
+    [InlineData("    choose skill \"Qual?\"", "    train skill\n    choose skill \"Qual?\"", "no skill was chosen before this line: write 'choose skill' above it.")]
+    [InlineData("    choose skill \"Qual?\"", "    tell \"{skill}\" | \"{skill}\"\n    choose skill \"Qual?\"", "no skill was chosen before this line: write 'choose skill' above it.")]
+    [InlineData("    choose skill \"Qual?\"", "    if trained {\n stop\n }\n    choose skill \"Qual?\"", "no skill was chosen before this line: write 'choose skill' above it.")]
+    [InlineData("if trained {", "if trained > 1 {", "")]
+    public void AWrongUse_IsSaid(string from, string to, string fault)
+    {
+        var script = Stone.ReplaceLineEndings("\n");
+        script.Should().Contain(from);
+        Compile(script.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
     /// <summary>A payment that stands for one told by other numbers: they are asked once, and may not be still names of the quest</summary>
     [Theory]
     [InlineData("pay y was paid when part > 1 and c2 is 1", "")]
