@@ -1,3 +1,5 @@
+using Pallasite.API.Core.Models;
+using Pallasite.Game.World;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
@@ -53,6 +55,32 @@ public sealed class ClassSkillTests(TestServer server) : IClassFixture<TestServe
         await bot.SyncAsync(ct);
 
         dog.Health.Should().BeLessThan((int)dog.Proto.Hp, "{0} did its damage", skill);
+    }
+
+    [Fact]
+    public async Task AnAreaSkill_WithThingsOnTheGround_StillHitsTheMonstersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("chaocheio", "ChaoCheio", ct, EPlayerClassGendered.WARRIOR_MALE);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("ChaoCheio");
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.SWORD_SPIN, ESkillLevel.NORMAL17);
+            var map = (Map)player.Map!;
+            for (var i = 0; i < 8; i++) map.Lay(new ItemInstance { ItemId = 27001, Count = 1 }, player.PositionX + 20 * i - 80, player.PositionY + 40);
+        });
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        _spawned.Add(dog);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWORD_SPIN, TargetVid = 0 }, ct);
+        await bot.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.SWORD_SPIN }, ct);
+        await bot.SyncAsync(ct);
+
+        dog.Health.Should().BeLessThan((int)dog.Proto.Hp);
     }
 
     [Fact]
