@@ -68,7 +68,18 @@ public class MarriageQuest : Quest
         }
 
         Say(Texts.Marriage.Hello);
-        if (await ChoiceAsync(false, Texts.Marriage.ChoiceEngage.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language)) != 0)
+        var weddings = service.OpenWeddings(asker);
+        var choice = weddings.Count == 0
+            ? await ChoiceAsync(false, Texts.Marriage.ChoiceEngage.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language))
+            : await ChoiceAsync(false, Texts.Marriage.ChoiceEngage.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language),
+                Texts.Marriage.ChoiceAttend.Format(Player.Language));
+        if (choice == 2)
+        {
+            await AttendAsync(asker, service, weddings);
+            return;
+        }
+
+        if (choice != 0)
         {
             Done(true);
             return;
@@ -145,6 +156,16 @@ public class MarriageQuest : Quest
     }
 
 
+    /// <summary>The list of the weddings going on: the one picked takes the guest in</summary>
+    private async Task AttendAsync(PlayerEntity asker, MarriageService service, List<(MarriageService.Wedding Wedding, string Couple)> weddings)
+    {
+        // ponytail: the first 20 only, a dialog has no pages; page it if a server raises MaxWeddings past that
+        var shown = weddings.Take(20).ToList();
+        var picked = await ChoiceAsync(false, [.. shown.Select(x => x.Couple), Texts.Marriage.ChoiceClose.Format(Player.Language)]);
+        Done(true);
+        if (picked < shown.Count) service.Attend(asker, shown[picked].Wedding);
+    }
+
     /// <summary>The Wedding Planner, in the copy of a ceremony: he marries the pair (the partner says yes), and ends the wedding when either of the two says so</summary>
     private async Task PlannerAsync(IPlayerEntity player, uint npcVid)
     {
@@ -159,9 +180,24 @@ public class MarriageQuest : Quest
 
         var married = view.State == MarriageState.Married;
         var action = married ? Texts.Marriage.ChoiceEndWedding : Texts.Marriage.ChoiceMarry;
-        if (await ChoiceAsync(false, action.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language)) != 0)
+        // the two, married or about to be, also set the hall's music (when the server has a file for it), night and snow: free, on and off
+        var mood = wedding.Copy.Mood;
+        List<(WeddingMood Mood, Text Label)> moods =
+        [
+            (WeddingMood.Night, (mood & WeddingMood.Night) != 0 ? Texts.Marriage.ChoiceDay : Texts.Marriage.ChoiceNight),
+            (WeddingMood.Snow, (mood & WeddingMood.Snow) != 0 ? Texts.Marriage.ChoiceStopSnow : Texts.Marriage.ChoiceSnow),
+        ];
+        if (_options.WeddingMusic.Length > 0) moods.Insert(0, (WeddingMood.Music, (mood & WeddingMood.Music) != 0 ? Texts.Marriage.ChoiceStopMusic : Texts.Marriage.ChoiceMusic));
+        var picked = await ChoiceAsync(false, [.. moods.Select(x => x.Label).Prepend(action).Append(Texts.Marriage.ChoiceClose).Select(x => x.Format(Player.Language))]);
+        if (picked != 0)
         {
             Done(true);
+            if (picked <= moods.Count && service.WeddingOf(view.RowId) == wedding && asker.Map == wedding.Copy)
+            {
+                // to what the label said, not turned round: the other of the two may have switched it while this dialog was open
+                var chosen = moods[picked - 1].Mood;
+                wedding.Copy.Mood = (mood & chosen) != 0 ? wedding.Copy.Mood & ~chosen : wedding.Copy.Mood | chosen;
+            }
             return;
         }
 
@@ -242,7 +278,7 @@ public class MarriageQuest : Quest
             if (outcome == PlayerEntity.PairOutcome.Done)
             {
                 service.NotePairChanged();
-                wedding.Married = true;
+                service.SayVows(wedding);
                 foreach (var one in new[] { asker, partner })
                 {
                     if (one.Marriage is not { } now || now.RowId != view.RowId) continue;

@@ -32,6 +32,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
     private const byte TYPE_TREASURE_BOX = 20, TYPE_GIFTBOX = 23;
 
+    /// <summary>Special items, tools and lottery tickets: a double-click on one that has no use of its own stays silent</summary>
+    private static bool StaysSilent(ItemData proto) => proto.Type is 6 or 7 or 8;
+
     /// <summary>A consumable or a box that reached the end of the rules with nothing to do</summary>
     private static bool NothingYet(ItemData proto) =>
         (proto.IsType(EItemType.USE) && !UseOnAnItem.Contains(proto.Subtype)) || proto.Type is TYPE_TREASURE_BOX or TYPE_GIFTBOX;
@@ -103,13 +106,6 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return; // expired (F2-05) or in the sash window (F2-04)
         }
 
-        // the Fishing Marble and the campfire's item are used from the bag
-        if (_fishing is not null && player is PlayerEntity angler && ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position < player.Inventory.Size &&
-            await _fishing.TryUseAsync(angler, item))
-        {
-            return;
-        }
-
         // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's
         if (player is PlayerEntity { IsPolymorphed: true } formed &&
             (player.IsEquippable(item) || (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)))
@@ -123,6 +119,13 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             !(ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size))
         {
             fighter.SendText(Texts.Match.NoUse);
+            return;
+        }
+
+        // the Fishing Marble, the campfire's item and a bait are used from the bag
+        if (_fishing is not null && player is PlayerEntity angler && ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position < player.Inventory.Size &&
+            await _fishing.TryUseAsync(angler, item))
+        {
             return;
         }
 
@@ -425,10 +428,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await morpher.UsePolymorphBallAsync(item);
         }
-        else if (player is PlayerEntity idle && NothingYet(itemProto))
+        else if (player is PlayerEntity idle && !StaysSilent(itemProto) && !(itemProto.IsType(EItemType.USE) && UseOnAnItem.Contains(itemProto.Subtype)))
         {
             // what no rule above takes: said, and not used up
-            idle.SendText(Texts.Items.NoEffectYet);
+            idle.SendText(NothingYet(itemProto) ? Texts.Items.NoEffectYet : Texts.Items.NoUseAlone);
         }
     }
 

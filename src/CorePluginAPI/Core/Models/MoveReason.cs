@@ -128,6 +128,9 @@ public enum MoveReason : short
 
     /// <summary>Brewing: the herbs, the bottles and the yang go, the drinks come</summary>
     Brewed = 45,
+
+    /// <summary>The gift a guest gets at the end of a wedding (docs/design/marriage.md)</summary>
+    WeddingGift = 46,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

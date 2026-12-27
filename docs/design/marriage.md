@@ -1,6 +1,6 @@
 # Marriage (CG-10)
 
-State: **M1 to M7 built**, and M8 but the guests (section 9, step 7). The client packets (M9) are not built. Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
+State: **M1 to M7 built**, and M8 with its guests (section 9, step 7). Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
 number or a rule is ours it says **our choice** and why. A rule with no public page says **no public source**.
 
 **In short**
@@ -83,8 +83,19 @@ Planner is not married; the preparations cost 1,000,000 yang. What we add is for
 - **No harm** (our choice): no player can hurt another in a hall.
 - **Death.** A copy has no town: who restarts in town goes where he came from.
 
-**Not built yet:** guests from the Old Lady's list of weddings (watchers below level 10, emotions without a mask); the march, night and snow (they need the
-packets of part M9).
+**Guests.** While a wedding is open, the Old Lady lists the couples; anybody who is not engaged picks one and is taken in after 5 s: no invitation, price,
+level or kingdom is asked. Who is trading, has a shop, storage or crafting window open, is fighting or duelling is refused, as for any journey. A hall takes
+`MaxGuests` (50, our choice: the pages name no limit). Below `GuestLevel` (10) a guest only watches: no emotions, no gift (no public source).
+At the end everybody goes back where he came from. A guest from `GuestLevel` who was in the hall when the vows were said, and is still there at the end,
+gets `GuestGiftCount` (5) of `GuestGift` (27002, the middle red potion) (no public source), once for that wedding and once an account. Asking to have been
+there for the vows is our choice, so that nobody collects potions by walking through halls. A full bag, or a guest busy with a warp, a sale or another
+reward at that moment, gets a line and no potions. One wedding gives at most `MaxGuests` x `GuestGiftCount` potions (250 with the defaults). The list
+shows the first 20 weddings (our choice) and leaves out a couple when one of the two is hidden from who asks.
+
+**Music, night, snow.** At the Planner either of the two, before or after the vows, switches the wedding march, the night and the snow of their hall on and
+off, for free. The German and French wikis name the three at the Planner; no public source says whether one of the two is enough, when, or what it costs.
+Everybody in the hall sees them, also who comes in later; whoever leaves gets the normal ones back. The march is offered when `WeddingMusic` names the
+client's file (no public source for its name, so it is empty by default).
 
 ## 3. Love points, the lovers' items, the ring
 
@@ -216,7 +227,7 @@ not in it. With several processes, a partner on another one reads
 as not in the game too.
 
 The client draws the heart and its grade from the points, and puts the partner under "Family" in the friend list itself. The name box and the yes or no
-are the NPC dialog. Not sent yet: the wedding map's music, night and snow.
+are the NPC dialog. In a wedding hall, command lines of the chat (`ChatOutcoming`, `TPacketGCChat`): `PlayMusic <0|1> <file>`, `DayMode light` or `dark`, `xmas_snow <0|1>`.
 
 ## 6. Our choices
 
@@ -259,5 +270,5 @@ M1 to M4 and M7 need no map and no client. M5 and M6 are right without the clien
 Section 2 has the rules. Built: the options, the copy of the wedding map, the start, the Planner, the end with the refund and the restart
 (`E2E/MarriageWeddingTests`). To build:
 
-7. **Guests**: the Old Lady's list of weddings, watchers below level 10, emotions without a mask. The pages name no gift for a guest.
-8. **Music, night, snow**: with the packets of M9.
+7. **Guests** (built): the Old Lady's list of weddings, watchers below level 10, emotions without a mask.
+8. **Music, night, snow** (built).

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Pallasite;
@@ -13,6 +14,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -41,6 +43,9 @@ public sealed partial class DungeonPhaseTests : IDisposable
     private readonly TickWorld _tick = new(0, 0, groups: Groups(), items: Protos());
     private uint _nextId = 700;
 
+    // some tests make a copy for each of many seeds and keep them all: more than the 30 of Game:Dungeons:MaxCopies
+    public DungeonPhaseTests() => _tick.Get<IOptions<GameOptions>>().Value.Dungeons.MaxCopies = 1_000;
+
     public void Dispose() => _tick.Dispose();
 
     /// <summary>Validates: a fault stops the start</summary>
@@ -56,7 +61,8 @@ public sealed partial class DungeonPhaseTests : IDisposable
     private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1, int most = DungeonFile.MaxMonstersAtOnce)
     {
         var file = DungeonFile.Parse("cave.json", json);
-        var copy = _tick.World.MakeCopy("test_map", 1)!;
+        var copy = _tick.World.MakeCopy("test_map", 1) ??
+                   throw new InvalidOperationException("no copy was made: see Game:Dungeons:MaxCopies and MaxWaitingPerOwner");
         var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs, MostAtOnce = most };
         copy.Rules = run;
         return (run, copy);

@@ -166,6 +166,7 @@ public partial class World : IWorld
         LoadShops();
         _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
         _serviceProvider.GetService<Fishing.FishingService>()?.Validate(this);
+        _serviceProvider.GetService<Quiz.QuizService>()?.Validate(this);
         _serviceProvider.GetService<Biologist.BiologistService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>());
         _serviceProvider.GetService<Horse.HorseTestsService>()?.Validate(this);
         _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
@@ -778,6 +779,7 @@ public partial class World : IWorld
         {
             Quest.QuestTimers.CancelAll(entity); // a timer of his never fires for a player who is gone
 
+            entity.ShowMood(default); // the music, night and snow of a wedding hall do not go with him
             entity.DismissHorse();
             entity.RidesThroughWarp = entity.WarpTo is not null && entity.MountVnum != 0;
             entity.GetOffHorse(); // before the save: the bars are written as they are now; a warp gets him on again where he arrives
