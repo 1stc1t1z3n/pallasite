@@ -345,6 +345,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
+            if (dungeon.Entry.Guard is { } spot) CheckGround(guardMap, Corner(guardMap, spot.X, spot.Y), dungeon, "entry.guard");
             if (dungeon.SharedFloor is { } shared)
             {
                 CheckGround(guardMap, Corner(guardMap, shared.X, shared.Y), dungeon, "sharedFloor");
@@ -501,7 +502,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         // the NPC of a rest phase inside the copy, else the guard of a dungeon
         var resting = entity.Map is Map { Rules: DungeonRun run } && ReferenceEquals(run.GoOnNpc, npc) ? run : null;
         DungeonFile? dungeon = null;
-        if (resting is null && !_byNpc.TryGetValue(npc.EntityClass, out dungeon)) return false;
+        if (resting is null && (!_byNpc.TryGetValue(npc.EntityClass, out dungeon) || !StandsAsGuard(dungeon, npc))) return false;
         if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange)
         {
             entity.SendText(Texts.Dungeons.GuardFar);
@@ -515,6 +516,20 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return Task.CompletedTask;
         });
         return true;
+    }
+
+    /// <summary>
+    /// Whether this NPC is the guard of the dungeon and not only one of the same vnum: on the guard's map (near <c>entry.guard</c>, when the file
+    /// says where), or inside a copy of this dungeon, where it is the way out. Elsewhere the click belongs to whoever else talks with that NPC
+    /// </summary>
+    private static bool StandsAsGuard(DungeonFile dungeon, IEntity npc)
+    {
+        if (npc.Map is not Map map) return false;
+        if (map.IsCopy) return map.Rules is DungeonRun run && run.File == dungeon;
+        if (!string.Equals(map.Name, dungeon.GuardMap, StringComparison.OrdinalIgnoreCase)) return false;
+        if (dungeon.Entry.Guard is not { } at) return true;
+        var (x, y) = Corner(map, at.X, at.Y);
+        return Math.Abs(npc.PositionX - x) <= GuardRange && Math.Abs(npc.PositionY - y) <= GuardRange;
     }
 
     private Task RunOnTheTickAsync(Func<Task> work) => simulation is null ? work() : simulation.RunAsync(work);
