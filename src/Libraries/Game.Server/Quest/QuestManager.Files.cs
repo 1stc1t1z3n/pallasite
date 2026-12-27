@@ -19,7 +19,7 @@ internal sealed partial class QuestManager
     /// shipped one of the same id whole. Every fault of every file is gathered and a faulty, unreadable or doubled file stops the start with all of them
     /// (<see cref="FatalLoadException"/>), as for the dungeons: nothing runs in the place of a quest that is wrong, and a quest in JSON, the form before, is a fault too. Loaded here only: a change needs a restart
     /// </summary>
-    private async Task LoadDefinitionsAsync(CancellationToken token)
+    internal async Task LoadDefinitionsAsync(CancellationToken token)
     {
         if (_serviceProvider.GetService<IFileProvider>() is not { } files) return;
         var report = new ContentReport();

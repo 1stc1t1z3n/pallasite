@@ -331,6 +331,9 @@ internal sealed class ScriptDefinition
     /// <summary>The places it names, as the realm's options call them; with <c>{kingdom}</c> at the end, one for each (<see cref="PlaceIn"/>)</summary>
     public required string[] Places { get; init; }
 
+    /// <summary>The same by the names of the script, for who writes them (<c>--play-quest</c>)</summary>
+    public required IReadOnlyDictionary<string, string> PlaceNames { get; init; }
+
     /// <summary>Every place the realm must have for it</summary>
     public IEnumerable<string> AllPlaces => Places.SelectMany(p => p.EndsWith(Kingdom, StringComparison.Ordinal) ? Enumerable.Range(1, 3).Select(k => PlaceIn(p, k)!) : [p]);
 
@@ -342,6 +345,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>What <c>saved</c> declares, without the ends of a <c>limit</c></summary>
     public required string[] Saved { get; init; }
+
+    /// <summary>What is saved of a player, by its name: what <c>saved</c> declares and the ends of a <c>limit</c></summary>
+    public required IReadOnlyDictionary<string, ScriptVariable> Variables { get; init; }
 
     /// <summary>The names of the game that stand in an English text without words of their own</summary>
     public required ScriptBareName[] BareNames { get; init; }

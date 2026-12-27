@@ -296,25 +296,29 @@ A shipped quest that names what a realm does not have is left out with one line 
     Prize:  3000 experience, 1000 yang
   ```
 
-- **`--play-quest <file>`**: plays a quest in the terminal with no client, server or database. It compiles as the server does and runs the same code against a player that only exists in memory.
+- **`--play-quest <file>`** (built): plays a quest in the terminal with no client, server or database. It compiles as the server does and runs the same code against a player that only exists in memory: the server's own services, without a database, a shared cache or a queue of writes, a clock that only `wait` moves and dice that `roll` can lay down.
 
   ```
-  > --play-quest content/quests/mill_wolf.quest --level 18 --class sura --language en
-  [offer] Captain: The old wolf of the mill took 3 sheep.
-    0 Accept   1 Not now
-  > 0
-  [step plan] panel: Decide with the Captain
   > talk captain
-  Captain: How do you want to catch it?
-    0 By force.   1 With bait.   2 I do not know yet.
+    The old wolf of the mill took 3 sheep.
+      0  Accept
+      1  Not now
+  > 0
+  [step] plan
+  [panel] Decide with the Captain
+  > talk captain
+    How do you want to catch it?
+      0  By force.
+      1  With bait.
   > 1
-  [saved] way = bait   [step boars]
+  [step] boars
+  [saved] way = bait
   > kill boar 10
   > wait 11 minutes
   > relog
   ```
 
-  Also `arrive`, `hand`, `bag full`, `roll 10` (the next chance), `lose`, `state`, `back`. Commands may come from a file, so a quest has a cheap test, and `--all-ways` walks every option and both sides of every chance and prints the talks: what a proof-reader wants.
+  `help` lists the commands; `back` takes the last one back. `--commands <file>` reads them from a file, where `expect <text>` makes a cheap test of a quest, and `--all-ways` walks every option and both ends of every draw from every state it reaches and prints the talks: what a proof-reader wants. It stops, and says so, at 500 states or 5,000 ways.
 - **VS Code**: `tools/vscode-quests`, a grammar file for the colours, brackets and comments, plus a task that runs the check, so that faults are red lines and entries of the Problems list. No language server.
 - **Reload without a restart** is possible, with rules, and comes last: `/questreload` (staff) reads and checks the folder off the tick; any fault and nothing changes. Then, between two ticks, it changes a quest **only if no online player is in it or talking**, and lists those it did not. A player who is offline reads the new version at his login, exactly as after a restart. What binds items for the whole server (a new `drop`) still needs a restart.
 
@@ -718,7 +722,7 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | PR | What | Size | Done when |
 |---|---|---|---|
 | 1* | **The language for talks and hunts**: parser, faults, compile, run. `start`, `offer`, `step`, `goal kill`, `goal talk`, `goal raise skill`, `back`, `letter`, `on talk`, `on done`, `on path chosen`, speech and `tell`, `choose`, `if`, `saved`, `text`, `by class`, `piece`, the skill path, `go`, `stop`, `page`, `pay`, `finish`, the re-check after an answer, the counted budget, `--check-quests` with `--text`, `--format-quests`, `--describe-quests`; `writing-quests.md` with its test. **Usable alone** | L | A bot plays a new quest to the prize, with a relog in the middle; a stop between the prize and its save pays once; `sino_03` as a script passes its E2E tests with the assertions unchanged; a table of wrong scripts gives the exact messages; random input neither throws nor hangs; a kill that nobody asked for allocates 0 bytes |
-| 2 | `--play-quest`, the colours and the check task of VS Code; the names of the realm printed by `--check-quests --data` | M | The dry run and the server give the same talk for the same answers, in a test |
+| 2 | `--play-quest` (**built**), the colours and the check task of VS Code; the names of the realm printed by `--check-quests --data` | M | The dry run and the server give the same talk for the same answers, in a test |
 | 3* | `bring`, `drop`, `take`, `hand`, `together`, `buy`, `wear`, `duel`, `party`, `by` for items, `item ... for`, `server`, `notice`, `daily`, `use` of shared pieces; the benchmark of a kill that counts | L | A test for each word; no more than 5 % against `main` |
 | 4 | The other seven quests move, one commit each | M | All E2E tests of the chain, the run of quests 1 to 7 in a row, and the tests of saved states |
 | 5 | `chance`, `pick`, `time`, `wait`, `limit`, `use item`, `level`, `login`, places and `arrive`, the start without a person | M | E2E: a limit that ends while the player is away; `free_retry` found |

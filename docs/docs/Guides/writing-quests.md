@@ -95,6 +95,34 @@ When you are not sure of a number, write it and let the server tell you whose it
 
 With `--data` it prints the name of the game next to each number, such as `captain = 20355 (...)`. If it is somebody else, try another number.
 
+### Play it without a server
+
+This plays the quest in the terminal. There is no server, no client and no database: the player exists only there, and it is the same code of the server that answers him, so what he reads is what a player reads in the game.
+
+```
+.\Pallasite.Single.exe --play-quest data/quests/first_hunt.quest --level 5 --class ninja --language pt
+```
+
+Then type what the player does, and read what changes: his step, what is saved of him, his panel, his bag.
+
+```
+> talk captain
+> 0
+[step] hunt
+> kill wolf 10
+> relog
+> talk captain
+```
+
+`0` is the first answer of the question. `help` lists the rest: `hand claw to smith`, `arrive mill`, `wear`, `buy`, `use`, `duel`, `ride`, `wait 2 hours`, `roll 10` (what the dice give next), `bag full`, `leave` (he walks away with the window open), `state`, and `back`, which takes the last command back.
+
+- **A quest with a test.** Write the commands in a file, one on each line, with `expect` and the words that must have been shown, and give it with `--commands try.txt`. It ends with a fault at the first command that cannot be done and at the first words that are not there.
+- **Everything at once.** `--all-ways` tries every answer, both ends of every draw and every step, with things in the bag and without, and prints all the talks. It is the quickest way to proofread a quest. When the quest is only for a player who has something first, say it in the file of `--commands`: `level 40` and `horse 10`, or `path a`.
+- Without `--data` every number exists, and is called what your script calls it. With `--data data` the items, the monsters and the experience are your realm's.
+- `goals` does all that the step asks for. Use it for what one player alone cannot do, such as a hunt with a party.
+
+It does not know the maps of the realm or who stands where, and the wait between two trainings with a Soul Stone goes by the clock of the computer, so `wait` does not shorten it.
+
 ### Three more helpers
 
 The same line is good for reading a quest aloud. `--texts` (with an s, not the `--text` of the check) prints all its talks, letters and answers in one language. What changes while it is played stands between `<` and `>`. Without `--texts` you get a few lines for each quest: who gives it, what it asks and what it pays.

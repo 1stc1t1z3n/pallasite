@@ -140,7 +140,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     // ---- goals
 
     /// <summary>The goal of the step he is in that this monster still counts for. Asked for every kill: it allocates nothing</summary>
-    private ScriptGoal? Asks(QuestEventArgs e)
+    internal ScriptGoal? Asks(QuestEventArgs e)
     {
         if (Step is not { } step) return null;
         var goals = step.Goals;
@@ -356,6 +356,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
+    /// <summary>The panel as the player reads it, a line for each thing the step asks for</summary>
+    internal IEnumerable<string> Panel() =>
+        from s in Steps ?? [] select (s.Arg is null ? Say(s.Key) : Say(s.Key, s.Arg)) + (s.Total > 1 ? $" {s.Done}/{s.Total}" : s.Done > 0 ? " (done)" : "");
+
     private protected override IReadOnlyList<string> ArrowReads => script.Reads;
 
     protected override uint? ArrowNpc
@@ -392,7 +396,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     internal int ClassIndex => Player.Player.PlayerClass.GetClass() switch { EPlayerClass.NINJA => 1, EPlayerClass.SURA => 2, EPlayerClass.SHAMAN => 3, _ => 0 };
 
     /// <summary>Of an item that is another one for each class and path, the player's (<see cref="ScriptArg.Item"/>)</summary>
-    private uint Mine(uint[] each) => each.Length == 1 ? each[0]
+    internal uint Mine(uint[] each) => each.Length == 1 ? each[0]
         : each[ClassIndex * ScriptCompiler.PathNames.Length + (Player.Player.SkillGroup is var path and (ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B) ? (int)path : 0)];
 
     private static readonly EquipmentSlot[] Slots = Enum.GetValues<EquipmentSlot>();
@@ -588,10 +592,14 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return Flow.On;
     }
 
+    /// <summary>The word that the last box asked for (<c>--play-quest --all-ways</c>)</summary>
+    internal string? WordAsked { get; private set; }
+
     private async Task<Flow> InputAsync(ScriptRun run, InputAct input)
     {
         if (!Save(run)) return Flow.End;
         Show(run, more: false);
+        WordAsked = input.Word;
         var typed = await InputAsync();
         run.Acts = 0;
         if (!input.Is(typed))

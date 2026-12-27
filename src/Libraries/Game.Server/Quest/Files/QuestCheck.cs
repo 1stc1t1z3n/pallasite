@@ -39,12 +39,13 @@ public static class QuestCheck
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
-        if (Array.IndexOf(args, "--help") >= 0 && (Array.IndexOf(args, Option) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.FormatOption) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.DescribeOption) >= 0))
+        if (Array.IndexOf(args, "--help") >= 0 && (Array.IndexOf(args, Option) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.FormatOption) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.DescribeOption) >= 0 || Array.IndexOf(args, Scripts.QuestPlayTool.Option) >= 0))
         {
             await output.WriteLineAsync(Help.AsMemory(), token);
             return 0;
         }
 
+        if (await Scripts.QuestPlayTool.RunAsync(args, Console.In, output, token) is { } played) return played;
         var data = ValueOf(args, "--data");
         var config = ValueOf(args, "--config");
         var shipped = ValueOf(args, "--shipped");
@@ -80,9 +81,14 @@ public static class QuestCheck
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
         --describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]
           Tells each script in a few lines: who gives it, the levels, the steps and the prizes. --texts adds every number of each person and all that the player reads, in one language.
+        --play-quest <file> [--level n] [--class warrior|ninja|sura|shaman] [--kingdom shinsoo|chunjo|jinno] [--language pt|en] [--data <folder>] [--config <file>]
+          Plays a script in the terminal, with no server, client or database: the player exists only here. 'help' lists what he can do.
+          --commands <file>  the commands come from a file, one on each line: exit 1 at the first that cannot be done, or when an 'expect' is not met.
+          --all-ways         every answer, both ends of every draw and every step, told at once. With --commands, the file first makes the player what he has to be (his path, his horse).
+          --data             the realm's own items, monsters and experience; without it every number exists and has the name the script gives it.
         """;
 
-    private static string? ValueOf(string[] args, string name)
+    internal static string? ValueOf(string[] args, string name)
     {
         var at = Array.IndexOf(args, name);
         return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
