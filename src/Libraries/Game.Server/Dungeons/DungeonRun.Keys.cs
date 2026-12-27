@@ -92,6 +92,8 @@ internal sealed partial class DungeonRun
             return;
         }
 
+        // with a move of the bag under way its undo goes back to the old cell: a key must not be in it by then (try again)
+        if (player.Bag.AnyBusy) return;
         if (!down.TryClaim()) return;
         if (!player.TakeKey(key, this))
         {

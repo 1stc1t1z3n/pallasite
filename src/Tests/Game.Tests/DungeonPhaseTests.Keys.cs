@@ -9,6 +9,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.QuickBar;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.PacketHandlers.Game;
@@ -144,6 +145,55 @@ public sealed partial class DungeonPhaseTests
         _tick.Tick();
         Pick(full, second, Down(second)[0]);
         (Keys(full).Count, Down(second).Count).Should().Be((0, 1));
+    }
+
+    [Fact]
+    public void WithAMoveOfTheBagUnderWay_NoKeyIsPickedUp()
+    {
+        var (run, copy, player) = KeyFloor();
+        var moving = new ItemInstance { ItemId = 4, Count = 1 };
+        player.Bag.TryPlaceFirstFree(moving).Should().BeTrue();
+        Kill(run, 1);
+        _tick.Tick();
+
+        player.Bag.Mark(moving); // a write of it is in flight: an undo would put it back in its old cell
+        Pick(player, copy, Down(copy)[0]);
+        (Keys(player).Count, Down(copy).Count).Should().Be((0, 1));
+
+        player.Bag.Unmark(moving);
+        Pick(player, copy, Down(copy)[0]);
+        Keys(player).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void AKeyOnTheShortcutBar_TakesItsShortcutWithItWhenItEnds()
+    {
+        var (run, copy, player) = KeyFloor();
+        var key = Get(run, copy, player);
+        player.QuickSlotBar.Add(2, new QuickSlotData { Type = QuickSlotBar.ItemType, Position = (byte)key.Position });
+        var sent = ((FakeConnection)player.Connection).Packets!;
+
+        run.GetType().GetMethod("EndKeys", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(run, null);
+
+        Keys(player).Should().BeEmpty();
+        sent.OfType<QuickBarRemoveOut>().Should().ContainSingle().Which.Position.Should().Be(2);
+    }
+
+    [Fact]
+    public void ADeadHolderWhoLogsOut_DropsTheKeys_AndTakesNoneWithHim()
+    {
+        var (run, copy, player) = KeyFloor();
+        var key = Get(run, copy, player);
+        player.Die();
+        Keys(player).Should().ContainSingle("a death alone does not take them");
+
+        _ = _tick.World.DespawnPlayerAsync(player);
+        _tick.Tick();
+
+        Keys(player).Should().BeEmpty();
+        _tick.World.KeyHolders.Should().BeEmpty();
+        _tick.Tick();
+        Down(copy).Should().ContainSingle(g => g.Item == key);
     }
 
     // the ways out that warp (the guard, a restart in town, staff) are one hook in Warp: the E2E goes through it

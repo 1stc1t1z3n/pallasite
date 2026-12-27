@@ -64,7 +64,7 @@ public partial class PlayerEntity
     }
 
     /// <summary>One item of the bag with this id (a ring to spend), or none</summary>
-    internal ItemInstance? RingOf(uint itemId) => itemId == 0 ? null : Bag.ItemList.FirstOrDefault(i => i.ItemId == itemId && i.Window == WindowType.INVENTORY && i.Count > 0);
+    internal ItemInstance? RingOf(uint itemId) => itemId == 0 ? null : Bag.ItemList.OfNumber(itemId).FirstOrDefault(i => i.Window == WindowType.INVENTORY && i.Count > 0);
 
     /// <summary>
     /// The engagement: each gives an Engagement Ring and gets a Wedding Ring bound to him, <paramref name="asker"/> pays the yang, and the row is made, in one

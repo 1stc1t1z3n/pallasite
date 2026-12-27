@@ -553,15 +553,18 @@ public sealed class DungeonRunTests
         """;
 
     /// <summary>A key falls, is picked up and dragged onto a seal; with the next one in the bag he leaves by the guard, and a relog brings none back</summary>
-    [Fact]
-    public async Task AKeyClosesASeal_AndWhoLeavesWithOneHasNoneAfterARelogAsync()
+    [Theory]
+    [InlineData("guard")]
+    [InlineData("staff")]
+    [InlineData("town")]
+    public async Task AKeyClosesASeal_AndWhoLeavesWithOneHasNoneAfterARelogAsync(string way)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["seal_cave.json"] = KeyFile },
             Npcs = [Seal],
-            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 30, 0, 0, 0),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds, o.Restart.TownSeconds) = (0, 30, 0, 0, 0, 0),
         };
         await server.InitializeAsync();
         var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
@@ -595,8 +598,14 @@ public sealed class DungeonRunTests
         (await OnTheTickAsync(server, () => pa.Inventory.Items.Any(i => i.IsKey))).Should().BeFalse();
 
         await GetAKeyAsync();
-        // he leaves by the guard (the warp): the key falls inside and is not with him outside
-        await server.OnTheTickAsync(() => pa.LeaveByWill(0));
+        // every way out that warps: the key falls inside and is not with him outside
+        if (way == "guard") await server.OnTheTickAsync(() => pa.LeaveByWill(0));
+        else if (way == "staff") await server.OnTheTickAsync(() => pa.Summon(TestServer.StartX, TestServer.StartY)); // what /tphere does
+        else
+        {
+            await server.OnTheTickAsync(() => pa.Die());
+            await a.ChatAsync("/restart_town", ct);
+        }
         await server.FollowWarpAsync("selo1", a, "Selo1", ct);
         (await OnTheTickAsync(server, () => server.Player("Selo1").Inventory.Items.Any(i => i.ItemId == Key))).Should().BeFalse();
         (await OnTheTickAsync(server, () => run.KeysDown.Count(g => !g.Gone && g.Item.ItemId == Key))).Should().Be(1, "it fell where he stood");

@@ -45,6 +45,7 @@ public partial class PlayerEntity
     {
         if (Keys?.Remove(key) != true) return;
         RemoveItem(key);
+        ClearShortcutsOf((ushort)key.Position); // a shortcut to it would point at whatever comes into the cell next
         this.SendRemoveItem(key.Window, (ushort)key.Position);
         if (Keys.Count == 0) ((World)_world).KeyHolders.Remove(this);
     }

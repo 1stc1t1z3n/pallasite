@@ -4,6 +4,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Quest;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -31,8 +32,7 @@ public partial class PlayerEntity
             foreach (var drop in q.Drops)
             {
                 if (drop.Monster != kind || (drop.Condition is not null && !drop.Condition())) continue;
-                var held = 0;
-                foreach (var item in Inventory.Items) if (item.ItemId == drop.Item && !item.IsKey) held += item.Count;
+                var held = Inventory.Items.CountOf(drop.Item);
 #pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
                 if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
 #pragma warning restore CA5394
