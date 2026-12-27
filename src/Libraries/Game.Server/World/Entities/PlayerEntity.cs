@@ -3440,6 +3440,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public int Alignment => Player.Alignment;
 
+    /// <summary>500 rank points (a tenth of the alignment is shown) back towards zero, the bean and the points in one write unit</summary>
+    internal async Task EatZenBeanAsync(ItemInstance bean)
+    {
+        if (Player.Alignment >= 0)
+        {
+            this.SendText(Texts.Items.ZenBeanNotNeeded);
+            return;
+        }
+
+        var gain = Math.Min(5000, -Player.Alignment);
+        await UseOneAsync(bean, effect: () => AddAlignment(gain), undo: () => AddAlignment(-gain));
+        this.SendText(Texts.Items.ZenBeanEaten, (gain + 9) / 10); // the shown points are whole
+    }
+
     public void AddAlignment(int amount)
     {
         var before = Player.Alignment;

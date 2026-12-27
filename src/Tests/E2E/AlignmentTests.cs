@@ -55,6 +55,42 @@ public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer
         saved!.Alignment.Should().Be(-9998);
     }
 
+    [Fact]
+    public async Task TheZenBean_GivesBack500RankPoints_NeverPastZero_AndIsKeptWithoutANegativeRankAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, character) = await server.EnterGameAsync("feijao", "Feijao", ct);
+        await using var _ = bot;
+        var player = server.Player("Feijao");
+        await server.OnTheTickAsync(() => player.AddAlignment(-8000 - player.Alignment)); // shown -800
+
+        async Task EatAsync(int shown)
+        {
+            var bean = await server.GiveItemAsync(player, TestServer.ZenBean);
+            var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ZenBean, HeadlessClient.DefaultTimeout, ct);
+            await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
+            await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.RankPoints == shown, HeadlessClient.DefaultTimeout, ct);
+            await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(bean)), "the bean is used up", ct);
+        }
+
+        await EatAsync(-300);
+        await EatAsync(0);
+        player.Alignment.Should().Be(0, "300 were missing, not 500");
+
+        var kept = await server.GiveItemAsync(player, TestServer.ZenBean);
+        var keptSlot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ZenBean, HeadlessClient.DefaultTimeout, ct);
+        var said = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Items.ZenBeanNotNeeded.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = keptSlot.Window, Position = keptSlot.Position }, ct);
+        await said;
+        player.Inventory.Items.Should().Contain(kept);
+        player.Alignment.Should().Be(0);
+
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        using var scope = server.Services.CreateScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<IPlayerManager>().GetPlayerAsync(character.Id);
+        saved!.Alignment.Should().Be(0);
+    }
+
     /// <summary>The rank of a real player in a real server raises the chance of the items of a kill by its step, and the setting turns it off</summary>
     [Fact]
     public async Task ThePositiveRank_RaisesTheChanceOfTheItemsOfAKill_AndTheSettingTurnsItOffAsync()
