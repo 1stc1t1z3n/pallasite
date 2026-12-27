@@ -29,11 +29,15 @@ public sealed class DungeonBossTests
         }
         """;
 
-    private static async Task<TestServer> NewServerAsync(string file)
+    private static async Task<TestServer> NewServerAsync(string file, TimeProvider? clock = null)
     {
         var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = file },
+            ReplaceServices = s =>
+            {
+                if (clock is not null) s.AddSingleton(clock);
+            },
             GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
         };
         await server.InitializeAsync();
@@ -110,5 +114,48 @@ public sealed class DungeonBossTests
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("chefe1", two.A, "Chefe1", ct), server.FollowWarpAsync("chefe2", two.B, "Chefe2", ct));
         await WaitForRowsAsync(server, two.Leader, 1, ct);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        private long _ahead;
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _ahead));
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ahead, by.Ticks);
+    }
+
+    /// <summary>Out after going in: refused for the rest of the day, with what is left said; the wait is in the database; after it he goes up again</summary>
+    [Fact]
+    public async Task TheSameDungeonOnceInTwentyFourHoursAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await NewServerAsync(File(", \"everyHours\": 24").Replace("\"minPlayers\": 2", "\"minPlayers\": 1"), clock);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("dia1", "Dia1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Dia1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("dia1", a, "Dia1", ct);
+        var inside = (PlayerEntity)server.Player("Dia1");
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            await TestServer.WaitUntilAsync(async () => await db.PlayerQuestFlags.AsNoTracking().AnyAsync(f => f.PlayerId == inside.Player.Id && f.Name == "in.boss_cave", ct), "the wait saved", ct);
+        }
+
+        await server.OnTheTickAsync(() => inside.Summon(TestServer.StartX, TestServer.StartY));
+        await server.FollowWarpAsync("dia1", a, "Dia1", ct);
+        var outside = (PlayerEntity)server.Player("Dia1");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => outside.Map?.GetEntity(guard.Vid) is not null), "the guard again", ct);
+
+        clock.Advance(TimeSpan.FromHours(22.5));
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Dia1 só pode voltar a entrar daqui a 1 h e ", StringComparison.Ordinal), Timeout, ct);
+        (await server.ReadAsync(() => outside.CopyPlace)).Should().BeNull();
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("dia1", a, "Dia1", ct);
+        (await server.ReadAsync(() => ((PlayerEntity)server.Player("Dia1")).CopyPlace)).Should().NotBeNull();
     }
 }

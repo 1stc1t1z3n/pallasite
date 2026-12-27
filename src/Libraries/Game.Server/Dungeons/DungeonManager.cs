@@ -240,8 +240,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
         var withPrize = _all.Values.Count(d => d.Prize is not null);
-        if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
-            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
+        var withWait = _all.Values.Count(d => d.Entry.EveryHours is not null); // one more flag each
+        if (withPrize * 2 + withWait + 1 > QuestState.MaxFlagsPerQuest)
+            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize and {withWait} a wait between entries, and the state of a character holds {QuestState.MaxFlagsPerQuest - 1} values (two for a prize, one for a wait)");
         var faults = new List<string>();
         foreach (var dungeon in _all.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList())
         {
@@ -721,18 +722,28 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     }
 
     /// <summary>
-    /// What the entry takes, only of those who are on their way up, in one write: the database gets all of it or none. Nothing waits between
-    /// the check and this, so what was there is there
+    /// What the entry takes and the wait it begins, only of those who are on their way up, in one write: the database gets all of it or none.
+    /// Nothing waits between the check and this, so what was there is there
     /// </summary>
-    private static void TakeAtEntry(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> made)
+    private void TakeAtEntry(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> made)
     {
-        if (dungeon.Entry.Takes is not { } takes || !made.Exists(m => m.WarpTo is not null)) return;
+        var (takes, hours) = (dungeon.Entry.Takes, dungeon.Entry.EveryHours);
+        if ((takes is null && hours is null) || !made.Exists(m => m.WarpTo is not null)) return;
         using var unit = leader.BeginWriteUnit();
         foreach (var member in made)
         {
-            if (takes.LeaderOnly ? member == leader : member.WarpTo is not null) member.Spend(takes.Item, takes.Count);
+            var going = member.WarpTo is not null;
+            if (takes is not null && (takes.LeaderOnly ? member == leader : going)) member.Spend(takes.Item, takes.Count);
+            if (hours is null || !going) continue;
+            if (member.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), NowMinutes()))
+                logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, member.Name);
         }
     }
+
+    /// <summary>Files that share the count of the day's prizes (one cave, a guard in each kingdom) share the wait too</summary>
+    private static string WaitKey(DungeonFile dungeon) => dungeon.Prize?.CountKey(dungeon.Id) ?? dungeon.Id;
+
+    private int NowMinutes() => (int)(_time.GetUtcNow().ToUnixTimeSeconds() / 60);
 
     private string NameOfItem(uint item) => items?.GetItem(item)?.TranslatedName ?? item.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -813,6 +824,11 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         else if (entry.Takes is { } takes && (member == leader || !takes.LeaderOnly) && member.SpendableOf(takes.Item) < takes.Count)
         {
             leader.SendText(Texts.Dungeons.Lacks, member.Name, takes.Count, NameOfItem(takes.Item));
+        }
+        else if (entry.EveryHours is { } hours && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
+                 PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), hours, NowMinutes()) is > 0 and var left)
+        {
+            leader.SendText(Texts.Dungeons.NotYet, member.Name, left / 60, left % 60);
         }
         else
         {
