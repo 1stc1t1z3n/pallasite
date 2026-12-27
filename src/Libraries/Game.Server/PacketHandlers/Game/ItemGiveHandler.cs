@@ -70,6 +70,13 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
+        // The smith of a rest floor comes before what his vnum is in town: there a try is not counted
+        if (player is PlayerEntity { Map: World.Map { Rules: Dungeons.DungeonRun inside } } pupil && inside.SmithAt(entity) is { } here)
+        {
+            pupil.Refinement.OpenAtSmith(pupil, here, item);
+            return Task.CompletedTask;
+        }
+
         // A campfire grills the fish that are given to it (docs/design/fishing.md)
         if (player is PlayerEntity cook && _fishing is { } fire && entity is MonsterEntity { CampfireOf: not null })
         {
@@ -94,6 +101,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         }
 
         _logger.LogInformation("Item give to {Entity}", entity);
+        if (player is PlayerEntity giver) giver.GivingTo = entity.Vid;
         // Not awaited, like ClickNpcHandler: the quest may answer with a dialog
         GameEventManager.RunWithoutWaiting(
             _events.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);

@@ -129,6 +129,8 @@ public class MapTests
             })
             .Services
             .AddOptions<HostingOptions>().Services
+            // these tests are of the respawn after a whole group is dead, and of the dynamic one: not the classic clock, which is the default
+            .Configure<GameOptions>(options => options.Respawn.Classic = false)
             .AddPallasiteTestLogger()
             .AddSingleton<EventSystem>()
             .BuildServiceProvider();
@@ -642,7 +644,7 @@ public class MapTests
         return (map, points);
     }
 
-    private static RespawnOptions On(double min = 1.0 / 3.0) => new() { Dynamic = true, MinFactor = min };
+    private static RespawnOptions On(double min = 1.0 / 3.0) => new() { Classic = false, Dynamic = true, MinFactor = min };
 
     /// <summary>Kills the first ones of a kind: the ones that count (the normal monsters) or, with <paramref name="id"/>, those of that id</summary>
     private void Kill(Map map, int count, uint id = 101)
@@ -705,7 +707,7 @@ public class MapTests
     [InlineData(true, null, 0.5, 50_000.0)] // another lowest factor for this map
     public async Task TheOptions_SwitchItOffOrOnOrChangeTheFloor_ByMap(bool dynamic, bool? mapEnabled, double? mapFactor, double expectedMilliseconds)
     {
-        var options = new RespawnOptions { Dynamic = dynamic };
+        var options = new RespawnOptions { Classic = false, Dynamic = dynamic };
         if (mapEnabled is not null || mapFactor is not null) options.DynamicMaps["dyn"] = new DynamicMapOptions { Enabled = mapEnabled, MinFactor = mapFactor };
         var (map, points) = await StartDynamicAsync(options);
         Kill(map, 9);

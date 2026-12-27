@@ -9,7 +9,11 @@ internal delegate int ScriptValue(ScriptQuest quest, ScriptRun? run);
 internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? ByClass = null);
 
 /// <summary>What stands in a place of a text: a number, or another text</summary>
-internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text);
+internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
+{
+    /// <summary>The name of an item that is another one for each class and path: four times <c>none, a, b</c></summary>
+    public uint[]? Item { get; init; }
+}
 
 /// <summary>What an event does, one line of the script each</summary>
 internal abstract record Act(int Line);
@@ -43,16 +47,25 @@ internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(L
 /// </summary>
 internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line);
 
-internal enum GoalKind { Kill, Talk, RaiseSkill, Count }
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear }
 
-internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint Npc, string TextKey);
+/// <param name="Flag">The saved name that counts it, or null for a talk</param>
+/// <param name="Npcs">Whom to talk to (one person, who may have several numbers), or whom to bring the <paramref name="Item"/> to</param>
+internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint[] Npcs, string TextKey, uint Item = 0)
+{
+    /// <summary>What is to be worn: one number, or one for each class and path (<see cref="ScriptArg.Item"/>)</summary>
+    public uint[] Worn { get; init; } = [];
+}
 
 internal sealed class ScriptStep
 {
     public required string Name { get; init; }
     public required int Index { get; init; }
     public List<ScriptGoal> Goals { get; } = [];
-    public uint BackNpc { get; set; }
+
+    /// <summary>What falls for this player only, while he is in the step</summary>
+    public List<DropDef> Drops { get; } = [];
+
     public string? BackKey { get; set; }
     public string? BackName { get; set; }
 
@@ -76,7 +89,6 @@ internal sealed class ScriptDefinition
     public required TextPair Title { get; init; }
     public required IReadOnlyDictionary<string, uint[]> Names { get; init; }
     public required string From { get; init; }
-    public required uint FromNpc { get; init; }
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }
@@ -87,6 +99,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>The other quests that the start asks about, in <c>after</c> and in its <c>if</c></summary>
     public required string[] Reads { get; init; }
+
+    /// <summary>The maps that a condition names: the check says when the realm has none of that name</summary>
+    public required string[] Maps { get; init; }
     public required Act[] Offer { get; init; }
     public required Act[]? Accepted { get; init; }
     public required ScriptText? Accept { get; init; }
