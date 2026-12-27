@@ -146,6 +146,7 @@ internal static class ScriptTools
             {
                 GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {(g.Levels.Length == 0 ? Any(g.Monsters) : string.Join(", ", g.Levels.Select(l => $"{Any(l.Monsters)} {(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até ao nível {l.Max}" : $"to level {l.Max}")}")))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}{(!g.Alone ? "" : pt ? " sozinho" : " alone")}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
+                GoalKind.Arrive => $"{(pt ? "chegar a" : "arrive at")} {string.Join(", ", g.Places)}{(!g.InOrder ? "" : pt ? ", por esta ordem" : ", in this order")}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
                 GoalKind.Wear => $"{(pt ? "vestir" : "wear")} {string.Join(pt ? " ou " : " or ", g.Worn.Distinct().Select(i => Called(i, MarkKind.Item)))}",

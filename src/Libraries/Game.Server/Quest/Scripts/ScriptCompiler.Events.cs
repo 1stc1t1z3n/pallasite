@@ -106,7 +106,7 @@ internal sealed partial class ScriptCompiler
                     case "counted":
                         var hunt = w.Next("the name of the goal");
                         w.End();
-                        if (Known(_goals, hunt, "goal") is var (of, counts) && (of != step || counts.Kind != GoalKind.Kill)) throw new ScriptFault(hunt, ContentCodes.BadValue, $"'{hunt.Text}' is not a 'kill' goal of this step.");
+                        if (Known(_goals, hunt, "goal") is var (of, counts) && (of != step || counts.Kind is not (GoalKind.Kill or GoalKind.Arrive))) throw new ScriptFault(hunt, ContentCodes.BadValue, $"'{hunt.Text}' is not a 'kill' or an 'arrive' goal of this step.");
                         if (!step.Counted.TryAdd(hunt.Text, [])) throw new ScriptFault(hunt, ContentCodes.DuplicateName, $"the step has an 'on counted {hunt.Text}' already.");
                         step.Counted[hunt.Text] = Acts(Block(node), context with { Counted = true });
                         break;
@@ -863,7 +863,7 @@ internal sealed partial class ScriptCompiler
         if (_goals.TryGetValue(name.Text, out var goal))
         {
             c.Asked.Done = true;
-            return new Holds((q, r) => r?.Get(goal.Goal.Flag!) ?? q.State.GetFlag(goal.Goal.Flag!));
+            return new Holds((q, r) => ScriptQuest.DoneOf(q, r, goal.Goal));
         }
 
         if (!_saved.TryGetValue(name.Text, out var variable))

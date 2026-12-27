@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -60,6 +62,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         foreach (var step in script.Steps)
             foreach (var drop in step.Drops)
                 foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
+        if (script.Places.Length > 0) RegisterPlaces();
         if (goals.Any(g => g.Kind == GoalKind.RaiseSkill)) RegisterEvent(QuestEventKind.SkillUp, _ => RaisedAsync(), _ => Step?.Goals.Exists(g => g.Kind == GoalKind.RaiseSkill) == true);
         if (goals.Any(g => g.Kind == GoalKind.Duel)) RegisterEvent(QuestEventKind.DuelEnd, FoughtAsync, e => e.Other is not null && Step?.Goals.Exists(g => g.Kind == GoalKind.Duel) == true);
         if (goals.Any(g => g.Kind == GoalKind.Buy)) RegisterEvent(QuestEventKind.ShopBuy, BoughtAsync, e => Step?.Goals.Exists(g => g.Kind == GoalKind.Buy && g.Item == e.Id) == true);
@@ -133,6 +136,66 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return count;
     }
 
+    // ---- places
+
+    private Dictionary<string, QuestPlace>? _spots; // the realm's, as they were when he came
+    private string?[]? _arrows; // the place each arrow of the quest was last sent for
+
+    private void RegisterPlaces()
+    {
+        _spots = (Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Quests.Places;
+        uint id = 0;
+        foreach (var step in script.Steps)
+        {
+            foreach (var goal in step.Goals)
+            {
+                for (var i = 0; i < goal.Places.Length; i++)
+                {
+                    if (_spots?.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
+                    var which = i;
+                    RegisterArrival(++id, at.Map, at.X, at.Y, at.Radius, () => ArrivedAsync(goal, which), () => ReferenceEquals(Step, step) && Lacks(goal, which));
+                }
+            }
+        }
+    }
+
+    /// <summary>He still has to come to this place, and may do it now</summary>
+    private bool Lacks(ScriptGoal goal, int which) => State.GetFlag(goal.Flag!) is var saved && (goal.InOrder ? saved == which : (saved & 1 << which) == 0);
+
+    private Task ArrivedAsync(ScriptGoal goal, int which)
+    {
+        if (TooLate) return SettleAsync();
+        var says = Step!.Counted.GetValueOrDefault(goal.Flag!);
+        State.SetFlag(goal.Flag!, State.GetFlag(goal.Flag!) is var saved && goal.InOrder ? saved + 1 : saved | 1 << which);
+        return says is null ? SettleAsync() : SayAndSettleAsync([says]);
+    }
+
+    /// <summary>An arrow on each place he may go to now; of places in order, on the next one. What is shown right already is not sent again</summary>
+    private protected override void SendPlaceArrows(IMap map)
+    {
+        if (_spots is null) return;
+        _arrows ??= new string?[ScriptCompiler.MaxPlaces];
+        var slot = 0;
+        if (Step is { } step)
+        {
+            foreach (var goal in step.Goals)
+            {
+                for (var i = 0; i < goal.Places.Length; i++)
+                {
+                    var place = goal.Places[i];
+                    if (!Lacks(goal, i) || _spots.GetValueOrDefault(place) is not { } at || at.Map != map.Name) HideArrow(++slot);
+                    else if (!Shows(++slot) || _arrows[slot - 1] != place)
+                    {
+                        _arrows[slot - 1] = place;
+                        ShowArrow(slot, Say(goal.TextKey), at.X, at.Y);
+                    }
+                }
+            }
+        }
+
+        while (slot < ScriptCompiler.MaxPlaces) HideArrow(++slot);
+    }
+
     /// <summary>A duel that ended in a death counts, whoever won</summary>
     private Task FoughtAsync(QuestEventArgs e)
     {
@@ -189,7 +252,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return SettleAsync();
     }
 
-    internal static bool IsReached(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Kind == GoalKind.Talk || (run?.Get(goal.Flag!) ?? quest.State.GetFlag(goal.Flag!)) >= goal.Count;
+    internal static bool IsReached(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Kind == GoalKind.Talk || DoneOf(quest, run, goal) >= goal.Count;
+
+    /// <summary>How much of the goal is done: what is saved, or changed in this event, for it</summary>
+    internal static int DoneOf(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Done(run?.Get(goal.Flag!) ?? quest.State.GetFlag(goal.Flag!));
 
     internal static bool AllReached(ScriptQuest quest, ScriptRun? run, ScriptStep step)
     {
@@ -222,8 +288,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             var shown = new List<QuestStep>(step.Goals.Count + 1);
             foreach (var goal in step.Goals)
             {
-                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
-                shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, State.GetFlag(goal.Flag) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
+                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.Arrive => QuestStepKind.Place, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
+                shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, DoneOf(this, null, goal) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
             }
 
             if (step.BackKey is { } back && AllReached(this, null, step)) shown.Add(new QuestStep(QuestStepKind.Person, back, 0, 1));

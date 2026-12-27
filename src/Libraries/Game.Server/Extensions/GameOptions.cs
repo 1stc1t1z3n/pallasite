@@ -1739,12 +1739,37 @@ public class QuestOptions
     /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
     public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
 
+    /// <summary>
+    /// The places a script names (<c>place mill = "old_mill"</c> is <c>Game:Quests:Places:old_mill</c>), so that no script holds a coordinate and a realm with other
+    /// maps changes one line
+    /// </summary>
+    public Dictionary<string, QuestPlace> Places { get; set; } = [];
+
+    public static string PlacesError => "Game:Quests:Places: each place has a Map, X and Y of 0 or more (the world's coordinates) and a Radius of 100 to 5000";
+
+    public bool PlacesAreValid => Places.Values.All(p => p is { Map.Length: > 0, X: >= 0, Y: >= 0, Radius: >= 100 and <= 5000 });
+
     public static string LettersError => "Game:Quests: LetterClicksPerMinute and LetterInfosPerMinute are 1 or more";
 
     public bool LettersAreValid => LetterClicksPerMinute >= 1 && LetterInfosPerMinute >= 1;
 
     /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
     public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
+}
+
+/// <summary>A round place of a map (<see cref="QuestOptions.Places"/>)</summary>
+public class QuestPlace
+{
+    /// <summary>The name of the map</summary>
+    public string Map { get; set; } = "";
+
+    /// <summary>The middle, in the world's coordinates</summary>
+    public int X { get; set; }
+
+    public int Y { get; set; }
+
+    /// <summary>How near counts as arrived</summary>
+    public int Radius { get; set; } = 600;
 }
 
 /// <summary>The most a quest from a file may give; a missing option is the safe default, to give more the realm raises it on purpose</summary>

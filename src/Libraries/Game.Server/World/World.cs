@@ -178,6 +178,11 @@ public partial class World : IWorld
         var nameItem = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.NameItem ?? 0;
         if (nameItem != 0 && _itemManager.GetItem(nameItem) is null)
             _logger.LogWarning("Game:Horse:NameItem {Item} is not an item of the table: nobody can name a horse", nameItem);
+        foreach (var (place, at) in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Places ?? [])
+        {
+            if (GetMapByName(at.Map) is null) _logger.LogWarning("Game:Quests:Places:{Place}: the map {Map} is not a map of this process", place, at.Map);
+        }
+
         var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         foreach (var name in portals.MinLevel.Keys)
         {

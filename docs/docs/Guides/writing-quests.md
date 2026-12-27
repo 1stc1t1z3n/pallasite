@@ -123,6 +123,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | Top | `quest wolf_hunt "..." \| "..."` | The id, which is the name of the file, and the title |
 | | `npc captain = 20355`, `npc guardian = 11000, 11002, 11004` (another one in each kingdom), `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
 | | `monster prey = by level { to 12: 105, 109` ... `above: 107 }`, one line for each | Other monsters for each level, for a `kill` goal. The levels rise and `above` is the last. His level chooses when the quest begins, and it stays so to the end of the round. `{monster:prey}` in a text says which: the names of the game, or your own words at the end of each line: `to 12: 105, 109 "Lobos ou Javalis" \| "Wolves or Boars"`. One in a quest |
+| | `place mill = "old_mill"` | A place of the realm. Where it is stands in the options of the server and not here: `Game:Quests:Places:old_mill` with `Map`, `X`, `Y` and `Radius` |
 | | `server bells = "bell_{kingdom}"` | A number of the whole server, or of each kingdom. A prize adds to it; a quest cannot ask for it yet. When two quests add to the same one, both end the line with `shared` |
 | | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class. `text village = by kingdom { shinsoo "..." \| "..." ... else "..." \| "..." }`: one for each kingdom, and `else` for who has none |
@@ -137,6 +138,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
 | | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
+| | `goal seen: arrive mill, bridge "..." \| "..."` | Go there, in any order, or one after the other with `in order` at the end. 15 places at most in a step. Each has an arrow on the map; in order, only the next one has. His own steps must take him in |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, or talks to him with them in the bag, all at once or not. The person asks, and takes them only on a yes. What is needed is taken, then the person says his `on talk` |
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
@@ -149,7 +151,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `limit until: 30 minutes { ... go late }` | The step lasts so long, also in `hours` and `days`, and the time goes on while the player is away. When it ends and a goal is not reached, the block happens: it must end in a `go` or a `finish`. Goals reached in time stay reached. `until` is a name of yours: `{left:until}` in a talk says how long there is |
 | | `letter "..." \| "..."` | What a click on the quest page says |
 | | `on talk captain { }`, `on done { }`, `on path chosen { }` | What happens then |
-| | `on counted wolves { }` | At each kill that counts for that hunt. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
+| | `on counted wolves { }` | At each kill that counts for that hunt, or each place reached of an `arrive` goal. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
 | In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
 | | `tell "..." \| "..."` | A text that nobody says |
 | | `choose { option "..." \| "..." { } }` | Two to five answers. `option ... if tries < 3 {` hides one. The last is what closing the window answers, so it changes nothing |

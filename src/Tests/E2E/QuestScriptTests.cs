@@ -5,6 +5,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
@@ -381,6 +382,120 @@ public sealed class QuestScriptTests
         (await s.ReadAsync()).Text.Should().Contain("Devolvi 200, e 30 não.");
         await s.WaitAsync(Id, "done");
         Yang().Should().Be((970u, 0, 30));
+    }
+
+    private const string Round = """
+        // The Guard sends the player to two places, first as he likes and then one after the other.
+        quest the_round "A Ronda" | "The Round"
+
+        npc guard = 20354
+        place mill = "old_mill"
+        place bridge = "stone_bridge"
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Vai ver o moinho e a ponte." | "Go and look at the mill and the bridge."
+            }
+        }
+
+        step look {
+            goal seen: arrive mill, bridge "Ver os sítios" | "See the places"
+
+            on counted seen {
+                tell "Ronda: {seen} de {count:seen}." | "Round: {seen} of {count:seen}."
+            }
+
+            on done {
+                go rounds
+            }
+        }
+
+        step rounds {
+            goal way: arrive bridge, mill, bridge in order "Fazer a ronda" | "Do the round"
+            back to guard "Voltar ao Guarda" | "Return to the Guard"
+
+            on talk guard {
+                if not done {
+                    guard: "Faltam {left:way} de {count:way}." | "{left:way} of {count:way} to go."
+                    stop
+                }
+                finish {
+                    yang 7
+                }
+                guard: "Tudo calmo." | "All quiet."
+            }
+        }
+        """;
+
+    /// <summary>A place counts when his own step comes into it, once; in order only the next one counts; the arrows show where he may go, and what was reached is saved</summary>
+    [Fact]
+    public async Task PlacesOfTheRealm_AreReached_InAnyOrderOrOneAfterTheOtherAsync()
+    {
+        const string Id = "the_round";
+        const int Mill = TestServer.StartX + 2_000, Bridge = TestServer.StartX + 2_800;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_round.quest"] = Round.ReplaceLineEndings("\n") },
+            GameSettings = o =>
+            {
+                o.Quests.RefuseBadTexts = true;
+                o.Quests.Places["old_mill"] = new() { Map = TestServer.MapName, X = Mill, Y = TestServer.StartY, Radius = 300 };
+                o.Quests.Places["stone_bridge"] = new() { Map = TestServer.MapName, X = Bridge, Y = TestServer.StartY, Radius = 300 };
+            },
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        int Flag(string name) => s.Of(Id).State.GetFlag(name);
+        Task<TargetUpdate> ArrowAsync(int x) => s.Bot.WaitForAsync<TargetUpdate>(t => t.X == x && t.Y == TestServer.StartY, Timeout, ct);
+        async Task GoToAsync(int x)
+        {
+            await server.OnTheTickAsync(() => s.Player.PlaceAt(x - 450, TestServer.StartY, notify: false)); // outside, then his own steps
+            await s.Bot.MoveToAsync(x, TestServer.StartY, ct);
+            await s.Bot.SyncAsync(ct);
+        }
+
+        await GoToAsync(Mill); // before the quest: nothing waits for him there
+        await server.OnTheTickAsync(() => s.Player.PlaceAt(TestServer.StartX, TestServer.StartY, notify: false));
+        await s.TalkAsync(s.Guard, "Vai ver o moinho");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "look");
+        (await ArrowAsync(Mill)).Id.Should().NotBe((await ArrowAsync(Bridge)).Id, "one arrow for each");
+
+        await server.OnTheTickAsync(() => s.Player.PushTo(Bridge, TestServer.StartY));
+        Flag("seen").Should().Be(0, "a push is no step of his");
+        await GoToAsync(Bridge);
+        await s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message == "Ronda: 1 de 2.", Timeout, ct);
+        await GoToAsync(Bridge);
+        s.Of(Id).State.Name.Should().Be("look", "the same place does not count twice");
+
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Guioes") is null), "he left", ct);
+        s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        s.Of(Id).State.Name.Should().Be("look");
+        Flag("seen").Should().Be(2, "the second place of the line was reached");
+        await ArrowAsync(Mill);
+        await GoToAsync(Mill);
+        await s.WaitAsync(Id, "rounds");
+
+        await ArrowAsync(Bridge);
+        await GoToAsync(Mill);
+        Flag("way").Should().Be(0, "it is not the next one");
+        await GoToAsync(Bridge);
+        await GoToAsync(Mill);
+        Flag("way").Should().Be(2);
+        await server.OnTheTickAsync(() => s.Player.PlaceAt(TestServer.StartX, TestServer.StartY, notify: false));
+        await s.TalkAsync(s.Guard, "Faltam 1 de 3.");
+        await GoToAsync(Bridge);
+        Flag("way").Should().Be(3);
+        await server.OnTheTickAsync(() => s.Player.PlaceAt(TestServer.StartX, TestServer.StartY, notify: false));
+        await s.TalkAsync(s.Guard, "Tudo calmo.");
+        await s.WaitAsync(Id, "done");
     }
 
     private const string Race = """

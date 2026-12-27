@@ -12,6 +12,9 @@ namespace Pallasite.Game.Quest.Scripts;
 internal sealed partial class ScriptCompiler
 {
     public const string Suffix = ".quest";
+    /// <summary>One arrow for each: a quest has 15 on the map</summary>
+    public const int MaxPlaces = 15;
+
     public const int MaxBytes = 64 * 1024, MaxSteps = 24, MaxGoals = 6, MaxEvents = 12, MaxActs = 5000;
 
     /// <summary>The words of one line, and of the whole script, after what the pieces are given stands in them</summary>
@@ -20,7 +23,7 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "place", "use", "arrive", "wait", "hand", "spawn", "move", "bonus",
+        "boss", "use", "wait", "hand", "spawn", "move", "bonus",
         "pick", "let", "forget", "wears", "near", "party_size", "login", "lost",
     };
 
@@ -41,6 +44,7 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, uint[]> _monsters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptLevel[]> _byLevel = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptServerNumber> _server = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _spots = new(StringComparer.Ordinal); // the places, to their names in the realm's options
     private readonly Dictionary<string, uint[]> _items = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptVariable> _saved = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ScriptStep Step, ScriptGoal Goal)> _goals = new(StringComparer.Ordinal);
@@ -253,6 +257,10 @@ internal sealed partial class ScriptCompiler
                     case "npc" or "monster" or "item":
                         Number(w, first.Text, node);
                         break;
+                    case "place":
+                        Place(w);
+                        NoBlock(node);
+                        break;
                     case "saved":
                         Saved(w);
                         NoBlock(node);
@@ -277,7 +285,7 @@ internal sealed partial class ScriptCompiler
                         steps.Add(node);
                         break;
                     default:
-                        throw Unknown(first, ["quest", "npc", "monster", "item", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps and pieces.");
+                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps and pieces.");
                 }
             });
         }
@@ -311,7 +319,7 @@ internal sealed partial class ScriptCompiler
         var script = new ScriptDefinition
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
-            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Rest = begin.Rest, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
@@ -418,6 +426,21 @@ internal sealed partial class ScriptCompiler
         if (!ServerName().IsMatch(number.Text)) throw new ScriptFault(number, "bad_name", "a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.");
         _server[name.Text] = new ScriptServerNumber(number.Text, w.Take("shared"));
         _places[$"/server/{name.Text}"] = ScriptReader.Place(name.Line, name.Column);
+        w.End();
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[a-z0-9_]{1,32}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex PlaceName();
+
+    /// <summary><c>place mill = "old_mill"</c>: where that is stands in the options of the realm</summary>
+    private void Place(Words w)
+    {
+        var name = NewName(w, "the place");
+        w.Need("=");
+        var place = w.Of(TokenKind.Text, "the name of the place in the options of the realm, between quotes");
+        if (!PlaceName().IsMatch(place.Text)) throw new ScriptFault(place, "bad_name", "a place is called by lower case letters, digits and '_', 32 at most, as in Game:Quests:Places of the realm.");
+        _spots[name.Text] = place.Text;
+        _places[$"/places/{place.Text}"] = ScriptReader.Place(name.Line, name.Column);
         w.End();
     }
 
@@ -625,6 +648,7 @@ internal sealed partial class ScriptCompiler
             });
         }
 
+        if (step.Goals.Sum(g => g.Places.Length) > MaxPlaces) Fault(_stepAt[step.Name], ContentCodes.OverLimit, $"a step has {MaxPlaces} places at most.");
         if (step.Goals.Count > MaxGoals) Fault(_stepAt[step.Name], ContentCodes.OverLimit, $"a step has {MaxGoals} goals at most.");
         if (!body.Exists(n => n.Head[0].Is("goal"))) Fault(_stepAt[step.Name], ContentCodes.MissingField, $"the step '{step.Name}' has no goal: the player would not know what to do.");
     }
@@ -682,7 +706,7 @@ internal sealed partial class ScriptCompiler
     private void Count(ScriptStep step, Words w, Token name)
     {
         w.Need(":");
-        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill' or 'count')");
+        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill' or 'count')");
         ScriptGoal goal;
         switch (kind.Text)
         {
@@ -698,6 +722,14 @@ internal sealed partial class ScriptCompiler
                     goal = goal with { Party = w.Number("the party", 2, Pallasite.API.Game.Party.PartyData.MaxMembers) };
                 }
 
+                break;
+            case "arrive":
+                var spots = new List<string>();
+                do spots.Add(Known(_spots, w.Next("the name of the place"), "place")); while (w.Take(","));
+                var inOrder = w.Take("in");
+                if (inOrder) w.Need("order");
+                if (!inOrder && spots.Distinct(StringComparer.Ordinal).Count() != spots.Count) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, "a place is there twice: that is only possible 'in order'.");
+                goal = new ScriptGoal(GoalKind.Arrive, name.Text, spots.Count, [], [], "") { Places = [.. spots], InOrder = inOrder };
                 break;
             case "bring":
                 var brought = w.Number("how many", 1, 10_000);
@@ -728,7 +760,7 @@ internal sealed partial class ScriptCompiler
                 goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], [], "");
                 break;
             default:
-                throw Unknown(kind, ["kill", "bring", "buy", "wear", "finish", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.");
+                throw Unknown(kind, ["kill", "arrive", "bring", "buy", "wear", "finish", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.");
         }
 
         goal = goal with { TextKey = StepText(w, name.Text + ".step") };

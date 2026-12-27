@@ -101,7 +101,7 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
     [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
@@ -483,6 +483,46 @@ public sealed class QuestScriptTests
         if (fault is null) faults.Should().BeEmpty();
         else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
     }
+
+    /// <summary>A place has a name in the realm's options: the script holds no coordinate</summary>
+    [Theory]
+    [InlineData("place mill = \"old_mill\"", "arrive mill", null)]
+    [InlineData("place mill = \"old_mill\"", "arrive mill in order", null)]
+    [InlineData("place mill = \"Old Mill\"", "arrive mill", "a place is called by lower case letters")]
+    [InlineData("place mill = 100, 200", "arrive mill", "between quotes")]
+    [InlineData("place mill = \"old_mill\"", "arrive mil", "there is no place called 'mil' in this quest. Did you mean 'mill'?")]
+    [InlineData("place mill = \"old_mill\"", "arrive mill, mill", "a place is there twice")]
+    [InlineData("place mill = \"old_mill\"", "arrive mill, mill in order", null)]
+    [InlineData("place mill = \"old_mill\"", "arrive mill in", "'order' should stand here")]
+    [InlineData("place mill = \"old_mill\"", "arrive mill, mill, mill, mill, mill, mill, mill, mill, mill, mill, mill, mill, mill, mill, mill, mill in order", "15 places at most")]
+    [InlineData("place wolf = \"old_mill\"", "arrive wolf", "already used")]
+    public void APlace_IsNamed_AndReached(string place, string goal, string? fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("saved tries", $"{place}\nsaved tries", StringComparison.Ordinal).Replace("kill 10 wolf", goal, StringComparison.Ordinal));
+
+        if (fault is not null) faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+        else
+        {
+            faults.Should().BeEmpty();
+            IReadOnlyList<ContentFault> Checked(params string[] places)
+            {
+                var report = new ContentReport();
+                QuestDefinitionChecks.Check(quest!, null, null, null, new QuestLimits(), new HashSet<uint>(), report, places: places.ToDictionary(p => p, _ => new QuestPlace(), StringComparer.Ordinal));
+                return report.Faults;
+            }
+
+            Checked("old_mill").Should().BeEmpty();
+            Checked("mill").Should().ContainSingle().Which.Message.Should().StartWith("The realm has no place 'old_mill'.");
+        }
+    }
+
+    /// <summary>In any order a bit is saved for each place, and one that the script does not have any more counts for nothing; in order it is how many</summary>
+    [Theory]
+    [InlineData(false, 0b101, 2)]
+    [InlineData(false, 0b1001, 1)]
+    [InlineData(true, 2, 2)]
+    public void WhatIsSavedOfPlaces_IsCounted(bool inOrder, int saved, int done) =>
+        new ScriptGoal(GoalKind.Arrive, "spots", 3, [], [], "") { InOrder = inOrder }.Done(saved).Should().Be(done);
 
     /// <summary>It happens at every kill, so it only says things</summary>
     [Theory]

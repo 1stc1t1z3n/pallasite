@@ -1,3 +1,4 @@
+using System.Numerics;
 using Pallasite.Game.Quest.Files;
 
 namespace Pallasite.Game.Quest.Scripts;
@@ -120,7 +121,7 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
     public ScriptText? Notice { get; init; }
 }
 
-internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel }
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel, Arrive }
 
 /// <param name="Flag">The saved name that counts it, or null for a talk</param>
 /// <param name="Npcs">Whom to talk to (one person, who may have several numbers), or whom to bring the <paramref name="Item"/> to</param>
@@ -140,6 +141,15 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
 
     /// <summary>For a hunt: only what he brought down himself counts, and not what his party did</summary>
     public bool Alone { get; init; }
+
+    /// <summary>For a way: the places to come to, by their names in the realm's options. <see cref="Count"/> is how many</summary>
+    public string[] Places { get; init; } = [];
+
+    /// <summary>The places count one after the other: what is saved is how many were reached. Else each may be the next, and a bit for each is saved</summary>
+    public bool InOrder { get; init; }
+
+    /// <summary>How much of it is done, when this was saved for it</summary>
+    public int Done(int saved) => Kind == GoalKind.Arrive && !InOrder ? BitOperations.PopCount((uint)saved & ((1u << Count) - 1)) : saved;
 
     /// <summary>For a duel: the lowest level of the other one, and whether he must be of another account</summary>
     public int OtherLevel { get; init; }
@@ -223,6 +233,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>The maps that a condition names: the check says when the realm has none of that name</summary>
     public required string[] Maps { get; init; }
+
+    /// <summary>The places it names, as the realm's options call them</summary>
+    public required string[] Places { get; init; }
 
     /// <summary>The names of the game that stand in an English text without words of their own</summary>
     public required ScriptBareName[] BareNames { get; init; }
