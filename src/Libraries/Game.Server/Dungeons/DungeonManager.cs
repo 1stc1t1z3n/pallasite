@@ -440,11 +440,13 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         loaded.GetMapByName(name) as Map ??
         throw new FatalLoadException($"dungeons/{dungeon.Id}: {what} {name} is not a map of this process (the places live in its memory)");
 
-    /// <summary>Where, around a point, the member of this slot stands: one or two paces from the others (a pace is 100 units), on ground that can be walked. Slot 0 stands on the point</summary>
+    /// <summary>Where, around a point, the member of this slot stands: one to three paces from the others (a pace is 100 units), a place each for 33, on ground that can be walked. Slot 0 stands on the point</summary>
     private static readonly (int X, int Y)[] Around =
     [
         (0, 0), (100, 0), (-100, 0), (0, 100), (0, -100), (100, 100), (-100, 100), (100, -100), (-100, -100),
         (200, 0), (-200, 0), (0, 200), (0, -200), (200, 200), (-200, 200), (200, -200), (-200, -200),
+        (300, 0), (-300, 0), (0, 300), (0, -300), (300, 100), (-300, 100), (300, -100), (-300, -100),
+        (100, 300), (-100, 300), (100, -300), (-100, -300), (300, 300), (-300, 300), (300, -300), (-300, -300),
     ];
 
     private const EMapAttributes Walls = EMapAttributes.BLOCK | EMapAttributes.OBJECT;

@@ -1479,6 +1479,15 @@ public sealed partial class DungeonPhaseTests : IDisposable
         spots.Skip(1).Should().OnlyContain(s => Math.Abs(s.X - point.X) <= 200 && Math.Abs(s.Y - point.Y) <= 200);
     }
 
+    [Fact]
+    public void AWholeFloorOf32_HasAPlaceEach()
+    {
+        var copy = _tick.World.MakeCopy("test_map", 1)!;
+        var point = Corner(copy, 500, 500);
+
+        Enumerable.Range(0, 32).Select(slot => DungeonManager.Spread(copy, point, slot)).Distinct().Should().HaveCount(32);
+    }
+
     // ---- the boss's life grows with the party ----
 
     private static string GrowingFile(int percent) => File($$"""

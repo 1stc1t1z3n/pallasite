@@ -120,6 +120,65 @@ public sealed partial class DungeonPhaseTests
         dead.GetPoint(EPoint.EXPERIENCE).Should().Be(paid);
     }
 
+    /// <summary>He leaves in the seconds before the warp: not carried, and the logout charges the death, once</summary>
+    [Fact]
+    public async Task TheDead_WhoLeaveBeforeTheWarp_PayOnceAsync()
+    {
+        await ((Pallasite.API.ILoadable)_tick.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
+        _tick.Get<IOptions<GameOptions>>().Value.Death.OneIn = 1;
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, dead) = (OnTheFloor(), OnTheFloor(30));
+        dead.Player.Experience = 500_000;
+        var stone = Standing().Single();
+        dead.Damage(stone, EDamageType.NORMAL, 1_000_000);
+        Break(stone, breaker);
+        Turn(manager);
+
+        await dead.OnDespawnAsync();
+        dead.LeftTheGame = true;
+        var paid = dead.GetPoint(EPoint.EXPERIENCE);
+        Turn(manager, 6_100);
+
+        paid.Should().BeLessThan(500_000);
+        (dead.WarpTo is null, dead.GetPoint(EPoint.EXPERIENCE)).Should().Be((true, paid));
+        breaker.WarpTo.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void TheDead_InADuel_StayBelow()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, dead, rival) = (OnTheFloor(), OnTheFloor(), OnTheFloor());
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(dead, rival);
+        pvp.Request(rival, dead);
+        var stone = Standing().Single();
+        dead.Damage(stone, EDamageType.NORMAL, 1_000_000);
+        (dead.Dead, pvp.IsDueling(dead)).Should().Be((true, true), "setup");
+
+        Break(stone, breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, dead.WarpTo is not null, rival.WarpTo is not null).Should().Be((true, false, false));
+    }
+
+    [Fact]
+    public void StaffWhoOnlyWatches_IsNotTakenUp_StaffStandingThereIs()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, watching, open) = (OnTheFloor(), OnTheFloor(), OnTheFloor());
+        watching.Groups.Add(Guid.NewGuid());
+        open.Groups.Add(Guid.NewGuid());
+        watching.AddAffect(9_001, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, (uint)Pallasite.API.Game.Types.Skills.EAffectFlags.INVISIBILITY, 3600, 0, evenIfZero: true);
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, watching.WarpTo is not null, open.WarpTo is not null).Should().Be((true, false, true));
+    }
+
     [Fact]
     public void MoreThanTheCap_TheBreakerAndHisPartyGoFirst_ThenTheNearestToTheStone()
     {

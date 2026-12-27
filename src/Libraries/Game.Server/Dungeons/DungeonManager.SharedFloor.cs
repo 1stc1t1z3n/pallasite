@@ -1,4 +1,5 @@
 using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
@@ -82,9 +83,13 @@ internal sealed partial class DungeonManager
         return group;
     }
 
-    /// <summary>Everybody on the guard's map (the open one, never a copy)</summary>
+    /// <summary>Staff who only watches: hidden. Staff who stands there openly is a player as any other</summary>
+    private static bool OnlyWatches(PlayerEntity player) =>
+        player.Groups.Count > 0 && (player.AffectFlags & (ulong)(EAffectFlags.INVISIBILITY | EAffectFlags.EUNHYUNG)) != 0;
+
+    /// <summary>Everybody on the guard's map (the open one, never a copy), but staff who only watches</summary>
     private List<PlayerEntity> Standing(DungeonFile dungeon) =>
-        ((World.World)world).GetMapByName(dungeon.GuardMap) is Map map ? map.Entities.OfType<PlayerEntity>().Where(p => !p.LeftTheGame).ToList() : [];
+        ((World.World)world).GetMapByName(dungeon.GuardMap) is Map map ? map.Entities.OfType<PlayerEntity>().Where(p => !p.LeftTheGame && !OnlyWatches(p)).ToList() : [];
 
     /// <summary>The whole floor in the order it takes the places: the breaker, then his party, then the others, the nearest to the stone first</summary>
     private List<PlayerEntity> Floor(DungeonFile dungeon, PlayerEntity breaker, Map map)
