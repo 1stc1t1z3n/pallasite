@@ -10,8 +10,10 @@ public static class SessionKeys
     /// <summary>
     /// The client answers a <c>Warp</c> by reconnecting with the same key that <c>TokenLogin</c> consumed, right away
     /// and before the old connection's close has run. Issue it again before sending the Warp: 30 s, single use.
+    /// The key also says which character warps and whether he rode: only the entry made with it is an arrival.
     /// </summary>
-    public static async Task ReissueSessionKeyForWarpAsync(this ICacheManager cacheManager, IGameConnection connection)
+    public static async Task ReissueSessionKeyForWarpAsync(this ICacheManager cacheManager, IGameConnection connection, uint characterId = 0,
+        bool riding = false)
     {
         ArgumentNullException.ThrowIfNull(cacheManager);
         ArgumentNullException.ThrowIfNull(connection);
@@ -26,7 +28,7 @@ public static class SessionKeys
         await cacheManager.Server.SetAsync(key, new Token
         {
             Username = connection.Username, AccountId = accountId, Ip = connection.RemoteIpAddress.ToString(),
-            Language = connection.Locale, Warp = true,
+            Language = connection.Locale, Warp = true, WarpCharacter = characterId, WarpRiding = riding,
         }, ExpiresIn.ThirtySeconds);
     }
 

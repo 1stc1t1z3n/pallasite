@@ -931,7 +931,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
     }
 
-    /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. One logs in on foot; only a warp keeps him in the saddle (<see cref="RidingRow"/>)</summary>
+    /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. One logs in on foot; only a warp keeps him in the saddle (<see cref="RidesThroughWarp"/>)</summary>
     public uint MountVnum { get; private set; }
 
 
@@ -942,13 +942,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendPointChange(EPoint.GOLD, delta);
     }
 
-    /// <summary>A row saved with the affects only when a warp takes a rider: he gets on again where he arrives, on the same core or another</summary>
-    internal const uint RidingRow = 0xFF02;
-
-    /// <summary>Set as he leaves the world (<see cref="World.DespawnPlayerAsync"/>), before he is taken off the horse for the save</summary>
+    /// <summary>
+    /// Set as he leaves the world (<see cref="World.DespawnPlayerAsync"/>), before he is taken off the horse for the save. It goes with the
+    /// session key of the warp, not to the database: only the entry that ends the warp gets him on again, on the same core or another
+    /// </summary>
     internal bool RidesThroughWarp;
 
     private bool _arrivesMounted;
+
+    /// <summary>This entry ends a warp of this character: he came with the key the warp issued, not from the login (a warp that never completed is a login)</summary>
+    internal bool ArrivedByWarp => Connection is GameConnection { WarpArrival: { } arrival } && arrival.Character == Player.Id;
+
+    /// <summary>At EnterGame, before the affects are put back: what the warp brought is read once, whichever character it was for</summary>
+    internal void TakeWarpArrival()
+    {
+        if (Connection is not GameConnection game) return;
+        _arrivesMounted = ArrivedByWarp && game.WarpArrival!.Value.Riding;
+        game.WarpArrival = null;
+    }
 
     /// <summary>Health and stamina of his horse now, in thousandths of a bar</summary>
     internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow.UtcDateTime, MountVnum != 0, _horse));
@@ -1047,7 +1058,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal bool IsNear(IEntity npc) => npc.Map == Map && DistanceTo(npc) <= PlayerUtils.SashWindow.MAX_DISTANCE;
 
     /// <summary>The row of a ticket that is running (<see cref="AffectData.Duration"/>: the seconds left), saved with the affects: a journey or a login does not take the horse he paid for</summary>
-    internal const uint HiredHorseRow = 0xFF01;
+    internal const uint HiredHorseRow = SavedAffectRows.HiredHorse;
 
     /// <summary>The seconds a saved ticket row gives back: never more than a ticket lasts, as the mark's row is capped (a row written by hand or by another setting)</summary>
     internal static int HiredSecondsLeft(int saved, HorseOptions options) => Math.Clamp(saved, 1, Math.Max(1, options.TicketSeconds));
@@ -1790,7 +1801,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             if (!ConnectionClosed)
             {
-                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection);
+                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp);
                 if (!ConnectionClosed)
                 {
                     Connection.Send(packet);
@@ -5378,21 +5389,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 continue;
             }
 
-            if (a.Type == RidingRow)
-            {
-                _arrivesMounted = true; // after every row: a hired horse needs its ticket first
-                continue;
-            }
-
             if (a.Type == HiredHorseRow)
             {
                 _hiredUntil = HitClock + TimeSpan.FromSeconds(HiredSecondsLeft(a.Duration, _horse)); // what was left goes on, from the moment he is back; on foot, he mounts by the key
                 continue;
             }
 
-            if (a.Type >= PlayerSkills.CooldownRowBase)
+            if (a.Type >= SavedAffectRows.CooldownBase)
             {
-                (Skills as PlayerSkills)?.RestoreCooldown(a.Type - PlayerSkills.CooldownRowBase, a.Duration);
+                (Skills as PlayerSkills)?.RestoreCooldown(a.Type - SavedAffectRows.CooldownBase, a.Duration);
                 continue;
             }
 
@@ -5446,7 +5451,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
-        if (RidesThroughWarp) rows.Add(new AffectData(RidingRow, 0, 0, 0, 1, 0));
         if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
         return rows;
     }

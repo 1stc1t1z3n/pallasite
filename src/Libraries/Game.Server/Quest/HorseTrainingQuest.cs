@@ -54,9 +54,9 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
             }
         }
 
-        // a test that was open when he left: a ride cannot go on, the big test goes on by the clock, a hunt is still open only after a warp
-        // (or a crash, and then its kills still count only in the saddle)
-        if (State.Name == "ride") Reset(true); // the wait of a test that was open stays
+        // a test that was open when he left: a ride cannot go on, the big test goes on by the clock, a hunt goes on only if this entry
+        // ends a warp (a login, and a warp that never completed, are on foot: the test is over)
+        if (State.Name == "ride" || State.Name == "hunt" && !p.ArrivedByWarp) Reset(true); // the wait of a test that was open stays
         else if (State.Name == "big") ArmTimer(quiet: true);
     }
 

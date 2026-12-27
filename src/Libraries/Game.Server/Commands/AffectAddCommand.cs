@@ -37,7 +37,7 @@ public class AffectAddCommand : ICommandHandler<AffectAddCommandOptions>
         }
 
         // Use a unique type ID derived from the apply type so stacking is per-type
-        var affectType = (uint)(0xFF00 | (int)applyType);
+        var affectType = SavedAffectRows.Command + (uint)applyType;
         player.AddAffect(affectType, applyType, context.Arguments.Value, 0,
             context.Arguments.Duration, 0);
 

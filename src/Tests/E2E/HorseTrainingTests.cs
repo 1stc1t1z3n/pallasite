@@ -358,6 +358,37 @@ public sealed class HorseTrainingTests
     }
 
     [Fact]
+    public async Task AWarpThatNeverCompletes_IsNoArrival_TheNextLoginIsOnFootAndTheHuntIsOverAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Train9", _ => new HorseTestsFile { Hunts = [new() { Level = 12, Monster = TestServer.WildDog, Count = 3 }] }, 11, ct: ct);
+        await using var _s = server;
+        await server.GiveItemAsync(s.P, TestServer.HorseMedal);
+        await s.MountAsync();
+        await s.ClickAsync(0);
+        (await s.UntilAsync(() => s.Quest.State.Name == "hunt")).Should().BeTrue();
+
+        // the Warp reaches the client, which goes away instead of following it
+        var warp = s.WaitForAsync<Warp>(_ => true);
+        await server.OnTheTickAsync(() => s.P.Teleport(50_000, 60_000));
+        await warp;
+        var account = s.P.Connection.AccountId!.Value;
+        await s.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("Train9", ct);
+        // the account stays taken for the core the Warp named until its time is out; that time passes here
+        await server.Services.GetRequiredService<Pallasite.API.ICacheManager>().Shared.DelAsync($"account:token:{account}");
+
+        var (again, _) = await server.EnterGameAsync("Train9", "Train9", ct);
+        await using var _again = again;
+        var back = (PlayerEntity)server.Player("Train9");
+        await server.OnTheTickAsync(() =>
+        {
+            back.MountVnum.Should().Be(0u, "a login is on foot");
+            back.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "horse_training").State.Name.Should().BeEmpty("the hunt is over, as at a logout");
+        });
+    }
+
+    [Fact]
     public async Task AHunt_CountsHisOwnKillsInTheSaddle_AndLevel20ClearsTheWaitAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -393,7 +424,8 @@ public sealed class HorseTrainingTests
         await server.GiveItemAsync(s.P, TestServer.HorseSeal); // the Picture
         await s.RollAsync(1);
         await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "big")).Should().BeTrue();
+        // the state is set inside the write unit; the medal, held meanwhile, leaves the bag after its commit
+        (await s.UntilAsync(() => s.Quest.State.Name == "big" && !s.Has(TestServer.HorseMedal))).Should().BeTrue();
         s.P.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseMedal, "the big test takes the medal at its start");
         await s.KillOneAsync();
         await s.KillOneAsync();
