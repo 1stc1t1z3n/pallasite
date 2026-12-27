@@ -118,6 +118,7 @@ public class AggressiveMonsterTests
         mob.Proto.ImmuneFlag = immune;
         player.SetPoint(EPoint.LEVEL, (uint)playerLevel);
         player.AddAffect((uint)ESkill.FEAR, EApplyType.NONE, 0, (uint)EAffectFlags.TERROR, 600, 0, evenIfZero: true);
+        player.Health = int.MaxValue; // the affect worked the points out again
 
         player.Move(mob.PositionX + 300, mob.PositionY);
         Run(world, 3000);
