@@ -102,7 +102,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "open"];
+    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open"];
 
     /// <summary>The statements of a block. A fault in one leaves it out and the others are read</summary>
     private Act[] Acts(List<Node> nodes, Context context)
@@ -117,7 +117,7 @@ internal sealed partial class ScriptCompiler
                 break;
             }
 
-            var finished = context.Finished || acts.Exists(a => a is PayAct { Mark: null });
+            var finished = context.Finished || acts.Exists(a => a is PayAct { Finishes: true });
             Try(() => Statement(node, context with { Finished = finished }, acts));
             if (acts.Count > 0 && acts[^1] is IfAct asks && (Ends(asks.Then) || Ends(asks.Else))) context = context with { Guards = [.. context.Guards, .. Ends(asks.Then) ? Otherwise(asks.Asks) : asks.Asks] };
             if (_acts > MaxActs && !_tooLong)
@@ -239,6 +239,10 @@ internal sealed partial class ScriptCompiler
                 break;
             case "finish":
                 if (c.Accept) throw new ScriptFault(first, ContentCodes.BadValue, "a quest cannot end where it begins: use 'go'.");
+                w.End();
+                into.Add(Paid(first, null, node, c));
+                break;
+            case "together":
                 w.End();
                 into.Add(Paid(first, null, node, c));
                 break;
@@ -438,6 +442,7 @@ internal sealed partial class ScriptCompiler
             }
 
             var number = Known(_saved, to, "variable");
+            if (number.Time) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is a moment: write 'set {to.Text} to now + 2 hours'.");
             if (number.Words is not null) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is not a number: use 'set {to.Text} to ...'.");
             return new SetAct(first.Line, to.Text, by, true, number.Min, number.Max);
         }
@@ -445,10 +450,32 @@ internal sealed partial class ScriptCompiler
         var name = w.Next("the name of the variable");
         var variable = Known(_saved, name, "variable");
         w.Need("to");
+        if (variable.Time) return new SetAct(first.Line, name.Text, AfterNow(w, name.Text), false, 0, int.MaxValue) { FromNow = true };
         if (variable.Words is null) return new SetAct(first.Line, name.Text, w.Number($"'{name.Text}'", variable.Min, variable.Max), false, variable.Min, variable.Max);
         var word = w.Of(TokenKind.Word, $"what '{name.Text}' holds");
         if (!variable.Words.TryGetValue(word.Text, out var value)) throw Unknown(word, variable.Words.Keys, $"'{name.Text}' cannot be '{word.Text}'. It is {string.Join(", ", variable.Words.Keys)}.");
         return new SetAct(first.Line, name.Text, value, false, variable.Min, variable.Max);
+    }
+
+    /// <summary>The longest wait a script may set, in days: what is longer is a mistake in the number</summary>
+    private const int MaxDays = 60;
+
+    /// <summary><c>now</c>, <c>now + 22 hours</c>: how many seconds after now</summary>
+    private static int AfterNow(Words w, string name)
+    {
+        var now = w.Next("'now'");
+        if (!now.Is("now")) throw new ScriptFault(now, ContentCodes.BadValue, $"'{name}' is a moment: write 'set {name} to now' or 'set {name} to now + 2 hours'.");
+        if (!w.Take("+")) return 0;
+        var many = w.Number("how long", 1, MaxDays * 24 * 60);
+        var unit = w.Of(TokenKind.Word, "'minutes', 'hours' or 'days'");
+        var seconds = many * unit.Text switch
+        {
+            "minute" or "minutes" => 60L,
+            "hour" or "hours" => 3600L,
+            "day" or "days" => 86400L,
+            _ => throw Unknown(unit, ["minutes", "hours", "days"], "a time is counted in 'minutes', 'hours' or 'days'."),
+        };
+        return seconds <= MaxDays * 86400L ? (int)seconds : throw new ScriptFault(unit, ContentCodes.OverLimit, $"a moment is {MaxDays} days from now at most.");
     }
 
     private void SetPath(Token first, Words w, Node node, Context c, List<Act> into)
@@ -469,7 +496,10 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    private static readonly string[] PayWords = ["experience", "yang", "item", "set", "add", "notice", "go"];
+    private static readonly string[] PayWords = ["experience", "yang", "item", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
+
+    /// <summary>The most of one item that one payment takes</summary>
+    private const int MaxTaken = 255;
 
     /// <summary>The most one payment adds to a number of the server</summary>
     private const int MaxServerAdd = 10;
@@ -482,7 +512,9 @@ internal sealed partial class ScriptCompiler
         var adds = new List<(string, int)>();
         var items = new List<ItemDef>();
         var sets = new List<SetAct>();
-        var go = -1;
+        var takes = new List<(uint[] Items, int Count)>();
+        var (go, cost) = (-1, 0u);
+        var together = first.Is("together");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Block(node))
         {
@@ -490,9 +522,19 @@ internal sealed partial class ScriptCompiler
             {
                 _acts++;
                 var w = new Words(Given(line.Head, c.Scope), line.Head[0]);
-                var word = w.Next("what is given");
+                var word = w.Next(together ? "what is taken" : "what is given");
+                if (together && !TogetherWords.Contains(word.Text)) throw Unknown(word, TogetherWords, $"'{word.Text}' cannot stand in 'together': it holds 'take' and, with it, 'set', 'add' and 'go'. Prizes are in 'pay' and 'finish'.");
                 switch (word.Text)
                 {
+                    case "take":
+                        NeedsTalk(word, c);
+                        var many = w.Number("how many", 1, int.MaxValue);
+                        var what = w.Next("the name of the item, or 'yang'");
+                        if (!seen.Add($"take {what.Text}")) throw new ScriptFault(what, ContentCodes.DuplicateName, $"'take ... {what.Text}' is there twice.");
+                        if (what.Is("yang")) cost = (uint)many;
+                        else if (many > MaxTaken) throw new ScriptFault(word, ContentCodes.OverLimit, $"{MaxTaken} of an item is the most that is taken at once.");
+                        else takes.Add((Known(_items, what, "item"), many));
+                        break;
                     case "experience" or "yang":
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
                         var amount = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
@@ -521,7 +563,7 @@ internal sealed partial class ScriptCompiler
                         }
 
                         break;
-                    case "add" when _server.TryGetValue(w.Third?.Text ?? "", out var number):
+                    case "add" when !together && _server.TryGetValue(w.Third?.Text ?? "", out var number):
                         var by = w.Number("what is added to a number of the server", 1, MaxServerAdd);
                         w.Need("to");
                         w.Next("the name of the number");
@@ -535,13 +577,13 @@ internal sealed partial class ScriptCompiler
                         sets.Add(Set(word, w));
                         break;
                     case "go":
-                        if (mark is null) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
+                        if (mark is null && !together) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
                         if (go >= 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'go' is there twice.");
                         (go, var talk) = Go(w, c);
-                        if (talk) throw new ScriptFault(word, ContentCodes.BadValue, "inside 'pay' write 'go' without 'and talk'.");
+                        if (talk) throw new ScriptFault(word, ContentCodes.BadValue, $"inside '{first.Text}' write 'go' without 'and talk'.");
                         break;
                     default:
-                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'set', 'add', 'notice' and 'go'.");
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
                 }
 
                 Closed(w, line);
@@ -558,9 +600,11 @@ internal sealed partial class ScriptCompiler
             if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
         }
 
-        if (!sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice };
-        if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
+        if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
+        if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost };
+        foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
+        if (!together && !_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
             _pays.Add(pay);
@@ -579,7 +623,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -630,8 +674,10 @@ internal sealed partial class ScriptCompiler
         return value;
     }
 
-    /// <summary>What a name holds: yes or no, one of some words, or (both null) a number</summary>
-    private sealed record Holds(ScriptValue Value, bool YesNo = false, IReadOnlyDictionary<string, int>? Words = null);
+    /// <summary>What a name holds: yes or no, one of some words, a moment, or (none of them) a number</summary>
+    private sealed record Holds(ScriptValue Value, bool YesNo = false, IReadOnlyDictionary<string, int>? Words = null, bool Time = false);
+
+    private const string NotATime = "a moment is compared with 'now' or with another saved time, and with nothing else.";
 
     private ScriptValue Compare(Words w, Context c)
     {
@@ -665,6 +711,7 @@ internal sealed partial class ScriptCompiler
         var left = Holding(name, w, c);
         var sign = w.Peek;
         var not = false;
+        if (left.Time && sign?.Text is not ("<" or "<=" or ">" or ">=")) throw new ScriptFault(name, ContentCodes.BadValue, "ask if a moment is before or after another: 'now < ready_at'.");
         if (w.Take("is")) not = w.Take("not");
         else if (sign is { Kind: TokenKind.Mark, Text: "<" or "<=" or ">" or ">=" })
         {
@@ -688,6 +735,7 @@ internal sealed partial class ScriptCompiler
             other = (_, _) => n;
             if (left.YesNo && (n == 0) != not && c.Asked.Names is [.., var (asked, holds)] && asked == name.Text) c.Asked.Names[^1] = (asked, 1 - holds);
         }
+        else if (left.Time && right.Kind != TokenKind.Word) throw new ScriptFault(right, ContentCodes.BadValue, NotATime);
         else if (right.Kind == TokenKind.Number)
         {
             if (!int.TryParse(right.Text, out var n)) throw new ScriptFault(right, ContentCodes.OverLimit, "this number is too big.");
@@ -696,6 +744,7 @@ internal sealed partial class ScriptCompiler
         else
         {
             var held = Holding(right, w, c);
+            if (held.Time != left.Time) throw new ScriptFault(right, ContentCodes.BadValue, NotATime);
             if (held.YesNo || held.Words is not null) throw new ScriptFault(right, ContentCodes.BadValue, $"'{right.Text}' is not a number.");
             other = held.Value;
         }
@@ -719,6 +768,7 @@ internal sealed partial class ScriptCompiler
             case "class": return new Holds((q, _) => q.ClassIndex, Words: ClassWords);
             case "kingdom": return new Holds((q, _) => (int)q.Player.Player.Empire, Words: KingdomWords);
             case "skill_path": return new Holds((q, _) => (int)q.Player.Player.SkillGroup, Words: PathWords);
+            case "now": return new Holds((q, _) => q.Now, Time: true);
             case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);
             case "done":
                 if (c.Step is not { } step) throw new ScriptFault(name, ContentCodes.BadValue, "'done' is about the goals of a step, and there is no step here.");
@@ -745,7 +795,7 @@ internal sealed partial class ScriptCompiler
         // held to its limits: a number saved by an older version of the script may be outside them, and a word may be gone
         int Read(ScriptQuest q, ScriptRun? r) => Math.Clamp(r?.Get(name.Text) ?? q.State.GetFlag(name.Text), variable.Min, variable.Max);
         if (ReferenceEquals(variable.Words, YesNo)) return new Holds(Read, YesNo: true);
-        if (variable.Words is not { } known) return new Holds(Read);
+        if (variable.Words is not { } known) return new Holds(Read, Time: variable.Time);
         return new Holds((q, r) => Read(q, r) is var v && known.Values.Contains(v) ? v : 0, Words: known);
     }
 }

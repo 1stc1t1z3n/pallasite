@@ -197,6 +197,8 @@ internal sealed partial class ScriptCompiler
                 length += levels.Max(e => e.Words is { } words ? Longest(words) : e.Monsters.Length * (24 + 4)) - 3; // 24 letters for a name, 4 for " or "
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && args[n].Item is not null)
                 length += 21; // the name of an item counts as 24 letters, as in QuestMarks.ShownLength
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var t && t < args.Length && args[t].Until is not null)
+                length += 10; // "1439 h 59 min"
         }
 
         return length;
@@ -282,6 +284,10 @@ internal sealed partial class ScriptCompiler
                     if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{count:{name}}} takes no words: it is always the same number, so write the word beside it.");
                     into.Append(Known(_goals, word, "goal").Goal.Count);
                     break;
+                case "left" when _saved.TryGetValue(name, out var moment) && moment.Time:
+                    if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{left:{name}}} takes no words: it is a time, such as '1 h 5 min'.");
+                    Place(body, new ScriptArg(null, null) { Until = (q, run) => run?.Get(name) ?? q.State.GetFlag(name) });
+                    break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
                     var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null);
@@ -341,6 +347,7 @@ internal sealed partial class ScriptCompiler
         if (_named.TryGetValue(name, out var named)) return new ScriptArg(null, named.Text);
         if (_saved.TryGetValue(name, out var variable))
         {
+            if (variable.Time) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is a moment. Say how long it is until then: {{left:{name}}}.");
             if (variable.Words is not null) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is not a number. Say it with 'if {name} ...' and a line for each.");
             return new ScriptArg((q, run) => run?.Get(name) ?? q.State.GetFlag(name), null);
         }

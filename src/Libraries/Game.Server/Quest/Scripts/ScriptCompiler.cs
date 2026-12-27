@@ -20,14 +20,14 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "place", "use", "arrive", "wait", "hand", "limit", "take", "together", "spawn", "move", "bonus",
-        "pick", "let", "forget", "chance", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
+        "boss", "place", "use", "arrive", "wait", "hand", "limit", "spawn", "move", "bonus",
+        "pick", "let", "forget", "chance", "wears", "near", "party_size", "login", "lost",
     };
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
         "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "not", "and", "or", "is",
-        "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "open", "on", "by",
+        "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
         "title", "counter", "letter",
     };
 
@@ -51,6 +51,7 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, string> _stepWas = new(StringComparer.Ordinal), _flagWas = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _places = new(StringComparer.Ordinal);
     private readonly List<PayAct> _pays = [];
+    private readonly HashSet<uint> _taken = [];
     private readonly HashSet<string> _reads = new(StringComparer.Ordinal); // the quests that a condition names
     private readonly HashSet<string> _maps = new(StringComparer.Ordinal);
     private readonly List<ScriptBareName> _bare = [];
@@ -311,7 +312,7 @@ internal sealed partial class ScriptCompiler
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
-            Rest = begin.Rest, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
+            Rest = begin.Rest, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
@@ -474,11 +475,11 @@ internal sealed partial class ScriptCompiler
         return Known(_items, name, "item") is [var one] ? one : throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is another item for each class: it can be given or worn, not {what}.");
     }
 
-    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, each with <c>was old_name</c></summary>
+    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, <c>saved ready_at time</c>, each with <c>was old_name</c></summary>
     private void Saved(Words w)
     {
         var name = NewName(w, "the saved variable");
-        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no' or 'one of ...')");
+        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no', 'one of ...' or 'time')");
         switch (kind.Text)
         {
             case "number":
@@ -487,6 +488,9 @@ internal sealed partial class ScriptCompiler
                 var max = w.Number("the highest number", 0, int.MaxValue);
                 if (max <= min) throw new ScriptFault(w.Last, ContentCodes.BadValue, "the highest number must be above the lowest.");
                 _saved[name.Text] = new ScriptVariable(name.Text, min, max, null);
+                break;
+            case "time":
+                _saved[name.Text] = new ScriptVariable(name.Text, 0, int.MaxValue, null) { Time = true };
                 break;
             case "yes":
                 w.Need("or");
@@ -509,7 +513,7 @@ internal sealed partial class ScriptCompiler
                 _saved[name.Text] = new ScriptVariable(name.Text, 0, words.Values.Max(), words);
                 break;
             default:
-                throw Unknown(kind, ["number", "yes", "one"], "a saved variable holds 'number 0 to 9', 'yes or no', or 'one of first = 1, second = 2'.");
+                throw Unknown(kind, ["number", "yes", "one", "time"], "a saved variable holds 'number 0 to 9', 'yes or no', 'one of first = 1, second = 2', or 'time'.");
         }
 
         if (w.Take("was")) Was(w, name.Text, _flagWas);
@@ -838,7 +842,7 @@ internal sealed partial class ScriptCompiler
     private static bool Moves(Act[] acts) => acts.Any(a => a switch
     {
         GoAct => true,
-        PayAct pay => pay.Mark is null || pay.Go >= 0,
+        PayAct pay => pay.Finishes || pay.Go >= 0,
         IfAct i => Moves(i.Then) && Moves(i.Else),
         _ => false,
     });
