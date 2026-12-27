@@ -738,7 +738,7 @@ The totals of consumables and of yang picked up (one line per player and minute)
 
 ## The kingdom war
 
-Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, and on the Holy Land hit each other and fall; the points and the end come later.
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, and round one puts the weakest kingdom out; round two's end comes later.
 Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|

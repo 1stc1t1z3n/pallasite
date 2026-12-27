@@ -165,7 +165,7 @@ public abstract partial class Entity : IEntity
     protected internal PlayerEntity? LastAttacker { get; private set; }
 
     /// <summary>The player whose hit killed it. Null when something else did (a monster, a command), whoever had hit it before</summary>
-    internal PlayerEntity? Slayer { get; private set; }
+    internal PlayerEntity? Slayer { get; private protected set; }
 
     /// <summary>Nobody hurt it any more: a monster back at full life (see <see cref="MonsterEntity.RegenTick"/>)</summary>
     protected void ForgetAttacker() => LastAttacker = null;

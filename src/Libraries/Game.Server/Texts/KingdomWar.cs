@@ -86,6 +86,22 @@ public static partial class Texts
         public static readonly Text OutByFalls = new("kingdom-war.out-by-falls",
             "Caíste {0} vezes: estás fora desta guerra.",
             "You have fallen {0} times: you are out of this war.");
+        public static readonly Text RoundOne = new("kingdom-war.round-one",
+            "Primeira ronda: os três reinos combatem. Acaba aos {0} pontos ou em {1} minutos, e sai o reino com menos pontos.",
+            "Round one: the three kingdoms fight. It ends at {0} points or in {1} minutes, and the kingdom with the fewest goes out.");
+        public static readonly Text RoundTwo = new("kingdom-war.round-two",
+            "Segunda ronda: ficam dois reinos, a começar de 0 pontos.",
+            "Round two: two kingdoms are left, starting from 0 points.");
+        public static readonly Text Score = new("kingdom-war.score", "Pontos: {0}", "Score: {0}");
+        public static readonly Text RoundLost = new("kingdom-war.round-lost",
+            "{0} teve menos pontos e está fora da guerra.",
+            "{0} had the fewest points and is out of the war.");
+        public static readonly Text Emptied = new("kingdom-war.emptied",
+            "{0} já não tem ninguém em combate e está fora da guerra.",
+            "{0} has nobody left in the fight and is out of the war.");
+        public static readonly Text CalledOff = new("kingdom-war.called-off",
+            "Só há um reino para combater: a guerra é anulada.",
+            "Only one kingdom is left to fight: the war is called off.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");

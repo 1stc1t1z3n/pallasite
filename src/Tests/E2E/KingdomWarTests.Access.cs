@@ -137,12 +137,17 @@ public partial class KingdomWarTests
         await using var staff = await OpenAsync(server, ct);
         await using var red = await EnterAsync(server, "Guerreiro1", ct);
         await using var yellow = await EnterAsync(server, "Guerreiro2", ct, kingdom: EEmpire.CHUNJO);
+        await using var blue = await EnterAsync(server, "Guerreiro3", ct, kingdom: EEmpire.JINNO);
         var npc = await AdministratorAsync(server, "Guerreiro1", ct);
         await GoInAsync(server, red, "Guerreiro1", npc, ct);
         await GoInAsync(server, yellow, "Guerreiro2", npc, ct);
+        await GoInAsync(server, blue, "Guerreiro3", npc, ct);
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Grounds.Count == 3, "the grounds", ct);
+        await server.OnTheTickAsync(() => War(server).OpenGate(War(server).Current!.Grounds[EEmpire.JINNO]));
         await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
         await GiveToSealAsync(server, red, "Guerreiro1", EEmpire.SHINSOO, ct);
         await server.FollowWarpAsync("guerreiro1", red, "Guerreiro1", ct);
+        await server.FollowWarpAsync("guerreiro3", blue, "Guerreiro3", ct); // two kingdoms must be left, or the war is called off
 
         clock.Advance(TimeSpan.FromMinutes(16));
         await server.FollowWarpAsync("guerreiro2", yellow, "Guerreiro2", ct);
@@ -301,11 +306,13 @@ public partial class KingdomWarTests
         {
             var ground = War(server).Current!.Grounds[EEmpire.SHINSOO];
             var player = Of(server, "Guerreiro1");
+            var run = War(server).Current!;
             clock.Advance(TimeSpan.FromMinutes(16));
             ground.GiveKey(player, ground.Seal!, player.Keys!.Keys.Single());
             War(server).Update();
             ground.Out.Should().BeFalse();
-            War(server).Current!.Grounds[EEmpire.CHUNJO].Out.Should().BeTrue();
+            run.Grounds[EEmpire.CHUNJO].Out.Should().BeTrue();
+            War(server).Current.Should().BeNull("one kingdom is left to fight: the war is called off");
         });
     }
 

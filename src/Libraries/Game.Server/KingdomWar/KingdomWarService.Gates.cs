@@ -29,6 +29,7 @@ internal sealed partial class KingdomWarService
         if (!run.Fighters.TryGetValue(player.Player.AccountId, out var fighter) || fighter.Character != player.Player.Id) return;
         var restart = gameOptions.Value.Restart;
         var (here, town) = (TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
+        Count(run, fighter, player);
         if (++fighter.Falls >= Options.Falls)
         {
             fighter.HasPlace = false;
@@ -100,11 +101,11 @@ internal sealed partial class KingdomWarService
                 budget = Leave(world, run, ground, budget);
         }
 
-        if (run.Land.Rules is HolyLandRules land) land.Fighting = allOpen;
         if (allOut) Stop();
+        else if (RunRounds(world, run, allOpen) && run.Land.Rules is HolyLandRules land) land.Fighting = run.Round > 0;
     }
 
-    /// <summary>Those of the kingdom with a place on its access ground go to the Holy Land, or home when the kingdom is out</summary>
+    /// <summary>Those of the kingdom with a place on its access ground go to the Holy Land; when the kingdom is out, they and those on the Holy Land go home</summary>
     private int Leave(World.World world, Run run, KingdomGround ground, int budget)
     {
         var start = ground.Out ? null : Start(File!, ground.Kingdom);
@@ -112,15 +113,17 @@ internal sealed partial class KingdomWarService
         {
             if (budget == 0) break;
             var character = fighter.Character;
-            if (fighter.Kingdom != ground.Kingdom || world.PlaceOf(character) is not { } place || place.Map != ground.Copy) continue;
+            if (fighter.Kingdom != ground.Kingdom || world.PlaceOf(character) is not { } place) continue;
+            if (place.Map != ground.Copy && !(ground.Out && place.Map == run.Land)) continue;
             var player = world.GetPlayerByPid(character) as PlayerEntity;
             if (player is { LeftTheGame: true }) player = null;
-            if (player is not null && (player.WarpTo is not null || player.SpawnedOn != ground.Copy)) continue; // on his way in: a later tick
+            if (player is not null && (player.WarpTo is not null || player.SpawnedOn != place.Map)) continue; // on his way in: a later tick
 
             budget--;
             world.RemovePlace(character);
             if (start is null || player?.GetPoint(EPoint.LEVEL) < Options.MinLevel)
             {
+                if (player is { Dead: true }) player.Revive(false);
                 player?.LeaveToExit(); // one who is away logs in where he came from
                 continue;
             }

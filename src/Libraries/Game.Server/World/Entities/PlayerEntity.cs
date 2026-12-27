@@ -2900,6 +2900,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (!Dead) return;
         _lossDue = false; // a revive that is not a restart on the spot (a new floor, the town) costs nothing
         _standsAfterTheWait = false;
+        Slayer = null; // a next death that no hit makes has nobody behind it
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 

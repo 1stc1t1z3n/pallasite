@@ -36,6 +36,20 @@ internal sealed partial class KingdomWarService
 
         public bool SignUpOpen { get; set; } = true;
 
+        /// <summary>0 until the fighting begins, then 1 or 2</summary>
+        public int Round { get; set; }
+
+        public long RoundStartedAt { get; set; }
+
+        public Dictionary<EEmpire, KingdomScore> Scores { get; } = [];
+
+        /// <summary>When a killer's kill of a victim last counted</summary>
+        public Dictionary<(uint Killer, uint Victim), long> Counted { get; } = [];
+
+        public bool ScoreChanged { get; set; }
+
+        public long? ScoreToldAt { get; set; }
+
         /// <summary>How many places of the kingdom are taken</summary>
         public int Of(EEmpire kingdom) => Fighters.Values.Count(f => f.Kingdom == kingdom && f.HasPlace);
 
@@ -64,6 +78,9 @@ internal sealed partial class KingdomWarService
 
         public EEmpire Kingdom { get; } = kingdom;
 
+        /// <summary>The level he signed up with, which he counts as until the war ends</summary>
+        public int Level { get; init; }
+
         public bool HasPlace { get; set; } = true;
 
         /// <summary>His falls on the Holy Land in this war: a place lost and won back gives none back</summary>
@@ -91,7 +108,9 @@ internal sealed partial class KingdomWarService
     internal Run? Current => _run is { Whole: true } run ? run : null;
 
     /// <summary>The state of the war, as the log names it</summary>
-    internal string State => Current is { } run ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up" : "no war";
+    internal string State => Current is { } run
+        ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up{(run.Round > 0 ? $", round {run.Round}: {ScoreLine(run)}" : "")}"
+        : "no war";
 
     internal Text? Announce(int minutes)
     {
@@ -256,7 +275,7 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        if (fighter is null) run.Fighters[account] = new Fighter(id, player.Empire);
+        if (fighter is null) run.Fighters[account] = new Fighter(id, player.Empire) { Level = (int)level };
         else (fighter.HasPlace, fighter.AwaySince) = (true, null);
     }
 
@@ -300,6 +319,7 @@ internal sealed partial class KingdomWarService
 
             budget--;
             world.RemovePlace(fighter.Character);
+            if (player is { Dead: true }) player.Revive(false);
             player?.LeaveToExit();
         }
 
