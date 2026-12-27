@@ -56,6 +56,12 @@ public static partial class Texts
         public static readonly Text NothingToConfirm = new("quiz.nothing-to-confirm", "Não há prémio para confirmar.", "There is no prize to confirm.");
         public static readonly Text Given = new("quiz.given",
             "Prémios entregues: {0}. Por entregar: {1}.", "Prizes given: {0}. Not given: {1}.");
+        public static readonly Text NotYourOffer = new("quiz.not-your-offer",
+            "Esse prémio foi proposto por outra pessoa: só ela o confirma.", "That prize was offered by somebody else: only they confirm it.");
+        public static readonly Text OfferReplaced = new("quiz.offer-replaced",
+            "A tua proposta de prémio foi substituída por outra.", "Your prize offer was replaced by another.");
+        public static readonly Text PrizeNotNow = new("quiz.prize-not-now",
+            "Não foi possível entregar o teu prémio do quiz agora; avisa a equipa.", "Your quiz prize could not be given now; tell the staff.");
         public static readonly Text PrizeWon = new("quiz.prize-won", "Recebeste o prémio do quiz.", "You got the quiz prize.");
         public static readonly Text PrizeNoRoom = new("quiz.prize-no-room",
             "O prémio do quiz não pôde ser entregue: liberta espaço no inventário e avisa a equipa.",

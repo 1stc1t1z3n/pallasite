@@ -15,7 +15,7 @@ public sealed partial class QuizService
 {
     internal sealed class Run(Map hall)
     {
-        /// <summary>The event: the mark of a given prize carries it</summary>
+        /// <summary>The event, as the log names it</summary>
         public Guid Id { get; } = Guid.NewGuid();
 
         public Map Hall { get; } = hall;
@@ -34,6 +34,9 @@ public sealed partial class QuizService
         public bool Judged { get; set; }
 
         public Prize? Pending { get; set; }
+
+        /// <summary>The accounts that had the prize of this run. A run is never taken up again, so it need not be kept longer than the run</summary>
+        public HashSet<Guid> Paid { get; } = [];
 
         /// <summary>When the normal end began, on the server's monotonic clock</summary>
         public long? EndingAt { get; set; }

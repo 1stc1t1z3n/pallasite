@@ -1,11 +1,13 @@
 using AwesomeAssertions;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Quest;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.Game;
-using Pallasite.Game.Persistence;
-using Pallasite.Game.Quiz;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -82,14 +84,6 @@ public partial class QuizTests
         (await SwordsAsync(server, "Certo")).Should().Be(1);
         (await SwordsAsync(server, "Errado")).Should().Be(0);
 
-        // the mark of the given prize is in the database with the item
-        var (run, account) = await ReadAsync(server, () => (Service(server).Current!.Id, Of(server, "Certo").Player.AccountId));
-        using (var scope = server.Services.CreateScope())
-        {
-            var saved = await scope.ServiceProvider.GetRequiredService<IGameFlagRepository>().GetAllAsync(ct);
-            saved.Should().ContainKey(QuizService.PaidFlag(run, account)).WhoseValue.Should().Be(1);
-        }
-
         await staff.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
         await SaidAsync(staff, Pt(Texts.Quiz.NoWinners), ct);
 
@@ -106,5 +100,71 @@ public partial class QuizTests
             Of(server, "Certo").Map.Should().BeSameAs(town);
             Service(server).Current.Should().BeNull();
         });
+    }
+
+    [Fact]
+    public async Task AnOfferIsItsAuthors_AFullBagWaitsForTheNext_AndStaffAreNeverOnTheListAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var second = await EnterAsync(server, "Juiz", ct, staff: true);
+        await using var room = await EnterAsync(server, "Folgado", ct);
+        await using var full = await EnterAsync(server, "Cheio", ct);
+        // one account, two characters: it goes in with the first, leaves, and comes back with the other while entry is open
+        var one = (await server.EnterGameAsync("duplo", "Duplo1", ct)).Bot;
+        var keeper = await KeeperAsync(server, "Folgado", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, room, "Folgado", keeper, Texts.Quiz.Hello, ct);
+        await GoInAsync(server, full, "Cheio", keeper, Texts.Quiz.Hello, ct);
+        await GoInAsync(server, staff, "Arbitro", keeper, Texts.Quiz.Hello, ct);
+        await server.OnTheTickAsync(() => Of(server, "Arbitro").Groups.Add(PermGroup.OperatorGroup)); // the test's group does not come through a warp
+        await one.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await one.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Quiz.Hello), StringComparison.Ordinal), Timeout, ct);
+        await one.AnswerQuestAsync(0, ct);
+        await server.FollowWarpAsync("duplo", one, "Duplo1", ct);
+        await one.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("duplo", ct);
+        await using var other = (await server.EnterGameAsync("duplo", "Duplo2", ct)).Bot;
+        await GoInAsync(server, other, "Duplo2", keeper, Texts.Quiz.Hello, ct);
+        await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().HaveCount(3, "one of each account, and no staff"));
+        await server.OnTheTickAsync(() => Service(server).Current!.Players.Values.Should().NotContain(Of(server, "Duplo2").Player.Id));
+
+        await staff.ChatAsync("/quiz close", ct);
+        await staff.ChatAsync("/quiz question", ct);
+        await SaidAsync(room, "Sim?", ct);
+        foreach (var name in new[] { "Arbitro", "Folgado", "Cheio", "Duplo2" }) await StandAsync(server, name, 594, 594);
+        await AdvanceAsync(server, clock, 30);
+        await server.OnTheTickAsync(() => Of(server, "Cheio").Bag.Sealed = true); // a bag that takes no new item
+        var name1 = server.Services.GetRequiredService<IItemManager>().GetItem(TestServer.Sword)!.TranslatedName;
+
+        // the offer is its author's: another cannot confirm it, and another's offer replaces it
+        await staff.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
+        await SaidAsync(staff, Texts.Quiz.Offer.Format(Language.Pt, $"{name1} x1", 2, 2), ct);
+        await second.ChatAsync("/quiz confirm", ct);
+        await SaidAsync(second, Pt(Texts.Quiz.NotYourOffer), ct);
+        await second.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.OfferReplaced), ct);
+        await staff.ChatAsync("/quiz confirm", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.NotYourOffer), ct);
+        (await SwordsAsync(server, "Folgado")).Should().Be(0);
+
+        await second.ChatAsync("/quiz confirm", ct);
+        await SaidAsync(full, Pt(Texts.Quiz.PrizeNoRoom), ct);
+        await SaidAsync(second, Texts.Quiz.Given.Format(Language.Pt, 1, 1), ct);
+        (await SwordsAsync(server, "Cheio")).Should().Be(0);
+
+        // the second offer reaches only who did not have it
+        await server.OnTheTickAsync(() => Of(server, "Cheio").Bag.Sealed = false);
+        await staff.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
+        await SaidAsync(staff, Texts.Quiz.Offer.Format(Language.Pt, $"{name1} x1", 1, 1), ct);
+        await staff.ChatAsync("/quiz confirm", ct);
+        await SaidAsync(staff, Texts.Quiz.Given.Format(Language.Pt, 1, 0), ct);
+        (await SwordsAsync(server, "Cheio")).Should().Be(1);
+        (await SwordsAsync(server, "Folgado")).Should().Be(1);
+        (await SwordsAsync(server, "Duplo2")).Should().Be(0);
+        (await SwordsAsync(server, "Arbitro")).Should().Be(0);
     }
 }

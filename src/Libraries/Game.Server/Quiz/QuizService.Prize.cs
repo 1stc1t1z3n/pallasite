@@ -15,8 +15,8 @@ public sealed partial class QuizService
 {
     private const int EndSeconds = 5;
 
-    /// <summary>A prize that was shown to the staff and waits for the confirmation</summary>
-    internal sealed record Prize(uint Vnum, byte Count, IReadOnlyList<Guid> Winners);
+    /// <summary>A prize that was shown and waits for the confirmation of the one it was shown to (<paramref name="Staff"/>, a character)</summary>
+    internal sealed record Prize(uint Staff, uint Vnum, byte Count, IReadOnlyList<Guid> Winners);
 
     /// <summary>Ends it the normal way: everybody goes home after a few seconds</summary>
     internal Text? End()
@@ -52,7 +52,14 @@ public sealed partial class QuizService
             return;
         }
 
-        Show(staff, Current!, new Prize(vnum, (byte)count, Winners(Current!).Keys.ToList()));
+        var run = Current!;
+        if (run.Pending is { } old && old.Staff != staff.Player.Id &&
+            services.GetRequiredService<IWorld>().GetPlayerByPid(old.Staff) is { } first)
+        {
+            first.SendText(Texts.Quiz.OfferReplaced);
+        }
+
+        Show(staff, run, new Prize(staff.Player.Id, vnum, (byte)count, Winners(run).Keys.ToList()));
     }
 
     /// <summary>Gives the prize that was shown. When who would get it has changed, it is shown again instead</summary>
@@ -71,6 +78,12 @@ public sealed partial class QuizService
             return;
         }
 
+        if (prize.Staff != staff.Player.Id)
+        {
+            staff.SendText(Texts.Quiz.NotYourOffer);
+            return;
+        }
+
         var winners = Winners(run);
         if (!winners.Keys.ToHashSet().SetEquals(prize.Winners))
         {
@@ -82,7 +95,7 @@ public sealed partial class QuizService
         logger.LogInformation("Quiz {Event}: {Staff} gives {Count} x item {Vnum} to each of {Winners} players", run.Id, staff.Name, prize.Count,
             prize.Vnum, winners.Count);
         // each grant takes its place in the bag and marks the account at once, on this tick; only the writes are waited for
-        var given = await Task.WhenAll(winners.Select(w => PayAsync(run.Id, w.Key, w.Value, prize)));
+        var given = await Task.WhenAll(winners.Select(w => PayAsync(run, w.Key, w.Value, prize)));
         var done = given.Count(x => x);
         logger.LogInformation("Quiz {Event}: the prize reached {Done} of {Winners} players", run.Id, done, winners.Count);
         staff.SendText(Texts.Quiz.Given, done, winners.Count - done);
@@ -117,31 +130,31 @@ public sealed partial class QuizService
         var winners = new Dictionary<Guid, PlayerEntity>();
         foreach (var (account, id) in run.Players)
         {
-            if (world.GetPlayerByPid(id) is PlayerEntity player && player.Map == run.Hall && Flags.Get(PaidFlag(run.Id, account)) == 0)
+            // staff never win, also who became staff after he came in
+            if (world.GetPlayerByPid(id) is PlayerEntity player && player.Map == run.Hall && player.Groups.Count == 0 && !run.Paid.Contains(account))
                 winners[account] = player;
         }
 
         return winners;
     }
 
-    // ponytail: one flag row for each winner of each event, never cleared; a table of its own if events ever make it large
-    internal static string PaidFlag(Guid run, Guid account) => $"quizprize-{run.ToString("N")[..16]}-{account:N}";
-
-    /// <summary>The item and the mark that this account had its prize, in one write unit: both or neither</summary>
-    private async Task<bool> PayAsync(Guid run, Guid account, PlayerEntity player, Prize prize)
+    /// <summary>
+    /// The item, and the account marked as paid in the same step: the mark is taken back only when the write is known not to be done, so one whose
+    /// outcome is not known counts as paid
+    /// </summary>
+    private async Task<bool> PayAsync(Run run, Guid account, PlayerEntity player, Prize prize)
     {
         try
         {
             var items = services.GetRequiredService<IItemManager>();
-            var flag = PaidFlag(run, account);
-            if (items.GetItem(prize.Vnum) is not { } proto || Flags.Get(flag) != 0) return false;
+            if (items.GetItem(prize.Vnum) is not { } proto || run.Paid.Contains(account)) return false;
             var item = items.CreateItem(proto, prize.Count);
             item.PlayerId = player.Player.Id;
             using var move = MoveScope.Begin(MoveReason.QuizPrize);
-            var granted = await player.GrantAsync(new PlayerEntity.Grant([item], InUnit: () => Flags.Set(flag, 1), Undo: () => Flags.Set(flag, 0)));
+            var granted = await player.GrantAsync(new PlayerEntity.Grant([item], InUnit: () => run.Paid.Add(account), Undo: () => run.Paid.Remove(account)));
             if (!granted.Done)
             {
-                player.SendText(Texts.Quiz.PrizeNoRoom);
+                player.SendText(granted.Outcome == PlayerEntity.GrantOutcome.NoSpace ? Texts.Quiz.PrizeNoRoom : Texts.Quiz.PrizeNotNow);
                 return false;
             }
 
@@ -150,7 +163,8 @@ public sealed partial class QuizService
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.LogError(e, "Quiz {Event}: the prize of player {PlayerId} was not written", run, player.Player.Id);
+            logger.LogError(e, "Quiz {Event}: the prize of player {PlayerId} was not written", run.Id, player.Player.Id);
+            player.SendText(Texts.Quiz.PrizeNotNow);
             return false;
         }
     }

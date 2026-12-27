@@ -31,8 +31,9 @@ tool). Questions are drawn at random, none repeats in one event, and the list is
 
 **The prize is checked:** the item exists, the count fits one stack (and `MaxPrizeCount`, if set), only after a judged question and with none running.
 `prize` shows the item, the count, the winners and the total, and gives nothing; `confirm` gives it, and shows it again instead if the winners have changed.
-Who is in the hall and still in gets it, once for each event and account: the item and the mark of the prize are written in one reward unit, and written
-down. Who has no room gets nothing then, and another `prize` reaches only who has not had it.
+Only the staff member who was shown the offer confirms it; another's `prize` replaces it, and the first is told. Who is in the hall and still in gets it,
+once for each event and account, through a reward unit, and it is written down. The paid accounts are kept by the run; one whose write has an unknown outcome
+counts as paid. Once also across a restart, because no run can be taken up again after one. Who has no room gets nothing then, and another `prize` reaches only who has not had it.
 
 **One character for each account** in the event, on by default (our choice). Staff who lead it never take part and never win (our choice: any staff account
 only watches). Who is out, because he left or lost his connection and came back after the entry closed, stays out of the event. The hall takes `Places`

@@ -18,8 +18,6 @@ public sealed partial class QuizService(ILogger<QuizService> logger, IOptions<Ga
 {
     private QuizOptions Options => gameOptions.Value.Quiz;
 
-    private ServerFlags Flags => services.GetRequiredService<ServerFlags>();
-
     internal QuizFile File { get; private set; } = new();
 
     public async Task LoadAsync(CancellationToken token = default)
