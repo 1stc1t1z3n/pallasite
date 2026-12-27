@@ -46,12 +46,14 @@ itself where it was several lines cut by hand.
 | `sino_07` | `smith.1` to `smith.5` | `smith.hello` |
 | | `captain.1`, `captain.2` | `captain.fits` |
 | | `captain.3` to `captain.6` | `captain.heard` |
+| | `village.0`, `village.1`, `village.2`, `village.3` | `village.else`, `village.shinsoo`, `village.chunjo`, `village.jinno` |
 | `sino_d1` | `patrol.1`, `patrol.2` | `patrol.hello` |
 | | `round.step` | `kills.step` |
+| | `mob.105`, `mob.106`, `mob.107` | `prey.to12`, `prey.to15`, `prey.above` |
 
 These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full`, `armor.busy`, `captain.full`, `captain.busy`, `trial.full`, `trial.busy`, `patrol.full` and `patrol.busy` (the server's own words are used;
-`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`. In `sino_07` and `sino_d1` the names of the villages (`village.0` to `.3`) and
-of the monsters (`mob.105` to `.107`), `captain.back` and `patrol.back` have no key of their own.
+`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`. `captain.back` of `sino_07` and `patrol.back` of `sino_d1`
+have no key of their own.
 
 ## Questions to the player: `InternalQuest.AskAsync` has a plain no, and returns `QuestionAnswer?`
 

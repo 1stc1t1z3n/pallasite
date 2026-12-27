@@ -1,5 +1,8 @@
 using System.Text;
 using AwesomeAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Monsters;
@@ -68,6 +71,23 @@ public sealed class QuestDefinitionChecksTests
 
         if (fault is null) faults.Should().BeEmpty();
         else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
+    [Theory]
+    [InlineData("MaxExperiencePercent", "101", false)]
+    [InlineData("MaxExperiencePercent", "100", true)]
+    [InlineData("MaxExperiencePercentDaily", "-1", false)]
+    [InlineData("MaxExperiencePercentDaily", "0", true)]
+    [InlineData("MaxYangDaily", "-1", false)]
+    [InlineData("MaxYangDaily", "0", true)]
+    public async Task ALimitOutOfItsRange_StopsTheStartAsync(string option, string value, bool starts)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [$"Game:Quests:Limits:{option}"] = value }).Build();
+        await using var services = new ServiceCollection().AddSingleton<IConfiguration>(config).AddGameOptions().BuildServiceProvider();
+        var start = () => services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(TestContext.Current.CancellationToken);
+
+        if (starts) await start.Should().NotThrowAsync();
+        else (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain(option);
     }
 
     [Fact]
