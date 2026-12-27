@@ -568,9 +568,14 @@ public sealed class DungeonRunTests
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () =>
             (stone = floor.Entities.OfType<MonsterEntity>().FirstOrDefault(m => m.Proto.Id == 101 && !m.Dead)) is not null), "the stone", ct);
 
-        await server.OnTheTickAsync(() => stone!.Damage(P(1), EDamageType.NORMAL, 1_000_000));
+        await server.OnTheTickAsync(() =>
+        {
+            P(2).Die(); // the dead of the floor go up too, and stand up inside
+            stone!.Damage(P(1), EDamageType.NORMAL, 1_000_000);
+        });
 
         await Task.WhenAll(server.FollowWarpAsync("andar1", a, "Andar1", ct), server.FollowWarpAsync("andar2", b, "Andar2", ct));
+        (P(2).Dead, P(2).GetPoint(EPoint.HP) < P(2).GetPoint(EPoint.MAX_HP)).Should().Be((false, true));
         P(1).SpawnedOn.Should().BeSameAs(P(2).SpawnedOn);
         ((Map)P(1).SpawnedOn!).IsCopy.Should().BeTrue();
         P(3).SpawnedOn.Should().BeSameAs(floor, "below the level of the dungeon");

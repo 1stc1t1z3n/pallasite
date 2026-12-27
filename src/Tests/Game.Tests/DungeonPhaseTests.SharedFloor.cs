@@ -77,9 +77,8 @@ public sealed partial class DungeonPhaseTests
     public void TheWholeFloor_GoesUp_InAPartyOrNot_AndEachWhoIsNotReadyStaysBelow()
     {
         var (manager, _) = SharedDungeon(WholeFloor(32));
-        var (breaker, stranger, far, low, dead) = (OnTheFloor(), OnTheFloor(), OnTheFloor(), OnTheFloor(1), OnTheFloor());
+        var (breaker, stranger, far, low) = (OnTheFloor(), OnTheFloor(), OnTheFloor(), OnTheFloor(1));
         far.PositionX += DungeonManager.MemberRange + 100; // nobody has to be near anybody
-        dead.Die();
 
         Break(Standing().Single(), breaker);
         Turn(manager);
@@ -88,10 +87,37 @@ public sealed partial class DungeonPhaseTests
         Turn(manager);
 
         _tick.World.Copies.Should().ContainSingle();
-        (breaker.WarpTo is not null, stranger.WarpTo is not null, far.WarpTo is not null, low.WarpTo is not null, dead.WarpTo is not null)
-            .Should().Be((true, true, true, false, false));
+        (breaker.WarpTo is not null, stranger.WarpTo is not null, far.WarpTo is not null, low.WarpTo is not null).Should().Be((true, true, true, false));
         ToldExactly(low, Said(low, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeTrue("the one who stays reads why");
         ToldExactly(breaker, Said(breaker, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeFalse("it is no matter of the breaker");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheDead_GoUpWithTheWholeFloor_AndPayTheDeathOnceAsync(bool warpRefused)
+    {
+        await ((Pallasite.API.ILoadable)_tick.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
+        _tick.Get<IOptions<GameOptions>>().Value.Death.OneIn = 1;
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, dead) = (OnTheFloor(), OnTheFloor(30));
+        dead.Player.Experience = 500_000;
+        var stone = Standing().Single();
+        dead.Damage(stone, EDamageType.NORMAL, 1_000_000);
+        dead.Dead.Should().BeTrue();
+
+        Break(stone, breaker);
+        Turn(manager);
+        dead.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000, "nothing is taken before he goes");
+        if (warpRefused) ((FakeServer)_tick.Get<IServerBase>()).Port = 0;
+        Turn(manager, 6_100);
+
+        (dead.WarpTo is null).Should().Be(warpRefused);
+        var paid = dead.GetPoint(EPoint.EXPERIENCE);
+        paid.Should().BeLessThan(500_000);
+        dead.SettleDeathLoss(tell: false); // the logout during the warp asks this way
+        dead.Respawn(town: false);
+        dead.GetPoint(EPoint.EXPERIENCE).Should().Be(paid);
     }
 
     [Fact]

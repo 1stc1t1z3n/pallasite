@@ -4256,8 +4256,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal bool CanKeepTrade => Map is not null && CanReceiveReward && !YangBusy;
 
     /// <summary>Alive, not leaving, this session the live one and the queue taking writes: what a quest reward needs</summary>
-    internal bool CanReceiveReward =>
-        !Dead && !LeftTheGame && WarpTo is null && !_handedOver && !_exiting && !_deadLettered &&
+    internal bool CanReceiveReward => !Dead && SessionGoesOn;
+
+    /// <summary>Dead or alive: not leaving, this session the live one and the queue taking writes</summary>
+    private bool SessionGoesOn =>
+        !LeftTheGame && WarpTo is null && !_handedOver && !_exiting && !_deadLettered &&
         !ConnectionClosed && (_writeBehind is null || _writeBehind.Accepting && _writeBehind.IsCurrent(_session));
 
     /// <summary>A quest reward waits for the database: no other is given meanwhile</summary>
@@ -4297,8 +4300,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
 
     /// <summary>The old list of a trade, kept for the dungeon entry until it asks <see cref="WhyNot"/> and for the parity test: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
-    internal bool CanStartTrade =>
-        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
+    internal bool CanStartTrade => CanKeepTrade && NoWindowOpen;
+
+    private bool NoWindowOpen => Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
 
     /// <summary>Trades done in memory whose write the database has not decided yet: nothing the trade gave is spent meanwhile</summary>
     internal int PendingTrades { get; set; }

@@ -692,6 +692,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             var slot = member.CopyPlace?.Slot ?? 0;
             var at = Spread(copy, entry, slot);
+            // one who goes up dead stands up there with the life of a restart (death does not travel), so this death is paid here, once
+            member.SettleDeathLoss();
             member.EnterCopy(at.X, at.Y);
             if (member.WarpTo is null)
             {
@@ -746,6 +748,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         var entry = dungeon.Entry;
         var level = member.GetPoint(EPoint.LEVEL);
+        var deadToo = fromStone && dungeon.SharedFloor!.WholeFloor; // the whole floor takes its dead up
         if (level < entry.MinLevel || level > entry.MaxLevel)
         {
             leader.SendText(Texts.Dungeons.Level, member.Name, entry.MinLevel, entry.MaxLevel);
@@ -755,7 +758,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.TooFar, member.Name);
         }
-        else if (member.Dead)
+        else if (member.Dead && !deadToo)
         {
             leader.SendText(Texts.Dungeons.Dead, member.Name);
         }
@@ -768,11 +771,11 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.AlreadyIn, member.Name);
         }
-        else if (member.WhyNot(Activity.Dungeon) is not null || member.WarpTo is not null)
+        else if (member.WhyNot(Activity.Dungeon, deadToo: deadToo) is not null || member.WarpTo is not null)
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
-        else if (member.WhyNotTravel(afterFight: !fromStone, afterPlayerFight: fromStone) is { } why)
+        else if (member.WhyNotTravel(afterFight: !fromStone, afterPlayerFight: fromStone, deadToo: deadToo) is { } why)
         {
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
