@@ -1,14 +1,14 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
-using Pallasite.API.Core.Models;
+using Pallasite.API.Core.Models;
+
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Game.Types.Entities;
-using Pallasite.Game;
-using Pallasite.Game.Biologist;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -17,8 +17,8 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The Biologist (docs/design/biologist.md) with a file of our own, a fixed clock and a fixed roll: one piece at a time, the wait on the server's clock, the
-/// stone, the box and the lasting bonus, in the quest's state alone (no table of its own).
+/// The Biologist (docs/design/biologist.md): the whole script of its guide (docs/docs/Guides/biologist.md) with short numbers, a fixed clock and a fixed roll. One piece at
+/// a time, the wait on the server's clock, the stone, the box and the lasting bonus, in the quest's state alone; and every state that was saved before it was a script
 /// </summary>
 public sealed class BiologistTests
 {
@@ -31,47 +31,56 @@ public sealed class BiologistTests
         public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2030, 3, 1, 12, 0, 0, TimeSpan.Zero) + Ahead;
     }
 
-    private static string FileText() => $$"""
-        { "npc": {{NpcRace}}, "elixir": {{TestServer.BioElixir}},
-          "steps": [
-            { "level": 1, "piece": {{TestServer.BioPiece1}}, "count": 2, "from": [ {{TestServer.WildDog}} ], "dropPercent": 100, "stoneFrom": [ {{TestServer.WildDog}} ], "stonePercent": 100, "stone": {{TestServer.BioStone1}}, "box": {{TestServer.BioBox1}}, "bonus": [ { "apply": "MOV_SPEED", "value": 10 } ] },
-            { "level": 5, "piece": {{TestServer.BioPiece2}}, "count": 1, "from": [ {{TestServer.WildDog}} ], "dropPercent": 100, "stoneFrom": [ {{TestServer.WildDog}} ], "stonePercent": 100, "stone": {{TestServer.BioStone2}},
-              "choices": [ { "bonuses": [ { "apply": "MAX_HP", "value": 1000 } ] }, { "label": "Defence", "bonuses": [ { "apply": "DEF_GRADE_BONUS", "value": 120 } ] } ] } ] }
-        """;
+    private static string Script()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var script = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "biologist.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+        foreach (var (from, to) in ((string, string)[])[("sample_30 = 30001", $"sample_30 = {TestServer.BioPiece1}"), ("soul_30 = 30002", $"soul_30 = {TestServer.BioStone1}"), ("box_30 = 30003", $"box_30 = {TestServer.BioBox1}"),
+            ("sample_40 = 30011", $"sample_40 = {TestServer.BioPiece2}"), ("soul_40 = 30012", $"soul_40 = {TestServer.BioStone2}"), ("elixir = 50910", $"elixir = {TestServer.BioElixir}"),
+            ("dog = 101", $"dog = {TestServer.WildDog}"), ("wolf = 102", $"wolf = {TestServer.WildDog}"), ("hand 3 sample_30", "hand 2 sample_30"), ("hand 5 sample_40", "hand 1 sample_40"), (" 5% ", " 100% "), (" 1% ", " 100% "),
+            ("    level 30 ", "    level 1 "), ("level < 40", "level < 5"), ("bonus life 100\n", "bonus move_speed 10\n"), ("bonus life 500", "bonus life 1000"), ("bonus defence 50", "bonus defence 120")])
+        {
+            script.Should().Contain(from);
+            script = script.Replace(from, to, StringComparison.Ordinal);
+        }
 
-    private sealed record Scene(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Npc, Pallasite.Game.Quest.Quest Quest, BiologistService Service, Clock Clock);
+        return script;
+    }
+
+    private sealed record Scene(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Npc, ScriptQuest Quest, int Roll, Clock Clock);
 
     private static async Task<Scene> StartAsync(int roll, CancellationToken ct, bool open = true)
     {
         var clock = new Clock();
-        var server = new TestServer { ReplaceServices = s => s.AddSingleton<TimeProvider>(clock), QuestTexts = new Dictionary<string, string> { ["shipped/biologist.json"] = TextsOf() }, GameSettings = o => o.Quests.RefuseBadTexts = true };
+        var server = new TestServer
+        {
+            Npcs = [NpcRace],
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+            QuestTexts = new Dictionary<string, string> { ["biologist.quest"] = Script() },
+            GameSettings = o =>
+            {
+                o.Quests.RefuseBadTexts = true;
+                foreach (var (name, most) in ((string, int)[])[("move_speed", 10), ("life", 1000), ("defence", 120)]) o.Quests.Limits.LastingBonuses[name] = most;
+            },
+        };
         await server.InitializeAsync();
-        Assert.True(BiologistFile.TryParse(FileText(), out var file, out var error), error);
-        var service = server.Services.GetRequiredService<BiologistService>();
-        service.Set(file);
-        service.Roller = (min, _) => Math.Clamp(roll, min, 100);
-        var (bot, _) = await server.EnterGameAsync("bio", "Bio", ct);
-        var player = (PlayerEntity)server.Player("Bio");
-        var npc = await SpawnNpcAsync(server, bot, player, ct);
+        var s = await EnterAsync(new Scene(server, null!, null!, null!, null!, roll, clock), ct);
         await server.OnTheTickAsync(() =>
         {
-            player.SetPoint(EPoint.LEVEL, 10);
-            if (!open) return;
-            var state = player.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "biologist").State;
-            state.SetName("open");
-            state.SetFlag("step", 1);
+            s.Player.SetPoint(EPoint.LEVEL, 10);
+            if (open) s.Quest.State.SetName("level_30");
         });
-        return new Scene(server, bot, player, npc, player.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "biologist"), service, clock);
+        return s;
     }
 
-#pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
-    private static string TextsOf()
+    private static async Task<Scene> EnterAsync(Scene s, CancellationToken ct)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "biologist.json"))) dir = dir.Parent;
-        return File.ReadAllText(Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/biologist.json"), "content", "quests", "biologist.json"));
+        var (bot, _) = await s.Server.EnterGameAsync("bio", "Bio", ct);
+        var player = (PlayerEntity)s.Server.Player("Bio");
+        await s.Server.OnTheTickAsync(() => player.RollInclusive = (min, max) => max == 100 ? Math.Clamp(s.Roll, min, max) : min);
+        return s with { Bot = bot, Player = player, Npc = await SpawnNpcAsync(s.Server, bot, player, ct), Quest = (ScriptQuest)player.QuestOf("biologist") };
     }
-#pragma warning restore CA1849, VSTHRD103
 
     private static async Task<MonsterEntity> SpawnNpcAsync(TestServer server, HeadlessClient bot, PlayerEntity player, CancellationToken ct)
     {
@@ -80,13 +89,30 @@ public sealed class BiologistTests
         return npc;
     }
 
-    private static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, Text text, CancellationToken ct, params object[] args) =>
-        bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt, args), Wait, ct);
+    /// <summary>He says it in the window of a talk, on one of its pages</summary>
+    private static async Task<Pallasite.HeadlessClient.QuestPage> SaysAsync(Scene s, string text, CancellationToken ct)
+    {
+        while (true)
+        {
+            var page = await s.Bot.ReadQuestAsync(Wait, ct);
+            if (page.Text.ReplaceLineEndings(" ").Contains(text, StringComparison.Ordinal)) return page;
+        }
+    }
+
+    private static Task QuietAsync(Scene s, CancellationToken ct) => TestServer.WaitUntilAsync(() => Task.FromResult(!s.Player.RewardPending && s.Player.CurrentQuest is null), "the talk before is over", ct);
 
     private static async Task GiveAsync(Scene s, uint item, CancellationToken ct, int count = 1)
     {
-        var instance = await s.Server.GiveItemAsync(s.Player, item, i => i.Count = (byte)count);
-        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = instance.Window, Position = (ushort)instance.Position, Count = 1 }, ct);
+        await QuietAsync(s, ct);
+        await DragAsync(s, await s.Server.GiveItemAsync(s.Player, item, i => i.Count = (byte)count), ct);
+    }
+
+    private static Task DragAsync(Scene s, ItemInstance item, CancellationToken ct) => s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = item.Window, Position = (ushort)item.Position, Count = 1 }, ct);
+
+    private static async Task DragAgainAsync(Scene s, uint item, CancellationToken ct)
+    {
+        await QuietAsync(s, ct);
+        await DragAsync(s, s.Player.Inventory.Items.First(i => i.ItemId == item), ct);
     }
 
     private static int Held(Scene s, uint item) => s.Player.Inventory.Items.Where(i => i.ItemId == item).Sum(i => i.Count);
@@ -103,22 +129,23 @@ public sealed class BiologistTests
         var speed = s.Player.GetBonus(EApplyType.MOV_SPEED);
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.Accepted, ct, 1, 2, 22, 0);
-        (s.Quest.State.GetFlag("got"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 0));
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
+        (s.Quest.State.GetFlag("got_30"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 0));
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.TooEarly, ct, 22, 0);
+        await SaysAsync(s, "Volta daqui a 24 h.", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))).Should().Be(1, "too early: the piece is not taken");
 
-        s.Clock.Ahead = TimeSpan.FromHours(22);
-        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioPiece1).Window, Position = (ushort)s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioPiece1).Position, Count = 1 }, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.AcceptedLast, ct, 2, PieceName(TestServer.BioStone1));
-        (s.Quest.State.GetFlag("part"), s.Quest.State.GetFlag("wait")).Should().Be((1, 0), "no wait for the stone");
+        s.Clock.Ahead = TimeSpan.FromHours(24);
+        await DragAgainAsync(s, TestServer.BioPiece1, ct);
+        await SaysAsync(s, "Tenho todas as peças.", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_30_stone"), "the stone is next", ct);
+        s.Quest.State.GetFlag("ready_at").Should().Be(0, "no wait for the stone");
 
         await GiveAsync(s, TestServer.BioStone1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.StepDone, ct, 1, "MOV_SPEED +10");
+        await SaysAsync(s, "O bónus do nível 30 é teu para sempre", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioBox1))).Should().Be(1);
-        (s.Quest.State.Name, s.Quest.State.GetFlag("step"), s.Quest.State.GetFlag("part"), s.Quest.State.GetFlag("got")).Should().Be(("open", 2, 0, 0));
+        (s.Quest.State.Name, s.Quest.State.GetFlag("got_40")).Should().Be(("level_40", 0), "he has the level for the next one");
         s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(speed + 10);
     }
 
@@ -131,10 +158,10 @@ public sealed class BiologistTests
         await using var __ = s.Bot;
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.Spoiled, ct, 0, 2, 22, 0);
+        await SaysAsync(s, "estragada e perdeu-se. Peças aceites: 0 de 2.", ct);
 
-        ((await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))), s.Quest.State.GetFlag("got")).Should().Be((0, 0));
-        s.Quest.State.GetFlag("wait").Should().BeGreaterThan(0);
+        ((await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))), s.Quest.State.GetFlag("got_30")).Should().Be((0, 0));
+        s.Quest.State.GetFlag("ready_at").Should().BeGreaterThan(0);
     }
 
     [Fact]
@@ -146,22 +173,21 @@ public sealed class BiologistTests
         await using var __ = s.Bot;
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.Spoiled, ct, 0, 2, 22, 0); // no elixir: 80 is a refusal
+        await SaysAsync(s, "estragada e perdeu-se. Peças aceites: 0 de 2.", ct); // no elixir: 80 is a refusal
         await GiveAsync(s, TestServer.BioElixir, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.ElixirNotYet, ct, 22, 0);
+        await SaysAsync(s, "O elixir só serve quando já podes entregar uma peça. Volta daqui a 24 h.", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioElixir))).Should().Be(1, "not yet: the elixir is not taken");
 
-        s.Clock.Ahead = TimeSpan.FromHours(22);
-        var elixir = s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioElixir);
-        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = elixir.Window, Position = (ushort)elixir.Position, Count = 1 }, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.ElixirDrunk, ct);
-        s.Quest.State.GetFlag("boost").Should().Be(1);
+        s.Clock.Ahead = TimeSpan.FromHours(24);
+        await DragAgainAsync(s, TestServer.BioElixir, ct);
+        await SaysAsync(s, "Bebeste o elixir", ct);
+        s.Quest.State.GetFlag("helped").Should().Be(1);
         await GiveAsync(s, TestServer.BioElixir, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.ElixirAlready, ct);
+        await SaysAsync(s, "Já tens um elixir ativo.", ct);
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.Accepted, ct, 1, 2, 22, 0); // with it: 80 is accepted
-        s.Quest.State.GetFlag("boost").Should().Be(0, "one piece, one elixir");
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct); // with it: 80 is accepted
+        s.Quest.State.GetFlag("helped").Should().Be(0, "one piece, one elixir");
     }
 
     [Fact]
@@ -173,15 +199,14 @@ public sealed class BiologistTests
         await using var __ = s.Bot;
         var first = await s.Server.GiveItemAsync(s.Player, TestServer.BioPiece1);
         var second = await s.Server.GiveItemAsync(s.Player, TestServer.BioPiece1);
-        var give = (ItemInstance i) => new ItemGive { TargetVid = s.Npc.Vid, Window = i.Window, Position = (ushort)i.Position, Count = 1 };
 
-        await s.Bot.SendAsync(give(first), ct);
-        await s.Bot.SendAsync(give(second), ct);
-        await SaysAsync(s.Bot, Texts.Biologist.Accepted, ct, 1, 2, 22, 0);
+        await DragAsync(s, first, ct);
+        await DragAsync(s, second, ct);
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
         await s.Bot.SyncAsync(ct);
 
-        (s.Quest.State.GetFlag("got"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 1), "one was taken, the other is still his");
-        s.Quest.State.GetFlag("wait").Should().BeGreaterThan(0);
+        (s.Quest.State.GetFlag("got_30"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 1), "one was taken, the other is still his");
+        s.Quest.State.GetFlag("ready_at").Should().BeGreaterThan(0);
     }
 
     /// <summary>He leaves and comes back: a new bot, the same server, the same clock</summary>
@@ -194,10 +219,7 @@ public sealed class BiologistTests
             var session = await s.Server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{accountId}");
             return s.Server.World.GetPlayer("Bio") is null && session == 0;
         }, "he left and was saved", ct);
-        var (bot, _) = await s.Server.EnterGameAsync("bio", "Bio", ct);
-        var player = (PlayerEntity)s.Server.Player("Bio");
-        var npc = await SpawnNpcAsync(s.Server, bot, player, ct);
-        return s with { Bot = bot, Player = player, Npc = npc, Quest = player.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "biologist") };
+        return await EnterAsync(s, ct);
     }
 
     [Fact]
@@ -207,20 +229,19 @@ public sealed class BiologistTests
         var s = await StartAsync(roll: 1, ct);
         await using var _ = s.Server;
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.Accepted, ct, 1, 2, 22, 0);
-        var wait = s.Quest.State.GetFlag("wait");
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
+        var wait = s.Quest.State.GetFlag("ready_at");
 
         s = await RelogAsync(s, ct);
         await using var __ = s.Bot;
-        (s.Quest.State.Name, s.Quest.State.GetFlag("step"), s.Quest.State.GetFlag("got"), s.Quest.State.GetFlag("wait")).Should().Be(("open", 1, 1, wait));
+        (s.Quest.State.Name, s.Quest.State.GetFlag("got_30"), s.Quest.State.GetFlag("ready_at")).Should().Be(("level_30", 1, wait));
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.TooEarly, ct, 22, 0);
+        await SaysAsync(s, "Volta daqui a 24 h.", ct);
 
         // the time goes on while he is away: the wait is the server's clock, not his own
-        s.Clock.Ahead = TimeSpan.FromHours(23);
-        var piece = s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioPiece1);
-        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = piece.Window, Position = (ushort)piece.Position, Count = 1 }, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.AcceptedLast, ct, 2, PieceName(TestServer.BioStone1));
+        s.Clock.Ahead = TimeSpan.FromHours(25);
+        await DragAgainAsync(s, TestServer.BioPiece1, ct);
+        await SaysAsync(s, "Tenho todas as peças.", ct);
     }
 
     [Fact]
@@ -232,15 +253,15 @@ public sealed class BiologistTests
         var before = s.Player.GetBonus(EApplyType.MOV_SPEED);
         await s.Server.OnTheTickAsync(() =>
         {
-            s.Quest.State.SetName("open");
-            s.Quest.State.SetFlag("step", 2); // the first step is done
+            s.Quest.State.SetName("before_40");
+            s.Quest.State.SetFlag("paid_stone_30", 1); // the first level is done
             s.Player.RefreshLastingBonuses();
         });
         s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10);
 
         s = await RelogAsync(s, ct);
         await using var __ = s.Bot;
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10, "worked out from the saved state at the login");
+        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10, "worked out from the saved payment at the login");
 
         var armour = await s.Server.GiveItemAsync(s.Player, TestServer.Armour);
         await s.Bot.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
@@ -259,21 +280,15 @@ public sealed class BiologistTests
         await using var _ = s.Server;
         await using var __ = s.Bot;
         var defence = s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS);
-        await s.Server.OnTheTickAsync(() =>
-        {
-            s.Quest.State.SetName("open");
-            s.Quest.State.SetFlag("step", 2);
-            s.Quest.State.SetFlag("part", 1);
-        });
+        await s.Server.OnTheTickAsync(() => s.Quest.State.SetName("level_40_stone"));
 
         await GiveAsync(s, TestServer.BioStone2, ct);
-        var page = await s.Bot.ReadQuestAsync(Wait, ct);
-        page.Choices.Should().HaveCount(3, "two bonuses and not now");
-        page.Choices[1].Should().Be("Defence");
+        var page = await SaysAsync(s, "Escolhe o bónus permanente.", ct);
+        page.Choices.Should().Equal("Mais 500 de vida", "Mais 50 de defesa", "Agora não");
         await s.Bot.AnswerQuestAsync(1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.StepDone, ct, 2, "Defence");
+        await SaysAsync(s, "O bónus é teu para sempre.", ct);
 
-        (s.Quest.State.Name, s.Quest.State.GetFlag("c2")).Should().Be(("done", 2));
+        (s.Quest.State.Name, s.Quest.State.GetFlag("paid_life_40"), s.Quest.State.GetFlag("paid_defence_40")).Should().Be(("done", 0, 1));
         s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS).Should().Be(defence + 120);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioStone2))).Should().Be(0);
     }
@@ -286,17 +301,30 @@ public sealed class BiologistTests
         await using var _ = s.Server;
         await using var __ = s.Bot;
 
+        // before he accepted, a piece is a talk: the offer, and nothing is taken
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s.Bot, Texts.Biologist.NothingAsked, ct);
+        var page = await SaysAsync(s, "Traz-me 2 x", ct);
+        page.Text.Should().Contain(PieceName(TestServer.BioPiece1));
+        await s.Bot.AnswerQuestAsync(1, ct);
+        await SaysAsync(s, "", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))).Should().Be(1, "he asked for nothing yet");
+        s.Quest.State.Name.Should().BeEmpty();
 
+        await QuietAsync(s, ct);
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
-        var page = await s.Bot.ReadQuestAsync(Wait, ct);
-        page.Text.Should().Contain("Passo 1").And.Contain(PieceName(TestServer.BioPiece1));
+        await SaysAsync(s, "Traz-me 2 x", ct);
         await s.Bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "open"), "he accepts", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_30"), "he accepts", ct);
 
-        s.Quest.State.GetFlag("step").Should().Be(1);
+        // below the next level he hears so, and nothing is asked of him
+        await s.Server.OnTheTickAsync(() =>
+        {
+            s.Player.SetPoint(EPoint.LEVEL, 3);
+            s.Quest.State.SetName("before_40");
+        });
+        await GiveAsync(s, TestServer.BioPiece2, ct);
+        await SaysAsync(s, "Volta quando fores nível 40.", ct);
+        (s.Quest.State.Name, await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece2))).Should().Be(("before_40", 1));
     }
 
     /// <summary>Kills a dog (the monster of the step's drops) and says which of the four items fell</summary>
@@ -322,20 +350,25 @@ public sealed class BiologistTests
         await using var _ = s.Server;
         await using var __ = s.Bot;
 
-        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioPiece1], "part 0: the piece falls and the stone does not");
+        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioPiece1], "the pieces first: the piece falls and the stone does not");
 
-        await s.Server.OnTheTickAsync(() => s.Quest.State.SetFlag("part", 1));
-        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioStone1], "part 1: the stone falls and the piece does not");
+        await s.Server.OnTheTickAsync(() => s.Quest.State.SetName("level_30_stone"));
+        (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioStone1], "then the stone falls and the piece does not");
 
         await s.Server.OnTheTickAsync(() =>
         {
-            s.Quest.State.SetFlag("part", 0);
-            s.Quest.State.SetFlag("step", 2); // the step of level 5
+            s.Quest.State.SetName("before_40");
             s.Player.SetPoint(EPoint.LEVEL, 3);
         });
         (await FellAsync(s, ct)).Should().BeEmpty("nothing below the level of the step");
 
         await s.Server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, 10));
+        await QuietAsync(s, ct);
+        await s.Server.OnTheTickAsync(() => s.Player.PlaceAt(s.Npc.PositionX - 100, s.Npc.PositionY, notify: false)); // back from the hunt
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_40"), "he goes on with the next level", ct);
+        await Task.Delay(300, ct);
+        foreach (var old in (uint[])[TestServer.BioPiece1, TestServer.BioStone1]) while (s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == old, out var _)) { } // what lies there from before, seen again on the way back
         (await FellAsync(s, ct)).Should().BeEquivalentTo([TestServer.BioPiece2], "at the level it falls");
 
         await s.Server.OnTheTickAsync(() => s.Quest.State.SetName("done"));
@@ -357,8 +390,14 @@ public sealed class BiologistTests
         await GiveAsync(s, TestServer.BioPiece1, ct);
         var changed = await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 2, Wait, ct);
         changed.Steps[0].Done.Should().Be(1);
-        changed.Steps[1].Text.Should().Contain("22");
+        changed.Steps[1].Text.Should().Contain("24");
         changed.Steps[1].Text.Should().NotContain("/", "no command is named");
+
+        // the panel is no clock: whole hours, and the line goes when the wait is over
+        s.Clock.Ahead = TimeSpan.FromMinutes(90);
+        (await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 2 && q.Steps[1].Text != changed.Steps[1].Text, Wait, ct)).Steps[1].Text.Should().Be("Voltar daqui a 23 h");
+        s.Clock.Ahead = TimeSpan.FromHours(24);
+        await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 1, Wait, ct);
     }
 
     [Fact]
@@ -370,8 +409,7 @@ public sealed class BiologistTests
         await s.Server.OnTheTickAsync(() =>
         {
             s.Quest.State.SetName("done");
-            s.Quest.State.SetFlag("step", 3);
-            s.Quest.State.SetFlag("c2", 1); // MAX_HP +1000
+            s.Quest.State.SetFlag("paid_life_40", 1); // 1000 more life
             s.Player.RefreshLastingBonuses();
             s.Player.Health = s.Player.GetPoint(EPoint.MAX_HP);
         });
@@ -383,5 +421,64 @@ public sealed class BiologistTests
 
         s.Player.GetPoint(EPoint.MAX_HP).Should().Be(full);
         s.Player.Health.Should().Be(full, "the life was not clamped to the maximum before the quests were loaded");
+    }
+
+    /// <summary>What was saved before it was a script is read as it is: each player goes on where he was, and nobody loses a bonus</summary>
+    [Fact]
+    public async Task EverySavedState_OfTheBiologistBeforeItWasAScript_PlaysOnAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var s = await StartAsync(roll: 1, ct, open: false);
+        await using var _ = s.Server;
+        var now = s.Quest.Now;
+        var none = (Speed: s.Player.GetBonus(EApplyType.MOV_SPEED), Life: s.Player.GetBonus(EApplyType.MAX_HP), Defence: s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS));
+
+        async Task SavedAsync(string state, string expected, (int Speed, int Life, int Defence) more, params (string, int)[] flags)
+        {
+            await s.Server.OnTheTickAsync(() =>
+            {
+                foreach (var flag in s.Quest.State.Flags.Keys.ToArray()) s.Quest.State.SetFlag(flag, 0);
+                foreach (var (flag, value) in flags) s.Quest.State.SetFlag(flag, value);
+                s.Quest.State.SetName(state);
+            });
+            s = await RelogAsync(s, ct);
+            var why = $"'{state}' with {string.Join(", ", flags)}";
+            s.Quest.State.Name.Should().Be(expected, why);
+            (s.Player.GetBonus(EApplyType.MOV_SPEED) - none.Speed, s.Player.GetBonus(EApplyType.MAX_HP) - none.Life, s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS) - none.Defence).Should().Be(more, why);
+            foreach (var old in (string[])["step", "part", "got", "wait", "boost", "c2"]) s.Quest.State.HasFlag(old).Should().BeFalse($"{old} is read once: {why}");
+        }
+
+        await SavedAsync("", "", default);
+
+        // the first level: nothing in yet, one piece in with its wait, an elixir drunk, the stone
+        await SavedAsync("open", "level_30", default, ("step", 1));
+        await SavedAsync("open", "level_30", default, ("step", 1), ("got", 1), ("wait", now + 5 * 3600));
+        (s.Quest.State.GetFlag("got_30"), s.Quest.State.GetFlag("ready_at")).Should().Be((1, now + 5 * 3600));
+        await GiveAsync(s, TestServer.BioPiece1, ct);
+        await SaysAsync(s, "Volta daqui a 5 h.", ct);
+        await SavedAsync("open", "level_30", default, ("step", 1), ("got", 1), ("wait", now - 60), ("boost", 1));
+        s.Quest.State.GetFlag("helped").Should().Be(1);
+        await DragAgainAsync(s, TestServer.BioPiece1, ct);
+        await SaysAsync(s, "Tenho todas as peças.", ct);
+        await SavedAsync("open", "level_30_stone", default, ("step", 1), ("got", 2), ("part", 1));
+        await GiveAsync(s, TestServer.BioStone1, ct);
+        await SaysAsync(s, "O bónus do nível 30 é teu para sempre", ct);
+        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(none.Speed + 10);
+
+        // the second level: the first one's bonus is his in all of them
+        await SavedAsync("open", "before_40", (10, 0, 0), ("step", 2));
+        await SavedAsync("open", "level_40", (10, 0, 0), ("step", 2), ("wait", now + 3600));
+        await SavedAsync("open", "level_40", (10, 0, 0), ("step", 2), ("got", 0), ("boost", 1), ("wait", now - 5));
+        await SavedAsync("open", "level_40_stone", (10, 0, 0), ("step", 2), ("part", 1), ("got", 1));
+
+        // the end, with each choice, and with none (a level that had no choice when he did it)
+        await SavedAsync("done", "done", (10, 1000, 0), ("step", 3), ("c2", 1));
+        await SavedAsync("done", "done", (10, 0, 120), ("step", 3), ("c2", 2));
+        await SavedAsync("done", "done", (10, 0, 0), ("step", 3));
+
+        // and at the login after that, from what the script saved itself
+        s = await RelogAsync(s, ct);
+        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(none.Speed + 10);
+        await s.Bot.DisposeAsync();
     }
 }

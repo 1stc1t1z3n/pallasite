@@ -52,7 +52,7 @@ there is one way to write each thing, and tools (a formatter, a plain summary, f
 7. **A fault stops the start, with all the faults of all the files**, as today, now with line, column and a suggestion.
 8. **JSON is retired, not kept as a compiled form.** Both are read while the quests move, one by one, with their saved states and the assertions of their E2E tests
    unchanged. Then the JSON parser, its definitions, its step kinds and its runner (about 1,600 lines) are deleted. Two ways to write a quest is one too many.
-9. **A lasting bonus** can be written and its limit is 0 until the realm raises it. **A quest's own boss** is hurt only by the player who called it and his party, and gives no loot and no experience.
+9. **A lasting bonus** can be written, and no realm allows one until its options name it with a highest value. **A quest's own boss** is hurt only by the player who called it and his party, and gives no loot and no experience.
 10. **Every quest a player sees as a quest becomes a script**, the C# ones too: the horse's tests and training, the Soul Stone, the Biologist. A quest never exists twice: its class or its JSON file goes in the commit that adds its script. Services that
     are only built as a quest class (storage, teleporters, guild manager, marriage, dungeon prizes) stay C#. The list, the words each needs and the order: section 11 of the page.
 

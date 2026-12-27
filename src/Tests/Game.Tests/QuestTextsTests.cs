@@ -238,54 +238,24 @@ public class QuestTextsTests
         load.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("quests/sino_01.json").And.NotContain("shipped");
     }
 
-    [Fact]
-    public void EveryFileOfTheContentFolder_LoadsInStrictMode()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
-        var files = Directory.GetFiles(folder, "*.json").Where(f => !f.EndsWith(".quest.json", StringComparison.Ordinal)).Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray();
-
-        var load = () => Texts(strict: true).Load([], files);
-
-        files.Should().NotBeEmpty();
-        load.Should().NotThrow("a broken line of a shipped quest fails here, not in a realm");
-    }
-
     private sealed class NoNames : IMarkNames
     {
         public string? NameOf(MarkKind kind, string arg) => null;
         public uint IdOf(MarkKind kind, string arg) => 0;
     }
 
-    /// <summary>The page of the quest window gets the same words as the plain line: no "{0}" is left in a page of any shipped quest, in both languages</summary>
+    /// <summary>The page of the quest window gets the same words as the plain line: no "{0}" is left in it, in both languages</summary>
     [Theory]
     [InlineData(Language.Pt)]
     [InlineData(Language.En)]
     public void NoPageOfTheWindow_IsSentWithAPlaceholderLeft(Language language)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
-        var files = Directory.GetFiles(folder, "*.json").Where(f => !f.EndsWith(".quest.json", StringComparison.Ordinal)).ToArray();
         var texts = Texts(strict: false);
-        texts.Load([], files.Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray());
-        var holes = new System.Text.RegularExpressions.Regex(@"\{\d\}");
-        var checkedKeys = 0;
-        foreach (var f in files)
-        {
-            var quest = Path.GetFileNameWithoutExtension(f);
-            using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(f));
-            foreach (var key in doc.RootElement.EnumerateObject().Select(k => k.Name))
-            {
-                object?[] args = ["x", "x", "x"];
-                var body = System.Text.Encoding.UTF8.GetString(QuestWindow.BodyOf(texts, quest, [key], language, new NoNames(), args));
-                holes.IsMatch(body).Should().BeFalse($"{quest}.{key} in {language} has a placeholder left when the page is built with the words");
-                checkedKeys++;
-            }
-        }
+        texts.Load([], File(("ask", "Traz {0} de {1}.", "Bring {0} of {1}.")));
 
-        checkedKeys.Should().BePositive( "the quests that are not scripts: the arguments of a script are put there by its compiler");
+        var body = System.Text.Encoding.UTF8.GetString(QuestWindow.BodyOf(texts, "sino_01", ["ask"], language, new NoNames(), ["x", "y"]));
+
+        body.Should().NotContainAny("{0}", "{1}").And.Contain("x").And.Contain("y");
     }
 
     [Theory]

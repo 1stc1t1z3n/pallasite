@@ -17,7 +17,8 @@ namespace Pallasite.Game.PacketHandlers.Game;
 /// item; a failed roll uses it up.
 /// </summary>
 internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTables tables,
-    RefineTables? refine = null, Fishing.FishingService? fishing = null, Jewellery.JewelleryOres? ores = null)
+    RefineTables? refine = null, Fishing.FishingService? fishing = null, Jewellery.JewelleryOres? ores = null,
+    Drops.SpecialItemGroups? boxes = null)
     : IGamePacketHandler<ItemUseToItem>
 {
     // EUseSubTypes
@@ -58,6 +59,16 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             (ReferenceEquals(dragged, onto) || player.IsHeld(dragged) || player.IsHeld(onto)))
         {
             player.SendText(ReferenceEquals(dragged, onto) ? Texts.Items.ItemOnItself : Texts.Items.ItemInUse);
+            return;
+        }
+
+        // a key onto a chest of the bag
+        if (packet.SourceWindow == WindowType.INVENTORY && packet.TargetWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
+            InBagPosition(player, packet.TargetPosition) && player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } key &&
+            itemManager.GetItem(key.ItemId) is { } keyProto && keyProto.IsType(EItemType.TREASURE_KEY) &&
+            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } chest)
+        {
+            await OpenChestAsync(player, key, keyProto, chest);
             return;
         }
 
@@ -145,6 +156,42 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         player.SendText(await player.InsertStoneAsync(source, target, socket)
             ? Texts.Upgrade.StoneInserted
             : Texts.Upgrade.StoneBroke);
+    }
+
+    /// <summary>
+    /// A chest opens with the key of its first value: one of each goes in the unit that gives the prize, with no chance to fail
+    /// (docs/design/item-boxes.md). Anything refused spends nothing.
+    /// </summary>
+    private async Task OpenChestAsync(PlayerEntity player, ItemInstance key, ItemData keyProto, ItemInstance chest)
+    {
+        if (itemManager.GetItem(chest.ItemId) is not { } chestProto || !chestProto.IsType(EItemType.TREASURE_BOX) ||
+            keyProto.Values.ElementAtOrDefault(0) is var opens && (opens == 0 || chestProto.Values.ElementAtOrDefault(0) != opens)) // 0 opens nothing
+        {
+            player.SendText(Texts.Boxes.WrongKey);
+            return;
+        }
+
+        if (player.Trade is not null)
+        {
+            player.SendText(Texts.Boxes.NotWhileTrading);
+            return;
+        }
+
+        if (boxes?.Get(chest.ItemId) is not { } group)
+        {
+            player.SendText(Texts.Items.NoEffectYet);
+            return;
+        }
+
+        switch (await player.OpenBoxAsync(chest, group, key))
+        {
+            case PlayerEntity.BoxResult.NoSpace:
+                player.SendText(Texts.Boxes.NoSpace);
+                break;
+            case PlayerEntity.BoxResult.TooMuchYang:
+                player.SendText(Texts.Boxes.TooMuchYang);
+                break;
+        }
     }
 
     /// <summary>The USE items that do something when dragged onto another item; the handler below has a branch for each</summary>

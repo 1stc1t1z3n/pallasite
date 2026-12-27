@@ -150,6 +150,7 @@ internal static class ScriptTools
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Arrive => $"{(pt ? "chegar a" : "arrive at")} {string.Join(", ", g.Places)}{(!g.InOrder ? "" : pt ? ", por esta ordem" : ", in this order")}{Rides(g, pt)}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
+                GoalKind.Hand => $"{(pt ? "entregar" : "hand")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
                 GoalKind.Wear => $"{(pt ? "vestir" : "wear")} {string.Join(pt ? " ou " : " or ", g.Worn.Distinct().Select(i => Called(i, MarkKind.Item)))}",
                 GoalKind.Duel => (pt ? "acabar um duelo" : "finish a duel") + (g.OtherLevel == 0 ? "" : pt ? $", outro jogador de nível {g.OtherLevel} ou mais" : $", the other player level {g.OtherLevel} or more") + (g.OtherAccount ? pt ? ", de outra conta" : ", of another account" : ""),
@@ -169,6 +170,7 @@ internal static class ScriptTools
             if (p.Horse > 0) parts.Add(pt ? $"um cavalo de nível {p.Horse}" : $"a horse of level {p.Horse}");
             if (p.NextHorse) parts.Add(pt ? "mais um nível para o cavalo" : "one level more for his horse");
             if (p.GivesBack is { } back) parts.Add(pt ? $"o yang de '{back}', de volta" : $"the yang of '{back}', back");
+            parts.AddRange(p.Bonuses.Select(b => $"{b.Name} +{b.Value} {(pt ? "para sempre" : "for good")}"));
             parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}{Whose(i)}"));
             return (parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts)) + (Taken(p, pt, n => Called(n, MarkKind.Item)) is { } taken ? $" ({taken})" : "");
         }
@@ -307,9 +309,11 @@ internal static class ScriptTools
             Line(0, "");
             Line(1, $"step {step.Name}");
             foreach (var goal in step.Goals) Line(1, $"goal: {Words(goal.TextKey, [])}");
+            foreach (var note in step.Notes) Line(1, $"note: {Said(note.Text)}");
             if (step.BackKey is { } back) Line(1, $"back: {Words(back, [])}");
             if (s.Texts.ContainsKey($"letter.{step.Name}")) Line(1, $"letter: {Words($"letter.{step.Name}", [])}");
             foreach (var (person, acts) in step.Talks) Event($"on talk {person}", acts);
+            foreach (var hand in step.Hands) Event($"on hand {named.NameOf(MarkKind.Item, hand.Item.ToString(CultureInfo.InvariantCulture))} to {hand.Person}", hand.Acts);
             if (step.Limit is { } limit) Event($"limit, {ScriptQuest.Lasting(limit.Seconds)}", limit.Then);
             foreach (var (goal, acts) in step.Counted) Event($"on counted {goal}", acts);
             foreach (var (what, acts) in step.Broken) Event($"on {what}", acts);

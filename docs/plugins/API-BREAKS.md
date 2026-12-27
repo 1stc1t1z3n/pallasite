@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The Biologist is a script
+
+Breaking for configuration: `biologist.json` is no longer read. Its levels stand in `quests/biologist.quest`, which the realm writes (`docs/docs/Guides/biologist.md` has a whole script and says where each field went), and the bonuses must be allowed in `Game:Quests:Limits:LastingBonuses`. The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. What players have saved in the quest `biologist` goes on, bonuses included. The types under `Pallasite.Game.Biologist`, `BiologistQuest` and `Texts.Biologist` are gone. `CorePluginAPI` is untouched.
+
 ## The horse's levels are a script
 
 Breaking for configuration: `horse_tests.json` is no longer read. Its rides, hunts and big tests stand in `quests/horse_training.quest`, which the realm writes (`docs/docs/Guides/horse-training.md` has a whole script and says where each field went). The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. `HorseOptions.MedalItem` is removed and its key under `Game:Horse` is ignored, with a warning. What players have saved in the quest `horse_training` goes on. The keys `horse.train.*` of the server's own texts are gone: the lines stand in the script.
@@ -81,10 +85,6 @@ Nothing breaks at compile time, and the server writes no row for one.
 
 New enum members only; no plugin has to change. `MoveReason.DroppedAtDeath` (41) is the operation of the items a negative rank loses at a death, and yang or items under it are only moved,
 not made or destroyed. `EAntiFlags.PK_DROP` (bit 14) marks an item that never falls at a death. `EItemType.QUEST` (18) is the type of a quest item.
-
-## The Biologist: nothing breaks
-
-`CorePluginAPI` is untouched. New in the server: the quest id `biologist` (a plugin quest with that id clashes), the file `biologist.json`, the `Texts.Biologist` set, and a third source of bonuses in `RecalculateEquipmentBonus` (the lasting bonuses of the steps done; a plugin that sets `_equipmentBonus` through the equipment is not affected).
 
 ## The client is shown what a bound item refuses: `IPlayerEntity.ItemManager`, `ItemExtensions.AntiFlagsOnTheWire`
 

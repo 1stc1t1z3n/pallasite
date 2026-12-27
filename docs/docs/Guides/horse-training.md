@@ -113,6 +113,12 @@ piece horse_is_alive() {
     }
 }
 
+// the horse changed while he was at it, so the level he came for is not the next one any more
+piece other_horse() {
+    boy: "O nível do teu cavalo mudou entretanto: este teste já não conta." | "The level of your horse has changed since: this test does not count any more."
+    go start
+}
+
 // what he says in a test that is still open, and the way out of it
 piece give_up(so_far, lost) {
     boy: so_far
@@ -333,6 +339,11 @@ step back {
     goal talk boy "Dar conta do teste" | "Report the test"
 
     on talk boy {
+        // the levels after 10 and 20 are the big tests': no ride gives them
+        if horse_level is 0 or horse_level is 10 or horse_level is 20 {
+            other_horse()
+        }
+        horse_is_alive()
         if not has medal {
             boy: need_medal
             stop
@@ -376,7 +387,7 @@ step big_11 was big when target is 11 {
 }
 
 step big_21 was big when target is 21 {
-    goal demons was kills: kill 300 demon "Abater {monster:demon|Arqueiros}" | "Slay {monster:demon|Archers}"
+    goal demons was kills: kill 300 demon "Abater {monster:demon|Arqueiros Demónio}" | "Slay {monster:demon|Demon Archers}"
     letter "Abate-os antes que o tempo acabe. Os do teu grupo contam." | "Slay them before the time is over. Your party's count."
 
     limit until_21 was until: 30 minutes {
@@ -413,6 +424,10 @@ step bigwait {
             stop
         }
         if target is 11 {
+            if horse_level is not 10 {
+                other_horse()
+            }
+            horse_is_alive()
             if not has 500000 yang or not has picture {
                 boy: "Precisas de 500.000 Yang e da Miniatura do Cavalo." | "You need 500,000 Yang and the Horse Picture."
                 stop
@@ -425,6 +440,10 @@ step bigwait {
                 set wait to none
             }
         } else {
+            if horse_level is not 20 {
+                other_horse()
+            }
+            horse_is_alive()
             if not has 1000000 yang or not has armed_book {
                 boy: "Precisas de 1.000.000 Yang e do Livro do Cavalo Armado." | "You need 1,000,000 Yang and the Armed Horse Book."
                 stop
