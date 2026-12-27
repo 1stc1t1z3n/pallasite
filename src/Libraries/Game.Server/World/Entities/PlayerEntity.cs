@@ -931,7 +931,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
     }
 
-    /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. Memory only: one logs in and arrives on foot</summary>
+    /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. One logs in on foot; only a warp keeps him in the saddle (<see cref="RidingRow"/>)</summary>
     public uint MountVnum { get; private set; }
 
 
@@ -941,6 +941,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         AddPoint(EPoint.GOLD, delta);
         this.SendPointChange(EPoint.GOLD, delta);
     }
+
+    /// <summary>A row saved with the affects only when a warp takes a rider: he gets on again where he arrives, on the same core or another</summary>
+    internal const uint RidingRow = 0xFF02;
+
+    /// <summary>Set as he leaves the world (<see cref="World.DespawnPlayerAsync"/>), before he is taken off the horse for the save</summary>
+    internal bool RidesThroughWarp;
+
+    private bool _arrivesMounted;
 
     /// <summary>Health and stamina of his horse now, in thousandths of a bar</summary>
     internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow.UtcDateTime, MountVnum != 0, _horse));
@@ -1047,7 +1055,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private TimeSpan _hiredUntil = TimeSpan.MinValue;
     private bool _ridingHired;
 
-    /// <summary>A ticket of the Stable Boy is running: the time left goes with him over a warp and a login (clock standing still while he is away), but he arrives on foot</summary>
+    /// <summary>A ticket of the Stable Boy is running: the time left goes with him over a warp and a login (clock standing still while he is away), in the saddle only after a warp taken riding</summary>
     internal bool Hired => HitClock < _hiredUntil;
 
     internal HorseOptions HorseOptions => _horse;
@@ -5342,6 +5350,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public void RestoreAffects()
     {
         if (_loadedAffects is { } saved) PutBack(saved);
+        if (_arrivesMounted)
+        {
+            _arrivesMounted = false;
+            GetOnHorse(anywhere: true); // every refusal of a mount still holds: refused, he stands on foot
+        }
 
         // after a load only, with or without affects: the maximum is final now (the passives came with the skills)
         if (!_lifeToRestore) return;
@@ -5362,6 +5375,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             if (a.Type == MarkRow)
             {
                 RestoreMark(a);
+                continue;
+            }
+
+            if (a.Type == RidingRow)
+            {
+                _arrivesMounted = true; // after every row: a hired horse needs its ticket first
                 continue;
             }
 
@@ -5427,6 +5446,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
+        if (RidesThroughWarp) rows.Add(new AffectData(RidingRow, 0, 0, 0, 1, 0));
         if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
         return rows;
     }

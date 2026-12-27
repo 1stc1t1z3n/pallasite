@@ -11,7 +11,7 @@ namespace Pallasite.Game.Quest;
 
 /// <summary>
 /// The Stable Boy's training for the horse's levels 2 to 21 (docs/design/horse.md, "The levels"). A normal step (the level the horse gets: 2 to 10 and 12 to 20)
-/// is a ride to some places or a hunt, from the operator's <c>horse_tests.json</c>, done in the saddle; he reports to the Stable Boy and a roll of 50 % pays
+/// is a ride to some places or a hunt, from the operator's <c>horse_tests.json</c>, done in the saddle (a map change ends a ride, a hunt goes on); he reports to the Stable Boy and a roll of 50 % pays
 /// the medal and the level. A big step (11 and 21) takes the medal at the start, runs 30 real minutes by the server's clock, counts the party's kills, and
 /// pays yang and the old seal after a wait of 8 to 16 hours.
 /// </summary>
@@ -37,9 +37,10 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         if (Player is not PlayerEntity p) return;
         RegisterNpcClickEvent(Say(Texts.Horse.TrainName), p.HorseOptions.StableBoyVnum, TalkAsync, _ => HasOffer());
         RegisterEvent(QuestEventKind.Kill, e => KillAsync(e), e => !e.Called &&
-            (State.Name == "hunt" ? e.Own && e.Id == (uint)State.GetFlag("monster") : State.Name == "big" && File.BigTestOf(State.GetFlag("target")).Monsters.Contains(e.Id)));
-        RegisterEvent(QuestEventKind.Dismount, _ => DismountAsync(), _ => State.Name is "ride" or "hunt");
-        RegisterEvent(QuestEventKind.Logout, _ => { Reset(true); return Task.CompletedTask; }, _ => State.Name is "ride" or "hunt");
+            (State.Name == "hunt" ? e.Own && P.MountVnum != 0 && e.Id == (uint)State.GetFlag("monster") : State.Name == "big" && File.BigTestOf(State.GetFlag("target")).Monsters.Contains(e.Id)));
+        // a warp is neither getting off nor giving up for a hunt: he arrives in the saddle. A ride's places are on one map, so it ends
+        RegisterEvent(QuestEventKind.Dismount, _ => DismountAsync(), _ => State.Name == "ride" || State.Name == "hunt" && P.WarpTo is null);
+        RegisterEvent(QuestEventKind.Logout, _ => { Reset(true); return Task.CompletedTask; }, _ => State.Name == "ride" || State.Name == "hunt" && P.WarpTo is null);
         RegisterEvent(QuestEventKind.Placed, _ => PlacedAsync(), _ => State.Name == "ride"); // a place counts only when ridden to
         var rides = File.Rides;
         for (var i = 0; i < rides.Count; i++)
@@ -53,8 +54,9 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
             }
         }
 
-        // a test that was open when he left: a ride cannot go on (he walks in on foot), the big test goes on by the clock
-        if (State.Name is "ride" or "hunt") Reset(true); // the wait of a test that was open stays
+        // a test that was open when he left: a ride cannot go on, the big test goes on by the clock, a hunt is still open only after a warp
+        // (or a crash, and then its kills still count only in the saddle)
+        if (State.Name == "ride") Reset(true); // the wait of a test that was open stays
         else if (State.Name == "big") ArmTimer(quiet: true);
     }
 
@@ -190,6 +192,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         var o = p.HorseOptions;
         if (!string.IsNullOrEmpty(State.Name) || !HorseTestsFile.IsNormalLevel(target) || !File.HasTestFor(target)) p.SendText(Texts.Horse.TrainNoTest);
         else if (p.MountVnum == 0) p.SendText(Texts.Horse.TrainNeedRide);
+        else if (target <= 10 && RidesHere(p, target).Count == 0) p.SendText(Texts.Horse.TrainNoRideHere);
         else if (HorseRules.Health(p.Player, p.UtcNow.UtcDateTime, o) * 100 <= HorseRules.MaxHealth(p.Player.HorseLevel) * 10 ||
                  HorseRules.Stamina(p.Player, p.UtcNow.UtcDateTime, true, o) * 100 <= HorseRules.Full * 10) p.SendText(Texts.Horse.TrainTired);
         else if (Bag(p, o.MedalItem) is null) p.SendText(Texts.Horse.TrainNeedMedal);
@@ -205,7 +208,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
                 State.SetFlag("got", 0);
                 if (target <= 10)
                 {
-                    var routes = File.RideIndexesFor(target).ToList();
+                    var routes = RidesHere(p, target);
                     var route = routes[p.RollInclusive(0, routes.Count - 1)];
                     State.SetFlag("route", route + 1);
                     State.SetName("ride");
@@ -229,6 +232,9 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
 
         return Task.CompletedTask;
     }
+
+    /// <summary>The rides of this level on the map he stands on: a ride of another map would send him away (every kingdom has its Stable Boy)</summary>
+    private List<int> RidesHere(PlayerEntity p, int target) => [.. File.RideIndexesFor(target).Where(i => File.Rides[i].Map == p.Map?.Name)];
 
     private Task ArrivedAsync(int ride, int point)
     {
