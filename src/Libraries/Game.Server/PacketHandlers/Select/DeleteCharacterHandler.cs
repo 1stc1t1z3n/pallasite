@@ -75,7 +75,16 @@ public class DeleteCharacterHandler : IGamePacketHandler<DeleteCharacter>
             return;
         }
 
-        _services?.GetService<Marriages.MarriageService>()?.PartnerDeleted(player.Id); // the row went with him: his partner, if online, loses the pair
+        // the row went with him: his partner, if online, loses the pair. That is the world's, so it goes to the tick
+        if (_services?.GetService<Marriages.MarriageService>() is { } marriages)
+        {
+            await _services.GetRequiredService<SimulationThread>().RunAsync(() =>
+            {
+                marriages.PartnerDeleted(player.Id);
+                return Task.CompletedTask;
+            });
+        }
+
         ctx.Connection.Send(new DeleteCharacterSuccess { Slot = ctx.Packet.Slot });
     }
 }
