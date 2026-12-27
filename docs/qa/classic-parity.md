@@ -334,14 +334,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 38 |
+| PROVEN | 39 |
 | CONFIRMED | 77 |
 | TESTED | 50 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 12 |
 | UNKNOWN | 10 |
-| All | 217 |
+| All | 218 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
