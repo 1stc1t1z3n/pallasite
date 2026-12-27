@@ -137,7 +137,7 @@ step hunt was wolves_hunt { ... }
 |---|---|
 | `goal wolves: kill 15 wolf "Lobos" \| "Wolves"` | Also `kill 1 stone with party of 2`, `kill 20 archer alone` (only his own kills), `kill 5 imp even called` |
 | `goal claws: bring 5 claw to smith "..."` | Dragged onto the person. Taken and counted in one write unit |
-| `goal seen: arrive mill "..."` | also `level 30`, `use scroll`, `buy potion`, `wear helmet`, `raise skill`, `win duel level 10 other account`, `wait 2 hours` |
+| `goal seen: arrive mill "..."` | also `level 30`, `use scroll`, `buy potion`, `wear helmet`, `raise skill`, `finish duel level 10 other account` (won or lost)``, `wait 2 hours` |
 | `goal got: count 3 "..."` | A counter that the script raises (`add 1 to got`) |
 | `goal talk captain "..."`, `goal hand stone to smith "..."` | No name and no count: the line of the panel and the arrow. The event of that person takes it from there |
 | `back to captain "..." \| "..."` | Once all goals are done: the last line of the panel and the arrow |
@@ -738,7 +738,7 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | `sino_01` | a script | `map` | 4 | moved |
 | `sino_02` | a script | `buy`, `wear`, `has` | 4 | moved |
 | `sino_04` | script | `bring`, `drop`, `item ... for` by class and path | 1 | moved |
-| `sino_05`, `sino_06` | JSON | `kill ... with party of`, `win duel`, `item ... for` by class and path | 4 | to move |
+| `sino_05`, `sino_06` | a script | `kill ... with party of`, `finish duel` | 4 | moved |
 | `sino_07` | JSON | `server`, `notice` | 4 | to move |
 | `sino_d1` | JSON | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | to move |
 | New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |
