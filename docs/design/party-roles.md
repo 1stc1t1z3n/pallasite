@@ -65,7 +65,7 @@ Moving someone needs his yes, so there are guards of our own:
 * neither is in a dungeon, an arena, a duel or a war, in a fight (`CallFightSeconds`), or dead;
 * nothing open or pending on either side (a trade, a shop, the storage, the sash, a dialog, a reward: the shared list `WhyNot(Activity.Dungeon)`), asked when the call starts and again at the yes (the question itself is a dialog and is closed before the second look);
 * a free place within `CallRadius` of the leader, found among 12 around him, with a free straight walk from the leader to it;
-* a wait between calls (`CallWaitSeconds`), a longer one before the same member is asked again after a "no" or no answer (`CallRetrySeconds`), and a question to the member, with the same dialogue the dungeon entry uses: go, stay, or stay and do not be asked again (until he leaves the party); no answer in
+* a wait between calls (`CallWaitSeconds`), a longer one before the same member is asked again after a "no" or no answer (`CallRetrySeconds`), and a question to the member, with the same dialogue the dungeon entry uses: go, stay and do not be asked again (until he leaves the party), or stay (last: it is what closing the window answers); no answer in
   `CallAnswerSeconds` is a "no". The timer of a question is cancelled when the question ends, however it ends. When he says yes, everything is checked again, and he is put beside the leader on the same map (no reconnection).
 
 No packet is new.

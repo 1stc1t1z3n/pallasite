@@ -125,15 +125,15 @@ public partial class PlayerEntity
         {
             var answer = await quest.AskAsync([Texts.PartyCall.Question.Format(language, leader.Name)],
                 Texts.PartyCall.Yes.Format(language), Texts.PartyCall.No.Format(language), Texts.PartyCall.NoMore.Format(language));
-            if (answer is 0)
+            if (answer is Quest.QuestionAnswer.Yes)
             {
                 quest.EndQuest(); // the question is a dialog: it must not count against its own answer
                 _callQuest = null;
                 GoToLeader(leader);
             }
-            else if (answer is 1 or 2 || timedOut)
+            else if (answer is not null || timedOut)
             {
-                if (answer is 2) _callsRefusedFor = party;
+                if (answer is Quest.QuestionAnswer.Never) _callsRefusedFor = party;
                 leader.NoteNo(this);
             }
         }
