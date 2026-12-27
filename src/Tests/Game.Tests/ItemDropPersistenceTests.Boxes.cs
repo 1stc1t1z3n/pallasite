@@ -17,7 +17,7 @@ namespace Game.Tests;
 /// <summary>Opening a box (S2-68) with a real queue: one unit for the box that goes and what comes, the log, the refusals</summary>
 public partial class ItemDropPersistenceTests
 {
-    private const uint BOX = 27050, PRIZE = 27051, BIG_PRIZE = 27052;
+    private const uint BOX = 27050, PRIZE = 27051, BIG_PRIZE = 27052, KEY = 27053;
 
     private void BoxProtos()
     {
@@ -133,6 +133,70 @@ public partial class ItemDropPersistenceTests
         result.Should().Be(PlayerEntity.BoxResult.TooMuchYang);
         box.Count.Should().Be(1);
         _player.Player.Gold.Should().Be(1_999_999_900u);
+    }
+
+    private async Task<ItemInstance> KeyAsync(byte count)
+    {
+        _itemManager.GetItem(KEY).Returns(new ItemData { Id = KEY, Size = 1, Flags = 1 << 2 });
+        var key = new ItemInstance { ItemId = KEY, Count = count };
+        (await _player.Inventory.PlaceItemAsync(key)).Should().BeTrue();
+        await Queue.FlushAsync();
+        return key;
+    }
+
+    [Fact]
+    public async Task Chest_AskedAgainWhileBeingWritten_IsRefused_AndOneOfEachGoes()
+    {
+        var (box, key) = (await BoxAsync(2), await KeyAsync(2));
+        var group = Group(BoxRule.Special, new BoxEntry(BoxKind.Item, PRIZE, 1, 1));
+
+        var first = _player.OpenBoxAsync(box, group, key);
+        var again = await _player.OpenBoxAsync(box, group, key);
+
+        again.Should().Be(PlayerEntity.BoxResult.Unavailable);
+        (await first).Should().Be(PlayerEntity.BoxResult.Opened);
+        (await DbCountsAsync(BOX)).Should().Equal(1);
+        (await DbCountsAsync(KEY)).Should().Equal(1);
+        (await DbCountsAsync(PRIZE)).Should().Equal(1);
+    }
+
+    [Fact]
+    public async Task Chest_RefusedByTheDatabase_KeepsTheChestAndTheKey()
+    {
+        _player.Map = Substitute.For<IMap>();
+        var (box, key) = (await BoxAsync(2), await KeyAsync(2));
+        await FailOnAsync("INSERT Items");
+
+        var open = () => _player.OpenBoxAsync(box, Group(BoxRule.Special, new BoxEntry(BoxKind.Item, PRIZE, 1, 1)), key);
+
+        await open.Should().ThrowAsync<DeadLetterException>();
+        (box.Count, key.Count).Should().Be(((byte)2, (byte)2));
+        _player.IsHeld(key).Should().BeFalse();
+        await StopFailingAsync();
+        (await DbCountsAsync(BOX)).Should().Equal(2);
+        (await DbCountsAsync(KEY)).Should().Equal(2);
+    }
+
+    [Fact]
+    public async Task Chest_AndKey_AreNotStoredWhileTheWriteWaits()
+    {
+        StorageScene();
+        var (box, key) = (await BoxAsync(2), await KeyAsync(2));
+        await OpenStorageAsync();
+        var hold = HoldWrites("INSERT", "Items"); // the prize
+
+        var open = _player.OpenBoxAsync(box, Group(BoxRule.Special, new BoxEntry(BoxKind.Item, PRIZE, 1, 1)), key);
+        await ReachedAsync(hold);
+        await CheckinAsync(box, 0);
+        await CheckinAsync(key, 5);
+        hold.Gate.Set();
+
+        (await open).Should().Be(PlayerEntity.BoxResult.Opened);
+        await Queue.FlushAsync();
+        (await StoredAsync()).Should().BeEmpty();
+        (await DbCountsAsync(BOX)).Should().Equal(1);
+        (await DbCountsAsync(KEY)).Should().Equal(1);
+        (await DbCountsAsync(PRIZE)).Should().Equal(1);
     }
 
     [Fact]

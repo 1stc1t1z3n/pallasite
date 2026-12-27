@@ -101,7 +101,7 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'hand', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
     [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
@@ -134,7 +134,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back', 'bonus' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -644,6 +644,67 @@ public sealed class QuestScriptTests
         Compile(Good.Replace("    level 5\n", "    level 5\n    repeats\n", StringComparison.Ordinal).Replace("finish {\n                    experience 100", "pay x {\n                    take 5 yang", StringComparison.Ordinal))
             .Faults.Should().Contain(f => f.Contains("'pay' pays once ever", StringComparison.Ordinal));
 
+    /// <summary>What lasts is one of a closed list, given once by a payment that has a name</summary>
+    [Theory]
+    [InlineData("once", "finish last", "bonus life 100", null)]
+    [InlineData("once", "pay last", "bonus life 100\nbonus attack_speed 5", null)]
+    [InlineData("once", "finish", "bonus life 100", "give this 'finish' a name")]
+    [InlineData("once", "finish last", "bonus live 100", "there is no bonus 'live'.")]
+    [InlineData("once", "finish last", "bonus life 0", "the bonus goes from 1 to 100000")]
+    [InlineData("once", "finish last", "bonus life", "the bonus is missing")]
+    [InlineData("once", "finish last", "bonus life 1\nbonus life 2", "'bonus life' is there twice")]
+    [InlineData("once", "together", "take 1 potion\nbonus life 1", "Prizes are in 'pay' and 'finish'")]
+    [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"", "finish last", "bonus life 100", "a lasting bonus is given once")]
+    [InlineData("repeats", "finish last", "take 1 potion\nbonus life 100", "a lasting bonus is given once")]
+    public void ALastingBonus_IsOneOfTheList_GivenOnceUnderAName(string start, string how, string prize, string? fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("    level 5\n", $"    level 5\n    {start}\n", StringComparison.Ordinal)
+            .Replace("finish {\n                    experience 100\n                    item 2 potion", $"{how} {{\n{prize}", StringComparison.Ordinal));
+
+        if (fault is not null) faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+        else if (how == "pay last") faults.Should().OnlyContain(f => f.Contains("can never leave it", StringComparison.Ordinal));
+        else
+        {
+            faults.Should().BeEmpty();
+            quest!.Script!.Bonuses.Should().Equal(("paid_last", new ScriptBonus("life", 100)));
+            quest.Script.Pays.Should().ContainSingle(p => p.Finishes);
+        }
+    }
+
+    /// <summary>One payment, saved once, cannot stand for two bonuses: which one he has could not be told</summary>
+    [Fact]
+    public void APieceThatPaysTwoBonuses_UnderOneName_IsRefused()
+    {
+        var script = Good.Replace("start {", "piece prize(how_much) {\n    finish last {\n        bonus life how_much\n    }\n}\n\nstart {", StringComparison.Ordinal)
+            .Replace("finish {\n                    experience 100\n                    item 2 potion\n                }", "prize(100)", StringComparison.Ordinal);
+
+        Compile(script).Faults.Should().BeEmpty();
+        Compile(script.Replace("option \"Depois.\"", "option \"Antes.\" | \"Before.\" {\n prize(200)\n }\n option \"Depois.\"", StringComparison.Ordinal)).Faults.Should().Contain(f => f.Contains("both saved as 'paid_last'", StringComparison.Ordinal));
+    }
+
+    /// <summary>No script gives a lasting bonus until the realm names it, and all of them together stay under the value it wrote</summary>
+    [Fact]
+    public void LastingBonuses_AreOffUntilTheRealmNamesThem_AndSummedOverItsQuests()
+    {
+        QuestDefinition Of(int life) => Compile(Good.Replace("finish {\n                    experience 100", $"finish last {{\n                    bonus life {life}", StringComparison.Ordinal)).Quest!;
+        string[] Checked(QuestLimits limits, params QuestDefinition[] quests)
+        {
+            var report = new ContentReport();
+            QuestCheck.LastingBonuses(quests, limits, report);
+            return [.. report.Faults.Select(f => f.Message)];
+        }
+
+        Checked(new QuestLimits(), Of(100)).Should().ContainSingle().Which.Should().Contain("allows no script to");
+        Checked(new QuestLimits { LastingBonuses = { ["mana"] = 500 } }, Of(100)).Should().ContainSingle();
+        var limits = new QuestLimits { LastingBonuses = { ["life"] = 250 } };
+        Checked(limits, Of(100), Of(150)).Should().BeEmpty();
+        Checked(limits, Of(100), Of(151)).Should().ContainSingle().Which.Should().Contain("give 251 of 'life'");
+
+        limits.LastingBonusesAreValid.Should().BeTrue();
+        new QuestLimits { LastingBonuses = { ["lives"] = 5 } }.LastingBonusesAreValid.Should().BeFalse();
+        new QuestLimits { LastingBonuses = { ["life"] = 0 } }.LastingBonusesAreValid.Should().BeFalse();
+    }
+
     /// <summary>Back to before the first step, from a step or in the place of accepting; an offer may end with no question, but not always</summary>
     [Theory]
     [InlineData("            stop\n", "            go start\n", null)]
@@ -976,6 +1037,17 @@ public sealed class QuestScriptTests
         }
     }
 
+    [Theory]
+    [InlineData("biologist")]
+    [InlineData("horse-training")]
+    public void TheWholeScriptOfAPage_IsRightAndInForm(string page)
+    {
+        var script = File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", $"{page}.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+
+        Compile(script, page.Replace("horse-", "horse_", StringComparison.Ordinal) + ".quest").Faults.Should().BeEmpty();
+        ScriptTools.Format(script).Should().Be(script);
+    }
+
     [Fact]
     public void TheShippedScripts_AreRightAndInForm()
     {
@@ -1026,6 +1098,57 @@ public sealed class QuestScriptTests
         var script = Compile(Good).Quest!.Script!;
         ScriptTools.Describe(script, pt: false, new GameMarkNames(null, null)).Should().Be("The Hunt (hunt)\n  Who: captain (20355), level 5+\n  field: kill 10 wolf (102) or wolf (103). Then back to captain (20355)\n  Prize: 100 experience, 2 potion (27001)\n");
         ScriptTools.Describe(script, pt: true, new GameMarkNames(null, null)).Should().StartWith("A Caçada (hunt)\n  Quem: captain (20355), nível 5+\n  field: matar 10 wolf (102)");
+    }
+
+    private static readonly string Handed = Good.Replace("item potion = 27001", "item potion = 27001\nitem claw = 30028", StringComparison.Ordinal)
+        .Replace("    goal wolves: kill 10 wolf \"Lobos\" | \"Wolves\"\n", "    goal claws: hand 5 claw to captain \"Garras\" | \"Claws\"\n    drop claw from wolf 20% up to 5\n    note \"Pouco\" | \"Few\" if tries < 2\n\n    on hand claw to captain {\n        together {\n            take 1 claw\n            add 1 to claws\n        }\n    }\n", StringComparison.Ordinal)
+        .Replace("wolves", "claws", StringComparison.Ordinal);
+
+    /// <summary>What a person takes from the hand is an event: it says what is taken and what counts</summary>
+    [Fact]
+    public void WhatIsHandedOver_IsAnEvent_ReadAndTold()
+    {
+        var (quest, faults) = Compile(Handed);
+
+        faults.Should().BeEmpty();
+        var step = quest!.Script!.Steps[0];
+        step.Hands.Should().ContainSingle(h => h.Item == 30028 && h.Person == "captain");
+        step.Notes.Should().ContainSingle();
+        quest.Script.Taken.Should().Contain(30028u, "a realm item with this number is checked like any other that a script takes");
+        ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("hand 5 claw (30028) to captain (20355)");
+        ScriptTools.Format(Handed).Should().Contain("on hand claw to captain {");
+    }
+
+    [Theory]
+    [InlineData("on hand claw to captain {", "on hand potion to captain {", "has no 'on hand' for it.")]
+    [InlineData("on hand claw to captain {", "on hand claw to smith {", "has no 'on talk smith': who only talks to him hears nothing.")]
+    [InlineData("on hand claw to captain {", "on hand claw to captain {\n stop\n }\n on hand claw to captain {", "has an 'on hand claw to captain' already.")]
+    [InlineData("on hand claw to captain {", "on hand clew to captain {", "there is no item called 'clew' in this quest. Did you mean 'claw'?")]
+    [InlineData("hand 5 claw to captain", "bring 5 claw to captain", "Write 'hand' in the goal, or take the event out.")]
+    [InlineData(" if tries < 2", "", "the line ends too early: 'if' is missing.")]
+    [InlineData("\"Pouco\" | \"Few\"", "\"{tries} de {left:claws}\" | \"{tries} of {left:claws}\"", "names one thing that changes at most.")]
+    public void AWrongHand_IsSaid(string from, string to, string fault)
+    {
+        Handed.Should().Contain(from);
+
+        Compile(Handed.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
+    /// <summary>A payment that stands for one told by other numbers: they are asked once, and may not be still names of the quest</summary>
+    [Theory]
+    [InlineData("pay y was paid when part > 1 and c2 is 1", "")]
+    [InlineData("pay y was paid when wolves > 1", "'wolves' is still a name of this quest, so it does not say what was paid before.")]
+    [InlineData("pay y was paid when part", "the line ends too early: 'is' is missing.")]
+    public void APaymentToldByOtherNumbers_IsRead(string pay, string fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("if not done {", pay + " {\n yang 1\n}\nif not done {", StringComparison.Ordinal));
+
+        if (fault.Length > 0) faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+        else
+        {
+            quest!.Script!.PaidWhen.Should().ContainSingle(p => p.Mark == "paid_y" && p.When.Length == 2);
+            quest.Script.OldFlags.Should().BeEquivalentTo("part", "c2");
+        }
     }
 
     /// <summary>What is brought and what falls are read, told in the summary, and there for the checks of the realm's items</summary>

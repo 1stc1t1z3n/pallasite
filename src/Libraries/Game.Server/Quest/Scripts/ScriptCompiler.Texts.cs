@@ -259,11 +259,13 @@ internal sealed partial class ScriptCompiler
             var (kind, rest) = (body[..colon], body[(colon + 1)..]);
             var bar = rest.IndexOf('|', StringComparison.Ordinal);
             var (name, words) = bar < 0 ? (rest, "") : (rest[..bar], rest[bar..]);
-            var word = at with { Text = name, Kind = TokenKind.Word };
+            // in a piece the name may be what it was given: that is another one at each call and the text is one, so it goes in as what changes
+            var scoped = token.Scope?.Given.TryGetValue(name, out var given) == true && given is [{ Kind: TokenKind.Word }];
+            var word = scoped ? token.Scope!.Given[name][0] : at with { Text = name, Kind = TokenKind.Word };
             if (kind is not ("left" or "count")) marks.Add($"{{{kind}:{name}}}");
             switch (kind)
             {
-                case "item" when Known(_items, word, "item") is { Length: > 1 } each:
+                case "item" when Known(_items, word, "item") is var each && (each.Length > 1 || scoped && words.Length == 0):
                     names.Add($"item:{name}");
                     if (words.Length > 0) into.Append(words[1..]); // one word for the item of every class: "armour"
                     else Place(body, new ScriptArg(null, null) { Item = each });
@@ -282,11 +284,13 @@ internal sealed partial class ScriptCompiler
                 case "key": into.Append('{').Append(body).Append('}'); break;
                 case "count":
                     if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{count:{name}}} takes no words: it is always the same number, so write the word beside it.");
-                    into.Append(Known(_goals, word, "goal").Goal.Count);
+                    var most = Known(_goals, word, "goal").Goal.Count;
+                    if (scoped) Place(body, new ScriptArg((_, _) => most, null));
+                    else into.Append(most);
                     break;
-                case "left" when _saved.TryGetValue(name, out var moment) && moment.Time:
+                case "left" when _saved.TryGetValue(word.Text, out var moment) && moment.Time:
                     if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{left:{name}}} takes no words: it is a time, such as '1 h 5 min'.");
-                    Place(body, new ScriptArg(null, null) { Until = (q, run) => run?.Get(name) ?? q.State.GetFlag(name) });
+                    Place(body, new ScriptArg(null, null) { Until = (q, run) => run?.Get(moment.Name) ?? q.State.GetFlag(moment.Name) });
                     break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
@@ -297,7 +301,7 @@ internal sealed partial class ScriptCompiler
                 default: throw new ScriptFault(at, "unknown_name", $"'{{{kind}:...}}' is not a mark. There are item, monster, npc, key, count and left.");
             }
 
-            if (bar < 0 && kind is ("item" or "monster" or "npc")) bare.Add((kind, name));
+            if (bar < 0 && !scoped && kind is ("item" or "monster" or "npc")) bare.Add((kind, name));
         }
 
         return (into.ToString(), names, marks, bare);

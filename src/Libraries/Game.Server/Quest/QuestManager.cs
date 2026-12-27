@@ -270,6 +270,9 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
     {
         var flags = script.FlagWas.Where(w => state.GetFlag(w.Key) != 0 && w.Value.Exists(now => !state.HasFlag(now)))
             .SelectMany(w => w.Value.Where(now => !state.HasFlag(now)).Select(now => (now, state.GetFlag(w.Key))).Prepend((w.Key, 0))).ToArray();
+        // what was paid under other numbers is marked, and in the same change those numbers go: nothing asks them again
+        flags = [.. flags, .. script.PaidWhen.Where(p => !state.HasFlag(p.Mark) && Array.TrueForAll(p.When, x => state.GetFlag(x.Flag) is var held && (x.Above ? held > x.Value : held == x.Value))).Select(p => (p.Mark, 1)),
+            .. script.OldFlags.Where(state.HasFlag).Select(f => (f, 0))];
         var name = script.StepWas.GetValueOrDefault(state.Name)?.Find(was => Array.TrueForAll(was.When, x => state.GetFlag(x.Flag) == x.Value))?.Now ?? state.Name;
         if (flags.Length > 0 || name != state.Name) state.TryTransition(state.Name, name, flags);
     }

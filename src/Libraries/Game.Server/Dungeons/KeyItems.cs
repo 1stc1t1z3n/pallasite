@@ -19,7 +19,6 @@ internal static class KeyItems
         if (Get<INpcShopProvider>() is { } shops) all.UnionWith(shops.Shops.SelectMany(s => s.Items).Select(i => i.Item));
         if (Get<DungeonManager>() is { } dungeons) all.UnionWith(dungeons.PrizeItems);
         if (Get<IQuestManager>() is Quest.QuestManager quests) all.UnionWith(quests.FileItems);
-        if (Get<Biologist.BiologistService>() is { } biologist) all.UnionWith(biologist.File.Items());
         if (Get<Fishing.FishingService>() is { } fishing) all.UnionWith(fishing.File.Items());
         if (Get<Mining.MiningService>() is { } mining) all.UnionWith(mining.File.Items());
         if (Get<IOptions<GameOptions>>()?.Value is { } options)

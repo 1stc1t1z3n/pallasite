@@ -510,6 +510,45 @@ public sealed class HorseTrainingTests
         s.Has(TestServer.HorseSeal).Should().BeTrue("nothing else is lost");
     }
 
+    /// <summary>What was asked for one level pays that level: a horse that changed since is not raised for the old price, and a dead one is not brought back by it</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheLevel_IsGivenOnlyToTheHorseThatBegan_AndOnlyAliveAsync(bool shipped)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Train12", 10, shipped ? Shipped() : Guide(), shipped ? "shipped/horse_training.quest" : "horse_training.quest", ct: ct);
+        await using var _s = server;
+        await using var _b = s;
+        await s.RollAsync(1);
+        foreach (var item in (uint[])[TestServer.HorseMedal, TestServer.HorseSeal, TestServer.HorseBook]) await server.GiveItemAsync(s.P, item);
+
+        async Task RefusedAsync(string step, int target, byte horse, string said, string then, bool dead = false)
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                s.P.GiveHorse(horse);
+                s.P.Player.HorseLevel = horse; // GiveHorse keeps the better one
+                if (dead) s.P.Player.HorseHealth = 0;
+                s.Quest.State.SetFlag("target", target);
+                s.Quest.State.SetName(step);
+            });
+            await s.TalkAsync(said);
+            await s.WaitAsync(then);
+            (await server.ReadAsync(() => (s.P.Player.HorseLevel, s.P.Player.HorseHealth > 0, s.P.Player.Gold))).Should().Be((horse, !dead, 5_000_000u));
+            (await server.ReadAsync(() => s.Has(TestServer.HorseMedal) && s.Has(TestServer.HorseSeal) && s.Has(TestServer.HorseBook))).Should().BeTrue("nothing is taken");
+        }
+
+        const string Changed = "O nível do teu cavalo mudou entretanto", Dead = "O teu cavalo tem de estar vivo.";
+        await RefusedAsync("bigwait", 11, 10, Dead, "bigwait", dead: true);
+        await RefusedAsync("bigwait", 21, 20, Dead, "bigwait", dead: true);
+        await RefusedAsync("bigwait", 11, 20, Changed, "");
+        await RefusedAsync("bigwait", 21, 10, Changed, "");
+        if (shipped) return;
+        await RefusedAsync("back", 0, 5, Dead, "back", dead: true);
+        foreach (var level in (byte[])[10, 20]) await RefusedAsync("back", 0, level, Changed, "");
+    }
+
     /// <summary>What the quest saved before it was a script is read as it is: each player goes on where he was. A ride and a hunt end at any login, as they did</summary>
     [Fact]
     public async Task EverySavedState_OfTheQuestBeforeItWasAScript_PlaysOnAsync()

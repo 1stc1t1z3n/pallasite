@@ -160,8 +160,19 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
+    /// <summary>The chests and their keys, matched by the first value; the gold chest gives a sword, the silver one 777 yang</summary>
+    public const uint GoldChest = 50006, SilverChest = 50007, GoldKey = 50008, SilverKey = 50009;
+
+    /// <summary>A key and a chest whose first value is 0: they never match</summary>
+    public const uint BlankKey = 50015, BlankChest = 50016;
+
     /// <summary>The group of <see cref="PrizeBox"/></summary>
-    public const string SpecialItemGroup = "Group PrizeBox\n{\n\tVnum\t27060\n\tType\tpct\n\t1\t10\t1\t100\n\t2\t1\t777\t100\n}\n";
+    public const string SpecialItemGroup = "Group PrizeBox\n{\n\tVnum\t27060\n\tType\tpct\n\t1\t10\t1\t100\n\t2\t1\t777\t100\n}\n" +
+        "Group GoldChest\n{\n\tVnum\t50006\n\tType\tpct\n\t1\t10\t1\t100\n}\n" +
+        "Group SilverChest\n{\n\tVnum\t50007\n\tType\tpct\n\t1\t1\t777\t100\n}\n" +
+        // a group on a key and on the blank chest: neither may be opened by it
+        "Group KeyAsBox\n{\n\tVnum\t50008\n\tType\tpct\n\t1\t10\t1\t100\n}\n" +
+        "Group BlankChest\n{\n\tVnum\t50016\n\tType\tpct\n\t1\t10\t1\t100\n}\n";
 
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
@@ -729,7 +740,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData RefinedOreProto = new() { Id = RefinedOre, Name = "Refined Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RawOre2Proto = new() { Id = RawOre2, Name = "Raw Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RefinedOre2Proto = new() { Id = RefinedOre2, Name = "Refined Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
-        private static ItemData BioProto(uint id) => new() { Id = id, Name = "Bio " + id, Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP) }; // what a quest drops is bound
+        private static ItemData BioProto(uint id) => new() { Id = id, Name = "Bio " + id, TranslatedName = "Bio " + id, Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP) }; // what a quest drops is bound
         private static readonly ItemData BioPiece1Proto = BioProto(BioPiece1), BioStone1Proto = BioProto(BioStone1), BioBox1Proto = BioProto(BioBox1), BioElixirProto = BioProto(BioElixir), BioPiece2Proto = BioProto(BioPiece2), BioStone2Proto = BioProto(BioStone2);
         private static readonly ItemData SpiritStoneProto = new() { Id = SpiritStone, Name = "Spirit Stone", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
 
@@ -797,6 +808,14 @@ public sealed class TestServer : IAsyncLifetime
             Id = 27005, Name = "Blue Potion(M)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
             Values = [0, 100, 0, 0, 0, 0],
         };
+
+        private static readonly ItemData GoldChestProto = Stackable(new() { Id = GoldChest, Name = "Gold Chest", Size = 1, Type = (byte)EItemType.TREASURE_BOX, Values = [1, 0, 0, 0, 0, 0] });
+        private static readonly ItemData SilverChestProto = Stackable(new() { Id = SilverChest, Name = "Silver Chest", Size = 1, Type = (byte)EItemType.TREASURE_BOX, Values = [2, 0, 0, 0, 0, 0] });
+        private static readonly ItemData GoldKeyProto = Stackable(new() { Id = GoldKey, Name = "Gold Key", Size = 1, Type = (byte)EItemType.TREASURE_KEY, Values = [1, 0, 0, 0, 0, 0], SellPrice = 1000 });
+        private static readonly ItemData SilverKeyProto = Stackable(new() { Id = SilverKey, Name = "Silver Key", Size = 1, Type = (byte)EItemType.TREASURE_KEY, Values = [2, 0, 0, 0, 0, 0] });
+
+        private static readonly ItemData BlankKeyProto = Stackable(new() { Id = BlankKey, Name = "Blank Key", Size = 1, Type = (byte)EItemType.TREASURE_KEY });
+        private static readonly ItemData BlankChestProto = Stackable(new() { Id = BlankChest, Name = "Blank Chest", Size = 1, Type = (byte)EItemType.TREASURE_BOX });
 
         private static readonly ItemData PrizeBoxProto = new()
         {
@@ -924,7 +943,7 @@ public sealed class TestServer : IAsyncLifetime
             RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            PrizeBox => PrizeBoxProto, GoldChest => GoldChestProto, SilverChest => SilverChestProto, GoldKey => GoldKeyProto, SilverKey => SilverKeyProto, BlankKey => BlankKeyProto, BlankChest => BlankChestProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
