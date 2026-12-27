@@ -73,6 +73,13 @@ public static partial class Texts
             "Há algo por te devolver: fala com a Old Lady quando tiveres espaço e o anel de casamento na mochila.",
             "Something is still owed to you: talk to the Old Lady when you have room and the Wedding Ring in your bag.");
 
+        public static readonly Text ChoiceMusic = new("marriage.choice-music", "Tocar a marcha nupcial", "Play the wedding march");
+        public static readonly Text ChoiceStopMusic = new("marriage.choice-stop-music", "Parar a música", "Stop the music");
+        public static readonly Text ChoiceNight = new("marriage.choice-night", "Fazer cair a noite", "Let the night fall");
+        public static readonly Text ChoiceDay = new("marriage.choice-day", "Trazer o dia", "Bring back the day");
+        public static readonly Text ChoiceSnow = new("marriage.choice-snow", "Fazer nevar", "Let it snow");
+        public static readonly Text ChoiceStopSnow = new("marriage.choice-stop-snow", "Parar a neve", "Stop the snow");
+
         public static readonly Text ChoiceAttend = new("marriage.choice-attend", "Assistir a um casamento", "Attend a wedding");
 
         public static readonly Text HallFull = new("marriage.hall-full", "O salão está cheio.", "The hall is full.");

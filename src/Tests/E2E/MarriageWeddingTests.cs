@@ -377,6 +377,45 @@ public sealed class MarriageWeddingTests
     }
 
     [Fact]
+    public async Task TheCoupleSetsMusicNightAndSnow_ForWhoIsThereAndWhoComesLater_AndLeavingPutsThemBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), more: o => o.Marriage.WeddingMusic = "wedding.mp3");
+        await using var c = await CoupleAsync(server, "Neve1", "Neve2", ct);
+        var (guest, _) = await server.EnterGameAsync("conviva3", "Conviva3", ct);
+        await using var _guest = guest;
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var planner = await PlannerOfAsync(server, c.PA);
+        static Task SaidAsync(HeadlessClient bot, string line, CancellationToken ct) => bot.WaitForAsync<ChatOutcoming>(m => m.Message == line, Timeout, ct);
+
+        foreach (var (choice, label, line) in new[]
+                 {
+                     (1, Texts.Marriage.ChoiceMusic, "PlayMusic 1 wedding.mp3"), (2, Texts.Marriage.ChoiceNight, "DayMode dark"), (3, Texts.Marriage.ChoiceSnow, "xmas_snow 1"),
+                     (3, Texts.Marriage.ChoiceStopSnow, "xmas_snow 0"), (3, Texts.Marriage.ChoiceSnow, "xmas_snow 1"),
+                 })
+        {
+            await c.A.SendAsync(new ClickNpc { Vid = planner }, ct);
+            await c.A.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(label), StringComparison.Ordinal), Timeout, ct);
+            await c.A.AnswerQuestAsync((byte)choice, ct);
+            await SaidAsync(c.A, line, ct);
+            await SaidAsync(c.B, line, ct);
+        }
+
+        await guest.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+        await guest.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
+        await guest.AnswerQuestAsync(2, ct);
+        await guest.WaitForAsync<QuestScript>(s => s.Source.Contains("Neve1 & Neve2", StringComparison.Ordinal), Timeout, ct);
+        await guest.AnswerQuestAsync(0, ct);
+        await server.FollowWarpAsync("conviva3", guest, "Conviva3", ct);
+        foreach (var line in new[] { "PlayMusic 1 wedding.mp3", "DayMode dark", "xmas_snow 1" }) await SaidAsync(guest, line, ct);
+
+        // he leaves: normal again before he goes
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Conviva3")).LeaveCopy());
+        foreach (var line in new[] { "PlayMusic 0 wedding.mp3", "DayMode light", "xmas_snow 0" }) await SaidAsync(guest, line, ct);
+    }
+
+    [Fact]
     public async Task WhoDiesInTheHall_AndRestartsInTown_LeavesIt_AndMayGoBackAsync()
     {
         var ct = TestContext.Current.CancellationToken;

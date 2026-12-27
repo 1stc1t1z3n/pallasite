@@ -180,9 +180,19 @@ public class MarriageQuest : Quest
 
         var married = view.State == MarriageState.Married;
         var action = married ? Texts.Marriage.ChoiceEndWedding : Texts.Marriage.ChoiceMarry;
-        if (await ChoiceAsync(false, action.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language)) != 0)
+        // the two, married or about to be, also set the hall's music (when the server has a file for it), night and snow: free, on and off
+        var mood = wedding.Copy.Mood;
+        List<(WeddingMood Mood, Text Label)> moods =
+        [
+            (WeddingMood.Night, (mood & WeddingMood.Night) != 0 ? Texts.Marriage.ChoiceDay : Texts.Marriage.ChoiceNight),
+            (WeddingMood.Snow, (mood & WeddingMood.Snow) != 0 ? Texts.Marriage.ChoiceStopSnow : Texts.Marriage.ChoiceSnow),
+        ];
+        if (_options.WeddingMusic.Length > 0) moods.Insert(0, (WeddingMood.Music, (mood & WeddingMood.Music) != 0 ? Texts.Marriage.ChoiceStopMusic : Texts.Marriage.ChoiceMusic));
+        var picked = await ChoiceAsync(false, [.. moods.Select(x => x.Label).Prepend(action).Append(Texts.Marriage.ChoiceClose).Select(x => x.Format(Player.Language))]);
+        if (picked != 0)
         {
             Done(true);
+            if (picked <= moods.Count && service.WeddingOf(view.RowId) == wedding && asker.Map == wedding.Copy) wedding.Copy.Mood ^= moods[picked - 1].Mood;
             return;
         }
 

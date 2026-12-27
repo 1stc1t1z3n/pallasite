@@ -92,8 +92,10 @@ there for the vows is our choice, so that nobody collects potions by walking thr
 reward at that moment, gets a line and no potions. One wedding gives at most `MaxGuests` x `GuestGiftCount` potions (250 with the defaults). The list
 shows the first 20 weddings (our choice) and leaves out a couple when one of the two is hidden from who asks.
 
-**Not built yet:** the march, night and snow (they need the
-packets of part M9).
+**Music, night, snow.** At the Planner either of the two, before or after the vows, switches the wedding march, the night and the snow of their hall on and
+off, for free. The German and French wikis name the three at the Planner; no public source says whether one of the two is enough, when, or what it costs.
+Everybody in the hall sees them, also who comes in later; whoever leaves gets the normal ones back. The march is offered when `WeddingMusic` names the
+client's file (no public source for its name, so it is empty by default).
 
 ## 3. Love points, the lovers' items, the ring
 
@@ -225,7 +227,7 @@ not in it. With several processes, a partner on another one reads
 as not in the game too.
 
 The client draws the heart and its grade from the points, and puts the partner under "Family" in the friend list itself. The name box and the yes or no
-are the NPC dialog. Not sent yet: the wedding map's music, night and snow.
+are the NPC dialog. In a wedding hall, command lines of the chat (`ChatOutcoming`, `TPacketGCChat`): `PlayMusic <0|1> <file>`, `DayMode light` or `dark`, `xmas_snow <0|1>`.
 
 ## 6. Our choices
 
@@ -269,4 +271,4 @@ Section 2 has the rules. Built: the options, the copy of the wedding map, the st
 (`E2E/MarriageWeddingTests`). To build:
 
 7. **Guests** (built): the Old Lady's list of weddings, watchers below level 10, emotions without a mask.
-8. **Music, night, snow**: with the packets of M9.
+8. **Music, night, snow** (built).
