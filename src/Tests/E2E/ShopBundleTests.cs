@@ -1,0 +1,79 @@
+using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.Game;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>The bundle: a double-click has the client open its shop window (docs/design/private-shops.md)</summary>
+public sealed class ShopBundleTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    private static Task<ChatOutcoming> WindowAsync(HeadlessClient bot, CancellationToken ct) =>
+        bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.COMMAND && m.Message == "OpenPrivateShop", Timeout, ct);
+
+    private static Task<ChatOutcoming> ToldAsync(HeadlessClient bot, Text text, CancellationToken ct) =>
+        bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt), Timeout, ct);
+
+    private static Task DoubleClickAsync(HeadlessClient bot, SetItem item, CancellationToken ct) =>
+        bot.SendAsync(new ItemUse { Window = item.Window, Position = item.Position }, ct);
+
+    [Fact]
+    public async Task TheBundle_OpensTheWindow_AndOneIsSpentOnlyWhenTheShopOpensAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.PrivateShops.RequiredItem = TestServer.Bundle };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("vendedor", "Vendedor", ct);
+        await using var __ = bot;
+        var player = (PlayerEntity)server.Player("Vendedor");
+        var bundle = await server.GiveItemAsync(player, TestServer.Bundle, i => i.Count = 2);
+        var shown = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Bundle, Timeout, ct);
+        await server.GiveItemAsync(player, TestServer.Sword);
+        var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+
+        var window = WindowAsync(bot, ct);
+        await DoubleClickAsync(bot, shown, ct);
+        await window;
+        bundle.Count.Should().Be(2);
+
+        await bot.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 300, DisplayPosition = 0 }]
+        }, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Timeout, ct);
+        await server.OnTheTickAsync(() => bundle.Count.Should().Be(1));
+
+        var closeFirst = ToldAsync(bot, Texts.Items.CloseShopFirst, ct);
+        await DoubleClickAsync(bot, shown, ct);
+        await closeFirst;
+    }
+
+    [Fact]
+    public async Task WithTheBodyArmourOn_TheWindowDoesNotOpenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => (o.PrivateShops.RequiredItem, o.PrivateShops.BodyArmourOff) = (TestServer.Bundle, true) };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("armado", "Armado", ct);
+        await using var __ = bot;
+        var player = (PlayerEntity)server.Player("Armado");
+        await server.GiveItemAsync(player, TestServer.Bundle);
+        var bundle = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Bundle, Timeout, ct);
+        await server.GiveItemAsync(player, TestServer.Armour);
+        var armour = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour, Timeout, ct);
+        await DoubleClickAsync(bot, armour, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Body is not null), "the armour worn", ct);
+
+        var told = ToldAsync(bot, Texts.PrivateShops.ArmourOn, ct);
+        await DoubleClickAsync(bot, bundle, ct);
+        await told;
+    }
+}
