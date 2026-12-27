@@ -186,7 +186,7 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Bag | 4 pages of 45; the first two are free, the third and fourth are opened with an item | [inventory] | 4 pages, all open: our choice; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | DIFFERENT ON PURPOSE |
+| Bag | 4 pages of 45; the first two are free, the third and fourth are opened with an item | [inventory] | 4 pages, all open: our choice (27 Dec 2026), as the client shows four and characters keep items on the third and fourth, which closing would lock away; the item that opens pages can come later as an option; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | DIFFERENT ON PURPOSE |
 | Largest stack | 200 | no public source | `S/PlayerUtils/Inventory.cs:426` | CP `OtherConfirmedNumbers` | TESTED |
 | Most yang held | 1,999,999,999 | [shop] | `S/YangLimit.cs:12` | CP `YangAndShopLimits`, `YangLimitTests` | PROVEN |
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | TESTED |

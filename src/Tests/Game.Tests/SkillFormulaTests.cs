@@ -19,7 +19,7 @@ public class SkillFormulaTests
     [InlineData("(1+2)*3", 9)]
     [InlineData("10-4-3", 3)]
     [InlineData("64/4/2", 8)]
-    [InlineData("2^3^2", 64)] // left associative, as the original
+    [InlineData("2^3^2", 64)] // left associative
     [InlineData("2^-1", 0.5)]
     [InlineData("-2^2", -4)]
     [InlineData("-(1+9*k)", -5.5)]
@@ -103,8 +103,8 @@ public class SkillFormulaTests
         Enumerable.Range(0, page.Length).Select(level => SkillFormula.ClassSkillK(level, 1)).Should().Equal(page);
     }
 
-    // Formulas from the original skill_proto; expected values as the original server gives them
-    // (docs/qa/reference-client-validation.md), truncated to integers.
+    // Skill formulas in the shape of the skill table, with the whole number each gives at a skill level, rider level, STR
+    // and INT (no public source)
     [Theory]
     // Berserk (vnum 3) M1: ATT_SPEED, MOV_SPEED, duration, SP, cooldown
     [InlineData("50*k", 20, 0, 0, 0, 25)]
@@ -126,7 +126,7 @@ public class SkillFormulaTests
     [InlineData("(iq*0.3+5)*(2*k+0.5)/(k+1.5)", 20, 0, 0, 60, 17)]
     [InlineData("60+200*k", 20, 0, 0, 60, 160)]
     [InlineData("40+160*k", 20, 0, 0, 60, 120)]
-    public void MatchesOriginalServer(string formula, int skillLevel, int lv, int str, int iq, int expected)
+    public void SkillFormulasGiveTheseNumbers(string formula, int skillLevel, int lv, int str, int iq, int expected)
     {
         var vars = new SkillFormulaVariables { K = SkillFormula.ClassSkillK(skillLevel, 1), Lv = lv, Str = str, Iq = iq };
 
