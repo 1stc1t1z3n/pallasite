@@ -119,7 +119,7 @@ public sealed class TwoPathsQuestTests
         // a called wolf does not count; 14 do not pay; the 15th does
         await KillWolvesAsync(server, s, 1, called: true, ct);
         await KillWolvesAsync(server, s, 14, called: false, ct);
-        s.Quest.State.GetFlag("wolves").Should().Be(14);
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("wolves").Should().Be(14));
         (await TalkAsync(s, "Ainda faltam 1", ct)).Text.Should().Contain("Ainda faltam 1 Lobos");
         await s.Bot.ContinueQuestAsync(ct);
         await KillWolvesAsync(server, s, 1, called: false, ct);

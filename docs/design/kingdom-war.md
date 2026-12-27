@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5); round two, the last boss, the end and the bonus (KW-6). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -29,13 +29,16 @@ Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.
 In round two **a monster counts 1** (our choice, `MonsterPoints`). Each round starts from 0: the
 [wiki page as revised in January 2023](https://de-wiki.metin2.gameforge.com/index.php?title=Reichsschlacht&oldid=266543) says so; those of 2009 to 2012 do not say.
 
-**The bonus** (our choice): +50 % experience and +20 % drop for 12 hours, for every character of the kingdom, also one that logs in later or is made later.
-50 % for 12 hours is what the wiki of 2014 gives the first place of its later form; no page of 2009 to 2012 gives a number. It is written once for each war,
-under the war's number, together with its end time: a second end, a restart or a repeated call changes nothing. A second win while it runs renews the time and
+**The bonus**: +50 % experience for 12 hours (wiki of 2014) and +20 % drop (our choice), for every character of the kingdom, also one that logs in later or is made later.
+50 % for 12 hours is what the wiki of 2014 gives the first place of its later form; no page of 2009 to 2012 gives a number. It is written once, when the last
+boss falls by the winner's blow, as a flag of the server with the time it ends, so a restart of the server changes nothing. A second win while it runs renews the time and
 never adds to the amount.
 
 It stands **beside the timed experience bonuses, outside their limit** (`Game:Rates:TimedExpBonusCap`): with the defaults, up to +100 % from those and +50 %
 from the war make **+150 %**, before what worn items give and the server's rate. The most one kill gives stays as it is ([exp-rules.md](exp-rules.md)).
+
+**After the boss** the war ends and everybody goes home 60 s later (our choice, `AfterBossSeconds`: time to pick up what it left). A war that staff stop or that
+a server's stop ends gives nobody a bonus. Round two's monsters are those of the file's Holy Land, each back `respawnSeconds` after it dies.
 
 **Falls** (no public source; the seconds, the full life and the number of falls are settings): he stands up with full HP and SP, with the protection of the restart for 5 s, in which neither player nor
 monster can hurt him; his own blow or skill ends it. A fall on the war grounds costs no experience and no item. Scrolls of return and town do not work there,
@@ -70,7 +73,7 @@ Each says why it has no off switch.
 - Duels, private shops and trade are refused on the grounds. *Why: none of them may stand in the way of a fight or hide a fighter in it.*
 - **Every round has a time limit:** access 15 min, round one 20 min, round two 20 min (no public source), boss 10 min (wiki). *Why: every war ends.*
   At the end of the access time a kingdom whose gate is shut is out. At the end of round one the kingdom with the fewest points goes out; of round two the one
-  with the most wins. Between equal scores, the one that reached it first is ahead (with no points at all, the one with more fighters left, then the order
+  with the most wins. Between equal scores, the one that reached it first is ahead (with no points at all, the one with more fighters present, then the order
   Shinsoo, Chunjo, Jinno; no public source); a round two with 0 to 0 has no winner.
 - Points count, and players of the Holy Land can hit each other, only once every gate has opened or the access time is over. *Why: nobody loses a round
   before he can be in it.*
@@ -78,7 +81,8 @@ Each says why it has no off switch.
 ## 3. Few, uneven, many
 
 - **A kingdom with nobody** signed up is left out. With two kingdoms there is no round one. With one the war is called off: no bonus.
-- **A kingdom that empties** during a round (all fallen three times or gone) is out at once; the round, or the war, goes on with what is left.
+- **A kingdom that empties** during a round (all fallen three times or gone) is out at once. Somebody away with a place kept for him (`AwayMinutes`) still
+  keeps his kingdom in, but counts for no tie-break, which looks at who is present. the round, or the war, goes on with what is left.
 - **A place is given back** (our choice): who is away from the grounds for 10 minutes (`AwayMinutes`) loses his place to the next one. His account stays
   bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who had reached the Holy Land comes back there,
   though his kingdom's gate is open. Who stands idle on a ground keeps his place

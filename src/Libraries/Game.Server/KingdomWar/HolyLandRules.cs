@@ -10,6 +10,8 @@ internal sealed class HolyLandRules(KingdomWarService war, KingdomWarOptions opt
     /// <summary>Every gate is open or its kingdom out: from then on the kingdoms may hit each other</summary>
     public bool Fighting { get; set; }
 
+    public override void MonsterDied(MonsterEntity monster) => war.LandMonsterDied(monster);
+
     public override void PlayerDied(PlayerEntity player) => war.FellOnLand(player);
 
     /// <summary>Who logged out fallen logs in at his kingdom's start, up as after a fall</summary>

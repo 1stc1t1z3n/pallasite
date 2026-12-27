@@ -75,7 +75,7 @@ public sealed class QuestPageTests
         var create = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
         create.Vid.Should().Be(guard.Vid, "he is in view: the arrow stands over the person himself, not over a point inside his body");
         var at = await bot.WaitForAsync<TargetUpdate>(t => t.Id == create.Id, Timeout, ct);
-        (at.X, at.Y).Should().Be((guard.PositionX, guard.PositionY), "the marks of the maps keep his point");
+        await server.OnTheTickAsync(() => (at.X, at.Y).Should().Be((guard.PositionX, guard.PositionY), "the marks of the maps keep his point"));
 
         await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
         (await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct)).Id.Should().Be(create.Id, "the field has no arrow here: he must not walk home too early");

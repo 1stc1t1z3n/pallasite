@@ -177,11 +177,11 @@ public sealed class EnergyCrystalTests
             i.Attributes[5] = new ItemAttribute(str, 100); // a 6th bonus is not counted
         });
         var armour = await s.Server.GiveItemAsync(s.Player, TestServer.Armour, i => i.Attributes[4] = new ItemAttribute(str, 5));
-        var (swordCell, armourCell) = (sword.Position, armour.Position);
+        var (swordCell, armourCell) = await s.Server.ReadAsync(() => (sword.Position, armour.Position));
         await UseAsync(s, sword, ct);
         await UseAsync(s, armour, ct);
         await s.Bot.SyncAsync(ct);
-        s.Player.GetBonus(EApplyType.STR).Should().Be(110);
+        await s.Server.OnTheTickAsync(() => s.Player.GetBonus(EApplyType.STR).Should().Be(110));
         var crystal = await GiveCrystalAsync(s, 10, count: 2);
 
         await UseAsync(s, crystal, ct);
@@ -189,7 +189,7 @@ public sealed class EnergyCrystalTests
         await s.Bot.SyncAsync(ct);
 
         (added.PointApplyOn, added.ApplyValue, added.Duration).Should().Be((Point, 10, 7200));
-        s.Player.GetBonus(EApplyType.STR).Should().Be(111, "10 % of 5 + 5");
+        await s.Server.OnTheTickAsync(() => s.Player.GetBonus(EApplyType.STR).Should().Be(111, "10 % of 5 + 5"));
         (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Crystal))).Should().Be(1, "one of the pile");
 
         await UseAsync(s, crystal, ct);
@@ -200,12 +200,12 @@ public sealed class EnergyCrystalTests
         var worn = s.Player.Inventory.EquipmentWindow.Body!;
         await UseAsync(s, worn, ct);
         await s.Bot.SyncAsync(ct);
-        s.Player.GetBonus(EApplyType.STR).Should().Be(105);
+        await s.Server.OnTheTickAsync(() => s.Player.GetBonus(EApplyType.STR).Should().Be(105));
 
         await RelogAsync(s, ct);
         var again = await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == Affect, Wait, ct);
         again.Duration.Should().BeInRange(7100, 7200, "the time left");
-        s.Player.GetBonus(EApplyType.STR).Should().Be(105);
+        await s.Server.OnTheTickAsync(() => s.Player.GetBonus(EApplyType.STR).Should().Be(105));
     }
 
     [Fact]
@@ -222,8 +222,8 @@ public sealed class EnergyCrystalTests
         await s.Bot.WaitForAsync<AffectRemove>(a => a.Type == Affect, Wait, ct);
         await s.Bot.SyncAsync(ct);
 
-        s.Player.GetBonus(EApplyType.STR).Should().Be(50);
-        s.Player.GetPoint(EPoint.ENERGY).Should().Be(0);
+        await s.Server.OnTheTickAsync(() => s.Player.GetBonus(EApplyType.STR).Should().Be(50));
+        await s.Server.OnTheTickAsync(() => s.Player.GetPoint(EPoint.ENERGY).Should().Be(0));
     }
 
     [Theory]
@@ -240,7 +240,7 @@ public sealed class EnergyCrystalTests
         await SaysAsync(s, Texts.Items.NoEffectYet, ct);
 
         (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().ContainSingle();
-        s.Player.HasAffect(Affect).Should().BeFalse();
+        await s.Server.OnTheTickAsync(() => s.Player.HasAffect(Affect).Should().BeFalse());
     }
 
     [Fact]
@@ -294,11 +294,11 @@ public sealed class EnergyCrystalTests
         await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == Affect, Wait, ct);
         await s.Bot.SyncAsync(ct);
 
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(275, "the sum has the share");
-        ((int)s.Player.MovementSpeed, (int)s.Player.AttackSpeed).Should()
-            .Be((Entity.PLAYER_MOVEMENT_SPEED_LIMIT, Entity.PLAYER_ATTACK_SPEED_LIMIT));
+        await s.Server.OnTheTickAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(275, "the sum has the share"));
+        await s.Server.OnTheTickAsync(() => ((int)s.Player.MovementSpeed, (int)s.Player.AttackSpeed).Should()
+            .Be((Entity.PLAYER_MOVEMENT_SPEED_LIMIT, Entity.PLAYER_ATTACK_SPEED_LIMIT)));
         // the critical and the piercing are cut where a hit reads them (the soft cap), after the share
-        s.Player.GetPoint(EPoint.CRITICAL_PERCENTAGE).Should().Be(55);
+        await s.Server.OnTheTickAsync(() => s.Player.GetPoint(EPoint.CRITICAL_PERCENTAGE).Should().Be(55));
     }
 
     [Fact]

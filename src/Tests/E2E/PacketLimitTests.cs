@@ -33,7 +33,7 @@ public sealed class PacketLimitTests(PacketLimitServer fixture) : IClassFixture<
         var (bot, _) = await _server.EnterGameAsync("lutador", "Lutador", ct);
         await using var _ = bot;
         var player = (PlayerEntity)_server.Player("Lutador");
-        var (x, y) = (player.PositionX, player.PositionY);
+        var (x, y) = await _server.ReadAsync(() => (player.PositionX, player.PositionY));
 
         // more than a player sends: a step every 100 ms (the client sends one a click or a turn) between hits at
         // the headless pace (400 ms), for 6 s. Each hit waits for its DamageInfo: a dropped one would time out.

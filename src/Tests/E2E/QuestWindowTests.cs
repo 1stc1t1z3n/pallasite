@@ -90,7 +90,7 @@ public sealed class QuestWindowTests
         await bot.SendAsync(new ClickNpc { Vid = npc.Vid }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Janela")).QuestOf("janela_t").State.Name == "done"), "paid", ct);
         server.Player("Janela").Player.Gold.Should().Be(before + page.Yang);
-        var bag = ((PlayerEntity)server.Player("Janela")).Inventory.Items;
+        var bag = await server.ReadAsync(() => ((PlayerEntity)server.Player("Janela")).Inventory.Items.ToList());
         foreach (var (vnum, count) in shown) bag.Where(i => i.ItemId == vnum).Sum(i => i.Count).Should().BeGreaterThanOrEqualTo(count);
         shown.Should().Equal(Prize.Items!.Select(i => (i.Vnum, (ushort)i.Count)));
 

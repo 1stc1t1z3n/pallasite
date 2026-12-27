@@ -738,7 +738,7 @@ The totals of consumables and of yang picked up (one line per player and minute)
 
 ## The kingdom war
 
-Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, and round one puts the weakest kingdom out; round two's end comes later.
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, round one puts the weakest kingdom out, round two decides the winner, and the last boss gives its kingdom the bonus. The load measurements are still to do.
 Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|
@@ -755,6 +755,7 @@ Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `stat
 |`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|
 |`SameVictimSeconds`|`int`|`300`|the same killer and victim count again after this|
 |`AccessMinutes`, `RoundOneMinutes`, `RoundTwoMinutes`, `BossMinutes`|`int`|`15`, `20`, `20`, `10`|time limits|
+|`AfterBossSeconds`|`int`|`60`|after the last boss, before everybody goes home|
 |`Falls`|`int`|`3`|falls on the Holy Land that put a character out|
 |`ProtectSeconds`, `StandUpFull`|`int`, `bool`|`5`, `true`|standing up again|
 |`ExpBonus`, `DropBonus`, `BonusHours`|`int`|`50`, `20`, `12`|the winners' bonus; each percent at most 200|

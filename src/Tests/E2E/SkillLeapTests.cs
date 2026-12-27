@@ -32,7 +32,7 @@ public sealed class SkillLeapTests(TestServer server) : IClassFixture<TestServer
             player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
             player.Skills.SetLevel(skill, ESkillLevel.NORMAL17);
         });
-        var (x, y) = (player.PositionX, player.PositionY);
+        var (x, y) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         var dog = server.SpawnMonster(TestServer.WildDog, x + 400, y);
         try
         {

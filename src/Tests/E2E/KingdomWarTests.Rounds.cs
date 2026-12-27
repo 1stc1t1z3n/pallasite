@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.Game;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -121,5 +122,103 @@ public partial class KingdomWarTests
 
         await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 2, "round two", ct);
         await SaidAsync(red, Pt(Texts.KingdomWar.Emptied, "Jinno"), ct);
+    }
+
+    [Fact]
+    public async Task OnlyTheLastBlowOfAnotherKingdomCounts_AndTheLogSaysEachAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await ThreeOnTheLandAsync(server, ct);
+        await using var one = red;
+        await using var two = yellow;
+        await using var three = blue;
+
+        await server.OnTheTickAsync(() =>
+        {
+            // a first hitter, and a second whose blow is the last
+            Of(server, Red).Damage(Of(server, Yellow), EDamageType.NORMAL, 1);
+            Kill(server, Blue, Red);
+            (PointsOf(server, EEmpire.CHUNJO), PointsOf(server, EEmpire.JINNO)).Should().Be((0, 1));
+
+            // poison never takes the last of the life: nobody scores while it runs
+            Of(server, Red).Health = 2;
+            Of(server, Red).StartDamageOverTime(EDamageType.POISON, Of(server, Yellow), 100, 3, TimeSpan.FromMilliseconds(40)).Should().BeTrue();
+        });
+        await server.WaitOnTheTickAsync(() => Of(server, Red).Health == 1 && !Of(server, Red).IsPoisoned, "poisoned to the last", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, Red).Dead.Should().BeFalse();
+            PointsOf(server, EEmpire.CHUNJO).Should().Be(0);
+            // fire kills, and counts for who lit it
+            Of(server, Red).StartDamageOverTime(EDamageType.FIRE, Of(server, Yellow), 1_000_000, 1, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        });
+        await server.WaitOnTheTickAsync(() => Of(server, Red).Dead, "burnt", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            PointsOf(server, EEmpire.CHUNJO).Should().Be(1);
+            Of(server, Red).Respawn(true);
+            Of(server, Red).EndReviveProtection();
+
+            // his third fall counts once, and he is out
+            Kill(server, Blue, Yellow);
+            var falls = War(server).Current!.Fighters.Values.Single(f => f.Character == Of(server, Red).Player.Id);
+            falls.Falls.Should().Be(2);
+            Of(server, Red).Damage(Of(server, Yellow), EDamageType.NORMAL, 1_000_000);
+            (falls.Falls, falls.HasPlace).Should().Be((3, false));
+            PointsOf(server, EEmpire.CHUNJO).Should().Be(1, "the same pair again so soon");
+        });
+        server.Logs.Should().Contain(l => l.Contains("killed", StringComparison.Ordinal) && l.Contains("1 points", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheSamePairCountsAgainAfterTheWindow_NotAMonsterNorAKingdomThatIsOut_AndEqualPointsGoByWhoReachedFirstAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await ThreeOnTheLandAsync(server, ct);
+        await using var one = red;
+        await using var two = yellow;
+        await using var three = blue;
+
+        await server.OnTheTickAsync(() =>
+        {
+            Kill(server, Red, Blue);
+            Kill(server, Red, Blue);
+            PointsOf(server, EEmpire.SHINSOO).Should().Be(1, "inside the window");
+            clock.Advance(TimeSpan.FromSeconds(301));
+            Kill(server, Red, Yellow);
+            PointsOf(server, EEmpire.SHINSOO).Should().Be(2);
+        });
+
+        // what is no fighter leaves no one behind the fall: a monster, a pet or the like
+        var beast = server.SpawnMonster(TestServer.WildDog, TestServer.StartX, TestServer.StartY);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, Red).Damage((MonsterEntity)beast, EDamageType.NORMAL, 1_000_000);
+            Of(server, Red).Dead.Should().BeTrue();
+            (PointsOf(server, EEmpire.CHUNJO), PointsOf(server, EEmpire.JINNO)).Should().Be((0, 0));
+            Of(server, Red).Respawn(true);
+            Of(server, Red).EndReviveProtection();
+
+            Kill(server, Yellow, Red);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Kill(server, Blue, Yellow); // as many as Chunjo, later (no third fall for anybody)
+            (PointsOf(server, EEmpire.CHUNJO), PointsOf(server, EEmpire.JINNO)).Should().Be((1, 1));
+            clock.Advance(TimeSpan.FromMinutes(21));
+        });
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 2, "round two", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            War(server).Current!.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
+            // Jinno is out: a blow of one of its fighters who is not yet moved away counts for nobody
+            Of(server, Yellow).Damage(Of(server, Blue), EDamageType.NORMAL, 1_000_000);
+            War(server).Current!.Scores.Should().BeEmpty();
+        });
+        server.Logs.Should().ContainSingle(l => l.Contains("round 1 ends", StringComparison.Ordinal));
     }
 }

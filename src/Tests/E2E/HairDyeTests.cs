@@ -105,7 +105,7 @@ public sealed class HairDyeTests
         await using var __ = back;
         var again = (PlayerEntity)server.Player("Recusa");
         again.Player.HairPart.Should().Be(1);
-        again.Inventory.Items.Should().ContainSingle(i => i.ItemId == Bleach).Which.Count.Should().Be(2);
+        await server.OnTheTickAsync(() => again.Inventory.Items.Should().ContainSingle(i => i.ItemId == Bleach).Which.Count.Should().Be(2));
         again.Inventory.EquipmentWindow.Hair.Should().BeNull();
     }
 }

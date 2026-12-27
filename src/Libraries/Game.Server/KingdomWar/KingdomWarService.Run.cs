@@ -36,8 +36,16 @@ internal sealed partial class KingdomWarService
 
         public bool SignUpOpen { get; set; } = true;
 
-        /// <summary>0 until the fighting begins, then 1 or 2</summary>
+        /// <summary><see cref="Waiting"/> until the fighting begins, then the rounds in their order</summary>
         public int Round { get; set; }
+
+        public List<LandMonster> LandMonsters { get; } = [];
+
+        /// <summary>The last boss, once the winner is known</summary>
+        public MonsterEntity? Boss { get; set; }
+
+        /// <summary>The kingdom that reached the points of round two first</summary>
+        public EEmpire? Reached { get; set; }
 
         public long RoundStartedAt { get; set; }
 
@@ -181,6 +189,7 @@ internal sealed partial class KingdomWarService
     internal Text? Stop()
     {
         if (Current is not { } run) return Texts.KingdomWar.NotOpen;
+        LogTotals(run);
         foreach (var map in run.Maps) ((WarGroundRules)map.Rules!).Ended = true; // nobody logs in there again
         _ending.Add(run);
         _run = null;

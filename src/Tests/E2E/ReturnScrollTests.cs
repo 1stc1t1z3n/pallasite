@@ -121,8 +121,8 @@ public sealed class ReturnScrollTests
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ReturnScroll, HeadlessClient.DefaultTimeout, ct);
         await bot.SyncAsync(ct);
 
-        PlayerEntity.IsMarked(player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll)).Should().BeTrue();
-        player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark);
+        await server.OnTheTickAsync(() => PlayerEntity.IsMarked(player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll)).Should().BeTrue());
+        await server.OnTheTickAsync(() => player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark));
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class ReturnScrollTests
         await buyer.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = $"/market_buy {number} 100000" }, ct);
         await server.WaitOnTheTickAsync(() => buyerEntity.Inventory.Items.Any(i => i.ItemId == TestServer.ReturnScroll), "the scroll is the buyer's", ct);
 
-        buyerEntity.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark, "the mark went with the item");
+        await server.OnTheTickAsync(() => buyerEntity.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark, "the mark went with the item"));
     }
 
     [Fact]

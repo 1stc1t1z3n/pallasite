@@ -32,16 +32,16 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         {
             await HitAsync(player, 3);
             await server.OnTheTickAsync(() => player.Mana = 3);
-            player.Health.Should().BeLessThan(player.GetPoint(EPoint.MAX_HP));
+            await server.OnTheTickAsync(() => player.Health.Should().BeLessThan(player.GetPoint(EPoint.MAX_HP)));
         }
 
         var (again, _) = await server.EnterGameAsync("ferido", "Ferido", ct);
         await using var __ = again;
         // what the old session had when it left (it no longer ticks)
-        var (life, mana) = (player.Health, player.Mana);
+        var (life, mana) = await server.ReadAsync(() => (player.Health, player.Mana));
         var back = server.Player("Ferido");
         back.Should().NotBeSameAs(player);
-        (back.Health, back.Mana).Should().Be((life, mana));
+        await server.OnTheTickAsync(() => (back.Health, back.Mana).Should().Be((life, mana)));
         await again.WaitForAsync<CharacterPoints>(
             p => p.Points[(int)EPoint.HP] == (uint)life && p.Points[(int)EPoint.SP] == (uint)mana,
             HeadlessClient.DefaultTimeout, ct);
@@ -70,8 +70,8 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
 
         using var scope = server.Services.CreateScope();
         var row = await scope.ServiceProvider.GetRequiredService<IPlayerManager>().GetPlayerAsync(character.Id);
-        (row!.Health, row.Mana).Should().Be((life, mana));
-        life.Should().BeLessThan(player.GetPoint(EPoint.MAX_HP));
+        await server.OnTheTickAsync(() => (row!.Health, row.Mana).Should().Be((life, mana)));
+        await server.OnTheTickAsync(() => life.Should().BeLessThan(player.GetPoint(EPoint.MAX_HP)));
     }
 
     /// <summary>The staff command that heals (/r) is kept as well: the next login is full</summary>
@@ -85,13 +85,13 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
             var player = server.Player("Curado");
             await HitAsync(player, 3);
             await server.OnTheTickAsync(() => new ResetCommand().ExecuteAsync(new CommandContext(player)));
-            player.Health.Should().Be(player.GetPoint(EPoint.MAX_HP));
+            await server.OnTheTickAsync(() => player.Health.Should().Be(player.GetPoint(EPoint.MAX_HP)));
         }
 
         var (again, _) = await server.EnterGameAsync("curado", "Curado", ct);
         await using var __ = again;
         var back = server.Player("Curado");
-        back.Health.Should().Be(back.GetPoint(EPoint.MAX_HP));
+        await server.OnTheTickAsync(() => back.Health.Should().Be(back.GetPoint(EPoint.MAX_HP)));
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         var (again, _) = await server.EnterGameAsync("acima", "Acima", ct);
         await using var __ = again;
         var back = server.Player("Acima");
-        (back.Health, back.Mana).Should().Be((back.GetPoint(EPoint.MAX_HP), back.GetPoint(EPoint.MAX_SP)));
+        await server.OnTheTickAsync(() => (back.Health, back.Mana).Should().Be((back.GetPoint(EPoint.MAX_HP), back.GetPoint(EPoint.MAX_SP))));
     }
 
     /// <summary>
@@ -128,8 +128,8 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         var player = (PlayerEntity)server.Player("Forte");
         await using (bot)
         {
-            player.Health.Should().Be(player.GetPoint(EPoint.MAX_HP), "a new character starts full");
-            player.Mana.Should().Be(player.GetPoint(EPoint.MAX_SP));
+            await server.OnTheTickAsync(() => player.Health.Should().Be(player.GetPoint(EPoint.MAX_HP), "a new character starts full"));
+            await server.OnTheTickAsync(() => player.Mana.Should().Be(player.GetPoint(EPoint.MAX_SP)));
             await server.OnTheTickAsync(() =>
             {
                 player.AddAffect(buff, EApplyType.MAX_HP, 1000, 0, 600, 0);
@@ -140,8 +140,8 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         var (again, _) = await server.EnterGameAsync("forte", "Forte", ct);
         await using var __ = again;
         var back = (PlayerEntity)server.Player("Forte");
-        back.HasAffect(buff).Should().BeTrue();
-        back.Health.Should().Be(player.Health).And.Be(back.GetPoint(EPoint.MAX_HP) - 10);
+        await server.OnTheTickAsync(() => back.HasAffect(buff).Should().BeTrue());
+        await server.OnTheTickAsync(() => back.Health.Should().Be(player.Health).And.Be(back.GetPoint(EPoint.MAX_HP) - 10));
     }
 
     /// <summary>The maximum of a vitality bonus holds the life across a relog, and what the bonus adds is real life, not a display</summary>
@@ -155,18 +155,18 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         uint plain, raised;
         await using (bot)
         {
-            plain = player.GetPoint(EPoint.MAX_HP);
+            plain = await server.ReadAsync(() => player.GetPoint(EPoint.MAX_HP));
             await server.OnTheTickAsync(() => player.AddAffect(buff, EApplyType.CON, 10, 0, 600, 0));
-            player.GetPoint(EPoint.MAX_HP).Should().BeGreaterThan(plain, "ten points of vitality are life");
-            raised = player.GetPoint(EPoint.MAX_HP);
+            await server.OnTheTickAsync(() => player.GetPoint(EPoint.MAX_HP).Should().BeGreaterThan(plain, "ten points of vitality are life"));
+            raised = await server.ReadAsync(() => player.GetPoint(EPoint.MAX_HP));
             await server.OnTheTickAsync(() => player.Health = raised);
         }
 
         var (again, _) = await server.EnterGameAsync("vital", "Vital", ct);
         await using var __ = again;
         var back = (PlayerEntity)server.Player("Vital");
-        back.GetPoint(EPoint.MAX_HP).Should().Be(raised);
-        back.Health.Should().Be(back.GetPoint(EPoint.MAX_HP)).And.BeGreaterThan(plain);
+        await server.OnTheTickAsync(() => back.GetPoint(EPoint.MAX_HP).Should().Be(raised));
+        await server.OnTheTickAsync(() => back.Health.Should().Be(back.GetPoint(EPoint.MAX_HP)).And.BeGreaterThan(plain));
     }
 
     /// <summary>Hits from a dog that is on no map: it hits when told, and no AI of its own hits again</summary>

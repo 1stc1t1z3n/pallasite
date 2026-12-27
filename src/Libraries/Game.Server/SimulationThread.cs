@@ -149,7 +149,7 @@ internal sealed class SimulationThread
         {
             var failure =
                 $"{what} ran on thread {Environment.CurrentManagedThreadId}, not on the tick ({Volatile.Read(ref _id)})";
-            FailedChecks.Enqueue(failure);
+            FailedChecks.Enqueue(failure + Environment.NewLine + Environment.StackTrace); // the handler that catches it loses who it was
             throw new InvalidOperationException(failure);
         }
     }

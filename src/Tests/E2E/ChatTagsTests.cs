@@ -50,7 +50,7 @@ public sealed class ChatTagsTests(TestServer server) : IClassFixture<TestServer>
         await using var _ = gm;
         var (to, _) = await server.EnterGameAsync("prisma3", "Destino", ct);
         await using var __ = to;
-        server.Player("PrismaGm").Groups.Add(PermGroup.OperatorGroup);
+        await server.OnTheTickAsync(() => server.Player("PrismaGm").Groups.Add(PermGroup.OperatorGroup));
 
         await gm.ChatAsync("|cFFFF0000vermelho|r", ct);
         await gm.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.INFO && m.Message == Needed,

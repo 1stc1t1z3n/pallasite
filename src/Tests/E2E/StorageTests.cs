@@ -43,7 +43,7 @@ public sealed class StorageTests(TestServer server) : IClassFixture<TestServer>
         }, ct);
         await first.WaitForAsync<SafeboxSetItem>(i => i.Position == 5 && i.ItemId == TestServer.Sword, Wait, ct);
         await first.SyncAsync(ct);
-        one.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => one.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword));
 
         // logs out
         await first.DisposeAsync();
@@ -63,7 +63,7 @@ public sealed class StorageTests(TestServer server) : IClassFixture<TestServer>
         await second.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Wait, ct);
         await second.SyncAsync(ct);
 
-        two.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword && i.Id == sword.Id);
+        await server.OnTheTickAsync(() => two.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword && i.Id == sword.Id));
         server.Logs.Should().NotContain(l => l.Contains("password", StringComparison.OrdinalIgnoreCase) && l.Contains("000000"));
     }
 

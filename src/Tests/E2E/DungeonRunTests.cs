@@ -140,7 +140,7 @@ public sealed class DungeonRunTests
         again.CopyPlace.Should().BeNull("the place ended");
         again.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "he is not in the copy");
         again.Dead.Should().BeFalse();
-        (again.PositionX, again.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), "at the exit");
+        await server.OnTheTickAsync(() => (again.PositionX, again.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), "at the exit"));
 
         // the last kill: the win, and a little later everybody is sent to the exit
         await server.OnTheTickAsync(() =>
@@ -154,7 +154,7 @@ public sealed class DungeonRunTests
             var p = (PlayerEntity)server.Player(name);
             p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
             p.CopyPlace.Should().BeNull(name);
-            (p.PositionX, p.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), name);
+            await server.OnTheTickAsync(() => (p.PositionX, p.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), name));
         }
     }
     /// <summary>The entry question is the server's own: a click on a person, or an option that does not exist, does not end it; the member says yes and the party goes in</summary>
@@ -575,7 +575,7 @@ public sealed class DungeonRunTests
         });
 
         await Task.WhenAll(server.FollowWarpAsync("andar1", a, "Andar1", ct), server.FollowWarpAsync("andar2", b, "Andar2", ct));
-        (P(2).Dead, P(2).GetPoint(EPoint.HP) < P(2).GetPoint(EPoint.MAX_HP)).Should().Be((false, true));
+        await server.OnTheTickAsync(() => (P(2).Dead, P(2).GetPoint(EPoint.HP) < P(2).GetPoint(EPoint.MAX_HP)).Should().Be((false, true)));
         P(1).SpawnedOn.Should().BeSameAs(P(2).SpawnedOn);
         ((Map)P(1).SpawnedOn!).IsCopy.Should().BeTrue();
         P(3).SpawnedOn.Should().BeSameAs(floor, "below the level of the dungeon");

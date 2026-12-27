@@ -112,7 +112,7 @@ public sealed class FallenStoneQuestTests
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "done"), "the reward", ct);
-        a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm);
+        await server.OnTheTickAsync(() => a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm));
     }
 
     [Fact]
@@ -186,8 +186,8 @@ public sealed class FallenStoneQuestTests
         StateOf(a).Should().Be(mate == Mate.NearAndHitting ? "fell" : "stone");
         if (mate != Mate.NearAndHitting) return;
         StateOf(b).Should().Be("fell");
-        a.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1, "one metin counts once for a group");
-        b.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1);
+        await server.OnTheTickAsync(() => a.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1, "one metin counts once for a group"));
+        await server.OnTheTickAsync(() => b.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1));
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public sealed class FallenStoneQuestTests
         await aBot.ContinueQuestAsync(ct);
 
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == after), "the state after the talk", ct);
-        if (after == "done") a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm);
+        if (after == "done") await server.OnTheTickAsync(() => a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm));
     }
 
     [Fact]

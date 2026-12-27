@@ -187,7 +187,7 @@ public partial class QuizTests
         await GoInAsync(server, bot, "Sabio4", keeper, Texts.Quiz.Hello, ct);
         await GoInAsync(server, other, "Sabio5", keeper, Texts.Quiz.Hello, ct);
         var before = await BagAsync(server, "Sabio4");
-        var (window, cell) = (sword.Window, (ushort)sword.Position);
+        var (window, cell) = await server.ReadAsync(() => (sword.Window, (ushort)sword.Position));
         uint target = 0;
         await server.OnTheTickAsync(() => target = Of(server, "Sabio5").Vid);
         var vein = server.SpawnMonster(Keeper, TestServer.StartX, TestServer.StartY);

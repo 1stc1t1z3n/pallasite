@@ -77,7 +77,7 @@ public sealed class CloseSaveTests
         server.Services.GetRequiredService<IGameServer>().Connections.Should().BeEmpty();
         using var scope = server.Services.CreateScope();
         var saved = await scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>().GetPlayerAsync(character.Id);
-        (saved!.PositionX, saved.PositionY).Should().Be((X, Y));
+        await server.OnTheTickAsync(() => (saved!.PositionX, saved.PositionY).Should().Be((X, Y)));
     }
 
     [Theory]

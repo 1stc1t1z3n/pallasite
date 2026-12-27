@@ -59,12 +59,12 @@ public sealed class SkillResetDocumentTests
         await server.InitializeAsync();
         var (bot, player) = await SuraAsync(server, ct);
 
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         (await bot.ReadQuestAsync(Timeout, ct)).Choices.Should().HaveCount(2, "one class skill, and close");
         await bot.AnswerQuestAsync(1, ct); // close: nothing spent
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         await bot.ReadQuestAsync(Timeout, ct);
-        Documents(player).Count.Should().Be(2);
+        await server.OnTheTickAsync(() => Documents(player).Count.Should().Be(2));
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
@@ -72,8 +72,8 @@ public sealed class SkillResetDocumentTests
         await bot.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetPoint(EPoint.SKILL) == 17), "17 points back", ct);
         player.Skills[ESkill.FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.UNLEARNED);
-        Documents(player).Count.Should().Be(1);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.IsHeld(Documents(player))), "the reset is written", ct);
+        await server.OnTheTickAsync(() => Documents(player).Count.Should().Be(1));
+        await server.WaitOnTheTickAsync(() => !player.IsHeld(Documents(player)), "the reset is written", ct);
 
         // the first skill raised to 17 with a point is a Master for certain, and only the first
         await server.OnTheTickAsync(() =>
@@ -91,7 +91,7 @@ public sealed class SkillResetDocumentTests
         });
 
         var nothing = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Skills.NothingToReset.Format(Language.Pt), Timeout, ct);
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         await nothing;
 
         await bot.DisposeAsync();
@@ -101,7 +101,7 @@ public sealed class SkillResetDocumentTests
         var back = (PlayerEntity)server.Player("Esquece");
         back.Skills[ESkill.FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.UNLEARNED);
         back.GetPoint(EPoint.SKILL).Should().Be(17);
-        Documents(back).Count.Should().Be(1);
+        await server.OnTheTickAsync(() => Documents(back).Count.Should().Be(1));
     }
 
     /// <summary>Whatever happens while the last question is open, the last yes looks again: nothing is forgotten and nothing spent</summary>
@@ -124,7 +124,7 @@ public sealed class SkillResetDocumentTests
         var keeper = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(x => x.Vid == partner.Vid, Timeout, ct);
         await bot.WaitForAsync<SpawnCharacter>(x => x.Vid == keeper.Vid, Timeout, ct);
-        var documents = Documents(player);
+        var documents = await server.ReadAsync(() => Documents(player));
         var cell = (ushort)documents.Position;
 
         if (what == "storage") // the storage opens at its keeper, so before the question
@@ -161,7 +161,7 @@ public sealed class SkillResetDocumentTests
                 break;
             case "storage":
                 await bot.SendAsync(new SafeboxCheckin { StoragePosition = 1, Window = WindowType.INVENTORY, Position = cell }, ct);
-                await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(documents)), "stored", ct);
+                await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Contains(documents), "stored", ct);
                 break;
         }
 
@@ -202,14 +202,14 @@ public sealed class SkillResetDocumentTests
             RaisedTo17().Should().Be(ESkillLevel.NORMAL17, "a full reset promises nothing");
         });
 
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Skills[ESkill.FINGER_STRIKE]!.Level == ESkillLevel.UNLEARNED && !player.IsHeld(Documents(player))), "forgotten and written", ct);
+        await server.WaitOnTheTickAsync(() => player.Skills[ESkill.FINGER_STRIKE]!.Level == ESkillLevel.UNLEARNED && !player.IsHeld(Documents(player)), "forgotten and written", ct);
 
         await server.OnTheTickAsync(() => RaisedTo17().Should().Be(ESkillLevel.MASTER_M1, "the full reset in between took nothing away"));
     }
@@ -225,7 +225,7 @@ public sealed class SkillResetDocumentTests
         await using var _ = bot;
         await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.DRAGON_SWIRL, ESkillLevel.NORMAL17));
 
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
 
         (await bot.ReadQuestAsync(Timeout, ct)).Choices.Should().HaveCount(2, "the one skill points raise, and close");
     }
@@ -244,7 +244,7 @@ public sealed class SkillResetDocumentTests
             await scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.ExecuteSqlRawAsync(
                 "CREATE TRIGGER refuse_reset BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
 
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
@@ -279,7 +279,7 @@ public sealed class SkillResetDocumentTests
             await scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.ExecuteSqlRawAsync(
                 "CREATE TRIGGER refuse_reset BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
 
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
@@ -312,7 +312,7 @@ public sealed class SkillResetDocumentTests
             await scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.ExecuteSqlRawAsync(
                 "CREATE TRIGGER refuse_reset BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
 
-        await UseAsync(bot, Documents(player), ct);
+        await UseAsync(bot, await server.ReadAsync(() => Documents(player)), ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
@@ -327,6 +327,6 @@ public sealed class SkillResetDocumentTests
         var back = (PlayerEntity)server.Player("Esquece");
         back.Skills[ESkill.FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.MASTER_M1);
         back.GetPoint(EPoint.SKILL).Should().Be(0);
-        Documents(back).Count.Should().Be(2);
+        await server.OnTheTickAsync(() => Documents(back).Count.Should().Be(2));
     }
 }

@@ -90,8 +90,23 @@ public static partial class Texts
             "Primeira ronda: os três reinos combatem. Acaba aos {0} pontos ou em {1} minutos, e sai o reino com menos pontos.",
             "Round one: the three kingdoms fight. It ends at {0} points or in {1} minutes, and the kingdom with the fewest goes out.");
         public static readonly Text RoundTwo = new("kingdom-war.round-two",
-            "Segunda ronda: ficam dois reinos, a começar de 0 pontos.",
-            "Round two: two kingdoms are left, starting from 0 points.");
+            "Segunda ronda: ficam dois reinos, a começar de 0 pontos, e aparecem monstros. Ganha o primeiro a chegar aos {0} pontos, ou quem tiver mais ao fim de {1} minutos.",
+            "Round two: two kingdoms are left, starting from 0 points, and monsters appear. The first to {0} points wins, or whoever has more after {1} minutes.");
+        public static readonly Text Winner = new("kingdom-war.winner",
+            "{0} ganhou a guerra! Tem {1} minutos para derrubar o boss.",
+            "{0} won the war! It has {1} minutes to kill the boss.");
+        public static readonly Text NoWinner = new("kingdom-war.no-winner",
+            "Nenhum reino marcou pontos: a guerra acaba sem vencedor.",
+            "No kingdom scored: the war ends with no winner.");
+        public static readonly Text BossFell = new("kingdom-war.boss-fell",
+            "{0} derrubou o boss e tem o bónus da guerra.",
+            "{0} killed the boss and has the war's bonus.");
+        public static readonly Text BossStands = new("kingdom-war.boss-stands",
+            "O boss ficou de pé: a guerra acaba sem bónus.",
+            "The boss is still standing: the war ends with no bonus.");
+        public static readonly Text Bonus = new("kingdom-war.bonus",
+            "Bónus de guerra do teu reino: +{0}% de experiência e +{1}% de drop durante mais {2} minutos.",
+            "Your kingdom's war bonus: +{0}% experience and +{1}% drop for {2} more minutes.");
         public static readonly Text Score = new("kingdom-war.score", "Pontos: {0}", "Score: {0}");
         public static readonly Text RoundLost = new("kingdom-war.round-lost",
             "{0} teve menos pontos e está fora da guerra.",

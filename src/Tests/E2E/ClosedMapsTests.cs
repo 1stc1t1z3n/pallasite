@@ -163,7 +163,7 @@ public sealed class ClosedMapsTests
 
         var player = server.Player("Closed3");
         player.Map!.Name.Should().Be(TestServer.MapName);
-        (player.PositionX, player.PositionY).Should().Be((475_000, 966_100));
+        await server.OnTheTickAsync(() => (player.PositionX, player.PositionY).Should().Be((475_000, 966_100)));
     }
 
     [Fact]

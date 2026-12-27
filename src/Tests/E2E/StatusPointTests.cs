@@ -20,7 +20,7 @@ public sealed class StatusPointTests(TestServer server) : IClassFixture<TestServ
         var (bot, _) = await server.EnterGameAsync("pontos", "Pontos", ct);
         await using var _ = bot;
         var player = server.Player("Pontos");
-        var ht = (int)player.GetPoint(EPoint.HT);
+        var ht = await server.ReadAsync(() => (int)player.GetPoint(EPoint.HT));
         player.Player.AvailableStatusPoints = 30;
         await server.GiveItemAsync(player, TestServer.StatReset);
         var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.StatReset,
@@ -29,7 +29,7 @@ public sealed class StatusPointTests(TestServer server) : IClassFixture<TestServ
         await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
         await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.STAT_RESET_COUNT] == 1,
             HeadlessClient.DefaultTimeout, ct);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.StatReset, "it is used up");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.StatReset, "it is used up"));
 
         await bot.ChatAsync("/stat_val ht 25", ct);
         await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.HT] == ht + 25 &&
@@ -64,6 +64,6 @@ public sealed class StatusPointTests(TestServer server) : IClassFixture<TestServ
             player.RecalculateStatusPoints();
         });
 
-        (player.Player.GivenStatusPoints, player.Player.AvailableStatusPoints).Should().Be((givenAfter, availableAfter));
+        await server.OnTheTickAsync(() => (player.Player.GivenStatusPoints, player.Player.AvailableStatusPoints).Should().Be((givenAfter, availableAfter)));
     }
 }

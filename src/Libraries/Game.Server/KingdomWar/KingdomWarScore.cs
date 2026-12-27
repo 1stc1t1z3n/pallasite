@@ -14,7 +14,7 @@ public static class KingdomWarScore
 
     /// <summary>
     /// Whether <paramref name="a"/> is behind <paramref name="b"/> at the end of a round: fewer points; between equal points, the one that
-    /// reached them later; then the one with fewer fighters left, then the later in the order of the kingdoms
+    /// reached them later; then the one with fewer fighters present, then the later in the order of the kingdoms
     /// </summary>
     public static bool Behind((EEmpire Kingdom, int Points, long ReachedAt, int Standing) a, (EEmpire Kingdom, int Points, long ReachedAt, int Standing) b) =>
         a.Points != b.Points ? a.Points < b.Points

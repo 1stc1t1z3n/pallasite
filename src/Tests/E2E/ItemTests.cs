@@ -143,8 +143,8 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         var (bot, _) = await server.EnterGameAsync("armeiro", "Armeiro", ct);
         await using var _ = bot;
         var player = server.Player("Armeiro");
-        var maxHp = player.GetPoint(EPoint.MAX_HP);
-        player.GetPoint(EPoint.CRITICAL_PERCENTAGE).Should().Be(0);
+        var maxHp = await server.ReadAsync(() => player.GetPoint(EPoint.MAX_HP));
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.CRITICAL_PERCENTAGE).Should().Be(0));
         await server.GiveItemAsync(player, TestServer.Sword, i =>
         {
             i.Attributes[0] = new ItemAttribute((byte)EApplyType.MAX_HP, 500);
@@ -217,7 +217,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         await server.GiveItemAsync(player, TestServer.Sword);
         var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout,
             ct);
-        var before = player.GetPoint(EPoint.CRITICAL_PERCENTAGE);
+        var before = await server.ReadAsync(() => player.GetPoint(EPoint.CRITICAL_PERCENTAGE));
 
         await bot.SendAsync(new ItemUseToItem
         {
@@ -272,7 +272,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         using var scope = server.Services.CreateScope();
         var row = await scope.ServiceProvider.GetRequiredService<IItemRepository>().GetItemAsync(given.Id);
-        (row!.Sockets[1], row.Attributes[0].Type).Should().Be((0, (byte)0));
+        await server.OnTheTickAsync(() => (row!.Sockets[1], row.Attributes[0].Type).Should().Be((0, (byte)0)));
     }
 
     /// <summary>
@@ -498,7 +498,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         (offer.Type, offer.Probability, offer.ResultVnum).Should().Be((5, 60, TestServer.RefineSword + 2));
         await bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
         await bot.WaitForAsync<ChatOutcoming>(c => c.Message == "RefineFailed", HeadlessClient.DefaultTimeout, ct);
-        (sword.ItemId, sword.Sockets[0], stone.Count, material.Count).Should().Be((TestServer.RefineSword + 1, 7, (byte)1, (byte)3));
+        await server.OnTheTickAsync(() => (sword.ItemId, sword.Sockets[0], stone.Count, material.Count).Should().Be((TestServer.RefineSword + 1, 7, (byte)1, (byte)3)));
         player.GetItem(sword.Window, (ushort)sword.Position).Should().BeSameAs(sword);
         player.GetPoint(EPoint.GOLD).Should().Be(gold + 20_000);
 
@@ -529,7 +529,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         await server.GiveItemAsync(player, TestServer.RefineMaterial, s => s.Count = 5);
         var scroll = await server.GiveItemAsync(player, TestServer.RefineStone, s => s.Count = 2);
         await server.OnTheTickAsync(() => player.AddPoint(EPoint.GOLD, 30_000));
-        var (cell, window) = ((ushort)sword.Position, sword.Window);
+        var (cell, window) = await server.ReadAsync(() => ((ushort)sword.Position, sword.Window));
 
         async Task RefineAsync(int roll, string answer)
         {

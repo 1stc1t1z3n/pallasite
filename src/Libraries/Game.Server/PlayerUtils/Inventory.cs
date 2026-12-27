@@ -168,8 +168,15 @@ public class Inventory : IInventory
 
     public ReadOnlyCollection<ItemInstance> Items
     {
-        get { return _items.AsReadOnly(); }
+        get
+        {
+            Holder?.AssertReadOnTick("Inventory.Items read outside the tick"); // Debug only: a walk while the tick changes the list tears
+            return _items.AsReadOnly();
+        }
     }
+
+    /// <summary>The player this bag is of, for the Debug check of <see cref="Items"/></summary>
+    internal World.Entities.PlayerEntity? Holder { get; set; }
 
     public IEquipment EquipmentWindow { get; private set; }
 

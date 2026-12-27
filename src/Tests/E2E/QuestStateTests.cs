@@ -114,7 +114,7 @@ public sealed class QuestStateTests(TestServer server) : IClassFixture<TestServe
             await ClickAsync(last, vid3, "Ja acabaste", ct);
             var player = server.Player("Contador");
             player.Player.Gold.Should().Be(goldBefore + Reward);
-            player.Inventory.Items.Count(x => x.ItemId == TestServer.Sword).Should().Be(1);
+            await server.OnTheTickAsync(() => player.Inventory.Items.Count(x => x.ItemId == TestServer.Sword).Should().Be(1));
         }
     }
 }

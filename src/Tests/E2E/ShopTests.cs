@@ -49,14 +49,14 @@ public sealed class ShopTests(TestServer server) : IClassFixture<TestServer>
 
         await bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
         await bot.WaitForAsync<ShopNotEnoughMoney>(null, HeadlessClient.DefaultTimeout, ct);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword));
 
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, Price + 100));
         await bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
         await bot.SyncAsync(ct);
 
-        player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword));
         player.GetPoint(EPoint.GOLD).Should().Be(100);
     }
 

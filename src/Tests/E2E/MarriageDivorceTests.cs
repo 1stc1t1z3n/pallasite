@@ -65,8 +65,8 @@ public sealed class MarriageDivorceTests
         }
 
         var service = server.Services.GetRequiredService<MarriageService>();
-        await service.EnterAsync(pa);
-        await service.EnterAsync(pb);
+        await server.OnTheTickAsync(() => service.EnterAsync(pa));
+        await server.OnTheTickAsync(() => service.EnterAsync(pb));
         return new Couple(ca, cb, pa, pb, npc);
     }
 
@@ -111,7 +111,7 @@ public sealed class MarriageDivorceTests
         (await StateAsync(server, c.PA)).Should().Be((1, Fortune - 500_000));
         (await StateAsync(server, c.PB)).Should().Be((1, Fortune - 500_000));
         (await RowsAsync(server)).Should().Be(0);
-        (c.PA.Marriage, c.PB.Marriage).Should().Be((null, null));
+        await server.OnTheTickAsync(() => (c.PA.Marriage, c.PB.Marriage).Should().Be((null, null)));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class MarriageDivorceTests
         (await StateAsync(server, c.PA)).Should().Be((1, Fortune - 1_000_000));
         (await StateAsync(server, c.PB)).Should().Be((1, Fortune), "the rings stay, and the other paid nothing");
         (await RowsAsync(server)).Should().Be(0);
-        (c.PA.Marriage, c.PB.Marriage).Should().Be((null, null));
+        await server.OnTheTickAsync(() => (c.PA.Marriage, c.PB.Marriage).Should().Be((null, null)));
 
         // the leftover ring: the guardian takes it for nothing
         await c.B.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);

@@ -150,7 +150,7 @@ public sealed class MarriageLoveTests
         await RowAsync(server, pa, pb, MarriageState.Married, 0, ct);
         await WearAsync(server, b, pb, TestServer.ExperienceRing, ct);
         var service = server.Services.GetRequiredService<MarriageService>();
-        var (x, y) = (pb.PositionX, pb.PositionY);
+        var (x, y) = await server.ReadAsync(() => (pb.PositionX, pb.PositionY));
 
         // far on the same map: no item of the partner and, though he fights, no points
         await server.OnTheTickAsync(() =>

@@ -40,7 +40,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         await using var _ = ana;
         var (rui, _) = await server.EnterGameAsync("noivo1", "Noivo1", ct);
         await using var __ = rui;
-        var (idAna, idRui) = (Pl("Noiva1").Player.Id, Pl("Noivo1").Player.Id);
+        var (idAna, idRui) = await server.ReadAsync(() => (Pl("Noiva1").Player.Id, Pl("Noivo1").Player.Id));
         await PairAsync(idAna, idRui);
 
         // the view is read when a character enters: Ana comes in again
@@ -157,7 +157,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         await using var _ = ana;
         var (rui, _) = await server.EnterGameAsync("viuvo1", "Viuvo1", ct);
         await using var __ = rui;
-        var (idAna, idRui) = (Pl("Viuva1").Player.Id, Pl("Viuvo1").Player.Id);
+        var (idAna, idRui) = await server.ReadAsync(() => (Pl("Viuva1").Player.Id, Pl("Viuvo1").Player.Id));
         var account = Pl("Viuva1").Player.AccountId;
         var marriages = server.Services.GetRequiredService<MarriageService>();
         (await marriages.AccountIsPairedAsync(account, ct)).Should().BeFalse();
