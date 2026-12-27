@@ -14,7 +14,7 @@ internal class WarGroundRules(KingdomWarOptions options) : ICopyRules
     /// <summary>The war is over: who logs in goes where he came from</summary>
     public bool Ended { get; set; }
 
-    /// <summary>His blows reach nothing: the war is over, or his kingdom is out of it, and he waits to be moved</summary>
+    /// <summary>His blows reach nothing and no player hits him: the war is over, or his kingdom is out of it, and he waits to be moved</summary>
     public virtual bool Silences(PlayerEntity player) => Ended;
 
     public int ExperiencePercentOf(MonsterEntity monster) => options.ExperiencePercent;
