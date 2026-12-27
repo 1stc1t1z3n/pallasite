@@ -110,7 +110,7 @@ public class QuestStateTests
     public void FlagsPerPlayer_AreLimitedAcrossQuests()
     {
         var budget = new QuestFlagBudget();
-        var quests = Enumerable.Range(0, 5).Select(i => new QuestState($"q{i}", budget)).ToArray();
+        var quests = Enumerable.Range(0, QuestState.MaxFlagsPerPlayer / QuestState.MaxFlagsPerQuest + 1).Select(i => new QuestState($"q{i}", budget)).ToArray();
         var set = 0;
         foreach (var quest in quests)
         {
@@ -121,9 +121,9 @@ public class QuestStateTests
         }
 
         set.Should().Be(QuestState.MaxFlagsPerPlayer);
-        quests[4].Invoking(x => x.SetFlag("late", 1)).Should().Throw<QuestLimitException>();
+        quests[^1].Invoking(x => x.SetFlag("late", 1)).Should().Throw<QuestLimitException>();
         quests[0].SetFlag("f0", 0);
-        quests[4].SetFlag("late", 1);
+        quests[^1].SetFlag("late", 1);
         budget.Used.Should().Be(QuestState.MaxFlagsPerPlayer);
     }
 
