@@ -104,6 +104,9 @@ public static partial class Texts
         public static readonly Text BossStands = new("kingdom-war.boss-stands",
             "O boss ficou de pé: a guerra acaba sem bónus.",
             "The boss is still standing: the war ends with no bonus.");
+        public static readonly Text BossNobody = new("kingdom-war.boss-nobody",
+            "O boss caiu sem um golpe do reino vencedor: a guerra acaba sem bónus.",
+            "The boss fell with no blow of the winning kingdom: the war ends with no bonus.");
         public static readonly Text Bonus = new("kingdom-war.bonus",
             "Bónus de guerra do teu reino: +{0}% de experiência e +{1}% de drop durante mais {2} minutos.",
             "Your kingdom's war bonus: +{0}% experience and +{1}% drop for {2} more minutes.");

@@ -131,7 +131,7 @@ internal sealed partial class KingdomWarService
     }
 
     /// <summary>The kingdom that is behind goes out, and is moved away; round two starts from 0</summary>
-    private void EndRoundOne(Run run)
+    internal void EndRoundOne(Run run)
     {
         if (services.GetRequiredService<IWorld>() is not World.World world) return;
         (EEmpire Kingdom, int Points, long ReachedAt, int Standing)? behind = null;

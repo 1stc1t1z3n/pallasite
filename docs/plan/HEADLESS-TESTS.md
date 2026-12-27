@@ -59,6 +59,7 @@ Owner: `qa-performance`.
 - The child server has the test protos and `--monsters` dogs around the start, which the map respawns
   (`regen.txt`). Each dog opens the same shop, and the click restores the bot's gold.
 - The child server waits for the `IServerBase.Listening` of both servers and not for a log line.
+- `war` as the first argument runs the measurement of the kingdom war instead ([kingdom-war.md](../design/kingdom-war.md), section 3).
 
 ## How to run
 

@@ -7,6 +7,9 @@ public partial class PlayerEntity
 {
     internal bool InWar => Map is Pallasite.Game.World.Map { ForWar: true };
 
+    /// <summary>On a war ground with his kingdom out, or the war over: no blow or skill of his reaches anything</summary>
+    internal bool HitsNothing => Map is Pallasite.Game.World.Map { Rules: KingdomWar.WarGroundRules rules } && rules.Silences(this);
+
     /// <summary>True, with a line, when he is on a war ground</summary>
     internal bool RefuseInWar()
     {

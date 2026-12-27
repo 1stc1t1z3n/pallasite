@@ -73,6 +73,8 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
         return _boss is not null && _seal is not null;
     }
 
+    public override bool Silences(PlayerEntity player) => Ended || Out;
+
     public override void MonsterDied(MonsterEntity monster)
     {
         if (monster != _boss || BossDown) return;

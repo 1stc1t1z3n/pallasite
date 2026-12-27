@@ -73,6 +73,14 @@ public class ServeTests
         }
     }
 
+    /// <summary>The war's measurement runs from the open to round two, with every bot arriving</summary>
+    [Fact]
+    public async Task TheWarMeasurement_RunsToRoundTwoWithEveryBotAsync()
+    {
+        var o = Options.Parse(["--bots", "6", "--ground-monsters", "5", "--land-monsters", "5", "--fight-seconds", "3", "--idle-seconds", "1"]);
+        (await WarRun.RunAsync(o with { War = true })).Should().Be(0);
+    }
+
     /// <summary>
     /// A bot kills a dog with no hit left unanswered (S2-29): every hit waits HeadlessClient.AttackInterval (the
     /// server's IsSpeedHack refuses one under 294 ms, which a hit sent on the DamageInfo is on localhost), the first

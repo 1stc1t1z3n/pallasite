@@ -32,11 +32,13 @@ public partial class PlayerEntity
     private bool InMyParty(IEntity viewer) =>
         viewer is IPlayerEntity { Party: { } theirs } && Party is { } mine && theirs.Id == mine.Id;
 
-    /// <summary>The entity with this vid as <paramref name="viewer"/> may know it: a hidden player he may not see is not there for him</summary>
+    /// <summary>The entity with this vid as <paramref name="viewer"/> may act on it: a hidden player he may not see is not there for him,
+    /// and nor is a thing on the ground (picking up asks the map itself)</summary>
     internal static IEntity? Known(IEntity? found, IEntity viewer) => found switch
     {
         PlayerEntity { Hidden: true } hidden when !hidden.IsSeenBy(viewer) => null,
         HorseEntity { Owner: { Hidden: true } owner } when !owner.IsSeenBy(viewer) => null, // his called horse follows him
+        GroundItem => null,
         _ => found,
     };
 

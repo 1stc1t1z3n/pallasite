@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5); round two, the last boss, the end and the bonus (KW-6). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5); round two, the last boss, the end and the bonus (KW-6); the load measurement is written (KW-8) and not yet run at full size.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -38,7 +38,8 @@ It stands **beside the timed experience bonuses, outside their limit** (`Game:Ra
 from the war make **+150 %**, before what worn items give and the server's rate. The most one kill gives stays as it is ([exp-rules.md](exp-rules.md)).
 
 **After the boss** the war ends and everybody goes home 60 s later (our choice, `AfterBossSeconds`: time to pick up what it left). A war that staff stop or that
-a server's stop ends gives nobody a bonus. Round two's monsters are those of the file's Holy Land, each back `respawnSeconds` after it dies.
+a server's stop ends gives nobody a bonus. A kingdom that is out, and everybody of a war that is over, hits nobody and nothing on the war maps while he
+waits to be moved. A last boss that falls without a blow of the winner ends the war at once, with a line that says so and no bonus. Round two's monsters are those of the file's Holy Land, each back `respawnSeconds` after it dies.
 
 **Falls** (no public source; the seconds, the full life and the number of falls are settings): he stands up with full HP and SP, with the protection of the restart for 5 s, in which neither player nor
 monster can hurt him; his own blow or skill ends it. A fall on the war grounds costs no experience and no item. Scrolls of return and town do not work there,
@@ -96,6 +97,32 @@ Each says why it has no off switch.
   The quiz measured walking, not fighting.
   **To measure (KW-8) before the event is switched on for players:** 300 players in one view fighting with skills, the tick (median and longest) and the bytes;
   100 moved through a gate with their reconnections; round two's monsters appearing with both kingdoms there. `Places` goes to 100 only after that.
+
+**How to run it**, on a quiet machine, from `src` (it starts its own server on 127.0.0.1, with a temporary database, and stops it at the end):
+
+```bash
+dotnet run -c Release --project Tools/Pallasite.LoadTest -- war --bots 300
+```
+
+Options: `--ground-monsters` (500 a ground), `--land-monsters` (200), `--fight-seconds` (60; round two runs half as long), `--idle-seconds` (15), `--ramp`
+(10 logins a second). It prints one row for each step: the tick (p50, p95, p99, longest), the bytes the server sent, in all and a tick, the memory
+allocated a tick and the GC pauses.
+
+| Row | What it measures |
+|---|---|
+| `open` | a full ground opening, one a tick |
+| `enter` | the sign-up, 5 a step of the tick, with the reconnections |
+| `idle` | everybody holding a place and doing nothing: what a held place costs |
+| `gates` | the three gates at once: everybody moved to the Holy Land, 20 a tick, with the reconnections |
+| `fight` | everybody in one view, one step and one Sword Spin with up to 5 hits about every second, falls and standing up |
+| `round2` | round one ends: one kingdom moved away and round two's monsters appear, the other two fighting on |
+
+The command ends with an error if a bot misses a step or the server logs one. The sign-up, the gates and the end of round one are asked of the server
+directly (no walk to the Battle Administrator, no key); the fight and the warps are the client's packets. A small run (`--bots 30`) shows that it
+works and says nothing about the 300.
+
+**Which way each number leans.** Heavier than a real war: the three gates open at once, and everybody stands in one view. Lighter: the fight is Sword Spin
+only, with a small fixed hit, so its bytes and its tick are the least that a fight with every class's skills costs. A `fight` row near the limit is a no.
 
 ## 4. Later forms, off and not designed
 
@@ -170,4 +197,4 @@ Each rule of section 2 gets a headless test with one bot that must be refused an
 | KW-5 | Points and round one, with its time limit and the few-kingdom cases | the weakest goes out at the target and at the time |
 | KW-6 | Round two, last boss, end | a winner kills the boss; a boss left alive gives nothing |
 | KW-7 | The kingdom bonus, kept over a restart | experience and drop with and without it |
-| KW-8 | Load: the measurements of section 3, the tick in which a full ground opens, and an idle player who holds a place; before the event is switched on | probe, not an E2E |
+| KW-8 | Load: the measurements of section 3, the tick in which a full ground opens, and an idle player who holds a place; before the event is switched on | the `war` run of the load test (section 3); to be run on a quiet machine |
