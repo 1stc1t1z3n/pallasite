@@ -1076,6 +1076,12 @@ public class SkillsOptions
     /// </summary>
     public uint SkillBookStartId { get; set; } = 50400;
 
+    /// <summary>The first of the three books of the Leadership, in the order of the grades: to M1, M1 to G1, G1 to P</summary>
+    public uint LeadershipBookStartId { get; set; } = 50301;
+
+    /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
+    public uint ComboBookStartId { get; set; } = 50304;
+
     /// <summary>
     /// Consumed player experience when using a skill book
     /// </summary>

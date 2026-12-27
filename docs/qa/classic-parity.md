@@ -103,6 +103,8 @@ The short name in the Source column is a link to the page.
 | A book costs | 20,000 experience | [book] | `GameOptions` | CP `SkillBooks_CostAndWait` | PROVEN |
 | Wait between books | 18 to 30 hours (another page: about 24) | [books-sg] | `GameOptions` | CP `SkillBooks_CostAndWait` | PROVEN |
 | Chance of a book | 35 %, certain with the bonus item | no public source | `S/Skills/PlayerSkills.cs:953` | `CommandTests.LearnSkillByBook_ReadsAboveSixtyFive_AndAlwaysCostsTheExperience` | CONFIRMED |
+| Leadership books | one book a grade (to M1, M1 to G1, G1 to P), read as skill books (wait and its scroll, chance, experience, the book used up) | [leadership], [books-sg] | by item number from `GameOptions`; `S/Skills/PlayerSkills.cs` | `E2E/SupportBookTests` | PROVEN |
+| Combo books | two levels, from player level 30 and 50, any of the three books; one and two more blows before the last | [combo] | the same read; the chain itself is played by the client and the server counts its swings by time, not by level | `E2E/SupportBookTests` | PROVEN |
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
@@ -328,14 +330,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 36 |
+| PROVEN | 38 |
 | CONFIRMED | 77 |
 | TESTED | 49 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 11 |
 | UNKNOWN | 9 |
-| All | 212 |
+| All | 214 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -362,6 +364,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [master]: https://metin2-us.fandom.com/wiki/Skill_book
 [book]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Book
 [books-sg]: https://wiki.metin2sg.com/index.php/Books
+[combo]: https://en-wiki.metin2.gameforge.com/index.php/Combo
 [soul]: https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone
 [aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword
 [potion]: https://en-wiki.metin2.gameforge.com/index.php/Red_Potion(S)

@@ -235,22 +235,28 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await manualReader.ReadRidingManualAsync(item);
         }
-        else if (itemProto.IsType(EItemType.SKILLBOOK))
+        else if (SupportBookOf(itemProto.Id) is var support && (support is not null || itemProto.IsType(EItemType.SKILLBOOK)))
         {
-            var skillId = itemProto.Id == _skillsOptions.GenericSkillBookId
-                ? itemProto.Sockets[0]
-                : itemProto.Values[0];
-
-            if (!Enum.TryParse<ESkill>(skillId.ToString(), out var skill))
+            ESkill skill;
+            if (support is { } book) skill = book.Skill;
+            else
             {
-                _logger.LogWarning("Skill with Id({SkillId}) not defined", skillId);
-                return;
+                var skillId = itemProto.Id == _skillsOptions.GenericSkillBookId
+                    ? itemProto.Sockets[0]
+                    : itemProto.Values[0];
+
+                if (!Enum.TryParse(skillId.ToString(), out skill))
+                {
+                    _logger.LogWarning("Skill with Id({SkillId}) not defined", skillId);
+                    return;
+                }
             }
 
             // Like the original, the book is used up whenever the checks pass, the read may still fail. One of the
             // stack, the read (experience, skill row) and the book affects it uses up in one unit: a crash keeps all
             // or none, and if the database refuses (dead letter) the book stays and nothing is read.
             if (player is not PlayerEntity entity || entity.Skills is not PlayerSkills skills ||
+                support is { } read && !skills.CanReadSupportBook(skill, read.Volume) ||
                 !skills.CanLearnSkillByBook(skill, out var learned))
             {
                 return;
@@ -276,6 +282,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     entity.Player.Experience += spent;
                     (learned.Level, learned.MasterType, learned.ReadsRequired, learned.NextReadTime) = before;
+                    if (support is not null) skills.Send(); // the passive bonus and the client's level go back with it
                 });
             foreach (var type in usedUp) entity.RemoveAffects(type); // already saved without them, with the book
         }
@@ -399,6 +406,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     /// The scroll of the city: one of the stack and the journey, which asks the same questions as a portal or an NPC (<see cref="PlayerEntity.WhyNotTravel"/>:
     /// a fight, a duel, a war, the wait after the last warp, an open window). Told why not, and not used up.
     /// </summary>
+    /// <summary>The books of the Leadership and the Combo are told by their numbers: the skill and the book's place among the three</summary>
+    private (ESkill Skill, uint Volume)? SupportBookOf(uint item) =>
+        item - _skillsOptions.LeadershipBookStartId < 3 ? (ESkill.LEADERSHIP, item - _skillsOptions.LeadershipBookStartId) // below the first wraps to a big number
+        : item - _skillsOptions.ComboBookStartId < 3 ? (ESkill.COMBO, item - _skillsOptions.ComboBookStartId)
+        : null;
+
     private static async Task ReadTownScrollAsync(PlayerEntity player, ItemInstance item)
     {
         if (player.TownForScroll() is not { } town)

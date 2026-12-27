@@ -201,7 +201,8 @@ public partial class PlayerSkills : IPlayerSkills
         var spent = 0;
         foreach (var (id, skill) in _skills)
         {
-            if (skill.Level == ESkillLevel.UNLEARNED || _skillManager.GetSkill(id) is not { Type: ESkillCategoryType.PASSIVE_SKILLS } proto ||
+            // the Combo takes no points (SkillUp), so the levels its books give cost none
+            if (id == ESkill.COMBO || skill.Level == ESkillLevel.UNLEARNED || _skillManager.GetSkill(id) is not { Type: ESkillCategoryType.PASSIVE_SKILLS } proto ||
                 (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) != 0) continue;
             // points raise a skill only up to M1, books do the rest; a level given by a book below M1 counts as spent
             spent += Math.Min((int)skill.Level, Math.Min((int)ESkillLevel.MASTER_M1, (int)proto.MaxLevel));
@@ -347,6 +348,7 @@ public partial class PlayerSkills : IPlayerSkills
 
         switch (method)
         {
+            case ESkillLevelMethod.POINT when skillId == ESkill.COMBO: // learnt from its books, which ask for the level
             case ESkillLevelMethod.POINT when skill.MasterType != ESkillMasterType.NORMAL:
             case ESkillLevelMethod.POINT
                 when (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) == ESkillFlags.DISABLE_BY_POINT_UP:
@@ -905,6 +907,42 @@ public partial class PlayerSkills : IPlayerSkills
         if (_logger.IsEnabled(LogLevel.Warning))
             _logger.LogWarning("Invalid skill formula '{Formula}' (k={K})", formula, vars.K);
         return false;
+    }
+
+    private const int ComboMaxLevel = 2, FirstComboLevel = 30, SecondComboLevel = 50;
+
+    /// <summary>
+    /// Who may read a book of the Leadership or of the Combo now, with the text that says why not. The Leadership's three books go by grade
+    /// (<paramref name="volume"/> 0: below M1, 1: M1 to G1, 2: G1 to P); any Combo book gives level 1 from player level 30 and level 2 from 50.
+    /// The read itself is that of every skill book.
+    /// </summary>
+    internal bool CanReadSupportBook(ESkill skillId, uint volume)
+    {
+        var level = (int)GetSkillLevel(skillId);
+        var needed = (int)(_skillManager.GetSkill(skillId)?.LevelLimit ?? 0);
+        if (skillId == ESkill.COMBO)
+        {
+            if (level >= ComboMaxLevel)
+            {
+                _player.SendText(Texts.Skills.CannotLearn);
+                return false;
+            }
+
+            needed = Math.Max(needed, level == 0 ? FirstComboLevel : SecondComboLevel);
+        }
+        else if (level < (int)SKILL_MAX_LEVEL && volume != (level < (int)ESkillLevel.MASTER_M1 ? 0u : level < (int)ESkillLevel.GRAND_MASTER_G1 ? 1u : 2u))
+        {
+            _player.SendText(Texts.Skills.WrongBookGrade);
+            return false;
+        }
+
+        if (_player.GetPoint(EPoint.LEVEL) < needed)
+        {
+            _player.SendText(Texts.Skills.BookNeedsLevel, needed);
+            return false;
+        }
+
+        return true;
     }
 
     public bool LearnSkillByBook(ESkill skillId) =>
