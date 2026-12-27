@@ -483,4 +483,54 @@ public sealed class DungeonRunTests
         won.Alive.Should().Be(0, "the others go");
         await BothOutAsync();
     }
+
+    private const string ComeBackFile = """
+        {
+          "id": "back_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 805, "y": 805, "count": 2, "backAfterSeconds": 2 } ], "until": { "kills": [4, 4] } } ]
+        }
+        """;
+
+    /// <summary>The line of two falls, comes back by itself, falls again: the fourth kill wins and nothing more comes</summary>
+    [Fact]
+    public async Task ALineThatFallsComesBack_AndTheBotSeesItAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["back_cave.json"] = ComeBackFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 30, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("volta1", "Volta1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Volta1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("volta1", a, "Volta1", ct);
+        var pa = (PlayerEntity)server.Player("Volta1");
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+
+        async Task<List<uint>> KillTheTwoAsync()
+        {
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 2 }), "the line of two", ct);
+            var vids = await OnTheTickAsync(server, () => run.AliveMonsters.Select(m => m.Vid).ToList());
+            foreach (var vid in vids) await a.WaitForAsync<SpawnCharacter>(s => s.Vid == vid, Timeout, ct);
+            await server.OnTheTickAsync(() =>
+            {
+                foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+            });
+            return vids;
+        }
+
+        var first = await KillTheTwoAsync();
+        var second = await KillTheTwoAsync();
+        second.Should().NotIntersectWith(first);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), "the win", ct);
+        await Task.Delay(TimeSpan.FromSeconds(4), ct);
+        (await OnTheTickAsync(server, () => run.Alive)).Should().Be(0);
+    }
 }
