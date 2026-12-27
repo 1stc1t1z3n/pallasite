@@ -1,0 +1,51 @@
+// The Captain's trial: a duel that is fought to its end, won or lost, against a player of another
+// account, and 20 Grey Wolves. It teaches how a duel is asked for.
+quest sino_06 "A Prova do Capitão" | "The Captain's Trial"
+
+npc captain = 20355
+monster grey_wolf = 106
+item cape = 70038
+
+counter "Lobos Cinza" | "Grey Wolves"
+
+start {
+    from captain
+    level 12 otherwise @trial.green "Ainda és verde para isto. Volta no nível 12." | "Still too green for this. Come back at level 12."
+    after sino_05
+    offer {
+        captain: @trial.hello "Os lobos atacam sempre da mesma maneira. As pessoas não. Antes de tocares o sino, quero ver-te num duelo a sério. Clica no outro jogador e escolhe «Duelo». Ele aceita na janela que lhe aparece. Ganhar ou perder conta o mesmo: luta até ao fim." |
+            "Wolves always attack the same way. People do not. Before you ring the bell, I want to see you in a real duel. Click the other player and choose «Duel». They accept in the window that opens. Win or lose counts the same: fight to the end."
+        page
+        captain: @trial.wolves "E já agora: os {monster:grey_wolf|Lobos Cinza} desceram ao vale. Abate *{count:wolves}*. Um duelo não enche a barriga a ninguém, e a ronda tem de se fazer." |
+            "And by the way: the {monster:grey_wolf|Grey Wolves} came down to the valley. Slay *{count:wolves}*. A duel fills nobody's belly, and the round must be made."
+    }
+}
+
+step run {
+    goal duel: finish duel level 10 other account "Acabar um duelo" | "Finish a duel"
+    goal wolves: kill 20 grey_wolf "Lobos Cinza" | "Grey Wolves"
+    back to captain "Voltar ao Capitão" | "Return to the Captain"
+    letter "Abate Lobos Cinza e acaba um duelo com um jogador de nível 10 ou mais. Não há duelos na zona segura, nem com quem está no teu grupo." |
+        "Slay Grey Wolves and finish a duel with a player of level 10 or more. No duels in the safe zone, nor with someone in your party."
+
+    on talk captain {
+        if not done duel {
+            captain: @trial.noduel "Ainda não acabaste um duelo que conte. Quero alguém de nível 10 ou mais, e nada de lutares contra ti próprio com outra personagem." |
+                "You have not finished a duel that counts. I want someone of level 10 or more, and no fighting yourself with another character."
+        }
+        if not done wolves {
+            captain: @trial.left "{monster:grey_wolf|Lobos Cinza} que faltam: *{left:wolves}*." |
+                "{monster:grey_wolf|Grey Wolves} left: *{left:wolves}*."
+        }
+        if not done {
+            stop
+        }
+        finish {
+            experience 30000
+            yang 12000
+            item 5 cape
+        }
+        captain: @trial.rewarded "Não caíste, ou caíste e levantaste-te. É o que eu queria ver. Vai ao Ferreiro: o badalo novo já deve estar a arrefecer." |
+            "You did not fall, or you fell and rose. That is what I wanted to see. Go to the Blacksmith: the new clapper must be cooling by now."
+    }
+}

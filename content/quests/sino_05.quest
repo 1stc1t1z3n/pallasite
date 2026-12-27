@@ -1,0 +1,58 @@
+// The stone that fell in the fields. It needs a group of at least two; every group that hit it and is
+// near when it falls has it counted. The Captain pays with the first armor of the player's class.
+quest sino_05 "A Pedra Caída" | "The Fallen Stone"
+
+npc captain = 20355
+monster stone_of_the_fields = 8002
+
+item armor = by class {
+    warrior 11210
+    ninja 11410
+    sura 11610
+    shaman 11810
+}
+
+start {
+    from captain
+    level 10 otherwise @captain.green "Ainda és verde para isto. Volta no nível 10." | "Still too green for this. Come back at level 10."
+    after sino_04
+    offer {
+        captain: @captain.hello "O Ferreiro tem razão. A pedra é uma Metin, a {monster:stone_of_the_fields}, e uma Metin envenena tudo à sua volta. Sem ajuda não lhe fazes mossa." |
+            "The Blacksmith is right. The stone is a Metin, the {monster:stone_of_the_fields}, and a Metin poisons all around it. Without help you will not dent it."
+        page
+        a_group()
+    }
+}
+
+step stone {
+    goal stone: kill 1 stone_of_the_fields with party of 2 @stone.step "Destruir a Metin com um grupo" | "Destroy the Metin with a group"
+    letter "Destrói a {monster:stone_of_the_fields} com um grupo." | "Destroy the {monster:stone_of_the_fields} with a group."
+
+    on talk captain {
+        a_group()
+    }
+
+    on done {
+        go fell
+    }
+}
+
+step fell {
+    goal talk captain @fell.step "Voltar ao Capitão" | "Go back to the Captain"
+    letter "Volta ao Capitão." | "Go back to the Captain."
+
+    on talk captain {
+        finish {
+            experience 15000
+            yang 8000
+            item armor
+        }
+        captain: @captain.rewarded "Ouvi-a rebentar daqui. A terra já respira. Leva isto, que bem o ganhaste: {item:armor}. Quando fores mais forte, volta. Quero ver do que és capaz frente a outra pessoa." |
+            "I heard it burst from here. The land breathes again. Take this, you earned it: {item:armor}. When you are stronger, return. I want to see what you can do against another person."
+    }
+}
+
+piece a_group() {
+    captain: @captain.group "Junta um grupo de pelo menos 2 pessoas e destruam-na. Para convidar alguém, clica no jogador e escolhe «Grupo». Lutem juntos e fiquem ao pé dela até cair: quem estiver longe não conta." |
+        "Form a group of at least 2 people and destroy it. To invite someone, click the player and choose «Party». Fight together and stay close until it falls: whoever is far away does not count."
+}

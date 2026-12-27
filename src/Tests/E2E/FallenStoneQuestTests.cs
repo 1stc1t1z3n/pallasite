@@ -15,7 +15,7 @@ using QuestPage = Pallasite.HeadlessClient.QuestPage;
 namespace E2E;
 
 /// <summary>
-/// QC-05, M5 "The Fallen Stone" (sino_05) played with the real text file: a stone that falls counts for every group that hit it and is near,
+/// QC-05, M5 "The Fallen Stone" (sino_05) played with the shipped script: a stone that falls counts for every group that hit it and is near,
 /// not for a player alone, and the Captain pays the armor of the class.
 /// </summary>
 public sealed class FallenStoneQuestTests
@@ -25,8 +25,8 @@ public sealed class FallenStoneQuestTests
     private static string ContentRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_05.json"))) dir = dir.Parent;
-        return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_05.json"), "content", "quests");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_05.quest"))) dir = dir.Parent;
+        return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_05.quest"), "content", "quests");
     }
 
     private static async Task<(HeadlessClient Bot, PlayerEntity Player)> EnterAsync(TestServer server, string name, CancellationToken ct)
@@ -60,8 +60,7 @@ public sealed class FallenStoneQuestTests
             Copies = [FallenStone.Stone],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_05.json"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.json")),
-                ["shipped/sino_05.quest.json"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.quest.json")),
+                ["shipped/sino_05.quest"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.quest")),
                 ["shipped/sino_04.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Pedras", "en": "Stones" } }""", // M4 must be on to be done: a quest of its own id, the smallest that is valid
                 ["shipped/sino_04.quest.json"] = $$"""{ "format": 1, "id": "sino_04", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "ask": false }, "steps": [{ "id": "gather", "kind": "kill", "monsters": [{{FallenStone.Stone}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "smith", "text": "back" } }] }""",
             },
@@ -130,6 +129,8 @@ public sealed class FallenStoneQuestTests
 
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Metin");
+        await aBot.ContinueQuestAsync(ct); // the story, then the group
+        (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("grupo");
         await aBot.AnswerQuestAsync(0, ct); // the offer asks: accepted
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "stone"), "the quest is accepted", ct);
 
@@ -258,7 +259,7 @@ public sealed class FallenStoneQuestTests
         StateOf(d).Should().Be("stone");
     }
 
-    /// <summary>A player saved by the class that was here before the file: every state it wrote plays on</summary>
+    /// <summary>A player saved by the JSON file that was here before the script: every state it wrote plays on</summary>
     [Theory]
     [InlineData("stone", "grupo de pelo menos 2", "stone")]
     [InlineData("fell", "Ouvi-a rebentar", "done")]

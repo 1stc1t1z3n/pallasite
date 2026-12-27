@@ -135,11 +135,12 @@ internal static class ScriptTools
             var shown = s.Texts.TryGetValue(g.TextKey, out var t) ? One(pt ? t.Pt : t.En) : g.TextKey;
             return g.Kind switch
             {
-                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {string.Join(pt ? " ou " : " or ", g.Monsters.Select(m => Called(m, MarkKind.Monster)))}",
+                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {string.Join(pt ? " ou " : " or ", g.Monsters.Select(m => Called(m, MarkKind.Monster)))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
                 GoalKind.Wear => $"{(pt ? "vestir" : "wear")} {string.Join(pt ? " ou " : " or ", g.Worn.Distinct().Select(i => Called(i, MarkKind.Item)))}",
+                GoalKind.Duel => (pt ? "acabar um duelo" : "finish a duel") + (g.OtherLevel == 0 ? "" : pt ? $", outro jogador de nível {g.OtherLevel} ou mais" : $", the other player level {g.OtherLevel} or more") + (g.OtherAccount ? pt ? ", de outra conta" : ", of another account" : ""),
                 GoalKind.RaiseSkill => pt ? "pôr um ponto numa habilidade" : "put a point in a skill",
                 _ => $"{shown}: {g.Count}",
             };
