@@ -165,6 +165,7 @@ public sealed class TestServer : IAsyncLifetime
 
     public const uint ZenBean = 70102;
     public const uint GrilledSweetfish = 27879, GrilledGoldfish = 27883;
+    public const uint SkillResetDocument = 71003;
 
     /// <summary>The first of the three books of the Leadership (50301 to 50303); the Combo's three follow (50304 to 50306)</summary>
     public const uint LeadershipBook = 50301, ComboBook = 50304;
@@ -816,6 +817,7 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData GrilledSweetfishProto = Stackable(new() { Id = GrilledSweetfish, Name = "Grilled Sweetfish", Size = 1, Type = 6 });
         private static readonly ItemData GrilledGoldfishProto = Stackable(new() { Id = GrilledGoldfish, Name = "Grilled Goldfish", Size = 1, Type = 6 });
+        private static readonly ItemData SkillResetDocumentProto = Stackable(new() { Id = SkillResetDocument, Name = "Skill Reset Document", Size = 1, Type = (byte)EItemType.QUEST });
 
         private static readonly ItemData ZenBeanProto = new()
         {
@@ -890,7 +892,7 @@ public sealed class TestServer : IAsyncLifetime
             Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
             Bundle => BundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
-            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, GrilledSweetfish => GrilledSweetfishProto, GrilledGoldfish => GrilledGoldfishProto, SkillBook => SkillBookProto,
+            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, GrilledSweetfish => GrilledSweetfishProto, GrilledGoldfish => GrilledGoldfishProto, SkillResetDocument => SkillResetDocumentProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
