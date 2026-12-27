@@ -16,7 +16,7 @@ Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index
 | Enter | The entry person in the first villages takes the player to the quiz map, free, at any level, until staff closes the entry | wikis; free and any level: the English wiki says from level 1 |
 | Late | Who comes after the entry closed goes to the stands and watches | English and French wikis |
 | Question | Staff starts each one. Shown at 0 s; at 15 s a line "10 seconds left"; stand on **O** (yes) or **X** (no) | O and X: wikis; the times: no public source |
-| Judge | Once, at 25 s, by the position the server has. The hall reads the right answer and how many are still in. At 30 s the wrong ones are moved to the stands | no public source |
+| Judge | Once, at 25 s, by the position the server has. The hall reads the right answer and how many are still in. At 30 s the wrong ones are moved to the stands, 20 a tick | no public source |
 | Wrong | The wrong side, the strip between or neither: out, and may watch | wikis (wrong); the strip: German wiki asks to keep it clear |
 | All wrong | Nobody is left; staff ends it or opens a new round | our choice |
 | Prize | Staff names an item and a count; everybody still in gets the same | wikis (a game master gives the prizes) |
@@ -28,6 +28,21 @@ is not shown before the judging. `stop` ends by force.
 
 No automatic end and no fixed number of winners: staff ends it (the German wiki says 1 to 3 winners are usual). Staff may skip a question (our choice, a
 tool). Questions are drawn at random, none repeats in one event, and the list is the only limit.
+
+**The walk to the stands** is shared out, 20 players a tick; who is out is settled for all at the judging. Until the last one stands outside, no new question
+opens and no prize is offered. Who has left the hall, is leaving it or has died meanwhile is left where he is; `end` and `stop` send everybody home as
+always (our choice, for the server's sake).
+
+Measured with 200 players who all see each other and 127 of them wrong, longest tick of the walk, on a development machine busy with other work (CPU 44 to
+100 %), so read the figures as rough:
+
+| | all in one tick | 20 a tick |
+|---|---|---|
+| First two quizzes after a start: median (range), ms | 50 (31 to 84) | 16 (6 to 55) |
+| Later ones: median (range), ms | 10 (4 to 21) | 3 (1 to 42; two of 34 above 25) |
+| Most bytes sent in one tick, all players | 5,143,627 | 810,020 |
+
+The first quizzes after a start cost more because the code is being compiled; the bytes of the whole walk are the same either way.
 
 **The prize is checked:** the item exists, the count fits one stack (and `MaxPrizeCount`, if set), only after a judged question and with none running.
 `prize` shows the item, the count, the winners and the total, and gives nothing; `confirm` gives it, and shows it again instead if the winners have changed.
