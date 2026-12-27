@@ -83,7 +83,7 @@ internal sealed partial class ScriptCompiler
             if (Way(use.Acts, "", 0, []) is var most and > MaxWay) Fault(1, 1, ContentCodes.OverLimit, $"'on use {use.Name}' does {most} things on its longest way; {MaxWay} is the most.");
         if (s.Uses.Length > 0) return; // it has no step
 
-        var first = s.Accepted is null ? [0] : Goes(All(s.Accepted)).ToArray();
+        var first = s.Hunts.Length > 0 ? [.. s.Hunts.SelectMany(h => h.Kinds.Select(k => k.Step))] : s.Accepted is null ? [0] : Goes(All(s.Accepted)).ToArray();
         var next = _steps.Select(x => Goes(EventsOf(x)).ToHashSet()).ToArray();
         var entered = new HashSet<int>(first);
         var open = new Queue<int>(first);
@@ -114,7 +114,7 @@ internal sealed partial class ScriptCompiler
             foreach (var pay in _steps.SelectMany(EventsOf).OfType<PayAct>())
             {
                 var why = pay.Mark is not null ? "'pay' pays once ever, and this quest 'repeats'. Pay in 'finish', or take 'repeats' out of 'start'."
-                    : pay.Reward.Yang > 0 || pay.Reward.Experience > 0 || pay.Reward.PercentOfMissing > 0 ? "a quest that 'repeats' gives no yang and no experience: he could do it all day long. Make it 'daily', or take the prize out."
+                    : pay.Reward.Yang > 0 || pay.Reward.Experience > 0 || pay.Reward.PercentOfMissing > 0 || pay.Reward.PercentOfLevel > 0 ? "a quest that 'repeats' gives no yang and no experience: he could do it all day long. Make it 'daily', or take the prize out."
                     : (pay.Reward.Items.Length > 0 || pay.Horse > 0 || pay.NextHorse || pay.Adds.Length > 0) && pay.Takes.Length == 0 && pay.Cost == 0 ? "a quest that 'repeats' gives something only for something: write what he hands over, 'take 1 ...', in the same 'finish'."
                     : null;
                 if (why is not null) Fault(pay.Line, 1, "repeats_prize", why);
@@ -133,7 +133,7 @@ internal sealed partial class ScriptCompiler
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }
 
-        var flags = _saved.Count + _goals.Count + _marks.Count + (s.Rest is null ? 0 : 1) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done, the monsters of the round
+        var flags = (s.Hunts.Length > 0 ? 2 : 0) + _saved.Count + _goals.Count + _marks.Count + (s.Rest is null ? 0 : 1) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done, the monsters of the round
         if (flags > API.Core.Models.QuestState.MaxFlagsPerQuest) Fault(1, 1, ContentCodes.OverLimit, $"the quest saves {flags} names; {API.Core.Models.QuestState.MaxFlagsPerQuest} is the most.");
     }
 

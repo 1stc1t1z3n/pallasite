@@ -45,7 +45,7 @@ internal static class ScriptReader
 {
     public const int MaxDepth = 8, MaxName = 24;
 
-    private static readonly string[] TopWords = ["step", "start", "piece"];
+    private static readonly string[] TopWords = ["step", "start", "piece", "hunt"];
 
     /// <summary>Where a fault is, as it stands after the name of the file</summary>
     public static string Place(int line, int column) => $", line {line}, column {column}";

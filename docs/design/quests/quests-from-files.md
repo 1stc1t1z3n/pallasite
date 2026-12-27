@@ -144,8 +144,8 @@ A tool or a person writes these files, so everything that gives is limited by op
 | Option `Game:Quests:Limits:` | Guards | Default |
 |---|---|---|
 | `MaxYang`, `MaxYangDaily` | yang of one reward; of one round of a daily quest, all its payments together, with what a shop pays for their items | 100,000 / 20,000 |
-| `MaxExperience` | experience of one reward: an amount above it is an error, a part of what the player misses is paid up to it. At the last level such a part is 0 | 1,000,000 |
-| `MaxExperiencePercent`, `MaxExperiencePercentDaily` | the part of the missing experience in one reward; in one round of a daily quest, all its payments together | 50 / 10 |
+| `MaxExperience` | experience of one reward: an amount above it is an error, a part of what the player misses, or of what a level needs, is paid up to it. At the last level such a part is 0 | 1,000,000 |
+| `MaxExperiencePercent`, `MaxExperiencePercentDaily` | the part of the missing experience, or of a level's, in one reward; in one round of a daily quest, all its payments together | 50 / 10 |
 | `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining. 200 because a stack of ammunition (arrows) holds 200, and a reward of one full stack must be possible; it also stops a file from giving many stacks of anything | 200 |
 | `MaxItemsPerReward`, `MaxDropPercent`, `MaxDropPercentWithoutBring` | items of a reward, `drops` percent, the same when no hand-over of the step asks for the item | 6 / 100 / 25 |
 | `MaxDropsPerStep` | `drops` entries on one step (one entry lists 20 monsters at most) | 4 |

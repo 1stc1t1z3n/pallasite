@@ -7,6 +7,7 @@
     { "include": "#text" },
     { "include": "#key" },
     { "include": "#named" },
+    { "include": "#hunt" },
     { "include": "#speaker" },
     { "include": "#call" },
     { "include": "#words" },
@@ -30,6 +31,13 @@
       "captures": {
         "1": { "name": "storage.type.pallasite-quest" },
         "2": { "name": "entity.name.type.pallasite-quest" }
+      }
+    },
+    "hunt": {
+      "match": "^\\s*(hunt)\\s+([0-9]+)",
+      "captures": {
+        "1": { "name": "storage.type.pallasite-quest" },
+        "2": { "name": "constant.numeric.pallasite-quest" }
       }
     },
     "speaker": {
@@ -64,7 +72,7 @@
         },
         {
           "name": "keyword.other.pallasite-quest",
-          "match": "\\b(?:above|account|after|alignment|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|shared|skill|skill_grade|skill_path|time|to|tradeable|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
+          "match": "\\b(?:above|account|after|alignment|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|itself|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|shared|skill|skill_grade|skill_path|time|to|tradeable|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
         }
       ]
     },

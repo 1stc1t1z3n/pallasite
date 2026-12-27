@@ -96,6 +96,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | Word | Meaning |
 |---|---|
 | `from captain` | This person offers it |
+| `by itself` | Instead of a person, once the player has the level and all else the start asks. The offer waits as a line of the quest page and opens when he clicks it: no window ever opens in the middle of a fight. Done once. **Built** |
 | `on use scroll` (as a start; not built: today `on use` is a whole quest without steps), `on kill wolf chance 2%`, `on login`, `on arrive mill` | Instead of a person. The offer then waits as a line of the quest page and opens when the player clicks it: no window ever opens in the middle of a fight |
 | `level 5`, `level 5 to 20`, `level 10 otherwise "..." \| "..."` | `otherwise`: what the person answers to a player under it. Without it he says nothing |
 | `class ninja, sura`, `kingdom shinsoo`, `after sino_02` | Who may have it. `after` takes several quests |
@@ -153,6 +154,13 @@ step hunt was wolves_hunt { ... }
 Several goals are done side by side in any order. Entering a step puts its goals at 0, in the same write as the step. `on done` runs once all goals are done, and again
 at the next login if the server stopped before the quest moved on.
 
+### 3.5.1 Hunts: many small quests in one file
+
+`hunt 7: kill 10 boar or 5 wolf { yang 100 }` stands in the place of steps. A row of them is one quest, so one row of the saved state and one hunt at a time, which gives the order for
+nothing. Each kind he may choose is a step with one goal (`hunt_7_boar`), so his choice is the step he is saved in. The payment is a `finish` that goes back to the start, and in the same
+write it saves the level of the hunt (`paid_level`). The next one is the first hunt above it. 48 in a file, as there are 48 steps. The hunts have no events: what needs one is a quest
+of its own.
+
 ### 3.6 What an event does
 
 | Word | Meaning |
@@ -165,7 +173,7 @@ at the next login if the server stopped before the quest moved on.
 | `stop` | Ends the event |
 | `let lucky = chance 60%` | Rolls once and keeps the answer for this event: `if lucky { ... }`. Also `chance 60%, or 90% if helped` |
 | `pick { 50% { } 30% { } 20% { } }` | One of them. The sum must be 100 |
-| `finish { }` | Ends the quest and pays: `experience 3000`, `experience 5% of missing`, `yang 3000`, `item 5 potion`, `item 1 bow for ninja path b`, `bonus life 100` (a lasting one, from a closed list of plain names), `add 1 to bells`, `notice text` |
+| `finish { }` | Ends the quest and pays: `experience 3000`, `experience 5% of missing`, `experience 5% of level 20`, `yang 3000`, `yang 2000 to 4000` (drawn), `item 5 potion`, `item 1 bow for ninja path b`, `bonus life 100` (a lasting one, from a closed list of plain names), `add 1 to bells`, `notice text` |
 | `pay helmet { }` | The same in the middle, **once ever**: its name is the saved mark `paid_helmet`. `saved as` gives the mark another name, `was` says how the payment was called before |
 | `together { }` | Changes with no payment that must hold together: `take 1 claw`, `set`, `add`, `go`. All or nothing |
 | `spawn old_grey at mill for 10 minutes with 60% life` | The quest's own boss (section 4). While his stands, does nothing |

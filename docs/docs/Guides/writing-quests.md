@@ -163,12 +163,14 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away. **Leave `full` and `busy` out** when the server's own lines will do ("Não tens espaço para o que te quero dar.", "Acaba o que estás a fazer e fala comigo de novo."): a realm changes those once for all its quests, in the file `realm.json` that stands below this table |
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)`. What is given to it may be a text, `greet("..." \| "...")`, as long as fits where the piece shows it |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
+| | `by itself` | Nobody gives it, in the place of `from`. It is a line of his quest page from its level on, and a click on that is the offer: see [A hunt for each level](#a-hunt-for-each-level). Such a quest is done once |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
 | | `daily "Volta amanhã." \| "Come back tomorrow."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again. What `saved` holds stays from one day to the next. If he should choose anew every day, clear it when he accepts: `set way to none` in `on accept` |
 | | What a prize is worth | A shop turns a prize into yang, so the check counts what a shop pays for the items. `daily`: all the yang of a round, in every `pay` on the way and in its `finish`, with what a shop pays for its items, is at most `Game:Quests:Limits:MaxYangDaily`; what the quest takes is not taken off. `repeats`: what a shop pays for the items of a `finish` is at most what that `finish` takes, the yang and what a shop pays for the items it takes. An item that no shop buys counts as nothing, given or taken; so does one that this quest drops without `tradeable`. Players may still sell it to each other: that moves yang from one to the other and makes none. A horse and a number of the server are not counted, nor what is inside a box that is given |
 | | `repeats` | He can do it again as soon as it ends, so the quest is never done. It gives neither yang nor experience, and an item, a horse or a number of the server only when the same `finish` takes something from him; there is no `pay`. What `saved` holds stays. He sees no arrow to the person who gives it |
 | | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no. `stop` in an offer ends the talk with no question: `if now < ready_at { captain: "..." \| "..." stop }`, each on its line |
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step. `go start` here leaves him as he was |
+| `hunt 7: kill 10 boar or 5 wolf { }` | `experience`, `yang`, `item`, `horse level`, `add` to a number of the server, `notice` | In the place of steps: a hunt for one level, with its prize. See [A hunt for each level](#a-hunt-for-each-level) |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
 | | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
@@ -206,7 +208,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, `set ready_at to now` for this one, and `set ready_at to none` to forget it: then it has come. The clock is the server's and goes on while the player is away. `now + 12 to 24 hours` draws a whole number of hours each time |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
 | | `go start` | He gives up, or failed: the quest is as if he had not begun and is offered again. What `saved` holds and what was paid stay |
-| | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `horse level next` (his horse goes up one level, with full bars; who has none, or one of level 30, is not paid), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
+| | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs) or `experience 5% of level 20` (1 to 50, of all that level 20 needs), `yang 3000`, `yang 2000 to 4000` (drawn each time, also for each kind of `experience`; the checks look at the bigger number), `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `horse level next` (his horse goes up one level, with full bars; who has none, or one of level 30, is not paid), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
 | | `pay helmet { }` | Pays in the middle, once ever (in a `daily` quest, once a round). It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, and with `go hunt and talk` he reads it at once |
 | | `finish last_prize { bonus life 100 }`, `bonus defence 50` | He keeps it for good. Such a payment has a name, a `finish` too, and its quest is done once. **No realm allows it until its options do**: `Game:Quests:Limits:LastingBonuses` names each bonus with the most that all the quests give together. The names: `life`, `mana`, `life_percent`, `mana_percent`, `vitality`, `intelligence`, `strength`, `dexterity`, `attack`, `defence`, `magic_attack`, `magic_defence`, `attack_speed`, `move_speed`, `cast_speed`, `critical`, `piercing`, `skill_damage`, `hit_damage`, `against_players`, `against_monsters`, `against_warriors`, `against_ninjas`, `against_suras`, `against_shamans`, `resist_warriors`, `resist_ninjas`, `resist_suras`, `resist_shamans`, `resist_swords`, `resist_two_handed`, `resist_daggers`, `resist_bells`, `resist_fans`, `resist_arrows`, `resist_magic`, `resist_hits` (less damage, in percent, from every plain hit and shot; not from skills) |
 | | `take 2 claw`, `take 500 yang` | Inside `finish`, `pay` or `together`, in a talk: takes it from the bag, together with what else stands there. If he lacks any of it, nothing is taken, nothing is given and the talk ends: he reads the `otherwise { }` that follows the block, or the server's own line. Say in the talk what will be taken before you take it |
@@ -561,6 +563,51 @@ step gather {
     }
 }
 ```
+
+## A hunt for each level
+
+A quest that nobody gives. When the player reaches the level, or comes in with it already, a line with the title appears in his quest page, and a click on it opens the offer. No window opens by itself in the middle of a fight. All the hunts stand in one file, 48 at most, and each is a few lines:
+
+```quest
+// A hunt for each level from 3 to 5. They come by themselves, one after the other.
+quest level_hunts "Caçada" | "Hunt"
+
+monster dog = 101
+monster wolf = 102
+item potion = 27001
+
+start {
+    by itself
+    offer {
+        tell "Escolhe o que queres caçar. Depois já não mudas." | "Choose what to hunt. You cannot change it later."
+    }
+}
+
+hunt 3: kill 3 dog "Cães" | "Dogs" or 2 wolf "Lobos" | "Wolves" {
+    experience 10% of level 3
+}
+
+hunt 4: kill 4 dog "Cães" | "Dogs" or 3 wolf "Lobos" | "Wolves" {
+    experience 2 to 5% of level 4
+    yang 500 to 900
+}
+
+hunt 5: kill 5 wolf {
+    item 5 potion
+}
+```
+
+- `by itself` stands in the place of `from`. It is also good for a quest with steps: there the answers are the usual two, or a `choose` in `on accept`. Nobody is there, so what is said is a `tell`.
+- `hunt 3: kill 3 dog or 2 wolf { }` is the hunt of level 3. He chooses one of the two kinds and cannot change it, also after a logout. With one kind only there is nothing to choose. The words after a monster are what the player reads. Without them it is the game's name for it.
+- The title shows the level after it: "Caçada 3".
+- One at a time: the next hunt comes when the last one is paid. Who is level 20 already gets them all, the lowest first.
+- The prize is paid with the last kill. When his bag is full he keeps the hunt, and a click on its line pays it once there is room. So does his next login.
+- `experience 10% of level 3` is a part of all that level 3 needs, whoever does the hunt: an old one pays by its own level. `yang 500 to 900` draws a number each time, and the offer shows the smaller one.
+- What his party kills near him counts too, as for every `kill`.
+- More than 48: put the rest in a second file, with `after level_hunts` in its `start`.
+- While players are in it you may change the prize, the count, the words and which kind stands first. A new hunt **below** the last one that somebody finished does not come to him, and one above it does, also when he had done them all. When you take a kind of monster out of a hunt, who was hunting it chooses again.
+
+To try it: `--play-quest level_hunts.quest --data data`, then `letter`, `0`, `kill dog 3`, `level 4`. Without `--data` the terminal knows no experience table, and a part of a level is only a big number.
 
 ## More
 

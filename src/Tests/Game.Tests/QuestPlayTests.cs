@@ -4,6 +4,8 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.Caching.InMemory;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest.Files;
@@ -42,6 +44,199 @@ public sealed class QuestPlayTests : IDisposable
 
     private Task<(int? Code, string Told)> PlayAsync(string quest, string commands, params string[] more) =>
         RunAsync([QuestPlayTool.Option, Shipped(quest), QuestPlayTool.CommandsOption, Write("commands.txt", commands), .. more]);
+
+    private const string Hunts = """
+        // Hunts.
+        quest hunts "Caçada" | "Hunt"
+
+        monster dog = 101
+        monster wolf = 102
+        item potion = 27001
+
+        start {
+            by itself
+            offer {
+                tell "Escolhe." | "Choose."
+            }
+        }
+
+        hunt 3: kill 3 dog or 2 wolf {
+            yang 30
+        }
+
+        hunt 5: kill 5 dog or 4 wolf {
+            yang 50 to 70
+            item 1 potion
+        }
+
+        hunt 6: kill 1 dog {
+            yang 60
+        }
+        """;
+
+    /// <summary>One at a time and in their order, also for who has passed their levels; the choice stays, and a full bag loses nothing</summary>
+    [Fact]
+    public async Task HuntsComeOneByOne_AndNoneIsLostAsync()
+    {
+        var file = Write("hunts.quest", Hunts);
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, "--level", "2", QuestPlayTool.CommandsOption, Write("commands.txt", """
+            letter
+            level 9
+            expect [line] Hunt 3: 'letter' opens it
+            letter
+            expect 1  2 wolf
+            2
+            expect Come back whenever you like.
+            letter
+            1
+            expect [step] hunt_3_wolf
+            kill dog 3
+            expect [yang]
+            """));
+        told.Should().EndWith("! it was not shown: [yang]\n", "a dog counts for nobody who chose the wolves");
+        code.Should().Be(1);
+
+        (code, told) = await RunAsync(QuestPlayTool.Option, file, "--level", "9", QuestPlayTool.CommandsOption, Write("commands.txt", """
+            letter
+            1
+            kill wolf
+            relog
+            letter
+            expect wolf 1/2
+            kill wolf
+            expect [yang] +30
+            expect [line] Hunt 5: 'letter' opens it
+            letter
+            expect 0  5 dog
+            0
+            bag full
+            roll 61
+            kill dog 5
+            expect You have no room
+            letter
+            expect You have no room
+            bag empty
+            roll 70
+            letter
+            expect [yang] +70
+            expect [bag] potion +1
+            expect [line] Hunt 6: 'letter' opens it
+            letter
+            0
+            kill dog
+            expect [step] done
+            relog
+            letter
+            state
+            expect 160 yang, level 9
+            """));
+        told.Should().NotContain("\n! ");
+        code.Should().Be(0);
+        (await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.AllWaysOption)).Code.Should().Be(0, "it comes to every hunt, with the level that each asks");
+    }
+
+    /// <summary>The script has changed since he was here: a hunt that is new above the last one he was paid for comes, one below does not, and a kind that is gone is chosen again</summary>
+    [Theory]
+    [InlineData("done", 3, "Hunt 5")]
+    [InlineData("done", 4, "Hunt 5")]
+    [InlineData("done", 6, null)]
+    [InlineData("", 6, null)]
+    [InlineData("hunt_5_boar", 3, "Hunt 5")]
+    [InlineData("hunt_4_dog", 3, "Hunt 5")]
+    public async Task HuntsThatWereAddedOrTakenOut_FollowTheLastOnePaidAsync(string state, int paid, string? waits)
+    {
+        using var play = await QuestPlay.StartAsync(Write("hunts.quest", Hunts), new QuestPlayOptions(9, EPlayerClassGendered.WARRIOR_MALE, EEmpire.SHINSOO, Language.En), 0, _ => { }, TestContext.Current.CancellationToken);
+        var saved = new QuestState("hunts");
+        saved.SetName(state);
+        saved.SetFlag("paid_level", paid);
+        saved.SetFlag("killed", 1);
+
+        play!.ComeIn([saved.ToData(null)]);
+
+        play.Waiting.Should().Be(waits);
+        play.State.GetFlag("paid_level").Should().Be(paid);
+    }
+
+    /// <summary>A quest with steps comes by itself too: from its level on, after another quest, with a choice of its own</summary>
+    [Fact]
+    public async Task AQuestWithSteps_ComesByItselfAsync()
+    {
+        var file = Write("calling.quest", """
+            // A calling.
+            quest calling "Chamamento" | "The Calling"
+
+            monster dog = 101
+            item blade = 19
+            saved way one of blade_way = 1, dog_way = 2
+
+            start {
+                by itself
+                level 5 to 8
+                after first_hunt
+                offer {
+                    tell "Queres?" | "Do you want it?"
+                }
+                on accept {
+                    tell "Como?" | "How?"
+                    choose {
+                        option "Lâmina" | "Blade" {
+                            set way to blade_way
+                            go armed
+                        }
+                        option "Cães" | "Dogs" {
+                            set way to dog_way
+                            go dogs
+                        }
+                        option "Nada" | "Nothing" {
+                        }
+                    }
+                    go start
+                }
+            }
+
+            step armed {
+                goal worn: wear blade "Lâmina" | "Blade"
+
+                on done {
+                    go dogs
+                }
+            }
+
+            step dogs {
+                goal kills: kill 1 dog "Cão" | "Dog"
+
+                on done {
+                    finish {
+                        yang 5
+                    }
+                }
+            }
+            """);
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, "--level", "4", QuestPlayTool.CommandsOption, Write("commands.txt", """
+            wear blade
+            letter
+            level 9
+            letter
+            level 8
+            expect [line] The Calling: 'letter' opens it
+            letter
+            0
+            expect 2  Nothing
+            2
+            letter
+            0
+            0
+            expect [step] dogs
+            relog
+            kill dog
+            expect [yang] +5
+            expect [step] done
+            """));
+
+        told.Should().NotContain("\n! ");
+        code.Should().Be(0);
+        told.Split('\n').Count(l => l.StartsWith("[line]", StringComparison.Ordinal)).Should().Be(1, "above and below its levels it is not there, and a no leaves it there");
+    }
 
     [Fact]
     public async Task AFileOfCommands_PlaysAQuestToItsPrizeAsync()

@@ -34,9 +34,10 @@ public sealed class QuestColoursTests
         [
             .. ScriptCompiler.Reserved.Except(["party_size", "wears", "near"]), // kept for later: not of today's language
             .. ScriptCompiler.StartWords, .. ScriptCompiler.StepWords, .. ScriptCompiler.EventWords, .. ScriptCompiler.ActWords, .. ScriptCompiler.PayWords, .. ScriptCompiler.Facts,
-            .. ScriptCompiler.ClassNames, .. ScriptCompiler.KingdomNames, .. ScriptCompiler.PathNames, "tradeable",
+            .. ScriptCompiler.ClassNames, .. ScriptCompiler.KingdomNames, .. ScriptCompiler.PathNames, .. ScriptCompiler.HuntWords, "tradeable", "itself",
         ];
 
+        new Regex(Read("syntaxes", "quest.tmLanguage.json").GetProperty("repository").GetProperty("hunt").GetProperty("match").GetString()!).Match("hunt 7: kill 10 boar").Groups[1].Value.Should().Be("hunt", "only at the top: a step may be called so");
         words.Distinct().Where(w => colours.Count(c => c.Match(w).Value == w) != 1).Should().BeEmpty();
         ScriptBonus.Names.Keys.Where(b => !colours[0].IsMatch($"bonus {b} 5") || colours[0].IsMatch(b)).Should().BeEmpty("the names of the bonuses have a colour after that word, and only there");
     }
