@@ -53,7 +53,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         // a drag that cannot do anything says why, whatever was dragged
         if (packet.SourceWindow == WindowType.INVENTORY && packet.TargetWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } dragged &&
-            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } onto && (ReferenceEquals(dragged, onto) || player.IsHeld(onto)))
+            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } onto &&
+            (ReferenceEquals(dragged, onto) || player.IsHeld(dragged) || player.IsHeld(onto)))
         {
             player.SendText(ReferenceEquals(dragged, onto) ? Texts.Items.ItemOnItself : Texts.Items.ItemInUse);
             return;
@@ -94,11 +95,24 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         if (packet.SourceWindow != WindowType.INVENTORY || packet.TargetWindow != WindowType.INVENTORY ||
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is not { } source ||
             player.GetItem(packet.TargetWindow, packet.TargetPosition) is not { } target ||
-            !InBag(player, source) || !InBag(player, target) ||
+            !InBag(player, source) ||
             itemManager.GetItem(source.ItemId) is not { } sourceProto ||
             itemManager.GetItem(target.ItemId) is not { } targetProto ||
             player.IsHeld(source)) // expired (F2-05) or in the sash window (F2-04)
         {
+            return;
+        }
+
+        // only a stone, a USE item with an effect (checked above) or a refine scroll goes onto another item
+        if (!sourceProto.IsType(EItemType.USE) && !sourceProto.IsType(EItemType.METIN) && refine?.Scrolls.ContainsKey(source.ItemId) != true)
+        {
+            player.SendText(Texts.Items.NoEffectYet);
+            return;
+        }
+
+        if (!InBag(player, target))
+        {
+            player.SendText(Texts.Items.TakeOffFirst);
             return;
         }
 
@@ -118,11 +132,6 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         if (sourceProto.IsType(EItemType.USE))
         {
             await UseBonusItemAsync(player, source, sourceProto, target, targetProto);
-            return;
-        }
-
-        if (!sourceProto.IsType(EItemType.METIN))
-        {
             return;
         }
 
@@ -203,7 +212,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             case USE_ADD_ATTRIBUTE2 when count != 4:
                 player.SendText(count < 4 ? Texts.Items.AddBonusesFirst : Texts.Items.NoMoreBonuses);
                 return;
-            default: // add, add2: the chance falls with the bonuses already there
+            case USE_ADD_ATTRIBUTE:
+            case USE_ADD_ATTRIBUTE2: // the chance falls with the bonuses already there
                 if (player.RollInclusive(1, 100) <= ItemBonuses.AddPercent[count])
                 {
                     ItemBonuses.Add(tables.Normal, targetProto, bonuses, player.RollInclusive);
@@ -216,6 +226,9 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
                 }
 
                 break;
+            default: // a subtype let through without a case of its own spends nothing
+                player.SendText(Texts.Items.NoEffectYet);
+                return;
         }
 
         await player.UseOneOnAsync(item, target, target.Sockets, bonuses);

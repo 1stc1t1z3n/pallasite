@@ -1,8 +1,10 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using NSubstitute;
 using Pallasite.API;
 using Pallasite.Game;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Xunit;
 
 namespace Game.Tests;
@@ -61,5 +63,46 @@ public partial class ItemDropPersistenceTests
         await ShopOfAsync(_player, (sold, 500));
 
         await AssertRefusedAsync(used, sold, Texts.Items.CloseShopFirst);
+    }
+
+    [Fact]
+    public async Task ABusyItemDraggedOntoAFreeOne_SaysItIsBusyAsync()
+    {
+        await GetReadyToTradeAsync();
+        var used = await HoldAsync(_player, ADD_BONUS);
+        var weapon = await HoldAsync(_player, WEAPON_A);
+        await StartTradeAsync();
+        await OfferAsync(_player, used, 0);
+
+        await AssertRefusedAsync(used, weapon, Texts.Items.ItemInUse);
+    }
+
+    [Theory]
+    [InlineData(ADD_BONUS)]
+    [InlineData(STONE)]
+    public async Task AScrollOrAStoneOnAWornPiece_SaysToTakeItOffAsync(uint vnum)
+    {
+        Spawned();
+        var used = await GiveAsync(vnum);
+        var weapon = await GiveAsync(WEAPON_A);
+        _player.RemoveItem(weapon);
+        await _player.SetItemAsync(weapon, WindowType.INVENTORY, (ushort)(_player.Inventory.Size + (ushort)EquipmentSlot.WEAPON));
+        _connection.ClearReceivedCalls();
+
+        await UseOnAsync(used, weapon);
+
+        Said(Texts.Items.TakeOffFirst).Should().BeTrue();
+        used.Count.Should().Be(1);
+        _player.Inventory.Items.Should().Contain(used);
+    }
+
+    [Fact]
+    public async Task AnItemThatIsNeitherScrollNorStone_SaysItDoesNothingAsync()
+    {
+        Spawned();
+        var used = await GiveAsync(WEAPON_B);
+        var weapon = await GiveAsync(WEAPON_A);
+
+        await AssertRefusedAsync(used, weapon, Texts.Items.NoEffectYet);
     }
 }

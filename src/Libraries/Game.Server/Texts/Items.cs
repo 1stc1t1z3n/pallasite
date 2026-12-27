@@ -79,6 +79,10 @@ public static partial class Texts
             "Esse item está ocupado (troca, loja ou janela aberta): nada foi gasto.",
             "That item is busy (trade, shop or open window): nothing was used up.");
 
+        public static readonly Text TakeOffFirst = new("items.take-off-first",
+            "Tira primeiro o item do corpo: nada foi gasto.",
+            "Take the item off first: nothing was used up.");
+
         public static readonly Text CloseShopFirst = new("items.close-shop-first",
             "Fecha primeiro a tua loja: nada foi gasto.",
             "Close your shop first: nothing was used up.");
