@@ -49,7 +49,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         public int Alive;
         public ServerTimestamp Since;
         public int Wait;
+        public int Held; // times in a row it waited because somebody stood on its point
     }
+
+    /// <summary>How near its point (units of the game, each way) somebody must stand for a line not to come back yet, and how many times it waits for him</summary>
+    private const int ComeBackClearance = 500, ComeBackWaits = 3;
 
     private Line[] _lines = []; // by the index of the spawn line; empty when no line of the phase comes back
     private ServerTimestamp _now = start, _lastLinesLook = start;
@@ -426,17 +430,37 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         Log?.LogInformation("Dungeon {Id}: copy {Number}, phase {Phase}: the true one was at place {Place} ({X}, {Y})", File.Id, Copy.Number, Phase + 1, real.Place + 1, at.X, at.Y);
     }
 
-    /// <summary>Once a second: a line whose time is over is put again where it was. No free ground: it waits 5 seconds more</summary>
+    /// <summary>
+    /// Once a second: a line whose time is over is put again where it was. It waits 5 seconds more when it does not fit in the limit at once, when
+    /// there is no free ground, and, up to <see cref="ComeBackWaits"/> times, when somebody stands there
+    /// </summary>
     private void ComeBack(DungeonPhase phase, TickContext ctx)
     {
         _lastLinesLook = ctx.Timestamp;
         for (var n = 0; n < _lines.Length; n++)
         {
             if (_lines[n].Wait == 0 || ctx.ElapsedSince(_lines[n].Since) < TimeSpan.FromSeconds(_lines[n].Wait)) continue;
-            PutLine(phase.Spawn![n], n, first: false, ofSpawn: true);
-            if (_lines[n].Alive > 0) _lines[n].Wait = 0;
+            var line = phase.Spawn![n];
+            if (_alive.Count + SizeOf(world, line) <= MostAtOnce) // what a boss called takes room too
+            {
+                if (_lines[n].Held < ComeBackWaits && SomebodyNear(line)) _lines[n].Held++;
+                else PutLine(line, n, first: false, ofSpawn: true);
+            }
+
+            if (_lines[n].Alive > 0) (_lines[n].Wait, _lines[n].Held) = (0, 0);
             else (_lines[n].Since, _lines[n].Wait) = (ctx.Timestamp, 5);
         }
+    }
+
+    private bool SomebodyNear(PhaseSpawn line)
+    {
+        var (x, y) = DungeonManager.Corner(Copy, line.X, line.Y);
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity { Dead: false } p && Math.Abs(p.PositionX - x) <= ComeBackClearance && Math.Abs(p.PositionY - y) <= ComeBackClearance) return true;
+        }
+
+        return false;
     }
 
     private int _party = 1; // the members in the copy when this floor began (at least 1)

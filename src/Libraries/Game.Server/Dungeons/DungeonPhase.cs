@@ -67,6 +67,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         var back = (Spawn ?? []).Where(s => s.BackAfterSeconds is not null).ToList();
         if (back.Count > 0 && (kind == PhaseEnd.EndKind.All || (kind == PhaseEnd.EndKind.Vnum && back.Any(s => s.Monster == Until.Vnum))))
             return "a phase cannot end by the death of monsters that come back: end it by kills, or by a monster of a line with no backAfterSeconds";
+        // what comes back gives its experience and drops in full: without a clock the phase would never have to end
+        if (back.Count > 0 && LimitSeconds is null) return "a phase with backAfterSeconds needs limitSeconds";
         if (kind == PhaseEnd.EndKind.Kills && (Until.Kills![0] < 1 || Until.Kills[0] > Until.Kills[1] || Until.Kills[1] > 100_000)) return "kills is [min, max], 1 up";
         if (Thresholds is { Count: > 0 } list)
         {

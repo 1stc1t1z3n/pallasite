@@ -490,7 +490,7 @@ public sealed class DungeonRunTests
           "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
           "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
           "timeLimitSeconds": 600,
-          "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 805, "y": 805, "count": 2, "backAfterSeconds": 2 } ], "until": { "kills": [4, 4] } } ]
+          "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 815, "y": 815, "count": 2, "backAfterSeconds": 2 } ], "until": { "kills": [4, 4] }, "limitSeconds": 600 } ]
         }
         """;
 

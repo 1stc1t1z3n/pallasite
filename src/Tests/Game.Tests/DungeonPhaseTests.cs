@@ -53,11 +53,11 @@ public sealed partial class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1, int phaseActs = 1, int most = DungeonFile.MaxMonstersAtOnce)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs };
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent, PhaseActs = phaseActs, MostAtOnce = most };
         copy.Rules = run;
         return (run, copy);
     }
@@ -783,7 +783,7 @@ public sealed partial class DungeonPhaseTests : IDisposable
     [Fact]
     public void AStepWithNothingToDo_AllocatesNothing_WithALineThatWaitsToComeBack()
     {
-        var (run, copy) = Make(File("\"timeLimitSeconds\": 3600, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 500, \"y\": 500, \"backAfterSeconds\": 3600 } ], \"until\": { \"kills\": [9, 9] } } ]"));
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 3600, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 500, \"y\": 500, \"backAfterSeconds\": 3600 } ], \"limitSeconds\": 3600, \"until\": { \"kills\": [9, 9] } } ]"));
         Player(copy);
         Step(run);
         Kill(run, 1); // its line waits now
