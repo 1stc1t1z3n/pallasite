@@ -63,6 +63,13 @@ internal static partial class QuestDefinitionReader
         return report.Faults.Count(f => f.Severity == ContentFault.Error) > before ? null : definition;
     }
 
+    /// <summary>A quest file of either kind, by its name: a script (<c>.quest</c>) or a JSON definition (<c>.quest.json</c>)</summary>
+    public static QuestDefinition? ReadAny(string file, byte[] bytes, ContentReport report) =>
+        file.EndsWith(Scripts.ScriptCompiler.Suffix, StringComparison.Ordinal) ? Scripts.ScriptCompiler.Read(file, bytes, report) : Read(file, bytes, report);
+
+    /// <summary>Whether a file of the quests' folder is a quest, not a texts file</summary>
+    public static bool IsQuest(string name) => name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal) || name.EndsWith(Scripts.ScriptCompiler.Suffix, StringComparison.Ordinal);
+
     private static QuestDefinition Seal(QuestDefinition d, byte[] bytes)
     {
         var hash = Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();

@@ -23,6 +23,14 @@ public static partial class Texts
             "Isto já não está disponível para ti.",
             "This is no longer available to you.");
 
+        public static readonly Text Full = new("quests.full",
+            "Não tens espaço para o que te quero dar.",
+            "You have no room for what I want to give you.");
+
+        public static readonly Text Busy = new("quests.busy",
+            "Acaba o que estás a fazer e fala comigo de novo.",
+            "Finish what you are doing and talk to me again.");
+
         public static readonly Text Close = new("quests.close",
             "Fechar",
             "Close");

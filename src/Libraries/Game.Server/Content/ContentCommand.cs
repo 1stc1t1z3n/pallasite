@@ -6,8 +6,9 @@ namespace Pallasite.Game.Content;
 /// </summary>
 internal static class ContentCommand
 {
-    /// <summary>Null when <paramref name="args"/> does not hold <paramref name="flag"/>; else the exit code. <paramref name="check"/> gets the (name, bytes) of each file</summary>
-    public static int? Run(string[] args, string flag, string extension, int maxBytes, Action<IReadOnlyList<(string Name, byte[] Bytes)>, ContentReport> check, TextWriter? output = null)
+    /// <summary>Null when <paramref name="args"/> does not hold <paramref name="flag"/>; else the exit code. <paramref name="check"/> gets the (name, bytes) of each file.
+    /// <paramref name="also"/>: a second extension. <c>--text</c> on the command line gives lines for a person in the place of the JSON</summary>
+    public static int? Run(string[] args, string flag, string extension, int maxBytes, Action<IReadOnlyList<(string Name, byte[] Bytes)>, ContentReport> check, TextWriter? output = null, string? also = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(check);
@@ -23,7 +24,7 @@ internal static class ContentCommand
         {
             var path = Path.GetFullPath(args[at + 1]);
             var root = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
-            var paths = Directory.Exists(path) ? ContentFiles.List(path, extension, report) : [path];
+            IReadOnlyList<string> paths = Directory.Exists(path) ? [.. ContentFiles.List(path, extension, report), .. also is null ? [] : ContentFiles.List(path, also, report)] : [path];
             var files = new List<(string Name, byte[] Bytes)>();
             foreach (var p in paths)
             {
@@ -33,7 +34,8 @@ internal static class ContentCommand
             check(files, report);
         }
 
-        output.WriteLine(report.ToJson());
+        if (!args.Contains("--text")) output.WriteLine(report.ToJson());
+        else if (report.Faults.Count > 0) output.WriteLine(report.ToText());
         return report.ExitCode;
     }
 }

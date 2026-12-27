@@ -1,0 +1,668 @@
+using Pallasite.Game.Content;
+using Pallasite.Game.Quest.Files;
+
+namespace Pallasite.Game.Quest.Scripts;
+
+internal sealed partial class ScriptCompiler
+{
+    /// <summary>Where a statement stands: who the player talks to (null: nobody), and what is allowed there</summary>
+    private sealed record Context(ScriptStep? Step)
+    {
+        /// <summary>The person of the talk; null outside a talk, where a line is a line of the chat</summary>
+        public string? Person { get; init; }
+
+        public bool Offer { get; init; }
+        public bool Accept { get; init; }
+        public bool InOption { get; init; }
+        public bool Finished { get; init; }
+        public ScriptScope? Scope { get; init; }
+        public string[] Pieces { get; init; } = [];
+        public Asked Asked { get; init; } = new();
+    }
+
+    /// <summary>Whether an event looked at what the player did, before it pays</summary>
+    private sealed class Asked
+    {
+        public bool Done;
+        public Token? Paid;
+    }
+
+    /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
+    private readonly List<(Token At, int Step, string Person)> _talksOn = [];
+
+    private static readonly string[] EventWords = ["talk", "done", "path"];
+
+    private void StepEvents(ScriptStep step, List<Node> body)
+    {
+        var events = body.Where(n => n.Head[0].Is("on")).ToList();
+        if (events.Count > MaxEvents) Fault(events[MaxEvents].Head[0], ContentCodes.OverLimit, $"a step has {MaxEvents} events at most.");
+        foreach (var node in events)
+        {
+            Try(() =>
+            {
+                var w = new Words(node.Head);
+                w.Need("on");
+                var persons = new List<string>();
+                var context = new Context(step);
+                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'done' or 'path chosen')");
+                switch (kind.Text)
+                {
+                    case "talk":
+                        while (true)
+                        {
+                            var person = w.Next("the name of the person");
+                            Known(_npcs, person, "person");
+                            if (persons.Contains(person.Text) || step.Talks.ContainsKey(person.Text)) throw new ScriptFault(person, ContentCodes.DuplicateName, $"the step has an 'on talk {person.Text}' already.");
+                            persons.Add(person.Text);
+                            if (!w.Take("or")) break;
+                            w.Need("talk");
+                        }
+
+                        w.End();
+                        foreach (var person in persons)
+                        {
+                            var asked = new Asked();
+                            step.Talks[person] = []; // kept even when what is inside has a fault, so that nothing follows from it
+                            step.Talks[person] = Acts(Block(node), context with { Person = person, Asked = asked });
+                            if (step.Counts && asked is { Done: false, Paid: { } paid }) Fault(paid, "unguarded_prize", "this is paid without asking if the goals are done. Write 'if not done { ... stop }' before it.", warning: true);
+                        }
+
+                        break;
+                    case "done":
+                        w.End();
+                        if (step.Done is not null) throw new ScriptFault(kind, ContentCodes.DuplicateName, "the step has an 'on done' already.");
+                        step.Done = [];
+                        if (!step.Counts) throw new ScriptFault(kind, ContentCodes.BadValue, "this step has only a talk to do: it is never 'done'. Use 'on talk'.");
+                        step.Done = Acts(Block(node), context);
+                        if (!Moves(step.Done)) Fault(kind, "dead_end", "'on done' must leave the step whatever happens: end it with 'go' or 'finish'.");
+                        break;
+                    case "path":
+                        w.Need("chosen");
+                        w.End();
+                        if (step.PathChosen is not null) throw new ScriptFault(kind, ContentCodes.DuplicateName, "the step has an 'on path chosen' already.");
+                        step.PathChosen = [];
+                        step.PathChosen = Acts(Block(node), context);
+                        break;
+                    default:
+                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on done' and 'on path chosen'.");
+                }
+            });
+        }
+    }
+
+    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "open"];
+
+    /// <summary>The statements of a block. A fault in one leaves it out and the others are read</summary>
+    private Act[] Acts(List<Node> nodes, Context context)
+    {
+        var acts = new List<Act>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            if (_tooLong) break;
+            if (Ends(acts))
+            {
+                Fault(node.Head[0], "never_reached", "nothing here ever happens: the line above ends the event.");
+                break;
+            }
+
+            var finished = context.Finished || acts.Exists(a => a is PayAct { Mark: null });
+            Try(() => Statement(node, context with { Finished = finished }, acts));
+            if (_acts > MaxActs && !_tooLong)
+            {
+                _tooLong = true;
+                Fault(node.Head[0], ContentCodes.OverLimit, $"the quest is too long: with its pieces copied it does more than {MaxActs} things.");
+            }
+        }
+
+        return [.. acts];
+    }
+
+    private static bool Ends(IReadOnlyList<Act> acts) => acts.Count > 0 && acts[^1] switch
+    {
+        GoAct or StopAct or AgainAct => true,
+        PayAct { Go: >= 0 } => true,
+        IfAct i => Ends(i.Then) && Ends(i.Else),
+        ChooseAct c => c.Options.All(o => Ends(o.Then)),
+        _ => false,
+    };
+
+    /// <summary>The words of a line with what the piece was given in the place of its names</summary>
+    private List<Token> Given(List<Token> head, ScriptScope? scope)
+    {
+        if (scope is null) return head;
+        var size = 0; // counted before anything is copied: what a piece is given may hold what another was given, so it multiplies
+        foreach (var t in head) size += t.Kind == TokenKind.Word && scope.Given.TryGetValue(t.Text, out var words) ? words.Count : 1;
+        if (size > MaxLineWords) throw new ScriptFault(head[0], ContentCodes.OverLimit, $"this line has {size} words with its pieces filled in; {MaxLineWords} is the most.");
+        Spend(size, head[0]);
+        var into = new List<Token>(head.Count);
+        foreach (var t in head)
+        {
+            if (t.Kind == TokenKind.Word && scope.Given.TryGetValue(t.Text, out var given)) into.AddRange(given);
+            else into.Add(t.Kind == TokenKind.Text ? t with { Scope = scope } : t);
+        }
+
+        return into;
+    }
+
+    /// <summary>Counts the words read with the pieces filled in: a short file must not become a long work</summary>
+    private void Spend(int words, Token at)
+    {
+        _words += words;
+        if (_words <= MaxWords) return;
+        _words = MaxWords; // every line that follows stops here too
+        _tooLong = true;
+        throw new ScriptFault(at, ContentCodes.OverLimit, $"the quest is too long: with its pieces filled in it has more than {MaxWords} words.");
+    }
+
+    private void Statement(Node node, Context c, List<Act> into)
+    {
+        _acts++;
+        var w = new Words(Given(node.Head, c.Scope), node.Head[0]);
+        var first = w.Next("a word");
+        if (first.Kind != TokenKind.Word) throw new ScriptFault(first, "syntax", "a line begins with a word, or with the name of who speaks: captain: \"...\" | \"...\".");
+        var line = first.Line;
+
+        if (w.Peek?.Is(":") == true)
+        {
+            Known(_npcs, first, "person");
+            w.Need(":");
+            if (c.Person is { } person && person != first.Text) throw new ScriptFault(first, "wrong_person", $"the player is talking to '{person}' here, not to '{first.Text}'.");
+            into.Add(new SayAct(line, Speech(w)));
+            Closed(w, node);
+            return;
+        }
+
+        if (w.Peek?.Is("(") == true && first.Text != "if")
+        {
+            Call(first, w, node, c, into);
+            return;
+        }
+
+        if (!ActWords.Contains(first.Text)) throw Unknown(first, _npcs.ContainsKey(first.Text) ? [] : ActWords, _npcs.ContainsKey(first.Text) ? $"after the name of who speaks comes ':'. Write {first.Text}: \"...\" | \"...\"." : $"'{first.Text}' is not something an event does.");
+        if (c.Finished && first.Text is not ("tell" or "page" or "if" or "stop")) throw new ScriptFault(first, "after_finish", "the quest has ended here: after 'finish' there are only lines to say.");
+        if (c.Offer && first.Text is not ("tell" or "page" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "an offer only says things. What happens when the player accepts goes in 'on accept'.");
+        switch (first.Text)
+        {
+            case "tell":
+                into.Add(new SayAct(line, Speech(w)));
+                Closed(w, node);
+                break;
+            case "page":
+                if (c.Person is null) throw new ScriptFault(first, "no_talk", "nobody is talking here, so there are no pages.");
+                into.Add(new PageAct(line));
+                Closed(w, node);
+                break;
+            case "stop":
+                into.Add(new StopAct(line));
+                Closed(w, node);
+                break;
+            case "again":
+                if (!c.InOption) throw new ScriptFault(first, ContentCodes.BadValue, "'again' asks a question again: it stands inside an 'option'.");
+                into.Add(new AgainAct(line));
+                Closed(w, node);
+                break;
+            case "choose":
+                Choose(first, w, node, c, into);
+                break;
+            case "if":
+                into.Add(If(w, node, c, 1));
+                break;
+            case "set" or "add":
+                if (w.Peek?.Is("skill_path") == true) SetPath(first, w, node, c, into);
+                else
+                {
+                    into.Add(Set(first, w));
+                    Closed(w, node);
+                }
+
+                break;
+            case "go":
+                var (step, talk) = Go(w, c);
+                into.Add(new GoAct(line, step, talk));
+                Closed(w, node);
+                break;
+            case "finish":
+                if (c.Accept) throw new ScriptFault(first, ContentCodes.BadValue, "a quest cannot end where it begins: use 'go'.");
+                w.End();
+                into.Add(Paid(first, null, node, c));
+                break;
+            case "pay":
+                if (c.Accept) throw new ScriptFault(first, ContentCodes.BadValue, "nothing is paid for accepting a quest.");
+                var name = w.Of(TokenKind.Word, "the name of the payment");
+                if (name.Text.Length > ScriptReader.MaxName) throw new ScriptFault(name, "bad_name", $"a name has {ScriptReader.MaxName} letters at most.");
+                var mark = "paid_" + name.Text;
+                if (w.Take("saved"))
+                {
+                    w.Need("as");
+                    mark = w.Of(TokenKind.Word, "the saved name of the mark").Text;
+                    CheckName(w.Last, API.Core.Models.QuestState.MaxNameLength);
+                    if (_saved.ContainsKey(mark) || _goals.ContainsKey(mark)) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, $"'{mark}' is already a variable or a goal.");
+                }
+
+                if (w.Take("was"))
+                {
+                    var paid = "paid_";
+                    if (w.Take("saved"))
+                    {
+                        w.Need("as");
+                        paid = ""; // the old payment had given its mark a name
+                    }
+
+                    if (_marks.ContainsKey(mark)) w.Of(TokenKind.Word, "the name it had before"); // a piece that is used twice
+                    else Was(w, mark, _flagWas, paid);
+                }
+
+                w.End();
+                if (_marks.TryGetValue(mark, out var other) && other != (name.Line, name.Column)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the payment '{name.Text}' is already on line {other.Item1}: each has a name of its own, because it is paid once.");
+                _marks[mark] = (name.Line, name.Column);
+                into.Add(Paid(first, mark, node, c));
+                break;
+            case "open":
+                w.Need("skill_path");
+                w.Need("window");
+                NeedsTalk(first, c);
+                if (!w.Take("otherwise")) throw new ScriptFault(first, ContentCodes.MissingField, "not every client has the window: write 'open skill_path window otherwise {' and ask in the talk.");
+                w.End();
+                if (node.Next is { } extra) throw new ScriptFault(extra.Head[0], "syntax", $"'{extra.Head[0].Text}' does not belong here.");
+                into.Add(new OpenPathAct(line, Acts(Block(node), c)));
+                break;
+        }
+    }
+
+    private readonly Dictionary<string, (int, int)> _marks = new(StringComparer.Ordinal);
+
+    private static void NeedsTalk(Token at, Context c)
+    {
+        if (c.Person is null) throw new ScriptFault(at, "no_talk", "nobody is talking to the player here, so nothing can be asked. Ask in an 'on talk'.");
+    }
+
+    private static void Closed(Words w, Node node)
+    {
+        w.End();
+        NoBlock(node);
+        if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+    }
+
+    private void Call(Token name, Words w, Node node, Context c, List<Act> into)
+    {
+        var piece = Known(_pieces, name, "piece");
+        _called.Add(name.Text);
+        if (c.Pieces.Contains(name.Text)) throw new ScriptFault(name, "circular", $"the piece '{name.Text}' uses itself.");
+        if (c.Pieces.Length == ScriptReader.MaxDepth) throw new ScriptFault(name, ContentCodes.TooDeep, $"pieces inside pieces go {ScriptReader.MaxDepth} deep at most.");
+        w.Need("(");
+        var given = new List<List<Token>>();
+        if (!w.Take(")"))
+        {
+            var one = new List<Token>();
+            given.Add(one);
+            while (true)
+            {
+                var t = w.Next("')'");
+                if (t.Is(")")) break;
+                if (t.Is(",")) given.Add(one = []);
+                else one.Add(t);
+            }
+        }
+
+        Closed(w, node);
+        if (given.Count != piece.Names.Length || given.Exists(g => g.Count == 0))
+            throw new ScriptFault(name, ContentCodes.BadValue, piece.Names.Length == 0 ? $"the piece '{name.Text}' takes nothing: write {name.Text}()." : $"the piece '{name.Text}' takes {piece.Names.Length}: {name.Text}({string.Join(", ", piece.Names)}).");
+        var scope = new ScriptScope(piece.Names.Zip(given).ToDictionary(x => x.First, x => x.Second, StringComparer.Ordinal));
+        into.AddRange(Acts(piece.Node.Body!, c with { Scope = scope, Pieces = [.. c.Pieces, name.Text] }));
+    }
+
+    private void Choose(Token first, Words w, Node node, Context c, List<Act> into)
+    {
+        NeedsTalk(first, c);
+        w.End();
+        if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+        var options = new List<ScriptOption>();
+        var body = Block(node);
+        for (var i = 0; i < body.Count; i++)
+        {
+            var (line, last) = (body[i], i == body.Count - 1);
+            Try(() =>
+            {
+                var o = new Words(Given(line.Head, c.Scope), line.Head[0]);
+                var word = o.Next("'option'");
+                if (!word.Is("option")) throw Unknown(word, ["option"], "a 'choose' holds only options: option \"...\" | \"...\" {");
+                if (line.Next is { } after) throw new ScriptFault(after.Head[0], "syntax", $"'{after.Head[0].Text}' does not belong here.");
+                var text = Text(o, TextUse.Option);
+                ScriptValue? when = null;
+                if (o.Peek is { } at && o.Take("if"))
+                {
+                    if (last) throw new ScriptFault(at, "way_out", "the last option is always there: it is what closing the window answers.");
+                    when = Condition(o, c);
+                }
+
+                o.End();
+                var acts = Acts(Block(line), c with { InOption = true });
+                if (last && Changes(acts) is { } change) Fault(change, 1, "way_out", "the last option is what closing the window answers, so it must change nothing. Put another option last.");
+                options.Add(new ScriptOption(text, when, acts));
+            });
+        }
+
+        if (body.Count is < 2 or > 5) throw new ScriptFault(first, ContentCodes.BadValue, "a question has 2 to 5 options.");
+        into.Add(new ChooseAct(first.Line, [.. options]));
+    }
+
+    /// <summary>The line of the first thing that is not only said, or null</summary>
+    private static int? Changes(Act[] acts)
+    {
+        foreach (var act in acts)
+        {
+            var found = act switch
+            {
+                SetAct or GoAct or PayAct or SetPathAct or OpenPathAct => act.Line,
+                IfAct i => Changes(i.Then) ?? Changes(i.Else),
+                ChooseAct ch => ch.Options.Select(o => Changes(o.Then)).FirstOrDefault(l => l is not null),
+                _ => (int?)null,
+            };
+            if (found is not null) return found;
+        }
+
+        return null;
+    }
+
+    private IfAct If(Words w, Node node, Context c, int links)
+    {
+        var line = w.Last.Line;
+        var when = Condition(w, c);
+        w.End();
+        var then = Acts(Block(node), c);
+        Act[] otherwise = [];
+        if (node.Next is { } next)
+        {
+            var e = new Words(Given(next.Head, c.Scope), next.Head[0]);
+            if (!e.Take("else")) throw new ScriptFault(next.Head[0], "syntax", "after an 'if' comes 'else', not 'otherwise'.");
+            if (e.Take("if"))
+            {
+                if (links == 20) throw new ScriptFault(next.Head[0], ContentCodes.OverLimit, "an 'if' has 20 'else if' at most.");
+                otherwise = [If(e, next, c, links + 1)];
+            }
+            else
+            {
+                e.End();
+                otherwise = Acts(Block(next), c);
+                if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
+            }
+        }
+
+        return new IfAct(line, when, then, otherwise);
+    }
+
+    private (int Step, bool Talk) Go(Words w, Context c)
+    {
+        var name = w.Of(TokenKind.Word, "the name of the step");
+        var step = _steps.Find(s => s.Name == name.Text) ?? throw Unknown(name, _steps.Select(s => s.Name), $"there is no step called '{name.Text}' in this quest.");
+        if (!w.Take("and")) return (step.Index, false);
+        w.Need("talk");
+        if (c.Person is null) throw new ScriptFault(name, "no_talk", "nobody is talking to the player here: write 'go' without 'and talk'.");
+        _talksOn.Add((name, step.Index, c.Person));
+        return (step.Index, true);
+    }
+
+    /// <summary><c>set way to bait</c>, <c>add 1 to tries</c></summary>
+    private SetAct Set(Token first, Words w)
+    {
+        if (first.Text == "add")
+        {
+            var by = w.Number("how many", 1, 10_000);
+            w.Need("to");
+            var to = w.Next("the name of the variable");
+            if (_goals.TryGetValue(to.Text, out var goal))
+            {
+                if (goal.Goal.Kind != GoalKind.Count) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' counts by itself. Only a 'count' goal is raised by the script.");
+                return new SetAct(first.Line, to.Text, by, true, 0, goal.Goal.Count);
+            }
+
+            var number = Known(_saved, to, "variable");
+            if (number.Words is not null) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is not a number: use 'set {to.Text} to ...'.");
+            return new SetAct(first.Line, to.Text, by, true, number.Min, number.Max);
+        }
+
+        var name = w.Next("the name of the variable");
+        var variable = Known(_saved, name, "variable");
+        w.Need("to");
+        if (variable.Words is null) return new SetAct(first.Line, name.Text, w.Number($"'{name.Text}'", variable.Min, variable.Max), false, variable.Min, variable.Max);
+        var word = w.Of(TokenKind.Word, $"what '{name.Text}' holds");
+        if (!variable.Words.TryGetValue(word.Text, out var value)) throw Unknown(word, variable.Words.Keys, $"'{name.Text}' cannot be '{word.Text}'. It is {string.Join(", ", variable.Words.Keys)}.");
+        return new SetAct(first.Line, name.Text, value, false, variable.Min, variable.Max);
+    }
+
+    private void SetPath(Token first, Words w, Node node, Context c, List<Act> into)
+    {
+        if (first.Text == "add") throw new ScriptFault(first, "syntax", "write 'set skill_path to a' or 'b'.");
+        NeedsTalk(first, c);
+        w.Need("skill_path");
+        w.Need("to");
+        var path = w.Next("'a' or 'b'");
+        if (!path.Is("a") && !path.Is("b")) throw new ScriptFault(path, ContentCodes.BadValue, "a skill path is 'a' or 'b'.");
+        Act[]? otherwise = null;
+        if (w.Take("otherwise")) otherwise = Acts(Block(node), c);
+        else NoBlock(node);
+        w.End();
+        if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+        into.Add(new SetPathAct(first.Line, (byte)(path.Text == "a" ? 1 : 2), otherwise));
+    }
+
+    // ---- what is paid
+
+    private static readonly string[] PayWords = ["experience", "yang", "item", "set", "add", "go"];
+
+    private PayAct Paid(Token first, string? mark, Node node, Context c)
+    {
+        c.Asked.Paid ??= first;
+        uint yang = 0, experience = 0;
+        var items = new List<ItemDef>();
+        var sets = new List<SetAct>();
+        var go = -1;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in Block(node))
+        {
+            Try(() =>
+            {
+                _acts++;
+                var w = new Words(Given(line.Head, c.Scope), line.Head[0]);
+                var word = w.Next("what is given");
+                switch (word.Text)
+                {
+                    case "experience" or "yang":
+                        if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
+                        var amount = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
+                        if (word.Text == "yang") yang = amount;
+                        else experience = amount;
+                        break;
+                    case "item":
+                        var count = w.Number("how many", 1, 255);
+                        var item = w.Next("the name of the item");
+                        items.Add(new ItemDef(Known(_items, item, "item"), (byte)count, [], []));
+                        break;
+                    case "set" or "add":
+                        sets.Add(Set(word, w));
+                        break;
+                    case "go":
+                        if (mark is null) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
+                        if (go >= 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'go' is there twice.");
+                        (go, var talk) = Go(w, c);
+                        if (talk) throw new ScriptFault(word, ContentCodes.BadValue, "inside 'pay' write 'go' without 'and talk'.");
+                        break;
+                    default:
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang' and 'item'.");
+                }
+
+                Closed(w, line);
+            });
+        }
+
+        Act[]? otherwise = null;
+        if (node.Next is { } next)
+        {
+            var e = new Words(next.Head);
+            if (!e.Take("otherwise")) throw new ScriptFault(next.Head[0], "syntax", $"after '{first.Text}' comes 'otherwise', not '{next.Head[0].Text}'.");
+            e.End();
+            otherwise = Acts(Block(next), c);
+            if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
+        }
+
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", ""), [.. sets], go, otherwise);
+        if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
+        {
+            _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
+            _pays.Add(pay);
+        }
+
+        return pay;
+    }
+
+    // ---- conditions: every answer is a number, and 0 is no
+
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest"];
+    private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
+    private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
+    private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
+
+    private ScriptValue Condition(Words w, Context c) => Or(w, c, 0);
+
+    private ScriptValue Or(Words w, Context c, int depth)
+    {
+        if (depth > ScriptReader.MaxDepth) throw new ScriptFault(w.Last, ContentCodes.TooDeep, $"brackets inside brackets go {ScriptReader.MaxDepth} deep at most.");
+        var parts = new List<ScriptValue> { And(w, c, depth) };
+        while (w.Take("or")) parts.Add(And(w, c, depth));
+        if (parts.Count == 1) return parts[0];
+        var all = parts.ToArray();
+        return (q, r) =>
+        {
+            foreach (var p in all) if (p(q, r) != 0) return 1;
+            return 0;
+        };
+    }
+
+    private ScriptValue And(Words w, Context c, int depth)
+    {
+        var parts = new List<ScriptValue> { Not(w, c, depth) };
+        while (w.Take("and")) parts.Add(Not(w, c, depth));
+        if (parts.Count == 1) return parts[0];
+        var all = parts.ToArray();
+        return (q, r) =>
+        {
+            foreach (var p in all) if (p(q, r) == 0) return 0;
+            return 1;
+        };
+    }
+
+    private ScriptValue Not(Words w, Context c, int depth)
+    {
+        if (w.Take("not"))
+        {
+            if (w.Peek?.Is("not") == true) throw new ScriptFault(w.Peek, "syntax", "'not not' says nothing.");
+            var inner = Not(w, c, depth);
+            return (q, r) => inner(q, r) == 0 ? 1 : 0;
+        }
+
+        if (!w.Take("(")) return Compare(w, c);
+        var value = Or(w, c, depth + 1);
+        w.Need(")");
+        return value;
+    }
+
+    /// <summary>What a name holds: yes or no, one of some words, or (both null) a number</summary>
+    private sealed record Holds(ScriptValue Value, bool YesNo = false, IReadOnlyDictionary<string, int>? Words = null);
+
+    private ScriptValue Compare(Words w, Context c)
+    {
+        var name = w.Of(TokenKind.Word, "what is asked");
+        if (name.Text == "quest")
+        {
+            var id = w.Of(TokenKind.Word, "the id of the quest").Text;
+            w.Need("is");
+            w.Need("done");
+            _reads.Add(id);
+            return (q, _) => q.IsDone(id) ? 1 : 0;
+        }
+
+        var left = Holding(name, w, c);
+        var sign = w.Peek;
+        var not = false;
+        if (w.Take("is")) not = w.Take("not");
+        else if (sign is { Kind: TokenKind.Mark, Text: "<" or "<=" or ">" or ">=" })
+        {
+            w.Next("the sign");
+            if (left.YesNo || left.Words is not null) throw new ScriptFault(sign, ContentCodes.BadValue, $"'{name.Text}' is not a number: ask with 'is' or 'is not'.");
+        }
+        else if (sign?.Is("=") == true) throw new ScriptFault(sign, "syntax", "to compare, write 'is'.");
+        else
+        {
+            return left.YesNo ? left.Value
+                : throw new ScriptFault(name, ContentCodes.BadValue, left.Words is null ? $"'{name.Text}' is a number: ask something of it, such as '{name.Text} > 0'." : $"ask what '{name.Text}' is: '{name.Text} is {left.Words.Keys.Last()}'.");
+        }
+
+        var value = left.Value;
+        var right = w.Next("what it is compared with");
+        ScriptValue other;
+        if (left.Words is { } words || left.YesNo)
+        {
+            words = left.Words ?? YesNo;
+            if (!words.TryGetValue(right.Text, out var n)) throw Unknown(right, words.Keys, $"'{name.Text}' is never '{right.Text}'. It is {string.Join(", ", words.Keys)}.");
+            other = (_, _) => n;
+        }
+        else if (right.Kind == TokenKind.Number)
+        {
+            if (!int.TryParse(right.Text, out var n)) throw new ScriptFault(right, ContentCodes.OverLimit, "this number is too big.");
+            other = (_, _) => n;
+        }
+        else
+        {
+            var held = Holding(right, w, c);
+            if (held.YesNo || held.Words is not null) throw new ScriptFault(right, ContentCodes.BadValue, $"'{right.Text}' is not a number.");
+            other = held.Value;
+        }
+
+        return sign!.Text switch
+        {
+            "<" => (q, r) => value(q, r) < other(q, r) ? 1 : 0,
+            "<=" => (q, r) => value(q, r) <= other(q, r) ? 1 : 0,
+            ">" => (q, r) => value(q, r) > other(q, r) ? 1 : 0,
+            ">=" => (q, r) => value(q, r) >= other(q, r) ? 1 : 0,
+            _ when not => (q, r) => value(q, r) != other(q, r) ? 1 : 0,
+            _ => (q, r) => value(q, r) == other(q, r) ? 1 : 0,
+        };
+    }
+
+    private Holds Holding(Token name, Words w, Context c)
+    {
+        switch (name.Text)
+        {
+            case "level": return new Holds((q, _) => q.Player.Player.Level);
+            case "class": return new Holds((q, _) => q.ClassIndex, Words: ClassWords);
+            case "kingdom": return new Holds((q, _) => (int)q.Player.Player.Empire, Words: KingdomWords);
+            case "skill_path": return new Holds((q, _) => (int)q.Player.Player.SkillGroup, Words: PathWords);
+            case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);
+            case "done":
+                if (c.Step is not { } step) throw new ScriptFault(name, ContentCodes.BadValue, "'done' is about the goals of a step, and there is no step here.");
+                c.Asked.Done = true;
+                if (w.Peek is { Kind: TokenKind.Word } goalName && _goals.TryGetValue(goalName.Text, out var one))
+                {
+                    w.Next("the goal");
+                    return new Holds((q, r) => ScriptQuest.IsReached(q, r, one.Goal) ? 1 : 0, YesNo: true);
+                }
+
+                if (!step.Counts) throw new ScriptFault(name, ContentCodes.BadValue, "this step has only a talk to do: there is nothing that is 'done'.");
+                return new Holds((q, r) => ScriptQuest.AllReached(q, r, step) ? 1 : 0, YesNo: true);
+        }
+
+        if (_goals.TryGetValue(name.Text, out var goal))
+        {
+            c.Asked.Done = true;
+            return new Holds((q, r) => r?.Get(goal.Goal.Flag!) ?? q.State.GetFlag(goal.Goal.Flag!));
+        }
+
+        if (!_saved.TryGetValue(name.Text, out var variable))
+            throw Unknown(name, Facts.Concat(_saved.Keys).Concat(_goals.Keys), $"there is nothing called '{name.Text}' to ask about.");
+        // held to its limits: a number saved by an older version of the script may be outside them, and a word may be gone
+        int Read(ScriptQuest q, ScriptRun? r) => Math.Clamp(r?.Get(name.Text) ?? q.State.GetFlag(name.Text), variable.Min, variable.Max);
+        if (ReferenceEquals(variable.Words, YesNo)) return new Holds(Read, YesNo: true);
+        if (variable.Words is not { } known) return new Holds(Read);
+        return new Holds((q, r) => Read(q, r) is var v && known.Values.Contains(v) ? v : 0, Words: known);
+    }
+}

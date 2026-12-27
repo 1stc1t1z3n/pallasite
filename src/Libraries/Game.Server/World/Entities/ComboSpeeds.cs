@@ -27,10 +27,18 @@ internal sealed class ComboSpeeds : ILoadable
     private static readonly string[] WeaponFolders =
         ["onehand_sword", "dualhand_sword", "bow", "twohand_sword", "bell", "fan"];
 
+    /// <summary>The chains measured for the Combo's levels 0, 1 and 2. No public source: our choice of the chains to measure</summary>
+    private static readonly int[][] Chains = [[1, 2, 3, 4], [1, 2, 3, 5, 7], [1, 2, 3, 5, 6, 4]];
+
+    private static readonly int[] DaggerLastChain = [1, 2, 3, 5, 6, 8]; // level 2 with daggers may end on 8
+
+    private static readonly int[] FirstThree = [1, 2, 3];
+
     private readonly IFileProvider _files;
     private readonly IStructuredFileProvider _structuredFiles;
     private readonly ILogger<ComboSpeeds> _logger;
     private readonly int[] _honest = new int[Races * Weapons], _honestRiding = new int[Races * Weapons]; // 0: the data has none
+    private readonly int[] _chain = new int[Races * Weapons * 3]; // on foot, one for each level of the Combo
 
     public ComboSpeeds(IFileProvider files, IStructuredFileProvider structuredFiles, ILogger<ComboSpeeds> logger)
     {
@@ -43,13 +51,27 @@ internal sealed class ComboSpeeds : ILoadable
     {
         var honest = new int[Races * Weapons];
         var honestRiding = new int[Races * Weapons];
+        var chain = new int[Races * Weapons * 3];
         var found = 0;
         for (var race = 0; race < Races; race++)
         {
             for (var weapon = 0; weapon < Weapons; weapon++)
             {
-                var (foot, footFound) = await FirstThreeAsync(RaceFolders[race], WeaponFolders[weapon], weapon == (int)EWeaponType.BOW, "");
-                var (saddle, _) = await FirstThreeAsync(RaceFolders[race], WeaponFolders[weapon], weapon == (int)EWeaponType.BOW, "horse_");
+                var bow = weapon == (int)EWeaponType.BOW;
+                var (foot, footFound) = await AverageAsync(RaceFolders[race], WeaponFolders[weapon], bow, "", FirstThree);
+                var (saddle, _) = await AverageAsync(RaceFolders[race], WeaponFolders[weapon], bow, "horse_", FirstThree);
+                for (var level = 0; level < Chains.Length && !bow; level++)
+                {
+                    (chain[(race * Weapons + weapon) * 3 + level], _) = await AverageAsync(RaceFolders[race], WeaponFolders[weapon], bow, "", Chains[level]);
+                }
+
+                if (weapon == (int)EWeaponType.DAGGER && _files.GetFileInfo($"{RaceFolders[race]}/{WeaponFolders[weapon]}/combo_08.msa").Exists)
+                {
+                    var (other, _) = await AverageAsync(RaceFolders[race], WeaponFolders[weapon], bow, "", DaggerLastChain);
+                    ref var level2 = ref chain[(race * Weapons + weapon) * 3 + 2];
+                    if (other < level2 || level2 == 0) level2 = other;
+                }
+
                 honest[race * Weapons + weapon] = foot;
                 honestRiding[race * Weapons + weapon] = saddle;
                 found += footFound;
@@ -64,14 +86,15 @@ internal sealed class ComboSpeeds : ILoadable
 
         honest.CopyTo(_honest, 0);
         honestRiding.CopyTo(_honestRiding, 0);
+        chain.CopyTo(_chain, 0);
         _logger.LogInformation("Loaded the combo speeds from {Count} motions", found);
     }
 
-    /// <summary>The average of the first three blows of a folder (0 when it has none) and how many motions it has</summary>
-    private async Task<(int Average, int Found)> FirstThreeAsync(string race, string weapon, bool bow, string prefix)
+    /// <summary>The average of these blows of a folder (0 when it has none of them) and how many motions it has</summary>
+    private async Task<(int Average, int Found)> AverageAsync(string race, string weapon, bool bow, string prefix, int[] blows)
     {
-        var times = new List<int>(3);
-        for (var combo = 1; combo <= 3; combo++)
+        var times = new List<int>(blows.Length);
+        foreach (var combo in blows)
         {
             var path = bow ? $"{race}/{prefix}bow/attack.msa" : $"{race}/{prefix}{weapon}/combo_{combo:00}.msa";
             if (!_files.GetFileInfo(path).Exists) continue;
@@ -87,15 +110,22 @@ internal sealed class ComboSpeeds : ILoadable
 
     /// <summary>
     /// The honest time of one blow at attack speed 100, in ms: the average of the first three blows of the race and weapon (the saddle's
-    /// own where the data has them); <see cref="Unloaded"/> without data. A bow's one shot counts as it is. A two-handed sword has its own motions
+    /// own where the data has them); <see cref="Unloaded"/> without data. A bow's one shot counts as it is. A two-handed sword has its own motions.
+    /// On foot, the average of the chain of the Combo level where that is faster than the first three
     /// </summary>
-    public int HonestStep(EPlayerClassGendered race, EWeaponType weapon, bool riding = false)
+    public int HonestStep(EPlayerClassGendered race, EWeaponType weapon, bool riding = false, int comboLevel = 0)
     {
         var row = (int)race;
         var column = (int)weapon;
         if ((uint)row >= Races || (uint)column >= Weapons) return 1000;
         var step = riding ? _honestRiding[row * Weapons + column] : 0;
         if (step <= 0) step = _honest[row * Weapons + column];
+        if (!riding)
+        {
+            var chain = _chain[(row * Weapons + column) * 3 + Math.Clamp(comboLevel, 0, Chains.Length - 1)];
+            if (chain > 0 && chain < step) step = chain;
+        }
+
         return step > 0 ? step : Unloaded; // no data: the fastest known, so no honest player is refused for the lack of it
     }
 }

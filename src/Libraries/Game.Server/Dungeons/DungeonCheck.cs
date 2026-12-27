@@ -95,6 +95,8 @@ public static class ContentCommands
             {
                 var node = JsonNode.Parse(File.ReadAllText(settings), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
                 if (node?["Game"]?["Dungeons"]?["Limits"] is { } section) limits = section.Deserialize<DungeonLimits>(LimitOptions) ?? limits;
+                if (node?["Game"]?["Dungeons"]?["MaxMonstersAtOnce"] is { } most && int.TryParse(most.ToString(), out var n) && n is >= 1 and <= DungeonFile.MaxMonstersAtOnceLimit)
+                    limits.MaxMonsters = n;
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
             {

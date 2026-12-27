@@ -77,8 +77,8 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         try
         {
             var answer = await quest.AskAsync([question], yes, no);
-            if (answer is 0) quest.EndQuest(); // the question is a dialog: it must not count against the last look
-            return answer is 0;
+            if (answer is Quest.QuestionAnswer.Yes) quest.EndQuest(); // the question is a dialog: it must not count against the last look
+            return answer is Quest.QuestionAnswer.Yes;
         }
         catch (OperationCanceledException)
         {

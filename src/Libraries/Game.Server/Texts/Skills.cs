@@ -41,6 +41,15 @@ public static partial class Texts
             "Não conseguiste ler o livro de habilidade.",
             "You failed to read the skill book.");
 
+        public static readonly Text WrongBookGrade = new("skills.wrong-book-grade",
+            "Este livro não serve para o teu grau nesta habilidade.",
+            "This book is not for your grade in this skill.");
+
+        /// <summary>{0}: the level needed</summary>
+        public static readonly Text BookNeedsLevel = new("skills.book-needs-level",
+            "Só podes ler este livro a partir do nível {0}.",
+            "You can only read this book from level {0}.");
+
         public static readonly Text ChooseGroup = new("skills.choose-group",
             "Já podes escolher o teu caminho de habilidades! Abre a janela de Habilidades e escolhe o Grupo 1 ou o Grupo 2.",
             "You can now choose your skill path! Open the Skills window and pick Group 1 or Group 2.");

@@ -84,6 +84,15 @@ public static partial class Texts
         public static readonly Text NextFloor = new("dungeon.next-floor",
             "O andar seguinte começa.", "The next floor begins.");
 
+        public static readonly Text PhaseClock = new("dungeon.phase-clock",
+            "Tempo para este andar: {0} min.", "Time for this floor: {0} min.");
+
+        public static readonly Text PhaseLeft = new("dungeon.phase-left",
+            "Faltam {0} min neste andar.", "{0} min left on this floor.");
+
+        public static readonly Text PhaseLost = new("dungeon.phase-lost",
+            "O tempo acabou. A dungeon foi perdida.", "Time is up. The dungeon is lost.");
+
         public static readonly Text ClosesIn = new("dungeon.closes-in",
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
 

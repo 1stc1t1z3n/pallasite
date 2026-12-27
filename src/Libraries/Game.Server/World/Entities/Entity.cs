@@ -1064,7 +1064,7 @@ public abstract partial class Entity : IEntity
         if (Health <= 0)
         {
             Die();
-            if (Type != EEntityType.PLAYER && attackerPlayer is not null)
+            if (Type != EEntityType.PLAYER && attackerPlayer is not null && this is not MonsterEntity { NoKill: true })
             {
                 // the alignment of a kill is the biggest damager's alone, not the killer's (read before the experience frees the table)
                 var aligned = (this as MonsterEntity) is { } killed ? killed.KillOwner ?? killed.DropOwner() ?? attackerPlayer : attackerPlayer;

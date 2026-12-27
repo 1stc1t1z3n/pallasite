@@ -1,0 +1,297 @@
+# Writing a quest
+
+A quest is one text file, `<id>.quest`, in `data/quests/` of the realm. This page has every word there is today and three examples. The reasons, and the words still to come, are in [quest-language.md](quest-language.md).
+
+After a change, check it, tidy it and read what it became:
+
+```
+Pallasite.Game --check-quests data/quests --text --data data
+Pallasite.Game --format-quests data/quests
+Pallasite.Game --describe-quests data/quests --language pt
+```
+
+The check says the line, the column and what to do. A quest with a fault stops the start of the server, with all the faults at once. A change needs a restart.
+
+## The rules
+
+- One thing on each line. Blocks go between `{` and `}`. A line that is too long goes on after its `|`.
+- Words and names are in small letters: `old_captain`. After `//` comes a note that the server does not read. Begin the file with one that says what the quest does.
+- Every text is written twice, Portuguese then English: `"Olá." | "Hello."`. A line of a talk has room for 50 letters, an option 30, a line of the panel 32, a title 28.
+- Numbers of people, monsters and items stand only at the top of the file, each with a name. Below it, use the names.
+
+## The words
+
+| Where | Write | What it does |
+|---|---|---|
+| Top | `quest wolf_hunt "..." \| "..."` | The id, which is the name of the file, and the title |
+| | `npc captain = 20355`, `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
+| | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class |
+| | `saved tries number 0 to 9`, `saved warned yes or no`, `saved way one of force = 1, bait = 2` | What the quest remembers of the player. Do not change the numbers later |
+| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away |
+| | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)` |
+| `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
+| | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
+| | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no |
+| | `on accept { go hunt }` | Only when the quest does not begin in its first step |
+| `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
+| | `goal talk captain "..." \| "..."` | Go and talk to somebody |
+| | `goal point: raise skill "..." \| "..."` | Put a point in a skill of his path |
+| | `goal signs: count 3 "..." \| "..."` | Counted by the script: `add 1 to signs` |
+| | `back to captain "..." \| "..."` | Where to go once the goals are done |
+| | `letter "..." \| "..."` | What a click on the quest page says |
+| | `on talk captain { }`, `on done { }`, `on path chosen { }` | What happens then |
+| In an event | `captain: "..." \| "..."` | He says a line. Six lines are a page; `page` begins the next |
+| | `tell "..." \| "..."` | A line that nobody says |
+| | `choose { option "..." \| "..." { } }` | Two to five answers. `option ... if tries < 3 {` hides one. The last is what closing the window answers, so it changes nothing |
+| | `again` | In an option: asks the same question again |
+| | `if way is bait { } else if tries >= 2 { } else { }` | With `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=` |
+| | `set way to bait`, `add 1 to tries` | Changes what is remembered |
+| | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
+| | `finish { }` | Pays and ends the quest: `experience 3000`, `yang 3000`, `item 5 potion` |
+| | `pay helmet { }` | Pays in the middle, once ever. It may also `set`, `add` and `go` |
+| | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
+| | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
+| In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
+| | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
+| In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
+| | `{tries}`, `{wait}` | A saved number, a named text |
+| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|` |
+
+What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
+
+**To change a quest that players are in**: texts, prizes and counts may change freely. When a step or a saved name gets a new name, say the old one: `step hunt was wolves_hunt {`. The same for a payment: `pay helmet was old_helmet {`, or it is paid again to whoever had it (if the old one was `saved as old_mark`, write `was saved as old_mark`). An old name must not be used by anything else in the quest any more. If a step is taken out, whoever was in it is offered the quest again from the start. So put a changed script on every server of the realm at the same time: a server with an older file takes the players of a new step for lost ones.
+
+**A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
+
+## 1. A hunt
+
+The smallest whole quest: somebody offers it, there is one thing to do, he pays.
+
+```quest
+// The Captain asks for 10 wolves and pays for them.
+quest first_hunt "A Primeira Caçada" | "The First Hunt"
+
+npc captain = 20355
+monster wolf = 102
+
+counter "Lobos" | "Wolves"
+
+start {
+    from captain
+    level 5
+    offer {
+        captain: "Os lobos chegam cada vez mais perto." | "The wolves come closer every day."
+        captain: "Abate {count:wolves} e volta a falar comigo." | "Slay {count:wolves} and talk to me again."
+    }
+}
+
+step hunt {
+    goal wolves: kill 10 wolf "Lobos" | "Wolves"
+    back to captain "Voltar ao Capitão" | "Return to the Captain"
+    letter "Abate os lobos perto da aldeia." | "Slay the wolves near the village."
+
+    on talk captain {
+        if not done {
+            captain: "Ainda faltam {left:wolves}." | "There are {left:wolves} left."
+            stop
+        }
+        finish {
+            experience 3000
+            yang 1000
+        }
+        captain: "Bom trabalho. Dorme descansado." | "Good work. Sleep well."
+    }
+}
+```
+
+## 2. A choice that is remembered
+
+He chooses how to do it, the quest remembers, and the prize is another one. `way` is asked in a later talk, perhaps on another day.
+
+```quest
+// The mill loses sheep. The player hunts the wolves at once, or slays dogs for bait first
+// and then needs fewer wolves. The straight way pays more yang.
+quest mill_sheep "As Ovelhas do Moinho" | "The Sheep of the Mill"
+
+npc captain = 20355
+monster dog = 101
+monster wolf = 102
+item potion = 27001
+
+saved way one of force = 1, bait = 2
+saved asked number 0 to 9
+
+counter "Faltam" | "Left"
+full "Arranja espaço no inventário e volta." | "Make room in your bag and come back."
+
+start {
+    from captain
+    level 5 otherwise "Volta quando tiveres nível 5." | "Come back when you are level 5."
+    offer {
+        captain: "O moinho perdeu 3 ovelhas esta semana." | "The mill lost 3 sheep this week."
+        captain: "São lobos. Alguém tem de lá ir." | "It is wolves. Somebody has to go."
+    }
+    accept "Eu vou." | "I will go."
+    on accept {
+        go plan and talk
+    }
+}
+
+step plan {
+    goal talk captain "Decidir com o Capitão" | "Decide with the Captain"
+
+    on talk captain {
+        // the second time he is shorter with the player
+        if asked > 0 {
+            captain: "Então, já decidiste?" | "So, have you decided?"
+        } else {
+            captain: "Como os queres apanhar?" | "How do you want to catch them?"
+        }
+        add 1 to asked
+        choose {
+            option "À força." | "By force." {
+                set way to force
+                captain: "Então não percas tempo." | "Then lose no time."
+                go wolves
+            }
+            option "Com isco." | "With bait." {
+                set way to bait
+                captain: "Esperto. Precisas de carne de cão." | "Clever. You need dog meat."
+                go dogs
+            }
+            option "E quanto pagas?" | "And what do you pay?" {
+                captain: "Yang a quem for já, poções aos outros." | "Yang if you go now, potions if not."
+                again
+            }
+            // the last option is what closing the window answers
+            option "Ainda não sei." | "I do not know yet." {
+                captain: "Decide antes que faltem mais." | "Decide before more are gone."
+            }
+        }
+    }
+}
+
+step dogs {
+    goal meat: kill 2 dog "Cães para o isco" | "Dogs for the bait"
+
+    on done {
+        tell "Já tens carne que chegue para o isco." | "You have enough meat for the bait."
+        go few_wolves
+    }
+}
+
+step wolves {
+    goal pack: kill 3 wolf "Lobos do moinho" | "Wolves of the mill"
+    back to captain "Voltar ao Capitão" | "Return to the Captain"
+
+    on talk captain {
+        report()
+    }
+}
+
+step few_wolves {
+    goal baited: kill 1 wolf "Lobos no isco" | "Wolves at the bait"
+    back to captain "Voltar ao Capitão" | "Return to the Captain"
+
+    on talk captain {
+        report()
+    }
+}
+
+// both ways end in the same talk, so it is written once
+piece report() {
+    if not done {
+        captain: "Ainda ouço uivos no moinho." | "I still hear howling at the mill."
+        stop
+    }
+    if way is force {
+        finish {
+            experience 5000
+            yang 2000
+        }
+        captain: "De frente, como antigamente." | "Head on, like in the old days."
+    } else {
+        finish {
+            experience 5000
+            item 5 potion
+        }
+        captain: "Cabeça primeiro, espada depois." | "Head first, sword later."
+    }
+}
+```
+
+## 3. Two hunts at once, and a prize in the middle
+
+Two goals side by side in any order, a payment that is made once whatever happens, and a second person who ends the quest.
+
+```quest
+// The Guard wants the road clear of dogs and wolves. He pays the player's potions first,
+// and the Captain pays the rest.
+quest clear_road "A Estrada Livre" | "The Clear Road"
+
+npc guard = 20354
+npc captain = 20355
+monster dog = 101
+monster wolf = 102
+item potion = 27001
+
+start {
+    from guard
+    level 5 to 30
+    after first_hunt
+    offer {
+        guard: "Ninguém passa nesta estrada sem ser mordido." | "Nobody walks this road without a bite."
+        guard: "Trata dos cães e dos lobos." | "Take care of the dogs and the wolves."
+    }
+    refused "Então vai pelo rio." | "Then go by the river."
+}
+
+step road {
+    goal dogs: kill 2 dog "Cães da estrada" | "Dogs of the road"
+    goal wolves: kill 2 wolf "Lobos da estrada" | "Wolves of the road"
+    back to guard "Voltar ao Guarda" | "Return to the Guard"
+
+    on talk guard {
+        if not done {
+            if done dogs {
+                guard: "Os cães já lá vão. Faltam os lobos." | "The dogs are gone. The wolves are not."
+            } else {
+                guard: "Já trataste de {dogs} cães. Continua." | "You took care of {dogs} dogs. Go on."
+            }
+            stop
+        }
+        // paid once ever: if he is refused here he can talk again, and is never paid twice
+        pay potions {
+            item 5 potion
+            go news
+        } otherwise {
+            guard: "Tens a mochila cheia. Eu espero." | "Your bag is full. I can wait."
+        }
+    }
+}
+
+step news {
+    goal talk captain "Contar ao Capitão" | "Tell the Captain"
+    letter "Conta ao Capitão que a estrada está livre." | "Tell the Captain the road is clear."
+
+    on talk captain {
+        captain: "Então a estrada está livre?" | "So the road is clear?"
+        choose {
+            option "Está." | "It is." {
+                finish {
+                    experience 4000
+                    yang 1500
+                }
+                if level >= 20 {
+                    captain: "Para ti não foi nada, pois não?" | "That was nothing to you, was it?"
+                } else {
+                    captain: "Assim é que se começa." | "That is how one begins."
+                }
+            }
+            option "Deixa-me ver outra vez." | "Let me look again." {
+                captain: "Vai, eu não saio daqui." | "Go, I am not going anywhere."
+            }
+        }
+    }
+}
+```

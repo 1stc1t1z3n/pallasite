@@ -65,7 +65,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         question.Source.Should().Contain("Chama1");
         var options = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Party;
         options.CallRetrySeconds = 0; // the longer wait after a "no" has its own setting; this test is about the wait between calls
-        await member.AnswerQuestAsync(1, ct);
+        await member.AnswerQuestAsync(2, ct); // the last option, which the client also sends for Esc: a plain "no"
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "Chama2"), Timeout, ct);
         Math.Abs(m.PositionX - l.PositionX).Should().BeGreaterThan(2_000, "he did not go");
 
@@ -115,7 +115,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         // "stay, and do not ask again": the next call is not even put to him
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
-        await member.AnswerQuestAsync(2, ct);
+        await member.AnswerQuestAsync(1, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamD2"), Timeout, ct);
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamD2"), Timeout, ct);
@@ -192,7 +192,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         {
             await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
             await a.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
-            await a.AnswerQuestAsync(1, ct);
+            await a.AnswerQuestAsync(2, ct);
             await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamE2"), Timeout, ct);
 
             // the same member: not before the wait is over
@@ -202,14 +202,14 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
             // another member: asked at once
             await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pb.Vid }, ct);
             await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
-            await b.AnswerQuestAsync(1, ct);
+            await b.AnswerQuestAsync(2, ct);
             await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamE3"), Timeout, ct);
 
             // and when it is over the first one is asked again
             await Task.Delay(3_200, ct);
             await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
             await a.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
-            await a.AnswerQuestAsync(1, ct);
+            await a.AnswerQuestAsync(2, ct);
         }
         finally
         {
