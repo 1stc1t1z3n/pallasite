@@ -77,12 +77,23 @@ public sealed class CrackedClapperQuestTests
         }
     }
 
-    /// <summary>The bot drags a stack of <paramref name="have"/> claws onto the Blacksmith, asking for <paramref name="give"/> of them</summary>
+    /// <summary>The Blacksmith asks for the claws, whether they were dragged or he was talked to: the answer is yes</summary>
+    private static async Task SayYesAsync(Scene s, CancellationToken ct)
+    {
+        QuestPage page;
+        do page = await s.Bot.ReadQuestAsync(Timeout, ct); // the empty page of the accepted offer may come first
+        while (page.Text.Length == 0);
+        page.Text.Should().Contain("Queres entregar-mo?");
+        await s.Bot.AnswerQuestAsync(0, ct);
+    }
+
+    /// <summary>The bot drags a stack of <paramref name="have"/> claws onto the Blacksmith, asking for <paramref name="give"/> of them, and says yes</summary>
     private static async Task HandOverAsync(TestServer server, Scene s, int have, byte give, CancellationToken ct)
     {
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = (byte)have);
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == have, Timeout, ct);
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = give }, ct);
+        await SayYesAsync(s, ct);
     }
 
     private static int Claws(PlayerEntity p) => p.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count);
@@ -120,7 +131,7 @@ public sealed class CrackedClapperQuestTests
         Pallasite.HeadlessClient.QuestPage left;
         do left = await s.Bot.ReadQuestAsync(Timeout, ct); // the empty page of the accepted offer may come first
         while (left.Text.Length == 0);
-        left.Text.Should().Contain("Faltam 2");
+        left.Text.Should().Contain("Traz-me mais 2");
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.GetFlag("claws").Should().Be(3);
 
@@ -157,12 +168,77 @@ public sealed class CrackedClapperQuestTests
         // handed over: the claws leave the bag and are counted by the quest instead, so the line says 3 and never 1 (counted twice) or 5
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 2, Timeout, ct);
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 2 }, ct);
+        await SayYesAsync(s, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("claws") == 2 && Claws(s.Player) == 0), "the claws are handed over", ct);
         await Task.Delay(1500, ct); // the look of a second runs on top
         await s.Bot.SyncAsync(ct);
         var counters = new List<int?>();
         while (s.Bot.TryTake<Pallasite.API.Packets.Quest.QuestInfo>(null, out var info)) counters.Add(info.CounterValue);
         counters.Should().NotContain(c => c != null && c != 3, "the counter of the letter is 3 after 2 of 5 were handed over, and no other value was shown on the way");
+    }
+
+    /// <summary>He talks to the Smith with the claws in the bag: the Smith asks. A no takes nothing, a yes takes what is missing, from two stacks, and pays once</summary>
+    [Fact]
+    public async Task ATalkWithTheClawsInTheBag_AsksBeforeItTakesThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        var key = new Pallasite.API.Core.Models.ItemInstance { ItemId = TestServer.QuestClaw, Count = 1, IsKey = true };
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("gather");
+            s.Player.Bag.TryPlaceFirstFree(key);
+        });
+        (await TalkAsync(s, "Traz-me mais 5", ct)).Choices.Should().BeEmpty("a key of a dungeon is no claw: there is nothing to ask");
+        await s.Bot.ContinueQuestAsync(ct);
+        await server.OnTheTickAsync(() => s.Player.Bag.RemoveItem(key));
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 3);
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 4);
+
+        var asked = await TalkAsync(s, "Queres entregar-mo?", ct);
+        asked.Text.Should().Contain(": 5", "he reads how many go");
+        asked.Choices.Should().HaveCount(2);
+        await s.Bot.AnswerQuestAsync(1, ct); // the last one: what Esc answers
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Traz-me mais 5");
+        await s.Bot.ContinueQuestAsync(ct);
+        (Claws(s.Player), s.Quest.State.GetFlag("claws")).Should().Be((7, 0), "a no takes nothing");
+
+        await TalkAsync(s, "Queres entregar-mo?", ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be("done");
+        (Claws(s.Player), s.Quest.State.GetFlag("claws")).Should().Be((2, 5));
+        s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
+    }
+
+    /// <summary>The question stays open and he walks away, or the claws leave the bag: his yes takes nothing</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AYesThatComesTooLate_TakesNothingAsync(bool walks)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 5);
+        await TalkAsync(s, "Queres entregar-mo?", ct);
+
+        if (walks) await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + 5_000, s.Player.PositionY));
+        else await server.OnTheTickAsync(async () => await s.Player.TakeItemAsync(s.Player.Inventory.Items.Single(i => i.ItemId == TestServer.QuestClaw), 5));
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.ReadQuestAsync(Timeout, ct);
+
+        s.Quest.State.Name.Should().Be("gather");
+        s.Quest.State.GetFlag("claws").Should().Be(0);
+        Claws(s.Player).Should().Be(walks ? 5 : 0);
     }
 
     [Fact]
@@ -197,7 +273,8 @@ public sealed class CrackedClapperQuestTests
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 8, Timeout, ct);
         var give = new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 8 };
         await s.Bot.SendAsync(give, ct);
-        await s.Bot.SendAsync(give, ct);
+        await s.Bot.SendAsync(give, ct); // the question of the first is open: it is not heard
+        await SayYesAsync(s, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the step is finished", ct);
         await Task.Delay(300, ct);
 
@@ -242,6 +319,7 @@ public sealed class CrackedClapperQuestTests
         var sets = new List<SetItem>();
         while (sets.Count < 2) sets.Add(await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && !sets.Any(x => x.Position == i.Position), Timeout, ct));
         foreach (var set in sets) await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 5 }, ct);
+        await SayYesAsync(s, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the reward", ct);
 
         Claws(s.Player).Should().Be(5, "ten were given to hold, five were taken and five stay");
@@ -250,8 +328,8 @@ public sealed class CrackedClapperQuestTests
 
     /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>
     [Theory]
-    [InlineData(0, "Faltam 5", "gather")]
-    [InlineData(2, "Faltam 3", "gather")]
+    [InlineData(0, "Traz-me mais 5", "gather")]
+    [InlineData(2, "Traz-me mais 3", "gather")]
     [InlineData(5, "Chegam", "done")]
     public async Task ASavedGather_PlaysOnFromItsClawsAsync(int claws, string expected, string after)
     {
@@ -300,7 +378,8 @@ public sealed class CrackedClapperQuestTests
         var gold = s.Player.Player.Gold;
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 1 }, ct);
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 1");
+        await SayYesAsync(s, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Traz-me mais 1");
         await s.Bot.ContinueQuestAsync(ct);
         await HandOverAsync(server, s, 1, 1, ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
@@ -314,7 +393,7 @@ public sealed class CrackedClapperQuestTests
         s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
     }
 
-    /// <summary>While the claws are written as taken he drags something onto somebody else: the talk is still with the Smith</summary>
+    /// <summary>While the Smith asks for the claws he drags something onto somebody else: the talk is still with the Smith</summary>
     [Fact]
     public async Task ASecondDragOntoAnother_WhileTheFirstIsTaken_DoesNotMoveTheTalkAsync()
     {
@@ -332,10 +411,11 @@ public sealed class CrackedClapperQuestTests
             s.Quest.State.SetName("gather");
             s.Player.GivingTo = s.Smith.Vid;
             GameEventManager.RunWithoutWaiting(events.OnNpcGiveAsync(CrackedClapper.Smith, s.Player, claw, 1), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-            s.Player.GivingTo = s.Smith.Vid + 1; // the write of the first is still on its way
+            s.Player.GivingTo = s.Smith.Vid + 1; // the first still waits for his answer
         });
+        await SayYesAsync(s, ct);
 
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 4");
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Traz-me mais 4");
         ((Pallasite.Game.Quest.Scripts.ScriptQuest)s.Quest).TalkingTo.Should().Be(s.Smith.Vid);
     }
 

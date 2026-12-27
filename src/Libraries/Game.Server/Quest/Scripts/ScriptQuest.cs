@@ -105,16 +105,11 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>
-    /// An item dragged onto a person. The client drags a stack with a count of 1, so what is taken is what the goal still lacks from that stack, whatever count the
-    /// packet carried; the rest stays in the bag. Then he says what he says in a talk
+    /// An item dragged onto a person is a talk about that item: he asks, and takes what the goal still lacks on a yes (<see cref="AskForWhatHeBringsAsync"/>).
+    /// The client drags a stack with a count of 1, whatever is in it, so the count of the packet says nothing
     /// </summary>
-    private async Task HandOverAsync(string person, uint npc, ItemInstance item)
-    {
-        if (Wants(npc, item.ItemId) is not { } goal) return;
-        var to = (Player as PlayerEntity)?.GivingTo ?? 0; // read now: while the take is written he may drag something onto somebody else
-        if (await TakeInAsync(goal.Flag!, item, Math.Min(item.Count, goal.Count - State.GetFlag(goal.Flag!)))) await TalkAsync(person, to);
-        else Done();
-    }
+    private Task HandOverAsync(string person, uint npc, ItemInstance item) =>
+        Wants(npc, item.ItemId) is null ? Task.CompletedTask : TalkAsync(person, (Player as PlayerEntity)?.GivingTo ?? 0, item.ItemId);
 
     /// <summary>A quest drop falls in its step, until what it is brought for is there. Asked for every kill: it allocates nothing</summary>
     private bool Falls(ScriptStep step, uint item)
@@ -239,10 +234,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     internal int Has(uint[] items)
     {
         var item = Mine(items);
-        var count = Wears(item) ? 1 : 0;
-        foreach (var carried in Player.Inventory.Items.OfNumber(item)) if (Player is not PlayerEntity p || !p.IsHeld(carried)) count += carried.Count;
-        return count;
+        return Free(item).Sum(i => i.Count) + (Wears(item) ? 1 : 0);
     }
+
+    private IEnumerable<ItemInstance> Free(uint item) => Player.Inventory.Items.OfNumber(item).Where(i => Player is not PlayerEntity p || !p.IsHeld(i));
 
     /// <summary>A skill of the path of the player has at least one point (the six skills of his class and group)</summary>
     internal bool HasPathPoint()
@@ -277,16 +272,49 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return true;
     }
 
-    private async Task TalkAsync(string person, uint vid)
+    /// <param name="dragged">The item he dragged onto the person, or 0: then the person asks for everything that is brought to him</param>
+    private async Task TalkAsync(string person, uint vid, uint dragged = 0)
     {
         TalkingTo = vid;
         if (State.Name.Length != 0) await SettleAsync(); // what he did before the step began, or while the server stopped
         var run = new ScriptRun(this, person);
         if (State.Name.Length == 0) await OfferAsync(run);
-        else if (Step?.Talks.GetValueOrDefault(person) is { } acts) await RunAsync(run, acts);
+        else if (Step?.Talks.GetValueOrDefault(person) is { } acts && await AskForWhatHeBringsAsync(run, dragged)) await RunAsync(run, acts);
         Show(run, more: false);
         Done();
         if (State.Name == run.At) await SettleAsync(run.Entered);
+    }
+
+    /// <summary>
+    /// He carries what a goal brings to this person: the person asks before he takes any of it, and each stack goes with its count in one unit
+    /// (<see cref="Quest.TakeInAsync"/>). A no, or a window that was closed, takes nothing and the talk goes on. False: the talk ends here
+    /// </summary>
+    private async Task<bool> AskForWhatHeBringsAsync(ScriptRun run, uint dragged)
+    {
+        if (Step is not { } step || (Player as PlayerEntity)?.Map?.GetEntity(TalkingTo) is not { } person) return true;
+        var brought = step.Goals.Where(g => g.Kind == GoalKind.Bring && (dragged == 0 || g.Item == dragged) && Array.IndexOf(g.Npcs, person.EntityClass) >= 0)
+            .Select(g => (Goal: g, Count: Math.Min(Free(g.Item).Sum(i => i.Count), g.Count - State.GetFlag(g.Flag!)))).Where(b => b.Count > 0).ToArray();
+        if (brought.Length == 0) return true;
+        Text(Say(Texts.Quests.HandOverAsk));
+        foreach (var (goal, count) in brought) Text(Texts.Quests.HandOverLine.Format(Player.Language, NameOf(goal.Item), count));
+        if (await ChoiceAsync(false, Say(Texts.Quests.HandOverYes), Say(Texts.Quests.NotNow)) != 0) return true;
+        foreach (var (goal, count) in brought)
+        {
+            // looked at again before each stack: the answer and each write took time. Never more than he read
+            for (var taken = 0; Math.Min(count - taken, goal.Count - State.GetFlag(goal.Flag!)) is var left and > 0;)
+            {
+                if (StillThere(run) && Free(goal.Item).FirstOrDefault() is { } stack && Math.Min(stack.Count, left) is var take && await TakeInAsync(goal.Flag!, stack, take))
+                {
+                    taken += take;
+                    continue;
+                }
+
+                await BusyAsync(run);
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task OfferAsync(ScriptRun run)

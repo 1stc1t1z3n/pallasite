@@ -15,6 +15,18 @@ public static partial class Texts
             "Agora não",
             "Not now");
 
+        public static readonly Text HandOverAsk = new("quests.hand-over-ask",
+            "Trazes o que te pedi. Queres entregar-mo?",
+            "You have what I asked for. Will you hand it over?");
+
+        public static readonly Text HandOverLine = new("quests.hand-over-line",
+            "{0}: {1}",
+            "{0}: {1}");
+
+        public static readonly Text HandOverYes = new("quests.hand-over-yes",
+            "Entregar",
+            "Hand it over");
+
         public static readonly Text Declined = new("quests.declined",
             "Volta quando quiseres.",
             "Come back whenever you like.");

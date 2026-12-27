@@ -37,7 +37,7 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
-| | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, all at once or not. What is needed is taken, then the person says his `on talk` |
+| | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, or talks to him with them in the bag, all at once or not. The person asks, and takes them only on a yes. What is needed is taken, then the person says his `on talk` |
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
 | | `goal worn: wear helmet "..." \| "..."` | Put on. The goal is met at once when he wears it already, also in a quest that can be done again |
