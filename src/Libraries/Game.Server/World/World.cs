@@ -170,6 +170,7 @@ public partial class World : IWorld
         _serviceProvider.GetService<Horse.HorseTestsService>()?.Validate(this);
         _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
         var keepers = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
+        _serviceProvider.GetService<Brewing.BrewingService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>());
         _serviceProvider.GetService<Alchemist.AlchemistService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>(), keepers.IsDefault ? [] : keepers);
         var nameItem = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.NameItem ?? 0;
         if (nameItem != 0 && _itemManager.GetItem(nameItem) is null)

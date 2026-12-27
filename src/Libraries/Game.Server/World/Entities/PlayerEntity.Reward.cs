@@ -69,9 +69,12 @@ public partial class PlayerEntity
     }
 
     /// <summary>Whether a grant of this item would find room now (nothing is changed)</summary>
-    internal bool HasRoomFor(ItemInstance item)
+    internal bool HasRoomFor(ItemInstance item) => HasRoomFor([item]);
+
+    /// <summary>Whether a grant of all of these together would find room now (nothing is changed)</summary>
+    internal bool HasRoomFor(List<ItemInstance> items)
     {
-        var undo = StageItems([item], out _, out _);
+        var undo = StageItems(items, out _, out _);
         undo?.Invoke();
         return undo is not null;
     }

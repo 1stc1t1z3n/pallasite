@@ -46,11 +46,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
     private readonly Alchemist.AlchemistService? _alchemist;
+    private readonly Brewing.BrewingService? _brewing;
 
     public ItemUseHandler(IItemManager itemManager, ILogger<ItemUseHandler> logger, IOptions<GameOptions> gameOptions,
-        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null, Alchemist.AlchemistService? alchemist = null)
+        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null, Alchemist.AlchemistService? alchemist = null,
+        Brewing.BrewingService? brewing = null)
     {
         _alchemist = alchemist;
+        _brewing = brewing;
         _boxes = boxes;
         _fishing = fishing;
         _itemManager = itemManager;
@@ -327,6 +330,13 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             await user.UseOneAsync(item,
                 [.. user.AffectsToSave(), new AffectData(type, (byte)applyOn, value, 0, Math.Max(0, duration), 0)]);
             user.AddAffect(type, applyOn, value, 0, duration, 0, evenIfZero: true);
+        }
+        else if (_brewing is { } cellar && cellar.IsDrink(itemProto) && player is PlayerEntity sipper)
+        {
+            // what the realm brews (docs/design/potion-brewing.md): the item table's level, then the instant ones as any instant potion
+            if (!Brewing.BrewingService.OldEnough(sipper, itemProto)) return;
+            if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY) await DrinkAsync(sipper, item, itemProto);
+            else await Brewing.BrewingService.DrinkLastingAsync(sipper, item, itemProto);
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_ABILITY_UP && player is PlayerEntity drinker &&
                  ((EApplyType)itemProto.Values[0] is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED ||

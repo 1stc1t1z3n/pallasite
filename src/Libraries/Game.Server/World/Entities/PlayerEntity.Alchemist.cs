@@ -1,7 +1,9 @@
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -10,12 +12,16 @@ public partial class PlayerEntity
     /// <summary>A crystal whose use is still being written: a second one waits its turn</summary>
     internal bool CrystalInUse { get; set; }
 
+    /// <summary>The stacks of an item in the bag that may be spent: not a dungeon key, not held, by cell</summary>
+    internal IEnumerable<ItemInstance> Spendable(uint item) => Inventory.Items.OfNumber(item)
+        .Where(i => i.Window == WindowType.INVENTORY && i.Position < Bag.Size && !IsHeld(i)).OrderBy(i => i.Position);
+
     /// <summary>
-    /// The price of a crystal as one write unit: what goes from each stack and the yang, what the caller queues besides (the mark of the
-    /// first try) and the crystal, if there is one. A refused write puts all of it back
+    /// A price paid from several stacks, and what comes of it, as one write unit (the crystal, the brewing): what goes from each stack
+    /// and the yang, what the caller queues besides and the new items. A refused write puts all of it back
     /// </summary>
-    internal async Task<Granted> PayForCrystalAsync(IReadOnlyList<(ItemInstance Stack, byte Count)> spend, uint yang, ItemInstance? crystal,
-        Action mark, Action unmark)
+    internal async Task<Granted> ExchangeStacksAsync(IReadOnlyList<(ItemInstance Stack, byte Count)> spend, uint yang, IReadOnlyList<ItemInstance> made,
+        Action? mark = null, Action? unmark = null)
     {
         // the first stack goes with the grant itself; the rest are held and written by it
         var rest = spend.Skip(1).Select(x => (x.Stack, x.Count, Before: x.Stack.Count)).ToList();
@@ -23,7 +29,7 @@ public partial class PlayerEntity
         foreach (var x in rest) Bag.Mark(x.Stack);
         try
         {
-            var granted = await GrantAsync(new Grant(crystal is null ? [] : [crystal], Spend: spend[0].Stack, SpendCount: spend[0].Count, InUnit: () =>
+            var granted = await GrantAsync(new Grant(made, Spend: spend[0].Stack, SpendCount: spend[0].Count, InUnit: () =>
             {
                 foreach (var (stack, count, before) in rest)
                 {
@@ -38,12 +44,12 @@ public partial class PlayerEntity
                 var gold = Player.Gold;
                 AddPoint(EPoint.GOLD, -(int)yang);
                 charged = gold - Player.Gold;
-                mark();
+                mark?.Invoke();
             }, Undo: () =>
             {
                 foreach (var (stack, _, before) in rest) stack.Count = before;
                 Player.Gold += charged;
-                unmark();
+                unmark?.Invoke();
             }));
 
             if (granted.Done)

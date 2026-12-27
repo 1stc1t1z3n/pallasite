@@ -136,8 +136,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
         var spend = new List<(ItemInstance Stack, byte Count)>();
         var left = crystal.Fragments;
         var bound = false;
-        foreach (var stack in p.Inventory.Items.OfNumber(File.Fragment).Where(i => i.Window == WindowType.INVENTORY && i.Position < p.Bag.Size && !p.IsHeld(i))
-                     .OrderBy(i => i.Position))
+        foreach (var stack in p.Spendable(File.Fragment))
         {
             if (left == 0) break;
             var take = (byte)Math.Min(left, stack.Count);
@@ -178,7 +177,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
         {
             try
             {
-                granted = await p.PayForCrystalAsync(spend, (uint)crystal.Yang, made, mark, unmark);
+                granted = await p.ExchangeStacksAsync(spend, (uint)crystal.Yang, made is null ? [] : [made], mark, unmark);
             }
             catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
             {
