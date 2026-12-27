@@ -735,8 +735,8 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | Quest | Today | Words it needs beyond PR 1 | PR | State |
 |---|---|---|---|---|
 | `sino_03` The Two Paths | a script | none | 1 | moved |
-| `sino_01` | JSON | a condition on the map (the Guard says on which side of this village the dogs are; `kingdom` is not the same, and `QuestChainTests` asks for the map) | 4 | written on `wip/sino-01-needs-map`, waits for the word |
-| `sino_02` | JSON | `buy`, `wear`, `has`, `item` and `item ... for` by class | 4 | to move |
+| `sino_01` | a script | `map` | 4 | moved |
+| `sino_02` | a script | `buy`, `wear`, `has` | 4 | moved |
 | `sino_04` | script | `bring`, `drop`, `item ... for` by class and path | 1 | moved |
 | `sino_05`, `sino_06` | JSON | `kill ... with party of`, `win duel`, `item ... for` by class and path | 4 | to move |
 | `sino_07` | JSON | `server`, `notice` | 4 | to move |

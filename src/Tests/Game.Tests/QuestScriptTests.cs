@@ -96,7 +96,8 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
     [InlineData("kill 10 wolf", "bring 10 potion to smith", "hunt.quest, line 22, column 6: things are brought to 'smith', but the step 'field' has no 'on talk smith': that is also what he says when he takes them.")]
@@ -143,6 +144,8 @@ public sealed class QuestScriptTests
     [InlineData("if way {", "ask what 'way' is: 'way is bait'.")]
     [InlineData("if tries {", "'tries' is a number: ask something of it, such as 'tries > 0'.")]
     [InlineData("if done {", "'done' is about the goals of a step, and there is no step here.")]
+    [InlineData("if map {", "the line ends too early: 'is' is missing.")]
+    [InlineData("if has 2 potoin {", "there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("if (level > 5 {", "the line ends too early: ')' is missing.")]
     public void AWrongQuestion_IsSaidInPlainWords(string condition, string fault)
     {
@@ -198,6 +201,16 @@ public sealed class QuestScriptTests
     {
         Good.Should().Contain(from);
         Compile(Good.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Equal(fault);
+    }
+
+    /// <summary>A prize in a step with goals asks whether they are done, or sets the saved name that was asked for: then it is given once</summary>
+    [Fact]
+    public void APrizeThatNothingGuards_IsAWarning()
+    {
+        var unguarded = Good.Replace("if not done {", "if tries is 0 {");
+
+        Compile(unguarded).Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
+        Compile(unguarded.Replace("experience 100", "experience 100\n                            set tries to 1")).Faults.Should().BeEmpty();
     }
 
     [Fact]

@@ -183,7 +183,7 @@ public abstract class Quest : IQuest
         label ??= Files?.Find(State.QuestId, "title"); // two quests on one person: each button carries its quest's title, not the person's name
         NpcClickEvents.Add(new GameEventManager.NpcClickEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label, OfAQuest = true
         });
     }
 
@@ -193,7 +193,7 @@ public abstract class Quest : IQuest
         Func<IPlayerEntity, ItemInstance, byte, bool>? condition = null) =>
         NpcGiveEvents.Add(new GameEventManager.NpcGiveEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, OfAQuest = true
         });
 
     private const string EndOfDialogue = "[DONE]";

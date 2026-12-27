@@ -138,6 +138,8 @@ internal static class ScriptTools
                 GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {string.Join(pt ? " ou " : " or ", g.Monsters.Select(m => Called(m, MarkKind.Monster)))}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
+                GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
+                GoalKind.Wear => $"{(pt ? "vestir" : "wear")} {string.Join(pt ? " ou " : " or ", g.Worn.Distinct().Select(i => Called(i, MarkKind.Item)))}",
                 GoalKind.RaiseSkill => pt ? "pôr um ponto numa habilidade" : "put a point in a skill",
                 _ => $"{shown}: {g.Count}",
             };

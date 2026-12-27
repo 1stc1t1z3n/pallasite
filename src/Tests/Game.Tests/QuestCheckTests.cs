@@ -48,6 +48,38 @@ public sealed class QuestCheckTests : IDisposable
         code.Should().Be(0);
     }
 
+    /// <summary>A map that a script asks about and the realm does not have: the question would never be true</summary>
+    [Fact]
+    public async Task AMapTheRealmDoesNotHave_IsAWarning_WithTheData()
+    {
+        Write("q_map.quest", """
+            quest q_map "Mapa" | "Map"
+            npc captain = 20355
+            start {
+                from captain
+                offer {
+                    if map is village or map is not vilage {
+                        captain: "Olá." | "Hello."
+                    }
+                }
+            }
+            step talk {
+                goal talk captain "Falar" | "Talk"
+                on talk captain {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+            """);
+        Write("atlasinfo.txt", "village\t409600\t896000\t4\t5\n");
+        using var output = new StringWriter();
+
+        await QuestCheck.RunAsync(["--check-quests", Path.Combine(_folder, "q_map.quest"), "--data", _folder, "--text"], output, TestContext.Current.CancellationToken);
+
+        output.ToString().Should().Contain("'map is vilage' is never true").And.NotContain("'map is village'").And.Contain("line 6");
+    }
+
     [Fact]
     public async Task EveryFaultComesAtOnce_FromTheFiles_TheTextsAndTheFolder()
     {

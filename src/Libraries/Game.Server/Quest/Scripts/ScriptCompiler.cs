@@ -20,13 +20,13 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "place", "server", "use", "daily", "arrive", "buy", "wear", "win", "wait", "hand", "limit", "take", "together", "spawn", "move", "notice", "bonus",
-        "pick", "let", "forget", "chance", "has", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
+        "boss", "place", "server", "use", "daily", "arrive", "win", "wait", "hand", "limit", "take", "together", "spawn", "move", "notice", "bonus",
+        "pick", "let", "forget", "chance", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
     };
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "has", "wears", "near", "chance", "not", "and", "or", "is",
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "open", "on", "by",
         "title", "counter", "letter",
     };
@@ -50,6 +50,7 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, string> _places = new(StringComparer.Ordinal);
     private readonly List<PayAct> _pays = [];
     private readonly HashSet<string> _reads = new(StringComparer.Ordinal); // the quests that a condition names
+    private readonly HashSet<string> _maps = new(StringComparer.Ordinal);
     private int _acts, _words;
     private bool _tooLong, _failed;
 
@@ -300,7 +301,7 @@ internal sealed partial class ScriptCompiler
         var script = new ScriptDefinition
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
-            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
@@ -393,7 +394,7 @@ internal sealed partial class ScriptCompiler
     private uint OneItem(Words w, string what)
     {
         var name = w.Next("the name of the item");
-        return Known(_items, name, "item") is [var one] ? one : throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is another item for each class: it can be given, not {what}.");
+        return Known(_items, name, "item") is [var one] ? one : throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is another item for each class: it can be given or worn, not {what}.");
     }
 
     /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, each with <c>was old_name</c></summary>
@@ -583,7 +584,7 @@ internal sealed partial class ScriptCompiler
     private void Count(ScriptStep step, Words w, Token name)
     {
         w.Need(":");
-        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'bring', 'raise skill' or 'count')");
+        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'bring', 'buy', 'wear', 'raise skill' or 'count')");
         ScriptGoal goal;
         switch (kind.Text)
         {
@@ -598,6 +599,13 @@ internal sealed partial class ScriptCompiler
                 w.Need("to");
                 goal = new ScriptGoal(GoalKind.Bring, name.Text, brought, [], Known(_npcs, w.Next("the name of the person"), "person"), "", item);
                 break;
+            case "buy":
+                var bought = w.Peek?.Kind == TokenKind.Word ? 1 : w.Number("how many", 1, 10_000);
+                goal = new ScriptGoal(GoalKind.Buy, name.Text, bought, [], [], "", OneItem(w, "bought"));
+                break;
+            case "wear":
+                goal = new ScriptGoal(GoalKind.Wear, name.Text, 1, [], [], "") { Worn = Known(_items, w.Next("the name of the item"), "item") };
+                break;
             case "raise":
                 w.Need("skill");
                 goal = new ScriptGoal(GoalKind.RaiseSkill, name.Text, 1, [], [], "");
@@ -607,7 +615,7 @@ internal sealed partial class ScriptCompiler
                 goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], [], "");
                 break;
             default:
-                throw Unknown(kind, ["kill", "bring", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'bring', 'raise skill', 'count' and 'talk'.");
+                throw Unknown(kind, ["kill", "bring", "buy", "wear", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'raise skill', 'count' and 'talk'.");
         }
 
         goal = goal with { TextKey = StepText(w, name.Text + ".step") };

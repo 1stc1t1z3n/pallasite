@@ -38,6 +38,8 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, all at once or not. What is needed is taken, then the person says his `on talk` |
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
+| | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on |
+| | `goal worn: wear helmet "..." \| "..."` | Put on. What he wears already counts |
 | | `goal talk captain "..." \| "..."` | Go and talk to somebody |
 | | `goal point: raise skill "..." \| "..."` | Put a point in a skill of his path |
 | | `goal signs: count 3 "..." \| "..."` | Counted by the script: `add 1 to signs` |
@@ -56,12 +58,14 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
+| | `has helmet`, `has 3 claw` | In his bag or on him |
+| | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
 | | `{tries}`, `{wait}` | A saved number, a named text |
 | | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name |
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

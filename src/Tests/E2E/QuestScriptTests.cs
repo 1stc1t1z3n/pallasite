@@ -356,6 +356,33 @@ public sealed class QuestScriptTests
         s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count).Should().Be(1, "the last claw was not taken");
     }
 
+    /// <summary>One person with another number on each map: the arrow is on the one of the player's map, before and after he goes to the other</summary>
+    [Fact]
+    public async Task APersonWithANumberOnEachMap_HasTheArrowOfThePlayersMapAsync()
+    {
+        const int OtherX = 50_000, OtherY = 60_000;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            MoreMaps = ["metin2_map_other 0 0 4 4"],
+        };
+        await server.InitializeAsync();
+        var here = server.SpawnGuard(TestServer.WildDog, TestServer.StartX + 300, TestServer.StartY, Newcomer.Guard); // the second number
+        var there = server.SpawnGuard(TestServer.WildDog, OtherX + 300, OtherY, Newcomer.Captain);
+        var (bot, _) = await server.EnterGameAsync("setas", "Setas", ct);
+        await using var _b = bot;
+        await server.OnTheTickAsync(() => server.Player("Setas").SetPoint(EPoint.LEVEL, 5));
+        await bot.WaitForAsync<Pallasite.API.Packets.Quest.TargetCreate>(t => t.Vid == here.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => server.Player("Setas").Teleport(OtherX, OtherY));
+        await server.FollowWarpAsync("setas", bot, "Setas", ct);
+
+        await bot.WaitForAsync<Pallasite.API.Packets.Quest.TargetCreate>(t => t.Vid == there.Vid, Timeout, ct);
+    }
+
     private static async Task<QuestStateData?> SavedAsync(TestServer server, uint characterId, string quest)
     {
         using var scope = server.Services.CreateScope();

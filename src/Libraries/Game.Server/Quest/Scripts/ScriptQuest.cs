@@ -1,6 +1,7 @@
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
@@ -57,6 +58,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             foreach (var drop in step.Drops)
                 foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
         if (goals.Any(g => g.Kind == GoalKind.RaiseSkill)) RegisterEvent(QuestEventKind.SkillUp, _ => RaisedAsync(), _ => Step?.Goals.Exists(g => g.Kind == GoalKind.RaiseSkill) == true);
+        if (goals.Any(g => g.Kind == GoalKind.Buy)) RegisterEvent(QuestEventKind.ShopBuy, BoughtAsync, e => Step?.Goals.Exists(g => g.Kind == GoalKind.Buy && g.Item == e.Id) == true);
+        if (goals.Any(g => g.Kind == GoalKind.Wear)) RegisterEvent(QuestEventKind.Equip, _ => SettleAsync(), e => Step?.Goals.Exists(g => g.Kind == GoalKind.Wear && Mine(g.Worn) == e.Id) == true);
         if (script.Steps.Any(s => s.PathChosen is not null)) RegisterEvent(QuestEventKind.SkillGroup, _ => EventAsync(Step!.PathChosen!), _ => !_choosing && Step?.PathChosen is not null);
         if (script.Steps.Any(s => s.Done is not null)) RegisterEvent(QuestEventKind.Login, _ => SettleAsync()); // the server stopped between the last goal and the step after it
     }
@@ -123,6 +126,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return SettleAsync();
     }
 
+    private Task BoughtAsync(QuestEventArgs e)
+    {
+        foreach (var goal in Step!.Goals)
+            if (goal.Kind == GoalKind.Buy && goal.Item == e.Id) State.SetFlag(goal.Flag!, (int)Math.Min(goal.Count, State.GetFlag(goal.Flag!) + e.Count));
+        return SettleAsync();
+    }
+
     internal static bool IsReached(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Kind == GoalKind.Talk || (run?.Get(goal.Flag!) ?? quest.State.GetFlag(goal.Flag!)) >= goal.Count;
 
     internal static bool AllReached(ScriptQuest quest, ScriptRun? run, ScriptStep step)
@@ -131,17 +141,17 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return true;
     }
 
-    /// <summary>A point that was in a skill of his path before the step began counts</summary>
-    private void SeePathPoint()
+    /// <summary>A point that was in a skill of his path, or what he wore, before the step began counts</summary>
+    private void SeeWhatIsThere()
     {
         foreach (var goal in Step?.Goals ?? [])
-            if (goal.Kind == GoalKind.RaiseSkill && State.GetFlag(goal.Flag!) == 0 && HasPathPoint()) State.SetFlag(goal.Flag!, 1);
+            if (goal.Kind is GoalKind.RaiseSkill or GoalKind.Wear && State.GetFlag(goal.Flag!) == 0 && (goal.Kind == GoalKind.Wear ? Wears(Mine(goal.Worn)) : HasPathPoint())) State.SetFlag(goal.Flag!, 1);
     }
 
     /// <summary>Runs <c>on done</c> of the step when its goals are reached</summary>
     private Task SettleAsync(int entered = 0)
     {
-        SeePathPoint();
+        SeeWhatIsThere();
         return Step is { Done: { } done, Counts: true } step && AllReached(this, null, step) && entered < ScriptCompiler.MaxEntered ? EventAsync(done, entered) : Task.CompletedTask;
     }
 
@@ -155,7 +165,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             var shown = new List<QuestStep>(step.Goals.Count + 1);
             foreach (var goal in step.Goals)
             {
-                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.RaiseSkill or GoalKind.Bring => QuestStepKind.Item, _ => QuestStepKind.None };
+                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
                 shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, State.GetFlag(goal.Flag) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
             }
 
@@ -198,6 +208,25 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     internal bool IsDone(string quest) => QuestDone(quest);
 
     internal int ClassIndex => Player.Player.PlayerClass.GetClass() switch { EPlayerClass.NINJA => 1, EPlayerClass.SURA => 2, EPlayerClass.SHAMAN => 3, _ => 0 };
+
+    /// <summary>Of an item that is another one for each class and path, the player's (<see cref="ScriptArg.Item"/>)</summary>
+    private uint Mine(uint[] each) => each.Length == 1 ? each[0]
+        : each[ClassIndex * ScriptCompiler.PathNames.Length + (Player.Player.SkillGroup is var path and (ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B) ? (int)path : 0)];
+
+    private static readonly EquipmentSlot[] Slots = Enum.GetValues<EquipmentSlot>();
+
+    private bool Wears(uint item)
+    {
+        foreach (var slot in Slots) if (Player.Inventory.EquipmentWindow.GetItem(slot)?.ItemId == item) return true;
+        return false;
+    }
+
+    /// <summary>How many he has, in the bag or on him</summary>
+    internal int Has(uint[] items)
+    {
+        var item = Mine(items);
+        return Carried(item) + (Wears(item) ? 1 : 0);
+    }
 
     /// <summary>A skill of the path of the player has at least one point (the six skills of his class and group)</summary>
     internal bool HasPathPoint()
@@ -343,7 +372,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         if (text.Args.Length == 0) return [];
         var args = new object?[text.Args.Length];
-        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, run), { Item: { } each } => NameOf(each[ClassIndex * ScriptCompiler.PathNames.Length + (Player.Player.SkillGroup is var path and (ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B) ? (int)path : 0)]), var a => Read(a.Text!, run) };
+        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, run), { Item: { } each } => NameOf(Mine(each)), var a => Read(a.Text!, run) };
         return args;
     }
 

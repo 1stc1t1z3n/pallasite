@@ -25,6 +25,9 @@ internal sealed partial class ScriptCompiler
     {
         public bool Done;
         public Token? Paid;
+
+        /// <summary>The saved names a condition asked for: a <c>pay</c> that sets one of them marks itself as given</summary>
+        public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
@@ -452,7 +455,6 @@ internal sealed partial class ScriptCompiler
 
     private PayAct Paid(Token first, string? mark, Node node, Context c)
     {
-        c.Asked.Paid ??= first;
         uint yang = 0, experience = 0;
         var items = new List<ItemDef>();
         var sets = new List<SetAct>();
@@ -515,6 +517,7 @@ internal sealed partial class ScriptCompiler
             if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
         }
 
+        if (!sets.Exists(s => c.Asked.Names.Contains(s.Flag))) c.Asked.Paid ??= first;
         var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", ""), [.. sets], go, otherwise);
         if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
@@ -535,7 +538,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -597,6 +600,23 @@ internal sealed partial class ScriptCompiler
             w.Need("done");
             _reads.Add(id);
             return (q, _) => q.IsDone(id) ? 1 : 0;
+        }
+
+        if (name.Text == "map")
+        {
+            w.Need("is");
+            var away = w.Take("not");
+            var map = w.Of(TokenKind.Word, "the name of the map").Text;
+            _maps.Add(map);
+            _places.TryAdd($"/maps/{map}", ScriptReader.Place(name.Line, name.Column));
+            return (q, _) => q.Player.Map?.Name == map != away ? 1 : 0;
+        }
+
+        if (name.Text == "has")
+        {
+            var count = w.Peek?.Kind == TokenKind.Word ? 1 : w.Number("how many", 1, 10_000);
+            var items = Known(_items, w.Next("the name of the item"), "item");
+            return (q, _) => q.Has(items) >= count ? 1 : 0;
         }
 
         var left = Holding(name, w, c);
@@ -677,6 +697,7 @@ internal sealed partial class ScriptCompiler
 
         if (!_saved.TryGetValue(name.Text, out var variable))
             throw Unknown(name, Facts.Concat(_saved.Keys).Concat(_goals.Keys), $"there is nothing called '{name.Text}' to ask about.");
+        c.Asked.Names.Add(name.Text);
         // held to its limits: a number saved by an older version of the script may be outside them, and a word may be gone
         int Read(ScriptQuest q, ScriptRun? r) => Math.Clamp(r?.Get(name.Text) ?? q.State.GetFlag(name.Text), variable.Min, variable.Max);
         if (ReferenceEquals(variable.Words, YesNo)) return new Holds(Read, YesNo: true);

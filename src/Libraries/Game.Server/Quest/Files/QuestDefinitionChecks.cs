@@ -68,6 +68,17 @@ internal static class QuestDefinitionChecks
                 if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
             }
 
+            // what a script asks to buy or to wear; what it asks to bring is among the parts above
+            foreach (var goal in d.Script?.StepNamed(step.Id)?.Goals ?? [])
+            {
+                if (items is null || goal.Kind is not (Scripts.GoalKind.Buy or Scripts.GoalKind.Wear)) continue;
+                foreach (var item in goal.Kind == Scripts.GoalKind.Buy ? [goal.Item] : goal.Worn.Distinct())
+                {
+                    if (items.GetItem(item) is not { } proto) Fault(at, "unknown_item", $"Item {item} is not in the items' table.");
+                    else if (goal.Kind == Scripts.GoalKind.Wear && proto.WearFlags == 0) Fault(at, ContentCodes.BadValue, $"Item {item} cannot be put on.");
+                }
+            }
+
             for (var i = 0; i < step.Gives.Length; i++) Reward(step.Gives[i].Item, step.Gives[i].Count, $"{at}/gives/{i}");
             if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
             for (var i = 0; i < step.Drops.Length; i++)
