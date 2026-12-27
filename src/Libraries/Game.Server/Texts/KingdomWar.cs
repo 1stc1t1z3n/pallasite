@@ -71,6 +71,15 @@ public static partial class Texts
         public static readonly Text StillOpening = new("kingdom-war.still-opening",
             "O terreno do teu reino ainda está a abrir. Espera um momento.",
             "Your kingdom's ground is still opening. Wait a moment.");
+        public static readonly Text KeyWarning = new("kingdom-war.key-warning",
+            "A chave é para o selo e não fica na mala: daqui a {0} segundos volta ao sítio do boss.",
+            "The key is for the seal and does not stay in a bag: in {0} seconds it goes back to the boss's place.");
+        public static readonly Text KeyBack = new("kingdom-war.key-back",
+            "A chave voltou ao sítio do boss.",
+            "The key has gone back to the boss's place.");
+        public static readonly Text KeyNotYet = new("kingdom-war.key-not-yet",
+            "Ainda não podes voltar a apanhar a chave.",
+            "You cannot take the key again yet.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");

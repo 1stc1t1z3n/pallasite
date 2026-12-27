@@ -748,6 +748,8 @@ Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `stat
 |`Places`|`int`|`66`|characters of one kingdom, at most 300|
 |`AwayMinutes`|`int`|`10`|who is away from the grounds this long loses his place to the next one; his account stays bound to him|
 |`GateSeconds`|`int`|`10`|from the key on the seal to the move|
+|`KeyHoldSeconds`|`int`|`180`|the key is for the seal and does not stay in a bag: after this long, 30 to 3600, it goes back to the boss|
+|`ExperiencePercent`, `MonsterDrops`|`int`, `bool`|`100`, `true`|what the war's monsters give: experience, 0 to 100 percent, and drops|
 |`RoundPoints`|`int`|`250`|end rounds one and two|
 |`MonsterPoints`|`int`|`1`|a monster in round two|
 |`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|

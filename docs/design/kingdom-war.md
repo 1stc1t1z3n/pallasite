@@ -48,7 +48,11 @@ from. So a logout in a fight heals nothing.
 
 **On the war grounds** only players of different kingdoms can hit each other. Duels, guild wars, private shops and trade are refused (our choice).
 
-**The key** is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
+**The key** is for the seal and does not stay in a bag: after `KeyHoldSeconds` (180; our choice) it goes back to the boss's place, with a warning 30 s before,
+and the same character cannot take it again for as long. At the server's run speed (about 6 m a second) 180 s is about 1 km, there and back on a ground 500 m
+across. No map ships: an operator whose ground is larger raises it.
+
+The key is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
 bag of who kills the boss. Only a player of that kingdom can pick it up, and only its own seal takes it; the server checks both. If its holder leaves the ground
 (a fall, a logout, sent away) or drops it, it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
 
@@ -159,4 +163,4 @@ Each rule of section 2 gets a headless test with one bot that must be refused an
 | KW-5 | Points and round one, with its time limit and the few-kingdom cases | the weakest goes out at the target and at the time |
 | KW-6 | Round two, last boss, end | a winner kills the boss; a boss left alive gives nothing |
 | KW-7 | The kingdom bonus, kept over a restart | experience and drop with and without it |
-| KW-8 | Load: the measurements of section 3; before the event is switched on | probe, not an E2E |
+| KW-8 | Load: the measurements of section 3, the tick in which a full ground opens, and an idle player who holds a place; before the event is switched on | probe, not an E2E |

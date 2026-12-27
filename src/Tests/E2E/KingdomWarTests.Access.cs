@@ -159,6 +159,92 @@ public partial class KingdomWarTests
     }
 
     [Fact]
+    public async Task TheKeyComesBackToTheBoss_DroppedLoggedOutExpiredOrKeptTooLongAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        await using var one = await EnterAsync(server, "Guerreiro1", ct);
+        var two = await EnterAsync(server, "Guerreiro2", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, one, "Guerreiro1", npc, ct);
+        await GoInAsync(server, two, "Guerreiro2", npc, ct);
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await server.WaitOnTheTickAsync(() => Key(server, "Guerreiro1") is not null, "the key", ct);
+
+        // dropped by hand
+        var key = await server.ReadAsync(() => Key(server, "Guerreiro1")!);
+        await one.SendAsync(new ItemDrop { Window = key.Window, Position = key.Position, Count = 1 }, ct);
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1, "dropped", ct);
+
+        // taken and dropped in one tick: it lies there again at once
+        await server.OnTheTickAsync(async () =>
+        {
+            var player = Of(server, "Guerreiro2");
+            await player.PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]);
+            await player.DropItemAsync(player.Keys!.Keys.Single(), 1);
+            KeysDown(server, EEmpire.SHINSOO).Count(g => g.Map is not null).Should().BeGreaterThan(0);
+        });
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1, "laid again", ct);
+
+        // its time on the ground runs out: another lies there
+        var gone = await server.ReadAsync(() => KeysDown(server, EEmpire.SHINSOO)[0]);
+        await server.OnTheTickAsync(() => War(server).Current!.Grounds[EEmpire.SHINSOO].Copy.DespawnEntity(gone));
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO) is [var now] && now != gone, "another", ct);
+
+        // a logout with it in the bag
+        await server.OnTheTickAsync(async () => await Of(server, "Guerreiro2").PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]));
+        await two.DisposeAsync();
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1, "the key back", ct);
+
+        // kept too long: a warning, then it goes back, and he cannot take it for a while
+        await server.OnTheTickAsync(async () => await Of(server, "Guerreiro1").PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]));
+        clock.Advance(TimeSpan.FromSeconds(155));
+        await SaidAsync(one, Pt(Texts.KingdomWar.KeyWarning, 30), ct);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await SaidAsync(one, Pt(Texts.KingdomWar.KeyBack), ct);
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1 && Key(server, "Guerreiro1") is null, "back at the boss", ct);
+        await server.OnTheTickAsync(async () =>
+        {
+            await Of(server, "Guerreiro1").PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]);
+            Key(server, "Guerreiro1").Should().BeNull();
+        });
+        await SaidAsync(one, Pt(Texts.KingdomWar.KeyNotYet), ct);
+        clock.Advance(TimeSpan.FromSeconds(181));
+        await server.OnTheTickAsync(async () =>
+        {
+            await Of(server, "Guerreiro1").PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]);
+            Key(server, "Guerreiro1").Should().NotBeNull();
+        });
+    }
+
+    [Fact]
+    public async Task TheKeyOnTheSealInTheTickTheAccessTimeEnds_OpensTheGateAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        await using var red = await EnterAsync(server, "Guerreiro1", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, red, "Guerreiro1", npc, ct);
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await server.WaitOnTheTickAsync(() => Key(server, "Guerreiro1") is not null && War(server).Current!.Grounds.Count == 3, "the key", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var ground = War(server).Current!.Grounds[EEmpire.SHINSOO];
+            var player = Of(server, "Guerreiro1");
+            clock.Advance(TimeSpan.FromMinutes(16));
+            ground.GiveKey(player, ground.Seal!, player.Keys!.Keys.Single());
+            War(server).Update();
+            ground.Out.Should().BeFalse();
+            War(server).Current!.Grounds[EEmpire.CHUNJO].Out.Should().BeTrue();
+        });
+    }
+
+    [Fact]
     public async Task AStopSendsAtMostTwentyHomeATickAsync()
     {
         await using var server = await StartAsync();

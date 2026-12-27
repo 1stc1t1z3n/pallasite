@@ -39,7 +39,22 @@ internal sealed partial class KingdomWarService
         /// <summary>How many places of the kingdom are taken</summary>
         public int Of(EEmpire kingdom) => Fighters.Values.Count(f => f.Kingdom == kingdom && f.HasPlace);
 
-        public IEnumerable<Map> Maps => Grounds.Values.Select(g => g.Copy).Append(Land);
+        /// <summary>False when the world has closed one of the copies</summary>
+        public bool Whole
+        {
+            get
+            {
+                foreach (var map in Maps)
+                {
+                    if (map.Closing) return false;
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>The copies of the war that are open: the Holy Land and the grounds. A list, read every tick</summary>
+        public List<Map> Maps { get; } = [land];
     }
 
     /// <summary>One account's fighter. His account stays bound to him until the war ends; his place among the kingdom's, only while he is there</summary>
@@ -62,12 +77,12 @@ internal sealed partial class KingdomWarService
 
     private TimeProvider? _time;
 
-    private TimeProvider Time => _time ??= services.GetRequiredService<TimeProvider>();
+    internal TimeProvider Time => _time ??= services.GetRequiredService<TimeProvider>();
 
     internal bool IsOn => Options.Enabled;
 
     /// <summary>The war that is on, or null: one whose grounds the world closed is over</summary>
-    internal Run? Current => _run is { } run && !run.Land.Closing && !run.Grounds.Values.Any(g => g.Copy.Closing) ? run : null;
+    internal Run? Current => _run is { Whole: true } run ? run : null;
 
     /// <summary>The state of the war, as the log names it</summary>
     internal string State => Current is { } run ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up" : "no war";
@@ -123,6 +138,7 @@ internal sealed partial class KingdomWarService
         }
 
         run.Grounds[kingdom] = ground;
+        run.Maps.Add(copy);
         return true;
     }
 
@@ -276,8 +292,14 @@ internal sealed partial class KingdomWarService
     internal int Inside(Run run, EEmpire kingdom)
     {
         var world = services.GetRequiredService<IWorld>();
-        return run.Fighters.Values.Count(f => f.Kingdom == kingdom && world.GetPlayerByPid(f.Character)?.Map is { } map &&
-            (map == run.Land || map == run.Grounds.GetValueOrDefault(kingdom)?.Copy));
+        var ground = run.Grounds.GetValueOrDefault(kingdom)?.Copy;
+        var inside = 0;
+        foreach (var fighter in run.Fighters.Values)
+        {
+            if (fighter.Kingdom == kingdom && world.GetPlayerByPid(fighter.Character)?.Map is { } map && (map == run.Land || map == ground)) inside++;
+        }
+
+        return inside;
     }
 
     private static IEnumerable<(EEmpire, AccessGround)> Kingdoms(KingdomWarFile file) =>
