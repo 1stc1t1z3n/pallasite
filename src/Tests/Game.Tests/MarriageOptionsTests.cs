@@ -43,5 +43,13 @@ public class MarriageOptionsTests
         new MarriageOptions { RingMpPercent = 101 }.IsValid.Should().BeFalse();
         new MarriageOptions { RangeMeters = 0 }.IsValid.Should().BeFalse();
         MarriageOptions.Error.Should().Contain("Game:Marriage");
+
+        // a wedding map asks for the Planner and points on the map; no map (weddings closed) asks for nothing
+        new MarriageOptions { WeddingMap = "a_map" }.IsValid.Should().BeFalse("no Planner");
+        new MarriageOptions { WeddingMap = "a_map", PlannerNpc = 1 }.IsValid.Should().BeTrue();
+        new MarriageOptions { WeddingMap = "a_map", PlannerNpc = 1, PlannerSpot = new MapSpot { X = -1 } }.IsValid.Should().BeFalse();
+        new MarriageOptions { MaxWeddings = 0 }.IsValid.Should().BeFalse();
+        new MarriageOptions { EmptyHallSeconds = 0 }.IsValid.Should().BeFalse("a hall would close before anybody is in");
+        new MarriageOptions { EmptyHallPauseSeconds = -1 }.IsValid.Should().BeFalse();
     }
 }

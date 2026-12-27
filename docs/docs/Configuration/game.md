@@ -57,6 +57,7 @@ Section: `Game:Skills`
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
 |`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
 |`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
+|`MiningGuideId`|`uint`|`50600`|`false`|`50600`|The Mining Guide, the only book of the Mining skill. 0: none|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
@@ -263,7 +264,7 @@ Section: `Game:Battle`
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`ManaBurnPercent`|`int`|`100`|`false`|`50`|the mana burn bonus: when it fires, this percent of the damage of the hit is taken from the SP of a player. Our own choice. Cannot be negative|
 |`MonsterEffectChancePercent`|`int`|`100`|`false`|`50`|percent of the monster table's chances (slow, poison, stun, critical, piercing, SP drain) a monster's plain hit has; at 100 the value of the table is the percent of the hits. Our own choice. 0: none. Between 0 and 1000|
-|`MonsterSpDrainPercent`|`int`|`100`|`false`|`50`|when a monster drains SP, this percent of the damage of the hit is taken from the SP of the player. Our own choice. Cannot be negative|
+|`MonsterSpDrainPercent`|`int`|`0`|`false`|`100`|above 0, the plain hit of a monster with SP drain also takes this percent of its damage from the SP of the player. Our own addition, off by default. The other drain (each hit a player lands on such a monster costs him the table's value in SP) is always on. Cannot be negative|
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
@@ -582,14 +583,22 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:EngageYang`|`long`|`1000000`|`false`|`1000000`|yang the one who asks pays to be engaged|
 |`Game:Marriage:DivorceTogetherYang`|`long`|`500000`|`false`|`500000`|yang each pays to divorce together|
 |`Game:Marriage:DivorceAloneYang`|`long`|`1000000`|`false`|`1000000`|yang the one who asks pays to divorce alone|
-|`Game:Marriage:DivorceAfterHours`|`int`|`24`|`false`|`24`|hours after the engagement before a divorce|
+|`Game:Marriage:DivorceAfterHours`|`int`|`24`|`false`|`24`|hours after the wedding (or, for a pair that never married, after the engagement) before a divorce|
 |`Game:Marriage:RangeMeters`|`int`|`10`|`false`|`10`|how near the NPC (and the partner) each must stand|
 |`Game:Marriage:AnswerSeconds`|`int`|`30`|`false`|`30`|seconds the partner has to answer|
 |`Game:Marriage:AskPauseSeconds`|`int`|`10`|`false`|`10`|seconds between two questions of the Old Lady to the same player; 0 to 600|
-|`Game:Marriage:CeremonySeconds`|`int`|`3600`|`false`|`3600`|seconds of the ceremony before an engaged pair loses it|
+|`Game:Marriage:CeremonySeconds`|`int`|`3600`|`false`|`3600`|our choice, for safety: seconds a wedding hall stays open; at the end a pair that did not marry loses the engagement|
+|`Game:Marriage:WeddingMap`|`string`|`""`|`false`|`""`|map copied for each wedding; empty: weddings are closed and engaging still works|
+|`Game:Marriage:WeddingEntryFirst`, `WeddingEntrySecond`|`{X, Y}`|`0, 0`|`false`|`{"X": 600, "Y": 600}`|where each of the two comes in, in meters from the corner of the wedding map|
+|`Game:Marriage:PlannerSpot`|`{X, Y}`|`0, 0`|`false`|`{"X": 601, "Y": 602}`|where the Wedding Planner stands|
+|`Game:Marriage:PlannerNpc`|`uint`|`0`|`false`|`0`|vnum of the Wedding Planner, put in each hall; needed with a wedding map|
+|`Game:Marriage:MaxWeddings`|`int`|`5`|`false`|`5`|our choice: the most weddings open at once; 1 to 100|
+|`Game:Marriage:EmptyHallSeconds`|`int`|`120`|`false`|`120`|our choice: a hall nobody is in for this long closes and the pair stays engaged; 10 to 86400|
+|`Game:Marriage:EmptyHallPauseSeconds`|`int`|`300`|`false`|`300`|our choice: how long a pair whose hall stood empty waits before it opens another; 0 to 86400|
 |`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
 |`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|
 |`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
+|`Game:Marriage:LoversAmulet`|`uint`|`71145`|`false`|`71145`|the amulet of the lovers' items whose putting on is shown; 0 for none|
 |`Game:Marriage:OldLadyNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the Old Lady NPCs where couples engage; empty: nobody to engage at|
 |`Game:Marriage:GuardianNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the village guardian NPCs where a pair divorces and a leftover Wedding Ring is handed in; empty: nobody to divorce at|
 |`Game:Marriage:RingMpPercent`|`int`|`30`|`false`|`30`|percent of his maximum MP a use of the Wedding Ring costs, taken only when the use is allowed|

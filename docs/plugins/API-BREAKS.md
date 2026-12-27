@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Potion brewing
+
+Not breaking: `MoveReason.Brewed` (45, what a brew takes and gives) is new.
+
 ## Quest texts: new keys in `sino_01`, `sino_02`, `sino_05`, `sino_06`, `sino_07` and `sino_d1`
 
 Nothing breaks for a plugin. A realm that replaces lines of these quests in its own `quests/<id>.json` has to change the keys, because each talk is now one text that wraps by

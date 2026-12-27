@@ -483,6 +483,7 @@ public sealed class PvpManager
         ArgumentNullException.ThrowIfNull(victim);
         marks = false;
         if (attacker == victim) return false;
+        if (attacker is World.Entities.PlayerEntity { Map: World.Map { ForWedding: true } }) return false; // nobody is hurt at a wedding
         if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
         if (_modes is { } modes)

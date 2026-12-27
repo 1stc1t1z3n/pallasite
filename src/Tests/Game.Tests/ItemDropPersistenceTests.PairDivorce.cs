@@ -33,14 +33,14 @@ public partial class ItemDropPersistenceTests
     private async Task<int> WeddingsOfAsync(uint player) => (await CountsAsync(player)).Weddings;
 
     [Fact]
-    public async Task ADivorceTogether_SpendsBothWeddingRings_TakesTheFeeFromBoth_AndRemovesTheRowAsync()
+    public async Task ADivorceTogether_KeepsBothWeddingRings_TakesTheFeeFromBoth_AndRemovesTheRowAsync()
     {
         var (p, wa, wb) = await MarriedAsync();
         using var _ = p;
         (await Pallasite.Game.World.Entities.PlayerEntity.DivorceTogetherAsync(p.A, p.B, Open, PairNow)).Should().Be(PlayerEntity.PairOutcome.Done);
 
         (await PairRowsAsync()).Should().BeEmpty();
-        (await DbWeddingItemsAsync(wa, wb)).Should().Be(0);
+        (await DbWeddingItemsAsync(wa, wb)).Should().Be(2, "the rings stay in the bags");
         (p.A.Player.Gold, p.B.Player.Gold).Should().Be((TWO_MILLION - 500_000, TWO_MILLION - 500_000));
     }
 
@@ -53,7 +53,7 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public async Task ADivorceAlone_NeedsNoPartnerInTheGame_SpendsOnlyHisRing_AndRemovesTheRowAsync()
+    public async Task ADivorceAlone_NeedsNoPartnerInTheGame_KeepsTheRings_AndRemovesTheRowAsync()
     {
         var (p, wa, wb) = await MarriedAsync();
         using var _ = p;
@@ -62,8 +62,7 @@ public partial class ItemDropPersistenceTests
         (await PairRowsAsync()).Should().BeEmpty();
         p.A.Player.Gold.Should().Be(TWO_MILLION - 1_000_000);
         p.B.Player.Gold.Should().Be(TWO_MILLION);
-        (await DbWeddingItemsAsync(wa)).Should().Be(0);
-        (await DbWeddingItemsAsync(wb)).Should().Be(1, "the partner's ring stays in his bag until the guardian takes it");
+        (await DbWeddingItemsAsync(wa, wb)).Should().Be(2, "the rings stay in the bags");
     }
 
     [Fact]

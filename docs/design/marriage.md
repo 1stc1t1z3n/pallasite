@@ -1,6 +1,6 @@
 # Marriage (CG-10)
 
-State: **M1 to M7 built** (the table, the rules, the view, the engagement, the divorce, love points, the lovers' items and the Wedding Ring). The ceremony (M8, plan in section 9) and the client packets (M9) are not built. Until the ceremony exists no pair becomes married, so the lovers' items give nothing yet. Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
+State: **M1 to M7 built**, and M8 but the guests (section 9, step 7). The client packets (M9) are not built. Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
 number or a rule is ours it says **our choice** and why. A rule with no public page says **no public source**.
 
 **In short**
@@ -15,7 +15,7 @@ number or a rule is ours it says **our choice** and why. A rule with no public p
 ```
  (nothing) -- asks --> asked -- yes in 30 s --> engaged -- 5 s --> ceremony -- planner + yes in 30 s --> married
                          |  no / 30 s: nothing      |  hour over without a yes: row deleted               |
-                         |                          +--- divorce (24 h after the engagement) -------------+--> divorced
+                         |                          +--- divorce (24 h after the wedding) ----------------+--> divorced
 ```
 
 | State | Where it lives | What it is |
@@ -37,10 +37,10 @@ divorce's yes). What was true when the question was asked proves nothing. A cond
 | **Engage** (the Old Lady) | online, alive, not busy, on her map, within 10 m of her; level 25 or more and at most 15 apart; same kingdom; in no row; no change of kingdom running; one Engagement Ring each; each wears an outfit of the list (section 6); **the asker** has the yang; she serves one couple at a time | the asker pays 1,000,000 yang; the two Engagement Rings go; each gets a Wedding Ring (cannot be traded, dropped or sold); the row is written |
 | **Go to the ceremony** | both still engaged to each other, online, alive; a free copy; `CeremonyUntil` not over | none. After 5 s both are placed in the copy. A wedding map that is not configured closes the step before the 5 s |
 | **Marry** (the Wedding Planner) | both in the copy; one types the partner's name; the partner is within 10 m of the planner and says yes in 30 s; still engaged to each other | none: the row becomes married |
-| **Divorce together** (the village guardian) | at least 24 h since the engagement; both online, within 10 m of him, each with a Wedding Ring; the partner says yes in 30 s | 500,000 yang from each; both rings go; the row is deleted |
-| **Divorce alone** | at least 24 h since the engagement; the partner may be offline or elsewhere | 1,000,000 yang from the one who asks; his ring goes; the row is deleted. The partner's ring stays inert in his bag and the guardian takes it for nothing |
+| **Divorce together** (the village guardian) | at least 24 h since the wedding; both online, within 10 m of him; the partner says yes in 30 s | 500,000 yang from each; the rings stay in the bags; the row is deleted |
+| **Divorce alone** | at least 24 h since the wedding; the partner may be offline or elsewhere | 1,000,000 yang from the one who asks; the rings stay; the row is deleted |
 
-After a divorce all love points are gone with the row. The two may engage again at once with new Engagement Rings.
+After a divorce all love points are gone with the row. A Wedding Ring left from it does nothing; the guardian takes it for nothing when asked. The two may engage again at once, with new Engagement Rings. No ring is needed to divorce (the [German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat) asks for none and says the rings stay in the inventory), so nobody is held for having lost one. A pair that never married may end the engagement 24 h after it was made (our choice: nobody waits for a wedding that cannot happen).
 While a character is engaged or married, **no character of the account** may change kingdom.
 
 **One unit.** The costs of a pair touch two characters, and the write unit that exists (`GrantAsync`) is one character's. Part M3 adds a **pair unit**:
@@ -53,26 +53,38 @@ already in a pair unit is refused the same way, so the same two asked twice, or 
 
 ## 2. The ceremony
 
-- **Place.** A private copy of the wedding map, made with the machinery of the dungeons' copies ([instances.md](instances.md)): one more `Map` outside the
-  grid, nothing of it saved, a player inside is saved **at the exit** (the Old Lady's place). The map, the entry points, the Planner and the guests' door are
-  operator data (`Game:Marriage`). Without a wedding map the Old Lady says weddings are closed and engaging still works.
-- **Time.** At most one hour (`CeremonySeconds`, 3600). If it ends before the marriage, the row is deleted; rings and yang are given back
-  (our choice, option `RefundOnLostCeremony`, default **on**; the public pages say they are not returned), in a pair unit: the yang to the asker, a Wedding Ring turned back into an Engagement Ring for each. The copies are gone at a restart, so at the start the server deletes
-  every row that is engaged with a `CeremonyUntil` set.
-- **The Planner** (an NPC in the copy) offers: wedding march on or off (engaged or married), night and snow (married only, and only to switch on), and
-  the end of the wedding (the partner says yes in 30 s). The name goes in through the typing box that exists (`QuestInputString`, 0x1E). The yes or no is a
-  choice page on the other one with a server timer of 30 s.
-- **Guests.** Anybody who is not engaged may come in from the Old Lady's list of weddings: no invitation and no limit of number, any kingdom that reaches
-  her. Below level 10 they are watchers only (not seen, cannot act). Emotions work there without a mask.
-- **The end.** A notice. 5 s later everybody goes to where he came from. 15 s after that the copy is closed. Each guest of level 10 or more gets 5 medium
-  red potions (`GuestGift`, one unit each; a full bag gets nothing and nothing is lost).
-- **A lover leaves, dies or loses the connection.**
-  - *Leaves* (a warp or the exit): the row stays and he may come back by the Old Lady while the hour runs. The Planner's step needs both inside.
-  - *Dies*: the copy has no town, so he restarts at the exit, as in a dungeon copy. The row is untouched.
-  - *Loses the connection*: saved at the exit (his saved place is from before the copy). The row stays; he may return while the hour runs. If both are
-    out of the copy when the hour ends, the row is deleted as above.
-  - The copy closes when the hour ends or when the married pair ends the wedding, whichever is first. An empty copy does not close early.
-- **Server restart.** The copy is gone and so are the open engagements (above).
+The pages ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [French wiki, Le Mariage](https://fr-wiki.metin2.gameforge.com/index.php/Le_Mariage))
+say: the pair is taken to the wedding map and married at the Wedding Planner; anybody may come in from any Old Lady; emotions work there without a mask; the
+Planner plays the wedding march and can bring snow and a dark sky; the wedding lasts until one of the two declares it ended; who leaves without talking to the
+Planner is not married; the preparations cost 1,000,000 yang. What we add is for safety, and each says **our choice**.
+
+- **Place.** A copy of the wedding map for each wedding, made with the machinery of the dungeons' copies ([instances.md](instances.md)): nothing of it is saved,
+  and a player inside is saved where he came from. `Game:Marriage:WeddingMap` names the map (empty: weddings are closed and engaging still works), with the
+  two entry points, the Planner's point and `PlannerNpc`.
+- **Start.** After the engagement, or later at the Old Lady (**Go to the wedding**) with both beside her: the row gets `CeremonyUntil` and after 5 s the two are
+  taken in. The one who leaves or loses the connection may return by the Old Lady while the wedding is open.
+- **Marriage.** One of the two types the partner's name at the Planner and the partner, near him, says yes in 30 s (our choice: nobody is married without
+  saying so).
+- **End.** Either of the two says so at the Planner; 5 s later everybody goes where he came from.
+- **Time limit** (our choice, safety): `CeremonySeconds` (3600). The copies are few (`MaxWeddings`, 5), so no wedding holds one for ever. At the limit
+  everybody goes out; a pair that did not marry loses the engagement, and **what was paid comes back** (our choice, `RefundOnLostCeremony`, default on):
+  the yang to the one who asked and an Engagement Ring to each in place of his Wedding Ring.
+- **The refund is paid once.** The unit that deletes the row writes what is owed to each (`MarriageRefunds`); each owed row is deleted in the unit that pays
+  it. So a restart, a crash between the two or both being offline lose nothing: the owed rows are paid at the next login or at the Old Lady, one with a full
+  bag too. The ring part waits while the character has a new pair or no Wedding Ring in the bag.
+- **An empty hall** (our choice): with nobody in it nor on the way for `EmptyHallSeconds` (120) it closes. The pair stays engaged, nothing is refunded, and it
+  waits `EmptyHallPauseSeconds` (300) before it opens another, so a few accounts cannot hold every hall. The pause is held by one process (a restart or
+  another process does not know it). If neither of the two is in the game when the hall empties and the process restarts before one of them is seen, the
+  time is still on the row: the pair is annulled with a refund once it is over, instead of staying engaged.
+- **Restart.** The copies are gone. Another process may hold the hall of a row, so a row is annulled only by the **time rule**: once `CeremonyUntil` is over
+  (the process that ends a hall early does it at once). Until then the Old Lady says the wedding is still booked.
+- **A deleted character** (or account): what is owed to him goes with him; what is owed to the other stays. With a wedding booked or going on, the other is
+  owed his ring and the yang he paid, as for a lost ceremony: with `RefundOnLostCeremony` off they are noted and dropped when they would be paid.
+- **No harm** (our choice): no player can hurt another in a hall.
+- **Death.** A copy has no town: who restarts in town goes where he came from.
+
+**Not built yet:** guests from the Old Lady's list of weddings (watchers below level 10, emotions without a mask); the march, night and snow (they need the
+packets of part M9).
 
 ## 3. Love points, the lovers' items, the ring
 
@@ -165,11 +177,12 @@ Used from the bag, takes the user to the partner. It never wears out and has no 
 | `State` | byte | 1 engaged, 2 married |
 | `EngagedAt` | UTC datetime | the days count from it |
 | `MarriedAt` | UTC datetime, null | |
-| `CeremonyUntil` | UTC datetime, null | set while the copy is open; rows with it set are deleted at the start |
+| `CeremonyUntil` | UTC datetime, null | when the open wedding ends; a row with it and no open hall is annulled when one of the two is next seen |
+| `AskerId`, `PaidYang` | uint, long | who paid for the engagement and how much, for the refund |
 | `FightUnits` | long | clamped to `[0, 40,000,000]` |
 | `FightDay`, `FightDayUnits` | int, long | the day of the daily limit and what was gained on it |
 
-Migrations for **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages` and `AddMarriageFightDay`, covered by the migration test that exists. No old table changes.
+Migrations for **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages`, `AddMarriageFightDay` and `AddMarriageRefunds` (the last also adds the table `MarriageRefunds`: one row for each thing owed), covered by the migration test that exists. No old table changes.
 
 **What is deleted**
 - **A character:** the row goes with it (cascade). The partner finds no row at his next login and nothing else happens: the table keeps no trace of a deleted
@@ -181,21 +194,29 @@ Migrations for **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages` a
 
 ## 5. Packets and the client
 
-The marriage packets have **no public source**. No marriage packet is written yet; they come later, with the client part (M9), each with its byte test. What the client needs, by role:
+A married character is told, once a second and only what changed:
 
-| Direction | Role | Fields we expect |
+| What | How | When |
 |---|---|---|
-| server to client | the partner's name and love points, at login and at each change (read every 5 s) | name, points |
-| server to client | the partner logged in or out | name |
-| server to client | the partner is near or far (same map or not) | name, flag |
-| server to client | the marriage ended | none |
-| server to client | wedding map effects: music, night, snow | one code |
+| partner's name and love points | `LoverInfo` (GC 131, 27 bytes) | login, the wedding, a new partner |
+| love points | `LovePointUpdate` (GC 132, 2 bytes) | the shown number changes |
+| partner online or not | chat command `lover_login`, `lover_logout` | each change |
+| partner near or far | chat command `lover_near`, `lover_far` | each change; **near** is on the same map, as for the items (our choice) |
+| the marriage ended | chat command `lover_divorce` | once |
 
-Already there and used as they are: the typing box (`QuestInputString`, 0x1E, one text back), the NPC choice page with a server timer for the yes or no
-(the dungeon guard's way), and the friend list ([friends.md](friends.md)) where the partner stands under "Family". `QuestConfirmAnswer` (0x1F) stays unused.
+Two more things are shown, married or not:
 
-**Windows the client needs** (a list only): the partner and love-points readout (under "Family" and as hover text); the logged in and near markers;
-the divorce notice; the wedding map's music, night and snow switches. The name box and the yes or no are the NPC dialog, so they need no new window.
+| What | How | When |
+|---|---|---|
+| the amulet of the lovers' items (`LoversAmulet`, 71145) | special effect 24 (`SpecialEffect`, GC 114), to the wearer and all in sight | once, when it is put on; not at login. Only if the operator has 71145 among the lovers' items |
+| the time in which love grows faster (the feather) | affect 505 (`AffectAdd`, `AffectRemove`), seconds left, no bonus | when a feather goes on and at each entry into the game while it is worn; it goes when the feather does |
+
+A hidden partner reads as far, never near, as the Wedding Ring answers "away" for one. The partner follows the friends list of `docs/design/visibility.md`: a hidden player stays in the game; an invisible staff member, when that is built, reads as
+not in it. With several processes, a partner on another one reads
+as not in the game too.
+
+The client draws the heart and its grade from the points, and puts the partner under "Family" in the friend list itself. The name box and the yes or no
+are the NPC dialog. Not sent yet: the wedding map's music, night and snow.
 
 ## 6. Our choices
 
@@ -231,22 +252,12 @@ M1 to M4 and M7 need no map and no client. M5 and M6 are right without the clien
 
 - The packets of section 5 (M9).
 - Whether the Wedding Ring's "same channel" needs more than the same process once there are several channels. Today there is one.
-- A refund that does not fit in a full bag: the pair unit is refused and retried at the next login of either (M8 decides how).
+- A refund that cannot be paid at once (a full bag, no Wedding Ring to swap back) keeps its owed row: it is paid at the next login or at the Old Lady.
 
 ## 9. The ceremony (M8): the plan
 
-Section 2 has the rules. In the order to build them, each step with its tests:
+Section 2 has the rules. Built: the options, the copy of the wedding map, the start, the Planner, the end with the refund and the restart
+(`E2E/MarriageWeddingTests`). To build:
 
-1. **Options**: `Game:Marriage:WeddingMap` (empty: weddings are closed, as today), the two entry points, `PlannerNpcs`, `GuestGiftVnum` and count. Validation at start.
-2. **The copy**: one instance of the wedding map through the dungeons' machinery ([instances.md](instances.md)), owned by the pair's row id, with a timer of
-   `CeremonySeconds`. A player inside is saved at the exit.
-3. **Start**: after the engagement unit (and from the Old Lady while the hour runs) set `CeremonyUntil` on the row (a new `PairChangeKind`, so it is conditional like
-   the others), then place both after 5 s. A test for a full host (no free copy) and a partner who left in the 5 s.
-4. **The Planner**: a quest like `MarriageQuest`; the typed name, the partner's yes in 30 s, `MarriageRules.Marry` read again for both, then
-   `PairUnitAsync` with `PairChangeKind.Marry` (the unit exists and is tested). Both `MarriageView`s change state; the lovers' items start within a second.
-5. **The end**: the hour or the Planner; a pair not married is deleted with the refund of section 2 (a pair unit; a full bag is retried at the next login of either).
-6. **Restart**: at the start delete every engaged row with `CeremonyUntil` set, with the same refund owed.
-7. **Guests**: the Old Lady's list of weddings, watchers below level 10, the gift.
+7. **Guests**: the Old Lady's list of weddings, watchers below level 10, emotions without a mask. The pages name no gift for a guest.
 8. **Music, night, snow**: with the packets of M9.
-
-E2E: engage, go, marry; leave, die and lose the connection; the hour ending; a restart; a guest.
