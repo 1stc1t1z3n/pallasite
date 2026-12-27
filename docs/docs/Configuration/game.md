@@ -583,8 +583,9 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:LovePointsPerDay`|`int`|`1`|`false`|`1`|love points a day since the engagement, twice with the Feather of Lovers; 0 to 50|
 |`Game:Marriage:LoveCap`|`int`|`30`|`false`|`30`|the most the days, and the most the fighting, each add to the love points; 0 to 40|
 |`Game:Marriage:LoveFeatherCap`|`int`|`40`|`false`|`40`|the same two limits while the feather counts; 0 to 40|
-|`Game:Marriage:LoveFightPointsPerDay`|`int`|`10`|`false`|`10`|our choice: the most love points fighting adds on one day (UTC); 0: no limit|
-|`Game:Marriage:LovePartnerActiveSeconds`|`int`|`60`|`false`|`60`|our choice: fighting side by side gives love points only when the partner also dealt or took a monster's hit in these last seconds; 0: being near is enough; 0 to 3600|
+|`Game:Marriage:LoveFightPointsPerDay`|`int`|`0`|`false`|`0`|the most love points fighting adds on one day (UTC); 0: no limit, as the public pages name none; 0 to 50|
+|`Game:Marriage:LovePartnerActiveSeconds`|`int`|`0`|`false`|`0`|our choice, off by default: fighting points also need the partner to have dealt or taken a monster's hit in these last seconds; 0 to 3600|
+|`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
 |`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
 ## Features

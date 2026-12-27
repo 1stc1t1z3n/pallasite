@@ -168,10 +168,13 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
     public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) as PlayerEntity;
 
-    /// <summary>Beside: in the game, on the same map and within the distance at which a party shares experience. What the partner's items and the fighting points ask</summary>
-    private static bool Beside(PlayerEntity player, PlayerEntity? partner) =>
+    /// <summary>
+    /// What the partner's items and the fighting points ask: in the game on the same map; with <see cref="MarriageOptions.LoveSideBySide"/>, also within the
+    /// distance at which a party shares experience
+    /// </summary>
+    private bool Beside(PlayerEntity player, PlayerEntity? partner) =>
         partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map) &&
-        MathUtils.DistanceApprox(partner.PositionX - player.PositionX, partner.PositionY - player.PositionY) < PartyExperience.Range;
+        (!Options.LoveSideBySide || MathUtils.DistanceApprox(partner.PositionX - player.PositionX, partner.PositionY - player.PositionY) < PartyExperience.Range);
 
     /// <summary>The love points of the player now; 0 when he has no pair</summary>
     public int PointsOf(PlayerEntity player)
@@ -197,7 +200,7 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     }
 
     /// <summary>
-    /// One of a pair gained monster experience: when the two fight side by side (the partner beside him, and himself in a fight with a monster just now) the pair
+    /// One of a pair gained monster experience: with the partner on the same map (or as the side-by-side options ask) the pair
     /// gains love points from it, within the daily limit, and the row is queued to be saved. Both views are set, so whichever stays in the game holds the newest numbers. On the tick
     /// </summary>
     internal void Fought(PlayerEntity player, long experience, int level)

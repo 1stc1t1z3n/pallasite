@@ -17,7 +17,7 @@ public partial class PlayerEntity
     /// <summary>Whether he dealt or took a monster's hit in these last seconds (0: not asked, always true)</summary>
     internal bool FoughtMonsterWithin(int seconds) => seconds <= 0 || HitClock - _monsterFightAt <= TimeSpan.FromSeconds(seconds);
 
-    /// <summary>He gained monster experience: the love points of the pair grow when the two fight side by side</summary>
+    /// <summary>He gained monster experience: the love points of the pair grow when the partner is there</summary>
     internal void FoughtBesideThePartner(int experience, int level)
     {
         if (Marriage is not null) Services.GetRequiredService<MarriageService>().Fought(this, experience, level);

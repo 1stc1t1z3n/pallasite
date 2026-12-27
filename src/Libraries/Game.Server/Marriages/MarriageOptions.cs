@@ -77,11 +77,17 @@ public class MarriageOptions
     /// <summary>The same two limits while the Feather of Lovers counts</summary>
     public int LoveFeatherCap { get; set; } = 40;
 
-    /// <summary>Our choice: the most love points fighting adds on one day, UTC (0: no limit)</summary>
-    public int LoveFightPointsPerDay { get; set; } = 10;
+    /// <summary>The most love points fighting adds on one day, UTC. 0 (default): no limit, as no public page names one; the caps bound the total</summary>
+    public int LoveFightPointsPerDay { get; set; }
 
-    /// <summary>Our choice: fighting points also need the partner to have dealt or taken a monster's hit in these last seconds (0: being near is enough)</summary>
-    public int LovePartnerActiveSeconds { get; set; } = 60;
+    /// <summary>
+    /// Our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience.
+    /// Off: the same map is enough, as the public pages say
+    /// </summary>
+    public bool LoveSideBySide { get; set; }
+
+    /// <summary>Our choice, off by default (0): fighting points also need the partner to have dealt or taken a monster's hit in these last seconds</summary>
+    public int LovePartnerActiveSeconds { get; set; }
 
     /// <summary>What the lovers' items give at each step of the love points</summary>
     public LoverTiers Tiers { get; set; } = new();

@@ -132,10 +132,10 @@ public sealed class MarriageLoveTests
     }
 
     [Fact]
-    public async Task FightingSideBySide_FarAwayNoPointsNorItems_NearAndIdleNoPoints_NearAndFightingPointsAsync()
+    public async Task WithSideBySideOn_FarAwayNoPointsNorItems_NearAndIdleNoPoints_NearAndFightingPointsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = Server();
+        await using var server = Server(o => (o.Marriage.LoveSideBySide, o.Marriage.LovePartnerActiveSeconds) = (true, 60));
         await server.InitializeAsync();
         var (a, _) = await server.EnterGameAsync("lado1", "Lado1", ct);
         await using var _a = a;
@@ -178,6 +178,30 @@ public sealed class MarriageLoveTests
             monster.RecordHit(pb);
             service.Fought(pa, 1_000_000, 1);
             pa.Marriage!.FightUnits.Should().BePositive();
+        });
+    }
+
+    [Fact]
+    public async Task ByDefault_TheSameMapIsEnough_FarAwayAndIdle_AndNoDailyLimitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Server();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("mapa1", "Mapa1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("mapa2", "Mapa2", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)server.Player("Mapa1"), (PlayerEntity)server.Player("Mapa2"));
+        await RowAsync(server, pa, pb, MarriageState.Married, 0, ct);
+        await WearAsync(server, b, pb, TestServer.ExperienceRing, ct);
+        var service = server.Services.GetRequiredService<MarriageService>();
+
+        await server.OnTheTickAsync(() =>
+        {
+            pb.PlaceAt(pb.PositionX + PartyExperience.Range + 500, pb.PositionY);
+            service.BonusOf(pa).Experience.Should().BePositive();
+            service.Fought(pa, int.MaxValue, 1);
+            pa.Marriage!.FightUnits.Should().BeGreaterThan(10 * MarriageRules.UnitsPerPoint, "one day can fill the cap");
         });
     }
 
