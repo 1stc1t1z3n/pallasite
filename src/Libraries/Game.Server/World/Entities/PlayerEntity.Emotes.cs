@@ -152,16 +152,15 @@ public partial class PlayerEntity
                 _ => Texts.Emotes.AskSlap,
             };
             var answer = await quest.AskAsync([question.Format(language, asker.Name)],
-                // the plain "no" is last: the client answers Esc with the last option
-                Texts.Emotes.Yes.Format(language), Texts.Emotes.NoMore.Format(language), Texts.Emotes.No.Format(language));
-            if (answer is 0)
+                Texts.Emotes.Yes.Format(language), Texts.Emotes.No.Format(language), never: Texts.Emotes.NoMore.Format(language));
+            if (answer is Quest.QuestionAnswer.Yes)
             {
                 quest.EndQuest(); // the question is a dialog: it must not count against its own answer
                 if (asker.MayEmoteWith(this, otherSex)) asker.PlayEmote(command, Vid, this); // all looked at again: the answer took time
                 return;
             }
 
-            if (answer is 1)
+            if (answer is Quest.QuestionAnswer.Never)
             {
                 RefusesEmotes = true;
                 this.SendText(Texts.Emotes.BlockOn);
