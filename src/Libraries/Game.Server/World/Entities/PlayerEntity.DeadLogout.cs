@@ -1,5 +1,6 @@
 using Pallasite.API.Core.Models;
 using Pallasite.API.Packets;
+using Pallasite.Game.Quest.Scripts;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -8,7 +9,7 @@ namespace Pallasite.Game.World.Entities;
 // return of its own (a copy), or one that allows no restart on the spot, keeps its rule and none of this applies
 public partial class PlayerEntity
 {
-    /// <summary>The server's own row in the quest states: the time (Unix seconds) the wait ends, the wait of that death, and whether he stands with all his life</summary>
+    /// <summary>The server's own row in the quest states: the time (as the quests save theirs) the wait ends, the wait of that death, and whether he stands with all his life</summary>
     private const string DeadLogoutRow = "_dead_logout", UntilFlag = "until", WaitFlag = "wait", FullFlag = "full";
 
     private (DateTimeOffset Until, TimeSpan Wait, bool Full)? _loggedOutDead; // read at the load, used once when he is in the game
@@ -21,7 +22,7 @@ public partial class PlayerEntity
         if (!StandsWhereHeFell) return;
         var left = Restart.HereWait - (HitClock - _diedAt);
         // 1: no wait left, only the protection after a restart is due
-        var until = left > TimeSpan.Zero ? (int)Math.Ceiling((UtcNow + left - DateTimeOffset.UnixEpoch).TotalSeconds) : 1;
+        var until = left > TimeSpan.Zero ? (int)Math.Ceiling((UtcNow + left - ScriptQuest.Epoch).TotalSeconds) : 1;
         SaveQuestState(new QuestStateData(DeadLogoutRow, "", [
             new(UntilFlag, until), new(WaitFlag, (int)Restart.HereWait.TotalSeconds), new(FullFlag, Restart.HereFull ? 1 : 0),
         ]));
@@ -33,7 +34,7 @@ public partial class PlayerEntity
         if (flags is not { Count: > 0 }) return;
         var until = flags.FirstOrDefault(f => f.Key == UntilFlag).Value;
         var wait = TimeSpan.FromSeconds(flags.FirstOrDefault(f => f.Key == WaitFlag).Value);
-        _loggedOutDead = (DateTimeOffset.FromUnixTimeSeconds(until), wait, flags.Any(f => f.Key == FullFlag && f.Value > 0));
+        _loggedOutDead = (ScriptQuest.Epoch.AddSeconds(until), wait, flags.Any(f => f.Key == FullFlag && f.Value > 0));
     }
 
     /// <summary>

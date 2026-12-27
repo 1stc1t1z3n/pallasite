@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.Auth.Persistence;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
@@ -89,6 +90,78 @@ public sealed class DeadLogoutTests
         (await server.ReadAsync(() => back.Dead)).Should().BeTrue();
     }
 
+    /// <summary>The map he fell on is closed at the next login: he is sent home, and the rest of the wait is served there</summary>
+    [Fact]
+    public async Task TheMapClosedMeanwhile_HeIsSentHome_AndStillHeldAsync()
+    {
+        const string Other = "metin2_map_other";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { MoreMaps = [$"{Other} 0 0 4 4"], GameSettings = o => o.Restart.HereSeconds = 30 };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("fechado", "Fechado", ct);
+        await server.OnTheTickAsync(() => server.Player("Fechado").Move(500, 600));
+        await server.FollowWarpAsync("fechado", bot, "Fechado", ct);
+        await server.OnTheTickAsync(() => server.Player("Fechado").Die());
+        await LeaveAsync(server, bot, "Fechado", ct);
+        server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Maps.Closed = [Other];
+
+        var (again, _) = await server.EnterGameAsync("fechado", "Fechado", ct);
+        await using var _ = again;
+        var back = (PlayerEntity)server.Player("Fechado");
+
+        await server.OnTheTickAsync(() =>
+        {
+            back.Map!.Name.Should().Be(TestServer.MapName);
+            back.Dead.Should().BeTrue();
+        });
+    }
+
+    /// <summary>A login dropped after the character was loaded and before it entered the game keeps the wait for the next one</summary>
+    [Fact]
+    public async Task ALoginDroppedBeforeTheEntry_KeepsTheWaitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(hereSeconds: 30);
+        await DieAndLeaveAsync(server, "cortado", "Cortado", ct);
+        var account = Guid.Empty;
+        await using (var dropped = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "cortado", TestServer.Password, cancellationToken: ct))
+        {
+            await dropped.CreateOrSelectCharacterAsync("Cortado", EPlayerClassGendered.SURA_MALE, ct); // loaded, never entered
+            using var scope = server.Services.CreateScope();
+            account = (await scope.ServiceProvider.GetRequiredService<IAccountManager>().FindByNameAsync("cortado"))!.Id;
+        }
+
+        await TestServer.WaitUntilAsync(async () => await server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{account}") == 0,
+            "the dropped session ended", ct);
+
+        var (again, _) = await server.EnterGameAsync("cortado", "Cortado", ct);
+        await using var _ = again;
+        var back = (PlayerEntity)server.Player("Cortado");
+
+        (await server.ReadAsync(() => back.Dead)).Should().BeTrue();
+    }
+
+    /// <summary>A server that stops while he lies dead logs him out as any logout: the loss once, the place and the wait kept</summary>
+    [Fact]
+    public async Task AServerStopWhileHeLiesDead_KeepsTheLossThePlaceAndTheWaitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(hereSeconds: 60);
+        var fell = await DieAndLeaveAsync(server, "parado", "Parado", ct, leave: false);
+
+        await server.RestartAsync();
+
+        var (again, _) = await server.EnterGameAsync("parado", "Parado", ct);
+        await using var _ = again;
+        var back = (PlayerEntity)server.Player("Parado");
+        await server.OnTheTickAsync(() =>
+        {
+            back.Dead.Should().BeTrue();
+            (back.PositionX, back.PositionY).Should().Be(fell.At);
+            back.GetPoint(EPoint.EXPERIENCE).Should().Be(Experience - fell.Loss);
+        });
+    }
+
     private static async Task<TestServer> StartAsync(int hereSeconds)
     {
         var server = new TestServer
@@ -100,7 +173,7 @@ public sealed class DeadLogoutTests
     }
 
     /// <summary>A monster kills him away from the town, and he closes the game. Where he fell and what 3 % of his level is</summary>
-    private static async Task<((int, int) At, uint Loss)> DieAndLeaveAsync(TestServer server, string account, string name, CancellationToken ct)
+    private static async Task<((int, int) At, uint Loss)> DieAndLeaveAsync(TestServer server, string account, string name, CancellationToken ct, bool leave = true)
     {
         var (bot, _) = await server.EnterGameAsync(account, name, ct);
         var player = (PlayerEntity)server.Player(name);
@@ -117,7 +190,7 @@ public sealed class DeadLogoutTests
             at = (player.PositionX, player.PositionY);
         });
         loss.Should().BeGreaterThan(0u);
-        await LeaveAsync(server, bot, name, ct);
+        if (leave) await LeaveAsync(server, bot, name, ct);
         return (at, loss);
     }
 
