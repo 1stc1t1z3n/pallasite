@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.Core.Event;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -141,6 +142,9 @@ public partial class PlayerEntity
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(proto);
         if (!proto.IsType(EItemType.UNIQUE) || ((EWearFlags)proto.WearFlags & EWearFlags.UNIQUE) == 0) return null;
+        // the lovers' items go only on a married character; one who is wearing one when the marriage ends keeps it on, with no effect
+        if (Marriage is not { State: MarriageState.Married } && _special.Find(item.ItemId) is { } kind &&
+            default(SpecialGains).With(kind.Effect, kind.Percent).LoverItems != 0) return Texts.Marriage.OnlyMarried;
         if (HitClock - _lastAttackAt < TimeSpan.FromMilliseconds(_special.PutOnAfterAttackMs)) return Texts.Items.SpecialNotAfterAttack;
         var equipment = Inventory.EquipmentWindow;
         // both places full: the new one takes the place of the second, which does not count

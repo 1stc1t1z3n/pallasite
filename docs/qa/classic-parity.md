@@ -166,6 +166,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
+| A scroll that raises the smith's chance | the Dragon Scroll: 10 % more than the smith, a failure takes one grade and does not destroy; the Blacksmith's Handbook more, no number | [dragon] | the kind `table N` of `refine_scrolls.txt` (the step's chance plus N points, at most 100; the server ships no scrolls file); `S/PlayerUtils/ItemRefinement.cs` | `RefineTablesTests`, `E2E/ItemTests` | TESTED |
 | A scroll that keeps the level on failure | the magic stone: on a failure the item is neither destroyed nor lowered | [magic-stone] | the kind `stone` of `refine_scrolls.txt`: the table's chance, the item stays, the stone, materials and yang are spent; its own movement reason (`UpgradeKept`); `S/PlayerUtils/RefineTables.cs`, `S/PlayerUtils/ItemRefinement.cs` | `CP` `AMagicStoneKeepsTheItem`, `ItemRefinementTests.Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce`, `E2E/ItemTests.Refine_WithAMagicStone_AFailureKeepsTheItemAsync` | PROVEN |
 | Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
@@ -326,8 +327,8 @@ The short name in the Source column is a link to the page.
 | Marriage: the two of one sex | a man and a woman | [marriage] | any two characters; `Game:Marriage:RequireOppositeSex` turns it back; `docs/design/marriage.md` | DIFFERENT ON PURPOSE |
 | Marriage: a ceremony that is lost | the rings and the yang are not returned | [marriage] | returned; `Game:Marriage:RefundOnLostCeremony`; `docs/design/marriage.md` (the ceremony itself is not built) | DIFFERENT ON PURPOSE |
 | Marriage: the ceremony | the wedding map, the Wedding Planner, the yes in 30 s | [marriage] | none (M8) | MISSING |
-| Marriage: love points | counted from the engagement day, the experience together and a feather | [marriage] | none (M5) | MISSING |
-| Marriage: the lovers' items | six items that work for the two | [marriage] | none (M6) | MISSING |
+| Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
+| Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only (no ceremony yet makes one); `E2E/MarriageLoveTests` | TESTED |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
@@ -339,10 +340,10 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 42 |
 | CONFIRMED | 77 |
-| TESTED | 50 |
+| TESTED | 53 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
-| MISSING | 12 |
+| MISSING | 10 |
 | UNKNOWN | 10 |
 | All | 221 |
 
@@ -356,7 +357,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild land, Lycan, the wedding ceremony, love points and the lovers' items, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 5 | Belt, guild land, Lycan, the wedding ceremony, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
@@ -366,6 +367,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
 [party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe
+[dragon]: https://en-wiki.metin2.gameforge.com/index.php/Dragon_Scroll
 [leadership]: https://en-wiki.metin2.gameforge.com/index.php/Leadership
 [bonuses]: https://wiki.metin2sg.com/index.php/Bonuses
 [pierce]: https://de-wiki.metin2.gameforge.com/index.php/Chance_auf_durchbohrenden_Treffer
@@ -394,3 +396,5 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests
 [marriage]: https://de-wiki.metin2.gameforge.com/index.php/Heirat
 [ring]: https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring
+[marriage-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Le_Mariage
+[item-shop]: https://en-wiki.metin2.gameforge.com/index.php/Item-Shop
