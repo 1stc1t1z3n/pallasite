@@ -134,7 +134,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back', 'bonus' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -643,6 +643,67 @@ public sealed class QuestScriptTests
     public void AQuestThatRepeats_HasNoPaymentOnTheWay() =>
         Compile(Good.Replace("    level 5\n", "    level 5\n    repeats\n", StringComparison.Ordinal).Replace("finish {\n                    experience 100", "pay x {\n                    take 5 yang", StringComparison.Ordinal))
             .Faults.Should().Contain(f => f.Contains("'pay' pays once ever", StringComparison.Ordinal));
+
+    /// <summary>What lasts is one of a closed list, given once by a payment that has a name</summary>
+    [Theory]
+    [InlineData("once", "finish last", "bonus life 100", null)]
+    [InlineData("once", "pay last", "bonus life 100\nbonus attack_speed 5", null)]
+    [InlineData("once", "finish", "bonus life 100", "give this 'finish' a name")]
+    [InlineData("once", "finish last", "bonus live 100", "there is no bonus 'live'.")]
+    [InlineData("once", "finish last", "bonus life 0", "the bonus goes from 1 to 100000")]
+    [InlineData("once", "finish last", "bonus life", "the bonus is missing")]
+    [InlineData("once", "finish last", "bonus life 1\nbonus life 2", "'bonus life' is there twice")]
+    [InlineData("once", "together", "take 1 potion\nbonus life 1", "Prizes are in 'pay' and 'finish'")]
+    [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"", "finish last", "bonus life 100", "a lasting bonus is given once")]
+    [InlineData("repeats", "finish last", "take 1 potion\nbonus life 100", "a lasting bonus is given once")]
+    public void ALastingBonus_IsOneOfTheList_GivenOnceUnderAName(string start, string how, string prize, string? fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("    level 5\n", $"    level 5\n    {start}\n", StringComparison.Ordinal)
+            .Replace("finish {\n                    experience 100\n                    item 2 potion", $"{how} {{\n{prize}", StringComparison.Ordinal));
+
+        if (fault is not null) faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+        else if (how == "pay last") faults.Should().OnlyContain(f => f.Contains("can never leave it", StringComparison.Ordinal));
+        else
+        {
+            faults.Should().BeEmpty();
+            quest!.Script!.Bonuses.Should().Equal(("paid_last", new ScriptBonus("life", 100)));
+            quest.Script.Pays.Should().ContainSingle(p => p.Finishes);
+        }
+    }
+
+    /// <summary>One payment, saved once, cannot stand for two bonuses: which one he has could not be told</summary>
+    [Fact]
+    public void APieceThatPaysTwoBonuses_UnderOneName_IsRefused()
+    {
+        var script = Good.Replace("start {", "piece prize(how_much) {\n    finish last {\n        bonus life how_much\n    }\n}\n\nstart {", StringComparison.Ordinal)
+            .Replace("finish {\n                    experience 100\n                    item 2 potion\n                }", "prize(100)", StringComparison.Ordinal);
+
+        Compile(script).Faults.Should().BeEmpty();
+        Compile(script.Replace("option \"Depois.\"", "option \"Antes.\" | \"Before.\" {\n prize(200)\n }\n option \"Depois.\"", StringComparison.Ordinal)).Faults.Should().Contain(f => f.Contains("both saved as 'paid_last'", StringComparison.Ordinal));
+    }
+
+    /// <summary>No script gives a lasting bonus until the realm names it, and all of them together stay under the value it wrote</summary>
+    [Fact]
+    public void LastingBonuses_AreOffUntilTheRealmNamesThem_AndSummedOverItsQuests()
+    {
+        QuestDefinition Of(int life) => Compile(Good.Replace("finish {\n                    experience 100", $"finish last {{\n                    bonus life {life}", StringComparison.Ordinal)).Quest!;
+        string[] Checked(QuestLimits limits, params QuestDefinition[] quests)
+        {
+            var report = new ContentReport();
+            QuestCheck.LastingBonuses(quests, limits, report);
+            return [.. report.Faults.Select(f => f.Message)];
+        }
+
+        Checked(new QuestLimits(), Of(100)).Should().ContainSingle().Which.Should().Contain("allows no script to");
+        Checked(new QuestLimits { LastingBonuses = { ["mana"] = 500 } }, Of(100)).Should().ContainSingle();
+        var limits = new QuestLimits { LastingBonuses = { ["life"] = 250 } };
+        Checked(limits, Of(100), Of(150)).Should().BeEmpty();
+        Checked(limits, Of(100), Of(151)).Should().ContainSingle().Which.Should().Contain("give 251 of 'life'");
+
+        limits.LastingBonusesAreValid.Should().BeTrue();
+        new QuestLimits { LastingBonuses = { ["lives"] = 5 } }.LastingBonusesAreValid.Should().BeFalse();
+        new QuestLimits { LastingBonuses = { ["life"] = 0 } }.LastingBonusesAreValid.Should().BeFalse();
+    }
 
     /// <summary>Back to before the first step, from a step or in the place of accepting; an offer may end with no question, but not always</summary>
     [Theory]

@@ -234,7 +234,7 @@ Names are resolved to indexes when the file is compiled; nothing looks up a word
 
 - Items, yang, experience and bonuses exist only inside `finish` and `pay`. Each is one `GrantAsync`: the payment, the new step, the variables and the server's numbers are written together or not at all.
 - The mark is checked and set in the same unit. After a crash, a relog, two answers at once or a script edited later, a `pay` that was paid does not pay again: its payment is skipped, and the `set` and `go` lines in it still run so that nobody is stuck. A finished quest is `done`, or `rest` until tomorrow; a new daily round takes the marks of the last one away in the unit that begins it.
-- Amounts are written as numbers, never computed, so the check knows the most a quest can give on any way through it and holds it to `Game:Quests:Limits` (yang, experience, items, the never-given list, the daily total). `bonus` has a limit of its own, `MaxLastingBonus`: 0, so none, until the realm raises it.
+- Amounts are written as numbers, never computed, so the check knows the most a quest can give on any way through it and holds it to `Game:Quests:Limits` (yang, experience, items, the never-given list, the daily total). `bonus` has a limit of its own, `LastingBonuses`: a name and its highest value over all the scripts together, and empty, so none, until the realm fills it. The bonus is never saved: it follows from the mark of its payment, at every login and every change of the equipment, so its quest is done once and a `finish` that gives one has a name.
 - A chance that pays on one side and changes nothing on the other can be tried for ever by talking again: `free_retry`, an error.
 
 **The quest's own boss.** Belongs to the player who called it: only he and his party can hurt it. It counts as *called*: no loot, no experience, and no other quest counts it. One for each player and quest; the realm has a most for all together (`MaxQuestBosses`, 50) and the
@@ -561,7 +561,7 @@ step keystone {
     }
 
     on hand stone to biologist {
-        finish {
+        finish last_stone {
             take 1 stone
             item 1 box
             bonus life 100

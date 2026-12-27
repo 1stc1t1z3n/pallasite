@@ -124,6 +124,7 @@ public static class QuestCheck
                     if (!maps.Contains(map)) report.Warn(d.Source, d.PlaceOf($"/maps/{map}"), "unknown_map", $"The realm has no map '{map}', so 'map is {map}' is never true.");
         }
 
+        LastingBonuses(definitions, limits, report);
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
         DataNames(definitions, new GameMarkNames(items, monsters), report);
@@ -287,6 +288,26 @@ public static class QuestCheck
                         report.Error(d.Source, d.PlaceOf(at), ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' add to the same number of the server, '{name}'. Give it another name or, when it is meant, write 'shared' at the end of the line in both scripts.");
                         break; // once, not for each kingdom
                     }
+                }
+            }
+        }
+    }
+
+    /// <summary>What a character can have for good, by all the scripts together, is held to the realm's highest value of each bonus: none, unless the realm names it</summary>
+    internal static void LastingBonuses(IEnumerable<QuestDefinition> definitions, QuestLimits limits, ContentReport report)
+    {
+        var sums = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var d in definitions)
+        {
+            for (var i = 0; i < (d.Script?.Pays.Count ?? 0); i++)
+            {
+                foreach (var bonus in d.Script!.Pays[i].Bonuses)
+                {
+                    var sum = sums[bonus.Name] = sums.GetValueOrDefault(bonus.Name) + bonus.Value;
+                    if (!limits.LastingBonuses.TryGetValue(bonus.Name, out var most))
+                        report.Error(d.Source, d.PlaceOf($"/pays/{i}"), "over_limit", $"This gives '{bonus.Name}' for good, and this realm allows no script to. Game:Quests:Limits:LastingBonuses:{bonus.Name} is the most a character may have of it.");
+                    else if (sum > most)
+                        report.Error(d.Source, d.PlaceOf($"/pays/{i}"), "over_limit", $"With this the quests give {sum} of '{bonus.Name}' for good; Game:Quests:Limits:LastingBonuses:{bonus.Name} is {most}.");
                 }
             }
         }

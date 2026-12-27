@@ -1838,6 +1838,17 @@ public class QuestLimits
     /// <summary>The same for one round of a daily quest, all its payments together</summary>
     public int MaxExperiencePercentDaily { get; set; } = 10;
 
+    /// <summary>
+    /// The lasting bonuses that scripts may give (<c>bonus life 100</c>), by their names in the language, each with the most of it that all the scripts of the realm
+    /// give together (<c>Game:Quests:Limits:LastingBonuses:life</c> = 1000). Empty, as it comes: a script that gives one is a fault
+    /// </summary>
+    public Dictionary<string, int> LastingBonuses { get; set; } = [];
+
+    public static string LastingBonusesError =>
+        $"Game:Quests:Limits:LastingBonuses: a name and its highest value, 1 to 100000. The names are {string.Join(", ", Quest.Scripts.ScriptBonus.Names.Keys)}";
+
+    public bool LastingBonusesAreValid => LastingBonuses.All(b => Quest.Scripts.ScriptBonus.Names.ContainsKey(b.Key) && b.Value is >= 1 and <= 100_000);
+
     /// <summary>Items no quest of a file gives, besides the built-in minimum (the money): the realm may add, never take away</summary>
 #pragma warning disable CA1819 // configuration binds an array
     public uint[] ItemsNeverGiven { get; set; } = [];

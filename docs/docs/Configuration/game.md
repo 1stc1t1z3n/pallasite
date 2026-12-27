@@ -559,6 +559,7 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience in one reward of a quest from a file (a file holds 1 to 50)|
 |`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, all its payments together|
 |`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file may give, all its payments together|
+|`Game:Quests:Limits:LastingBonuses`|`map of string to int`|`{}`|`false`|`{ "life": 1000, "attack_speed": 5 }`|The bonuses that scripts may give for good (`bonus life 100`), by their names in [the language](../Guides/writing-quests.md), each with the most that all the scripts of the realm give together, 1 to 100000. A bonus that is not named here is a fault and stops the start. Taking a name away later stops the start too, until the script no longer gives it|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
 |`Game:Quests:Limits:MaxItemsPerReward`|`int`|`6`|`false`|`6`|The most items in one reward of a quest from a file|

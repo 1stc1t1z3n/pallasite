@@ -23,7 +23,7 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "use", "wait", "hand", "spawn", "move", "bonus",
+        "boss", "use", "wait", "hand", "spawn", "move",
         "pick", "let", "forget", "wears", "near", "party_size", "login", "lost",
     };
 
@@ -321,7 +321,7 @@ internal sealed partial class ScriptCompiler
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
-            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas,
+            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas,
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };

@@ -5,6 +5,7 @@ using Core.Persistence;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Content;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest.Scripts;
@@ -75,6 +76,7 @@ public partial class ItemDropPersistenceTests
         if (saved is null) player.SaveQuestState(state.ToData());
         var quest = new ScriptQuest(state, player, script!);
         quest.Init();
+        player.Quests[REWARD_ID] = quest; // his lasting bonuses are asked of his quests
         return (() => quest.NpcClickEvents.Single().Callback(player, 1), state);
     }
 
@@ -165,6 +167,32 @@ public partial class ItemDropPersistenceTests
         var raised = level == 5 && !refused;
         (_player.Player.HorseLevel, _player.Player.HorseHealth, _player.Player.Gold, state.Name, state.GetFlag("visits")).Should()
             .Be(raised ? ((byte)6, Pallasite.Game.HorseRules.MaxHealth(6), 4000u, "done", 7) : (level, health, 5000u, "second", 3));
+    }
+
+    /// <summary>A lasting bonus is worked out from the mark of its payment: it is there with the payment, and goes when the database refuses it</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AScript_GivesALastingBonus_WithItsPayment_OrNothingAsync(bool refused)
+    {
+        var (talk, state) = NewScriptQuest(_player, text: PaysTwice.Replace("yang 100", "bonus life 500", StringComparison.Ordinal).Replace("finish {", "finish last {", StringComparison.Ordinal).Replace("yang 500", "bonus defence 7", StringComparison.Ordinal));
+        _player.RefreshLastingBonuses();
+        var before = (_player.GetBonus(EApplyType.MAX_HP), _player.GetBonus(EApplyType.DEF_GRADE_BONUS), _player.GetPoint(EPoint.MAX_HP));
+        await Queue.FlushAsync();
+        if (refused) await FailOnAsync(FAIL_INSERT);
+
+        if (refused) await talk.Should().ThrowAsync<DeadLetterException>();
+        else await talk();
+
+        state.GetFlag("paid_potion").Should().Be(refused ? 0 : 1);
+        (_player.GetBonus(EApplyType.MAX_HP), _player.GetPoint(EPoint.MAX_HP)).Should().Be(refused ? (before.Item1, before.Item3) : (before.Item1 + 500, before.Item3 + 500));
+        if (refused) return;
+
+        await talk();
+        state.Name.Should().Be("done");
+        (_player.GetBonus(EApplyType.MAX_HP), _player.GetBonus(EApplyType.DEF_GRADE_BONUS)).Should().Be((before.Item1 + 500, before.Item2 + 7));
+        _player.RefreshLastingBonuses();
+        _player.GetBonus(EApplyType.MAX_HP).Should().Be(before.Item1 + 500, "counted once, however often the sums are worked out");
     }
 
     /// <summary>The names all his quests save have a limit: a payment that would pass it is refused before anything is given</summary>

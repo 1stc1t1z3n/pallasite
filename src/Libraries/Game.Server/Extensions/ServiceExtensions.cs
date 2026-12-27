@@ -120,6 +120,7 @@ public static class ServiceExtensions
             .Validate(o => o.Guild.CreateFee < YangLimit.Max, $"Game:Guild:CreateFee must be below {YangLimit.Max} (the most yang a character holds)")
             .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
             .Validate(o => o.Quests.PlacesAreValid, QuestOptions.PlacesError)
+            .Validate(o => o.Quests.Limits.LastingBonusesAreValid, QuestLimits.LastingBonusesError)
             .Validate(o => o.Quests.LettersAreValid, QuestOptions.LettersError)
             .Validate(o => o.Quests.DailyResetIsValid, QuestOptions.DailyResetError)
             .ValidateOnStart();

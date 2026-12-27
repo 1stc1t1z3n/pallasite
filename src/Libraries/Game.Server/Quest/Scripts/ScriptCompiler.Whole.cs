@@ -80,6 +80,12 @@ internal sealed partial class ScriptCompiler
                 Fault(at, "dead_end", next[step.Index].Count == 0 ? $"a player who enters the step '{step.Name}' can never leave it. Add a 'go' or a 'finish'." : $"from the step '{step.Name}' the quest can never end. Some way must lead to a 'finish'.");
         }
 
+        foreach (var pay in _pays.Where(p => p.Bonuses.Length > 0))
+        {
+            if (s.Rest is not null || s.Repeats) Fault(pay.Line, 1, "lasting_bonus", "a lasting bonus is given once, so its quest is done once: take 'daily' or 'repeats' out of 'start'.");
+            else if (_pays.Exists(p => p != pay && p.Mark == pay.Mark)) Fault(pay.Line, 1, "lasting_bonus", $"this payment is made in two ways, both saved as '{pay.Mark}': the server could not tell which bonus he has. Give each a name of its own.");
+        }
+
         if (s.Repeats)
         {
             foreach (var pay in _steps.SelectMany(EventsOf).OfType<PayAct>())

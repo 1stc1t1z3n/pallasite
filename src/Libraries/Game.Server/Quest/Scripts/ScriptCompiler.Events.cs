@@ -282,8 +282,7 @@ internal sealed partial class ScriptCompiler
                 break;
             case "finish":
                 if (c.Accept) throw new ScriptFault(first, ContentCodes.BadValue, "a quest cannot end where it begins: use 'go'.");
-                w.End();
-                into.Add(Paid(first, null, node, c));
+                into.Add(Paid(first, w.Peek is null ? null : Mark(w), node, c));
                 break;
             case "together":
                 w.End();
@@ -291,34 +290,7 @@ internal sealed partial class ScriptCompiler
                 break;
             case "pay":
                 if (c.Accept) throw new ScriptFault(first, ContentCodes.BadValue, "nothing is paid for accepting a quest.");
-                var name = w.Of(TokenKind.Word, "the name of the payment");
-                if (name.Text.Length > ScriptReader.MaxName) throw new ScriptFault(name, "bad_name", $"a name has {ScriptReader.MaxName} letters at most.");
-                var mark = "paid_" + name.Text;
-                if (w.Take("saved"))
-                {
-                    w.Need("as");
-                    mark = w.Of(TokenKind.Word, "the saved name of the mark").Text;
-                    CheckName(w.Last, API.Core.Models.QuestState.MaxNameLength);
-                    if (_saved.ContainsKey(mark) || _goals.ContainsKey(mark)) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, $"'{mark}' is already a variable or a goal.");
-                }
-
-                if (w.Take("was"))
-                {
-                    var paid = "paid_";
-                    if (w.Take("saved"))
-                    {
-                        w.Need("as");
-                        paid = ""; // the old payment had given its mark a name
-                    }
-
-                    if (_marks.ContainsKey(mark)) w.Of(TokenKind.Word, "the name it had before"); // a piece that is used twice
-                    else Was(w, mark, paid);
-                }
-
-                w.End();
-                if (_marks.TryGetValue(mark, out var other) && other != (name.Line, name.Column)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the payment '{name.Text}' is already on line {other.Item1}: each has a name of its own, because it is paid once.");
-                _marks[mark] = (name.Line, name.Column);
-                into.Add(Paid(first, mark, node, c));
+                into.Add(Paid(first, Mark(w), node, c));
                 break;
             case "open":
                 w.Need("skill_path");
@@ -330,6 +302,39 @@ internal sealed partial class ScriptCompiler
                 into.Add(new OpenPathAct(line, Acts(Block(node), c)));
                 break;
         }
+    }
+
+    /// <summary>The name of a payment, and what is saved of it, so that it is paid once</summary>
+    private string Mark(Words w)
+    {
+        var name = w.Of(TokenKind.Word, "the name of the payment");
+        if (name.Text.Length > ScriptReader.MaxName) throw new ScriptFault(name, "bad_name", $"a name has {ScriptReader.MaxName} letters at most.");
+        var mark = "paid_" + name.Text;
+        if (w.Take("saved"))
+        {
+            w.Need("as");
+            mark = w.Of(TokenKind.Word, "the saved name of the mark").Text;
+            CheckName(w.Last, API.Core.Models.QuestState.MaxNameLength);
+            if (_saved.ContainsKey(mark) || _goals.ContainsKey(mark)) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, $"'{mark}' is already a variable or a goal.");
+        }
+
+        if (w.Take("was"))
+        {
+            var paid = "paid_";
+            if (w.Take("saved"))
+            {
+                w.Need("as");
+                paid = ""; // the old payment had given its mark a name
+            }
+
+            if (_marks.ContainsKey(mark)) w.Of(TokenKind.Word, "the name it had before"); // a piece that is used twice
+            else Was(w, mark, paid);
+        }
+
+        w.End();
+        if (_marks.TryGetValue(mark, out var other) && other != (name.Line, name.Column)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the payment '{name.Text}' is already on line {other.Item1}: each has a name of its own, because it is paid once.");
+        _marks[mark] = (name.Line, name.Column);
+        return mark;
     }
 
     private readonly HashSet<string> _paidAs = new(StringComparer.Ordinal); // a piece that is used twice with the same words pays the same
@@ -563,7 +568,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    private static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
+    private static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "bonus", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
 
     /// <summary>The most of one item that one payment takes</summary>
     private const int MaxTaken = 255;
@@ -580,6 +585,7 @@ internal sealed partial class ScriptCompiler
         var items = new List<ItemDef>();
         var sets = new List<SetAct>();
         var takes = new List<(uint[] Items, int Count)>();
+        var bonuses = new List<ScriptBonus>();
         var (go, cost) = (-1, 0u);
         var together = first.Is("together");
         var (horse, next1, talks) = ((byte)0, false, false);
@@ -628,6 +634,13 @@ internal sealed partial class ScriptCompiler
                         back = kept.Text;
                         sets.Add(new SetAct(word.Line, back, 0, false, 0, int.MaxValue)); // in the same unit: it goes back once
                         break;
+                    case "bonus":
+                        var kind = w.Of(TokenKind.Word, "the name of the bonus");
+                        if (!ScriptBonus.Names.ContainsKey(kind.Text)) throw Unknown(kind, ScriptBonus.Names.Keys, $"there is no bonus '{kind.Text}'. There are {string.Join(", ", ScriptBonus.Names.Keys)}.");
+                        if (mark is null) throw new ScriptFault(word, ContentCodes.MissingField, "a bonus lasts, so the server remembers what gave it: give this 'finish' a name, such as 'finish last_prize {'.");
+                        if (!seen.Add($"bonus {kind.Text}")) throw new ScriptFault(kind, ContentCodes.DuplicateName, $"'bonus {kind.Text}' is there twice.");
+                        bonuses.Add(new ScriptBonus(kind.Text, w.Number("the bonus", 1, 100_000)));
+                        break;
                     case "experience" or "yang":
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
                         var amount = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
@@ -670,13 +683,13 @@ internal sealed partial class ScriptCompiler
                         sets.Add(Set(word, w));
                         break;
                     case "go":
-                        if (mark is null && !together) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
+                        if (first.Is("finish")) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
                         if (go >= 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'go' is there twice.");
                         (go, talks) = Go(w, c);
                         if (go == GoAct.Beginning) throw new ScriptFault(word, ContentCodes.BadValue, "'go start' stands in a line of its own, after the block.");
                         break;
                     default:
-                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back', 'bonus' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
                 }
 
                 Closed(w, line);
@@ -695,9 +708,9 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
-        if (!together && _paidAs.Add($"{pay.Line} {yang} {experience} {percent} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))}"))
+        if (!together && _paidAs.Add($"{pay.Line} {mark} {yang} {experience} {percent} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))} {string.Join(',', bonuses)}"))
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
             _pays.Add(pay);

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Quest.Files;
 
 namespace Pallasite.Game.Quest.Scripts;
@@ -93,7 +94,7 @@ internal sealed record OpenPathAct(int Line, Act[] Otherwise) : Act(Line);
 internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(Line);
 
 /// <summary>
-/// <c>finish</c> (<paramref name="Mark"/> null) and <c>pay</c>: what is given and what is saved with it, in one write unit. <paramref name="Go"/> is the step a
+/// <c>finish</c> (<paramref name="Mark"/> null when it has no name) and <c>pay</c>: what is given and what is saved with it, in one write unit. <paramref name="Go"/> is the step a
 /// <c>pay</c> goes to, or -1. <c>together</c> is the same with nothing given
 /// </summary>
 internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line)
@@ -102,7 +103,10 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
     public bool Together { get; init; }
 
     /// <summary>A <c>finish</c>: the quest, or the round, ends with it</summary>
-    public bool Finishes => Mark is null && !Together;
+    public bool Finishes { get; init; }
+
+    /// <summary>What he keeps for good: it counts for as long as <see cref="Mark"/> is saved (<see cref="ScriptQuest.AddBonuses"/>)</summary>
+    public ScriptBonus[] Bonuses { get; init; } = [];
 
     /// <summary>What is taken out of the bag in the same unit: the item (one number, or one for each class and path) and how many</summary>
     public (uint[] Items, int Count)[] Takes { get; init; } = [];
@@ -130,6 +134,28 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
 
     /// <summary>What the players of the map read when it was paid, each in his language</summary>
     public ScriptText? Notice { get; init; }
+}
+
+/// <summary><c>bonus life 100</c>: a lasting bonus, by its name in <see cref="Names"/>. A realm allows it by that name, with its highest value (<see cref="Extensions.QuestLimits.LastingBonuses"/>)</summary>
+internal sealed record ScriptBonus(string Name, int Value)
+{
+    /// <summary>All that a script can give for good, and nothing else</summary>
+    public static readonly IReadOnlyDictionary<string, EApplyType> Names = new Dictionary<string, EApplyType>(StringComparer.Ordinal)
+    {
+        ["life"] = EApplyType.MAX_HP, ["mana"] = EApplyType.MAX_SP, ["life_percent"] = EApplyType.MAX_HP_PCT, ["mana_percent"] = EApplyType.MAX_SP_PCT,
+        ["vitality"] = EApplyType.CON, ["intelligence"] = EApplyType.INT, ["strength"] = EApplyType.STR, ["dexterity"] = EApplyType.DEX,
+        ["attack"] = EApplyType.ATT_GRADE_BONUS, ["defence"] = EApplyType.DEF_GRADE_BONUS, ["magic_attack"] = EApplyType.MAGIC_ATT_GRADE, ["magic_defence"] = EApplyType.MAGIC_DEF_GRADE,
+        ["attack_speed"] = EApplyType.ATTACK_SPEED, ["move_speed"] = EApplyType.MOV_SPEED, ["cast_speed"] = EApplyType.CAST_SPEED,
+        ["critical"] = EApplyType.CRITICAL_PCT, ["piercing"] = EApplyType.PENETRATE_PCT, ["skill_damage"] = EApplyType.SKILL_DAMAGE_BONUS, ["hit_damage"] = EApplyType.NORMAL_HIT_DAMAGE_BONUS,
+        ["against_players"] = EApplyType.ATTACK_BONUS_HUMAN, ["against_monsters"] = EApplyType.ATTACK_BONUS_MONSTER,
+        ["against_warriors"] = EApplyType.ATTACK_BONUS_WARRIOR, ["against_ninjas"] = EApplyType.ATTACK_BONUS_ASSASSIN,
+        ["against_suras"] = EApplyType.ATTACK_BONUS_SURA, ["against_shamans"] = EApplyType.ATTACK_BONUS_SHAMAN,
+        ["resist_warriors"] = EApplyType.RESIST_WARRIOR, ["resist_ninjas"] = EApplyType.RESIST_ASSASSIN, ["resist_suras"] = EApplyType.RESIST_SURA, ["resist_shamans"] = EApplyType.RESIST_SHAMAN,
+        ["resist_swords"] = EApplyType.RESIST_SWORD, ["resist_two_handed"] = EApplyType.RESIST_TWO_HAND, ["resist_daggers"] = EApplyType.RESIST_DAGGER, ["resist_bells"] = EApplyType.RESIST_BELL,
+        ["resist_fans"] = EApplyType.RESIST_FAN, ["resist_arrows"] = EApplyType.RESIST_BOW, ["resist_magic"] = EApplyType.RESIST_MAGIC,
+    };
+
+    public EApplyType Type { get; } = Names[Name];
 }
 
 internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel, Arrive }
@@ -290,6 +316,9 @@ internal sealed class ScriptDefinition
     public required ScriptText? Busy { get; init; }
     public required ScriptStep[] Steps { get; init; }
     public required IReadOnlyList<PayAct> Pays { get; init; }
+
+    /// <summary>The lasting bonuses, each with the mark of the payment that gave it</summary>
+    public required (string Mark, ScriptBonus Bonus)[] Bonuses { get; init; }
 
     /// <summary>The number of every item the script takes out of a bag</summary>
     public required uint[] Taken { get; init; }

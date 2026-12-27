@@ -845,6 +845,25 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// </summary>
     private async Task<Flow> PayAsync(ScriptRun run, PayAct pay)
     {
+        try
+        {
+            return await PayOnceAsync(run, pay);
+        }
+        finally
+        {
+            // paid or refused: an equipment change during the write must not keep a bonus that was not written
+            if (pay.Bonuses.Length > 0) (Player as PlayerEntity)?.RefreshLastingBonuses();
+        }
+    }
+
+    /// <summary>Adds what this quest gave him for good to the sums of the equipment. Nothing of it is saved but the marks of the payments</summary>
+    internal void AddBonuses(int[] sums)
+    {
+        foreach (var (mark, bonus) in script.Bonuses) if (State.GetFlag(mark) != 0) sums[(byte)bonus.Type] += bonus.Value;
+    }
+
+    private async Task<Flow> PayOnceAsync(ScriptRun run, PayAct pay)
+    {
         var kept = run.Pending.ToArray();
         var back = pay.GivesBack is { } taken ? Math.Max(0, State.GetFlag(taken)) : 0; // before the payment puts it at 0
         foreach (var set in pay.Sets) Set(run, set);
