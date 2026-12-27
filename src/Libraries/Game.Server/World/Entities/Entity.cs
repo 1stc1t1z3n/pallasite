@@ -1049,6 +1049,7 @@ public abstract partial class Entity : IEntity
             {
                 attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
                 attackerPlayer.Worked(Math.Min(damage, Health));
+                if (normal || skill) ((MonsterEntity)this).DrainSpiritOf(attackerPlayer); // a hit, not a tick of poison or what is reflected
             }
 
             // the damage and the life the steal takes on top are one tally, up to the life he had: a steal that makes the kill is the killing hit

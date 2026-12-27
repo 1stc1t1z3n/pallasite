@@ -455,6 +455,60 @@ public partial class ItemDropPersistenceTests
         return (() => quest.HandOverAsync(definition!.Steps[0], definition.Steps[0], item), state, item);
     }
 
+    /// <summary>A part of the missing experience, in a script and in a file: never above <c>Game:Quests:Limits:MaxExperience</c>, and nothing at the last level, whatever its row of the table says</summary>
+    [Theory]
+    [InlineData(true, 100_000u, false, 5_000u)]
+    [InlineData(true, 100_000_000u, false, 1_000_000u)]
+    [InlineData(true, 100_000u, true, 0u)]
+    [InlineData(false, 100_000u, false, 5_000u)]
+    [InlineData(false, 100_000_000u, false, 1_000_000u)]
+    [InlineData(false, 100_000u, true, 0u)]
+    public void APartOfTheMissingExperience_IsHeldToTheLimit_AndIsNothingAtTheLastLevel(bool script, uint needed, bool last, uint paid)
+    {
+        var table = _services.GetRequiredService<IExperienceManager>();
+        table.GetNeededExperience(Arg.Any<byte>()).Returns(needed);
+        table.MaxLevel.Returns((byte)(last ? _player.Player.Level : _player.Player.Level + 1));
+        var report = new ContentReport();
+
+        QuestReward? reward;
+        if (script)
+        {
+            var quest = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("reward_test.quest", System.Text.Encoding.UTF8.GetBytes("""
+                // A part of the experience.
+                quest reward_test "Uma" | "One"
+                npc smith = 20016
+                start {
+                    from smith
+                    offer {
+                        smith: "Vai." | "Go."
+                    }
+                }
+                step gather {
+                    goal talk smith "Falar" | "Talk"
+                    on talk smith {
+                        finish {
+                            experience 5% of missing
+                        }
+                    }
+                }
+                """.ReplaceLineEndings("\n")), report);
+            quest.Should().NotBeNull(report.ToText());
+            reward = new Pallasite.Game.Quest.Scripts.ScriptQuest(new QuestState(REWARD_ID), _player, quest!.Script!).RewardOf(quest.Script!.Pays[0]);
+        }
+        else
+        {
+            var definition = QuestDefinitionReader.Read("reward_test.quest.json", System.Text.Encoding.UTF8.GetBytes($$"""
+                { "format": 1, "id": "{{REWARD_ID}}", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 1 } },
+                  "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": {{VNUM}}, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" } }],
+                  "reward": { "xp": { "percentOfMissing": 5 }, "full": "f", "busy": "b" } }
+                """), report);
+            definition.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
+            reward = new FileQuest(new QuestState(REWARD_ID), _player, definition!).RewardOf(definition!.Reward);
+        }
+
+        reward!.Experience.Should().Be(paid);
+    }
+
     private async Task<int> SavedClawsAsync() => (await SavedQuestsAsync()).Single().Flags.Single(f => f.Key == "claws").Value;
 
     [Fact]

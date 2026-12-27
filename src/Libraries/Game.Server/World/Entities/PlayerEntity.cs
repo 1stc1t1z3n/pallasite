@@ -671,6 +671,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
 
             AddApplies(proto);
+            AddOreBonus(item, proto);
             if (MetinStones.TakesStones(proto))
             {
                 foreach (var socket in item.Sockets)
@@ -1168,13 +1169,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return LeftTheGame || _questTimers is null ? NoTimer.Instance : _questTimers.Start(delay, work, this);
     }
 
-    /// <summary>The experience missing for the next level (0 at the last one): what a quest that pays a part of it counts on</summary>
-    internal uint ExperienceMissing()
+    /// <summary>The experience missing for the next level (0 at the last one)</summary>
+    private uint ExperienceMissing()
     {
+        if (AtLastLevel) return 0; // its row of the table may hold a number
         var needed = _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL));
         var have = (uint)GetPoint(EPoint.EXPERIENCE);
         return needed > have ? needed - have : 0;
     }
+
+    /// <summary>What a quest pays that gives <paramref name="percent"/> of the missing experience: never above <c>Game:Quests:Limits:MaxExperience</c></summary>
+    internal uint ExperiencePart(int percent) => (uint)Math.Min(ExperienceMissing() * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
 
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;
@@ -3163,6 +3168,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
             TickWornTime();
+            TickOreClocks();
             RefreshLovers();
             TellTheHeart();
             TellTheFeather();
@@ -3741,6 +3747,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
     {
+        CountOreSlot(args.Slot, args.ItemInstance);
         RecalculateEquipmentBonus();
         switch (args.Slot)
         {
@@ -3892,6 +3899,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 Skills.Save();
                 SaveAffects();
                 SaveWornTimes();
+                BookOreClocks();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);

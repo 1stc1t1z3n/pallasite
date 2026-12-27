@@ -58,7 +58,7 @@ public partial class ItemDropPersistenceTests
         await FailOnAsync(FAIL_UPDATE); // the second stack keeps 15: that write is refused
         var tried = false;
 
-        var making = () => _player.PayForCrystalAsync([(first, 20), (second, 10)], 1000, null, () => tried = true, () => tried = false);
+        var making = () => _player.ExchangeStacksAsync([(first, 20), (second, 10)], 1000, [], () => tried = true, () => tried = false);
 
         await making.Should().ThrowAsync<DeadLetterException>();
         _player.Inventory.Items.Where(i => i.ItemId == FRAGMENT_ITEM).Select(i => (int)i.Count).Order().Should().Equal(20, 25);
@@ -77,7 +77,7 @@ public partial class ItemDropPersistenceTests
         LoseTheNextCommit();
         var tried = false;
 
-        var making = () => entity.PayForCrystalAsync([(fragments, 30)], 0, null, () => tried = true, () => tried = false);
+        var making = () => entity.ExchangeStacksAsync([(fragments, 30)], 0, [], () => tried = true, () => tried = false);
 
         await making.Should().ThrowExactlyAsync<WriteOutcomeUnknownException>();
         tried.Should().BeTrue("the row may be stored: nothing is put back");

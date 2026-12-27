@@ -410,12 +410,11 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     }
 
     /// <summary>The reward of this player: the items for his class, and for his path where an item names one</summary>
-    private QuestReward? RewardOf(RewardDef? reward)
+    internal QuestReward? RewardOf(RewardDef? reward)
     {
         if (reward is null) return null;
         var items = GivenOf(reward.Items);
-        var experience = reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)reward.PercentOfMissing / 100) : reward.Experience;
-        return new QuestReward(reward.Yang, experience, items);
+        return new QuestReward(reward.Yang, ExperienceOf(reward), items);
     }
 
     private List<QuestRewardItem> GivenOf(ItemDef[] defs)

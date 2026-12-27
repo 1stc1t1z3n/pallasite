@@ -245,17 +245,28 @@ public static class QuestCheck
     }
 
     /// <summary>Two quests that set the same server flag (a name with <c>{empire}</c> is each of the three kingdoms') are one flag to everything that reads it: a warning for each pair</summary>
+    /// <remarks>Where one of the two is a script it is an error, unless both are scripts that say <c>shared</c></remarks>
     internal static void ServerFlagClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
     {
-        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
+        var owner = new Dictionary<string, (string Id, bool Script, bool Shared)>(StringComparer.Ordinal);
         foreach (var d in definitions)
         {
-            if (d.Reward?.ServerFlag is not { } flag) continue;
-            for (var empire = 1; empire <= 3; empire++)
+            var set = d.Script?.ServerNumbers.Select(n => (Name: n.Value.Number, n.Value.Shared, At: $"/server/{n.Key}")) ?? (d.Reward?.ServerFlag is { } flag ? [(flag, false, "/reward/serverFlag")] : []);
+            foreach (var (written, shared, at) in set)
             {
-                var name = flag.Replace("{empire}", empire.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-                if (owner.TryGetValue(name, out var other) && other != d.Id) report.Warn(d.Source, "/reward/serverFlag", ContentCodes.BadValue, $"'{d.Id}' and '{other}' set the same server flag '{name}'.");
-                else owner[name] = d.Id;
+                for (var empire = 1; empire <= 3; empire++)
+                {
+                    var number = empire.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var name = written.Replace("{empire}", number, StringComparison.Ordinal).Replace("{kingdom}", number, StringComparison.Ordinal);
+                    if (!owner.TryGetValue(name, out var other)) owner[name] = (d.Id, d.Script is not null, shared);
+                    else if (other.Id == d.Id || shared && other.Shared) continue;
+                    else if (d.Script is null && !other.Script) report.Warn(d.Source, at, ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' set the same server flag '{name}'.");
+                    else
+                    {
+                        report.Error(d.Source, d.PlaceOf(at), ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' add to the same number of the server, '{name}'. Give it another name or, when it is meant, write 'shared' at the end of the line in both scripts.");
+                        break; // once, not for each kingdom
+                    }
+                }
             }
         }
     }
