@@ -17,10 +17,11 @@ public sealed partial class QuizService
     private const int WarnSeconds = 15, JudgeSeconds = 25, MoveSeconds = 30;
 
     /// <summary>The question that is being asked. A skip or the end drops it, so it can never judge anything afterwards</summary>
-    internal sealed class Asked(QuizQuestion question, DateTimeOffset at)
+    internal sealed class Asked(QuizQuestion question, long at)
     {
         public QuizQuestion Question { get; } = question;
-        public DateTimeOffset At { get; } = at;
+        /// <summary>On the server's monotonic clock</summary>
+        public long At { get; } = at;
         public bool Warned { get; set; }
         public bool Judged { get; set; }
 
@@ -32,6 +33,7 @@ public sealed partial class QuizService
     internal Text? Ask(PlayerEntity staff)
     {
         if (Current is not { } run) return Texts.Quiz.NotOpen;
+        if (run.EndingAt is not null) return Texts.Quiz.Ending;
         if (run.EntryOpen) return Texts.Quiz.EntryStillOpen;
         if (run.Asking is not null) return Texts.Quiz.QuestionRunning;
         var left = Enumerable.Range(0, File.Questions.Count).Where(i => !run.Used.Contains(i)).ToArray();
@@ -39,7 +41,8 @@ public sealed partial class QuizService
         var index = left[RandomNumberGenerator.GetInt32(left.Length)];
         run.Used.Add(index);
         var question = File.Questions[index];
-        run.Asking = new Asked(question, time.GetUtcNow());
+        run.Asking = new Asked(question, time.GetTimestamp());
+        run.Pending = null; // a prize shown before this question is not confirmed after it
 
         var text = new TextPair(question.Pt, question.En);
         TellHall(run, language => text.For(language));
@@ -56,11 +59,18 @@ public sealed partial class QuizService
         return null;
     }
 
-    /// <summary>The clock of the question; on the tick</summary>
+    /// <summary>The clocks of the question and of the end; on the tick</summary>
     internal void Update()
     {
-        if (Current is not { Asking: { } asked } run) return;
-        var seconds = (time.GetUtcNow() - asked.At).TotalSeconds;
+        if (Current is not { } run) return;
+        if (run.EndingAt is { } ending)
+        {
+            if (time.GetElapsedTime(ending).TotalSeconds >= EndSeconds) Stop();
+            return;
+        }
+
+        if (run.Asking is not { } asked) return;
+        var seconds = time.GetElapsedTime(asked.At).TotalSeconds;
         if (!asked.Warned && seconds >= WarnSeconds)
         {
             asked.Warned = true;
@@ -96,6 +106,10 @@ public sealed partial class QuizService
                 asked.Wrong.Add(id);
             }
         }
+
+        run.Judged = true;
+        var answer = asked.Question.Yes == true ? "O" : "X";
+        TellHall(run, language => Texts.Quiz.Answer.Format(language, answer, run.Players.Count));
     }
 
     private void MoveToTheStands(Run run, List<uint> wrong)

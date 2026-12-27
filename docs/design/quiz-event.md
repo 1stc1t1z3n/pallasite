@@ -1,7 +1,7 @@
 # The quiz event (OX) (CG-13, the quiz only)
 
-State: **the operator's files (section 3), the opening and the questions are built: open, enter, close the entry, the refusals in the hall, question,
-judging, skip, the end by force. Prizes and the normal end are not.** Kingdom war is not part of this page. The rules are the
+State: **built: the operator's files (section 3), open, enter, close the entry, the refusals in the hall, question, judging, skip, the prize and both
+ends. Not built: the restart scenario, the options of section 1 and the automatic run.** Kingdom war is not part of this page. The rules are the
 public pages'; what they do not say is marked "no public source", what we chose is marked "our choice". Off until `Game:Quiz:Enabled`.
 
 Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index.php/OX-Competition),
@@ -16,20 +16,24 @@ Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index
 | Enter | The entry person in the first villages takes the player to the quiz map, free, at any level, until staff closes the entry | wikis; free and any level: the English wiki says from level 1 |
 | Late | Who comes after the entry closed goes to the stands and watches | English and French wikis |
 | Question | Staff starts each one. Shown at 0 s; at 15 s a line "10 seconds left"; stand on **O** (yes) or **X** (no) | O and X: wikis; the times: no public source |
-| Judge | Once, at 25 s, by the position the server has. At 30 s the wrong ones are moved to the stands | no public source |
+| Judge | Once, at 25 s, by the position the server has. The hall reads the right answer and how many are still in. At 30 s the wrong ones are moved to the stands | no public source |
 | Wrong | The wrong side, the strip between or neither: out, and may watch | wikis (wrong); the strip: German wiki asks to keep it clear |
 | All wrong | Nobody is left; staff ends it or opens a new round | our choice |
 | Prize | Staff names an item and a count; everybody still in gets the same | wikis (a game master gives the prizes) |
 | End | Staff ends it; everybody goes home after 5 s. Ended by force: at once, with no prize | German wiki (back to town); 5 s: no public source |
 
-The commands, one for each step: `/quiz open`, `close`, `question`, `skip`, `stop` and `status`. A question is asked only with the entry closed and none
-running; it can be skipped until it is judged. The question is read in the hall, and by who asked it; the answer is not shown.
+The commands, one for each step: `/quiz open`, `close`, `question`, `skip`, `prize <item> <count>`, `confirm`, `end`, `stop` and `status`. A question is
+asked only with the entry closed and none running; it can be skipped until it is judged. The question is read in the hall, and by who asked it; the answer
+is not shown before the judging. `stop` ends by force.
 
 No automatic end and no fixed number of winners: staff ends it (the German wiki says 1 to 3 winners are usual). Staff may skip a question (our choice, a
 tool). Questions are drawn at random, none repeats in one event, and the list is the only limit.
 
-**The prize is checked:** the item exists, the count fits one stack, only after a judged question and with none running, once for each event and account,
-through the reward unit, and written down.
+**The prize is checked:** the item exists, the count fits one stack (and `MaxPrizeCount`, if set), only after a judged question and with none running.
+`prize` shows the item, the count, the winners and the total, and gives nothing; `confirm` gives it, and shows it again instead if the winners have changed.
+Only the staff member who was shown the offer confirms it; another's `prize` replaces it, and the first is told. Who is in the hall and still in gets it,
+once for each event and account, through a reward unit, and it is written down. The paid accounts are kept by the run; one whose write has an unknown outcome
+counts as paid. Once also across a restart, because no run can be taken up again after one. Who has no room gets nothing then, and another `prize` reaches only who has not had it.
 
 **One character for each account** in the event, on by default (our choice). Staff who lead it never take part and never win (our choice: any staff account
 only watches). Who is out, because he left or lost his connection and came back after the entry closed, stays out of the event. The hall takes `Places`
