@@ -1,9 +1,12 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Packets;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
+using Pallasite.Game.Skills;
 using Xunit;
 
 #pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
@@ -58,5 +61,33 @@ public partial class ItemDropPersistenceTests
 
         quest.Flags.GetFlag("points").Should().Be(1);
         (first.Count + second.Count).Should().Be(3, "one manual went");
+    }
+
+    [Fact]
+    public async Task RidingManual_DatabaseRefusesAReadThatSkipsTheWait_KeepsTheAffect_AndSaysNothingAsync()
+    {
+        _player.HorseOptions.ManualItem = VNUM;
+        var quest = new RidingSkillsQuest(new QuestState("riding_skills"), _player);
+        _player.Quests[typeof(RidingSkillsQuest).FullName!] = quest;
+        _player.Player.Level = 60;
+        _player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        _player.RollInclusive = (min, _) => min; // a win
+        var waitsUntil = (int)_player.UtcNow.ToUnixTimeSeconds() + 100_000;
+        quest.Flags.SetFlag("next", waitsUntil); // waiting, so the read uses up the affect that skips it
+        _player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 3600, 0);
+        var manual = new ItemInstance { ItemId = VNUM, Count = 2 };
+        (await _player.Inventory.PlaceItemAsync(manual)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync("UPDATE Items");
+        var before = _connection.ReceivedCalls().Count();
+
+        var act = () => _player.ReadRidingManualAsync(manual);
+
+        await act.Should().ThrowAsync<DeadLetterException>();
+        _player.HasAffect(PlayerSkills.NoBookDelayAffect).Should().BeTrue("the manual was not used, so the affect was not either");
+        quest.Flags.GetFlag("next").Should().Be(waitsUntil);
+        var sent = _connection.ReceivedCalls().Skip(before).SelectMany(c => c.GetArguments()).ToArray();
+        sent.OfType<CharacterPointChange>().Should().BeEmpty("no point was won");
+        ChatsOf(_connection).Should().NotContain(m => m.Contains("ponto de montada", StringComparison.Ordinal) || m.Contains("riding point", StringComparison.Ordinal));
     }
 }
