@@ -64,12 +64,12 @@ internal static class Refine
         scroll is not { Kind: RefineScrollKind.Fixed } || level >= scroll.MinLevel && level <= scroll.MaxLevel;
 
     /// <summary>What the client is told, to warn the player: 0 blacksmith, 2 the item may go down, 3 may be destroyed, 5 no warning (it cannot fail, or fails with no loss)</summary>
-    public static byte ClientType(RefineScroll? scroll) => scroll?.Kind switch
+    public static byte ClientType(RefineScroll? scroll, int chance) => scroll?.Kind switch
     {
         null => NORMAL,
         RefineScrollKind.Destroy => 3,
         RefineScrollKind.Stone => 5, // the client has no text for "stays as it was": the one with no warning is the true one
-        RefineScrollKind.Fixed or RefineScrollKind.Table when scroll.Chances[0] == 100 => 5,
+        RefineScrollKind.Fixed or RefineScrollKind.Table when chance >= 100 => 5,
         _ => 2,
     };
 
@@ -324,8 +324,8 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return Texts.Upgrade.ScrollWrongLevel;
         }
 
-        offer = new Offer(item, scroll, npc, Refine.ClientType(rule), (byte)item.Position, proto.UpgradeId, row,
-            Refine.Chance(rule, row.Probability, level));
+        var chance = Refine.Chance(rule, row.Probability, level);
+        offer = new Offer(item, scroll, npc, Refine.ClientType(rule, chance), (byte)item.Position, proto.UpgradeId, row, chance);
         return null;
     }
 
