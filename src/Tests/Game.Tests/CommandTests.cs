@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Net;
 using System.Text;
 using AutoBogus;
@@ -2769,6 +2770,24 @@ public class CommandTests : IAsyncLifetime
         var connection = (MockedGameConnection)_connection;
         connection.SentMessages.Should().NotContain(x => x.Message.Is(CommandTexts.Failed));
         connection.SentOn.Should().OnlyContain(t => t == thread, "what the work sends, it sends from the tick");
+    }
+
+    /// <summary>The affect of the command saved and restored is an affect again, never one of the rows that only the save knows (a mark, a ticket, a ride)</summary>
+    [Fact]
+    public async Task TheAffectOfTheCommand_SavedAndRestored_IsNotTakenForASavedRowAsync()
+    {
+        await PrepareWorldWithThePlayerAsync();
+        var player = (PlayerEntity)_player;
+        player.RestoreAffects(); // as EnterGame: from now on the affects are saved
+        foreach (var apply in new[] { "NONE", "MAX_HP", "MAX_SP" }) await _commandManager.HandleAsync(_connection, $"/affect {apply} 5 60");
+
+        var rows = player.AffectsToSave().Where(x => x.Value == 5).ToArray();
+        rows.Select(x => x.ApplyOn).Should().BeEquivalentTo(new[] { (byte)EApplyType.NONE, (byte)EApplyType.MAX_HP, (byte)EApplyType.MAX_SP });
+        typeof(PlayerEntity).GetField("_loadedAffects", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(player, rows);
+        player.RestoreAffects();
+
+        player.Hired.Should().BeFalse("none of them is the ticket of a hired horse");
+        player.AffectsToSave().Where(x => x.Value == 5).Select(x => x.Type).Should().BeEquivalentTo(rows.Select(x => x.Type));
     }
 
     [Theory]
