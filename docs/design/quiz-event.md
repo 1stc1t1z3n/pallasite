@@ -1,73 +1,68 @@
 # The quiz event (OX) (CG-13, the quiz only)
 
-State: **design, nothing built.** Kingdom war is not part of this page. The rules are the public pages'; what they do not say is marked "no public source"
-and carries the default proposed here (questions in section 7). Off until `Game:Quiz:Enabled`.
+State: **the operator's files are read and checked (section 3); the event itself is not built.** Kingdom war is not part of this page. The rules are the
+public pages'; what they do not say is marked "no public source", what we chose is marked "our choice". Off until `Game:Quiz:Enabled`.
 
 Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index.php/OX-Competition),
 [German wiki, OX](https://de-wiki.metin2.gameforge.com/index.php/OX), [French wiki, OX-Competition](https://fr-wiki.metin2.gameforge.com/index.php/OX-Competition),
 [Gameforge SG forum, OX Event](https://forum.metin2sg.com/thread/8081-event-ox-event/).
 
-## 1. From opening to prizes
+## 1. A run, led by staff
 
 | Step | What happens | Source |
 |---|---|---|
-| Open | Staff, `/quiz open`, or the calendar. A notice to everybody, pt or en | staff: wikis; calendar: ours |
-| Enter | The entry NPC (Uriel on the pages) takes the player to the quiz map, from level 1. Entry is open until the first question | wikis |
-| Late | Who comes after the first question goes to the stands and watches | English and French wikis |
-| Start | `EntryMinutes` (5) after opening, or `/quiz start`. With fewer than 2 players it closes with a notice | no public source |
-| Question | A notice to everybody in the hall. `AnswerSeconds` (15) to stand on **O** (yes) or **X** (no) | O and X: wikis; the seconds: no public source |
-| Judge | At the end of the time the server reads where each player stands. Wrong area, or neither: moved to the stands, stays to watch | wrong goes out: wikis; neither: no public source |
-| All wrong | The question does not count and everybody stays | no public source |
-| End | When `Winners` (5) or fewer are left after a question, or after `MaxQuestions` (25) | 5: SG forum; 25: no public source |
-| Prize | Each one left gets `PrizeItem` x `PrizeCount`, once | a prize exists: wikis, SG forum; which: operator's |
-| Close | A notice with the winners' names; after 60 s everybody goes back where he came from | wikis (back to town); 60 s: ours |
+| Open | Staff opens it with a command. A notice to everybody | wikis |
+| Enter | The entry person in the first villages takes the player to the quiz map, free, at any level, until staff closes the entry | wikis; free and any level: the English wiki says from level 1 |
+| Late | Who comes after the entry closed goes to the stands and watches | English and French wikis |
+| Question | Staff starts each one. Shown at 0 s; at 15 s a line "ten seconds left"; stand on **O** (yes) or **X** (no) | O and X: wikis; the times: no public source |
+| Judge | Once, at 25 s, by the position the server has. At 30 s the wrong ones are moved to the stands | no public source |
+| Wrong | The wrong side, the strip between or neither: out, and may watch | wikis (wrong); the strip: German wiki asks to keep it clear |
+| All wrong | Nobody is left; staff ends it or opens a new round | our choice |
+| Prize | Staff names an item and a count; everybody still in gets the same | wikis (a game master gives the prizes) |
+| End | Staff ends it; everybody goes home after 5 s. Ended by force: at once, with no prize | German wiki (back to town); 5 s: no public source |
 
-`/quiz stop` closes it at any time with no prize. `/quiz status` tells the step, the players and the watchers.
+No automatic end and no fixed number of winners: staff ends it (the German wiki says 1 to 3 winners are usual). Staff may skip a question (our choice, a
+tool). Questions are drawn at random, none repeats in one event, and the list is the only limit.
+
+**The prize is checked:** the item exists, the count fits one stack, only after a judged question and with none running, once for each event and account,
+through the reward unit, and written down.
+
+**Options, off:** a level range, a number of places (it counts who is in, not who ever came), one player for each address. Also off: an automatic run by
+the calendar (it ends at 5 left or after 25 questions, and a question everybody gets wrong does not count); its calendar is empty.
+
+**Held always:** the list of players is emptied at every end; a stopped question never judges the next one; a place in the event is given by the server,
+never by where somebody stands; no prize outside the event.
 
 ## 2. In the hall
 
-The German wiki forbids by rule what the server can simply refuse there: mounts and horses, private shops, dropping and using items, transformation,
-hiding (stealth, white flag) and skills. No fighting. These are refused for everybody in the hall, watchers too. Its "keep the middle strip clear" needs no
-rule: standing there is neither O nor X.
+Refused for everybody, watchers too (the German wiki forbids them by rule): mounts and horses, transformation, private shops, using and dropping items,
+skills and hiding, fights.
 
-## 3. The map, the questions, the prize (operator's)
+## 3. The operator's files
 
-- **Map:** `Game:Quiz:Map` and three rectangles in its own coordinates, `AreaO`, `AreaX`, `Stands` (a list: the outer ring is four strips), plus `Entry`.
-  No default: without them the quiz does not open. The map goes in `Game:Maps:Closed`, so nobody walks or warps in.
-- **Questions:** a file beside the other data files, each with `pt`, `en` and `yes` (true: O). We ship 10 invented examples. Texts of at most 200
-  characters (the notice line), checked at the start. The order is drawn at each opening; none repeats in one event. The answer is never sent.
-- **Prize:** `PrizeItem`, `PrizeCount`. Default 0: none, the winners are only named.
+- **Ground** (`Game:Quiz`): `Map`, `Entry` and the rectangles `AreaO`, `AreaX` and `Stands` (a list: an outer ring is four strips), in meters from the
+  corner of the map. No default. Checked at the start: all set, inside the map, not overlapping, the entry walkable. The map goes in `Game:Maps:Closed`
+  (a warning otherwise).
+- **Questions** (`quiz.json` in the data folder): `pt`, `en` and `yes` (true: O), each text one line of at most 200 characters, checked at the start.
+  `content/quiz.example.json` has 10 invented examples. The answer is never sent to a client.
 
 ## 4. What it reuses
 
-- A **copy** of the map, as weddings: the way in and out, and the character saved where he came from.
-- The calendar of the daily event (`Days`, `Start`, `Minutes`, time zone): the rule that reads it moves to the core so both use it.
-- Notices (`ChatOutcoming` NOTICE), no new packet. The reward unit, with its own `MoveReason`, so the item log names the prize.
-- In the core (`Game.Server`), not a feature: it needs copies, warps and the reward unit, which features do not have.
+A **copy** of the map, as weddings (the way in and out, and the character saved where he came from); notices (`ChatOutcoming` NOTICE), no new packet; the
+reward unit with its own `MoveReason`; for the automatic run, the calendar of the daily event. In the core (`Game.Server`), not a feature: a feature has no
+copies, warps or reward unit.
 
 ## 5. Failures
 
-- **Lost connection:** out of the quiz, no prize. He logs in where he came from and may return as a watcher while the hall is open.
-- **Restart in the middle:** the event is gone, nobody is paid, everybody logs in where he came from. Staff opens it again. The calendar does not reopen an
-  hour in which a quiz already started on this process; after a restart inside the hour it opens a new one.
-- **Paid once:** prizes are given in one step at the end, to who is in the hall as a player at that moment. No room or busy: a line, no prize, and a log
-  line with the player, the item and the count for the staff.
+- **Lost connection:** out if absent at the next judging. He logs in where he came from.
+- **Restart:** the event is lost, nobody gets a prize, everybody logs in where he came from.
 - One core: the process that has the quiz map runs it.
 
 ## 6. Branches, each with its E2E
 
-1. Opening and entering: command, calendar, NPC, late comers, refusals in the hall, `/quiz stop`.
-2. Question and who is out: the questions file, O, X, neither, all wrong, the stands.
-3. The prize: winners, the end by questions, paid once, full bag.
-4. Lost connection.
+1. The operator's files (this one; unit tests).
+2. Opening and entering: the commands, the entry person, late comers, the refusals in the hall, the end by force.
+3. Question and who is out: O, X, neither, skip, the stands, a lost connection.
+4. The prize and the normal end.
 5. Restart in the middle.
-
-## 7. Questions for the owner
-
-1. How many win: 5 or fewer left (SG forum), or 1 to 3 (German wiki says "usually")? Default 5.
-2. Seconds to answer and most questions: 15 and 25?
-3. When everybody is wrong, does the question not count, or does the event end with no winner?
-4. Which prize do we ship by default: none, or an item?
-5. One character per computer in the hall (the SG forum asks one per IP)? Default: no limit, an option later.
-6. Should an outdated answer be fixed by staff during the event (skip a question)? Default: no command.
-7. May the calendar open it with no staff online? Default: yes.
+6. The automatic run, only if it stays small.

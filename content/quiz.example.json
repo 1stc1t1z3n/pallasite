@@ -1,0 +1,16 @@
+// The questions of the quiz event (docs/design/quiz-event.md). Copy to quiz.json in the data folder and write your own.
+// "yes": true is the answer O, false is X. Each text is one line of at most 200 characters.
+{
+  "questions": [
+    { "pt": "O Sol nasce a oeste.", "en": "The Sun rises in the west.", "yes": false },
+    { "pt": "Uma aranha tem oito patas.", "en": "A spider has eight legs.", "yes": true },
+    { "pt": "O gelo afunda-se num copo de água.", "en": "Ice sinks in a glass of water.", "yes": false },
+    { "pt": "Um ano bissexto tem 366 dias.", "en": "A leap year has 366 days.", "yes": true },
+    { "pt": "A baleia é um peixe.", "en": "A whale is a fish.", "yes": false },
+    { "pt": "O ferro é atraído por um íman.", "en": "Iron is attracted by a magnet.", "yes": true },
+    { "pt": "Um hexágono tem cinco lados.", "en": "A hexagon has five sides.", "yes": false },
+    { "pt": "Os morcegos são mamíferos.", "en": "Bats are mammals.", "yes": true },
+    { "pt": "Sete vezes oito são 54.", "en": "Seven times eight is 54.", "yes": false },
+    { "pt": "Lisboa fica junto ao rio Tejo.", "en": "Lisbon lies on the river Tagus.", "yes": true }
+  ]
+}

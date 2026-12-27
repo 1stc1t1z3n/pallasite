@@ -619,6 +619,19 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
 |`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
+## The quiz event
+
+Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quiz-event.md)). The event is not built yet: with `Enabled` the server reads and checks the ground and `quiz.json`
+(data folder; example in `content/quiz.example.json`) and does not start with a mistake in them.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Enabled`|`bool`|`false`|`false`|`true`|off: the server has no quiz|
+|`Map`|`string`|empty|with `Enabled`|`metin2_map_oxevent`|the quiz map; put it in `Game:Maps:Closed` too|
+|`Entry:X`, `Entry:Y`|`int`|none|with `Enabled`|`100`|where a player arrives, in meters from the corner of the map|
+|`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters|
+|`Stands:N`|as above|empty|with `Enabled`||where those who are out watch; O, X and the stands do not overlap|
+
 ## Features
 
 Section: `Features`
