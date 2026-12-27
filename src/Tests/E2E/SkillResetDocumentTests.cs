@@ -254,8 +254,15 @@ public sealed class SkillResetDocumentTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetPoint(EPoint.SKILL) == 17), "given back, not yet written", ct);
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.SKILL, 3));
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Esquece") is null), "the session ends", ct);
+        // the player leaves the world at once; the refused write is undone when its answer gets back to the tick
+        await server.WaitOnTheTickAsync(() => !player.SkillResetInFlight, "the refused write is undone", ct);
+        (await server.ReadAsync(() => player.GetPoint(EPoint.SKILL))).Should().Be(0);
 
-        player.GetPoint(EPoint.SKILL).Should().Be(0);
+        // and what he logs in with: nothing was stored of the reset
+        var (again, _) = await server.EnterGameAsync("esquece", "Esquece", ct);
+        await using var __ = again;
+        var back = (PlayerEntity)server.Player("Esquece");
+        (await server.ReadAsync(() => (back.GetPoint(EPoint.SKILL), back.Skills[ESkill.FINGER_STRIKE]!.Level))).Should().Be((0u, ESkillLevel.MASTER_M1));
     }
 
     /// <summary>While the reset is being written its points cannot be spent: a refused write leaves skill, points and levels as before</summary>
