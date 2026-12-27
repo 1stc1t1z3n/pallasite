@@ -688,6 +688,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
+        RefreshLoversOfThePair();
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -1433,6 +1434,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
+        if (attacker is MonsterEntity) NoteMonsterFight();
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);

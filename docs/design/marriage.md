@@ -92,11 +92,15 @@ rates, the caps, the daily limit, and that nothing but the feather's end lowers 
 | fighting gain | x1 | x2 |
 
 - **Days.** Whole days from `EngagedAt` to now by **the server's clock** (`TimeProvider`, UTC), never the client's. A clock that went back gives 0 days, never negative.
-- **Fighting.** Each time one of the two gains monster experience while **both are on the same map** (no party, no distance), the pair gains
+- **Fighting side by side** (our choice, no public source). Each time one of the two gains monster experience while the partner is **beside him** (same map, within
+  the distance at which a party shares experience) and **the partner himself dealt or took a monster's hit** in the last `LovePartnerActiveSeconds` (60; 0: being
+  near is enough), with or without a party, the pair gains
   `2000 * experience / level^2 / 3` units (the level of the one who gained). 1,000,000 units are one point: at level 50, 3,750,000 experience.
 - **Daily limit.** Fighting adds at most `LoveFightPointsPerDay` points (10) on one day of the server's clock (UTC); 0 turns the limit off. The day and what was
   gained on it are saved with the row (`FightDay`, `FightDayUnits`), so a relog or a restart does not start the day again, and a clock that went back does not either.
   With the default, 100 still needs at least 5 days with the feather.
+- **Read after the queue.** A pair is read from the database only after what this process still has queued is committed; a warp to another process commits it
+  before the client is sent on.
 - **The sum cannot overflow.** The units are a `long` in `Marriages.FightUnits`. The experience is clamped to `long.MaxValue / 2000 / 2` before the
   multiplication, and the result of the add is clamped to `[0, 40,000,000]` (the largest cap) on **every** add. So whatever the experience, the stored
   value is valid at any moment, even if a write is lost.
@@ -127,7 +131,7 @@ feather some days: that is the time of the item in the operator's data (the spec
 | Necklace of Harmony | `LoversDefence`: defence | 12 | 16 | 20 | 30 |
 
 - **One worn item serves both.** If either wears it, both have it. Two equal items do not add.
-- **The wearer** always has it, even with the partner offline. **The partner** has it while both are on the **same map** (our choice: the public pages say the same map and channel; the map is the clean rule).
+- **The wearer** always has it, even with the partner offline. **The partner** has it while he is **beside** the wearer: the same map and within the distance at which a party shares experience (our choice: the public pages say the same map and channel). An item taken off stops at once.
 - The tier numbers are `Game:Marriage:Tiers` with the table as default (names `Pierce`, `Critical`, `Experience`, `Guard`, `Attack`, `Defence`). Which items are
   which is `Game:Special:Kinds`, as is the feather (`LoveFeather`).
 - Worked out once a second for each player with a pair, never on a hit: a change of the equipment, the pair or the partner's map counts within a second.
@@ -198,7 +202,8 @@ the divorce notice; the wedding map's music, night and snow switches. The name b
 - **Same kingdom, level 25 or more, at most 15 apart, one ring each** are the rules of the public pages, unchanged. They are options with those numbers
   (`RequireSameKingdom`, `MinLevel`, `MaxLevelGap`) so the owner can change them.
 - **A lost ceremony gives the rings and the yang back** (our choice: a lost connection must not cost both their rings and yang). `RefundOnLostCeremony` (default **on**) can be turned off to keep the public pages' rule that nothing is returned.
-- The partner's items work on the **same map**, not just the same process.
+- The partner's items work **side by side** (same map and the party's experience distance), and fighting points are only for a pair that fights side by side:
+  a partner parked far away or standing idle gives none.
 - The ring quest ("Revenge for the Ringtrader": level 25, 30 own kills, once) is content for the `quest-designer`. Until it exists the operator sells or
   gives the ring. Rings, outfits, feather, the six items and the guest gift are **operator data** (`Game:Marriage:Items`), never fixed in code.
 

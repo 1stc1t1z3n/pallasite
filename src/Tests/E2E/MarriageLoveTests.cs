@@ -1,6 +1,8 @@
 ﻿using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Pallasite.Game;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
@@ -102,7 +104,8 @@ public sealed class MarriageLoveTests
         await server.OnTheTickAsync(() => pa.Marriage!.FightUnits.Should().Be(0));
         await server.OnTheTickAsync(() => pb.Map = home);
 
-        // together: points, on both views and in the row
+        // beside him and in a fight of his own: points, on both views and in the row
+        await server.OnTheTickAsync(() => pb.NoteMonsterFight());
         await KillOneAsync();
         long gained = 0;
         await server.OnTheTickAsync(() =>
@@ -126,6 +129,112 @@ public sealed class MarriageLoveTests
         // and the count of the day is there after a new read of the row
         await server.OnTheTickAsync(() => service.EnterAsync(pa));
         await UntilOnTheTickAsync(server, () => pa.Marriage is { FightDayUnits: MarriageRules.UnitsPerPoint }, "read again", ct);
+    }
+
+    [Fact]
+    public async Task FightingSideBySide_FarAwayNoPointsNorItems_NearAndIdleNoPoints_NearAndFightingPointsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Server();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("lado1", "Lado1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("lado2", "Lado2", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)server.Player("Lado1"), (PlayerEntity)server.Player("Lado2"));
+        await RowAsync(server, pa, pb, MarriageState.Married, 0, ct);
+        await WearAsync(server, b, pb, TestServer.ExperienceRing, ct);
+        var service = server.Services.GetRequiredService<MarriageService>();
+        var (x, y) = (pb.PositionX, pb.PositionY);
+
+        // far on the same map: no item of the partner and, though he fights, no points
+        await server.OnTheTickAsync(() =>
+        {
+            pb.PlaceAt(x + PartyExperience.Range + 500, y);
+            pb.NoteMonsterFight();
+            service.Fought(pa, 1_000_000, 1);
+            pa.Marriage!.FightUnits.Should().Be(0);
+            service.BonusOf(pa).Experience.Should().Be(0);
+        });
+
+        // near and idle: the items serve, no points
+        await server.OnTheTickAsync(() => pb.PlaceAt(x, y));
+        var fresh = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Marriage;
+        await server.OnTheTickAsync(() => fresh.LovePartnerActiveSeconds = 1);
+        await Task.Delay(TimeSpan.FromSeconds(1.2), ct);
+        await server.OnTheTickAsync(() =>
+        {
+            service.BonusOf(pa).Experience.Should().BePositive();
+            service.Fought(pa, 1_000_000, 1);
+            pa.Marriage!.FightUnits.Should().Be(0);
+        });
+
+        // near and fighting: his own hit on a monster counts
+        MonsterEntity monster = null!;
+        await server.OnTheTickAsync(() => monster = server.SpawnMonster(WildDog, pb.PositionX + 100, pb.PositionY));
+        await server.OnTheTickAsync(() =>
+        {
+            monster.Damage(pb, EDamageType.NORMAL, 1);
+            monster.RecordHit(pb);
+            service.Fought(pa, 1_000_000, 1);
+            pa.Marriage!.FightUnits.Should().BePositive();
+        });
+    }
+
+    [Fact]
+    public async Task APairReadWhileASaveIsStillQueued_IsReadAfterIt_AndAWarpLeavesTheRowSavedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Server();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("fila1", "Fila1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("fila2", "Fila2", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)server.Player("Fila1"), (PlayerEntity)server.Player("Fila2"));
+        await RowAsync(server, pa, pb, MarriageState.Married, 0, ct);
+        var service = server.Services.GetRequiredService<MarriageService>();
+        var rowId = pa.Marriage!.RowId;
+
+        // the database is held for writing: what is queued cannot land, a read can
+        async Task<IAsyncDisposable> HoldTheDatabaseAsync()
+        {
+            var scope = server.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            await db.Database.BeginTransactionAsync(ct);
+            await db.Marriages.Where(m => m.Id == rowId).ExecuteUpdateAsync(s => s.SetProperty(m => m.FightDay, m => m.FightDay), ct);
+            return scope;
+        }
+
+        Task read = Task.CompletedTask;
+        await using (await HoldTheDatabaseAsync())
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                pa.WriteBehind!.SavePairPoints(rowId, 77, 1, 1);
+                pa.Marriage = null;
+                read = service.EnterAsync(pa);
+            });
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+        }
+
+        await read.WaitAsync(HeadlessClient.DefaultTimeout, ct);
+        await UntilOnTheTickAsync(server, () => pa.Marriage is not null, "read again", ct);
+        await server.OnTheTickAsync(() => pa.Marriage!.FightUnits.Should().Be(77));
+
+        // a warp (the way to another core): what was queued is committed before the client is sent on
+        await using (await HoldTheDatabaseAsync())
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                pa.WriteBehind!.SavePairPoints(rowId, 88, 1, 1);
+                pa.Teleport(pa.PositionX + 500, pa.PositionY);
+            });
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+        }
+
+        await a.WaitForAsync<Warp>(_ => true, HeadlessClient.DefaultTimeout, ct);
+        (await SavedRowAsync(server, ct)).FightUnits.Should().Be(88);
     }
 
     [Fact]
@@ -192,6 +301,17 @@ public sealed class MarriageLoveTests
         {
             monster.Damage(pa, EDamageType.NORMAL, 10).Should().Be(20, "critical against a monster");
             pa.Damage(monster, EDamageType.SPECIAL, 100).Should().Be(100 - pa.Lovers.Guard, "less damage from a monster");
+        });
+
+        // an item taken off stops at once, for both: nothing waits for the next second
+        await server.OnTheTickAsync(() =>
+        {
+            pb.OverrideSpecialGains(default);
+            pa.RefreshLovers();
+            pb.RefreshLovers();
+            pa.Lovers.Experience.Should().Be(10, "ten days, the feather gone");
+            pa.RemoveItem(pa.Inventory.EquipmentWindow.Unique1!);
+            (pa.Lovers.Experience, pb.Lovers.Experience).Should().Be((0, 0));
         });
 
         // a divorce, as the tick sees it: nothing is left

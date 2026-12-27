@@ -7,6 +7,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Core.Utils;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Marriages;
@@ -101,6 +102,8 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
             var id = player.Player.Id;
             // a pair that changed (a divorce, an engagement) while he was being read: the read may be from before it, so it is read again (a few times at most)
             var seen = _changes;
+            // what a session of this process still has queued for the row (points of a fight, a change of the pair) is committed before the read
+            if (player.WriteBehind is { } queue) await queue.FlushAsync();
             var view = await ReadAsync(id);
             for (var again = 0; again < 3 && seen != _changes; again++)
             {
@@ -165,9 +168,10 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
     public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) as PlayerEntity;
 
-    /// <summary>Both on the same map: what the partner's items and the fighting points ask</summary>
-    public bool PartnerIsOnTheSameMap(PlayerEntity player) =>
-        OnlinePartnerOf(player) is { Map: { } map, LeftTheGame: false } partner && ReferenceEquals(map, player.Map);
+    /// <summary>Beside: in the game, on the same map and within the distance at which a party shares experience. What the partner's items and the fighting points ask</summary>
+    private static bool Beside(PlayerEntity player, PlayerEntity? partner) =>
+        partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map) &&
+        MathUtils.DistanceApprox(partner.PositionX - player.PositionX, partner.PositionY - player.PositionY) < PartyExperience.Range;
 
     /// <summary>The love points of the player now; 0 when he has no pair</summary>
     public int PointsOf(PlayerEntity player)
@@ -188,18 +192,19 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         if (player.Marriage is not { State: MarriageState.Married } view) return default;
         var partner = OnlinePartnerOf(player);
         var worn = ((IHasSpecialGains)player).SpecialGains.LoverItems;
-        if (partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map)) worn |= ((IHasSpecialGains)partner).SpecialGains.LoverItems;
+        if (Beside(player, partner)) worn |= ((IHasSpecialGains)partner!).SpecialGains.LoverItems;
         return worn == 0 ? default : Options.Tiers.At(worn, MarriageRules.Step(view.Points(Now, FeatherCounts(player, partner), Options)));
     }
 
     /// <summary>
-    /// One of a pair gained monster experience: when the two are on the same map the pair gains love points from it, within the daily limit, and the row is
-    /// queued to be saved. Both views are set, so whichever stays in the game holds the newest numbers. On the tick
+    /// One of a pair gained monster experience: when the two fight side by side (the partner beside him, and himself in a fight with a monster just now) the pair
+    /// gains love points from it, within the daily limit, and the row is queued to be saved. Both views are set, so whichever stays in the game holds the newest numbers. On the tick
     /// </summary>
     internal void Fought(PlayerEntity player, long experience, int level)
     {
-        if (experience <= 0 || player.Marriage is not { } view || !PartnerIsOnTheSameMap(player)) return;
-        var other = OnlinePartnerOf(player)!.Marriage is { } theirs && theirs.RowId == view.RowId ? theirs : null;
+        if (experience <= 0 || player.Marriage is not { } view || OnlinePartnerOf(player) is not { } partner || !Beside(player, partner) ||
+            !partner.FoughtMonsterWithin(Options.LovePartnerActiveSeconds)) return;
+        var other = partner.Marriage is { } theirs && theirs.RowId == view.RowId ? theirs : null;
         var (units, day, dayUnits) = (view.FightUnits, view.FightDay, view.FightDayUnits);
         if (other is not null)
         {
@@ -209,13 +214,11 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
             else if (other.FightDay == day) dayUnits = Math.Max(dayUnits, other.FightDayUnits);
         }
 
-        var next = MarriageRules.Fight(units, day, dayUnits, experience, level, FeatherCounts(player, OnlinePartnerOf(player)),
+        var next = MarriageRules.Fight(units, day, dayUnits, experience, level, FeatherCounts(player, partner),
             DateOnly.FromDateTime(Now).DayNumber, Options.LoveFightPointsPerDay);
         var gained = next.Units != units;
-        foreach (var v in new[] { view, other })
-        {
-            if (v is not null) (v.FightUnits, v.FightDay, v.FightDayUnits) = next;
-        }
+        (view.FightUnits, view.FightDay, view.FightDayUnits) = next;
+        if (other is not null) (other.FightUnits, other.FightDay, other.FightDayUnits) = next;
 
         if (gained) player.WriteBehind?.SavePairPoints(view.RowId, next.Units, next.Day, next.DayUnits);
     }

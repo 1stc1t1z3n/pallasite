@@ -342,6 +342,7 @@ public abstract partial class Entity : IEntity
         LastAttacker = attacker;
         LastHitAt = now;
         attacker.NoteHitDealt();
+        if (this is MonsterEntity) attacker.NoteMonsterFight();
         KnockbackPending = true;
     }
 
