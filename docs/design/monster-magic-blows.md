@@ -25,8 +25,8 @@ The blow is dealt as a **skill's** damage (`EDamageType.MAGIC`): the victim's de
 A death by it is a death by a monster (experience loss as any monster's), and it counts as taking part in a fight. Nothing on the dead and nothing in a
 zone without PvP, as every hit.
 
-**Critical and piercing:** `Damage` reads them from the attacker's points on a skill's hit, but `MonsterEntity` does not give those points, so
-they are 0 and a monster never has them. No monster of the data has them either.
+**What a plain hit leaves:** the bolt is the monster's plain hit, so the chances of the monster table (slow, poison, stun, critical, piercing, SP
+drain) go with it as with a melee hit, the critical and the piercing chance not capped. Its skills have none of them.
 
 **The magic attack bonus counted twice; for a monster it is 0.** `AttackBeforeVictim` adds the attacker's `MAGIC_ATTACK_BONUS` to the percentages of the
 attack, and `Damage` for MAGIC multiplies by it again. A monster has the point at 0 (it is not in `MonsterEntity.GetPoint`), so for it

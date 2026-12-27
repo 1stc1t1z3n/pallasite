@@ -20,7 +20,7 @@ using Pallasite.Game.World.AI;
 
 namespace Pallasite.Game.World.Entities;
 
-public sealed class MonsterEntity : Entity
+public sealed partial class MonsterEntity : Entity
 {
     private readonly IDropProvider _dropProvider;
     private readonly ILogger _logger;
@@ -218,6 +218,7 @@ public sealed class MonsterEntity : Entity
 
         _nothingWithoutExperience = serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.Drops.NothingWithoutExperience ?? false;
         _battle = serviceProvider.GetService<BattleSettings>();
+        _effects = serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value ?? DefaultEffects;
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
@@ -753,6 +754,10 @@ public sealed class MonsterEntity : Entity
             case EPoint.MAX_SP:
             case EPoint.SKILL_DEFEND_BONUS:
                 return 0;
+            case EPoint.CRITICAL_PERCENTAGE:
+                return (uint)EffectChance(CriticalColumn);
+            case EPoint.PENETRATE_PERCENTAGE:
+                return (uint)EffectChance(PenetrateColumn);
             case EPoint.EXPERIENCE:
                 return (uint)Math.Min(uint.MaxValue, Proto.Experience + _extraExperience);
             case EPoint.MAX_HP:
