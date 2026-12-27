@@ -9,8 +9,10 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Content;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
+using Pallasite.Game.Quest.Files;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 using Xunit;
@@ -389,5 +391,69 @@ public partial class ItemDropPersistenceTests
         (await Task.WhenAll(first, second)).Count(g => g.Done).Should().Be(1);
         item.Count.Should().Be(2);
         quest.State.GetFlag("claws").Should().Be(3);
+    }
+
+    // ---- the hand-over of a quest file itself: the counter goes back only when the unit is known not to be written
+
+    /// <summary>A quest file whose step wants five of <see cref="VNUM"/>, two of them delivered before, and a stack of three to hand over</summary>
+    private async Task<(Func<Task> HandOver, QuestState State, ItemInstance Item)> FileHandOverAsync()
+    {
+        var report = new ContentReport();
+        var definition = QuestDefinitionReader.Read("reward_test.quest.json", System.Text.Encoding.UTF8.GetBytes($$"""
+            { "format": 1, "id": "{{REWARD_ID}}", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 1 } },
+              "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": {{VNUM}}, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" } }],
+              "reward": { "items": [{ "item": {{VNUM}} }], "full": "f", "busy": "b" } }
+            """), report);
+        definition.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
+        var state = new QuestState(REWARD_ID);
+        state.Changed += changed => _player.SaveQuestState(changed.ToData());
+        state.SetName("gather");
+        state.SetFlag("claws", 2);
+        var item = await GiveStackAsync(3);
+        await Queue.FlushAsync();
+        var quest = new FileQuest(state, _player, definition!);
+        return (() => quest.HandOverAsync(definition!.Steps[0], definition.Steps[0], item), state, item);
+    }
+
+    private async Task<int> SavedClawsAsync() => (await SavedQuestsAsync()).Single().Flags.Single(f => f.Key == "claws").Value;
+
+    [Fact]
+    public async Task FileHandOver_DatabaseRefuses_TheCounterAndTheStackAreAsTheyWereAsync()
+    {
+        var (handOver, state, item) = await FileHandOverAsync();
+        await FailOnAsync(FAIL_DELETE);
+
+        await handOver.Should().ThrowAsync<DeadLetterException>();
+
+        state.GetFlag("claws").Should().Be(2);
+        item.Count.Should().Be(3);
+        (await SavedClawsAsync()).Should().Be(2);
+        (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task FileHandOver_UnknownOutcome_PutsNothingBackAsync()
+    {
+        var (handOver, state, _) = await FileHandOverAsync();
+        LoseTheNextCommit();
+
+        await handOver.Should().ThrowAsync<WriteOutcomeUnknownException>();
+
+        state.GetFlag("claws").Should().Be(5, "the row may be stored: the session ends and the next login reads the database");
+    }
+
+    /// <summary>The unit is written and only the cache entry of the item fails: the item is gone, so the credit stays, in memory and in the database</summary>
+    [Fact]
+    public async Task FileHandOver_TheCacheFailsAfterTheCommit_TheCreditStaysAsync()
+    {
+        var (handOver, state, _) = await FileHandOverAsync();
+        _serverCache.FailDel = key => key.StartsWith("item:", StringComparison.Ordinal);
+
+        await handOver.Should().ThrowAsync<Exception>();
+        _serverCache.FailDel = null;
+
+        (await RowsAsync()).Should().BeEmpty("the item was handed over");
+        state.GetFlag("claws").Should().Be(5);
+        (await SavedClawsAsync()).Should().Be(5);
     }
 }

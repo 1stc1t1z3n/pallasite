@@ -263,20 +263,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
         _taking += take; // the claws are counted by the step and still in the bag until the unit is done: the letter counts them once
         // the counter and the item go in one unit (the way a reward is paid): a stop between them cannot leave the credit without the item, or the item without the credit
-        var credited = false;
+        var before = State.GetFlag(part.Flag);
         var taken = false;
         try
         {
-            taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () =>
-            {
-                State.AddFlag(part.Flag, take);
-                credited = true;
-            }))).Done;
-        }
-        catch
-        {
-            if (credited) State.AddFlag(part.Flag, -take); // the unit was refused: nothing was taken, so nothing stays counted
-            throw;
+            taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () => State.AddFlag(part.Flag, take),
+                Undo: () => State.SetFlag(part.Flag, before)))).Done; // not a catch here: a failure after the commit (the cache) must keep the credit, the item is gone
         }
         finally
         {
