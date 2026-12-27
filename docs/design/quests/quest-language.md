@@ -324,6 +324,127 @@ No shipped quest names a period, because no period is configured by default and 
 **What it takes.** The start and the end of each period are read once, at the start of the server. A kill looks its period up by name and compares two numbers with the clock, only for a drop that has `during`, and allocates nothing. One time more is saved
 (`round_at`), and only by `each time`. In `--play-quest` a period is on until `period feast over`; `period feast on` begins the next one, so a second year can be tried. `--all-ways` goes through all of it: the period, its end, the end of the days of grace and the next period.
 
+### 3.11 Proposal: missions from a book
+
+**Not built.** A mission book is an item that a monster drops. Whoever uses it gets one hunt, drawn from the list of that book; the book is gone, and at the end he is paid. A public page of the classic game describes them
+([German wiki](https://de-wiki.metin2.gameforge.com/index.php/Missionsb%C3%BCcherquests), its state of November 2009): right-click, one mission at random, and a prize of experience, yang or an item. What it does not say is our choice: equal chances, no limit a
+day, one mission at a time over all the books, a kill counts for who did most of the damage, and giving up loses the book.
+
+```
+// The mission books. The prizes and the items stand for what the realm decides.
+quest mission_books "Livro de Missão" | "Mission Book"
+
+item easy = 50307
+item normal = 50308
+item potion = 27001
+item claw = 30028
+
+monster blue_wolf = 104
+monster alpha_blue_wolf = 105
+monster grey_wolf = 106
+monster alpha_grey_wolf = 107
+monster boar = 108
+monster red_boar = 109
+monster bear = 110
+monster grizzly = 111
+monster black_bear = 112
+monster tiger = 114
+monster metin_sorrow = 8001
+monster metin_combat = 8002
+monster metin_battle = 8003
+monster metin_greed = 8004
+monster oath_commander = 304
+monster orc = 631
+monster orc_scout = 632
+monster metin_black = 8005
+
+start {
+    on use easy, normal
+    repeats
+}
+
+hunts easy alone {
+    kill 35 grey_wolf
+    kill 30 alpha_grey_wolf
+    kill 35 blue_wolf and 25 alpha_blue_wolf
+    kill 25 black_bear and 25 grizzly
+    kill 25 tiger and 30 bear
+    kill 40 boar
+    kill 30 red_boar
+    kill 2 metin_sorrow
+    kill 3 metin_combat
+    kill 2 metin_battle
+    kill 2 metin_greed
+    finish {
+        pick 2, or all 10% {
+            experience 5000 or 10000 or 20000 or 30000 or 65000
+            yang 4000 or 6000 or 8000 or 12000 or 18000
+            item 1 claw or 5 potion
+        }
+    }
+}
+
+hunts normal alone {
+    kill 20 oath_commander
+    kill 30 orc and 30 orc_scout
+    kill 2 metin_black
+    finish {
+        pick 2, or all 10% {
+            experience 20000 or 40000 or 50000 or 60000 or 87000
+            yang 8000 or 12000 or 16000 or 24000 or 36500
+            item 2 claw or 10 potion
+        }
+    }
+}
+```
+
+**The words.** One is new, `hunts`. `on use` and `pick` were on this page already and are not built; the rest is `or` and `and` in new places.
+
+| Word | Meaning |
+|---|---|
+| `on use easy, normal` | In `start`, in the place of `from`: using the item begins the quest and takes the item. Without an `offer` nothing is asked; with one, the item is taken when he accepts. It also serves a quest with ordinary steps |
+| `repeats` with `on use` | May pay yang and experience: the item is what each round costs |
+| `hunts easy { }` | A list, one hunt on a line. One is drawn, each as likely. `alone` after the name holds for all of them. A line may ask for two kinds with `and`. The one `finish` of the block pays any of them |
+| `pick 2, or all 10% { }` | In a `finish`: each line is a part of the prize. Two of them are drawn, each pair as likely; one time in ten he gets all |
+| `experience 5000 or 10000`, `yang 2000 or 4000`, `item 1 claw or 5 potion` | One of them, each as likely. A number written twice is twice as likely |
+
+**Who a kill counts for.** Today `alone` means the player who struck the last blow; a Metin stone counts for everybody who did 5% of its life. Neither is the rule wanted here. The proposal is to give `alone` this meaning everywhere: **the one player who did most of the
+damage**, stones too. It is who the drops and the alignment go to already, and it is found once for each kill. For who hunts by himself nothing changes. It also changes the goals that say `alone` today, one in the scripts that are shipped (the archers of the horse's test) and
+two in the guide: a last blow on somebody else's monster no longer counts there. The other way is a second word beside `alone`, which nobody would know when to use.
+
+**The use of the book** is one write: the item out of the bag, the step of the hunt that was drawn, its counts at 0 and the draw of the prize. After a crash or a logout at that moment he has the book, or the hunt, never both and never neither. When it cannot be
+done now (a trade is open, he is dead) nothing changes and he keeps the book. A line of the chat says which hunt it is, and it stands in his quest page.
+
+**A second book** is refused while he has a hunt, whichever book it is, and stays in his bag: "Já tens uma missão. Acaba-a ou desiste dela primeiro." All the books stand in one script, so its one saved step is what holds this; there is no lock to forget.
+
+**Giving up** needs no word: every hunt from an item can be given up. A click on it in the quest page shows how far he is and asks, "Desistir" and "Continuar"; then once more, because the book is lost. Closing the window goes on with the hunt. He may use the next book at once.
+
+**The prize is drawn when the book is used, and saved.** One number (`roll`) is saved in the write that begins the hunt, and all that the prize draws is worked out of it. So a prize that cannot be paid now is the same prize later:
+
+- **A full bag**, or more yang than he may hold: nothing is paid and nothing is lost. The hunt stays, done, he reads the server's line for a full bag, and a click on it in the quest page, or his next login, pays it. All of it or nothing: no experience first and the item later.
+- Coming back with a full bag, a logout or a crash draws nothing again, and there is no better moment to finish.
+- He does not see the prize before: no page shows it. While it waits he reads that there is no room, not for what.
+- The hunts of the levels (3.5.1) keep their own rule, where each try draws again.
+
+**Limits, with no limit a day.**
+
+- *One prize.* The most that a `pick` can give, all its parts at their highest, with what a shop pays for the items, is held to `MaxYang`; the experience to `MaxExperience`; the items to theirs. `MaxYangDaily` is not used: it is for what comes back by itself every day.
+- *Many prizes.* What holds them is that each costs an item, so the check looks at where the item comes from. It is an error when a shop of the realm sells it, or when a quest that can be done again gives it, this one too: that would be yang without an end. A quest that is done once may give one.
+- *How many fall* is the operator's number, in the drop tables, and no check can judge it. `--describe-quests` therefore says what each book pays **on average**: "easy: 11 hunts, about 18200 experience and 6720 yang, an item 7 times in 10". Times the books that fall in a day, that is the yang that the books make.
+- There is no lowest level by itself. `level 10 otherwise "..." | "..."` in `start` sets one: below it the book is refused and kept.
+
+**What the check says** besides: a name in `on use` without a `hunts` of it, or the other way round; `pick` of as many parts as there are, or more; `pick` outside such a `finish`; two items of one script, or of two, that begin a quest with the same item; an item that has a use of its own
+(a warning, as today).
+
+**An edited script.** The hunt is saved by its monsters (`hunt_easy_grey_wolf`), not by its place in the list, so lines may be added and moved. Whoever is in a hunt that is taken out is free of it, and his book is lost: leave the line in, or tell the players. Other numbers in
+a prize hold for the hunts that are running too.
+
+**Costs.** No packet, table or option is new. Three numbers more are saved for each player who has a hunt. Each line is one of the 48 steps of a script. The page above lists 55 hunts for the four books, so a realm that has them all needs that number raised to 64. Who did most of the damage is worked out for the drops already; a kill compares him with
+who struck last, and tells him too when he is another player.
+
+**Tests to write.** Each hunt and each pair of parts comes as often as it should, over a fixed row of draws; the average of `--describe-quests` against that row; the book and the hunt in one write, with a stop between any two of its parts; two uses in one tick; a book in an open trade; the second book kept; giving up and
+the next book at once; closing the window goes on; a last kill with a full bag, then a logout, room and a click: the same prize, once; most of the damage against the last blow, with and without a party, and at a stone; a shop that sells the book. E2E: a bot finds a book, uses it, hunts, is paid, and uses the next.
+
 ## 4. Safety
 
 **What a script can reach.** Only the words above. It has no files, no network, no database, no reflection, no command, no other player, no packet. There is nothing to close because nothing is open.
@@ -842,6 +963,7 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | 10* | `ride` and `hunt` goals in the saddle, `on dismount`, `on placed`, `on logout`. The horse's training moves | L | Its E2E tests, unchanged |
 | 11* | The Biologist moves; `BiologistQuest`, `BiologistFile` and `biologist.json` go | L | Its E2E tests, unchanged; every state a player can be saved in plays on, bonuses included |
 | 12* | **Built** (3.10): `period`, `during`, `each time`, `drop ... during`, `is on` | M | The tests that 3.10 names |
+| 13* | **Proposed** (3.11): `on use` as a start, `hunts`, `pick`, `or` between amounts, `alone` for who did most of the damage, giving up | M | The tests that 3.11 names |
 
 ## 11. Every quest moves
 
