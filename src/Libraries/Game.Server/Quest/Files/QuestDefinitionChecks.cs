@@ -101,7 +101,7 @@ internal static class QuestDefinitionChecks
             }
         }
 
-        foreach (var place in places is null ? [] : d.Script?.Places ?? [])
+        foreach (var place in places is null ? [] : d.Script?.AllPlaces ?? [])
             if (!places!.ContainsKey(place)) Fault($"/places/{place}", UnknownPlaceCode, $"The realm has no place '{place}'. Write where it is in its options: Game:Quests:Places:{place} with Map, X, Y and Radius.");
 
         foreach (var item in items is null ? [] : d.Script?.Taken ?? []) if (items!.GetItem(item) is null) Fault($"/takes/{item}", "unknown_item", $"Item {item} is not in the items' table.");

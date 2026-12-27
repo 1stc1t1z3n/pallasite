@@ -117,7 +117,7 @@ public sealed class QuestScriptTests
     [InlineData("experience 100", "experience 51% of missing", "hunt.quest, line 35, column 21: a part of the missing experience goes from 1 to 50%.")]
     [InlineData("experience 100", "add 1 to bells", "hunt.quest, line 35, column 30: there is no variable called 'bells' in this quest.")]
     [InlineData("saved tries number 0 to 9", "server tries = \"Bells\"", "hunt.quest, line 9, column 16: a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.")]
-    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once' or 'daily', not both.")]
+    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once', 'daily' or it 'repeats': only one of them.")]
     [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
     [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
     [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
@@ -134,7 +134,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -475,6 +475,8 @@ public sealed class QuestScriptTests
     [InlineData("tell wait", "horse level 1\nhorse level 2", "twice")]
     [InlineData("if has 500 yang {\n    tell wait\n}", "yang 1", null)]
     [InlineData("if horse_level > 0 and has 2 potion {\n    tell wait\n}", "yang 1", null)]
+    [InlineData("if horse_health <= 10 or horse_stamina <= 10 {\n    tell \"Nível {horse_level}.\" | \"Level {horse_level}.\"\n}", "horse level next", null)]
+    [InlineData("", "horse level next\nhorse level 3", "'horse' is there twice")]
     public void YangThatWasTaken_GoesBack_AndAHorseIsGiven(string line, string prize, string? fault)
     {
         var script = Good.Replace("saved tries", "saved paid yang\nsaved tries", StringComparison.Ordinal).Replace("experience 100", prize, StringComparison.Ordinal);
@@ -488,6 +490,8 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("place mill = \"old_mill\"", "arrive mill", null)]
     [InlineData("place mill = \"old_mill\"", "arrive mill in order", null)]
+    [InlineData("place mill = \"mill_{kingdom}\"", "arrive mill", null)]
+    [InlineData("place mill = \"mill_{class}\"", "arrive mill", "a place is called by lower case letters")]
     [InlineData("place mill = \"Old Mill\"", "arrive mill", "a place is called by lower case letters")]
     [InlineData("place mill = 100, 200", "arrive mill", "between quotes")]
     [InlineData("place mill = \"old_mill\"", "arrive mil", "there is no place called 'mil' in this quest. Did you mean 'mill'?")]
@@ -511,6 +515,13 @@ public sealed class QuestScriptTests
                 return report.Faults;
             }
 
+            if (place.Contains("{kingdom}", StringComparison.Ordinal))
+            {
+                Checked("mill_shinsoo", "mill_chunjo", "mill_jinno").Should().BeEmpty();
+                Checked("mill_shinsoo", "mill_jinno").Should().ContainSingle().Which.Message.Should().StartWith("The realm has no place 'mill_chunjo'.");
+                return;
+            }
+
             Checked("old_mill").Should().BeEmpty();
             Checked("mill").Should().ContainSingle().Which.Message.Should().StartWith("The realm has no place 'old_mill'.");
         }
@@ -532,6 +543,10 @@ public sealed class QuestScriptTests
     [InlineData("on logout {\n    set tries to 1\n}", "'on logout' must leave the step")]
     [InlineData("on dismount {\n    finish {\n        yang 5\n    }\n}", "nothing is paid or asked")]
     [InlineData("on placed {\n    go field\n}\non placed {\n    go field\n}", "already")]
+    [InlineData("on dismount or placed or logout {\n    go field\n}", null)]
+    [InlineData("on dismount or logout {\n    tell wait\n}", "'on logout' must leave the step")]
+    [InlineData("on dismount or done {\n    go field\n}", "and for nothing else")]
+    [InlineData("on placed {\n    go field\n}\non dismount or placed {\n    go field\n}", "already")]
     [InlineData("on arrival {\n    go field\n}", "'on dismount', 'on placed' and 'on logout'")]
     public void WhatEndsARide_WaitsForNothing(string line, string? fault)
     {
@@ -577,8 +592,12 @@ public sealed class QuestScriptTests
     [InlineData("if level < now", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
     [InlineData("if now is ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
     [InlineData("if ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
-    [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "write 'set ready_at to now'")]
+    [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "'set ready_at to now' or 'set ready_at to none'")]
     [InlineData("if now < ready_at", "add 1 to ready_at", "{left:ready_at}", "write 'set ready_at to now + 2 hours'")]
+    [InlineData("if now < ready_at", "set ready_at to none", "{left:ready_at}", null)]
+    [InlineData("if now < ready_at", "set ready_at to now + 12 to 24 hours", "{left:ready_at}", null)]
+    [InlineData("if now < ready_at", "set ready_at to now + 24 to 12 hours", "{left:ready_at}", "the longest time comes last")]
+    [InlineData("if now < ready_at", "set ready_at to now + 1 to 61 days", "{left:ready_at}", "60 days at most")]
     [InlineData("if now < ready_at", "set ready_at to now + 61 days", "{left:ready_at}", "60 days at most")]
     [InlineData("if now < ready_at", "set ready_at to now + 2 weeks", "{left:ready_at}", "'minutes', 'hours' or 'days'")]
     [InlineData("if now < ready_at", "set ready_at to now + 0 hours", "{left:ready_at}", "how long goes from 1")]
@@ -592,6 +611,65 @@ public sealed class QuestScriptTests
 
         if (fault is null) faults.Should().BeEmpty();
         else faults.Should().ContainSingle().Which.Should().Contain(fault);
+    }
+
+    /// <summary>What he may do as often as he likes gives neither yang nor experience, and other things only for something he hands over</summary>
+    [Theory]
+    [InlineData("repeats", "take 1 bone\nitem 2 potion", null)]
+    [InlineData("repeats", "take 500 yang\nhorse level 3", null)]
+    [InlineData("repeats", "set tries to 1", null)]
+    [InlineData("repeats", "take 1 bone\nyang 5", "a quest that 'repeats' gives no yang and no experience: he could do it all day long.")]
+    [InlineData("repeats", "take 1 bone\nexperience 5% of missing", "gives no yang and no experience")]
+    [InlineData("repeats", "item 2 potion", "gives something only for something")]
+    [InlineData("repeats", "horse level next", "gives something only for something")]
+    [InlineData("repeats", "horse level 3", "gives something only for something")]
+    [InlineData("repeats", "add 1 to bells", "gives something only for something")]
+    [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"\n    repeats", "yang 5", "only one of them")]
+    [InlineData("once\n    repeats", "yang 5", "only one of them")]
+    public void AQuestThatRepeats_GivesOnlyForSomething(string start, string prize, string? fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("saved tries", "item bone = 27799\nserver bells = \"bells\"\nsaved tries", StringComparison.Ordinal)
+            .Replace("    level 5\n", $"    level 5\n    {start}\n", StringComparison.Ordinal).Replace("experience 100\n                    item 2 potion", prize, StringComparison.Ordinal));
+
+        if (fault is null)
+        {
+            faults.Should().BeEmpty();
+            quest!.Script!.Repeats.Should().BeTrue();
+        }
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AQuestThatRepeats_HasNoPaymentOnTheWay() =>
+        Compile(Good.Replace("    level 5\n", "    level 5\n    repeats\n", StringComparison.Ordinal).Replace("finish {\n                    experience 100", "pay x {\n                    take 5 yang", StringComparison.Ordinal))
+            .Faults.Should().Contain(f => f.Contains("'pay' pays once ever", StringComparison.Ordinal));
+
+    /// <summary>Back to before the first step, from a step or in the place of accepting; an offer may end with no question, but not always</summary>
+    [Theory]
+    [InlineData("            stop\n", "            go start\n", null)]
+    [InlineData("        captain: \"Abate lobos.\" | \"Slay wolves.\"\n    }", "        if level > 50 {\n            stop\n        }\n    }\n    on accept {\n        if level > 40 {\n            go start\n        }\n        go field\n    }", null)]
+    [InlineData("        captain: \"Abate lobos.\" | \"Slay wolves.\"\n", "        stop\n", "nobody can ever accept")]
+    [InlineData("experience 100\n", "experience 100\n                    go start\n", "'finish' ends the quest")]
+    [InlineData("step field {", "step start {", "'start' is a word of the language")]
+    public void GoStart_IsBeforeTheFirstStep(string part, string into, string? fault)
+    {
+        Good.Should().Contain(part);
+        var (_, faults) = Compile(Good.Replace(part, into, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    /// <summary>The limits of a realm look at every prize: also at the second one of a piece that is given another each time</summary>
+    [Fact]
+    public void APieceThatPaysWhatItIsGiven_IsCheckedEachTime()
+    {
+        var (quest, faults) = Compile(Good.Replace("step field {", "piece prize(much) {\n    finish {\n        yang much\n    }\n}\n\nstep field {", StringComparison.Ordinal)
+            .Replace("finish {\n                    experience 100\n                    item 2 potion\n                }", "if level > 20 {\n                        prize(5)\n                    } else if level > 10 {\n                        prize(5)\n                    } else {\n                        prize(2000000000)\n                    }", StringComparison.Ordinal)
+            .Replace("                captain: \"Toma.\" | \"Here.\"\n", "", StringComparison.Ordinal));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Pays.Select(p => p.Reward.Yang).Should().Equal(5u, 2_000_000_000u);
     }
 
     /// <summary>"os Lobo": the game's names are for one</summary>
@@ -793,6 +871,12 @@ public sealed class QuestScriptTests
         Compile(Good + Tail.Replace("step two", "step two was field", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'field' is still a step of this quest, so it is not an old name.", StringComparison.Ordinal));
     }
 
+    /// <summary>Of several new names of one step the first that fits is taken: after one that always fits, none is asked</summary>
+    [Fact]
+    public void AStepThatWasTheSameOne_AfterOneThatAlwaysFits_IsRefused() =>
+        Compile(Good.Replace("step field", "step field was old", StringComparison.Ordinal) + Tail.Replace("step two", "step two was old when part is 2", StringComparison.Ordinal))
+            .Faults.Should().Contain(f => f.EndsWith("'old' is already the old name of 'field'.", StringComparison.Ordinal));
+
     [Fact]
     public void AnEventThatIsTooLong_IsRefused()
     {
@@ -869,7 +953,7 @@ public sealed class QuestScriptTests
 
     // ---- the pages for writers
 
-    private static string Repository()
+    internal static string Repository()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;

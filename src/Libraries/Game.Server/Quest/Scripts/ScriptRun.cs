@@ -25,12 +25,12 @@ internal sealed class ScriptRun(ScriptQuest quest, string? person)
 
     public int Answers { get; set; }
 
-    /// <summary>A <c>chance</c> was rolled: what followed from it is saved before he is waited for, so that leaving does not roll it again</summary>
+    /// <summary>A <c>chance</c> or a wait was rolled: what followed from it is saved before he is waited for, so that leaving does not roll it again</summary>
     public bool Rolled { get; set; }
 
     public int Entered { get; set; }
 
-    /// <summary>The step to go to when the event ends, or -1</summary>
+    /// <summary>The step to go to when the event ends, or -1; <see cref="GoAct.Beginning"/> is before the first</summary>
     public int Goes { get; set; } = -1;
 
     public bool GoesTalking { get; set; }

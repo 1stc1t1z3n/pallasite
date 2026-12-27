@@ -1,0 +1,204 @@
+// The Stable Boy's big tests: the horse goes from level 10 to 11 and from 20 to 21. The medal is taken when the test begins,
+// the party's kills count, and after a wait of 8 to 16 hours he takes the yang and the old seal and gives the new one.
+// The levels between them are rides and hunts of the realm: docs/docs/Guides/horse-training.md has a whole script with both.
+quest horse_training "Treino do Cavalo" | "Horse Training"
+
+npc boy = 20349
+monster archer = 2105, 2107
+monster demon = 1002
+item medal = 50050
+item picture = 50051
+item armed_book = 50052
+item military_book = 50053
+item manual = 50060
+
+saved target number 0 to 30
+saved ready time
+
+text need_medal = "Precisas de uma Medalha de Cavalo." | "You need a Horse Medal."
+text need_picture = "Falta-te a Miniatura do Cavalo." | "You lack the Horse Picture."
+text need_armed_book = "Falta-te o Livro do Cavalo Armado." | "You lack the Armed Horse Book."
+
+full "Faz espaço na mochila para o que te vou dar." | "Make room in your bag for what I give you."
+
+piece big_test_11() {
+    if level < 35 {
+        boy: "Precisas de nível 35." | "You need level 35."
+        stop
+    }
+    horse_is_alive()
+    if not has picture {
+        boy: need_picture
+        stop
+    }
+    if not has medal {
+        boy: need_medal
+        stop
+    }
+}
+
+piece big_test_21() {
+    if level < 50 {
+        boy: "Precisas de nível 50." | "You need level 50."
+        stop
+    }
+    horse_is_alive()
+    if not has armed_book {
+        boy: need_armed_book
+        stop
+    }
+    if not has medal {
+        boy: need_medal
+        stop
+    }
+}
+
+piece horse_is_alive() {
+    if horse_health is 0 {
+        boy: "O teu cavalo tem de estar vivo." | "Your horse must be alive."
+        stop
+    }
+}
+
+// what he says in a test that is still open, and the way out of it
+piece give_up(so_far, lost) {
+    boy: so_far
+    choose {
+        option "Desistir do teste" | "Give up the test" {
+            boy: lost
+            go start
+        }
+        option "Fechar" | "Close" {
+            stop
+        }
+    }
+}
+
+start {
+    from boy
+    repeats
+    if horse_level is 10 or horse_level is 20
+
+    offer {
+        if horse_level is 10 {
+            big_test_11()
+            boy: "O grande teste: abate {count:archers} {monster:archer|arqueiros} em 30 minutos. Os do teu grupo contam. Fico com uma Medalha de Cavalo quando começares, passes ou não.{p}Depois são 500.000 Yang e a Miniatura do Cavalo." |
+                "The big test: slay {count:archers} {monster:archer|archers} in 30 minutes. Your party's count. I take a Horse Medal when you begin, whether you pass or not.{p}Then it is 500,000 Yang and the Horse Picture."
+        }
+        if horse_level is 20 {
+            big_test_21()
+            boy: "O grande teste: abate {count:demons} {monster:demon|Arqueiros Demónio} em 30 minutos. Os do teu grupo contam. Fico com uma Medalha de Cavalo quando começares, passes ou não.{p}Depois são 1.000.000 Yang e o Livro do Cavalo Armado." |
+                "The big test: slay {count:demons} {monster:demon|Demon Archers} in 30 minutes. Your party's count. I take a Horse Medal when you begin, whether you pass or not.{p}Then it is 1,000,000 Yang and the Armed Horse Book."
+        }
+    }
+
+    on accept {
+        if horse_level is 10 {
+            big_test_11()
+            boy: "O grande teste começa agora: {count:archers} abates em 30 minutos. Contam os do teu grupo. Fico com a medalha." | "The big test begins now: {count:archers} kills in 30 minutes. Your party's count. I take the medal."
+            together {
+                take 1 medal
+                set target to 11
+                go big_11
+            } otherwise {
+                boy: need_medal
+            }
+        }
+        if horse_level is 20 {
+            big_test_21()
+            boy: "O grande teste começa agora: {count:demons} abates em 30 minutos. Contam os do teu grupo. Fico com a medalha." | "The big test begins now: {count:demons} kills in 30 minutes. Your party's count. I take the medal."
+            together {
+                take 1 medal
+                set target to 21
+                go big_21
+            } otherwise {
+                boy: need_medal
+            }
+        }
+        go start
+    }
+}
+
+step big_11 was big when target is 11 {
+    goal archers was kills: kill 100 archer "Abater {monster:archer|Arqueiros}" | "Slay {monster:archer|Archers}"
+    letter "Abate-os antes que o tempo acabe. Os do teu grupo contam." | "Slay them before the time is over. Your party's count."
+
+    limit until_11 was until: 30 minutes {
+        tell "O tempo acabou. A medalha perdeu-se." | "Time is up. The medal is lost."
+        go start
+    }
+
+    on talk boy {
+        give_up("{archers} de {count:archers}. Tempo que resta: {left:until_11}." | "{archers} of {count:archers}. Time left: {left:until_11}.", "Desististe. A medalha perdeu-se." | "You gave up. The medal is lost.")
+    }
+
+    on done {
+        tell "Passaste! Fala com o Rapaz do Estábulo." | "You passed! Talk to the Stable Boy."
+        go bigdone
+    }
+}
+
+step big_21 was big when target is 21 {
+    goal demons was kills: kill 300 demon "Abater {monster:demon|Arqueiros}" | "Slay {monster:demon|Archers}"
+    letter "Abate-os antes que o tempo acabe. Os do teu grupo contam." | "Slay them before the time is over. Your party's count."
+
+    limit until_21 was until: 30 minutes {
+        tell "O tempo acabou. A medalha perdeu-se." | "Time is up. The medal is lost."
+        go start
+    }
+
+    on talk boy {
+        give_up("{demons} de {count:demons}. Tempo que resta: {left:until_21}." | "{demons} of {count:demons}. Time left: {left:until_21}.", "Desististe. A medalha perdeu-se." | "You gave up. The medal is lost.")
+    }
+
+    on done {
+        tell "Passaste! Fala com o Rapaz do Estábulo." | "You passed! Talk to the Stable Boy."
+        go bigdone
+    }
+}
+
+step bigdone {
+    goal talk boy "Dar conta do teste" | "Report the test"
+
+    on talk boy {
+        set ready to now + 8 to 16 hours
+        go bigwait and talk
+    }
+}
+
+step bigwait {
+    goal talk boy "Receber o cavalo" | "Receive the horse"
+    letter "O Rapaz do Estábulo está a preparar o teu cavalo." | "The Stable Boy is preparing your horse."
+
+    on talk boy {
+        if now < ready {
+            boy: "Está bem. O teu cavalo ainda precisa de {left:ready}." | "Very well. Your horse still needs {left:ready}."
+            stop
+        }
+        if target is 11 {
+            if not has 500000 yang or not has picture {
+                boy: "Precisas de 500.000 Yang e da Miniatura do Cavalo." | "You need 500,000 Yang and the Horse Picture."
+                stop
+            }
+            finish {
+                take 500000 yang
+                take 1 picture
+                item armed_book
+                horse level next
+            }
+        } else {
+            if not has 1000000 yang or not has armed_book {
+                boy: "Precisas de 1.000.000 Yang e do Livro do Cavalo Armado." | "You need 1,000,000 Yang and the Armed Horse Book."
+                stop
+            }
+            finish {
+                take 1000000 yang
+                take 1 armed_book
+                item military_book
+                item manual
+                horse level next
+            }
+        }
+        boy: "O teu cavalo subiu para o nível {horse_level}." | "Your horse is now level {horse_level}."
+    }
+}

@@ -101,6 +101,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | `class ninja, sura`, `kingdom shinsoo`, `after sino_02` | Who may have it. `after` takes several quests |
 | `if bells >= 100` | Any condition of 3.4 |
 | `once` (the default), `daily "..." \| "..."` | Daily: open again at the daily reset. The text is said until then |
+| `repeats` | Open again as soon as it ends. No yang, no experience, no `pay`; anything else only with a `take` in the same `finish` |
 | `offer { }` | What is said before the question. `accept`, `refuse` and `refused` with a text replace the server's "Accept", "Not now" and its answer to a refusal |
 | `on accept { }` | Optional. Without it the quest enters its first step |
 
@@ -743,7 +744,7 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | `sino_d1` | a script | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | moved |
 | New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |
 | `horse`: the first horse's test | a script | `limit`, `time`, `kill ... alone`, `take ... into` and `give back`, `horse level 1`, `on counted` | 9 | moved |
-| `horse_training`: levels 2 to 21 | C# | `ride`, `hunt`, `chance`, `limit`, `time`, `on dismount`, `on placed`, `on logout`, `read` (the realm's rides and hunts), `raise horse level` | 10 | to move |
+| `horse_training`: levels 2 to 21 | a script; the rides and hunts are the realm's own | `repeats`, `arrive ... mounted`, `kill ... alone mounted`, a place for each kingdom, `chance`, `limit`, `time`, `on dismount or placed or logout`, `horse level next`, `was ... when` | 10 | moved |
 | The Soul Stone (grand master) | C#, no saved state | `on use item`, `choose skill`, `input`, `train skill` as one action of the engine (its cost, chance and wait stay in C#) | 9 | to move |
 | `biologist` | C#, and the operator's `biologist.json` | `hand`, `take`, `drop`, `chance`, `time`, `bonus`, `was ... when` | 11 | to move |
 

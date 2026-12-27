@@ -259,17 +259,18 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
     }
 
     /// <summary>
-    /// As if he had not begun, but for the marks of what was paid. In memory only, until the quest changes for him: if the script is put right before that, he is
+    /// As if he had not begun, but for the marks of what was paid and, in a quest that repeats, for what it saves from one time to the next. In memory only, until the quest changes for him: if the script is put right before that, he is
     /// back in his step
     /// </summary>
     private static void BeginAgain(QuestState state, Scripts.ScriptDefinition script) =>
-        state.TryTransition(state.Name, "", [.. state.Flags.Keys.Where(f => !f.StartsWith("paid_", StringComparison.Ordinal) && !script.Pays.Any(p => p.Mark == f)).Select(f => (f, 0))]);
+        state.TryTransition(state.Name, "", [.. state.Flags.Keys.Where(f => !f.StartsWith("paid_", StringComparison.Ordinal) && !script.Pays.Any(p => p.Mark == f) && !(script.Repeats && script.Saved.Contains(f))).Select(f => (f, 0))]);
 
     /// <summary>What a script says was called something else (<c>was</c>) is read under the old name and saved, at the first change, under the new one</summary>
     private static void Rename(QuestState state, Scripts.ScriptDefinition script)
     {
-        var flags = script.FlagWas.Where(w => state.GetFlag(w.Key) != 0 && !state.HasFlag(w.Value)).SelectMany(w => new[] { (w.Key, 0), (w.Value, state.GetFlag(w.Key)) }).ToArray();
-        var name = script.StepWas.GetValueOrDefault(state.Name) ?? state.Name;
+        var flags = script.FlagWas.Where(w => state.GetFlag(w.Key) != 0 && w.Value.Exists(now => !state.HasFlag(now)))
+            .SelectMany(w => w.Value.Where(now => !state.HasFlag(now)).Select(now => (now, state.GetFlag(w.Key))).Prepend((w.Key, 0))).ToArray();
+        var name = script.StepWas.GetValueOrDefault(state.Name)?.Find(was => Array.TrueForAll(was.When, x => state.GetFlag(x.Flag) == x.Value))?.Now ?? state.Name;
         if (flags.Length > 0 || name != state.Name) state.TryTransition(state.Name, name, flags);
     }
 

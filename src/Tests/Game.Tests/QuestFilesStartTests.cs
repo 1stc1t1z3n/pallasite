@@ -131,6 +131,107 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Warnings.Should().ContainSingle().Which.Should().Contain("q_one").And.Contain("'gone'");
     }
 
+    /// <summary>The file of the horse's rides and hunts became a script. The start says so, and does not go on before the realm wrote it: players may be in the middle of one</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnOldFileOfTheHorsesTests_IsNamedAtTheStart_WithWhatReplacesIt(bool written)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "horse_tests.json"), "{}", TestContext.Current.CancellationToken);
+        if (written) await File.WriteAllTextAsync(Path.Combine(_root, "quests", "horse_training.quest"), Script.Replace("q_one", "horse_training", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_root);
+        var log = new Recorder();
+        var load = () => new QuestManager(new ServiceCollection().AddSingleton<IFileProvider>(files).BuildServiceProvider(), log).LoadAsync(TestContext.Current.CancellationToken);
+
+        if (written) await load();
+        var said = written ? log.Warnings.Should().ContainSingle().Which : (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message;
+
+        said.Should().StartWith("horse_tests.json is no longer read").And.Contain("quests/horse_training.quest").And.Contain("take horse_tests.json away");
+    }
+
+    private const string TwoOfOne = """
+        // What was one step is two now, told by a number that was saved with it.
+        quest q_one "Uma" | "One"
+
+        npc boss = 20355
+        monster dog = 106
+
+        saved wait time
+        saved asked number 0 to 9
+
+        start {
+            from boss
+            repeats
+            offer {
+                boss: "Vai." | "Go."
+            }
+            on accept {
+                if level > 20 {
+                    go run_high
+                }
+                if level > 10 {
+                    go rest_of_them
+                }
+                go run_low
+            }
+        }
+
+        step run_low was run when target is 11 {
+            goal low was kills: kill 5 dog "Cães" | "Dogs"
+            limit low_end was until: 30 minutes {
+                go start
+            }
+
+            on done {
+                go start
+            }
+        }
+
+        step run_high was run when target is 21 and part is 2 {
+            goal high was kills: kill 9 dog "Cães" | "Dogs"
+            limit high_end was until: 30 minutes {
+                go start
+            }
+
+            on done {
+                go start
+            }
+        }
+
+        step rest_of_them was run {
+            goal talk boss "Falar" | "Talk"
+
+            on talk boss {
+                go start
+            }
+        }
+        """;
+
+    /// <summary>An old step goes on in the new one its numbers name, with its count and its time; who is in no step of a quest that repeats begins again with what it saves from one time to the next</summary>
+    [Theory]
+    [InlineData("run", 11, 0, "run_low")]
+    [InlineData("run", 21, 2, "run_high")]
+    [InlineData("run", 21, 1, "rest_of_them")]
+    [InlineData("gone", 21, 2, "")]
+    public async Task AnOldStep_GoesOnInTheNewOneItsNumbersName(string old, int target, int part, string now)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), TwoOfOne, TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_root);
+        var manager = new QuestManager(new ServiceCollection().AddSingleton<IFileProvider>(files).BuildServiceProvider(), NullLogger<QuestManager>.Instance);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+        var player = NSubstitute.Substitute.For<Pallasite.API.Game.World.IPlayerEntity>();
+        NSubstitute.SubstituteExtensions.Returns(player.Quests, new Dictionary<string, Pallasite.API.IQuest>());
+        NSubstitute.SubstituteExtensions.Returns(player.Player, new Pallasite.API.Core.Models.PlayerData { Level = 5 });
+
+        manager.InitializePlayer(player, [new Pallasite.API.Core.Models.QuestStateData("q_one", old, [new("target", target), new("part", part), new("kills", 3), new("until", 900), new("wait", 77)])]);
+
+        var state = ((Quest)player.Quests["file:q_one"]).State;
+        state.Name.Should().Be(now);
+        state.GetFlag("wait").Should().Be(77);
+        (state.GetFlag("kills"), state.GetFlag("until")).Should().Be((0, 0));
+        (state.GetFlag("low"), state.GetFlag("low_end"), state.GetFlag("high"), state.GetFlag("high_end")).Should().Be(old == "gone" ? (0, 0, 0, 0) : (3, 900, 3, 900));
+    }
+
     [Fact]
     public async Task AFileWithEnabledFalse_MustBeRightToo()
     {

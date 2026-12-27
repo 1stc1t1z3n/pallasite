@@ -1681,9 +1681,7 @@ public class HorseOptions
 
     public int NameDays { get; set; } = 30;
 
-    /// <summary>The Horse Medal a step of the horse's levels looks for (kept) or takes (a big test, a won roll), and the Horse Riding Manual the military horse brings</summary>
-    public uint MedalItem { get; set; } = 50050;
-
+    /// <summary>The Horse Riding Manual: read for the points of the riding skills</summary>
     public uint ManualItem { get; set; } = 50060;
 
     /// <summary>The Horse Riding Manual: the rider's level to read it (our choice: 50)</summary>
