@@ -41,6 +41,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
     private readonly Marriages.MarriageOptions _marriage;
+    private readonly uint _manualItem;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
 
@@ -53,6 +54,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _logger = logger;
         _skillsOptions = gameOptions.Value.Skills;
         _marriage = gameOptions.Value.Marriage;
+        _manualItem = gameOptions.Value.Horse.ManualItem;
     }
 
     public async Task ExecuteAsync(GamePacketContext<ItemUse> ctx, CancellationToken token = default)
@@ -229,6 +231,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         // Skills related
         // note: Should maybe create an ItemUseHandler<ItemId> for this ? Similarly to the commands and packet handlers
+        else if (itemProto.Id == _manualItem && player is PlayerEntity manualReader)
+        {
+            await manualReader.ReadRidingManualAsync(item);
+        }
         else if (itemProto.IsType(EItemType.SKILLBOOK))
         {
             var skillId = itemProto.Id == _skillsOptions.GenericSkillBookId

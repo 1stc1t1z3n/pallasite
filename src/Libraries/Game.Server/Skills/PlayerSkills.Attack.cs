@@ -371,7 +371,7 @@ public partial class PlayerSkills
             return false;
         }
 
-        if (_player.CannotUseSkills || (int)GetSkillLevel(skillId) == 0 ||
+        if (_player.CannotUse(skillId) || (int)GetSkillLevel(skillId) == 0 ||
             !_casts.TryGetValue(skillId, out var cast) || !cast.Used || cast.HitsLeft == 0 ||
             IsShotSkill(skillId) != byShot || HitsAtOnce(proto) || IsChargeSkill(skillId) ||
             skillId == ESkill.FLAME_SPIRIT)

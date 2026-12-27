@@ -1445,6 +1445,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             var war = !duel && _pvp.WarKill(killer, this);
             // a marked victim's death costs nothing, as a duel's
             PunishMurder(killer, duel: duel || war || wasMarked);
+            if (!duel && !war) LoseItemsAtDeath();
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
@@ -1453,6 +1454,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
             _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this);
             if (_lossDue && DeathMayCost()) this.SendText(Texts.Combat.DeathMayCost); // told only when it can
+            if (_lossDue) LoseItemsAtDeath();
         }
 
         return dealt;
@@ -2627,6 +2629,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             return;
         }
 
+        NoteHeldAtDeath(); // before anything of him closes
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
         DismissHorse();
         GetOffHorse(); // the dead do not ride: the horse is gone for the others too
@@ -3426,6 +3429,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             this.SendCharacterUpdate();
         }
+
+        if (before / 10 >= 0 && Player.Alignment / 10 < 0 && DeathItemRules is { Enabled: true } rules) this.SendText(Texts.Combat.RankNegative, rules.MinLevel);
     }
 
     public override void AddPoint(EPoint point, int value)
@@ -3529,6 +3534,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 break;
             case EPoint.SUB_SKILL:
                 break; // worked out from the level and the skills (SupportPointsLeft): learning a skill is what spends one
+            case EPoint.HORSE_SKILL:
+                SetRidingPoints(RidingPoints + value);
+                break;
             case EPoint.PLAY_TIME:
                 Player.PlayTime += (uint)value;
                 break;
@@ -3779,7 +3787,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             case EPoint.SUB_SKILL:
                 return Skills is PlayerSkills support ? support.SupportPointsLeft() : 0; // worked out, not kept: see SupportPointsLeft
             case EPoint.HORSE_SKILL:
-                return 0;
+                return (uint)RidingPoints;
             case EPoint.ATTACK_BONUS: // his own attack, with the form's percent on top
                 return (uint)FormAttackPercent;
             default:

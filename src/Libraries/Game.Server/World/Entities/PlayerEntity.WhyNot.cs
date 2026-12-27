@@ -6,7 +6,7 @@ internal enum Activity
     /// <summary>Starting a trade</summary>
     Trade,
 
-    /// <summary>Opening a private shop: what a trade asks, and not inside a copy of a map (a dungeon, an arena) nor in a guild war</summary>
+    /// <summary>Opening a private shop: what a trade asks, and not inside a copy of a map (a dungeon, an arena), right after a hit nor in a guild war</summary>
     OpenShop,
 
     /// <summary>Opening the storage at its NPC: the NPC's dialog and the storage itself are what it is doing</summary>
@@ -97,7 +97,7 @@ internal enum Reason
     /// <summary>In a duel: asked by the arena only</summary>
     Duel,
 
-    /// <summary>A hit was given or taken a few seconds ago: asked by the arena only</summary>
+    /// <summary>A hit was given or taken a few seconds ago (<see cref="Extensions.PortalOptions.FightSeconds"/>): asked by the arena, by the trade and by the opening of a private shop</summary>
     Fight,
 
     /// <summary>His guild fights a running war: asked by the arena only</summary>
@@ -149,6 +149,7 @@ public partial class PlayerEntity
         if (what is Activity.OpenShop)
         {
             if (CopyPlace is not null) return new Refusal(Reason.Copy);
+            if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
             if (_pvp.InWar(this)) return new Refusal(Reason.War);
         }
 
@@ -160,9 +161,11 @@ public partial class PlayerEntity
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
+        // last for a trade: a player who is in one already is told that, not the fight
+        if (what is Activity.Trade && SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
         if (what is Activity.Arena or Activity.Marry)
         {
-            // what a fight asks, and a trade or a shop does not (a place in a copy is asked by the arena service, which sees the places)
+            // what a match asks, and the others do not all ask (a place in a copy is asked by the arena service, which sees the places)
             if (InDuel) return new Refusal(Reason.Duel);
             if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
             if (_pvp.InWar(this)) return new Refusal(Reason.War);

@@ -209,9 +209,9 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         {
             await db.SaveChangesAsync(call.Token);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException e) when (AccountNames.Violates(e))
         {
-            return Reply("name-taken"); // two at once with the same name: the other won
+            return Reply("name-taken"); // two at once with the same name: the index let the other win
         }
 
         return Reply("created", account.Id);

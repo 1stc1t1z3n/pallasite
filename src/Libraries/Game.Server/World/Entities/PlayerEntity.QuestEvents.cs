@@ -121,8 +121,8 @@ public partial class PlayerEntity
     /// <summary>
     /// QM-07: the validated movement came to (<paramref name="x"/>, <paramref name="y"/>): raises <see cref="QuestEventKind.Arrive"/> for each place
     /// of his quests he has just come into, to the quest that owns it only (two quests may use the same number). A place whose condition does not hold counts as not entered.
-    /// "Arrived" means the first accepted step that comes into the circle from outside. A push (<paramref name="pushed"/>) only moves the mark: a place reached by a push
-    /// does not count. Costs one test while no quest waits for a place
+    /// "Arrived" means the first accepted step inside the circle. A push (<paramref name="pushed"/>) raises nothing by itself, and only moves the mark of the places that
+    /// do not count a push (<see cref="QuestArea.NotByPush"/>). Costs one test while no quest waits for a place
     /// </summary>
     internal void CheckQuestAreas(int x, int y, bool pushed = false)
     {
@@ -132,6 +132,7 @@ public partial class PlayerEntity
             if (quest is not Quest.Quest { Areas.Count: > 0 } q) continue;
             foreach (var area in q.Areas)
             {
+                if (pushed && !area.NotByPush) continue;
                 long dx = x - area.X, dy = y - area.Y;
                 var inside = (area.When is null || area.When()) && string.Equals(map.Name, area.Map, StringComparison.Ordinal) && dx * dx + dy * dy <= area.RadiusSquared;
                 if (inside == area.Inside) continue;

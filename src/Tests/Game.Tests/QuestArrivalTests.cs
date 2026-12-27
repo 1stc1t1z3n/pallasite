@@ -61,6 +61,36 @@ public class QuestArrivalTests
     private static string Map(PlayerEntity player) => player.Map!.Name;
 
     [Fact]
+    public void APush_RaisesNothing_ButHisNextStepInsideTheCircleCounts()
+    {
+        var (world, player, quest) = Setup();
+        using var _w = world;
+        quest.Areas.Clear();
+        quest.Areas.Add(new QuestArea(7, Map(player), PlaceX, PlaceY, Radius, null));
+
+        player.CheckQuestAreas(PlaceX, PlaceY, pushed: true);
+        quest.Arrived.Should().Be(0, "a push raises nothing by itself");
+        player.CheckQuestAreas(PlaceX + 10, PlaceY);
+        quest.Arrived.Should().Be(1, "his next step inside counts");
+    }
+
+    [Fact]
+    public void APlaceThatIgnoresPushes_NeedsAStepInFromOutside()
+    {
+        var (world, player, quest) = Setup();
+        using var _w = world;
+        quest.Areas.Clear();
+        quest.Areas.Add(new QuestArea(7, Map(player), PlaceX, PlaceY, Radius, null) { NotByPush = true });
+
+        player.CheckQuestAreas(PlaceX, PlaceY, pushed: true);
+        player.CheckQuestAreas(PlaceX + 10, PlaceY);
+        quest.Arrived.Should().Be(0, "pushed in, then a step inside: not ridden to");
+        player.CheckQuestAreas(PlaceX + 1000, PlaceY);
+        player.CheckQuestAreas(PlaceX, PlaceY);
+        quest.Arrived.Should().Be(1, "out and in again by his own steps");
+    }
+
+    [Fact]
     public void ComingIntoThePlace_FiresOnce_AndAgainOnlyAfterLeavingIt()
     {
         var (world, player, quest) = Setup();

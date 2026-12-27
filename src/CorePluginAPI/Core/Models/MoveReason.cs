@@ -114,6 +114,9 @@ public enum MoveReason : short
     /// <summary>A smelting (docs/design/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
     Smelted = 40,
 
+    /// <summary>From a player to the ground at his death, for his negative rank (docs/design/pvp-modes.md): all the items of a death in one operation</summary>
+    DroppedAtDeath = 41,
+
     /// <summary>The yang and the rings of an engagement or a divorce (docs/design/marriage.md): the yang leaves the game, the rings are made and used up here</summary>
     Marriage = 42,
 }

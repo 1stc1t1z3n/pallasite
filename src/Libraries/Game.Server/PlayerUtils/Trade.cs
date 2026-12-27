@@ -88,7 +88,7 @@ internal sealed class Trade
         me.EndQuestions();
         if (me.WhyNot(Activity.Trade) is { } mine)
         {
-            me.SendText(mine.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.Trade.CannotTradeNow);
+            me.SendText(mine.Reason is Reason.Hidden or Reason.Fight ? mine.Text! : Texts.Trade.CannotTradeNow);
             return;
         }
 

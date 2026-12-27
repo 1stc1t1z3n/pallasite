@@ -109,14 +109,14 @@ public abstract class Quest : IQuest
     /// coordinates). It runs once for each entering: leaving the circle and coming back runs it again. Same rules as <see cref="RegisterEvent"/>.
     /// A step that starts and ends outside the circle does not count, whatever it crossed.
     /// <paramref name="when"/> is the step the quest waits for it in (<c>() =&gt; State.Name == "hunting"</c>): while it is false the place is not asked for at all and counts as not entered.
-    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Only this quest hears it, whatever number other quests use
+    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Only this quest hears it, whatever number other quests use. With <paramref name="notByPush"/> a push into the circle does not count: only a step of his own that comes in from outside does
     /// </summary>
-    protected void RegisterArrival(uint id, string map, int x, int y, int radius, Func<Task> callback, Func<bool>? when = null)
+    protected void RegisterArrival(uint id, string map, int x, int y, int radius, Func<Task> callback, Func<bool>? when = null, bool notByPush = false)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(callback);
         ArgumentOutOfRangeException.ThrowIfLessThan(radius, 1);
-        Areas.Add(new QuestArea(id, map, x, y, radius, when));
+        Areas.Add(new QuestArea(id, map, x, y, radius, when) { NotByPush = notByPush });
         RegisterEvent(QuestEventKind.Arrive, _ => callback(), e => e.Id == id && (when is null || when()));
     }
 

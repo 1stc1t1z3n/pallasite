@@ -130,7 +130,7 @@ public class WhyNotTests
     }
 
     [Fact]
-    public void ForTheArena_AHitAFewSecondsAgo_IsRefused_AndATradeIsNotAskedThat()
+    public void AHitAFewSecondsAgo_RefusesTheArenaAndATrade_NotTheMarket()
     {
         using var world = new TickWorld(mobs: 1, players: 1);
         var p = world.Players[0];
@@ -139,7 +139,9 @@ public class WhyNotTests
         p.WhyNot(Activity.Arena).Should().BeNull();
         p.NoteFight();
         p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Fight);
-        p.WhyNot(Activity.Trade).Should().BeNull("only the arena asks for a quiet minute");
+        p.WhyNot(Activity.OpenShop)!.Value.Reason.Should().Be(Reason.Fight);
+        p.WhyNot(Activity.Trade)!.Value.Reason.Should().Be(Reason.Fight);
+        p.WhyNot(Activity.Market).Should().BeNull("only the arena, the trade and the private shop ask for a quiet moment");
     }
 
     [Fact]

@@ -30,6 +30,7 @@ await using (var scope = host.Services.CreateAsyncScope())
     var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
     var logger = host.Services.GetRequiredService<ILogger<Program>>();
     logger.LogInformation("Migrating database if necessary...");
+    await AccountNames.EnsureNoDuplicatesAsync(db); // names that differ only in case: stop with their ids before anything changes
     await db.Database.MigrateAsync();
     await db.LockSeedAccountOutsideDevelopmentAsync(host.Environment);
 }

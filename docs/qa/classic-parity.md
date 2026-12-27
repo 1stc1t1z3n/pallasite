@@ -217,7 +217,7 @@ The short name in the Source column is a link to the page.
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; `Game:Death:HalfLossItems` lists the items (none by default) that halve it when worn in a special place, after the cap, not used up; `S/World/Entities/PlayerEntity.cs` (`SettleDeathLoss`) | `DeathLossTests`, `E2E/DeathLossTests` | TESTED |
-| Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
+| Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | the numbers of the wiki; from which killer: any but a duel, a war or a match (the wiki does not say); `Game:Death:Items`; `S/World/Entities/PlayerEntity.DeathItems.cs` | `DeathItemsTests`, `ItemDropPersistenceTests.DeathItems`, `E2E/DeathItemsTests` | TESTED |
 
 ## 11. Alignment and PvP
 
@@ -282,12 +282,15 @@ The short name in the Source column is a link to the page.
 | First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `GameOptions` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
 | Highest horse level | 40 today | [horse] | 30; `docs/design/horse.md` section 4; `S/HorseRules.cs:13` | `HorseRulesTests` | DIFFERENT ON PURPOSE |
 | First horse: medal and seal wait | 1 medal at the start, then a wait of 8 to 16 hours | no public source | no medal, seal after 24 hours (`Game:Horse:SealHours`); `docs/design/horse.md` | `E2E/HorseFirstTests` | DIFFERENT ON PURPOSE |
-| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | CONFIRMED |
-| Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | CONFIRMED |
+| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | TESTED |
+| Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | TESTED |
 | Horse levels 22 to 30 | no test is known | no public source | not built; a proposal is in `docs/design/horse.md` | - | UNKNOWN |
-| The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | CONFIRMED |
+| The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | TESTED |
 | The horse's name: the menu without sugar | the click always opens the menu and says which item is missing | no public source | the click mounts | `E2E/HorseNameTests` | DIFFERENT ON PURPOSE |
-| Riding skills | from horse level 11 and up | [horse] | none | - | MISSING |
+| Horse Riding Manual | from rider level 50, 50 % gives 1 riding point, always used up, a wait of 18 to 30 hours only after a success, refused with 20 unspent points or when every riding skill is at the top, the book that skips a wait works, no experience, no horse needed | no public source | the same, the numbers are options (`Game:Horse:Manual*`, our choice as default); the manual, the point, the wait and the used-up book are written in one unit | `E2E/RidingSkillsTests` | TESTED |
+| Riding skills: learning | one point raises one skill by 1 from level 0, from 17 a step may jump to M1 and M1 is the end, a skill path must be chosen, a reset of the class skills does not touch them | no public source | the same; Horseback Slash, Horse Stump, Power Wave, and Arrow Storm for the ninja | `E2E/RidingSkillsTests` | TESTED |
+| Riding skills: the manual's refusal for the full class | refused when the class's three skills add up to 60 | no public source | refused when every riding skill the class can learn is at M1: for the ninja that is four skills, 80 | - | DIFFERENT ON PURPOSE |
+| Riding skills: use and strength | only on a military horse, and then the only skills that work; strength, SP and waits not known | no public source | the horse is checked; the strength is the skill table's: a row with no numbers is learnt but refuses its use with a text (no default that pretends to be classic) | `E2E/RidingSkillsTests` | UNKNOWN |
 
 ## 16. The rest that is missing
 
@@ -326,13 +329,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 36 |
-| CONFIRMED | 80 |
-| TESTED | 43 |
-| DIFFERENT ON PURPOSE | 29 |
+| CONFIRMED | 77 |
+| TESTED | 49 |
+| DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
-| MISSING | 13 |
-| UNKNOWN | 8 |
-| All | 209 |
+| MISSING | 11 |
+| UNKNOWN | 9 |
+| All | 212 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -343,7 +346,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
-| 4 | Mining's guide, guild smelter, change of kind and use of ores, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
+| 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild land, Lycan, the wedding ceremony, love points and the lovers' items, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 

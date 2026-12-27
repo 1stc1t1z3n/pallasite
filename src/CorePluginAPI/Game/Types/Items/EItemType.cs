@@ -11,6 +11,7 @@ public enum EItemType
     UNIQUE = 16,
     ROD = 13,
     SKILLBOOK = 17,
+    QUEST = 18,
     POLYMORPH = 19,
     PICK = 24,
     COSTUME = 28,

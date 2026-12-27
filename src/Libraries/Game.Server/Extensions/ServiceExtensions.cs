@@ -62,6 +62,7 @@ public static class ServiceExtensions
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Death.IsValid, DeathOptions.Error)
+            .Validate(o => o.Death.Items.IsValid, DeathItemsOptions.Error)
             .Validate(o => o.Mining.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Mining is not valid")
             .Validate(o => o.Special.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Special is not valid") // the text says which entry
             .Validate(o => o.Sash.IsValid,

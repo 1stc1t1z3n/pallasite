@@ -49,7 +49,16 @@ public class AccountRepository : IAccountRepository
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
         _db.Accounts.Add(entity);
 #pragma warning restore VSTHRD103
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (AccountNames.Violates(e))
+        {
+            _db.Entry(entity).State = EntityState.Detached;
+            throw new AccountNameTakenException(account.Username);
+        }
+
         await _db.Entry(entity).Reference(x => x.AccountStatus).LoadAsync();
 
         return new AccountData

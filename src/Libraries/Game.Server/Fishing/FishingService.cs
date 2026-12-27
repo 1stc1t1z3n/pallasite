@@ -366,11 +366,10 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
                 s.Rod.Sockets[PointsSocket] = points;
                 s.Rod.Sockets[BaitSocket] = 0;
                 p.QueueItem(s.Rod);
-            }));
+            }, Undo: () => (s.Rod.Sockets[PointsSocket], s.Rod.Sockets[BaitSocket]) = (oldPoints, oldBait)));
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
-            (s.Rod.Sockets[PointsSocket], s.Rod.Sockets[BaitSocket]) = (oldPoints, oldBait); // the unit was refused: the rod is as it was
             Tell(p, FishingEvent.Stop, 0, everybody: true);
             throw;
         }
@@ -425,24 +424,13 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
 
         var before = target.Sockets[BaitSocket];
         using var move = MoveScope.BeginWithLines(MoveReason.Used);
-        PlayerEntity.Granted granted;
-        try
+        var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: source, InUnit: () =>
         {
-            granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: source, InUnit: () =>
-            {
-                target.Sockets[BaitSocket] = bait.Strength;
-                p.QueueItem(target);
-            }));
-        }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-        {
-            target.Sockets[BaitSocket] = before; // the unit was refused: the rod keeps the strength it had
-            throw;
-        }
-
+            target.Sockets[BaitSocket] = bait.Strength;
+            p.QueueItem(target);
+        }, Undo: () => target.Sockets[BaitSocket] = before));
         if (!granted.Done)
         {
-            target.Sockets[BaitSocket] = before;
             p.SendText(Texts.Angling.UpgradeBusy);
             return true;
         }

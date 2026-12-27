@@ -138,7 +138,7 @@ internal sealed class PrivateShop
         var items = owner.ItemManager;
         if (owner.WhyNot(Activity.OpenShop) is { } why0)
         {
-            owner.SendText(why0.Reason == Reason.Hidden ? Texts.Refusal.Hidden : Texts.PrivateShops.CannotOpen);
+            owner.SendText(why0.Reason is Reason.Hidden or Reason.Fight ? why0.Text! : Texts.PrivateShops.CannotOpen);
             return null;
         }
 
