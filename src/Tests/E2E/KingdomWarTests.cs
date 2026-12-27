@@ -6,6 +6,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
+using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -26,13 +27,17 @@ public class KingdomWarTests
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(int places = 66)
+    private static async Task<TestServer> StartAsync(int places = 66, TimeProvider? clock = null)
     {
         var server = new TestServer
         {
             Npcs = [Administrator, KingdomWarFileTests.Seal],
             KingdomWar = KingdomWarFileTests.Json(),
             MoreMaps = KingdomWarFileTests.WarMaps,
+            ReplaceServices = services =>
+            {
+                if (clock is not null) services.AddSingleton(clock);
+            },
             GameSettings = o =>
             {
                 o.Portals.WarpSeconds = 0;
@@ -134,7 +139,7 @@ public class KingdomWarTests
         });
         await staff.ChatAsync("/kingdomwar announce 10", ct);
         await SaidAsync(red, Pt(Texts.KingdomWar.Soon, 10), ct);
-        server.Logs.Should().Contain(l => l.Contains("Marechal used stop: open, 2 signed up -> no war", StringComparison.Ordinal));
+        server.Logs.Should().Contain(l => l.Contains("Marechal (account ", StringComparison.Ordinal) && l.Contains("used stop: open, 2 signed up -> no war", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -172,14 +177,14 @@ public class KingdomWarTests
         await server.OnTheTickAsync(() =>
         {
             Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.SHINSOO]);
-            Of(server, "Guerreiro1").SetPoint(EPoint.LEVEL, 5);
+            Of(server, "Guerreiro1").SetPoint(EPoint.LEVEL, 3); // the lowest of the war's levels is in
         });
         await back.DisposeAsync();
         var (again, _) = await server.EnterGameAsync("guerreiro", "Guerreiro1", ct);
         await server.OnTheTickAsync(() =>
         {
             Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.SHINSOO]);
-            Of(server, "Guerreiro1").SetPoint(EPoint.LEVEL, 1);
+            Of(server, "Guerreiro1").SetPoint(EPoint.LEVEL, 2);
         });
 
         // one under the war's levels logs in where he came from
@@ -220,5 +225,133 @@ public class KingdomWarTests
             Of(server, "Civil2").TownForScroll().Should().NotBeNull();
             server.Services.GetRequiredService<PvpManager>().CanAttack(a, b, out _).Should().BeFalse("the two are of one kingdom");
         });
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        private long _ahead;
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _ahead));
+        public override long GetTimestamp() => base.GetTimestamp() + (long)((double)Interlocked.Read(ref _ahead) / TimeSpan.TicksPerSecond * TimestampFrequency);
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ahead, by.Ticks);
+    }
+
+    [Fact]
+    public async Task AServerStop_SendsWhoSignedUpWhereHeCameFromAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var staff = await OpenAsync(server, ct);
+        var one = await EnterAsync(server, "Guerreiro1", ct);
+        var two = await EnterAsync(server, "Guerreiro2", ct, kingdom: EEmpire.CHUNJO);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, one, "Guerreiro1", npc, ct);
+        await GoInAsync(server, two, "Guerreiro2", npc, ct);
+
+        await server.RestartAsync();
+        await staff.DisposeAsync();
+        await one.DisposeAsync();
+        await two.DisposeAsync();
+
+        foreach (var name in (string[])["Guerreiro1", "Guerreiro2"])
+        {
+            var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+            await using var back = bot;
+            await server.OnTheTickAsync(() => Of(server, name).Map!.Name.Should().Be(TestServer.MapName));
+        }
+
+        await server.OnTheTickAsync(() => War(server).Current.Should().BeNull("a war does not outlast the server"));
+    }
+
+    [Fact]
+    public async Task WhoIsAwayLosesHisPlace_AndOneAccountHasOneCharacterAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(places: 1, clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        var first = await EnterAsync(server, "Guerreiro1", ct);
+        await using var second = await EnterAsync(server, "Guerreiro2", ct);
+        await using var twin = await EnterAsync(server, "Guerreiro3", ct, kingdom: EEmpire.CHUNJO);
+        await using var other = await EnterAsync(server, "Guerreiro4", ct, kingdom: EEmpire.CHUNJO);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+
+        // two characters of one account in one step of the tick: one gets in
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Guerreiro4").Player.AccountId = Of(server, "Guerreiro3").Player.AccountId;
+            War(server).Enter(Of(server, "Guerreiro3"));
+            War(server).Enter(Of(server, "Guerreiro4"));
+            War(server).Current!.Fighters.Should().ContainSingle().Which.Value.Character.Should().Be(Of(server, "Guerreiro3").Player.Id);
+            Of(server, "Guerreiro4").CopyPlace.Should().BeNull();
+        });
+
+        await GoInAsync(server, first, "Guerreiro1", npc, ct);
+        await AskAsync(second, npc, ct);
+        await SaidAsync(second, Pt(Texts.KingdomWar.Full), ct);
+
+        // away for ten minutes: the next one has his place, and with no room he is told and stays home
+        await first.DisposeAsync();
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Fighters.Values.Any(f => f.Kingdom == EEmpire.SHINSOO && f.AwaySince is not null), "seen away", ct);
+        clock.Advance(TimeSpan.FromMinutes(11));
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Of(EEmpire.SHINSOO) == 0, "the place given back", ct);
+        await GoInAsync(server, second, "Guerreiro2", npc, ct);
+        var (again, _) = await server.EnterGameAsync("guerreiro1", "Guerreiro1", ct);
+        await using var back = again;
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Map!.Name.Should().Be(TestServer.MapName));
+        await AskAsync(back, npc, ct);
+        await SaidAsync(back, Pt(Texts.KingdomWar.Full), ct);
+    }
+
+    [Fact]
+    public async Task AnOpenWindowOrAStepAway_KeepsHimOut_AndAStopIsNotFollowedAtOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        await using var one = await EnterAsync(server, "Guerreiro1", ct);
+        await using var two = await EnterAsync(server, "Guerreiro2", ct);
+        await using var seller = await EnterAsync(server, "Vendedor", ct);
+        await using var keeper = await EnterAsync(server, "Armazem", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        var guard = server.SpawnMonster(Administrator, TestServer.StartX + 300, TestServer.StartY);
+
+        await one.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = await server.ReadAsync(() => Of(server, "Guerreiro2").Vid) }, ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro1").Trade is not null, "a trade", ct);
+        var sword = await server.GiveItemAsync(Of(server, "Vendedor"), TestServer.Sword);
+        await server.GiveItemAsync(Of(server, "Vendedor"), 50200);
+        await seller.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = (ushort)sword.Position, Price = 300, DisplayPosition = 0 }],
+        }, ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Vendedor").OwnShop is not null, "a shop", ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Armazem").Map?.GetEntity(guard.Vid) is not null, "the storage keeper", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Armazem").Storage.Open(Of(server, "Armazem"), guard);
+            Of(server, "Armazem").Storage.IsActive.Should().BeTrue();
+            foreach (var name in (string[])["Guerreiro1", "Vendedor", "Armazem"])
+            {
+                War(server).Enter(Of(server, name));
+                Of(server, name).CopyPlace.Should().BeNull($"{name} has a window open");
+            }
+        });
+
+        // walks off with the Administrator's question open
+        await keeper.DisposeAsync();
+        await two.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro2").Trade is null, "no trade", ct);
+        await two.SendAsync(new ClickNpc { Vid = npc }, ct);
+        await two.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.KingdomWar.Hello), StringComparison.Ordinal), Timeout, ct);
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro2").PlaceAt(TestServer.StartX + 20_000, TestServer.StartY));
+        await two.AnswerQuestAsync(0, ct);
+        await Task.Delay(500, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Guerreiro2").CopyPlace.Should().BeNull("he walked off");
+            War(server).Current!.Fighters.Should().BeEmpty();
+            War(server).Stop().Should().BeNull();
+            War(server).Open().Should().Be(Texts.KingdomWar.StillClosing);
+        });
+        await server.WaitOnTheTickAsync(() => War(server).Open() is null, "open again when the last war closed", ct);
     }
 }

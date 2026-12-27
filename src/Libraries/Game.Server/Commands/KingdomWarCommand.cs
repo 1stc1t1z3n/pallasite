@@ -31,7 +31,7 @@ internal sealed class KingdomWarCommand(KingdomWarService war, ILogger<KingdomWa
             _ => Texts.KingdomWar.Usage,
         };
         if (refusal != Texts.KingdomWar.Usage)
-            logger.LogInformation("Kingdom war: {Who} used {Action}: {Before} -> {After}", player.Name, action, before, war.State); // the time is the log's
+            logger.LogInformation("Kingdom war: {Who} (account {Account}) used {Action}: {Before} -> {After}", player.Name, player.Player.AccountId, action, before, war.State); // the time is the log's
 
         if (refusal is not null)
         {

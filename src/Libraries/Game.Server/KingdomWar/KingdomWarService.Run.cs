@@ -23,14 +23,35 @@ internal sealed partial class KingdomWarService
         public Dictionary<EEmpire, Map> Grounds { get; } = grounds;
 
         /// <summary>Who signed up, by account: one character each, kept until the war ends</summary>
-        public Dictionary<Guid, (uint Character, EEmpire Kingdom)> Fighters { get; } = [];
+        public Dictionary<Guid, Fighter> Fighters { get; } = [];
 
         public bool SignUpOpen { get; set; } = true;
 
-        public int Of(EEmpire kingdom) => Fighters.Values.Count(f => f.Kingdom == kingdom);
+        /// <summary>How many places of the kingdom are taken</summary>
+        public int Of(EEmpire kingdom) => Fighters.Values.Count(f => f.Kingdom == kingdom && f.HasPlace);
+    }
+
+    /// <summary>One account's fighter. His account stays bound to him until the war ends; his place among the kingdom's, only while he is there</summary>
+    internal sealed class Fighter(uint character, EEmpire kingdom)
+    {
+        public uint Character { get; } = character;
+
+        public EEmpire Kingdom { get; } = kingdom;
+
+        public bool HasPlace { get; set; } = true;
+
+        /// <summary>Since when he is not on the grounds, on the server's monotonic clock; null while he is</summary>
+        public long? AwaySince { get; set; }
     }
 
     private Run? _run;
+
+    /// <summary>Wars that ended and whose players are still going home</summary>
+    private readonly List<Run> _ending = [];
+
+    private TimeProvider? _time;
+
+    private TimeProvider Time => _time ??= services.GetRequiredService<TimeProvider>();
 
     internal bool IsOn => Options.Enabled;
 
@@ -54,6 +75,7 @@ internal sealed partial class KingdomWarService
         if (!Options.Enabled || File is not { } file) return Texts.KingdomWar.Off;
         if (Current is not null) return Texts.KingdomWar.AlreadyOpen;
         if (services.GetRequiredService<IWorld>() is not World.World world) return Texts.KingdomWar.NoGround;
+        if (world.Copies.Any(c => c.ForWar)) return Texts.KingdomWar.StillClosing;
         var grounds = new Dictionary<EEmpire, Map>();
         foreach (var (kingdom, _) in Kingdoms(file))
         {
@@ -84,11 +106,12 @@ internal sealed partial class KingdomWarService
         return null;
     }
 
-    /// <summary>Ends it by force: everybody goes back where he came from, no bonus</summary>
+    /// <summary>Ends it by force: everybody goes back where he came from, some each tick (<see cref="Update"/>), no bonus</summary>
     internal Text? Stop()
     {
         if (Current is not { } run) return Texts.KingdomWar.NotOpen;
-        foreach (var ground in run.Grounds.Values) ground.Closing = true;
+        foreach (var ground in run.Grounds.Values) ((WarGroundRules)ground.Rules!).Ended = true; // nobody logs in there again
+        _ending.Add(run);
         _run = null;
         Tell(Texts.KingdomWar.Over);
         return null;
@@ -127,7 +150,7 @@ internal sealed partial class KingdomWarService
 
         var (id, account) = (player.Player.Id, player.Player.AccountId);
         var signed = run.Fighters.TryGetValue(account, out var fighter);
-        if (signed && fighter.Character != id)
+        if (fighter is not null && fighter.Character != id)
         {
             player.SendText(Texts.KingdomWar.OneCharacter);
             return;
@@ -139,7 +162,7 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        if (!signed && run.Of(player.Empire) >= Options.Places)
+        if (fighter is not { HasPlace: true } && run.Of(player.Empire) >= Options.Places)
         {
             player.SendText(Texts.KingdomWar.Full);
             return;
@@ -155,7 +178,68 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        run.Fighters[account] = (id, player.Empire);
+        if (fighter is null) run.Fighters[account] = new Fighter(id, player.Empire);
+        else (fighter.HasPlace, fighter.AwaySince) = (true, null);
+    }
+
+    /// <summary>Once a tick while a copy exists: who is away loses his place in time, and an ended war sends at most 20 home</summary>
+    internal void Update()
+    {
+        if (services.GetRequiredService<IWorld>() is not World.World world) return;
+        if (Current is { } run) GivePlacesBack(world, run);
+        for (var i = _ending.Count - 1; i >= 0; i--)
+        {
+            if (SendHome(world, _ending[i])) continue;
+            foreach (var ground in _ending[i].Grounds.Values) ground.Closing = true;
+            _ending.RemoveAt(i);
+        }
+    }
+
+    private void GivePlacesBack(World.World world, Run run)
+    {
+        var limit = TimeSpan.FromMinutes(Options.AwayMinutes);
+        foreach (var fighter in run.Fighters.Values)
+        {
+            if (!fighter.HasPlace) continue;
+            var ground = run.Grounds[fighter.Kingdom];
+            if (world.GetPlayerByPid(fighter.Character) is PlayerEntity { LeftTheGame: false } player && player.Map == ground)
+            {
+                fighter.AwaySince = null;
+            }
+            else if (fighter.AwaySince is not { } since)
+            {
+                fighter.AwaySince = Time.GetTimestamp();
+            }
+            else if (Time.GetElapsedTime(since) >= limit)
+            {
+                fighter.HasPlace = false;
+                if (world.PlaceOf(fighter.Character)?.Map == ground) world.RemovePlace(fighter.Character); // his next login is where he came from
+            }
+        }
+    }
+
+    /// <summary>At most 20 of an ended war go back where they came from; false when nobody is left to send</summary>
+    private static bool SendHome(World.World world, Run run)
+    {
+        var (budget, left) = (Quiz.QuizService.MovedPerTick, false);
+        foreach (var fighter in run.Fighters.Values)
+        {
+            var ground = run.Grounds[fighter.Kingdom];
+            if (world.PlaceOf(fighter.Character)?.Map != ground) continue;
+            var player = world.GetPlayerByPid(fighter.Character) as PlayerEntity;
+            if (player is { LeftTheGame: true }) player = null;
+            if (player is not null && (budget == 0 || player.WarpTo is not null || player.SpawnedOn != ground))
+            {
+                left = true; // a later tick
+                continue;
+            }
+
+            if (player is not null) budget--;
+            world.RemovePlace(fighter.Character);
+            player?.LeaveToExit();
+        }
+
+        return left;
     }
 
     /// <summary>How many of the kingdom are on its ground now</summary>

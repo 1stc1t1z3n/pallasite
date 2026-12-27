@@ -9,7 +9,10 @@ namespace Pallasite.Game.KingdomWar;
 internal sealed class WarGroundRules(KingdomWarOptions options) : ICopyRules
 {
     /// <summary>A level gained on the grounds changes nothing, so only one that is now under the war's levels is sent home</summary>
-    public bool Admits(PlayerEntity player) => player.GetPoint(EPoint.LEVEL) >= options.MinLevel;
+    public bool Admits(PlayerEntity player) => !Ended && player.GetPoint(EPoint.LEVEL) >= options.MinLevel;
+
+    /// <summary>The war is over: who logs in goes where he came from</summary>
+    public bool Ended { get; set; }
 
     public int ExperiencePercentOf(MonsterEntity monster) => 100;
 

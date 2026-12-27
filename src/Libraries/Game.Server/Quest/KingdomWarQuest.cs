@@ -33,6 +33,7 @@ public class KingdomWarQuest(QuestState state, IPlayerEntity player) : Quest(sta
         Text(Texts.KingdomWar.Hello.Format(Player.Language));
         var go = await ChoiceAsync(false, Texts.KingdomWar.Go.Format(Player.Language), Texts.KingdomWar.Leave.Format(Player.Language)) == 0;
         Done(true);
-        if (go) war.Enter(asker);
+        // asked again after the answer: he may have walked off, or been moved, while the window was open
+        if (go && asker.Map?.GetEntity(npcVid) is { } npc && asker.IsNear(npc)) war.Enter(asker);
     }
 }

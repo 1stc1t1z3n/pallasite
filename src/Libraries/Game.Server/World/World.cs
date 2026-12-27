@@ -310,11 +310,13 @@ public partial class World : IWorld
         SweepKeys();
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
         if (_copies.Count > 0) (_quiz ??= _serviceProvider.GetService<Quiz.QuizService>())?.Update();
+        if (_copies.Count > 0) (_war ??= _serviceProvider.GetService<KingdomWar.KingdomWarService>())?.Update();
         if (_copies.Count > 0) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
     }
 
     private Marriages.MarriageService? _weddings;
     private Quiz.QuizService? _quiz;
+    private KingdomWar.KingdomWarService? _war;
 
     private DungeonManager? _dungeonManager;
     private bool _dungeonManagerLooked;

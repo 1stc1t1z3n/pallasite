@@ -50,6 +50,9 @@ public static partial class Texts
         public static readonly Text Full = new("kingdom-war.full",
             "O teu reino já tem todos os lugares ocupados.",
             "Your kingdom has no place left.");
+        public static readonly Text StillClosing = new("kingdom-war.still-closing",
+            "A guerra anterior ainda está a fechar. Espera um momento.",
+            "The last war is still closing. Wait a moment.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");

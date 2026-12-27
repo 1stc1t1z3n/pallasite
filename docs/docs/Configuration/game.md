@@ -740,13 +740,14 @@ The totals of consumables and of yang picked up (one line per player and minute)
 ## The kingdom war
 
 Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms can sign up and gather on their access grounds; monsters, fights and the end come later.
-Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
+Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|
 |---|---|---|---|
 |`Enabled`|`bool`|`false`|off: the server has no kingdom war|
 |`MinLevel`, `MaxLevel`|`int`|`50`, `99`|who may sign up|
 |`Places`|`int`|`66`|characters of one kingdom, at most 300|
+|`AwayMinutes`|`int`|`10`|who is away from the grounds this long loses his place to the next one; his account stays bound to him|
 |`GateSeconds`|`int`|`10`|from the key on the seal to the move|
 |`RoundPoints`|`int`|`250`|end rounds one and two|
 |`MonsterPoints`|`int`|`1`|a monster in round two|

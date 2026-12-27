@@ -73,6 +73,9 @@ Each says why it has no off switch.
 
 - **A kingdom with nobody** signed up is left out. With two kingdoms there is no round one. With one the war is called off: no bonus.
 - **A kingdom that empties** during a round (all fallen three times or gone) is out at once; the round, or the war, goes on with what is left.
+- **A place is given back** (our choice): who is away from the grounds for 10 minutes (`AwayMinutes`) loses his place to the next one. His account stays
+  bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who stands idle on a ground keeps his place
+  for now: open, to settle with the measurements (KW-8).
 - **Uneven kingdoms** are not evened: no page does it. Each kingdom has the same limit, `Places`, 66 (our choice): three of them are 198, about the 200 measured.
 - **A server that stops:** the war is lost, nobody gets a bonus, everybody logs in where he came from (the saved position is the way out, as in a dungeon).
   A bonus already won stays.

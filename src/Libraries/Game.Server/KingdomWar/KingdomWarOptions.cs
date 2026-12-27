@@ -13,6 +13,9 @@ public class KingdomWarOptions
     /// <summary>The most characters of one kingdom in a war</summary>
     public int Places { get; set; } = 66;
 
+    /// <summary>Who is away from the grounds this long loses his place to the next one</summary>
+    public int AwayMinutes { get; set; } = 10;
+
     /// <summary>From the key on the seal to the move to the Holy Land</summary>
     public int GateSeconds { get; set; } = 10;
 
@@ -53,13 +56,13 @@ public class KingdomWarOptions
     public int BonusHours { get; set; } = 12;
 
     internal bool IsValid => !Enabled ||
-        (MinLevel is >= 1 and <= 255 && MaxLevel >= MinLevel && MaxLevel <= 255 && Places is >= 1 and <= 300 && GateSeconds is >= 0 and <= 600 &&
+        (MinLevel is >= 1 and <= 255 && MaxLevel >= MinLevel && MaxLevel <= 255 && Places is >= 1 and <= 300 && AwayMinutes is >= 1 and <= 120 && GateSeconds is >= 0 and <= 600 &&
          RoundPoints is >= 1 and <= 10_000 && MonsterPoints is >= 0 and <= 1000 && Points is { IsValid: true } && SameVictimSeconds is >= 1 and <= 3600 &&
          AccessMinutes is >= 1 and <= 240 && RoundOneMinutes is >= 1 and <= 240 && RoundTwoMinutes is >= 1 and <= 240 && BossMinutes is >= 1 and <= 240 &&
          Falls is >= 1 and <= 20 && ProtectSeconds is >= 0 and <= 60 && ExpBonus is >= 0 and <= 200 && DropBonus is >= 0 and <= 200 &&
          BonusHours is >= 1 and <= 168);
 
-    internal const string Error = "Game:KingdomWar: with Enabled, MinLevel and MaxLevel go from 1 to 255 and MinLevel is not above MaxLevel; Places 1 to 300; " +
+    internal const string Error = "Game:KingdomWar: with Enabled, MinLevel and MaxLevel go from 1 to 255 and MinLevel is not above MaxLevel; Places 1 to 300; AwayMinutes 1 to 120; " +
         "GateSeconds 0 to 600; RoundPoints 1 to 10000; MonsterPoints and Points 0 to 1000; SameVictimSeconds 1 to 3600; AccessMinutes, RoundOneMinutes, " +
         "RoundTwoMinutes and BossMinutes 1 to 240; Falls 1 to 20; ProtectSeconds 0 to 60; ExpBonus and DropBonus 0 to 200; BonusHours 1 to 168";
 }
