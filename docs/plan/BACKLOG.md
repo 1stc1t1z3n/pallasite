@@ -287,6 +287,8 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - The quick bar keeps all four pages, a thing stands on it once, and a refused change is put right on the screen (PR 546, 550, 555). Not tried with a real client.
 - The White Flag hides its user for a while, the Book of Forgetfulness takes back one skill point, and the fireworks can be set off (PR 547, 556). Not tried with a real client.
 - A wedding gift waits for a busy guest; the wedding and quiz halls have the persons of their map, and the quiz hall refuses a person's shop and teleporter (PR 540, 548, 549).
+- A fighter who is out of a kingdom war is no longer a victim of it (PR 536).
+- Who reaches the quiz after the entry closes arrives in the stands; the server's own talks have button texts; the line of the travel wait says that the player has just arrived (PR 548).
 
 ### What changes for who updates a realm
 
