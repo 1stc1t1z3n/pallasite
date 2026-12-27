@@ -9,6 +9,9 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 public sealed class DungeonLimits
 {
+    /// <summary>Monsters at once in a step of a phase: <c>Game:Dungeons:MaxMonstersAtOnce</c>, put here by who reads the files (not a key of this section)</summary>
+    internal int MaxMonsters { get; set; } = DungeonFile.MaxMonstersAtOnce;
+
     /// <summary>Yang of the prize of one win</summary>
     public uint MaxYang { get; set; } = 100_000;
 

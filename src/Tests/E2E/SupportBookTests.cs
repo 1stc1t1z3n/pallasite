@@ -1,0 +1,214 @@
+using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.API.Packets;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Skills;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>The books of the Leadership and the Combo: who reads which, what a read costs and gives, and the longer attack chain</summary>
+public sealed class SupportBookTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    private static string Row(int id, string name, int max) =>
+        $"{id}\t{name}\t0\t1\t{max}\t0\tNONE\t0\t0\t0\t0\t0\t0\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0";
+
+    private static TestServer NewServer() => new() { SkillRows = [Row(121, "Leadership", 40), Row(122, "Combo", 2)] };
+
+    private static async Task<(HeadlessClient Bot, PlayerEntity Player)> EnterAsync(TestServer server, string name, CancellationToken ct)
+    {
+        var (bot, _) = await server.EnterGameAsync(name, name, ct);
+        var player = (PlayerEntity)server.Player(name);
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 5; // a skill group is chosen from level 5
+            player.Player.Experience = 100_000;
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        });
+        return (bot, player);
+    }
+
+    /// <summary>Gives a book and uses it; the text the server answers with, and whether the book was used up</summary>
+    private static async Task<bool> ReadAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint book, Text answer, CancellationToken ct,
+        bool sure = true, params object[] args)
+    {
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var id in new[] { ESkill.LEADERSHIP, ESkill.COMBO })
+            {
+                if (player.Skills[id] is Pallasite.API.Game.Skills.Skill skill) skill.NextReadTime = 0; // the wait is its own test
+            }
+
+            if (sure) player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true);
+        });
+        var item = await server.GiveItemAsync(player, book);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == book, Timeout, ct);
+        var said = bot.WaitForAsync<ChatOutcoming>(m => m.Message == answer.Format(Language.Pt, args), Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
+        await said;
+        var used = false;
+        for (var i = 0; i < 50 && !used; i++)
+        {
+            await server.OnTheTickAsync(() => used = !player.Inventory.Items.Contains(item));
+            if (answer != Texts.Skills.Learned && answer != Texts.Skills.BookRead) break;
+            if (!used) await Task.Delay(100, ct);
+        }
+
+        return used;
+    }
+
+    private static int Level(PlayerEntity player, ESkill skill) => (int)(player.Skills[skill]?.Level ?? ESkillLevel.UNLEARNED);
+
+    [Fact]
+    public async Task TheComboBooks_GiveLevelOneFromLevel30_AndTwoFrom50_AndTheLongerChainHitsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, player) = await EnterAsync(server, "Combista", ct);
+        await using var _ = bot;
+
+        await server.OnTheTickAsync(() => player.Player.Level = 29);
+        (await ReadAsync(server, bot, player, TestServer.ComboBook, Texts.Skills.BookNeedsLevel, ct, args: 30)).Should().BeFalse();
+        Level(player, ESkill.COMBO).Should().Be(0);
+
+        await server.OnTheTickAsync(() => player.Player.Level = 30);
+        // the chance is the book's first value: this one's is 100, the dice at their worst and no scroll
+        await server.OnTheTickAsync(() => player.Random = new LowRandom());
+        (await ReadAsync(server, bot, player, TestServer.ComboBook + 1, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
+        Level(player, ESkill.COMBO).Should().Be(1);
+        (await ReadAsync(server, bot, player, TestServer.ComboBook, Texts.Skills.BookNeedsLevel, ct, args: 50)).Should().BeFalse();
+
+        await server.OnTheTickAsync(() => player.Player.Level = 50);
+        (await ReadAsync(server, bot, player, TestServer.ComboBook + 2, Texts.Skills.Learned, ct)).Should().BeTrue();
+        Level(player, ESkill.COMBO).Should().Be(2);
+        (await ReadAsync(server, bot, player, TestServer.ComboBook, Texts.Skills.CannotLearn, ct)).Should().BeFalse("two is the most");
+
+        // no points into it, and the levels of its books cost no support points
+        await server.OnTheTickAsync(() => ((PlayerSkills)player.Skills).SupportPointsLeft().Should().Be(41));
+
+        // the chain of level 2: two blows more before the last, each announced and hit, at the honest pace
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
+        for (byte blow = 0; blow < 6; blow++)
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                dog.Health = 1_000_000_000;
+                player.Health = player.GetPoint(EPoint.MAX_HP);
+            });
+            await bot.SendAsync(new CharacterMove { MovementType = CharacterMovementType.COMBO, Argument = (byte)(14 + blow), PositionX = player.PositionX, PositionY = player.PositionY }, ct);
+            await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+            await Task.Delay(900, ct);
+        }
+
+        await bot.SyncAsync(ct);
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is DamageInfo d && d.Vid == dog.Vid).Should().Be(6);
+    }
+
+    [Fact]
+    public async Task TheLeadershipBooks_GoByGrade_AndAFailedReadUsesTheBookAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, player) = await EnterAsync(server, "Lider", ct);
+        await using var _ = bot;
+        await server.OnTheTickAsync(() => player.Player.Level = 60);
+        const uint SunZi = TestServer.LeadershipBook, WuZi = SunZi + 1, WeiLiaoZi = SunZi + 2;
+
+        // no skill path chosen yet: refused, the book and the experience kept
+        await server.OnTheTickAsync(() => player.Player.SkillGroup = ESkillGroup.UNKNOWN);
+        var untouched = player.Player.Experience;
+        (await ReadAsync(server, bot, player, SunZi, Texts.Skills.CannotLearn, ct)).Should().BeFalse();
+        player.Player.Experience.Should().Be(untouched);
+        await server.OnTheTickAsync(() => player.Player.SkillGroup = ESkillGroup.BRANCH_A);
+
+        (await ReadAsync(server, bot, player, WuZi, Texts.Skills.WrongBookGrade, ct)).Should().BeFalse();
+        (await ReadAsync(server, bot, player, SunZi, Texts.Skills.Learned, ct)).Should().BeTrue();
+        Level(player, ESkill.LEADERSHIP).Should().Be(1);
+
+        // the wait holds the next book
+        var again = await server.GiveItemAsync(player, SunZi);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == SunZi, Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
+        await bot.SyncAsync(ct);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(again, "the wait is not over"));
+
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)19));
+        (await ReadAsync(server, bot, player, SunZi, Texts.Skills.Learned, ct)).Should().BeTrue();
+        Level(player, ESkill.LEADERSHIP).Should().Be(20, "M1");
+        (await ReadAsync(server, bot, player, SunZi, Texts.Skills.WrongBookGrade, ct)).Should().BeFalse();
+        (await ReadAsync(server, bot, player, WuZi, Texts.Skills.Learned, ct)).Should().BeTrue();
+        Level(player, ESkill.LEADERSHIP).Should().Be(21, "M1 takes one successful read");
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)30);
+            ((Pallasite.API.Game.Skills.Skill)player.Skills[ESkill.LEADERSHIP]!).ReadsRequired = 0; // set by hand: the count of G1 starts again
+        });
+        (await ReadAsync(server, bot, player, WuZi, Texts.Skills.WrongBookGrade, ct)).Should().BeFalse();
+        (await ReadAsync(server, bot, player, WeiLiaoZi, Texts.Skills.BookRead, ct, args: 10u)).Should().BeTrue("G1 takes eleven");
+        Level(player, ESkill.LEADERSHIP).Should().Be(30);
+
+        // at the top no book of any grade has anything left to teach: kept, and no experience taken
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.LEADERSHIP, ESkillLevel.PERFECT_MASTER_P));
+        foreach (var book in new[] { SunZi, WuZi, WeiLiaoZi })
+        {
+            var experience = player.Player.Experience;
+            (await ReadAsync(server, bot, player, book, Texts.Skills.CannotLearn, ct)).Should().BeFalse();
+            player.Player.Experience.Should().Be(experience);
+        }
+
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)30));
+
+        // transformed: refused, the book kept
+        await server.OnTheTickAsync(() => player.StaffForm(TestServer.WildDog).Should().BeNull());
+        (await ReadAsync(server, bot, player, WeiLiaoZi, Texts.Polymorph.NotNow, ct)).Should().BeFalse();
+        await server.OnTheTickAsync(() => player.EndForm());
+
+        // the scroll that lifts the wait works for these books too
+        await server.OnTheTickAsync(() =>
+        {
+            ((Pallasite.API.Game.Skills.Skill)player.Skills[ESkill.LEADERSHIP]!).NextReadTime = int.MaxValue;
+            player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true);
+        });
+        var skipped = await server.GiveItemAsync(player, WeiLiaoZi);
+        var skippedSlot = await bot.WaitForAsync<SetItem>(i => i.ItemId == WeiLiaoZi, Timeout, ct);
+        var lifted = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Skills.ScrollSkipsWait.Format(Language.Pt), Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = skippedSlot.Window, Position = skippedSlot.Position }, ct);
+        await lifted;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(skipped)), "the book is used up", ct);
+
+        // a read that fails: the dice are loaded, the book is gone all the same
+        await server.OnTheTickAsync(() => player.Random = new LowRandom());
+        (await ReadFailingAsync(server, bot, player, WeiLiaoZi, ct)).Should().BeTrue();
+        Level(player, ESkill.LEADERSHIP).Should().Be(30);
+    }
+
+    private sealed class LowRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue;
+    }
+
+    private static async Task<bool> ReadFailingAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint book, CancellationToken ct)
+    {
+        await server.OnTheTickAsync(() => ((Pallasite.API.Game.Skills.Skill)player.Skills[ESkill.LEADERSHIP]!).NextReadTime = 0);
+        var item = await server.GiveItemAsync(player, book);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == book, Timeout, ct);
+        var said = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Skills.BookFailed.Format(Language.Pt), Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
+        await said;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(item)), "the book is used up", ct);
+        return true;
+    }
+}

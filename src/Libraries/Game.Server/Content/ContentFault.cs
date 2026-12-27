@@ -81,5 +81,8 @@ internal sealed class ContentReport
     /// <summary>The faults of one file</summary>
     public IEnumerable<ContentFault> Of(string file) => _faults.Where(f => f.File == file);
 
+    /// <summary>One line for each fault, for a person: <c>mill.quest, line 41, column 12: there is no ...</c></summary>
+    public string ToText() => string.Join('\n', _faults.Select(f => $"{f.File}{f.Pointer}: {(f.Severity == ContentFault.Warning ? "(warning) " : "")}{f.Message}"));
+
     public string ToJson() => JsonSerializer.Serialize(_faults, Json);
 }

@@ -781,6 +781,35 @@ public sealed partial class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void AStepWithNothingToDo_AllocatesNothing_WithALineThatWaitsToComeBack()
+    {
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 3600, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 500, \"y\": 500, \"backAfterSeconds\": 3600 } ], \"until\": { \"kills\": [9, 9] } } ]"));
+        Player(copy);
+        Step(run);
+        Kill(run, 1); // its line waits now
+        for (var i = 0; i < 50; i++) Step(run); // warm: the jitter and the first calls allocate
+        // the step alone is counted, inside a no GC region; the lowest of the runs is the answer (a GC beside it only adds)
+        var allocated = long.MaxValue;
+        AllocationProbe.Bytes(() =>
+        {
+            long sum = 0;
+            for (var i = 0; i < 100; i++)
+            {
+                _tick.Tick(100, ctx =>
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    run.Step(ctx);
+                    sum += GC.GetAllocatedBytesForCurrentThread() - before;
+                });
+            }
+
+            allocated = Math.Min(allocated, sum);
+        });
+
+        allocated.Should().Be(0, "the step of a copy where nothing happens costs no garbage");
+    }
+
+    [Fact]
     public void TheMonstersOfWaves_CarryNothing_UnlessTheFileSaysSo()
     {
         foreach (var drops in new[] { false, true })

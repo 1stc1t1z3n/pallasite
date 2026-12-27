@@ -18,7 +18,8 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
     TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true)
 {
     public const int MaxPhases = 30;
-    public const int MaxMonstersAtOnce = 60;
+    public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
+    public const int MaxMonstersAtOnceLimit = 300;
     public const int MaxRestSeconds = 600;
 
     /// <summary>The phases, empty when the file has none (a dungeon of one open room: it ends by the clock)</summary>
@@ -135,7 +136,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         for (var i = 0; i < PhaseList.Count; i++)
         {
             if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
-            if (phase.Why() is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+            if (phase.Why(limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
         }
     }
 }
