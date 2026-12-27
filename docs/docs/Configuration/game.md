@@ -54,6 +54,8 @@ Section: `Game:Skills`
 |---|---|---|---|---|---|
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
+|`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
+|`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
@@ -157,6 +159,7 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`RankByKill`|none|A negative rank gains 1.4 a kill instead of 0.7|
 |`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
+|`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 

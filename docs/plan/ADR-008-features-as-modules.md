@@ -79,6 +79,7 @@ Status: **accepted** (December 2026). It rests on [ADR-001](ADR-001-execution-mo
     that wants less writes less in the feature: the core does not know what is too much for its economy.
 12. **Outside DLLs may come later** (option 3), when somebody asks, on the same `IFeature`, with a list of hashes kept by the
     operator. **No scripting language** (option 4): quests are C# already and dungeons will be data.
+    *Changed for quests by [ADR-011](ADR-011-quest-language.md): they have a small language of their own. Features are still C#.*
 
 ## What the first feature showed
 

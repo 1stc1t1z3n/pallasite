@@ -64,6 +64,15 @@ public sealed class QuestState
 
     public bool IsEmpty => Name.Length == 0 && _flags.Count == 0;
 
+    /// <summary>How many times it changed: whoever keeps something worked out from it compares this</summary>
+    internal int Changes { get; private set; }
+
+    private void Tell()
+    {
+        Changes++;
+        Changed?.Invoke(this);
+    }
+
     /// <summary>Raised after every change (never for one that changes nothing); the player's save hooks here</summary>
     public event Action<QuestState>? Changed;
 
@@ -100,7 +109,7 @@ public sealed class QuestState
 
         if (Name == name) return;
         Name = name;
-        Changed?.Invoke(this);
+        Tell();
     }
 
     /// <summary>
@@ -133,20 +142,15 @@ public sealed class QuestState
             throw new ArgumentException($"Not a valid state name: '{to}'", nameof(to));
         }
 
-        var added = 0;
-        foreach (var (flag, value) in flags)
+        foreach (var (flag, _) in flags)
         {
             if (!IsValidName(flag))
             {
                 throw new ArgumentException($"Not a valid flag name: '{flag}'", nameof(flags));
             }
-
-            var had = _flags.ContainsKey(flag);
-            if (!had && value != 0) added++;
-            else if (had && value == 0) added--;
         }
 
-        if (added > 0 && (_flags.Count + added > MaxFlagsPerQuest || _budget.Used + added > _budget.Max))
+        if (!Fits(flags))
         {
             throw new QuestLimitException(
                 $"Quest '{QuestId}' cannot set its flags: at most {MaxFlagsPerQuest} flags per quest and {_budget.Max} per player");
@@ -166,8 +170,22 @@ public sealed class QuestState
         }
 
         Name = to;
-        Changed?.Invoke(this);
+        Tell();
         return true;
+    }
+
+    /// <summary>Whether the state has room for these flags together: a payment asks before it gives anything</summary>
+    internal bool Fits((string Flag, int Value)[] flags)
+    {
+        var added = 0;
+        foreach (var (flag, value) in flags)
+        {
+            var had = _flags.ContainsKey(flag);
+            if (!had && value != 0) added++;
+            else if (had && value == 0) added--;
+        }
+
+        return added <= 0 || _flags.Count + added <= MaxFlagsPerQuest && _budget.Used + added <= _budget.Max;
     }
 
     /// <summary>The flag's value, <paramref name="fallback"/> (0) if it is not set</summary>
@@ -199,7 +217,7 @@ public sealed class QuestState
             if (!had) return true;
             _flags.Remove(flag);
             _budget.Used--;
-            Changed?.Invoke(this);
+            Tell();
             return true;
         }
 
@@ -211,7 +229,7 @@ public sealed class QuestState
 
         if (!had) _budget.Used++;
         _flags[flag] = value;
-        Changed?.Invoke(this);
+        Tell();
         return true;
     }
 
@@ -237,7 +255,7 @@ public sealed class QuestState
         _budget.Used -= _flags.Count;
         _flags.Clear();
         Name = "";
-        Changed?.Invoke(this);
+        Tell();
     }
 
     /// <summary>

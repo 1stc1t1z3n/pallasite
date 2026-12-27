@@ -65,7 +65,7 @@ internal sealed partial class QuestManager
         var result = new Dictionary<string, QuestDefinition>(StringComparer.Ordinal);
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return result;
-        var found = folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+        var found = folder.Where(f => !f.IsDirectory && QuestDefinitionReader.IsQuest(f.Name)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
         if (found.Count > ContentFiles.MaxFiles)
         {
             report.Error(path, "", ContentCodes.TooManyFiles, $"{found.Count} files: at most {ContentFiles.MaxFiles} are read");
@@ -100,7 +100,7 @@ internal sealed partial class QuestManager
             }
 
             if (bytes is null) continue;
-            if (QuestDefinitionReader.Read(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
+            if (QuestDefinitionReader.ReadAny(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
             {
                 report.Error(label, "", ContentCodes.DuplicateId, $"The id '{definition.Id}' is in another file of the same folder.");
             }
@@ -130,6 +130,7 @@ internal sealed partial class QuestManager
         var texts = _serviceProvider.GetService<QuestTexts>();
         var monsters = _serviceProvider.GetService<IMonsterManager>();
         var items = _serviceProvider.GetService<IItemManager>();
+        if (texts is not null) Files.QuestCheck.AddScripts(_loaded, texts, report); // the files are read by now, and theirs come first
         foreach (var registered in _quests.Values.Where(r => r.Definition is not null).OrderBy(r => r.Id, StringComparer.Ordinal))
         {
             var d = registered.Definition!;
@@ -165,7 +166,7 @@ internal sealed partial class QuestManager
         {
             foreach (var after in d.Start.After)
             {
-                if (!_ids.ContainsKey(after)) report.Error(d.Source, "/start/after", ContentCodes.BadValue, $"'after' names the quest '{after}', which is neither a file nor a quest of the server.");
+                if (!_ids.ContainsKey(after)) report.Error(d.Source, d.PlaceOf("/start/after"), ContentCodes.BadValue, $"'after' names the quest '{after}', which is neither a file nor a quest of the server.");
             }
         }
 
@@ -227,7 +228,7 @@ internal sealed partial class QuestManager
     internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
 
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
-        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
+        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Script?.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
 
     private void RegisterDefinition(QuestDefinition definition)
     {

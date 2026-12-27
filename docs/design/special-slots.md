@@ -29,11 +29,12 @@ State: built. The rules come from the classic game; where a number is ours it sa
 | `LeaderBook` (Percent) | points of party experience, worn by the leader who shares the kill | `Entity.KillShares` |
 | `MoveSpeed` (Percent) | movement speed points | `CalculateMovement` |
 | `FishingBook` | the fish at a bite is told, and a place's `fishWithBook` list is used | `FishingService.HasBook` (`docs/design/fishing.md`) |
+| `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/emotions.md` |
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
 - A worn item of `Game:Death:HalfLossItems` halves the experience a death takes (after the cap; not used up; the death text says the half).
-- The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). Not built, because the feature behind them does not exist here: the **emotion mask** and the
-  **language ring** (no emotion or language feature), the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
+- The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). Not built, because the feature behind them does not exist here: the
+  **language ring** (no language feature), the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
   **fugitive's cape** (the shown rank becomes 0 for the rules of fights while the real rank rules the losses) is not small: it touches every fight rule that reads the rank,
   so it waits (listed on the parity page). Left out on purpose: the bone jewels, the lovers' items (no marriage), the event rings, the mount seals and the versions of today's official game.
 - The effects of today's official game are not here. Items whose effect the classic data does not show, and the removable-gloves group item (10002), have

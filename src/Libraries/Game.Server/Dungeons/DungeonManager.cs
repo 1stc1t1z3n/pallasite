@@ -793,7 +793,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return;
         }
 
-        asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;
+        asked.Answer = chosen == Quest.QuestionAnswer.Yes ? Answer.Yes : Answer.No;
         quest.EndQuest(); // the window goes, and an open dialogue is not a "window" at the entry
     }
 

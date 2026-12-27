@@ -1,0 +1,113 @@
+using Pallasite.Game.Quest.Files;
+
+namespace Pallasite.Game.Quest.Scripts;
+
+/// <summary>A number a script asks for: a variable, the level, a fact that is 0 or 1. <paramref name="run"/> is null outside an event</summary>
+internal delegate int ScriptValue(ScriptQuest quest, ScriptRun? run);
+
+/// <summary>A text of the script: its key in the texts of the quest, and what stands in its <c>{0}</c>, <c>{1}</c>... <see cref="ByClass"/>: one for each class (warrior, ninja, sura, shaman)</summary>
+internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? ByClass = null);
+
+/// <summary>What stands in a place of a text: a number, or another text</summary>
+internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text);
+
+/// <summary>What an event does, one line of the script each</summary>
+internal abstract record Act(int Line);
+
+internal sealed record SayAct(int Line, ScriptText Text) : Act(Line);
+
+internal sealed record PageAct(int Line) : Act(Line);
+
+internal sealed record StopAct(int Line) : Act(Line);
+
+internal sealed record AgainAct(int Line) : Act(Line);
+
+internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else) : Act(Line);
+
+internal sealed record ChooseAct(int Line, ScriptOption[] Options) : Act(Line);
+
+internal sealed record ScriptOption(ScriptText Text, ScriptValue? When, Act[] Then);
+
+/// <summary>Sets a saved name to <paramref name="Value"/>, or adds it; the result is held between the limits</summary>
+internal sealed record SetAct(int Line, string Flag, int Value, bool Adds, int Min, int Max) : Act(Line);
+
+internal sealed record GoAct(int Line, int Step, bool Talk) : Act(Line);
+
+internal sealed record OpenPathAct(int Line, Act[] Otherwise) : Act(Line);
+
+internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(Line);
+
+/// <summary>
+/// <c>finish</c> (<paramref name="Mark"/> null) and <c>pay</c>: what is given and what is saved with it, in one write unit. <paramref name="Go"/> is the step a
+/// <c>pay</c> goes to, or -1
+/// </summary>
+internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line);
+
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count }
+
+internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint Npc, string TextKey);
+
+internal sealed class ScriptStep
+{
+    public required string Name { get; init; }
+    public required int Index { get; init; }
+    public List<ScriptGoal> Goals { get; } = [];
+    public uint BackNpc { get; set; }
+    public string? BackKey { get; set; }
+    public string? BackName { get; set; }
+
+    /// <summary><c>on talk</c>, by the name of the person</summary>
+    public Dictionary<string, Act[]> Talks { get; } = new(StringComparer.Ordinal);
+
+    public Act[]? Done { get; set; }
+    public Act[]? PathChosen { get; set; }
+
+    /// <summary>A goal that the player has to do besides talking: only such a step can be done</summary>
+    public bool Counts => Goals.Exists(g => g.Kind != GoalKind.Talk);
+}
+
+/// <summary>A saved variable, for the texts and the checks</summary>
+internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words);
+
+/// <summary>A quest compiled from <c>&lt;id&gt;.quest</c>: made once at the start, shared by every player, never changed</summary>
+internal sealed class ScriptDefinition
+{
+    public required string Id { get; init; }
+    public required TextPair Title { get; init; }
+    public required IReadOnlyDictionary<string, uint[]> Names { get; init; }
+    public required string From { get; init; }
+    public required uint FromNpc { get; init; }
+    public required int MinLevel { get; init; }
+    public required int MaxLevel { get; init; }
+    public required ScriptText? TooLow { get; init; }
+    public required string[] Classes { get; init; }
+    public required string[] Kingdoms { get; init; }
+    public required string[] After { get; init; }
+    public required ScriptValue? When { get; init; }
+
+    /// <summary>The other quests that the start asks about, in <c>after</c> and in its <c>if</c></summary>
+    public required string[] Reads { get; init; }
+    public required Act[] Offer { get; init; }
+    public required Act[]? Accepted { get; init; }
+    public required ScriptText? Accept { get; init; }
+    public required ScriptText? Refuse { get; init; }
+    public required ScriptText? Refused { get; init; }
+    public required ScriptText? Full { get; init; }
+    public required ScriptText? Busy { get; init; }
+    public required ScriptStep[] Steps { get; init; }
+    public required IReadOnlyList<PayAct> Pays { get; init; }
+
+    /// <summary>Every text of the script by its key; the texts file of a realm replaces the ones that have a name (<see cref="ScriptCompiler.IsPositionKey"/>)</summary>
+    public required IReadOnlyDictionary<string, TextPair> Texts { get; init; }
+
+    /// <summary>Old names of steps (<c>was</c>) to the ones they have now, and the same for the saved names</summary>
+    public required IReadOnlyDictionary<string, string> StepWas { get; init; }
+
+    public required IReadOnlyDictionary<string, string> FlagWas { get; init; }
+
+    public ScriptStep? StepNamed(string name)
+    {
+        foreach (var step in Steps) if (step.Name == name) return step;
+        return null;
+    }
+}

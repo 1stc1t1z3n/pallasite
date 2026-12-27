@@ -1,0 +1,230 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Packets;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+using QuestPage = Pallasite.HeadlessClient.QuestPage;
+
+namespace E2E;
+
+/// <summary>
+/// The quest language (docs/design/quests/quest-language.md) played by a bot: the second and the third example of the page for writers, as they are written
+/// there. A choice that is remembered over a new login, a hunt that ends by itself, a payment in the middle, the prize once
+/// </summary>
+public sealed class QuestScriptTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+    private const uint Dog = TestServer.WildDog, Wolf = 102;
+
+    private static string Example(string id)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var page = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "design", "quests", "writing-quests.md")).ReplaceLineEndings("\n");
+        return page.Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)]).Single(s => s.Contains($"\nquest {id} ", StringComparison.Ordinal));
+    }
+
+    private static TestServer NewServer() => new()
+    {
+        QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road") },
+        ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")),
+        GameSettings = o => o.Quests.RefuseBadTexts = true,
+        Npcs = [Newcomer.Captain, Newcomer.Guard],
+        Copies = [Wolf, 171, 172],
+    };
+
+    private sealed record Scene(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Captain, MonsterEntity Guard, CancellationToken Ct)
+    {
+        public Quest Of(string id) => Player.QuestOf(id);
+
+        public async Task<QuestPage> ReadAsync()
+        {
+            QuestPage page;
+            do page = await Bot.ReadQuestAsync(Timeout, Ct);
+            while (page.Text.Length == 0 && page.Choices.Count == 0);
+            return page;
+        }
+
+        public async Task<QuestPage> TalkAsync(MonsterEntity npc)
+        {
+            await Bot.SendAsync(new ClickNpc { Vid = npc.Vid }, Ct);
+            return await ReadAsync();
+        }
+
+        public async Task<QuestPage> TalkAsync(MonsterEntity npc, string expected)
+        {
+            await Bot.SendAsync(new ClickNpc { Vid = npc.Vid }, Ct);
+            while (true) if (await ReadAsync() is var page && page.Text.Contains(expected, StringComparison.Ordinal)) return page;
+        }
+
+        /// <summary>The quest counts the kill, not the fight: all of them in one tick</summary>
+        public async Task KillAsync(uint kind, int count)
+        {
+            var monsters = Enumerable.Range(0, count).Select(_ => Server.SpawnMonster(kind, Player.PositionX, Player.PositionY + 80)).ToList();
+            await TestServer.WaitUntilAsync(() => Task.FromResult(monsters.All(m => m.Map is not null)), "the monsters are on the map", Ct);
+            await Server.OnTheTickAsync(() =>
+            {
+                foreach (var monster in monsters) monster.Damage(Player, EDamageType.NORMAL, int.MaxValue);
+            });
+        }
+
+        public Task WaitAsync(string id, string state) => TestServer.WaitUntilAsync(() => Task.FromResult(Of(id).State.Name == state), $"{id} is in {state}, it is in '{Of(id).State.Name}'", Ct);
+    }
+
+    private static async Task<Scene> EnterAsync(TestServer server, CancellationToken ct, uint? level = null)
+    {
+        var (bot, _) = await server.EnterGameAsync("guioes", "Guioes", ct);
+        var player = (PlayerEntity)server.Player("Guioes");
+        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Newcomer.Captain);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            if (level is { } l) player.SetPoint(EPoint.LEVEL, l);
+            if (player.QuestOf("first_hunt").State.Name.Length == 0) player.QuestOf("first_hunt").State.SetName("done"); // the Captain has one quest to speak of
+        });
+        return new Scene(server, bot, player, captain, guard, ct);
+    }
+
+    [Fact]
+    public async Task ANewQuest_IsPlayedToItsPrize_WithANewLoginInTheMiddleAsync()
+    {
+        const string Id = "mill_sheep";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        var characterId = s.Player.Player.Id;
+
+        (await s.TalkAsync(s.Captain)).Text.Should().Contain("Volta quando tiveres nível 5.", "he is level 1");
+        await s.Bot.ContinueQuestAsync(ct);
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, 5));
+
+        // the offer, a yes in the quest's own words, and the question at once
+        var page = await s.TalkAsync(s.Captain);
+        page.Text.Should().Contain("3 ovelhas");
+        page.Choices.Should().Equal("Eu vou.", "Agora não");
+        s.Of(Id).State.Name.Should().BeEmpty("reading is not accepting");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        page = await s.ReadAsync();
+        page.Text.Should().Contain("Como os queres apanhar?");
+        page.Choices.Should().Equal("À força.", "Com isco.", "E quanto pagas?", "Ainda não sei.");
+        s.Of(Id).State.GetFlag("asked").Should().Be(1, "saved before he is asked");
+
+        // a question of his, and the same question again
+        await s.Bot.AnswerQuestAsync(2, ct);
+        page = await s.ReadAsync();
+        page.Text.Should().Contain("poções aos outros");
+        page.HasNext.Should().BeTrue();
+        await s.Bot.ContinueQuestAsync(ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(4);
+        await s.Bot.AnswerQuestAsync(3, ct); // closing the window
+        (await s.ReadAsync()).Text.Should().Contain("Decide antes");
+        s.Of(Id).State.Name.Should().Be("plan");
+
+        // another talk remembers the first
+        (await s.TalkAsync(s.Captain)).Text.Should().Contain("Então, já decidiste?");
+        await s.Bot.AnswerQuestAsync(1, ct);
+        (await s.ReadAsync()).Text.Should().Contain("carne de cão");
+        await s.WaitAsync(Id, "dogs");
+        s.Of(Id).State.GetFlag("way").Should().Be(2);
+        await s.KillAsync(Wolf, 3); // not asked for
+        await s.KillAsync(Dog, 1);
+        s.Of(Id).State.GetFlag("meat").Should().Be(1);
+
+        // leaves and comes back: the step, the count and the choice are there
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.Flags.Any(f => f is { Key: "meat", Value: 1 }) == true, "the logout saved the count", ct);
+        s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        s.Of(Id).State.Name.Should().Be("dogs");
+        await s.KillAsync(Dog, 1);
+        await s.WaitAsync(Id, "few_wolves"); // on done, with nobody talking: a line of the chat
+        await s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("carne que chegue", StringComparison.Ordinal), Timeout, ct);
+        (await s.TalkAsync(s.Captain)).Text.Should().Contain("Ainda ouço uivos");
+        await s.Bot.ContinueQuestAsync(ct);
+        await s.KillAsync(Wolf, 5);
+        s.Of(Id).State.GetFlag("baited").Should().Be(1, "it stops at what is asked");
+
+        // the prize of the way he chose, once
+        var gold = s.Player.Player.Gold;
+        (await s.TalkAsync(s.Captain)).Text.Should().Contain("Cabeça primeiro");
+        await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion && i.Count == 5, Timeout, ct);
+        await s.WaitAsync(Id, "done");
+        s.Player.Player.Gold.Should().Be(gold);
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
+        await Task.Delay(300, ct);
+        s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(5);
+    }
+
+    [Fact]
+    public async Task APlayerWhoWalksAway_ChangesNothingWithHisAnswerAsync()
+    {
+        const string Id = "mill_sheep";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await s.TalkAsync(s.Captain);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Choices.Should().HaveCount(4);
+
+        await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + 4_000, s.Player.PositionY));
+        await s.Bot.AnswerQuestAsync(0, ct);
+
+        (await s.ReadAsync()).Text.Should().Contain("Acaba o que estás a fazer");
+        s.Of(Id).State.Name.Should().Be("plan");
+        s.Of(Id).State.GetFlag("way").Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TwoGoalsSideBySide_APaymentInTheMiddle_AndTheOtherPersonEndsItAsync()
+    {
+        const string Id = "clear_road";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 6);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Of("mill_sheep").State.SetName("done")); // or the Captain asks first which of the two
+
+        await s.TalkAsync(s.Guard);
+        await s.Bot.AnswerQuestAsync(1, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Então vai pelo rio.");
+        s.Of(Id).State.Name.Should().BeEmpty();
+        await s.TalkAsync(s.Guard);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "road");
+        await s.KillAsync(Dog, 1);
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain("Já trataste de 1 cães");
+        await s.KillAsync(Dog, 1);
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain("Faltam os lobos");
+        await s.KillAsync(Wolf, 2);
+
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Guard.Vid }, ct);
+        await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion && i.Count == 5, Timeout, ct);
+        await s.WaitAsync(Id, "news");
+        s.Of(Id).State.GetFlag("paid_potions").Should().Be(1);
+        var gold = s.Player.Player.Gold;
+        (await s.TalkAsync(s.Captain, "a estrada está livre")).Choices.Should().Equal("Está.", "Deixa-me ver outra vez.");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Assim é que se começa.");
+        await s.WaitAsync(Id, "done");
+        s.Player.Player.Gold.Should().Be(gold + 1_500);
+    }
+
+    private static async Task<QuestStateData?> SavedAsync(TestServer server, uint characterId, string quest)
+    {
+        using var scope = server.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<IQuestStateRepository>().GetAsync(characterId)).SingleOrDefault(x => x.QuestId == quest);
+    }
+}

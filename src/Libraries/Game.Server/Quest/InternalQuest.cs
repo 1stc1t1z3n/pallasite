@@ -4,6 +4,16 @@ using Pallasite.API.Game.World;
 
 namespace Pallasite.Game.Quest;
 
+/// <summary>The answer to a question the server puts to a player (<see cref="InternalQuest.AskAsync"/>)</summary>
+public enum QuestionAnswer : byte
+{
+    Yes,
+    No,
+
+    /// <summary>A refusal that lasts: no more questions of this kind</summary>
+    Never,
+}
+
 [Quest]
 public class InternalQuest : Quest
 {
@@ -30,16 +40,21 @@ public class InternalQuest : Quest
         return await ChoiceAsync(false, [.. events, Say(Texts.Quests.Close)]);
     }
 
-    /// <summary>A question made of lines and options: the index chosen, or null if <see cref="CloseAsk"/> cancelled it</summary>
-    public async Task<byte?> AskAsync(IEnumerable<string> lines, params string[] options)
+    /// <summary>
+    /// A question of the server to the player: yes, no and, where given, a refusal that lasts. Null if <see cref="CloseAsk"/> cancelled it.
+    /// The plain no is always the last option: the client answers Esc with the last one, the same packet as a click on it, so closing the
+    /// window must never be more than a no
+    /// </summary>
+    public async Task<QuestionAnswer?> AskAsync(IEnumerable<string> lines, string yes, string no, string? never = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         foreach (var line in lines) Text(line);
         try
         {
-            var asking = ChoiceAsync(false, options);
+            var asking = never is null ? ChoiceAsync(false, yes, no) : ChoiceAsync(false, yes, never, no);
             _asking = PendingChoice; // set by ChoiceAsync before its first await
-            return await asking;
+            var chosen = await asking;
+            return chosen == 0 ? QuestionAnswer.Yes : never is not null && chosen == 1 ? QuestionAnswer.Never : QuestionAnswer.No;
         }
         catch (OperationCanceledException)
         {
