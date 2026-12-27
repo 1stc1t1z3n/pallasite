@@ -16,7 +16,7 @@ namespace Pallasite.Game.Marriages;
 /// set on it); one who leaves loses it. The partner is found by character id in the world of this process, never by a stored player object.
 /// </summary>
 internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceScopeFactory scopes, IWorld world, TimeProvider time,
-    IOptions<GameOptions> gameOptions, EventSystem events)
+    IOptions<GameOptions> gameOptions, EventSystem events, SimulationThread? simulation = null)
 {
     /// <summary>The Old Ladies that are serving a couple now (by the vid of the NPC), with the asker's character id. Only the tick reads and writes it</summary>
     private readonly Dictionary<uint, uint> _serving = [];
@@ -134,18 +134,14 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     /// <summary>A pair was made or ended: the reads that are under way read again</summary>
     public void NotePairChanged() => _changes++;
 
-    /// <summary>A character was deleted (his row went with him): the ones online who had him as their partner lose the pair, on the tick</summary>
+    /// <summary>A character was deleted (his row went with him): the ones online who had him as their partner lose the pair. On the tick only</summary>
     public void PartnerDeleted(uint deletedId)
     {
+        simulation?.AssertTick();
         NotePairChanged();
         foreach (var other in world.GetPlayers())
         {
-            if (other is not PlayerEntity { Marriage: { } view } online || view.PartnerId != deletedId) continue;
-            events.EnqueueEvent(() =>
-            {
-                if (online.Marriage?.PartnerId == deletedId) online.Marriage = null;
-                return TimeSpan.Zero;
-            }, TimeSpan.FromMilliseconds(50));
+            if (other is PlayerEntity { Marriage: { } view } online && view.PartnerId == deletedId) online.Marriage = null;
         }
     }
 

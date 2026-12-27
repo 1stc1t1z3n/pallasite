@@ -3,12 +3,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets;
 using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
 using Xunit;
 
 namespace E2E;
@@ -67,18 +71,26 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
     public async Task WhenThePartnersCharacterIsDeleted_TheOnlineOneLosesTheViewAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (ana, _) = await server.EnterGameAsync("viuva1", "Viuva1", ct);
-        await using var _ = ana;
-        await server.OnTheTickAsync(() => Pl("Viuva1").Marriage = new MarriageView(1, 4_000_000, "Gone", MarriageState.Engaged, DateTime.UtcNow, 0));
+        // the one who goes stays on the character screen: a character in play cannot be deleted
+        await server.CreateAccountAsync("apagada1");
+        await using var screen = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "apagada1", TestServer.Password, cancellationToken: ct);
+        await screen.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct);
+        await screen.SendAsync(new CreateCharacter { Slot = 0, Name = "Apagada1", Class = EPlayerClassGendered.SURA_MALE }, ct);
+        var gone = await screen.WaitForAsync<CreateCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
 
-        await server.OnTheTickAsync(() => server.Services.GetRequiredService<MarriageService>().PartnerDeleted(4_000_000));
+        var (rui, _) = await server.EnterGameAsync("viuvo2", "Viuvo2", ct);
+        await PairAsync(gone.Character.Id, Pl("Viuvo2").Player.Id);
+        await rui.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Viuvo2") is null), "Viuvo2 left", ct);
+        var (back, _) = await server.EnterGameAsync("viuvo2", "Viuvo2", ct);
+        await using var _ = back;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(Pl("Viuvo2").Marriage is not null), "the view is set", ct);
 
-        await TestServer.WaitUntilAsync(async () =>
-        {
-            var gone = false;
-            await server.OnTheTickAsync(() => gone = Pl("Viuva1").Marriage is null);
-            return gone;
-        }, "the pair is gone", ct);
+        await screen.SendAsync(new DeleteCharacter { Slot = 0, Code = "1234567" }, ct);
+        await screen.WaitForAsync<DeleteCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
+
+        // the success goes out after the view went, and the tick check of the service throws for any other thread
+        await server.OnTheTickAsync(() => Pl("Viuvo2").Marriage.Should().BeNull());
     }
 
     private sealed class HookedScopes(IServiceScopeFactory inner) : IServiceScopeFactory
