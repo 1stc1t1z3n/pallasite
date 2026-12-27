@@ -413,7 +413,7 @@ public sealed class QuestFilesStartTests : IDisposable
         await using var services = new ServiceCollection().AddSingleton(brewing).AddSingleton(ores).AddSingleton(alchemist).AddSingleton(refine).BuildServiceProvider();
 
         OrdinaryItems.Of(services).Should().Contain(30028u).And.NotContain(0u);
-        (await OrdinaryItems.LoadAsync(files, items, ct)).Should().Contain(30028u).And.NotContain(0u);
+        (await OrdinaryItems.LoadAsync(files, items, ct)).Items.Should().Contain(30028u).And.NotContain(0u);
     }
 
     /// <summary>The smith of a dungeon and the blacksmith raise the pieces that the table and the recipes let them</summary>
@@ -428,10 +428,36 @@ public sealed class QuestFilesStartTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_root, "refine_proto.txt"), $"{piece.UpgradeSet} 100 50", ct);
         using var files = new PhysicalFileProvider(_root);
 
-        var ordinary = await OrdinaryItems.LoadAsync(files, items, ct);
+        var (ordinary, _) = await OrdinaryItems.LoadAsync(files, items, ct);
 
         ordinary.Should().Contain(piece.Id);
         ordinary.Should().BeEquivalentTo(items.Items.Where(i => i.UpgradeId != 0 && i.UpgradeSet == piece.UpgradeSet).Select(i => i.Id));
+    }
+
+    /// <summary>The rule of the Alchemist reaches the check at the start and the one of the tool, from his file</summary>
+    [Fact]
+    public async Task ATradeableDropThatTheAlchemistTakes_StopsTheStart_WhenTheQuestRepeats()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(Path.Combine(_root, "alchemist.json"), """{ "npcs": [20001], "fragment": 51001, "playerLevel": 35, "amounts": [1], "bands": [{ "fromLevel": 35, "percent": [50] }] }""", ct);
+        using var files = new PhysicalFileProvider(_root);
+        var sword = new Pallasite.API.Core.Models.ItemData { Id = 30028, Type = (byte)Pallasite.API.Game.Types.Items.EItemType.WEAPON, Limits = [new() { Type = (byte)Pallasite.API.Game.Types.Items.ELimitType.LEVEL, Value = 35 }] };
+        var items = new Items(sword, Item(51001));
+        var alchemist = new Pallasite.Game.Alchemist.AlchemistService(NullLogger<Pallasite.Game.Alchemist.AlchemistService>.Instance, files, items);
+        await alchemist.LoadAsync(ct);
+        var script = Script.Replace("monster dog = 106", "monster dog = 106\nitem claw = 30028", StringComparison.Ordinal).Replace("from boss\n", "from boss\n    repeats\n", StringComparison.Ordinal)
+            .Replace("    back to boss", "    drop claw from dog 1% up to 1 tradeable\n    back to boss", StringComparison.Ordinal);
+        script = System.Text.RegularExpressions.Regex.Replace(script, @"finish \{[^}]*\}", "finish {\n }");
+        await WriteAsync("q_one.quest", script);
+        await using var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items).AddSingleton(alchemist).BuildServiceProvider();
+        var manager = new QuestManager(services, NullLogger<QuestManager>.Instance);
+        await manager.LoadAsync(ct);
+
+        Assert.Throws<FatalLoadException>(manager.ValidateDefinitions).Message.Should().Contain("the Alchemist gives fragments for it");
+        var report = new Pallasite.Game.Content.ContentReport();
+        var (_, file) = await OrdinaryItems.LoadAsync(files, items, ct);
+        QuestCheck.Check([("q_one.quest", System.Text.Encoding.UTF8.GetBytes(script))], null, items, new Pallasite.Game.Extensions.QuestLimits(), report, alchemist: file);
+        report.Faults.Should().Contain(f => f.Severity == Pallasite.Game.Content.ContentFault.Error && f.Message.Contains("the Alchemist gives fragments for it"));
     }
 
     /// <summary>What another quest takes in one go with its prize ('take 5 claw' in its 'finish') is no quest's to bind</summary>

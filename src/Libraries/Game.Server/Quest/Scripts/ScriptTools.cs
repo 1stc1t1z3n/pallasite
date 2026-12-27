@@ -161,12 +161,15 @@ internal static class ScriptTools
 
         string Whose(ItemDef i) => i.Classes.Length == 0 ? "" : $" [{string.Join("/", i.Classes)}{(i.Paths.Length == 0 ? "" : $" {string.Join("/", i.Paths)}")}]";
 
+        string From(uint least) => least == 0 ? "" : $"{least} {(pt ? "a" : "to")} ";
+
         string Prize(PayAct p)
         {
             var parts = new List<string>();
-            if (p.Reward.Experience > 0) parts.Add($"{p.Reward.Experience} {(pt ? "de experiência" : "experience")}");
-            if (p.Reward.PercentOfMissing > 0) parts.Add(pt ? $"{p.Reward.PercentOfMissing}% da experiência que falta" : $"{p.Reward.PercentOfMissing}% of the missing experience");
-            if (p.Reward.Yang > 0) parts.Add($"{p.Reward.Yang} yang");
+            if (p.Reward.Experience > 0) parts.Add($"{From(p.Reward.ExperienceFrom)}{p.Reward.Experience} {(pt ? "de experiência" : "experience")}");
+            if (p.Reward.PercentOfMissing > 0) parts.Add(pt ? $"{From(p.Reward.ExperienceFrom)}{p.Reward.PercentOfMissing}% da experiência que falta" : $"{From(p.Reward.ExperienceFrom)}{p.Reward.PercentOfMissing}% of the missing experience");
+            if (p.Reward.PercentOfLevel > 0) parts.Add(pt ? $"{From(p.Reward.ExperienceFrom)}{p.Reward.PercentOfLevel}% da experiência do nível {p.Reward.OfLevel}" : $"{From(p.Reward.ExperienceFrom)}{p.Reward.PercentOfLevel}% of the experience of level {p.Reward.OfLevel}");
+            if (p.Reward.Yang > 0) parts.Add($"{From(p.Reward.YangFrom)}{p.Reward.Yang} yang");
             if (p.Horse > 0) parts.Add(pt ? $"um cavalo de nível {p.Horse}" : $"a horse of level {p.Horse}");
             if (p.NextHorse) parts.Add(pt ? "mais um nível para o cavalo" : "one level more for his horse");
             if (p.GivesBack is { } back) parts.Add(pt ? $"o yang de '{back}', de volta" : $"the yang of '{back}', back");
@@ -178,7 +181,7 @@ internal static class ScriptTools
         into.Append(c, $"{(pt ? s.Title.Pt : s.Title.En)} ({s.Id})\n");
         foreach (var use in s.Uses) into.Append(c, $"  {(pt ? "Ao usar" : "On use")}: {Called(use.Item, MarkKind.Item)}\n");
         if (s.Uses.Length > 0) return into.ToString();
-        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {Called(s.Names[s.From][0], MarkKind.Npc)}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
+        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {(s.ByItself ? pt ? "vem por si" : "comes by itself" : Called(s.Names[s.From][0], MarkKind.Npc))}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
@@ -186,6 +189,8 @@ internal static class ScriptTools
         if (s.Repeats) into.Append(pt ? ", quantas vezes quiser" : ", as often as he likes");
         if (s.When is not null) into.Append(pt ? ", com uma condição" : ", on a condition");
         into.Append('\n');
+        foreach (var hunt in s.Hunts) into.Append(c, $"  {(pt ? "Nível" : "Level")} {hunt.Level}: {string.Join(pt ? "; ou " : "; or ", hunt.Kinds.Select(k => Goal(s.Steps[k.Step].Goals[0])))}. {(pt ? "Prémio" : "Prize")}: {Prize(hunt.Pay)}\n");
+        if (s.Hunts.Length > 0) return into.ToString();
         foreach (var step in s.Steps)
         {
             into.Append(c, $"  {step.Name}: {string.Join("; ", step.Goals.Select(Goal))}");

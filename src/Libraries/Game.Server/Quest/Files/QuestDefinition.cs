@@ -18,7 +18,20 @@ internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[]
         ScriptCompiler.ClassNames.Max(c => ScriptCompiler.PathNames.Max(p => items.Count(i => i.IsFor(c, p))));
 }
 
-internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, int PercentOfMissing = 0);
+/// <summary>What a payment gives. The numbers are the most of it, which is what the checks look at; where it is drawn (<c>yang 8000 to 20000</c>) the least stands beside them</summary>
+internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, int PercentOfMissing = 0)
+{
+    /// <summary>The least yang; 0 when it is not drawn</summary>
+    public uint YangFrom { get; init; }
+
+    /// <summary>The least of the experience, points or percent as it is written; 0 when it is not drawn</summary>
+    public uint ExperienceFrom { get; init; }
+
+    /// <summary><c>experience 10% of level 7</c>: the part of what that level needs, whatever his own level is</summary>
+    public int PercentOfLevel { get; init; }
+
+    public int OfLevel { get; init; }
+}
 
 /// <summary>A quest file as the checks of a realm and of a folder see it: the script, and what has to be known of it from outside</summary>
 internal sealed class QuestDefinition

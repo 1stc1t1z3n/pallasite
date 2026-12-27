@@ -438,7 +438,21 @@ internal sealed class QuestPlay : IDisposable
         return null;
     }
 
-    public void Letter() => Follow(Quest.OpenLetterAsync());
+    public string? Letter()
+    {
+        if (_player.CurrentQuest is not null) return "a talk waits for his answer";
+        Follow(Quest.OpenLetterAsync());
+        return null;
+    }
+
+    /// <summary>The line of a quest that comes by itself, while it waits for his click</summary>
+    public string? Waiting => Quest.Waiting;
+
+    /// <summary>He is as old as the quest asks, or the hunt that comes next</summary>
+    public void GrowUp()
+    {
+        if (_player.Player.Level < Quest.MinLevel) SetLevel((byte)Quest.MinLevel);
+    }
 
     public void Wait(TimeSpan time)
     {

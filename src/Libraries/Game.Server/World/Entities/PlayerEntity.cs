@@ -1211,6 +1211,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>What a quest pays that gives <paramref name="percent"/> of the missing experience: never above <c>Game:Quests:Limits:MaxExperience</c></summary>
     internal uint ExperiencePart(int percent) => (uint)Math.Min(ExperienceMissing() * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
 
+    /// <summary>The same part of all that <paramref name="level"/> needs, whatever his own is</summary>
+    internal uint ExperiencePartOf(int level, int percent) => (uint)Math.Min(_experienceManager.GetNeededExperience((byte)level) * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
+
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;
 

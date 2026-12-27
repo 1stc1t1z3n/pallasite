@@ -53,7 +53,7 @@ public static class QuestCheck
         var config = ValueOf(args, "--config");
         var shipped = ValueOf(args, "--shipped");
         var early = new ContentReport();
-        var (monsters, items, ordinary) = data is null ? (null, null, null) : await LoadDataAsync(data, early, token);
+        var (monsters, items, ordinary, alchemist) = data is null ? (null, null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
         var options = OptionsOf(config, early);
         var maps = data is null ? null : await MapsAsync(data, token);
@@ -63,7 +63,7 @@ public static class QuestCheck
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places);
+            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -114,7 +114,7 @@ public static class QuestCheck
         return options;
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinition.IsQuest(f.Name)))
@@ -126,7 +126,7 @@ public static class QuestCheck
 
         var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist);
         if (maps is not null)
         {
             foreach (var d in definitions)
@@ -228,7 +228,7 @@ public static class QuestCheck
         return (await File.ReadAllLinesAsync(list, token)).Select(l => l.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)).Where(l => l.Length > 0).Select(l => l[0]).ToHashSet(StringComparer.Ordinal);
     }
 
-    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
+    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?, Alchemist.AlchemistFile?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
     {
         try
         {
@@ -237,12 +237,13 @@ public static class QuestCheck
             await monsters.LoadAsync(token);
             var items = new ItemManager(NullLogger<ItemManager>.Instance, provider, Options.Create(new GameOptions()));
             await items.LoadAsync(token);
-            return (monsters, items, await OrdinaryItems.LoadAsync(provider, items, token));
+            var (ordinary, alchemist) = await OrdinaryItems.LoadAsync(provider, items, token);
+            return (monsters, items, ordinary, alchemist);
         }
         catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException or FatalLoadException)
         {
             report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
-            return (null, null, null);
+            return (null, null, null, null);
         }
     }
 

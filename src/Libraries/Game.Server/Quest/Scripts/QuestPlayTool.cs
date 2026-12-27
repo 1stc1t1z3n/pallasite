@@ -107,6 +107,7 @@ internal static class QuestPlayTool
         private int _pages;
         private (string State, KeyValuePair<string, int>[] Flags) _saved = ("", []);
         private string[] _panel = [];
+        private string? _waits; // the line of a quest that comes by itself
         private (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) _has = ([], 0, 0, 0, 0);
 
         public QuestPlay Play => _play!;
@@ -114,7 +115,7 @@ internal static class QuestPlayTool
         public async Task<bool> StartAsync(CancellationToken token)
         {
             _play?.Dispose();
-            (_pages, _saved, _panel) = (0, ("", []), []);
+            (_pages, _saved, _panel, _waits) = (0, ("", []), [], null);
             _play = await QuestPlay.StartAsync(file, options, seed, Say, token);
             if (_play is null) return false;
             _play.Dice.Told = Say;
@@ -184,7 +185,9 @@ internal static class QuestPlayTool
             foreach (var line in Changed(Play.Script, _has, has)) Say(line);
             string[] panel = Play.IsAway ? _panel : [.. Play.Panel()];
             if (!panel.SequenceEqual(_panel)) Say($"[panel] {(panel.Length == 0 ? "empty" : string.Join("; ", panel))}");
-            (_saved, _has, _panel) = (saved, has, panel);
+            var waits = Play.IsAway ? null : Play.Waiting;
+            if (waits is not null && waits != _waits) Say($"[line] {waits}: 'letter' opens it");
+            (_saved, _has, _panel, _waits) = (saved, has, panel, waits);
         }
 
         private void State()
@@ -246,7 +249,7 @@ internal static class QuestPlayTool
             case "map" when name.Length > 0: play.SetMap(name); return null;
             case "done" when name.Length > 0: play.Finished(name); return null;
             case "roll" when number >= 0: play.Dice.Laid.Enqueue(number); return null;
-            case "letter": play.Letter(); return null;
+            case "letter": return play.Letter();
             case "leave": play.Leave(); return null;
             case "close": play.Close(); return null;
             case "logout": play.GoAway(); return null;
@@ -361,10 +364,10 @@ internal static partial class QuestWays
                 if (states.Count > MaxStates) break;
                 title = $"== {(node.Name.Length == 0 ? "before the start" : $"step {node.Name}")}{(look.Panel().ToArray() is { Length: > 0 } panel ? $" == {string.Join("; ", panel)}" : "")}";
                 if (named.Add(node.Name)) Tell([]); // each step is named; the same step in another state only when he reads something new there
-                string[] what = [.. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later"];
+                string[] what = [.. look.Waiting is null ? Array.Empty<string>() : ["letter"], .. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later"];
                 foreach (var each in what.Reverse())
                 {
-                    if (Words(each)[0] is "talk" or "use" or "hand") ways.Push(new Way(node, each, false, []));
+                    if (Words(each)[0] is "talk" or "use" or "hand" or "letter") ways.Push(new Way(node, each, false, []));
                     ways.Push(new Way(node, each, true, []));
                 }
             }
@@ -403,6 +406,7 @@ internal static partial class QuestWays
             if (node.Horse != 0 && node.Horse != play.Player.Player.HorseLevel) play.SetHorse(node.Horse);
             if (node.Saved.Length > 0) play.ComeIn(node.Saved, playing: true);
             foreach (var quest in play.Script.After) play.Finished(quest);
+            if (play.Script.ByItself) play.GrowUp();
             heard.Clear();
             if (!rich) return play;
             play.SetYang(1_000_000_000);
@@ -432,7 +436,7 @@ internal static partial class QuestWays
             var words = way.What.Split(' ');
             var wrong = words[0] switch
             {
-                "talk" => play.Talk(words[1]), "use" => play.Use(words[1]), "hand" => play.Hand(words[1], words[3]), "goals" => play.Reach(), "gets" => play.Ride(on: false), "is" => Elsewhere(), "leaves" => Relog(), _ => Later(),
+                "talk" => play.Talk(words[1]), "letter" => play.Letter(), "use" => play.Use(words[1]), "hand" => play.Hand(words[1], words[3]), "goals" => play.Reach(), "gets" => play.Ride(on: false), "is" => Elsewhere(), "leaves" => Relog(), _ => Later(),
             };
             if (wrong is not null) return;
             var cut = false;

@@ -121,6 +121,9 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
     /// <summary>A <c>finish</c>: the quest, or the round, ends with it</summary>
     public bool Finishes { get; init; }
 
+    /// <summary>With <see cref="Finishes"/>: the prize of a hunt that is not the last one, so the next is offered</summary>
+    public bool GoesOn { get; init; }
+
     /// <summary>What he keeps for good: it counts for as long as <see cref="Mark"/> is saved (<see cref="ScriptQuest.AddBonuses"/>)</summary>
     public ScriptBonus[] Bonuses { get; init; } = [];
 
@@ -277,6 +280,17 @@ internal sealed record ScriptLimit(string Flag, int Seconds)
     public Act[] Then { get; set; } = [];
 }
 
+/// <summary><c>hunt 7: kill 10 boar or 5 wolf { yang 100 }</c>: one of a row of hunts. They are offered one at a time and in their order, each from its own level</summary>
+/// <param name="Kinds">What he chooses from: the words of the answer, and the number of the step that counts it. The choice is the step he is in</param>
+internal sealed record ScriptHunt(int Level, (ScriptText Answer, int Step)[] Kinds, PayAct Pay)
+{
+    /// <summary>Saved with each prize: the level of the last hunt that was paid. What is above it is still to come. It begins as every mark of a payment does, so a step that is gone does not take it along</summary>
+    public const string PaidLevel = "paid_level";
+
+    /// <summary>The count of the hunt he is in</summary>
+    public const string Killed = "killed";
+}
+
 /// <summary>A saved variable, for the texts and the checks</summary>
 internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words)
 {
@@ -310,8 +324,14 @@ internal sealed class ScriptDefinition
     /// <summary>The ones of <see cref="Names"/> that are persons</summary>
     public required string[] Persons { get; init; }
 
-    /// <summary>Who gives it; empty for a quest that only has <see cref="Uses"/></summary>
+    /// <summary>Who gives it; empty for a quest that only has <see cref="Uses"/>, and for one that comes <see cref="ByItself"/></summary>
     public required string From { get; init; }
+
+    /// <summary><c>by itself</c>: nobody gives it. While it may begin it is a line of the quest page, and a click on that is the offer</summary>
+    public required bool ByItself { get; init; }
+
+    /// <summary>The quest is a row of hunts, by rising level. Their steps are in <see cref="Steps"/></summary>
+    public required ScriptHunt[] Hunts { get; init; }
 
     /// <summary>What happens when he uses an item, in the place of its own use</summary>
     public required ScriptUse[] Uses { get; init; }

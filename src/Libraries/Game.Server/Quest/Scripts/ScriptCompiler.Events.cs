@@ -283,6 +283,7 @@ internal sealed partial class ScriptCompiler
             Known(_npcs, first, "person");
             w.Need(":");
             if (c.Use) throw new ScriptFault(first, "no_talk", "nobody is there when he uses an item: write 'tell'.");
+            if (c.Person is "") throw new ScriptFault(first, "no_talk", "this quest comes by itself, so nobody is there: write 'tell'.");
             if (c.Person is { } person && person != first.Text) throw new ScriptFault(first, "wrong_person", $"the player is talking to '{person}' here, not to '{first.Text}'.");
             into.Add(new SayAct(line, Speech(w)));
             Closed(w, node);
@@ -587,7 +588,7 @@ internal sealed partial class ScriptCompiler
         var step = _steps.Find(s => s.Name == name.Text) ?? throw Unknown(name, _steps.Select(s => s.Name), $"there is no step called '{name.Text}' in this quest.");
         if (!w.Take("and")) return (step.Index, false);
         w.Need("talk");
-        if (c.Person is null) throw new ScriptFault(name, "no_talk", "nobody is talking to the player here: write 'go' without 'and talk'.");
+        if (c.Person is null or "") throw new ScriptFault(name, "no_talk", "nobody is talking to the player here: write 'go' without 'and talk'.");
         _talksOn.Add((name, step.Index, c.Person));
         return (step.Index, true);
     }
@@ -694,8 +695,8 @@ internal sealed partial class ScriptCompiler
 
     private PayAct Paid(Token first, string? mark, Node node, Context c)
     {
-        uint yang = 0, experience = 0;
-        var percent = 0;
+        uint yang = 0, yangFrom = 0, experience = 0, experienceFrom = 0;
+        var (percent, ofLevel, level) = (0, 0, 0);
         ScriptText? notice = null;
         var adds = new List<(string, int)>();
         var items = new List<ItemDef>();
@@ -759,16 +760,26 @@ internal sealed partial class ScriptCompiler
                         break;
                     case "experience" or "yang":
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
-                        var amount = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
-                        if (word.Text == "yang") yang = amount;
-                        else if (w.Take("%"))
+                        var least = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
+                        var amount = w.Take("to") ? (uint)w.Number($"the most {word.Text}", 1, int.MaxValue) : least;
+                        if (amount < least) throw new ScriptFault(w.Last, ContentCodes.BadValue, $"the smaller number comes first: {word.Text} {amount} to {least}.");
+                        if (word.Text == "yang")
+                        {
+                            (yangFrom, yang) = (amount > least ? least : 0, amount);
+                            break;
+                        }
+
+                        experienceFrom = amount > least ? least : 0;
+                        if (!w.Take("%")) experience = amount;
+                        else
                         {
                             w.Need("of");
-                            w.Need("missing");
-                            if (amount > 50) throw new ScriptFault(word, ContentCodes.OverLimit, "a part of the missing experience goes from 1 to 50%.");
-                            percent = (int)amount;
+                            if (w.Take("level")) (ofLevel, level) = ((int)amount, w.Number("the level", 1, 250));
+                            else if (w.Take("missing")) percent = (int)amount;
+                            else throw new ScriptFault(w.Peek ?? w.Last, "syntax", "a part of the experience is '5% of missing', of what his own level still needs, or '5% of level 20', of all that this level needs.");
+                            if (amount > 50) throw new ScriptFault(word, ContentCodes.OverLimit, $"a part of the {(level > 0 ? "experience of a level" : "missing experience")} goes from 1 to 50%.");
                         }
-                        else experience = amount;
+
                         break;
                     case "item":
                         var count = w.Peek?.Kind == TokenKind.Word ? 1 : w.Number("how many", 1, 255);
@@ -824,9 +835,9 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent) { YangFrom = yangFrom, ExperienceFrom = experienceFrom, PercentOfLevel = ofLevel, OfLevel = level }, [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
-        if (!together && _paidAs.Add($"{pay.Line} {mark} {yang} {experience} {percent} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))} {string.Join(',', bonuses)}"))
+        if (!together && _paidAs.Add($"{pay.Line} {mark} {yangFrom} {yang} {experienceFrom} {experience} {percent} {ofLevel} {level} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{string.Join('/', t.Items)}:{t.Count}"))} {string.Join(',', bonuses)}"))
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
             _pays.Add(pay);
