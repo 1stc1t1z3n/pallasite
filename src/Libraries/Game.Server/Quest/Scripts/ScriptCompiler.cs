@@ -23,13 +23,13 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "use", "wait", "spawn", "move",
+        "boss", "wait", "spawn", "move",
         "pick", "let", "forget", "wears", "near", "party_size", "login", "lost",
     };
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "not", "and", "or", "is",
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "alignment", "skill_grade", "training_ready", "training_allowed", "training_cost", "trained", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
         "title", "counter", "letter", "start",
     };
@@ -235,7 +235,9 @@ internal sealed partial class ScriptCompiler
         if (!tree[0].Head[0].Is("quest")) Fault(tree[0].Head[0], "syntax", "the first line is the quest: quest its_name \"título\" | \"title\".");
         Node? start = null;
         var steps = new List<Node>();
+        var several = new List<Node>();
         var late = new List<Node>();
+        var uses = new List<Node>();
         foreach (var node in tree)
         {
             Try(() =>
@@ -285,14 +287,21 @@ internal sealed partial class ScriptCompiler
                     case "step":
                         steps.Add(node);
                         break;
+                    case "steps":
+                        several.Add(node);
+                        break;
+                    case "on":
+                        uses.Add(node);
+                        break;
                     default:
-                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps and pieces.");
+                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step", "steps", "on"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps, pieces and 'on use'.");
                 }
             });
         }
 
         ScriptText? full = null, busy = null;
         foreach (var node in steps) Try(() => StepHead(node));
+        foreach (var node in several) Try(() => Several(node));
         foreach (var step in _steps) StepGoals(step, _bodies[step.Name]);
         foreach (var node in late)
         {
@@ -310,16 +319,20 @@ internal sealed partial class ScriptCompiler
         }
 
         foreach (var step in _steps) StepEvents(step, _bodies[step.Name]);
-        if (start is null) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no 'start': who gives it, and to whom.");
-        if (_steps.Count == 0) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no step.");
+        foreach (var node in uses) Try(() => Use(node));
+        var used = uses.Count > 0;
+        if (used && (start ?? steps.FirstOrDefault()) is { } other) Fault(other.Head[0], ContentCodes.BadValue, "a quest with 'on use' has no 'start' and no steps: what the item does stands in the 'on use' alone.");
+        if (used && _saved.Count > 0) Fault(_names[_saved.Keys.First()], ContentCodes.BadValue, "a quest with 'on use' remembers nothing, so it has no 'saved'.");
+        if (!used && start is null) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no 'start': who gives it, and to whom.");
+        if (!used && _steps.Count == 0) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no step.");
         if (_steps.Count > MaxSteps) Fault(_stepAt[_steps[MaxSteps].Name], ContentCodes.OverLimit, $"a quest has {MaxSteps} steps at most.");
-        if (id is null || title is null || start is null || _steps.Count == 0) return null;
-        var begin = new StartParts();
-        Try(() => Start(start, begin));
+        if (id is null || title is null || !used && (start is null || _steps.Count == 0)) return null;
+        var begin = new StartParts { From = used ? "" : null };
+        if (start is not null) Try(() => Start(start, begin));
         if (_tooLong || begin.From is null) return null;
         var script = new ScriptDefinition
         {
-            Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
+            Id = id, Title = title, From = begin.From, Uses = [.. _uses], MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas, PaidWhen = _paidWhen, OldFlags = [.. _stepWas.Values.SelectMany(w => w).SelectMany(w => w.When).Select(x => x.Flag).Concat(_paidWhen.SelectMany(p => p.When).Select(x => x.Flag)).Distinct(StringComparer.Ordinal).Where(f => !IsSaved(f))],
             Persons = [.. _npcs.Keys],
@@ -618,7 +631,7 @@ internal sealed partial class ScriptCompiler
         if (_stepAt.TryGetValue(name.Text, out var first)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the step '{name.Text}' is already on line {first.Line}.");
         if (w.Take("was")) StepWas(w, name.Text);
         w.End();
-        _bodies[name.Text] = Block(node);
+        _bodies[name.Text] = [.. Block(node)]; // its own list: 'steps' adds to it
         _stepAt[name.Text] = name;
         _places[$"/steps/{_steps.Count}"] = ScriptReader.Place(name.Line, name.Column);
         _steps.Add(new ScriptStep { Name = name.Text, Index = _steps.Count });
@@ -626,6 +639,32 @@ internal sealed partial class ScriptCompiler
 
     /// <summary>The server saves something under this name, now</summary>
     private bool IsSaved(string name) => _saved.ContainsKey(name) || _goals.ContainsKey(name) || _marks.ContainsKey(name) || name is "kind" or "day";
+
+    /// <summary><c>steps ride_2, ride_6 { on done { } }</c>: the same events for each of them. A step that has one of its own of the same kind is a fault, as if it were there twice</summary>
+    private void Several(Node node)
+    {
+        var w = new Words(node.Head);
+        w.Need("steps");
+        var names = new List<string>();
+        do
+        {
+            var name = w.Of(TokenKind.Word, "the name of a step");
+            if (!_bodies.ContainsKey(name.Text)) throw Unknown(name, _bodies.Keys, $"there is no step called '{name.Text}' in this quest.");
+            if (names.Contains(name.Text)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"'{name.Text}' is there twice.");
+            names.Add(name.Text);
+        }
+        while (w.Take(","));
+        w.End();
+        var body = Block(node);
+        foreach (var line in body)
+        {
+            Try(() =>
+            {
+                if (!line.Head[0].Is("on")) throw new ScriptFault(line.Head[0], ContentCodes.BadValue, "'steps' holds only 'on ...' blocks. Goals, drops and the rest are each step's own.");
+                foreach (var name in names) _bodies[name].Add(line);
+            });
+        }
+    }
 
     private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
 
@@ -908,7 +947,7 @@ internal sealed partial class ScriptCompiler
     {
         Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
         Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(NumberOf(n.Key, i), vnum))).ToDictionary(StringComparer.Ordinal),
-        Start = new StartDef([.. s.Names[s.From].Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, null, s.After, [], Daily: s.Rest is not null),
+        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, null, s.After, [], Daily: s.Rest is not null),
         // what is brought and what falls is there for the checks of the realm's items; the rest of a step is the script's own
         Steps = [.. s.Steps.Select(x => new StepDef
         {

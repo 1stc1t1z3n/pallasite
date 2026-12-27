@@ -62,7 +62,6 @@ Section: `Game:Skills`
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
-|`SoulStoneId`|`int`|`50513`|`false`|`50513`|Identifier for the soul stone item|
 |`CastWindowMs`|`int`|`3500`|`false`|`3500`, `0`|How long after an attack skill is used its hits still count, in ms, for a skill that [`skill_motions.csv`](skill-motions.md) does not list (every skill when the realm has no such file). Generous on purpose: the longest motion is 2.8 s. `0` turns the check off|
 |`CastWindowMarginMs`|`int`|`500`|`false`|`500`|What the network may add to the time of the last hit of a skill before its hits are refused|
 |`ExtraTargets`|`map byte to text`|`{47: "2 + floor(6 * k)", 140: "5"}`|`false`|`{"47": "2 + floor(6 * k)"}`|The extra targets (`AddFlyTargeting`) one shot of the skill may add: a formula of the skill's power `k`. A skill not listed takes none|
@@ -736,3 +735,49 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 The server does not start with a negative `RetentionDays` or `Pause`, or with `BatchSize` or `Interval` at 0. At the start the log says for how long the lines are kept.
 
 The totals of consumables and of yang picked up (one line per player and minute) are always on; their window is not a setting.
+
+## The kingdom war
+
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** so far the server only reads and checks its file.
+Leave it off. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`false`|off: the server has no kingdom war|
+|`MinLevel`, `MaxLevel`|`int`|`50`, `99`|who may sign up|
+|`Places`|`int`|`66`|characters of one kingdom|
+|`GateSeconds`|`int`|`10`|from the key on the seal to the move|
+|`RoundPoints`|`int`|`250`|end rounds one and two|
+|`MonsterPoints`|`int`|`1`|a monster in round two|
+|`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|
+|`SameVictimSeconds`|`int`|`300`|the same killer and victim count again after this|
+|`AccessMinutes`, `RoundOneMinutes`, `RoundTwoMinutes`, `BossMinutes`|`int`|`15`, `20`, `20`, `10`|time limits|
+|`Falls`|`int`|`3`|falls on the Holy Land that put a character out|
+|`ProtectSeconds`, `StandUpFull`|`int`, `bool`|`5`, `true`|standing up again|
+|`ExpBonus`, `DropBonus`, `BonusHours`|`int`|`50`, `20`, `12`|the winners' bonus|
+
+`kingdom-war.json` (places are meters from the corner of the map; `count` is 1 if left out):
+
+```text
+{
+  "npc": <Battle Administrator>,
+  "keyItem": <an item of one cell that nothing else gives>,
+  "access": {
+    "shinsoo": {
+      "map": "<map>",
+      "entry": { "x": , "y": },
+      "monsters": [ { "monster": , "x": , "y": , "count": } ],
+      "boss": { "monster": , "x": , "y": },
+      "seal": { "npc": , "x": , "y": }
+    },
+    "chunjo": { ... }, "jinno": { ... }
+  },
+  "holyLand": {
+    "map": "<map>",
+    "start": { "shinsoo": { "x": , "y": }, "chunjo": { ... }, "jinno": { ... } },
+    "monsters": [ { "monster": , "x": , "y": , "count": } ],
+    "respawnSeconds": ,
+    "boss": { "monster": , "x": , "y": }
+  }
+}
+```

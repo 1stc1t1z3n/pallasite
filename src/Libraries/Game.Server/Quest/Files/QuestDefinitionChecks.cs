@@ -106,6 +106,9 @@ internal static class QuestDefinitionChecks
 
         foreach (var item in items is null ? [] : d.Script?.Taken ?? []) if (items!.GetItem(item) is null) Fault($"/takes/{item}", "unknown_item", $"Item {item} is not in the items' table.");
 
+        foreach (var use in items is null ? [] : d.Script?.Uses ?? [])
+            if (items!.GetItem(use.Item) is { WearFlags: not 0 }) Fault($"/takes/{use.Item}", ContentCodes.BadValue, $"Item {use.Item} is put on when it is used, so 'on use {use.Name}' would never happen.");
+
         void Paid(RewardDef reward, string at)
         {
             if (reward.Yang > limits.MaxYang) Fault($"{at}/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");

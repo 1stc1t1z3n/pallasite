@@ -58,6 +58,8 @@ public class GameOptions
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
+    public KingdomWar.KingdomWarOptions KingdomWar { get; set; } = new();
+
     public SashOptions Sash { get; set; } = new SashOptions();
 
     public DungeonOptions Dungeons { get; set; } = new();
@@ -1153,11 +1155,6 @@ public class SkillsOptions
     /// Maximum delay to wait after using a skill book
     /// </summary>
     public int SkillBookDelayMax { get; set; } = 108000;
-
-    /// <summary>
-    /// Identifier for the soul stone item
-    /// </summary>
-    public int SoulStoneId { get; set; } = 50513;
 
     /// <summary>
     /// How long after a skill is used its hits still count, in ms: a hit that comes later is refused (the original's

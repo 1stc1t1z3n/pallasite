@@ -158,9 +158,14 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `on hand claw to smith { }` | He dragged a claw onto the smith. Nothing is asked and nothing is taken but what the event takes: `together { take 1 claw add 1 to claws }`, each on its line. The step also has an `on talk smith`, for who comes with empty hands |
 | | `on dismount { }`, `on placed { }`, `on logout { }` | He got off his horse, whatever the way; the server put him somewhere else, a map change included; he left the game. A map change is neither getting off nor leaving. One block may be for several: `on dismount or placed or logout { }`. They hold `tell`, `set`, `add`, `if`, `stop` and `go`, and `on logout` must end in a `go`: when the server stopped with him in the step, it happens at his next login |
 | | `on counted wolves { }` | At each kill that counts for that hunt, or each place reached of an `arrive` goal. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
+| | `on use stone { }` | What an item does when it is used, in the place of its own use: a whole quest with no person, no `start`, no steps and no `saved`. Inside stand `tell`, `page`, `choose`, `again`, `if`, `stop`, `input`, `choose skill` and `train skill`. Closing the window ends it, and it ends too when the item leaves his bag in the meantime. One quest only may have it for an item, and the item cannot be one that is put on |
+| `steps hunt, road { }` | `on talk captain { }`, `on done { }` | Events that are the same in several steps, written once. Only `on` blocks. A step that has one of its own for the same thing is refused: take it out of one of the two places |
 | In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
 | | `tell "..." \| "..."` | A text that nobody says |
 | | `choose { option "..." \| "..." { } }` | Two to five answers. `option ... if tries < 3 {` hides one. The last is what closing the window answers, so it changes nothing |
+| | `input "train" otherwise { }` | A box to write in, for a yes that nobody gives by accident. Spaces and capitals do not count. Another word ends the event, after the `otherwise { }` when there is one. Say the word in the text before it |
+| | `choose skill "..." \| "..." otherwise { }` | Only in an `on use`: he is asked which of his skills at grand master he means, with a way out as the last answer. The `otherwise { }` is for who has none, and the event ends |
+| | `train skill otherwise { }` | Trains the skill he chose, with one of the item he used, whether it works or not. **The server does it, not the script**: what it costs in alignment, the chance and the wait of 8 to 12 hours are its own, and it asks everything again first. When he cannot any more nothing is taken, and he reads the `otherwise { }` or `busy`. After it, `if trained` says how it went |
 | | `again` | In an option: asks the same question again |
 | | `if way is bait { } else if tries >= 2 { } else { }` | With `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=` |
 | | `set way to bait`, `add 1 to tries` | Changes what is remembered |
@@ -179,6 +184,10 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `horse_level > 0` | The level of his horse, 0 when he has none. `{horse_level}` in a text says it |
 | | `horse_health > 10`, `horse_stamina > 10` | How full its bars are, from 0 to 100; 0 when he has no horse, and 0 of health when it is dead |
 | | `mounted` | Yes while he is in the saddle |
+| | `alignment < 0` | His alignment, as he sees it |
+| | `training_ready` | Yes when the wait after his last training is over, or a scroll skips it |
+| | `training_allowed`, `training_cost`, `skill_grade` | After a `choose skill`: whether his alignment is enough for it, what it takes from it (double when it is negative), and the grade, 1 to 10 and 11 for a perfect master. `{training_cost}` and `{skill_grade}` in a text say them, and `{skill}` the name of the skill |
+| | `trained` | After a `train skill`: whether the grade went up |
 | | `has helmet`, `has 3 claw`, `has 500 yang` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
 | | `now < ready_at`, `now >= ready_at` | If a moment is still to come, or has come. One that was never set has come |
 | | `chance 30%` | True so many times in a hundred. Only in the `if` of an event, which is where it is rolled. Take first and roll after: put a `together { take ... }` before the `if`, so that nobody walks away from a bad roll with his things. **A roll that fails and changes nothing saves nothing**: he comes back and rolls again. For one try only, write it down before the `if`: `set rolled to yes`, and ask `if rolled` first |
@@ -207,7 +216,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 }
 ```
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `horse_health`, `horse_stamina`, `mounted`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `horse_health`, `horse_stamina`, `mounted`, `alignment`, `skill_grade`, `training_ready`, `training_allowed`, `training_cost`, `trained`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

@@ -192,6 +192,7 @@ internal sealed partial class QuestManager
         if (left.Count > 0) _logger.LogWarning("Quests left out (the data of this realm does not have what they need): {Quests}", string.Join("; ", left.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}: {x.Value}")));
 
         Files.QuestCheck.ServerFlagClashes(_loaded, report);
+        Files.QuestCheck.UseClashes(_loaded, report);
         Files.QuestCheck.LastingBonuses(_loaded, limits, report);
         if (!report.HasErrors) BindDrops();
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning)) _logger.LogWarning("quests: {Fault}", Describe(warning));

@@ -1,0 +1,57 @@
+// The Soul Stone. Using one trains a skill that is at grand master: the player says which, reads what it costs and confirms.
+// The server itself does the training (train skill): it takes the stone, takes the alignment, draws whether it works, which
+// also depends on how often the skill was trained, and sets the wait of 8 to 12 hours. The words are here.
+quest soul_stone "A Pedra da Alma" | "The Soul Stone"
+
+item stone = 50513
+
+busy @cannot_now "Não podes treinar com esta pedra da alma agora." | "You cannot train with this soul stone now."
+
+on use stone {
+    if skill_path is none {
+        tell @no_path "Tens de escolher um caminho de habilidades antes de treinar com uma pedra da alma." |
+            "You have to choose a skill path before training with a soul stone."
+        stop
+    }
+    // the wait after the last training, unless an exorcism scroll is on
+    if not training_ready {
+        tell @not_ready "A tua mente ainda não está preparada. Espera antes de voltares a treinar com uma pedra da alma." |
+            "Your mind is not ready yet. Wait before training with a soul stone again."
+        stop
+    }
+    choose skill @which "Que habilidade queres treinar?" | "Which skill do you want to train?" otherwise {
+        tell @nothing "Nenhuma das tuas habilidades está em grão-mestre: não há nada para treinar." |
+            "None of your skills is at grand master: there is nothing to train."
+    }
+    if not training_allowed {
+        tell @alignment_too_low "O teu alinhamento é demasiado baixo para treinar esta habilidade." | "Your alignment is too low to train this skill."
+        stop
+    }
+    tell @skill "{skill}, grau {skill_grade}." | "{skill}, grade {skill_grade}."
+    tell @cost "Custa {training_cost} de alinhamento se correr bem, menos se falhar." | "It costs {training_cost} alignment if it works, less if it fails."
+    if alignment < 0 {
+        tell @doubled "O teu alinhamento é negativo: o custo é a dobrar." | "Your alignment is negative: the cost is doubled."
+    } else if alignment < training_cost {
+        tell @goes_negative "O teu alinhamento é mais baixo do que o custo: vai ficar negativo." | "Your alignment is lower than the cost: it will go negative."
+    }
+    tell @used_up "A pedra da alma gasta-se, quer o treino corra bem quer não." | "The soul stone is used up, whether the training works or not."
+    choose {
+        option @train.option "Treinar" | "Train" {
+            if alignment >= 0 and alignment < training_cost {
+                tell @type_word "Escreve \"train\" para continuar." | "Type \"train\" to go on."
+                input "train"
+            }
+            train skill
+            if not trained {
+                tell @failed "O treino falhou. A tua mente ainda não está preparada: tenta outra vez mais tarde." |
+                    "The training failed. Your mind is not ready yet: try again later."
+            } else if skill_grade > 10 {
+                tell @perfect "{skill} chegou a mestre perfeito." | "{skill} has reached perfect master."
+            } else {
+                tell @worked "O treino correu bem: {skill} está agora no grau {skill_grade}." | "The training worked: {skill} is now grade {skill_grade}."
+            }
+        }
+        option @cancel.option "Cancelar" | "Cancel" {
+        }
+    }
+}

@@ -54,6 +54,7 @@ public static class ServiceExtensions
             }
 
             if (horse?["MedalItem"] is not null) log?.LogWarning("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest to quests/ and change the number there (docs/docs/Guides/horse-training.md)");
+            if (provider.GetService<IConfiguration>()?["Game:Skills:SoulStoneId"] is not null) log?.LogWarning("Game:Skills:SoulStoneId is no longer read: copy quests/shipped/soul_stone.quest to quests/ and change the number there (docs/docs/Configuration/game.md)");
         });
         services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
@@ -114,6 +115,7 @@ public static class ServiceExtensions
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.Marriage.IsValid, Marriages.MarriageOptions.Error)
+            .Validate(o => o.KingdomWar.IsValid, KingdomWar.KingdomWarOptions.Error)
             .Validate(o => o.Quiz.IsValid, Quiz.QuizOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             // a fee nobody can hold could never be paid, and the charge works it out as an int
@@ -221,6 +223,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Marriages.MarriageService>();
+        services.AddSingleton<KingdomWar.KingdomWarService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<KingdomWar.KingdomWarService>());
         services.AddSingleton<Quiz.QuizService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Quiz.QuizService>());
         services.AddSingleton<Market.MarketIndex>();

@@ -20,7 +20,7 @@ All the numbers of the script are invented.
 { "Game": { "Quests": { "Limits": { "LastingBonuses": { "life": 600, "defence": 50 } } } } }
 ```
 
-**To add a level.** Copy `before_40`, `level_40` and `level_40_stone`, and give the steps, the goals, the items and the payments new names. The last level ends in `finish`, every other one in `pay` with a `go`. A script has room for 16 levels.
+**To add a level.** Copy `before_40`, `level_40` and `level_40_stone`, and give the steps, the goals, the items and the payments new names. The last level ends in `finish`, every other one in `pay` with a `go`. A script has room for 16 levels. Add the new steps to the two `steps` blocks.
 
 **A server that had `biologist.json`.** That file is no longer read. The start stops while it is there and the realm has no `biologist.quest`, because players may have pieces and bonuses that only the file knew. Write the script, then take the file away. Each part of the file has its place in the script:
 
@@ -126,10 +126,6 @@ piece wants_stone(soul) {
     biologist: "Tenho todas as peças. Falta-me: {item:soul}." | "I have all the pieces. I still need: {item:soul}."
 }
 
-piece too_late_to_drink() {
-    biologist: "O elixir ajuda só com as peças, e já tenho todas." | "The elixir only helps with the pieces, and I have them all."
-}
-
 start {
     from biologist
     level 30 otherwise "Volta quando fores nível 30." | "Come back when you reach level 30."
@@ -148,10 +144,6 @@ step level_30 was open when step is 1 and part is 0 {
 
     on hand sample_30 to biologist {
         examine(sample_30, got_30)
-    }
-
-    on hand elixir to biologist {
-        drink()
     }
 
     on talk biologist {
@@ -175,10 +167,6 @@ step level_30_stone was open when step is 1 and part is 1 {
             bonus life 100
             go before_40 and talk
         }
-    }
-
-    on hand elixir to biologist {
-        too_late_to_drink()
     }
 
     on talk biologist {
@@ -208,10 +196,6 @@ step level_40 was open when step is 2 and part is 0 {
 
     on hand sample_40 to biologist {
         examine(sample_40, got_40)
-    }
-
-    on hand elixir to biologist {
-        drink()
     }
 
     on talk biologist {
@@ -251,12 +235,22 @@ step level_40_stone was open when step is 2 and part is 1 {
         biologist: "O bónus é teu para sempre. Já fizeste tudo o que eu tinha para te pedir. Obrigado." | "The bonus is yours for good. You have done everything I had to ask of you. Thank you."
     }
 
-    on hand elixir to biologist {
-        too_late_to_drink()
-    }
-
     on talk biologist {
         wants_stone(soul_40)
+    }
+}
+
+// ---- what is the same at every level
+
+steps level_30, level_40 {
+    on hand elixir to biologist {
+        drink()
+    }
+}
+
+steps level_30_stone, level_40_stone {
+    on hand elixir to biologist {
+        biologist: "O elixir ajuda só com as peças, e já tenho todas." | "The elixir only helps with the pieces, and I have them all."
     }
 }
 ```
