@@ -1,5 +1,5 @@
 // The errand of the Guard: a potion bought in the General Store, then the first helmet, given by the
-// Armor Seller. It teaches buying, wearing and coming back.
+// Armour Dealer. It teaches buying, wearing and coming back.
 quest sino_02 "Bem Equipado" | "Well Equipped"
 
 npc store = 9003
@@ -15,9 +15,6 @@ item helmet = by class {
 
 // a helmet that was sold or thrown away is given once more, and only once
 saved replaced yes or no was elmo_reposto
-
-full @armor.full "Arranja espaço no inventário e volta." | "Make room in your bag and come back."
-busy @armor.busy "Estou ocupado. Volta a falar comigo." | "I am busy. Talk to me again."
 
 start {
     from store
@@ -37,14 +34,14 @@ step buy {
     }
 
     on done {
-        tell @shop.bought "Agora fala com o Vendedor de Armaduras." | "Now talk to the Armor Seller."
+        tell @shop.bought "Agora fala com o Vendedor de Armaduras." | "Now talk to the Armour Dealer."
         go helmet
     }
 }
 
 step helmet {
-    goal talk armor "Falar ao Vendedor de Armaduras" | "Talk to the Armor Seller"
-    letter "Fala com o Vendedor de Armaduras." | "Talk to the Armor Seller."
+    goal talk armor "Ir ao Vendedor de Armaduras" | "Go to the Armour Dealer"
+    letter "Fala com o Vendedor de Armaduras." | "Talk to the Armour Dealer."
 
     on talk armor {
         pay first_helmet {
@@ -56,14 +53,14 @@ step helmet {
 }
 
 step equip {
-    goal worn: wear helmet "Vestir o elmo" | "Put on the helmet"
-    letter "Veste o elmo que recebeste." | "Put on the helmet you were given."
+    goal worn: wear helmet "Pôr o elmo" | "Put on the helmet"
+    letter "Põe o elmo que recebeste." | "Put on the helmet you were given."
 
     on talk armor {
         if has helmet {
-            armor: @armor.wear "Põe o elmo: abre o inventário e clica nele." | "Put the helmet on: open the bag and click it."
+            armor: @armor.wear "Põe o elmo: abre o inventário e clica nele com o botão direito." | "Put the helmet on: open the bag and right-click it."
         } else if replaced {
-            armor: @armor.buy "Já te dei um elmo. Compra outro e veste-o." | "I gave you one already. Buy another and wear it."
+            armor: @armor.buy "Já te dei 2 elmos. Compra um igual e põe-no." | "I gave you 2 already. Buy the same one and put it on."
         } else {
             pay second_helmet {
                 item helmet
@@ -79,17 +76,16 @@ step equip {
 }
 
 step report {
-    goal talk armor "Voltar ao Vendedor de Armaduras" | "Go back to the Armor Seller"
-    letter "Volta ao Vendedor de Armaduras." | "Go back to the Armor Seller."
+    goal talk armor "Voltar ao Vendedor de Armaduras" | "Go back to the Armour Dealer"
+    letter "Volta ao Vendedor de Armaduras." | "Go back to the Armour Dealer."
 
     on talk armor {
         finish {
             experience 1800
             yang 1500
         }
-        armor: @armor.rewarded.1 "Assenta-te bem. Já pareces cá da aldeia." | "It suits you. You look like one of the village."
-        armor: @armor.rewarded.2 "A Idosa anda a perguntar por ti. Diz que" | "The Old Woman has been asking for you. She says"
-        armor: @armor.rewarded.3 "sabe coisas de combate que eu não sei." | "she knows combat things that I do not."
+        armor: @armor.rewarded "Assenta-te bem. Já pareces cá da aldeia. A Idosa anda a perguntar por ti. Diz que sabe truques de combate que eu não sei." |
+            "It suits you. You look like one of the village. The Old Lady has been asking for you. She says she knows tricks of combat that I do not."
         if level < 5 {
             armor: @armor.later "Procura-a quando chegares ao nível 5." | "Look for her when you reach level 5."
         }
@@ -97,18 +93,11 @@ step report {
 }
 
 piece errand() {
-    store: @shop.1 "Vens da parte do Guarda? Ele manda-me toda" | "Sent by the Guard? He sends me everyone"
-    store: @shop.2 "a gente que ainda cheira a estrada." | "who still smells of the road."
-    store: @shop.3 "Compra-me pelo menos 1 {item:red_potion|Poção Vermelha}." | "Buy at least 1 {item:red_potion|Red Potion} from me."
-    store: @shop.4 "Abre a loja, clica na poção e confirma." | "Open the shop, click the potion and confirm."
-    store: @shop.5 "O teu Yang está no fundo do inventário." | "Your Yang is at the bottom of the bag."
+    store: @shop.hello "Vens da parte do Guarda? Ele manda-me toda a gente que ainda cheira a estrada. Compra-me pelo menos 1 {item:red_potion|Poção Vermelha}. Abre a loja, clica na poção e confirma. O teu yang está no fundo do inventário." |
+        "Sent by the Guard? He sends me everyone who still smells of the road. Buy at least 1 {item:red_potion|Red Potion} from me. Open the shop, click the potion and confirm. Your yang is at the bottom of the bag."
 }
 
 piece wear_it() {
-    armor: @armor.1 "Um elmo não faz um guerreiro, mas ajuda-o" | "A helmet does not make a warrior, but it helps"
-    armor: @armor.2 "a chegar a velho. Toma, é para ti:" | "him grow old. Here, this is for you:"
-    armor: @armor.3 "{item:helmet}." | "{item:helmet}."
-    armor: @armor.4 "Abre o inventário e clica nele" | "Open the bag and right-click it"
-    armor: @armor.5 "com o botão direito para o pores." | "to put it on."
-    armor: @armor.6 "Depois volta a falar comigo." | "Then come back and talk to me."
+    armor: @armor.hello "Um elmo não faz um guerreiro, mas ajuda-o a chegar a velho. Toma, é para ti: {item:helmet}. Abre o inventário e clica nele com o botão direito para o pores. Depois volta a falar comigo." |
+        "A helmet does not make a warrior, but it helps him grow old. Here, this is for you: {item:helmet}. Open the bag and right-click it to put it on. Then come back and talk to me."
 }

@@ -34,6 +34,7 @@ public sealed class HorseTestsService(ILogger<HorseTestsService> logger, IFilePr
 
         if (!HorseTestsFile.TryParse(text, out var file, out var error)) throw new FatalLoadException($"horse_tests.json: {error}");
         Set(file);
+        await monsters.LoadAsync(token); // all files of the start are read side by side: ensure the table is ready
         foreach (var monster in file.Hunts.Select(h => h.Monster).Concat(file.Tests.SelectMany(t => t.Monsters)).Distinct())
         {
             if (monsters.GetMonster(monster) is null) throw new FatalLoadException($"horse_tests.json: the monster {monster} is not in the table");

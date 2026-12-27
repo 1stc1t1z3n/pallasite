@@ -26,7 +26,11 @@ internal sealed record StopAct(int Line) : Act(Line);
 
 internal sealed record AgainAct(int Line) : Act(Line);
 
-internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else) : Act(Line);
+internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else) : Act(Line)
+{
+    /// <summary>The saved names its condition asks and what each holds when it is true (yes 1, no 0, else -1), for the checks of the compiler</summary>
+    public (string Name, int Holds)[] Asks { get; init; } = [];
+}
 
 internal sealed record ChooseAct(int Line, ScriptOption[] Options) : Act(Line);
 
@@ -47,7 +51,7 @@ internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(L
 /// </summary>
 internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line);
 
-internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear }
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel }
 
 /// <param name="Flag">The saved name that counts it, or null for a talk</param>
 /// <param name="Npcs">Whom to talk to (one person, who may have several numbers), or whom to bring the <paramref name="Item"/> to</param>
@@ -55,6 +59,14 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
 {
     /// <summary>What is to be worn: one number, or one for each class and path (<see cref="ScriptArg.Item"/>)</summary>
     public uint[] Worn { get; init; } = [];
+
+    /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
+    public int Party { get; init; }
+
+    /// <summary>For a duel: the lowest level of the other one, and whether he must be of another account</summary>
+    public int OtherLevel { get; init; }
+
+    public bool OtherAccount { get; init; }
 }
 
 internal sealed class ScriptStep
