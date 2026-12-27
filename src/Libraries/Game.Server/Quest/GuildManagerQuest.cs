@@ -25,7 +25,7 @@ public class GuildManagerQuest : Quest
 
     public override void Init()
     {
-        foreach (var npc in _options.ManagerNpcs) RegisterNpcClickEvent("Guild", npc, TalkAsync);
+        foreach (var npc in _options.ManagerNpcs) RegisterNpcClickEvent("Guild", npc, TalkAsync, label: Texts.Quests.GuildButton);
     }
 
     private void Say(Pallasite.API.Text text, params object[] args)

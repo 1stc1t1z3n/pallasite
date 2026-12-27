@@ -24,7 +24,7 @@ public class QuizQuest : Quest
 
     public override void Init()
     {
-        if (_options.Enabled && _options.EntryNpc != 0) RegisterNpcClickEvent("Quiz", _options.EntryNpc, TalkAsync);
+        if (_options.Enabled && _options.EntryNpc != 0) RegisterNpcClickEvent("Quiz", _options.EntryNpc, TalkAsync, label: Texts.Quests.QuizButton);
     }
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)
