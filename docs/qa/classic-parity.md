@@ -18,6 +18,7 @@ The short name in the Source column is a link to the page.
 | DIFFERENT ON PURPOSE | A decision, written where the row says |
 | WRONG | A public source or our own check says otherwise |
 | MISSING | The server does not have the rule |
+| not public | No public page gives the number; the operator's data or our choice decides |
 | UNKNOWN | No reliable answer. A test of ours may still pin our choice |
 
 - The sources are public wikis and player guides. Most describe **today's** game, which is not always the classic one. A
@@ -121,7 +122,7 @@ The short name in the Source column is a link to the page.
 | Fear | plain hits and arrows on the holder do 2, 15, 24 and 37 % less at level 1, M1, G1 and P, and arrows miss by as much; skills are not touched; aggressive monsters of his level or lower leave him alone | [fear] | the same, times the skill power factor (1 % at level 1); which bit of a monster's immunity flags is terror has no public source; `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `AggressiveMonsterTests`, `E2E/StanceSkillTests` | PROVEN |
 | Berserk: damage received | plain hits and arrows on the user do about 1, 10, 20 and 30 % more at level 1, M1, G1 and P | [berserk] | 25 % times the skill power factor: 1, 12, 20 and 31 %; `Game:Battle:BerserkDamageTakenPercent` | `StanceRulesTests.BerserkBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
 | Blessing | less physical damage taken | [blessing] | the row's `RESIST_NORMAL`, on plain hits and shots, once | `E2E/StanceSkillTests` | TESTED |
-| Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
+| Skill power by level | a class skill's constant at each level: 0.05 at 1, 0.50 at M1, 0.82 at G1, 1.25 at P | [skillpower] | the same value at every level, level 0 being 0; `S/Skills/SkillFormula.cs` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | CONFIRMED |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
 
@@ -134,7 +135,7 @@ The short name in the Source column is a link to the page.
 | Poison and regeneration | poison stops it | no public source | it stops, and so does a stun; the clock goes on | `NaturalRecoveryTests.Poison_StopsTheRecovery_OfTheLifeAndTheSpirit` | TESTED |
 | Red potions | 300, 800, 1,200 HP | [potion] | from the item data | `PotionRulesTests`, `E2E/PotionTests` | TESTED |
 | How fast a potion gives back | each second at most 7 % of the maximum, HP and SP; what does not fit is lost | no public source | `S/PlayerUtils/Potions.cs:9` | CP `OtherConfirmedNumbers`, `PotionRulesTests` | TESTED |
-| Red potions on the first login | a new character gets some; no public page gives the count | [potion] | 20 small ones (27001) in the shipped kit, with the character; `Game:NewCharacter:Items` | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | UNKNOWN |
+| Red potions on the first login | the first apprentice chest holds 20 small ones, beside other things | [apprentice] | the same count (27001), in the shipped kit that comes with the character, `Game:NewCharacter:Items`; the chest is not built | `NewCharacterOptionsTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | Those potions cannot be traded | not tradeable | [potion] | bound with the character (`Bound` on the row and in the kit): no trade, drop, sale, storage, shop or market; a bound stack never joins another | `E2E/ClassicBasicsTests` | TESTED |
 | Monster regeneration | from the first damage, every few seconds, during the fight too | no public source | only out of combat (owner's decision), and off by default; `docs/design/monster-regeneration.md`; `GameOptions` | `MonsterRegenTests` | DIFFERENT ON PURPOSE |
 
@@ -176,7 +177,7 @@ The short name in the Source column is a link to the page.
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
 | A scroll that raises the smith's chance | the Dragon Scroll: 10 % more than the smith, a failure takes one grade and does not destroy; the Blacksmith's Handbook more, no number | [dragon] | the kind `table N` of `refine_scrolls.txt` (the step's chance plus N points, at most 100; the server ships no scrolls file); `S/PlayerUtils/ItemRefinement.cs` | `RefineTablesTests`, `E2E/ItemTests` | TESTED |
 | A scroll that keeps the level on failure | the magic stone: on a failure the item is neither destroyed nor lowered | [magic-stone] | the kind `stone` of `refine_scrolls.txt`: the table's chance, the item stays, the stone, materials and yang are spent; its own movement reason (`UpgradeKept`); `S/PlayerUtils/RefineTables.cs`, `S/PlayerUtils/ItemRefinement.cs` | `CP` `AMagicStoneKeepsTheItem`, `ItemRefinementTests.Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce`, `E2E/ItemTests.Refine_WithAMagicStone_AFailureKeepsTheItemAsync` | PROVEN |
-| Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
+| Chances and materials of each step | the exact chances are not known | [upgrade], [smith] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | not public |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
 | Percent bonus to maximum HP and SP | adds at most 3,500 HP and 800 SP | no public source | `S/World/Entities/PlayerEntity.cs:579` | `EquipmentBonusTests` | TESTED |
 | Sash absorption | 25 % today | - | 20 % (owner's decision); `docs/design/game-loop-and-balance.md` | `SashCapTests` | DIFFERENT ON PURPOSE |
@@ -185,7 +186,7 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| Bag | pages of 45; the number of pages is not on a public page | no public source | 4 pages: the server's own choice; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | UNKNOWN |
+| Bag | 4 pages of 45; the first two are free, the third and fourth are opened with an item | [inventory] | 4 pages, all open: our choice; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | DIFFERENT ON PURPOSE |
 | Largest stack | 200 | no public source | `S/PlayerUtils/Inventory.cs:426` | CP `OtherConfirmedNumbers` | TESTED |
 | Most yang held | 1,999,999,999 | [shop] | `S/YangLimit.cs:12` | CP `YangAndShopLimits`, `YangLimitTests` | PROVEN |
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | TESTED |
@@ -221,7 +222,7 @@ The short name in the Source column is a link to the page.
 | Stolen life and aggression | the life a steal takes on top is not part of the hit | no public source | the weight of a hit is its damage; the steal is not added; `S/World/Entities/Entity.cs` | `MonsterAggroTests.TheLifeStolenOnTopOfAHit_IsNotCountedForTheAggression` | TESTED |
 | After giving up | walks back to where it was last hit; when the target was too far it stays; followers more than 10 m away go to the leader | no public source | `S/World/AI/SimpleBehaviour.cs` | `AggressiveMonsterTests.ItWalksBackToWhereItWasLastHit_NotToWhereItWasBorn`, `.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | TESTED |
 | Respawn | each place has its own clock that fills what is missing: full at the start, the first turn after its `time` plus 0 to 16 s, then every `time` seconds, not counted from the kill; a group is missing once the body of the leader it came with is gone, whatever the rest does; no limit on the groups left over | no public source | the same, on by default (`Game:Respawn:Classic`): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`. As a technical protection a place keeps at most 10 of its largest groups without a leader. Off: a group comes back when all of it is dead | `ClassicRespawnTests` | TESTED |
-| How long a body stays | not on a public page | no public source | 5 s: the server's own choice; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN |
+| How long a body stays | not on a public page | no public source | 5 s: our choice; `S/World/Entities/MonsterEntity.cs:256` | - | not public |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `GameOptions` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | TESTED |
 | Monster skills: when one is used and where it hits | bosses have one or two skills, shown only by their motion | no public source | at an attack within the plain range +15 %, two slots in order, 50 % each, a cooldown each; hits at points ahead fixed at the start; on for the classic bosses; `S/Skills/MonsterSkillCaster.cs` | `MonsterSkillTests`, `E2E/MonsterSkillTests` | TESTED |
@@ -238,7 +239,7 @@ The short name in the Source column is a link to the page.
 | Nothing lost in town or to a player | yes | [exp] | `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests.WhatTheRuleSpares_LosesNothingAsync` | PROVEN |
 | Chance of losing, lowest level | 1 death in 3, from level 10 | no public source | `GameOptions` | `DeathLossTests` | TESTED |
 | Reviving in town, HP, protection | 7 s; 50 HP; 5 s of protection after "here", ended by the first attack | no public source | `GameOptions` | CP `OtherConfirmedNumbers`, `RestartRulesTests` | TESTED |
-| Wait before reviving here | not on a public page | no public source | 10 s: the server's own choice; `GameOptions` | `RestartRulesTests` | UNKNOWN |
+| Wait before reviving here | 10 s | [hitpoints] | the same; `GameOptions` | `RestartRulesTests` | CONFIRMED |
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | TESTED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; `Game:Death:HalfLossItems` lists the items (none by default) that halve it when worn in a special place, after the cap, not used up; `S/World/Entities/PlayerEntity.cs` (`SettleDeathLoss`) | `DeathLossTests`, `E2E/DeathLossTests` | TESTED |
@@ -316,7 +317,7 @@ The short name in the Source column is a link to the page.
 | Horse Riding Manual | from rider level 50, 50 % gives 1 riding point, always used up, a wait of 18 to 30 hours only after a success, refused with 20 unspent points or when every riding skill is at the top, the book that skips a wait works, no experience, no horse needed | no public source | the same, the numbers are options (`Game:Horse:Manual*`, our choice as default); the manual, the point, the wait and the used-up book are written in one unit | `E2E/RidingSkillsTests` | TESTED |
 | Riding skills: learning | one point raises one skill by 1 from level 0, from 17 a step may jump to M1 and M1 is the end, a skill path must be chosen, a reset of the class skills does not touch them | no public source | the same; Horseback Slash, Horse Stump, Power Wave, and Arrow Storm for the ninja | `E2E/RidingSkillsTests` | TESTED |
 | Riding skills: the manual's refusal for the full class | refused when the class's three skills add up to 60 | no public source | refused when every riding skill the class can learn is at M1: for the ninja that is four skills, 80 | - | DIFFERENT ON PURPOSE |
-| Riding skills: use and strength | only on a military horse, and then the only skills that work; strength, SP and waits not known | no public source | the horse is checked; the strength is the skill table's: a row with no numbers is learnt but refuses its use with a text (no default that pretends to be classic) | `E2E/RidingSkillsTests` | UNKNOWN |
+| Riding skills: use and strength | Horseback Slash from level 50, Horse Stump from 52, Power Wave from 55, the ninja's Arrow Storm from 50; strength, SP and waits are not public | [horse] | used only on a military horse, and then the only skills that work (no public source); the lowest levels and the strength are the skill table's: a row with no numbers is learnt but refuses its use with a text | `E2E/RidingSkillsTests` | not public |
 
 ## 16. The rest that is missing
 
@@ -338,7 +339,7 @@ The short name in the Source column is a link to the page.
 | Ore in jewellery: places, ores, bonus, time | a diamond opens one of 3 places and can fail; an ore of the piece's material raises its fixed bonuses; 24, 12 and 6 h, only while worn | [mining] | `docs/design/ore-in-jewellery.md`; 10, 20 and 40 % in all, the chances 50 and 90, 80, 70 % are our choice; `ItemDropPersistenceTests.Jewellery`, `E2E/JewelleryTests`; the client's tooltip is not checked | TESTED |
 | Mining: the smelter on guild land, the change of the kind of a vein | a guild smelter keeps a cut | [mining] | none | MISSING |
 | Biologist: the steps | long quests from level 30: pieces from monsters, a wait between hand-ins, a chance that a piece is accepted, a lasting bonus | [biologist] | `S/Quest/BiologistQuest.cs` and the operator's `biologist.json` (none by default, no table ships); all in the quest's state | `BiologistRulesTests`, `E2E/BiologistTests` | TESTED |
-| Biologist: our numbers | the real chances and waits are the operator's | no public source | 60 % accepted, 90 % with the raising item, 22 h wait, drops 5 % and 1 %: suggestions in `S/Biologist/BiologistFile.cs` | `BiologistRulesTests` | UNKNOWN |
+| Biologist: our numbers | one hand-in a day, a failed one too; the chances are not public | [biologistde] | a wait of 24 hours (it comes with the change of the Biologist's script); 60 % accepted, 90 % with the raising item, drops 5 % and 1 % are suggestions, the operator's file decides; `S/Biologist/BiologistFile.cs` | `BiologistRulesTests` | not public |
 | Biologist: where the bonus is given | not settled by a public page | no public source | at the Biologist, when the soul stone of the step is handed in (no second NPC); the bonus is kept in a transformation and counts as its own, with no limit | `E2E/BiologistTests` | DIFFERENT ON PURPOSE |
 | Marriage: the engagement | at the Old Lady, both level 25 or more and at most 15 apart, one kingdom, one Engagement Ring each; the asker pays 1,000,000 yang; the partner has 30 s to say yes; each gets a Wedding Ring | [marriage] [ring] | `Marriages/MarriageRules.cs`, `PlayerEntity.EngageAsync` in one write unit for both; `MarriageRulesTests`, `ItemDropPersistenceTests.Pair*`, `E2E/MarriageEngageTests` (every condition fails once with nothing spent) | TESTED |
 | Marriage: the divorce | the village guardian, after 24 h; together 500,000 yang each, alone 1,000,000 yang from the one who asks; the rings stay in the bag; a leftover ring is taken for nothing | [marriage] | `PlayerEntity.DivorceTogetherAsync`, `DivorceAloneAsync`, `HandInRingAsync`; `E2E/MarriageDivorceTests` | TESTED |
@@ -418,6 +419,12 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [silverkey]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Key
 [quiz]: https://en-wiki.metin2.gameforge.com/index.php/OX-Competition
 [quizde]: https://de-wiki.metin2.gameforge.com/index.php/OX
+[skillpower]: https://de-wiki.metin2.gameforge.com/index.php/Vorlage:F%C3%A4higkeitskonstante
+[apprentice]: https://de-wiki.metin2.gameforge.com/index.php/Lehrlingstruhe
+[smith]: https://de-wiki.metin2.gameforge.com/index.php/Dorfschmied
+[inventory]: https://de-wiki.metin2.gameforge.com/index.php/Inventar
+[hitpoints]: https://de-wiki.metin2.gameforge.com/index.php/Trefferpunkte
+[biologistde]: https://de-wiki.metin2.gameforge.com/index.php/Die_Forschung_des_Biologen
 [goldchest]: https://en-wiki.metin2.gameforge.com/index.php/Gold_Treasure_Chest
 [silverchest]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Treasure_Chest
 [goldkeyde]: https://de-wiki.metin2.gameforge.com/index.php/Goldener_Schl%C3%BCssel

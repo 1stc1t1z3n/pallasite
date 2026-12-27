@@ -65,15 +65,15 @@ public static class SkillFormula
     }
 
     /// <summary>
-    /// k of a class skill: power of the skill level (percent) * max level / 100, as the original server does.
+    /// k of a class skill: power of the skill level (percent) * max level / 100.
     /// Max level is 1 for class skills, so M1 gives 0.5 and P gives 1.25.
     /// </summary>
     public static double ClassSkillK(int level, int maxLevel) =>
         SkillPowerByLevel[Math.Clamp(level, 0, SkillPowerByLevel.Length - 1)] * maxLevel / 100.0;
 
     /// <summary>
-    /// Skill power (percent) per skill level 0..40, from the original server's <c>locale</c> table in the
-    /// common database (key <c>SKILL_POWER_BY_LEVEL</c>, the same for every job).
+    /// Skill power (percent) per skill level 0..40, from
+    /// https://de-wiki.metin2.gameforge.com/index.php/Vorlage:Fähigkeitskonstante
     /// </summary>
     // ponytail: constant, load it from data if a server ever needs a different table
     private static ReadOnlySpan<byte> SkillPowerByLevel =>
