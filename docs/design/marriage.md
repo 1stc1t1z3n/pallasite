@@ -73,7 +73,9 @@ Planner is not married; the preparations cost 1,000,000 yang. What we add is for
   it. So a restart, a crash between the two or both being offline lose nothing: the owed rows are paid at the next login or at the Old Lady, one with a full
   bag too. The ring part waits while the character has a new pair or no Wedding Ring in the bag.
 - **An empty hall** (our choice): with nobody in it nor on the way for `EmptyHallSeconds` (120) it closes. The pair stays engaged, nothing is refunded, and it
-  waits `EmptyHallPauseSeconds` (300) before it opens another, so a few accounts cannot hold every hall.
+  waits `EmptyHallPauseSeconds` (300) before it opens another, so a few accounts cannot hold every hall. The pause is held by one process (a restart or
+  another process does not know it). If neither of the two is in the game when the hall empties and the process restarts before one of them is seen, the
+  time is still on the row: the pair is annulled with a refund once it is over, instead of staying engaged.
 - **Restart.** The copies are gone. Another process may hold the hall of a row, so a row is annulled only by the **time rule**: once `CeremonyUntil` is over
   (the process that ends a hall early does it at once). Until then the Old Lady says the wedding is still booked.
 - **No harm** (our choice): no player can hurt another in a hall.

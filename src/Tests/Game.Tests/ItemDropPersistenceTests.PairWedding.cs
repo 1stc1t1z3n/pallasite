@@ -211,6 +211,37 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task AHallEmptiedForAPairMarriedMeanwhile_ChangesNothingAsync()
+    {
+        using var p = await WeddingOverAsync();
+        (await PlayerEntity.PairUnitAsync(p.A, default, p.B, default, PairChangeKind.Marry, PairNow)).Should().Be(PlayerEntity.PairOutcome.Done);
+
+        (await PlayerEntity.PairUnitAsync(p.A, default, null, default, PairChangeKind.Vacate, PairNow, OTHER_PLAYER)).Should().Be(PlayerEntity.PairOutcome.Refused);
+
+        (await PairRowsAsync()).Should().ContainSingle().Which.State.Should().Be(MarriageState.Married);
+        (await OwedRowsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ARestartBeforeAnEmptiedHallIsWritten_LeavesThePairBooked_ThenAnnulsWithARefundAsync()
+    {
+        using var p = await TwoWithRingsAsync();
+        (await EngageAsync(p)).Should().Be(PlayerEntity.PairOutcome.Done);
+        (await PlayerEntity.PairUnitAsync(p.A, default, p.B, default, PairChangeKind.Ceremony, DateTime.UtcNow.AddHours(1))).Should().Be(PlayerEntity.PairOutcome.Done);
+
+        // a new process: it knows of no hall and no emptied one, only the row
+        await Marriages(p.A, p.B).EnterAsync(p.A);
+        (await PairRowsAsync()).Should().ContainSingle().Which.CeremonyUntil.Should().NotBeNull("another process may hold the hall");
+
+        await _db.Marriages.ExecuteUpdateAsync(s => s.SetProperty(x => x.CeremonyUntil, (DateTime?)DateTime.UtcNow.AddMinutes(-1)), TestContext.Current.CancellationToken);
+        await Marriages(p.A, p.B).EnterAsync(p.A);
+        await Marriages(p.A, p.B).EnterAsync(p.B);
+
+        (await PairRowsAsync()).Should().BeEmpty();
+        (await OwedRowsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ADivorceBeforeTheAnswerAtThePlanner_LeavesNoWeddingToMake_AndAnEmptyHallClearsOnlyTheTimeAsync()
     {
         using var p = await TwoWithRingsAsync();

@@ -34,6 +34,9 @@ internal sealed partial class MarriageService
         public DateTime Until { get; } = until;
         public MonsterEntity? Planner { get; set; }
 
+        /// <summary>The vows were said in this hall</summary>
+        public bool Married { get; set; }
+
         /// <summary>Since when nobody is in the hall nor on the way; null while somebody is</summary>
         public DateTime? EmptySince { get; set; }
 
@@ -265,22 +268,20 @@ internal sealed partial class MarriageService
     {
         wedding.Copy.Closing = true;
         _weddings.Remove(wedding.RowId);
-        var seen = false;
+        if (wedding.Married) return; // the vows were said: the row holds no time any more
+
+        // noted even with neither of the two here: the next one seen takes the time off the row
+        _vacated.Add(wedding.RowId);
+        _paused[wedding.RowId] = Now.AddSeconds(Options.EmptyHallPauseSeconds);
+        var written = false;
         foreach (var id in new[] { wedding.First, wedding.Second })
         {
             if (world.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false, Marriage: { State: MarriageState.Engaged } view } player || view.RowId != wedding.RowId) continue;
             player.SendText(Texts.Marriage.HallEmpty);
-            if (seen) continue;
-            seen = true;
-            _vacated.Add(wedding.RowId);
-            _paused[wedding.RowId] = Now.AddSeconds(Options.EmptyHallPauseSeconds);
+            if (written) continue;
+            written = true;
             _ = SettleAsync(player);
         }
-
-        if (seen) return;
-        // neither is here: a married pair has nothing left to do, which the next look sees by its state
-        _vacated.Add(wedding.RowId);
-        _paused[wedding.RowId] = Now.AddSeconds(Options.EmptyHallPauseSeconds);
     }
 
     private async Task VacateAsync(PlayerEntity player, MarriageView view)
@@ -288,7 +289,9 @@ internal sealed partial class MarriageService
         var outcome = await PlayerEntity.PairUnitAsync(player, default, null, default, PairChangeKind.Vacate, Now, view.PartnerId);
         if (outcome == PlayerEntity.PairOutcome.Refused)
         {
+            _vacated.Remove(view.RowId);
             await EnterAsync(player);
+            if (player.Marriage is { State: MarriageState.Married }) _paused.Remove(view.RowId); // married meanwhile: no hall to wait for
             return;
         }
 

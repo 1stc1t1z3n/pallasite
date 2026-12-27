@@ -242,6 +242,7 @@ public class MarriageQuest : Quest
             if (outcome == PlayerEntity.PairOutcome.Done)
             {
                 service.NotePairChanged();
+                wedding.Married = true;
                 foreach (var one in new[] { asker, partner })
                 {
                     if (one.Marriage is not { } now || now.RowId != view.RowId) continue;
