@@ -124,7 +124,7 @@ public sealed class QuestScriptTests
     [InlineData("experience 100", "experience 51% of missing", "hunt.quest, line 35, column 21: a part of the missing experience goes from 1 to 50%.")]
     [InlineData("experience 100", "add 1 to bells", "hunt.quest, line 35, column 30: there is no variable called 'bells' in this quest.")]
     [InlineData("saved tries number 0 to 9", "server tries = \"Bells\"", "hunt.quest, line 9, column 16: a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.")]
-    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once', 'daily' or it 'repeats': only one of them.")]
+    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once', 'daily', 'each time' or it 'repeats': only one of them.")]
     [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
     [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
     [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
@@ -223,6 +223,101 @@ public sealed class QuestScriptTests
     {
         Good.Should().Contain(from);
         Compile(Good.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Equal(fault);
+    }
+
+    private static readonly string Hunts = """
+        // Two hunts.
+        quest hunt "Caçada" | "Hunt"
+
+        monster boar = 178
+        monster alpha = 105
+        monster pack = 101, 102
+
+        start {
+            by itself
+            offer {
+                tell "Escolhe." | "Choose."
+            }
+        }
+
+        hunt 7: kill 10 boar or 5 alpha {
+            experience 10% of level 7
+            yang 800 to 2000
+        }
+
+        hunt 9: kill 3 pack "Matilha" | "Pack" {
+            experience 2 to 5% of missing
+        }
+        """.ReplaceLineEndings("\n");
+
+    [Fact]
+    public void ARowOfHunts_IsReadWhole()
+    {
+        var (quest, faults) = Compile(Hunts);
+
+        faults.Should().BeEmpty();
+        var script = quest!.Script!;
+        (script.From, script.ByItself, script.MinLevel, quest.Start.MinLevel).Should().Be(("", true, 7, 7));
+        script.Hunts.Select(h => (h.Level, h.Pay.GoesOn, string.Join(",", h.Kinds.Select(k => script.Steps[k.Step].Name)))).Should().Equal((7, true, "hunt_7_boar,hunt_7_alpha"), (9, false, "hunt_9_pack"));
+        var (first, second) = (script.Pays[0].Reward, script.Pays[1].Reward);
+        (first.YangFrom, first.Yang, first.PercentOfLevel, first.OfLevel, first.PercentOfMissing).Should().Be((800u, 2000u, 10, 7, 0));
+        (second.ExperienceFrom, second.PercentOfMissing, second.Experience).Should().Be((2u, 5, 0u));
+        script.Texts["hunt_7_boar.option"].Pt.Should().Be("10 {monster:178}");
+        script.Texts["hunt_9_pack.option"].Should().Be(new Pallasite.Game.TextPair("3 Matilha", "3 Pack"));
+        ScriptTools.Describe(script, pt: false, Substitute.For<IMarkNames>()).Should().Contain("comes by itself").And.Contain("Level 7: kill 10  (178); or kill 5  (105). Prize: 10% of the experience of level 7, 800 to 2000 yang");
+        ScriptTools.Format(Hunts + "\n").Should().Be(Hunts + "\n");
+    }
+
+    [Theory]
+    [InlineData("hunt 9", "hunt 7", "line 20, column 6: the levels must rise: 'hunt 7' comes after 'hunt 7'.")]
+    [InlineData("or 5 alpha", "or 5 boar", "line 15, column 27: 'boar' is there twice.")]
+    [InlineData("or 5 alpha", "or 5 alpha or 2 pack \"x\" | \"y\"", "line 15, column 6: he chooses between two kinds of monster at most.")]
+    [InlineData("or 5 alpha", "or 5 alhpa", "line 15, column 27: there is no monster called 'alhpa' in this quest. Did you mean 'alpha'?")]
+    [InlineData(" \"Matilha\" | \"Pack\"", "", "line 20, column 16: 'pack' is several monsters: write after it what they are called, \"Lobos\" | \"Wolves\".")]
+    [InlineData("yang 800 to 2000", "yang 2000 to 800", "line 17, column 18: the smaller number comes first: yang 800 to 2000.")]
+    [InlineData("10% of level 7", "51% of level 7", "line 16, column 5: a part of the experience of a level goes from 1 to 50%.")]
+    [InlineData("10% of level 7", "10% of boar", "line 16, column 23: a part of the experience is '5% of missing', of what his own level still needs, or '5% of level 20', of all that this level needs.")]
+    [InlineData("yang 800 to 2000", "take 1 boar", "line 17, column 5: 'take' cannot stand in a hunt. It holds only its prize: 'experience', 'yang', 'item', 'horse', 'add', 'notice'.")]
+    [InlineData("    by itself", "    by itself\n    level 5", "line 10, column 5: each hunt has a level of its own: take this one out.")]
+    [InlineData("    by itself", "    by itself\n    repeats", "line 10, column 5: a quest that comes by itself is done once: it cannot be 'repeats'.")]
+    [InlineData("tell \"Escolhe", "pack: \"Escolhe", "line 11, column 9: there is no person called 'pack' in this quest.")]
+    [InlineData("\"Caçada\" |", "\"A caçada do teu nível agora\" |", "line 2, column 12: the level of the hunt stands after the title ('... 7'), and a title has room for 28 letters with it.")]
+    public void WhatAHuntCannotBe_IsSaid(string from, string to, string fault)
+    {
+        Hunts.Should().Contain(from);
+        Compile(Hunts.Replace(from, to, StringComparison.Ordinal)).Faults[0].Should().Be("hunt.quest, " + fault);
+    }
+
+    [Theory]
+    [InlineData("from captain", "from captain\n    by itself", "a quest comes 'from' somebody or 'by itself', not both.")]
+    [InlineData("from captain\n    level 5", "by itself\n    level 5 otherwise \"Não.\" | \"No.\"", "nobody says it: a quest that comes by itself is not there below its level.")]
+    [InlineData("from captain", "by itself", "this quest comes by itself, so nobody is there: write 'tell'.")]
+    public void AQuestThatComesByItself_HasNobody(string from, string to, string fault) =>
+        Compile(Good.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+
+    /// <summary>What is drawn is held to the limits by its biggest number, and no limit is another one for a hunt</summary>
+    [Theory]
+    [InlineData("yang 800 to 2000", "yang 800 to 100001", "gives 100001 yang; Game:Quests:Limits:MaxYang is 100000.")]
+    [InlineData("10% of level 7", "10 to 1000001", "gives 1000001 experience; Game:Quests:Limits:MaxExperience is 1000000.")]
+    [InlineData("10% of level 7", "10 to 41% of level 7", "gives 41 % of the experience of a level; Game:Quests:Limits:MaxExperiencePercent is 40.")]
+    public void WhatIsDrawn_IsHeldToTheLimits(string from, string to, string fault)
+    {
+        var (quest, faults) = Compile(Hunts.Replace(from, to, StringComparison.Ordinal));
+        faults.Should().BeEmpty();
+        var report = new ContentReport();
+
+        QuestDefinitionChecks.Check(quest!, null, null, null, new QuestLimits { MaxExperiencePercent = 40 }, new HashSet<uint>(), report);
+
+        report.Faults.Should().ContainSingle().Which.Message.Should().EndWith(fault);
+    }
+
+    [Fact]
+    public void AFile_Has48Hunts_AndNotOneMore()
+    {
+        string Many(int count) => Hunts[..Hunts.IndexOf("hunt 7", StringComparison.Ordinal)] + string.Join("\n", Enumerable.Range(1, count).Select(n => $"hunt {n}: kill 1 boar or 1 alpha {{\n    yang {n}\n}}\n"));
+
+        Compile(Many(48)).Faults.Should().BeEmpty();
+        Compile(Many(49)).Faults.Should().ContainSingle().Which.Should().EndWith("a quest has 48 hunts at most. Put the others in a second quest, with 'after hunt' in its 'start'.");
     }
 
     /// <summary>The words of a round: the monsters of the level, a number of the server, a notice, a part of the experience</summary>
@@ -1036,7 +1131,7 @@ public sealed class QuestScriptTests
     public void TheExamplesOfThePageForWriters_AreRightAndInForm()
     {
         var all = Documented();
-        all.Should().HaveCount(4);
+        all.Should().HaveCount(6);
         foreach (var (name, script) in all)
         {
             Compile(script, name).Faults.Should().BeEmpty(name);

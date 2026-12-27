@@ -292,6 +292,10 @@ internal sealed partial class ScriptCompiler
                     if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{left:{name}}} takes no words: it is a time, such as '1 h 5 min'.");
                     Place(body, new ScriptArg(null, null) { Until = (q, run) => run?.Get(moment.Name) ?? q.State.GetFlag(moment.Name) });
                     break;
+                case "left" when _periods.TryGetValue(word.Text, out var period):
+                    if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{left:{name}}} takes no words: it is a time, such as '1 h 5 min'.");
+                    Place(body, new ScriptArg(null, null) { Until = (q, run) => q.IsOn(period, run?.Now) ? q.PeriodOf(period).End : 0 });
+                    break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
                     var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - ScriptQuest.DoneOf(q, null, goal)), null);

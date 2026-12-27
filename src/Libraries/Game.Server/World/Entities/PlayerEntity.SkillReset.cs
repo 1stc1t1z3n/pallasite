@@ -41,6 +41,68 @@ public partial class PlayerEntity
         GameEventManager.RunWithoutWaiting(window.AskAsync(document), _logger);
     }
 
+    /// <summary>
+    /// The Book of Forgetfulness: one point off the class skill in its first socket, and the point is his again. Only a learned skill that is not
+    /// a Master yet (public wiki); anything else keeps the book. The book, the skill and the points in one unit
+    /// </summary>
+    internal async Task ReadForgettingBookAsync(ItemInstance book)
+    {
+        if (Dead || SkillResetInFlight || Skills is not PlayerSkills skills) return;
+        var id = (ESkill)book.Sockets[0];
+        if (!skills.Forgettable().Contains(id) || skills[id] is not Skill skill)
+        {
+            this.SendText(Texts.Skills.ForgetNothing);
+            return;
+        }
+
+        if (skill.MasterType != ESkillMasterType.NORMAL)
+        {
+            this.SendText(Texts.Skills.ForgetMaster);
+            return;
+        }
+
+        ESkillLevel? read = null; // what the effect found: the skill is looked at again there
+        var refused = false;
+        SkillResetInFlight = true; // the point cannot be spent before it is safe
+        try
+        {
+            await UseOneAsync(book,
+                effect: () =>
+                {
+                    if (skills[id] is not Skill { MasterType: ESkillMasterType.NORMAL, Level: > ESkillLevel.UNLEARNED } now)
+                    {
+                        refused = true; // the throw leaves the unit unwritten and the book stays
+                        throw new InvalidOperationException("the book has nothing to forget");
+                    }
+
+                    read = now.Level;
+                    skills.SetLevel(id, now.Level - 1);
+                    AddPoint(EPoint.SKILL, 1);
+                    SaveSkill(now);
+                    SavePlayerSnapshot();
+                },
+                undo: () =>
+                {
+                    if (read is not { } level) return;
+                    skills.SetLevel(id, level);
+                    SetPoint(EPoint.SKILL, (uint)Math.Max(0, (int)GetPoint(EPoint.SKILL) - 1));
+                });
+        }
+        catch (InvalidOperationException) when (refused)
+        {
+            this.SendText(Texts.Skills.ForgetNothing);
+            return;
+        }
+        finally
+        {
+            SkillResetInFlight = false;
+        }
+
+        skills.Send();
+        this.SendPoints();
+        this.SendText(Texts.Skills.Forgot, skills.NameOf(id));
+    }
+
     /// <summary>One document, the skill, its points and the promise, in one unit. The answer may come much later: the document and the skill are looked at again</summary>
     internal async Task ResetSkillWithAsync(ItemInstance document, ESkill id)
     {

@@ -13,6 +13,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Extensions;
+using Pallasite.API.Features;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
@@ -62,6 +63,7 @@ internal sealed class QuestPlay : IDisposable
     private Task _running = Task.CompletedTask;
     private readonly QuestPlayOptions _options;
     private readonly Dictionary<string, QuestPlace> _places;
+    private readonly Seasons _seasons;
     private bool _borrowed; // the services belong to the play this one came from
 
     internal IServiceProvider Services => _services;
@@ -75,6 +77,7 @@ internal sealed class QuestPlay : IDisposable
     {
         (_services, Script, Dice, _clock, _say, _key, _options) = (services, script, dice, clock, say, $"file:{script.Id}", options);
         _places = services.GetRequiredService<IOptions<GameOptions>>().Value.Quests.Places;
+        _seasons = (Seasons)services.GetRequiredService<IEventPeriods>();
         _connection = new PlayConnection(new PlayServer(clock)) { Locale = Languages.Code(options.Language), Told = say };
         _map = new PlayMap(services.GetRequiredService<IWorld>()) { Name = EmptyMap };
         var level = options.Level == 0 ? (byte)Math.Clamp(script.MinLevel, 1, 255) : options.Level;
@@ -132,6 +135,7 @@ internal sealed class QuestPlay : IDisposable
             .AddKeyedSingleton<IRedisStore, InMemoryRedisStore>(CacheStoreType.SHARED).AddKeyedSingleton<IRedisStore, InMemoryRedisStore>(CacheStoreType.SERVER)
             .RemoveAll<IDeleteCodeChecker>().RemoveAll<ISanctionService>().RemoveAll<IAccountLanguageWriter>().RemoveAll<IHttpClientFactory>() // nor is the auth server of the realm's settings asked anything
             .Replace(ServiceDescriptor.Singleton<TimeProvider>(clock))
+            .Replace(ServiceDescriptor.Singleton<IEventPeriods>(p => new Seasons(p.GetRequiredService<Periods.EventPeriods>(), clock)))
             .Replace(ServiceDescriptor.Singleton<IFileProvider>(_ => new PlayFiles(folder, id, options.Data)))
             .Configure<GameOptions>(o =>
             {
@@ -176,6 +180,7 @@ internal sealed class QuestPlay : IDisposable
     {
         QuestTimers.CancelAll(_player);
         _clock.Restart();
+        _seasons.Restart();
         Dice.Laid.Clear();
         Dice.Decides = null;
         var play = new QuestPlay(_services, Script, _options, Dice, _clock, _say) { _borrowed = true };
@@ -228,6 +233,7 @@ internal sealed class QuestPlay : IDisposable
     /// <summary>A saved name as the script writes its value</summary>
     public string Shown(string flag, int value)
     {
+        if (flag == ScriptDefinition.RoundAt) return value >= Quest.PeriodOf(Script.During!).Start ? "in this period" : "before this period";
         if (!Script.Variables.TryGetValue(flag, out var saved)) return value.ToString(CultureInfo.InvariantCulture);
         if (saved.Time) return value == 0 ? "0" : value - Quest.Now is var left && left > 0 ? $"in {ScriptQuest.Lasting(left)}" : "over";
         return saved.Words?.FirstOrDefault(w => w.Value == value).Key ?? value.ToString(CultureInfo.InvariantCulture);
@@ -235,7 +241,7 @@ internal sealed class QuestPlay : IDisposable
 
     /// <summary>Where the player is, for whoever wants to know if he was there before: moments as what is left of them, and one that is over as any other that is</summary>
     public string Standing() => $"{State.Name}|{_player.Player.SkillGroup}|{_player.Player.HorseLevel}|" + string.Join(',', State.Flags.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f =>
-        $"{f.Key}={(f.Key == "day" ? Math.Max(-1, f.Value - _player.QuestDay) : Script.Variables.GetValueOrDefault(f.Key) is { Time: true } ? Math.Max(-1, f.Value - Quest.Now) : f.Value)}"));
+        $"{f.Key}={(f.Key == "day" ? Math.Max(-1, f.Value - _player.QuestDay) : f.Key == ScriptDefinition.RoundAt ? f.Value >= Quest.PeriodOf(Script.During!).Start ? 1 : 0 : Script.Variables.GetValueOrDefault(f.Key) is { Time: true } ? Math.Max(-1, f.Value - Quest.Now) : f.Value)}")) + string.Concat(Script.Periods.Select(p => $"|{Quest.IsOn(p, null)}"));
 
     public (string State, KeyValuePair<string, int>[] Flags) Saved => (State.Name, [.. State.Flags]);
 
@@ -438,12 +444,46 @@ internal sealed class QuestPlay : IDisposable
         return null;
     }
 
-    public void Letter() => Follow(Quest.OpenLetterAsync());
+    public string? Letter()
+    {
+        if (_player.CurrentQuest is not null) return "a talk waits for his answer";
+        Follow(Quest.OpenLetterAsync());
+        return null;
+    }
+
+    /// <summary>The line of a quest that comes by itself, while it waits for his click</summary>
+    public string? Waiting => Quest.Waiting;
+
+    /// <summary>He is as old as the quest asks, or the hunt that comes next</summary>
+    public void GrowUp()
+    {
+        if (_player.Player.Level < Quest.MinLevel) SetLevel((byte)Quest.MinLevel);
+    }
 
     public void Wait(TimeSpan time)
     {
         _clock.Pass(time);
-        if (_away is null) _services.GetRequiredService<QuestTimers>().Update();
+        if (_away is not null) return;
+        _services.GetRequiredService<QuestTimers>().Update();
+        Quest.TickArrow(); // what the server looks at once a second
+    }
+
+    /// <summary>Time in which the server has not looked at anything yet</summary>
+    internal void PassUnseen(TimeSpan time) => _clock.Pass(time);
+
+    public bool AnyPeriodIsOn => Script.Periods.Any(p => Quest.IsOn(p, null));
+
+    /// <summary>A period of the script ends now, or the next one of its name begins, as when the operator writes the dates of another year</summary>
+    /// <param name="period">Its name in the script</param>
+    public string? Season(string period, string what)
+    {
+        if (!Script.PeriodNames.TryGetValue(period, out var name)) return $"'{period}' is no period of the script: {string.Join(", ", Script.PeriodNames.Keys)}";
+        if (what is not ("on" or "over")) return $"period {period} on, or period {period} over";
+        if (Quest.IsOn(name, null) == (what == "on")) return $"it is {what} already";
+        if (what == "over") _seasons.End(name);
+        Wait(TimeSpan.FromSeconds(1)); // who accepted in this second accepted before the next one
+        if (what == "on") _seasons.Begin(name);
+        return null;
     }
 
     public bool IsAway => _away is not null;
@@ -574,6 +614,29 @@ internal sealed class QuestPlay : IDisposable
         public override DateTimeOffset GetUtcNow() => _start + _passed;
         public override long GetTimestamp() => _passed.Ticks + TimeSpan.TicksPerDay;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    }
+
+    /// <summary>The periods of the realm's options, until a command begins or ends one. One that the options do not have is on from the start</summary>
+    private sealed class Seasons(IEventPeriods realm, Clock clock) : IEventPeriods
+    {
+        private readonly Dictionary<string, (DateTimeOffset Start, DateTimeOffset End)> _set = new(StringComparer.OrdinalIgnoreCase);
+        private readonly (DateTimeOffset Start, DateTimeOffset End) _first = (clock.GetUtcNow().AddDays(-1), clock.GetUtcNow().AddDays(60));
+
+        public void Restart() => _set.Clear();
+        public void Begin(string name) => _set[name] = (clock.GetUtcNow(), clock.GetUtcNow().AddDays(60));
+
+        public void End(string name)
+        {
+            TryGet(name, out var start, out _);
+            _set[name] = (start, clock.GetUtcNow());
+        }
+
+        public bool TryGet(string name, out DateTimeOffset start, out DateTimeOffset end)
+        {
+            if (!_set.TryGetValue(name, out var set) && realm.TryGet(name, out start, out end)) return true;
+            (start, end) = set == default ? _first : set;
+            return true;
+        }
     }
 
     /// <summary>No provider: whatever asked it for a row, or gave it one, would throw</summary>

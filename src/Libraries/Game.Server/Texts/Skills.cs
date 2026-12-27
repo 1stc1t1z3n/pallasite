@@ -7,6 +7,18 @@ public static partial class Texts
     /// <summary>Skills, skill books and the choice of the skill group</summary>
     public static class Skills
     {
+        public static readonly Text Forgot = new("skills.forgot",
+            "Esqueceste um ponto de {0}. O ponto voltou a ser teu.",
+            "You forgot one point of {0}. The point is yours again.");
+
+        public static readonly Text ForgetNothing = new("skills.forget-nothing",
+            "Não tens a habilidade deste livro, por isso o livro não foi gasto.",
+            "You do not have the skill of this book, so the book was not used up.");
+
+        public static readonly Text ForgetMaster = new("skills.forget-master",
+            "Esta habilidade já é de Mestre: o livro não a faz esquecer e não foi gasto.",
+            "This skill is already a Master one: the book cannot make you forget it and was not used up.");
+
         public static readonly Text CannotLearn = new("skills.cannot-learn",
             "Não podes aprender esta habilidade.",
             "You cannot learn this skill.");

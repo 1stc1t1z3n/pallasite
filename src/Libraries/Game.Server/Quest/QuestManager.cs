@@ -257,11 +257,11 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
     }
 
     /// <summary>
-    /// As if he had not begun, but for the marks of what was paid and, in a quest that repeats, for what it saves from one time to the next. In memory only, until the quest changes for him: if the script is put right before that, he is
+    /// As if he had not begun, but for the marks of what was paid, the period it was paid in and, in a quest that repeats, for what it saves from one time to the next. In memory only, until the quest changes for him: if the script is put right before that, he is
     /// back in his step
     /// </summary>
     private static void BeginAgain(QuestState state, Scripts.ScriptDefinition script) =>
-        state.TryTransition(state.Name, "", [.. state.Flags.Keys.Where(f => !f.StartsWith("paid_", StringComparison.Ordinal) && !script.Pays.Any(p => p.Mark == f) && !(script.Repeats && script.Saved.Contains(f))).Select(f => (f, 0))]);
+        state.TryTransition(state.Name, "", [.. state.Flags.Keys.Where(f => !f.StartsWith("paid_", StringComparison.Ordinal) && !script.Pays.Any(p => p.Mark == f) && f != Scripts.ScriptDefinition.RoundAt && !(script.Repeats && script.Saved.Contains(f))).Select(f => (f, 0))]);
 
     /// <summary>What a script says was called something else (<c>was</c>) is read under the old name and saved, at the first change, under the new one</summary>
     private static void Rename(QuestState state, Scripts.ScriptDefinition script)

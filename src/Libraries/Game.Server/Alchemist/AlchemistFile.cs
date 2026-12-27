@@ -142,6 +142,9 @@ internal static class AlchemistRules
     /// <summary>The band of a piece of this level; null: he does not take it</summary>
     public static AlchemistBand? BandOf(AlchemistFile file, uint level) => file.Bands.FindLast(b => b.FromLevel <= level);
 
+    /// <summary>Whether he takes such a piece apart, by its kind and its level</summary>
+    public static bool Takes(AlchemistFile file, ItemData proto) => IsKind(proto) && BandOf(file, LevelOf(proto)) is not null;
+
     /// <summary>The fragments of a draw from 0 to 99: the shares of the band in the order of the amounts, and nothing above their sum</summary>
     public static int Amount(AlchemistFile file, AlchemistBand band, int roll)
     {

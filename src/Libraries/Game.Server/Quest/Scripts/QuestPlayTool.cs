@@ -20,6 +20,7 @@ internal static class QuestPlayTool
           ride, dismount        horse <level>
           goals                 everything the step asks for is done, for what one player alone cannot do
           wait <n> minutes      also seconds, hours, days. relog; or logout, wait..., login
+          period <name> on|over the period of the script begins (another one, as next year's) or ends. One that the options do not have is on from the start
           roll <n>              the next draw of the dice: 10 is a yes for 'chance 10%' and more. Without it they are thrown, and shown
           leave                 he walks away from the person, with the window open
           bag <item> [n]        puts it there. Also: bag full [n] (n places stay free), bag empty
@@ -107,6 +108,7 @@ internal static class QuestPlayTool
         private int _pages;
         private (string State, KeyValuePair<string, int>[] Flags) _saved = ("", []);
         private string[] _panel = [];
+        private string? _waits; // the line of a quest that comes by itself
         private (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) _has = ([], 0, 0, 0, 0);
 
         public QuestPlay Play => _play!;
@@ -114,7 +116,7 @@ internal static class QuestPlayTool
         public async Task<bool> StartAsync(CancellationToken token)
         {
             _play?.Dispose();
-            (_pages, _saved, _panel) = (0, ("", []), []);
+            (_pages, _saved, _panel, _waits) = (0, ("", []), [], null);
             _play = await QuestPlay.StartAsync(file, options, seed, Say, token);
             if (_play is null) return false;
             _play.Dice.Told = Say;
@@ -164,7 +166,7 @@ internal static class QuestPlayTool
                 return null;
             }
 
-            var wrong = Play.IsAway && words[0] is not ("wait" or "login") ? "he is not in the game: 'login' first" : Do(Play, words);
+            var wrong = Play.IsAway && words[0] is not ("wait" or "login" or "period") ? "he is not in the game: 'login' first" : Do(Play, words);
             if (wrong is not null) return wrong;
             _done.Add(line);
             Report();
@@ -184,7 +186,9 @@ internal static class QuestPlayTool
             foreach (var line in Changed(Play.Script, _has, has)) Say(line);
             string[] panel = Play.IsAway ? _panel : [.. Play.Panel()];
             if (!panel.SequenceEqual(_panel)) Say($"[panel] {(panel.Length == 0 ? "empty" : string.Join("; ", panel))}");
-            (_saved, _has, _panel) = (saved, has, panel);
+            var waits = Play.IsAway ? null : Play.Waiting;
+            if (waits is not null && waits != _waits) Say($"[line] {waits}: 'letter' opens it");
+            (_saved, _has, _panel, _waits) = (saved, has, panel, waits);
         }
 
         private void State()
@@ -243,10 +247,11 @@ internal static class QuestPlayTool
             case "horse" when number is >= 0 and <= 30: play.SetHorse((byte)number); return null;
             case "yang" when number >= 0: play.SetYang((uint)number); return null;
             case "level" when number is > 0 and < 256: play.SetLevel((byte)number); return null;
+            case "period" when words.Length == 3: return play.Season(name, words[2]);
             case "map" when name.Length > 0: play.SetMap(name); return null;
             case "done" when name.Length > 0: play.Finished(name); return null;
             case "roll" when number >= 0: play.Dice.Laid.Enqueue(number); return null;
-            case "letter": play.Letter(); return null;
+            case "letter": return play.Letter();
             case "leave": play.Leave(); return null;
             case "close": play.Close(); return null;
             case "logout": play.GoAway(); return null;
@@ -275,15 +280,16 @@ internal static class QuestPlayTool
 
 /// <summary>
 /// <c>--play-quest ... --all-ways</c>: every answer to every question and both ends of every draw, from every state a player can be saved in, printed once each. In a state
-/// he talks to each person with a full pocket and with an empty one, uses each item, has the goals done, and comes back two days later; what gives him an item is tried
+/// he talks to each person with a full pocket and with an empty one, uses each item, has the goals done, comes back two days later, and sees its periods end and begin again; what gives him an item is tried
 /// with a full bag too. The steps that he never came to are named at the end
 /// </summary>
 internal static partial class QuestWays
 {
-    private const int MaxPlays = 5_000, MaxStates = 500;
+    private const int MaxPlays = 5_000, MaxStates = 500, TwoDays = 2 * 86400;
 
     /// <param name="Path">With <paramref name="Horse"/>: what a quest changes of a player that it may ask about later</param>
-    private sealed record Node(string Name, QuestStateData[] Saved, TimeSpan Later, ESkillGroup Path = 0, byte Horse = 0);
+    /// <param name="Season">0: the periods are as they were at the start; 1: they ended; 2: the next ones began. That was at <paramref name="SeasonAt"/></param>
+    private sealed record Node(string Name, QuestStateData[] Saved, TimeSpan Later, ESkillGroup Path = 0, byte Horse = 0, int Season = 0, TimeSpan SeasonAt = default);
 
     /// <param name="Full">His bag is full, with none of these in it: they are what the same way gave him, and would join their like</param>
     private sealed record Way(Node From, string What, bool Rich, int[] Decisions, uint[]? Full = null);
@@ -361,10 +367,12 @@ internal static partial class QuestWays
                 if (states.Count > MaxStates) break;
                 title = $"== {(node.Name.Length == 0 ? "before the start" : $"step {node.Name}")}{(look.Panel().ToArray() is { Length: > 0 } panel ? $" == {string.Join("; ", panel)}" : "")}";
                 if (named.Add(node.Name)) Tell([]); // each step is named; the same step in another state only when he reads something new there
-                string[] what = [.. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later"];
+                string[] what = [.. look.Waiting is null ? Array.Empty<string>() : ["letter"], .. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later",
+                    .. look.AnyPeriodIsOn && node.Season == 0 ? new[] { "period over" } : !look.AnyPeriodIsOn && look.Script.Periods.Length > 0 && node.Season < 2 ? ["period on"] : [],
+                    .. look.Script.Grace is not null && look.Step is not null && !look.AnyPeriodIsOn ? new[] { "days after the period over" } : []];
                 foreach (var each in what.Reverse())
                 {
-                    if (Words(each)[0] is "talk" or "use" or "hand") ways.Push(new Way(node, each, false, []));
+                    if (Words(each)[0] is "talk" or "use" or "hand" or "letter") ways.Push(new Way(node, each, false, []));
                     ways.Push(new Way(node, each, true, []));
                 }
             }
@@ -387,6 +395,12 @@ internal static partial class QuestWays
 
         static string[] Words(string line) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
+        static string? Seasons(QuestPlay play, string what)
+        {
+            foreach (var period in play.Script.PeriodNames.Keys) play.Season(period, what); // 'already' is fine: two names may be one period
+            return null;
+        }
+
         Told Tell(string[] lines)
         {
             told.Add(new Told(title, lines));
@@ -398,11 +412,15 @@ internal static partial class QuestWays
         {
             var play = server.Again();
             foreach (var line in before) QuestPlayTool.Do(play, Words(line));
-            play.Wait(node.Later);
+            play.Wait(node.SeasonAt);
+            if (node.Season > 0) Seasons(play, "over");
+            if (node.Season > 1) Seasons(play, "on");
+            play.Wait(node.Later - node.SeasonAt);
             if (node.Path != 0 && node.Path != play.Player.Player.SkillGroup) play.ChoosePath(node.Path == ESkillGroup.BRANCH_A ? "a" : "b");
             if (node.Horse != 0 && node.Horse != play.Player.Player.HorseLevel) play.SetHorse(node.Horse);
             if (node.Saved.Length > 0) play.ComeIn(node.Saved, playing: true);
             foreach (var quest in play.Script.After) play.Finished(quest);
+            if (play.Script.ByItself) play.GrowUp();
             heard.Clear();
             if (!rich) return play;
             play.SetYang(1_000_000_000);
@@ -432,7 +450,7 @@ internal static partial class QuestWays
             var words = way.What.Split(' ');
             var wrong = words[0] switch
             {
-                "talk" => play.Talk(words[1]), "use" => play.Use(words[1]), "hand" => play.Hand(words[1], words[3]), "goals" => play.Reach(), "gets" => play.Ride(on: false), "is" => Elsewhere(), "leaves" => Relog(), _ => Later(),
+                "talk" => play.Talk(words[1]), "letter" => play.Letter(), "use" => play.Use(words[1]), "hand" => play.Hand(words[1], words[3]), "goals" => play.Reach(), "gets" => play.Ride(on: false), "is" => Elsewhere(), "leaves" => Relog(), "period" => Seasons(play, words[1]), "days" => Later(play.Script.Grace!.Value + 1), _ => Later(TwoDays),
             };
             if (wrong is not null) return;
             var cut = false;
@@ -479,7 +497,15 @@ internal static partial class QuestWays
 
             uint[] got = [.. has.Bag.Where(i => i.Value > had.Bag.GetValueOrDefault(i.Key)).Select(i => i.Key)];
             if (way.Full is null && got.Length > 0) ways.Push(way with { Decisions = [.. made], Full = got });
-            if (!cut && !states.Contains(play.Standing())) nodes.Enqueue(new Node(play.State.Name, [play.State.ToData()], way.From.Later + (way.What == "two days later" ? TimeSpan.FromDays(2) : default), play.Player.Player.SkillGroup, play.Player.Player.HorseLevel));
+            if (!cut && !states.Contains(play.Standing()))
+            {
+                nodes.Enqueue(way.From with
+                {
+                    Name = play.State.Name, Saved = [play.State.ToData()], Path = play.Player.Player.SkillGroup, Horse = play.Player.Player.HorseLevel,
+                    Later = way.From.Later + TimeSpan.FromSeconds(words[0] switch { "two" => TwoDays, "days" => play.Script.Grace!.Value + 1, _ => 0 }),
+                    Season = words[0] != "period" ? way.From.Season : words[1] == "over" ? 1 : 2, SeasonAt = words[0] == "period" ? way.From.Later : way.From.SeasonAt,
+                });
+            }
 
             string? Elsewhere()
             {
@@ -494,9 +520,9 @@ internal static partial class QuestWays
                 return null;
             }
 
-            string? Later()
+            string? Later(int seconds)
             {
-                play.Wait(TimeSpan.FromDays(2));
+                play.Wait(TimeSpan.FromSeconds(seconds));
                 return null;
             }
 

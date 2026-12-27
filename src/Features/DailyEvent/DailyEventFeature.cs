@@ -14,6 +14,8 @@ public sealed class DailyEventFeature : IFeature
     {
         ArgumentNullException.ThrowIfNull(feature);
         feature.AddOptions<DailyEventOptions>()
+            .Validate<IEventPeriods>((o, periods) => o.Schedule.All(x => x.Period is null || periods.TryGet(x.Period, out _, out _)),
+                $"Features:{Id}:Schedule: Period names a period that Game:Periods:Dates does not have")
             .Validate(o => o.ItemDropPercent is >= 1 and <= 500,
                 $"Features:{Id}:ItemDropPercent goes from 1 to 500 (100 doubles the drops)")
             .Validate(o => o.Schedule.All(x => x.Minutes is >= 1 and <= 1440),
@@ -53,4 +55,7 @@ public sealed class DailyEventTime
     public TimeOnly Start { get; set; }
 
     public int Minutes { get; set; } = 60;
+
+    /// <summary>A period of <c>Game:Periods:Dates</c>: the entry counts only inside it. None: always</summary>
+    public string? Period { get; set; }
 }

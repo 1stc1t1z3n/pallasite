@@ -305,6 +305,29 @@ public class PacketRateLimiterTests
         counted.Should().Be(closes);
     }
 
+    [Fact]
+    public async Task Connection_OverItsLimitWithTheBrakeOn_IsCountedAndStaysAsync()
+    {
+        var brake = new FaultBrake(1, TimeSpan.FromHours(1), new FakeTimeProvider());
+        brake.Over(IPAddress.Parse("10.0.0.1"));
+        brake.Over(IPAddress.Parse("10.0.0.2")); // on
+        var held = 0L;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "FaultsBraked") l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref held, value));
+        listener.Start();
+        await using var test = await LimitedConnection.StartAsync(new HostingOptions { PacketLimits = new PacketLimitOptions { FaultsPerWindow = 1 } });
+        test.Connection.FaultBrake = brake;
+
+        for (var i = 0; i < 50; i++) test.Connection.CountFault(typeof(Pong));
+
+        held.Should().Be(1, "one report a window");
+        test.Connection.IsClosed.Should().BeFalse();
+    }
+
     private static class TestServerWait
     {
         public static async Task UntilAsync(Func<bool> condition, string what)

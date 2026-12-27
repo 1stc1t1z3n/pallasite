@@ -105,7 +105,7 @@ public sealed class ItemEffectsTests
 
         // just in: the wait after the last warp holds him, and the scroll stays
         await bot.SendAsync(new ItemUse { Window = scroll.Window, Position = scroll.Position }, ct);
-        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Espera ", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Acabaste de chegar. Espera ", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
         var kept = false;
         await server.OnTheTickAsync(() => kept = player.Inventory.Items.Any(i => i.ItemId == TestServer.TownScroll));
         kept.Should().BeTrue("refused: not used up");

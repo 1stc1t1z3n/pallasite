@@ -309,7 +309,9 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     {
         ArgumentNullException.ThrowIfNull(packet);
         if (_limiter?.Fault() != true) return;
-        switch (FaultBrake?.Over(RemoteIpAddress) ?? FaultVerdict.Close)
+        var verdict = FaultBrake?.Over(RemoteIpAddress) ?? FaultVerdict.Close;
+        if (verdict != FaultVerdict.Close) Pallasite.Core.Networking.FaultBrake.Braked.Add(1);
+        switch (verdict)
         {
             case FaultVerdict.Trip:
                 _logger.LogError("Failed or refused packets would close connections from more than {Addresses} addresses in {Seconds} s: " +

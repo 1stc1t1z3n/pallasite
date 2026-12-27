@@ -239,8 +239,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
             return Refuse(p, Texts.Digging.Busy);
         }
 
-        if (items.GetItem(piece.ItemId) is not { } proto || piece.Count != 1 || !AlchemistRules.IsKind(proto) ||
-            AlchemistRules.BandOf(File, AlchemistRules.LevelOf(proto)) is null)
+        if (items.GetItem(piece.ItemId) is not { } proto || piece.Count != 1 || !AlchemistRules.Takes(File, proto))
         {
             return Refuse(p, Texts.Dismantle.NotThis, File.Bands[0].FromLevel);
         }

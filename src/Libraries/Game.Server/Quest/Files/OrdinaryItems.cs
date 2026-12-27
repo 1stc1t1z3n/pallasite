@@ -23,8 +23,8 @@ internal static class OrdinaryItems
         return Named(Get<IItemManager>(), Get<IDropProvider>() as DropProvider, Get<SpecialItemGroups>(), Get<RefineTables>(), Get<BrewingService>(), Get<JewelleryOres>(), Get<AlchemistService>());
     }
 
-    /// <summary>From a data folder, for the check tool that has no server</summary>
-    public static async Task<HashSet<uint>> LoadAsync(IFileProvider files, IItemManager items, CancellationToken token)
+    /// <summary>From a data folder, for the check tool that has no server; and the Alchemist's file, whose rule by kind and level is no list</summary>
+    public static async Task<(HashSet<uint> Items, AlchemistFile Alchemist)> LoadAsync(IFileProvider files, IItemManager items, CancellationToken token)
     {
         var factory = NullLoggerFactory.Instance;
         var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(new GameOptions()), items, new ParserService(factory, files), files, new Random());
@@ -39,7 +39,7 @@ internal static class OrdinaryItems
         await ores.LoadAsync(token);
         var alchemist = new AlchemistService(NullLogger<AlchemistService>.Instance, files, items);
         await alchemist.LoadAsync(token);
-        return Named(items, drops, chests, refine, brewing, ores, alchemist);
+        return (Named(items, drops, chests, refine, brewing, ores, alchemist), alchemist.File);
     }
 
     /// <summary>The one list of what names an ordinary item: a new craft adds its own here</summary>
@@ -51,7 +51,8 @@ internal static class OrdinaryItems
         if (refine is not null)
         {
             all.UnionWith(refine.NamedItems);
-            // what a smith raises, the blacksmith or the one of a dungeon (who takes the materials of the same recipes)
+            // what a smith raises, the blacksmith or the one of a dungeon (who takes the materials of the same recipes). A server and the
+            // check tool always have the game's own ItemManager: a feature cannot replace it. Only a test has another, and then no piece is named
             if (items is ItemManager { Items: { IsDefault: false } table }) all.UnionWith(table.Where(i => Refine.Row(i, refine) is not null).Select(i => i.Id));
         }
 

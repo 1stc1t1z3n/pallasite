@@ -129,6 +129,7 @@ internal sealed partial class QuestManager
         var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
         var shopNpcs = shops.Select(x => x.Monster).ToHashSet();
         var ordinary = OrdinaryItems.Of(_serviceProvider);
+        var alchemist = _serviceProvider.GetService<Alchemist.AlchemistService>()?.File;
         var sold = shops.SelectMany(x => x.Items).Select(i => i.Item).ToHashSet();
         var dungeonPrizes = _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.PrizeItems.ToHashSet() ?? [];
         var left = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -140,11 +141,11 @@ internal sealed partial class QuestManager
         {
             var d = registered.Definition!;
             var own = new ContentReport();
-            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game);
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist, game.Periods, sold);
             PlainDrops(d, own, sold, dungeonPrizes);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
-            if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or QuestDefinitionChecks.UnknownPlaceCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))
+            if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or QuestDefinitionChecks.UnknownPlaceCode or QuestDefinitionChecks.PrizeWorthCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))
             {
                 left[d.Id] = $"{errors[0].Message}{(errors.Length > 1 ? $" (and {errors.Length - 1} more)" : "")}";
                 continue;

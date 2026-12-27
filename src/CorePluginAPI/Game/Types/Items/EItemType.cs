@@ -16,6 +16,8 @@ public enum EItemType
     /// <summary>A chest that opens only with its key, dragged onto it; the two have the same first value</summary>
     TREASURE_BOX = 20,
     TREASURE_KEY = 21,
+    /// <summary>The Book of Forgetfulness: its first socket names the skill it takes one point from</summary>
+    SKILLFORGET = 22,
     PICK = 24,
     /// <summary>What carries its effect in its three fields: the energy crystal (docs/design/alchemist.md)</summary>
     BLEND = 27,

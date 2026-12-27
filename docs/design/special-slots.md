@@ -8,16 +8,31 @@ State: built. The rules come from the classic game; where a number is ours it sa
 - An item needs the type "special item" (16) **and** the wear mark "special place". The old items that have the mark and no type, and the
   potions that have it, are not worn.
 - Refused with a line: the same item as one already worn, or an item of the same **kind**. The kinds are lists written by the operator in
-  `Game:Special:Kinds` (each with a `Name`, the `Items` and an optional effect); the shipped list is empty and means the three kinds of the original, because the original's data does not say
-  which other items share a kind. An operator who wants "all rings of experience are one kind" writes that list (a full example is in `docs/docs/Configuration/game.md`).
+  `Game:Special:Kinds` (each with a `Name`, the `Items` and an optional effect); the shipped list is empty and means the classic kinds: the items below whose effect the
+  public wikis state. That the experience rings are one kind, and the gloves another, is our choice. A list of the operator replaces them all (a full example is in
+  `docs/docs/Configuration/game.md`).
 - Putting on is refused within 1.5 s (`Game:Special:PutOnAfterAttackMs`) of the player's own last attack or skill, and while transformed. Taking off is always allowed.
   Level, class, sex and the four stats are checked as for every item.
 
 ## What they do
 - The bonus of a worn item is the item's own applies (the item data), as for every worn item. A rule of the server comes from the **effect** of its kind
   (`Game:Special:Kinds`, a name from a closed list and a percent where it has one). One place, `PlayerEntity.WornSpecialGains`, adds up what the two worn items
-  give; it runs when the equipment changes, never on a kill or a hit. With no list, the three of the original are the same entries: 70050 `RankByTime`,
-  70051 `RankByKill`, 70043 `DropChance`.
+  give; it runs when the equipment changes, never on a kill or a hit.
+
+With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list means none):
+
+| Item | Effect | From |
+|---|---|---|
+| 70050, 70051 | the rank recovers faster, by time and by kill | classic |
+| 70043, 72004 to 72006, Thief's Gloves | the chance of the items doubled | public wiki, "Other Items" |
+| 70005, 72001 to 72003, Experience Ring | 50 % more experience | public wiki, "Other Items" |
+| 70003, Leader's Book | 30 % for the party, worn by its leader | public wiki, "Buch des Anführers" |
+| 70012, Goddess Tear | a death by a monster takes half (`Game:Death:HalfLossItems`) | public wiki, "Goddess Tear"; another page says "at most 1 %", we keep the half |
+| 70049, Lucy's Ring | at a death that takes items, the ring falls in place of them (`Game:Death:Items:GuardItems`) | public wiki, "Other Items" |
+
+How it adds up. The ring multiplies what the timed bonuses, cut to `Game:Rates:TimedExpBonusCap` (100), and the kingdom's bonus (50) already make: 2.5 becomes 3.75, before the
+limit of one kill. One timed bonus above the cap keeps its own and takes this further. The chance of the items is doubled once, whatever gives it (gloves, a bought status or
+both). The start warns when a guard item in use can never fall at a death, as it would then guard at every one.
 
 | Effect | Does | Where it works |
 |---|---|---|
@@ -34,7 +49,7 @@ State: built. The rules come from the classic game; where a number is ours it sa
 | `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/emotions.md` |
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
-- A worn item of `Game:Death:HalfLossItems` halves the experience a death takes (after the cap; not used up; the death text says the half).
+- A worn item of `Game:Death:HalfLossItems` (empty: the Goddess Tear) halves the experience a death takes (after the cap; not used up; the death text says the half).
 - The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). Not built, because the feature behind them does not exist here: the
   **language ring** (no language feature), the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
   **fugitive's cape** (the shown rank becomes 0 for the rules of fights while the real rank rules the losses) is not small: it touches every fight rule that reads the rank,

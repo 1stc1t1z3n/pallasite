@@ -227,7 +227,7 @@ QM-08 and QM-09 are for the dailies and the events.
 
 A quest has a line in the client's quest page (GC 81) while it runs: from its first step until `done`. The line is made from two texts of the
 quest's file, in the player's language: `title` (28 characters at most) and, for a quest that counts something, `counter` (16 at most; the
-name of what is counted). A quest with no `title` text has no line. The packet is sent when the quest begins (it creates the line with the title and the
+name of what is counted). A quest with no `title` text has no line. A script that comes `by itself` has its line before that too, from the moment the player may begin it: a click opens the offer. The packet is sent when the quest begins (it creates the line with the title and the
 counter), when its counter changes (an update with the counter only), when it ends (it deletes the line) and at login (the lines of the
 quests that are running).
 

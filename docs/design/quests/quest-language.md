@@ -84,6 +84,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | `npc`, `monster`, `item` | `monster prey = 105, 109` | A name for a number of the tables. A monster may be several kinds, and a person have several numbers (another guardian in each kingdom) |
 | `boss` | `boss old_grey = 107` | A monster that this quest puts in the world itself (3.6). An ordinary 107 is not `old_grey` |
 | `place` | `place mill = "old_mill"` | A place by its name in the realm's options (`Game:Quests:Places`: map, x, y, radius, whether a quest may move a player there). A script never holds a coordinate |
+| `period` | `period feast = "halloween"` | A period by its name in the options (`Game:Periods:Dates`), at most 8 (3.10). A script never holds a date |
 | `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server. `shared` at the end when another script adds to it too: without it in both, the server does not start |
 | `text` | `text wait = "..." \| "..."` | A text used more than once |
 | `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each case. An `item` has `by class`, a `text` has `by class` or `by kingdom` (with `else` for who has none), a `monster` has `by level` (`to 12`, `to 15`, `above`), and `{monster:prey}` in a text names the ones of the round. Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
@@ -96,12 +97,14 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | Word | Meaning |
 |---|---|
 | `from captain` | This person offers it |
+| `by itself` | Instead of a person, once the player has the level and all else the start asks. The offer waits as a line of the quest page and opens when he clicks it: no window ever opens in the middle of a fight. Done once. **Built** |
 | `on use scroll` (as a start; not built: today `on use` is a whole quest without steps), `on kill wolf chance 2%`, `on login`, `on arrive mill` | Instead of a person. The offer then waits as a line of the quest page and opens when the player clicks it: no window ever opens in the middle of a fight |
 | `level 5`, `level 5 to 20`, `level 10 otherwise "..." \| "..."` | `otherwise`: what the person answers to a player under it. Without it he says nothing |
 | `class ninja, sura`, `kingdom shinsoo`, `after sino_02` | Who may have it. `after` takes several quests |
 | `if bells >= 100` | Any condition of 3.4 |
 | `once` (the default), `daily "..." \| "..."` | Daily: open again at the daily reset. The text is said until then |
-| `repeats` | Open again as soon as it ends. No yang, no experience, no `pay`; anything else only with a `take` in the same `finish` |
+| `during feast`, `during feast and 3 days after`, `each time "..." \| "..."` | A quest of a season: offered while the period is on, once in each (3.10) |
+| `repeats` | Open again as soon as it ends. No yang, no experience, no `pay`; anything else only with a `take` in the same `finish`, and its items are worth no more at a shop than what that `finish` takes |
 | `offer { }` | What is said before the question. `accept`, `refuse` and `refused` with a text replace the server's "Accept", "Not now" and its answer to a refusal |
 | `on accept { }` | Optional. Without it the quest enters its first step |
 
@@ -124,7 +127,7 @@ What the offer asked is asked again when the player accepts.
 `if way is bait and level >= 20 { ... } else if ... { ... } else { ... }`, with `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=`. `and` binds before `or`; brackets are allowed.
 
 What can be asked: variables and server numbers; `level`, `class`, `kingdom`, `skill_path` (`none`, `a`, `b`), `path_point` (a point in a skill of his path), `party_size`, `now`;
-`done` (all goals of the step), `done wolves` (one of them); `has 3 claw`, `wears helmet`; `quest sino_02 is done`; `near mill`. The table is closed.
+`done` (all goals of the step), `done wolves` (one of them); `has 3 claw`, `wears helmet`; `quest sino_02 is done`; `near mill`; `feast is on` (a period, 3.10). The table is closed.
 
 ### 3.5 Steps, goals and events
 
@@ -146,12 +149,20 @@ step hunt was wolves_hunt { ... }
 | `letter "..." \| "..."` | What a click on the quest page says in this step |
 | `note "..." \| "..." if now < ready_at` | A line of the panel that is there while something is so |
 | `drop claw from tiger, boar 20% up to 5` | Falls only for this player, in this step, while he holds fewer. The item is bound to him, unless the line ends in `tradeable` |
+| `drop wax from wolf 20% up to 5 during feast` | The same, only while the period is on (3.10). Never `tradeable` |
 | `limit 10 minutes "Tempo" \| "Time" { ... }` | A time limit with its clock in the quest page. Saved as a moment: a relog does not stop it. The block runs when it ends |
 | `on <event> { }` | `talk npc`, `hand item to npc` (dragged onto the person; nothing is taken but what the event takes), `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
 | `steps hunt, road { on done { } }` | The same events for several steps. Only `on` blocks, and a step's own one of the same kind is a fault, never a silent choice |
 
 Several goals are done side by side in any order. Entering a step puts its goals at 0, in the same write as the step. `on done` runs once all goals are done, and again
 at the next login if the server stopped before the quest moved on.
+
+### 3.5.1 Hunts: many small quests in one file
+
+`hunt 7: kill 10 boar or 5 wolf { yang 100 }` stands in the place of steps. A row of them is one quest, so one row of the saved state and one hunt at a time, which gives the order for
+nothing. Each kind he may choose is a step with one goal (`hunt_7_boar`), so his choice is the step he is saved in. The payment is a `finish` that goes back to the start, and in the same
+write it saves the level of the hunt (`paid_level`). The next one is the first hunt above it. 48 in a file, as there are 48 steps. The hunts have no events: what needs one is a quest
+of its own.
 
 ### 3.6 What an event does
 
@@ -165,7 +176,7 @@ at the next login if the server stopped before the quest moved on.
 | `stop` | Ends the event |
 | `let lucky = chance 60%` | Rolls once and keeps the answer for this event: `if lucky { ... }`. Also `chance 60%, or 90% if helped` |
 | `pick { 50% { } 30% { } 20% { } }` | One of them. The sum must be 100 |
-| `finish { }` | Ends the quest and pays: `experience 3000`, `experience 5% of missing`, `yang 3000`, `item 5 potion`, `item 1 bow for ninja path b`, `bonus life 100` (a lasting one, from a closed list of plain names), `add 1 to bells`, `notice text` |
+| `finish { }` | Ends the quest and pays: `experience 3000`, `experience 5% of missing`, `experience 5% of level 20`, `yang 3000`, `yang 2000 to 4000` (drawn), `item 5 potion`, `item 1 bow for ninja path b`, `bonus life 100` (a lasting one, from a closed list of plain names), `add 1 to bells`, `notice text` |
 | `pay helmet { }` | The same in the middle, **once ever**: its name is the saved mark `paid_helmet`. `saved as` gives the mark another name, `was` says how the payment was called before |
 | `together { }` | Changes with no payment that must hold together: `take 1 claw`, `set`, `add`, `go`. All or nothing |
 | `spawn old_grey at mill for 10 minutes with 60% life` | The quest's own boss (section 4). While his stands, does nothing |
@@ -215,6 +226,106 @@ duration   = number ( "second" | "minute" | "hour" | "day" ) [ "s" ]
 The arguments of each first word are those of the tables above. Whoever writes a quest does not need
 this page: [writing-quests.md](../../docs/Guides/writing-quests.md) has a first quest line by line, the words in one table and three more examples, and a test compiles them (PR 1).
 
+### 3.10 Quests of a season
+
+**Built.** The realm's options have named periods (`Game:Periods:Dates`: a name with a start and an end). A script names a period and never holds a date, as it never
+holds a coordinate: the same script serves every year, and the operator changes the dates.
+
+```
+// The lanterns of the feast. The period 'halloween' and its dates are in the options of the realm.
+quest night_lanterns "As Lanternas da Vila" | "The Village Lanterns"
+
+npc guard = 20354
+monster wolf = 102
+item wax = 30028
+item potion = 27001
+period feast = "halloween"
+
+start {
+    from guard
+    level 10
+    during feast and 3 days after
+    each time "Este ano já tens a tua parte feita." | "You have done your part for this year."
+    offer {
+        guard: "As lanternas estão quase sem cera. Trazes-me {count:pieces} pedaços? Os lobos roubaram-na." | "The lanterns are almost out of wax. Will you bring me {count:pieces} pieces? The wolves stole it."
+    }
+}
+
+step gather {
+    goal pieces: bring 5 wax to guard "Cera para o Guarda" | "Wax for the Guard"
+    drop wax from wolf 20% up to 5 during feast
+    note "A festa acaba em {left:feast}" | "The feast ends in {left:feast}" if feast is on
+
+    on talk guard {
+        if done {
+            finish {
+                yang 5000
+                item 5 potion
+            }
+            guard: "Esta noite ninguém anda às escuras." | "Nobody walks in the dark tonight."
+        } else if feast is on {
+            guard: "Ainda faltam {left:pieces}." | "There are {left:pieces} to go."
+        } else {
+            guard: "A festa acabou e os lobos já não têm cera. Se tens a que falta, ainda a aceito." | "The feast is over and the wolves have no more wax. If you have what is missing, I still take it."
+        }
+    }
+}
+```
+
+| Word | Meaning |
+|---|---|
+| `period feast = "halloween"` | At the top: a name for a period of the options, as `place` is one for a place. In capitals or not, as there |
+| `during feast` | In `start`: offered only while the period is on. The arrow, the talk and the line of a quest that comes `by itself` are there from its start and gone at its end (looked at once a second, as today). Accepting asks again, so a page left open over the end begins nothing. `otherwise "..." \| "..."` after it is what the person says outside, as after `level` |
+| `during feast and 3 days after` | The same, and whoever is still in the middle three days after the end is out of it. Also in `hours` |
+| `each time "..." \| "..."` | In the place of `once`: once in each period, so again next year. The text, which may be left out, is what he reads until then. `daily` with `during` is instead a quest of each day of the feast |
+| `drop wax from wolf 20% up to 5 during feast` | Falls only while the period is on, whatever the step still allows |
+| `if feast is on`, `{left:feast}` | A condition as any other, and how long the period still lasts |
+
+**Who is in the middle at the end keeps his quest.** The period closes the door, not the room: what he did counts, he may hand in what he holds and he is paid. Nobody loses an evening's work to a
+clock he was not shown. That alone leaves someone with 3 pieces of wax in a quest that he cannot end, with a line in his quest page all year. So a quest may close with `and 3 days after`: then he is
+as if he had not begun (`go start`), and reads one line of the server that says so. It is the time of a `limit`, for the whole quest: it goes on while he is away, it is looked at once a second, when he comes back and before
+anything counts or is paid, and a payment that was already asked for is finished. What a `pay` on the way gave stays given.
+
+**What he gathered stays his, and only his.** The classic feasts took nothing out of a bag when they ended, so nothing is taken here either: what is left counts next year, up to what the goal asks.
+That is fair only while it is his own work. So in a quest of a period that may be begun in the next one too (`each time`, `daily`, or with `and 3 days after`) the item of a `bring` or `hand` goal must be one that
+is bound to its owner: a drop of the quest itself, which the server binds, or an item that the realm's table does not let be given, laid on the ground, sold, stored or put in a private shop, the same five as for a quest's drop. Another one is a fault of the check: somebody could buy a year's feast in January.
+A bound item that a shop sells, or that a drop table, a chest or a craft names, is a warning: he can gather it himself before the period. What falls only in the period of the quest (`Game:Periods:Drops`) is not.
+A `drop ... during` is never `tradeable`. A quest that `repeats` is free of this rule: it only changes thing for thing, as the exchanges of the classic feasts did, and there an item that everybody finds and trades is what is meant.
+
+**Hunts** (3.5.1) take `during` too, in their `start`, for the whole row: a hunt that was chosen is finished as above, and the next one does not come once the period is over.
+
+**Once in each period** saves the moment he accepted (`round_at`). The round is an old one when the period, as the options have it now, began after that moment. Only then is a finished quest
+offered again, and only then are the payments on the way open again: who gives up and accepts once more in the same period is not paid them twice. When he accepted, the payments that open and the step he goes to are
+one change of the saved state, so they are written together or not at all. So moving the *end* opens nothing, a restart opens
+nothing, and next year's dates open it. Moving the *start* to after somebody accepted does open it for him: the page of the options says so. The start of the server does not: it would have to read
+what every player saved, and a time from before the start is also what last year's players have. Who is still in the middle of last year's round goes on with it. Whoever did the quest, or was in it, before the script said
+`each time` counts as having accepted when he next comes in.
+
+**One reading of the clock.** Everything an event asks (is the period on, is the time over, `now`) and everything it saves comes from one reading, made when it begins and again after each answer he gives. So accepting in the last
+second counts, whatever the writing takes, and what is answered after the end is asked again: a page left open, of the offer or of a question in `on accept`, begins nothing, and he reads that it is no longer to be had.
+
+**The limits** of `each time` are those of a `daily` quest for one round. In a period shorter than a day they shrink with it, because an operator may set the next one for the same day: in a period of 6 hours a round
+gives at most a quarter of `MaxYangDaily` and of `MaxExperiencePercentDaily`. In a longer one they do not grow. So nothing gets looser than in a daily quest.
+
+**The dates are the same everywhere.** Each game process reads its own options and its own clock, so they must have the same dates and synchronised clocks, or a quest is open on one and shut on the other. A clock that jumps ahead ends a period early, and
+who is past the days of grace is out: the server writes a warning when its clock moves by a minute or more against the time that passed.
+
+**A drop for the quest or for everybody.** `drop ... during` falls only for who is in the step and is bound to him. An item that everybody may find is a drop of the period itself (`Game:Periods:Drops`), and the
+script only has the `bring`. One item cannot be both: the check already refuses a quest drop that the realm drops too, and the drops of the periods are among those.
+
+**What the check says.** At the start and in `--check-quests` with the realm's options, as for places:
+
+- a period that the options do not have, with the names they have: it stops the start. So a period of last year stays in the options with its old dates: the quest rests, and is no fault;
+- `each time` without `during`, or together with `once`, `daily` or `repeats`, or in a quest of hunts;
+- an item of a goal that is not bound to its owner, as above, and a `drop ... during` that is `tradeable`;
+- an item of a goal that can be had all year, as above: a warning. The shops are known only at the start of the server, so `--check-quests` does not say it of what is only sold;
+- a step that needs a `drop ... during` to be done, in a quest that has no `after`: a warning, because at the end somebody stays in it for good.
+
+No shipped quest names a period, because no period is configured by default and an unknown one stops the start. The example is for the guide.
+
+**What it takes.** The start and the end of each period are read once, at the start of the server. A kill looks its period up by name (one read of a dictionary) and compares two numbers with the clock, only for a drop that has `during`, of a monster it falls from, for who is in its step. It allocates nothing. One time more is saved
+(`round_at`), and only by `each time`. In `--play-quest` a period is on until `period feast over`; `period feast on` begins the next one, so a second year can be tried. `--all-ways` goes through all of it: the period, its end, the end of the days of grace and the next period.
+
 ## 4. Safety
 
 **What a script can reach.** Only the words above. It has no files, no network, no database, no reflection, no command, no other player, no packet. There is nothing to close because nothing is open.
@@ -231,7 +342,7 @@ this page: [writing-quests.md](../../docs/Guides/writing-quests.md) has a first 
 
 **The hot path.** Monsters asked for are compiled to one table: a kill first asks one bit (does any quest of his listen to kills), then the table. A kill that no quest asks for allocates nothing, and neither does an event that
 only decides. A kill that **counts** costs what it costs today: the copy of the quest's few flags for the save queue. That is not zero, and this page does not claim it. PR 3 measures it, and if it shows, the copy is made once a tick.
-Names are resolved to indexes when the file is compiled; nothing looks up a word while the game runs.
+Names are resolved to indexes when the file is compiled. A period is the one word that is looked up while the game runs (3.10).
 
 **Rewards.**
 
@@ -732,6 +843,7 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | 9* | `finish`/`pay` that also take yang (`cost`), `read` (the closed list of the realm's files that a script may take numbers from), `input`, `was ... when`. The horse's first test and the Soul Stone move | M | Their E2E tests, unchanged |
 | 10* | `ride` and `hunt` goals in the saddle, `on dismount`, `on placed`, `on logout`. The horse's training moves | L | Its E2E tests, unchanged |
 | 11* | The Biologist moves; `BiologistQuest`, `BiologistFile` and `biologist.json` go | L | Its E2E tests, unchanged; every state a player can be saved in plays on, bonuses included |
+| 12* | **Built** (3.10): `period`, `during`, `each time`, `drop ... during`, `is on` | M | The tests that 3.10 names |
 
 ## 11. Every quest moves
 

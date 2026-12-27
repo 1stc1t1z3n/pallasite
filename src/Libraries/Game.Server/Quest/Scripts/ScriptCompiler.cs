@@ -15,6 +15,9 @@ internal sealed partial class ScriptCompiler
     /// <summary>One arrow for each: a quest has 15 on the map</summary>
     public const int MaxPlaces = 15;
 
+    /// <summary>One bit for each in what the arrow over a person looks at</summary>
+    public const int MaxPeriods = 8;
+
     public const int MaxBytes = 64 * 1024, MaxSteps = 48, MaxGoals = 6, MaxEvents = 12, MaxActs = 5000;
 
     /// <summary>The words of one line, and of the whole script, after what the pieces are given stands in them</summary>
@@ -29,7 +32,7 @@ internal sealed partial class ScriptCompiler
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "alignment", "skill_grade", "training_ready", "training_allowed", "training_cost", "trained", "not", "and", "or", "is",
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", ScriptDefinition.RoundAt, "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "alignment", "skill_grade", "training_ready", "training_allowed", "training_cost", "trained", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
         "title", "counter", "letter", "start",
     };
@@ -45,6 +48,7 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, ScriptLevel[]> _byLevel = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptServerNumber> _server = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _spots = new(StringComparer.Ordinal); // the places, to their names in the realm's options
+    private readonly Dictionary<string, string> _periods = new(StringComparer.Ordinal); // the periods, in the same way
     private readonly Dictionary<string, uint[]> _items = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptVariable> _saved = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (ScriptStep Step, ScriptGoal Goal)> _goals = new(StringComparer.Ordinal);
@@ -238,6 +242,7 @@ internal sealed partial class ScriptCompiler
         var several = new List<Node>();
         var late = new List<Node>();
         var uses = new List<Node>();
+        var hunts = new List<Node>();
         foreach (var node in tree)
         {
             Try(() =>
@@ -264,6 +269,10 @@ internal sealed partial class ScriptCompiler
                         Place(w);
                         NoBlock(node);
                         break;
+                    case "period":
+                        Period(w);
+                        NoBlock(node);
+                        break;
                     case "saved":
                         Saved(w);
                         NoBlock(node);
@@ -287,6 +296,9 @@ internal sealed partial class ScriptCompiler
                     case "step":
                         steps.Add(node);
                         break;
+                    case "hunt":
+                        hunts.Add(node);
+                        break;
                     case "steps":
                         several.Add(node);
                         break;
@@ -294,7 +306,7 @@ internal sealed partial class ScriptCompiler
                         uses.Add(node);
                         break;
                     default:
-                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step", "steps", "on"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps, pieces and 'on use'.");
+                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "period", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step", "steps", "hunt", "on"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps, hunts, pieces and 'on use'.");
                 }
             });
         }
@@ -320,20 +332,25 @@ internal sealed partial class ScriptCompiler
 
         foreach (var step in _steps) StepEvents(step, _bodies[step.Name]);
         foreach (var node in uses) Try(() => Use(node));
+        foreach (var node in hunts) Try(() => Hunt(node, last: node == hunts[^1]));
         var used = uses.Count > 0;
-        if (used && (start ?? steps.FirstOrDefault()) is { } other) Fault(other.Head[0], ContentCodes.BadValue, "a quest with 'on use' has no 'start' and no steps: what the item does stands in the 'on use' alone.");
+        if (used && (start ?? steps.FirstOrDefault() ?? hunts.FirstOrDefault()) is { } other) Fault(other.Head[0], ContentCodes.BadValue, "a quest with 'on use' has no 'start' and no steps: what the item does stands in the 'on use' alone.");
         if (used && _saved.Count > 0) Fault(_names[_saved.Keys.First()], ContentCodes.BadValue, "a quest with 'on use' remembers nothing, so it has no 'saved'.");
         if (!used && start is null) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no 'start': who gives it, and to whom.");
-        if (!used && _steps.Count == 0) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no step.");
-        if (_steps.Count > MaxSteps) Fault(_stepAt[_steps[MaxSteps].Name], ContentCodes.OverLimit, $"a quest has {MaxSteps} steps at most.");
+        if (!used && _steps.Count == 0 && hunts.Count == 0) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no step.");
+        if (steps.Count > MaxSteps) Fault(steps[MaxSteps].Head[0], ContentCodes.OverLimit, $"a quest has {MaxSteps} steps at most.");
+        if (hunts.Count > MaxSteps) Fault(hunts[MaxSteps].Head[0], ContentCodes.OverLimit, $"a quest has {MaxSteps} hunts at most. Put the others in a second quest, with 'after {id}' in its 'start'.");
+        if (hunts.Count > 0 && (steps.FirstOrDefault() ?? several.FirstOrDefault()) is { } step1) Fault(step1.Head[0], ContentCodes.BadValue, "a quest of hunts has no steps: each 'hunt' is all that he does.");
+        if (hunts.Count > 0 && _saved.Count > 0) Fault(_names[_saved.Keys.First()], ContentCodes.BadValue, "a quest of hunts remembers by itself which one he is in, so it has no 'saved'.");
         if (id is null || title is null || !used && (start is null || _steps.Count == 0)) return null;
         var begin = new StartParts { From = used ? "" : null };
-        if (start is not null) Try(() => Start(start, begin));
+        if (start is not null) Try(() => Start(start, begin, hunts.Count > 0));
         if (_tooLong || begin.From is null) return null;
         var script = new ScriptDefinition
         {
-            Id = id, Title = title, From = begin.From, Uses = [.. _uses], MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
+            Id = id, Title = title, From = begin.From, ByItself = begin.ByItself, Hunts = [.. _hunts], Uses = [.. _uses], MinLevel = _hunts.Count > 0 ? _hunts[0].Level : begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], PlaceNames = _spots, Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            During = begin.During, Grace = begin.Grace, Away = begin.Away, EachTime = begin.EachTime, Periods = [.. _periods.Values.Distinct(StringComparer.OrdinalIgnoreCase)], PeriodNames = _periods,
             Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], Variables = _saved, StepWas = _stepWas, FlagWas = _flagWas, PaidWhen = _paidWhen, OldFlags = [.. _stepWas.Values.SelectMany(w => w).SelectMany(w => w.When).Select(x => x.Flag).Concat(_paidWhen.SelectMany(p => p.When).Select(x => x.Flag)).Distinct(StringComparer.Ordinal).Where(f => !IsSaved(f))],
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
@@ -455,6 +472,19 @@ internal sealed partial class ScriptCompiler
         if (!PlaceName().IsMatch(place.Text)) throw new ScriptFault(place, "bad_name", "a place is called by lower case letters, digits and '_', 32 at most, as in Game:Quests:Places of the realm, and may end in {kingdom}: then each kingdom has its own.");
         _spots[name.Text] = place.Text;
         for (var kingdom = 1; kingdom <= 3; kingdom++) _places[$"/places/{ScriptDefinition.PlaceIn(place.Text, kingdom)}"] = ScriptReader.Place(name.Line, name.Column);
+        w.End();
+    }
+
+    /// <summary><c>period feast = "halloween"</c>: when that is stands in the options of the realm</summary>
+    private void Period(Words w)
+    {
+        var name = NewName(w, "the period");
+        w.Need("=");
+        var period = w.Of(TokenKind.Text, "the name of the period in the options of the realm, between quotes");
+        if (string.IsNullOrWhiteSpace(period.Text) || period.Text.Length > 64) throw new ScriptFault(period, "bad_name", "a period is called as in Game:Periods:Dates of the realm, with 64 letters at most.");
+        if (_periods.Count == MaxPeriods) throw new ScriptFault(name, ContentCodes.OverLimit, $"a quest has {MaxPeriods} periods at most.");
+        _periods[name.Text] = period.Text;
+        _places[$"/periods/{period.Text}"] = ScriptReader.Place(name.Line, name.Column);
         w.End();
     }
 
@@ -638,7 +668,7 @@ internal sealed partial class ScriptCompiler
     }
 
     /// <summary>The server saves something under this name, now</summary>
-    private bool IsSaved(string name) => _saved.ContainsKey(name) || _goals.ContainsKey(name) || _marks.ContainsKey(name) || name is "kind" or "day";
+    private bool IsSaved(string name) => _saved.ContainsKey(name) || _goals.ContainsKey(name) || _marks.ContainsKey(name) || name is "kind" or "day" or ScriptDefinition.RoundAt;
 
     /// <summary><c>steps ride_2, ride_6 { on done { } }</c>: the same events for each of them. A step that has one of its own of the same kind is a fault, as if it were there twice</summary>
     private void Several(Node node)
@@ -723,7 +753,7 @@ internal sealed partial class ScriptCompiler
         if (!body.Exists(n => n.Head[0].Is("goal"))) Fault(_stepAt[step.Name], ContentCodes.MissingField, $"the step '{step.Name}' has no goal: the player would not know what to do.");
     }
 
-    /// <summary><c>drop claw from tiger, boar 20% up to 5</c>, and <c>tradeable</c> after it when it is not bound to who finds it</summary>
+    /// <summary><c>drop claw from tiger, boar 20% up to 5</c>, and after it <c>tradeable</c> when it is not bound to who finds it, or <c>during feast</c></summary>
     private DropDef Drop(Words w)
     {
         var item = OneItem(w, "dropped");
@@ -742,8 +772,10 @@ internal sealed partial class ScriptCompiler
         w.Need("to");
         var most = w.Number("the most he holds", 1, 10_000);
         var tradeable = w.Take("tradeable");
+        var during = w.Take("during") ? Known(_periods, w.Next("the name of the period"), "period") : null;
+        if (tradeable && during is not null) throw new ScriptFault(w.Last, ContentCodes.BadValue, "what falls 'during' a period is bound to who finds it. An item that everybody may find and trade is a drop of the period itself: Game:Periods:Drops in the options of the realm.");
         w.End();
-        return new DropDef([.. monsters.Distinct()], item, percent, most, tradeable);
+        return new DropDef([.. monsters.Distinct()], item, percent, most, tradeable) { During = during };
     }
 
     /// <summary><c>goal wolves: kill 15 wolf "..." | "..."</c>, <c>goal skill: raise skill ...</c>, <c>goal got: count 3 ...</c>, <c>goal talk captain ...</c></summary>
@@ -846,10 +878,13 @@ internal sealed partial class ScriptCompiler
 
     private sealed class StartParts
     {
-        public string? From;
+        public string? From; // "" when it comes by itself
+        public bool ByItself;
         public int Min, Max;
-        public ScriptText? TooLow, Accept, Refuse, Refused, Rest;
-        public bool Repeats;
+        public ScriptText? TooLow, Accept, Refuse, Refused, Rest, Away;
+        public bool Repeats, EachTime;
+        public string? During;
+        public int? Grace;
         public string[] Classes = [], Kingdoms = [], After = [];
         public ScriptValue? When;
         public string[] Reads = [];
@@ -857,15 +892,16 @@ internal sealed partial class ScriptCompiler
         public Act[]? Accepted;
     }
 
-    internal static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "repeats", "offer", "accept", "refuse", "refused", "on"];
+    internal static readonly string[] StartWords = ["from", "by", "level", "class", "kingdom", "after", "if", "during", "once", "daily", "repeats", "each", "offer", "accept", "refuse", "refused", "on"];
     internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
     internal static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 
-    private void Start(Node start, StartParts into)
+    /// <param name="hunts">The steps of the quest are hunts: each has its own level and its own answers</param>
+    private void Start(Node start, StartParts into, bool hunts)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         // who gives it comes first whatever the order of the lines: the offer needs to know who is talking
-        foreach (var node in Block(start).OrderBy(n => n.Head[0].Is("from") ? 0 : 1))
+        foreach (var node in Block(start).OrderBy(n => n.Head[0].Is("from") || n.Head[0].Is("by") ? 0 : 1))
         {
             Try(() =>
             {
@@ -875,8 +911,16 @@ internal sealed partial class ScriptCompiler
                 if (!StartWords.Contains(first.Text)) throw Unknown(first, StartWords, $"'{first.Text}' cannot stand in 'start'.");
                 if (!seen.Add(first.Text)) throw new ScriptFault(first, ContentCodes.DuplicateName, $"'{first.Text}' is there twice.");
                 if (first.Text is not ("offer" or "on")) NoBlock(node);
+                if (hunts && first.Text is "level" or "accept" or "on") throw new ScriptFault(first, ContentCodes.BadValue, first.Text == "level" ? "each hunt has a level of its own: take this one out." : "in a quest of hunts the answers are the monsters he may choose, and a choice begins the hunt: take this out.");
                 switch (first.Text)
                 {
+                    case "by":
+                        w.Need("itself");
+                        if (seen.Contains("from")) throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody or 'by itself', not both.");
+                        (into.From, into.ByItself) = ("", true);
+                        break;
+                    case "from" when into.ByItself:
+                        throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody or 'by itself', not both.");
                     case "from":
                         var npc = w.Next("the name of the person");
                         Known(_npcs, npc, "person");
@@ -885,6 +929,7 @@ internal sealed partial class ScriptCompiler
                     case "level":
                         into.Min = w.Number("the level", 1, 250);
                         if (w.Take("to")) into.Max = w.Number("the highest level", into.Min, 250);
+                        if (into.ByItself && w.Peek is { } low && low.Is("otherwise")) throw new ScriptFault(low, "no_talk", "nobody says it: a quest that comes by itself is not there below its level.");
                         if (w.Take("otherwise")) into.TooLow = Speech(w);
                         break;
                     case "class": into.Classes = OneOf(w, ClassNames, "class"); break;
@@ -900,8 +945,30 @@ internal sealed partial class ScriptCompiler
                         into.When = Condition(w, new Context(null));
                         into.Reads = [.. _reads];
                         break;
-                    case "once" or "daily" or "repeats":
-                        if (seen.Count(s => s is "once" or "daily" or "repeats") > 1) throw new ScriptFault(first, ContentCodes.BadValue, "a quest is done 'once', 'daily' or it 'repeats': only one of them.");
+                    case "during":
+                        into.During = Known(_periods, w.Next("the name of the period"), "period");
+                        if (w.Take("and"))
+                        {
+                            into.Grace = Duration(w);
+                            w.Need("after");
+                        }
+
+                        if (into.ByItself && w.Peek is { } away && away.Is("otherwise")) throw new ScriptFault(away, "no_talk", "nobody says it: a quest that comes by itself is not there outside its period.");
+                        if (w.Take("otherwise")) into.Away = Speech(w);
+                        break;
+                    case "once" or "daily" or "repeats" or "each":
+                        if (seen.Count(s => s is "once" or "daily" or "repeats" or "each") > 1) throw new ScriptFault(first, ContentCodes.BadValue, "a quest is done 'once', 'daily', 'each time' or it 'repeats': only one of them.");
+                        if (first.Text == "each")
+                        {
+                            w.Need("time");
+                            if (hunts) throw new ScriptFault(first, ContentCodes.BadValue, "a row of hunts is done once: it cannot be 'each time'.");
+                            into.EachTime = true;
+                            if (into.ByItself && w.Peek is { } unsaid) throw new ScriptFault(unsaid, "no_talk", "nobody says it: a quest that comes by itself is not there until the next time.");
+                            if (w.Peek is not null) into.Rest = Speech(w);
+                            break;
+                        }
+
+                        if (into.ByItself && first.Text != "once") throw new ScriptFault(first, ContentCodes.BadValue, $"a quest that comes by itself is done once: it cannot be '{first.Text}'.");
                         into.Repeats = first.Text == "repeats";
                         if (first.Text == "daily") into.Rest = Speech(w);
                         break;
@@ -922,7 +989,9 @@ internal sealed partial class ScriptCompiler
             });
         }
 
-        if (into.From is null && !seen.Contains("from")) Fault(start.Head[0], ContentCodes.MissingField, "'start' does not say who gives the quest: from captain.");
+        if (into.From is null && !seen.Contains("from")) Fault(start.Head[0], ContentCodes.MissingField, "'start' does not say who gives the quest: from captain. Write 'by itself' when nobody does.");
+        if (hunts && into.From is { Length: > 0 }) Fault(start.Head[0], ContentCodes.BadValue, "a quest of hunts comes by itself: write 'by itself' in the place of 'from'.");
+        if (into.EachTime && !seen.Contains("during")) Fault(start.Head[0], ContentCodes.MissingField, "'each time' needs a period: write 'during' and its name too.");
         if (!seen.Contains("offer")) Fault(start.Head[0], ContentCodes.MissingField, "'start' has no 'offer': what is said before the player accepts.");
     }
 
@@ -948,7 +1017,7 @@ internal sealed partial class ScriptCompiler
     {
         Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
         Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(NumberOf(n.Key, i), vnum))).ToDictionary(StringComparer.Ordinal),
-        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, s.After, s.Rest is not null),
+        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, s.After, s.Rounds),
         TextKeys = [.. _keysOnly],
         KillIds = [.. s.Steps.SelectMany(x => x.Goals).SelectMany(g => g.Monsters)],
     };
