@@ -143,6 +143,8 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
 
+    public const uint ZenBean = 70102;
+
     /// <summary>The first of the three books of the Leadership (50301 to 50303); the Combo's three follow (50304 to 50306)</summary>
     public const uint LeadershipBook = 50301, ComboBook = 50304;
 
@@ -207,6 +209,9 @@ public sealed class TestServer : IAsyncLifetime
         "34\tStealth\t2\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\t\tEUNHYUNG\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
         // 63 (enchanted blade) and 79 (dark protection) as the table words them: the steal of life, and the share the spirit takes
         "63\tEnchantedBlade\t3\t1\t40\t0\tHIT_HP_RECOVER\t20\t0\t60\t0\t0\t20\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        // 3 (berserk: speed, as its row does) and 64 (fear: a flag and no point), both on their user
+        "3\tBerserk\t1\t1\t40\t0\tATT_SPEED\t50*k\t0\t60\t0\t0\t50*k\t0\tSELF_ONLY\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0\n" +
+        "64\tFear\t3\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\tSELF_ONLY\tTERROR\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0\n" +
         "79\tDarkProtection\t3\t1\t40\t0\tMANASHIELD\t40\t0\t60\t0\t0\t40\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
 
     private const string MobDropItems = "Group\tDog\n{\n\tMob\t101\n\tType\tdrop\n\t1\t99999\t3\t0.0001\n}\n";
@@ -759,6 +764,11 @@ public sealed class TestServer : IAsyncLifetime
             Id = Prism, Name = "Glass of Insight", TranslatedName = "Vidro da Perspicácia", Size = 1,
         };
 
+        private static readonly ItemData ZenBeanProto = new()
+        {
+            Id = ZenBean, Name = "Zen Bean", Size = 1, Type = (byte)EItemType.USE,
+        };
+
         private static readonly ItemData SoulStoneProto = new()
         {
             Id = SoulStone, Name = "Soul Stone", Size = 1, Type = (byte)EItemType.USE,
@@ -795,7 +805,7 @@ public sealed class TestServer : IAsyncLifetime
 
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
-            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
+            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,

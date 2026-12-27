@@ -506,6 +506,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _reflectPercent = battle?.ReflectPercent ?? 100;
         _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
         _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
+        (_berserkAtFullK, _fearAtFullK) = (battle?.BerserkDamageTakenPercent ?? 25, battle?.FearPercent ?? 30);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
@@ -3439,6 +3440,26 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     public int Alignment => Player.Alignment;
+
+    /// <summary>500 rank points (a tenth of the alignment is shown) back towards zero, the bean and the points in one write unit</summary>
+    internal async Task EatZenBeanAsync(ItemInstance bean)
+    {
+        if (Player.Alignment >= 0)
+        {
+            this.SendText(Texts.Items.ZenBeanNotNeeded);
+            return;
+        }
+
+        // worked out where it is given. It cannot be 0 there: nothing yields between the check above and the effect (in a write
+        // unit the item's row is only queued), and another bean meanwhile already finds the rank this one raised
+        var gain = 0;
+        await UseOneAsync(bean, effect: () =>
+        {
+            gain = Math.Clamp(-Player.Alignment, 0, 5000);
+            AddAlignment(gain);
+        }, undo: () => AddAlignment(-gain));
+        this.SendText(Texts.Items.ZenBeanEaten, (gain + 9) / 10); // the shown points are whole
+    }
 
     public void AddAlignment(int amount)
     {

@@ -26,6 +26,7 @@ Section: `Game`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Game:InGameShop`|`string`|`https://example.com/`|`false`|`https://example.com/`|URL that will be opened when the client clicks on the item shop|
+|`Game:ZenBeanItem`|`uint`|`70102`|`false`|`70102`|The Zen Bean: used while the rank is negative it gives back up to 500 rank points, never past zero, and is used up; `0` = none|
 |`Game:PlayerSnapshotSeconds`|`int`|`30`|`false`|`60`|Seconds between saves of each online player (position, gold, level...) through the write-behind queue. A crash loses at most this much of the player; gold changes are saved at once|
 |`Game:TickRate`|`int`|`100`|`false`|`50`, `25`|Ticks of the world a second, `25` (the original's) to `100`; outside it the start fails. The game goes at the same speed at any rate (regeneration, attacks, movement, affects, respawns). A lower rate costs less CPU and answers later: a packet waits up to one tick (40 ms at 25), and a connection runs one packet a tick of those that are not movement or combat (items, chat, shops)|
 |`Game:DefaultLanguage`|`string`|`pt`|`false`|`en`|Language of the server's texts (and the NPC names) for an account that never chose one: `pt` (European Portuguese) or `en`; anything else fails the start. A player changes it with `/language pt\|en`, kept with the account (auth database) for the next logins|
@@ -264,6 +265,8 @@ Section: `Game:Battle`
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
+|`BerserkDamageTakenPercent`|`int`|`25`|`false`|`0`|percent more damage a player takes from plain hits and arrows while Berserk is on, at skill power factor 1 (`docs/design/berserk-fear.md`). From 0 to 200, 0 is off. Read at login|
+|`FearPercent`|`int`|`30`|`false`|`0`|Fear, at skill power factor 1: percent less damage of plain hits and arrows on its holder, and percent of the arrows that miss him, to at most 90 after the factor. From 0 to 80, 0 is off. Read at login|
 |`KillRecoverPercent`|`int`|`10`|`false`|`5`|the life and spirit recovery bonuses of a kill: when one fires, this percent of the maximum comes back. Our own choice. Cannot be negative|
 |`HitSpRecover`|`int`|`5`|`false`|`10`|the spirit recovery bonus when hit: the SP that comes back when it fires. Our own choice. Cannot be negative|
 |`ReflectPercent`|`int`|`100`|`false`|`50`|the reflect bonuses (melee and curse): when one fires, this percent of the damage of the hit goes back to the attacker. Our own choice. Cannot be negative|

@@ -836,6 +836,10 @@ public abstract partial class Entity : IEntity
         }
     }
 
+    /// <summary>A plain hit on a player after Berserk (more) and Fear (less), in percent; whole numbers, never wrapping, and a hit of 1 or more stays one</summary>
+    internal static int StanceDamage(int damage, int berserkPercent, int fearPercent) =>
+        (int)Math.Clamp(damage * (100L + berserkPercent) / 100 * (100 - fearPercent) / 100, Math.Min(damage, 1), int.MaxValue);
+
     public virtual int Damage(IEntity attacker, EDamageType damageType, int damage)
     {
         ArgumentNullException.ThrowIfNull(attacker);
@@ -910,11 +914,17 @@ public abstract partial class Entity : IEntity
             }
         }
 
+        // Fear (docs/design/berserk-fear.md): arrows miss the one who holds it; it and Berserk change the plain hits and arrows below
+        var fear = normal && this is PlayerEntity fearful ? fearful.FearPercentNow() : 0;
+        if (damageType == EDamageType.NORMAL_RANGE && fear > 0 && Random.Next(1, 101) <= fear)
+        {
+            SendDamageInfo(attacker as PlayerEntity, 0, EDamageFlags.DODGE);
+            return 0;
+        }
+
         // a hit that lands (not one blocked or dodged) on a hidden player shows him before the damage goes out: an area, or a monster that strikes
         // around itself. Poison and burning go on without it
         if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
-
-        // todo handle berserk, fear, blessing skill
 
         if (TracesDamage(attacker)) SendDebugDamage(attacker, $"{attacker}->{this} Base Damage: {damage}");
 
@@ -983,6 +993,14 @@ public abstract partial class Entity : IEntity
 
         // a hit from a skill can leave less than nothing (the defence of a melee skill): no healing from it
         damage = Math.Max(0, damage);
+
+        // Fear and Berserk, with the other percent steps: after the critical, the piercing and the steal (which take their share of the hit
+        // itself), and before the mana shield, so the spirit takes its share of what really arrives. Only plain hits and arrows: not skills,
+        // nor a monster's bolt (dealt as magic), poison or fire. Blessing is not here: its table row gives the defence against plain hits
+        if (normal && this is PlayerEntity stance)
+        {
+            damage = StanceDamage(damage, stance.BerserkTakenNow(), fear);
+        }
 
         var damageFlags = damageType is EDamageType.POISON ? EDamageFlags.POISON : EDamageFlags.NORMAL; // 1 = normal
         if (isCritical)
