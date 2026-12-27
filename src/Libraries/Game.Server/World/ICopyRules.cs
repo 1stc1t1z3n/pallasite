@@ -21,6 +21,9 @@ internal interface ICopyRules
     /// <summary>Another monster stands in the place of one that is dying, told before its death: it is counted as that one was</summary>
     void Reborn(Entities.MonsterEntity dead, Entities.MonsterEntity next) { }
 
+    /// <summary>A monster the copy was told of leaves alive: a helper whose caller died or gave up, a purge, a spawn that found no way in. Not a kill: it is only not waited for any more</summary>
+    void Gone(Entities.MonsterEntity monster) { }
+
     /// <summary>How many phases of the copy have ended: a body that lay through the end of one is not revived</summary>
     int PhasesOver => 0;
 

@@ -168,6 +168,16 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         (next.NoLoot, next.HelpPercent) = (true, dead.HelpPercent);
     }
 
+    public void Gone(MonsterEntity monster)
+    {
+        if (!_alive.Remove(monster)) return;
+        _first.Remove(monster);
+        _summoned.Remove(monster);
+        Untrack(monster);
+        if (monster.Line > 0 && --_lines[monster.Line - 1].Alive == 0) // its spawn line comes back as after a death
+            (_lines[monster.Line - 1].Since, _lines[monster.Line - 1].Wait) = (_now, File.PhaseList[Phase].Spawn![monster.Line - 1].BackAfterSeconds!.Value);
+    }
+
     public bool MayCall(int count) => _alive.Count + count <= MostAtOnce;
 
     public void Called(MonsterEntity monster)
