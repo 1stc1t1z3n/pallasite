@@ -224,6 +224,8 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
                 _logger.LogError(e, "Handler {HandlerType} failed on connection {ConnectionId} ({Count} since start)",
                     route.HandlerType.Name, connection.Id, count);
             }
+
+            (connection as Connection)?.CountFault();
         }
     }
 
@@ -246,6 +248,10 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
         if (phase is EPhase.UNKNOWN or EPhase.HANDSHAKE or EPhase.LOGIN or EPhase.AUTH)
         {
             connection.Close();
+        }
+        else
+        {
+            (connection as Connection)?.CountFault();
         }
     }
 

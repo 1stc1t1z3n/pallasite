@@ -58,6 +58,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     private long _lastPong;
     private long _lastPongCheck;
     private readonly PacketLimitOptions _packetLimits;
+    private PacketRateLimiter? _limiter; // null: nothing is limited
     private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -166,7 +167,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
             ? time.CreateTimer(static c => ((Connection)c!).CheckPong(), this, PongCheckInterval, PongCheckInterval)
             : null;
         _lastPong = _lastPongCheck = time.GetTimestamp();
-        var limiter = _packetLimits.Enabled ? new PacketRateLimiter(_packetLimits, time) : null;
+        var limiter = _limiter = _packetLimits.Enabled ? new PacketRateLimiter(_packetLimits, time) : null;
         StartHandshake();
 
         try
@@ -293,6 +294,19 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         }
 
         return verdict;
+    }
+
+    /// <summary>
+    /// A packet of this connection failed or was refused after it was read. Too many in the window
+    /// (<see cref="PacketLimitOptions.FaultsPerWindow"/>) close the connection, as any close: what was in the game is saved.
+    /// </summary>
+    public void CountFault()
+    {
+        if (_limiter?.Fault() != true) return;
+        _logger.LogWarning("Closing connection {Id} from {RemoteIp}: over {Limit} failed or refused packets in {Seconds} s",
+            Id, RemoteIpAddress, _packetLimits.FaultsPerWindow, _packetLimits.FaultWindowSeconds);
+        // Close starts the logout: never on the caller, which can be the tick
+        ThreadPool.UnsafeQueueUserWorkItem(static c => c.Close(false), this, preferLocal: false);
     }
 
     /// <summary>S2-35: a packet over the limits was dropped (on the read loop, before any handler)</summary>

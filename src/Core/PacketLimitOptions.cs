@@ -59,6 +59,16 @@ public class PacketLimitOptions
     /// refused attacks (one point lost each 10 s); 0: dropped packets do not count</summary>
     public int DroppedToKick { get; set; } = 50;
 
+    /// <summary>
+    /// Packets of one connection that may fail (the handler throws) or be refused (out of their phase) in
+    /// <see cref="FaultWindowSeconds"/>; one more closes the connection. A packet over the limits above is not counted
+    /// here. 0: no limit
+    /// </summary>
+    public int FaultsPerWindow { get; set; } = 100;
+
+    /// <summary>The window of <see cref="FaultsPerWindow"/>, in seconds. 0: no limit</summary>
+    public int FaultWindowSeconds { get; set; } = 10;
+
     /// <summary>The limit of each header (0: none); throws on a key that is not a byte</summary>
     public int[] HeaderLimits()
     {
