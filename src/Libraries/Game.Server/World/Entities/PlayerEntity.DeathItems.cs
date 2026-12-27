@@ -19,7 +19,7 @@ public partial class PlayerEntity
     /// <summary>How far from the place of the death an item may lie, in each direction</summary>
     private const int DeathItemSpread = 140;
 
-    /// <summary>What was held when he died, noted before the death closes the trade and the windows. Null: this death takes no item</summary>
+    /// <summary>What was held when he died, noted before the death closes the shop and the windows. Null: this death takes no item</summary>
     private HashSet<ItemInstance>? _heldAtDeath;
 
     /// <summary>The writes of the items lost that are not over, of every death; tests wait on it</summary>
@@ -27,11 +27,12 @@ public partial class PlayerEntity
 
     private DeathItemsOptions DeathItemRules => (_scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions()).Items;
 
-    /// <summary>First thing of a death: what a trade, his own shop or a window holds is not lost, and the death closes them</summary>
+    /// <summary>First thing of a death: a trade closes, so what lay in it is drawn as the rest of the bag; what his own shop or a window holds is not lost</summary>
     private void NoteHeldAtDeath()
     {
         _heldAtDeath = null;
         if (this.ShownAlignment() >= 0) return;
+        Trade?.Abort(this, TradeEnd.Died);
         _heldAtDeath = [.. Bag.ItemList.Concat(Worn()).Where(IsHeld)];
     }
 

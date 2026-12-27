@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -10,6 +11,7 @@ using Pallasite.Game;
 using Pallasite.API.Packets.QuickBar;
 using Pallasite.Game.Packets.General;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -277,6 +279,42 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await b.ChatAsync("/refuse_trade", ct);
         await b.SyncAsync(ct);
         await Task.Delay(1100, ct); // one trade opened a second at most
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
+        await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start && r.Arg1 == pb.Vid, Timeout, ct);
+    }
+
+    /// <summary>Within <c>Game:Portals:FightSeconds</c> of a hit given or taken, by the one who asks or by the other, no trade opens; after it, it does</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task RightAfterAHit_TheTradeWaitsAsync(bool given, bool byTheAsker)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var quick = new TestServer { GameSettings = o => o.Portals.FightSeconds = 3 };
+        await quick.InitializeAsync();
+        var (a, _) = await quick.EnterGameAsync("pede", "Pede", ct);
+        await using var _a = a;
+        var (b, _) = await quick.EnterGameAsync("outro", "Outro", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)quick.Player("Pede"), (PlayerEntity)quick.Player("Outro"));
+        await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
+        var fighter = byTheAsker ? pa : pb;
+        var dog = quick.SpawnMonster(TestServer.WildDog, fighter.PositionX + 100, fighter.PositionY);
+        await quick.OnTheTickAsync(() =>
+        {
+            if (given) dog.Damage(fighter, EDamageType.NORMAL, 1_000_000); // dead: it does not hit back
+            else fighter.Damage(dog, EDamageType.NORMAL, 1);
+        });
+
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
+
+        var refusal = byTheAsker ? Texts.Refusal.Fight.Format(pa.Language) : Texts.Trade.OtherCannotTradeNow.Format(pa.Language, "Outro");
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == refusal, Timeout, ct);
+        (pa.Trade, pb.Trade).Should().Be((null, null));
+        await quick.OnTheTickAsync(() => { if (!dog.Dead) dog.Die(); });
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!pa.InFight(3) && !pb.InFight(3)), "the wait is over", ct);
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start && r.Arg1 == pb.Vid, Timeout, ct);
     }

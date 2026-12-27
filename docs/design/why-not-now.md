@@ -10,7 +10,7 @@ The first reason in this order wins, so the same state gives the same answer eve
 
 The only difference between activities is that opening the storage comes from the NPC's dialog and is the storage itself, so `Storage` skips `Dialog` and `Storage`.
 
-Opening a private shop also asks for the `Game:Portals:FightSeconds` after a hit given or taken (`Fight`), as the arena and the NPCs that take a player to another place do.
+Opening a trade (of both players) and a private shop also ask for the `Game:Portals:FightSeconds` after a hit given or taken (`Fight`), as the arena and the NPCs that take a player to another place do.
 
 ## What the old lists allowed that this one refuses
 

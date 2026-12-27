@@ -1293,7 +1293,7 @@ public class PortalOptions
     /// <summary>How near a player has to walk to go through. Many arrivals of the usual data are 400 units from the portal back: more than 300 makes them start inside it</summary>
     public int Radius { get; set; } = 300;
 
-    /// <summary>Seconds after the last hit given or taken, of a player or a monster, in which no NPC takes him to another place and he does not open a private shop (0: no wait). The portals do not ask it</summary>
+    /// <summary>Seconds after the last hit given or taken, of a player or a monster, in which no NPC takes him to another place and he opens neither a trade nor a private shop (0: no wait). The portals do not ask it</summary>
     public int FightSeconds { get; set; } = 10;
 
     /// <summary>

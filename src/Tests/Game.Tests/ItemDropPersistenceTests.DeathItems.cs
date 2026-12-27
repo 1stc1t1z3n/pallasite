@@ -212,9 +212,9 @@ public partial class ItemDropPersistenceTests
         _player.Inventory.Items.Should().ContainSingle().Which.Should().BeSameAs(kept);
     }
 
-    /// <summary>The death closes the trade first; what lay in it is kept all the same, and so is one with a write not answered</summary>
+    /// <summary>The death closes the trade first, so what lay in it falls as the rest does; an item with a write not answered stays</summary>
     [Fact]
-    public async Task DeathItems_WhatATradeOrAWriteHolds_Stays()
+    public async Task DeathItems_WhatLayInATradeFalls_AndWhatAWriteHoldsStays()
     {
         await GetReadyToTradeAsync();
         var offered = await HoldAsync(_player, VNUM);
@@ -233,8 +233,8 @@ public partial class ItemDropPersistenceTests
         DieByAMonster();
 
         _player.Trade.Should().BeNull();
-        (await FallenAsync(map)).Should().ContainSingle().Which.Item.Id.Should().Be(free.Id);
-        _player.Inventory.Items.Should().BeEquivalentTo([offered, busy]);
+        (await FallenAsync(map)).Select(g => g.Item.Id).Should().BeEquivalentTo([offered.Id, free.Id]);
+        _player.Inventory.Items.Should().ContainSingle().Which.Should().BeSameAs(busy);
     }
 
     [Fact]

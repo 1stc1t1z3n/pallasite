@@ -99,6 +99,7 @@ drawn at random without repeating. A stack counts as one item and falls whole. A
 | By a player of any kingdom | yes |
 | By the partner of a duel, by an enemy of a running guild war, in an arena match | no |
 | By a monster, while a duel is being fought in sight or the guild is at war | no, as for the experience |
+| With a trade open | yes, the items offered too: the trade closes first |
 | With the player's own private shop open | yes, but nothing that is for sale in it |
 | Of a member of the staff | no |
 | With no killer (a command) | no |
@@ -110,7 +111,7 @@ The killer mark changes nothing here: only the rank counts. A marked player with
 - an item bound to its owner;
 - an item whose table refuses it: not to be dropped, not to be given, or not to fall at a death (`EAntiFlags.DROP`, `GIVE`, `PK_DROP`);
 - a quest item: by its type, or by the flags the server puts on what a quest drops;
-- an item held at the moment of the death: in a trade, for sale in his own shop, in the sash window, with a write not answered yet, or past its time;
+- an item held at the moment of the death: for sale in his own shop, in the sash window, with a write not answered yet, or past its time;
 - what is in the storage or on the market: it is not in the bag.
 
 **The guard item.** `GuardItems` lists item numbers, and is empty by default: no item guards until the operator names one. With one of them worn, a roll that wins takes only that item. If the item is one that never falls, it stays and still guards.
