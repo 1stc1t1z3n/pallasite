@@ -223,6 +223,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
             db.YangMovements.Add(new YangMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, PlayerId = ids.Count > 0 ? ids.Min() : 0, Delta = -marketYang, BalanceAfter = 0 });
         foreach (var character in characters)
             db.PendingNameScrubs.Add(new PendingNameScrub { Id = Guid.NewGuid(), Name = character.Name, CreatedAt = now }); // finished after the commit, from this table
+        await MarriageRefund.OweThoseLeftAsync(db, ids, token); // the other of a booked wedding is not left with nothing
         await db.SaveChangesAsync(token);
 
         // the market: the name of the seller goes from what stays with others (a box of a buyer), and what the account owned goes

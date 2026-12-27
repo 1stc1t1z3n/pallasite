@@ -164,6 +164,9 @@ public abstract partial class Entity : IEntity
     private bool _positionChanged;
     protected internal PlayerEntity? LastAttacker { get; private set; }
 
+    /// <summary>The player whose hit killed it. Null when something else did (a monster, a command), whoever had hit it before</summary>
+    internal PlayerEntity? Slayer { get; private set; }
+
     /// <summary>Nobody hurt it any more: a monster back at full life (see <see cref="MonsterEntity.RegenTick"/>)</summary>
     protected void ForgetAttacker() => LastAttacker = null;
 
@@ -874,6 +877,8 @@ public abstract partial class Entity : IEntity
         var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {
+            pvpHitter.NotePlayerFight();
+            pvpStruck.NotePlayerFight();
             pvpHitter.NotePvpHit(clock);
             pvpStruck.NotePvpHit(clock);
         }
@@ -1088,6 +1093,7 @@ public abstract partial class Entity : IEntity
 
         if (Health <= 0)
         {
+            Slayer = attacker as PlayerEntity;
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null && this is not MonsterEntity { NoKill: true })
             {
@@ -1124,7 +1130,7 @@ public abstract partial class Entity : IEntity
     /// S2-37: the effect of a critical or a penetration on this victim, to it (a player) and to the players in view.
     /// One packet object for all of them, as the attack broadcast.
     /// </summary>
-    private void SendSpecialEffect(ESpecialEffect effect)
+    private protected void SendSpecialEffect(ESpecialEffect effect)
     {
         var packet = new SpecialEffect { Effect = effect, Vid = Vid };
         (this as PlayerEntity)?.Connection.Send(packet);

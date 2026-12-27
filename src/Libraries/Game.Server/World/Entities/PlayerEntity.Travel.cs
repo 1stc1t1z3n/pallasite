@@ -65,6 +65,11 @@ public partial class PlayerEntity
     /// <summary>A hit given or taken, of a player or a monster, also one that was blocked</summary>
     internal void NoteFight() => _lastFight = HitClock;
 
+    private TimeSpan? _lastPlayerFight;
+
+    /// <summary>A hit between this player and another, given or taken: a clock of its own, for who may be held by players and not by monsters</summary>
+    internal void NotePlayerFight() => _lastPlayerFight = HitClock;
+
     /// <summary>When the last hit was given or taken (<see cref="HitClock"/>), or null: a change of it is a fight since (the consent of a dungeon entry)</summary>
     internal TimeSpan? LastFightAt => _lastFight;
 
@@ -193,7 +198,7 @@ public partial class PlayerEntity
     /// NPC is no escape. A portal does not: one has to reach it on foot</param>
     /// <param name="inside">To another point of the same map, with no reconnection: it has a shorter wait</param>
     internal (Text? Text, int Argument)? WhyNotTravel(EEmpire onlyFor = EEmpire.NEUTRAL, byte minLevel = 0, bool afterFight = false,
-        bool inside = false)
+        bool inside = false, bool afterPlayerFight = false)
     {
         if (!CanReceiveReward) return (null, 0); // dead, leaving, warping, or its session ends
         // YangBusy: a yang unit whose outcome is not known. To the author of Reason.YangBusy (WhyNot, part B): its text goes here too
@@ -202,6 +207,7 @@ public partial class PlayerEntity
         if (_pvp.IsDueling(this)) return (Texts.Travel.InADuel, 0);
         if (EnemyOfAWarInSight()) return (Texts.Travel.InAWar, 0);
         if (afterFight && SecondsLeft(_lastFight, _travel.FightSeconds) is > 0 and var fight) return (Texts.Travel.InAFight, fight);
+        if (afterPlayerFight && SecondsLeft(_lastPlayerFight, _travel.FightSeconds) is > 0 and var pvp) return (Texts.Travel.InAFight, pvp);
         if (SecondsLeft(inside ? _lastGoto : _enteredAt, inside ? _travel.GotoSeconds : _travel.WarpSeconds) is > 0 and var wait)
             return (Texts.Travel.TooSoon, wait);
         if (onlyFor != EEmpire.NEUTRAL && onlyFor != Empire) return (Texts.Travel.OtherKingdom, 0);

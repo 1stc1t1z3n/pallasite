@@ -32,6 +32,7 @@ internal static class ItemEffects
     /// </summary>
     public static byte PointOf(EApplyType apply) => apply switch
     {
+        EApplyType.ENERGY => (byte)EPoint.ENERGY,
         EApplyType.MAX_HP => (byte)EPoint.MAX_HP,
         EApplyType.MAX_SP => (byte)EPoint.MAX_SP,
         EApplyType.CON => (byte)EPoint.HT,

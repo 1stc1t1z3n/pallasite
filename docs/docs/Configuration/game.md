@@ -579,14 +579,22 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:EngageYang`|`long`|`1000000`|`false`|`1000000`|yang the one who asks pays to be engaged|
 |`Game:Marriage:DivorceTogetherYang`|`long`|`500000`|`false`|`500000`|yang each pays to divorce together|
 |`Game:Marriage:DivorceAloneYang`|`long`|`1000000`|`false`|`1000000`|yang the one who asks pays to divorce alone|
-|`Game:Marriage:DivorceAfterHours`|`int`|`24`|`false`|`24`|hours after the engagement before a divorce|
+|`Game:Marriage:DivorceAfterHours`|`int`|`24`|`false`|`24`|hours after the wedding (or, for a pair that never married, after the engagement) before a divorce|
 |`Game:Marriage:RangeMeters`|`int`|`10`|`false`|`10`|how near the NPC (and the partner) each must stand|
 |`Game:Marriage:AnswerSeconds`|`int`|`30`|`false`|`30`|seconds the partner has to answer|
 |`Game:Marriage:AskPauseSeconds`|`int`|`10`|`false`|`10`|seconds between two questions of the Old Lady to the same player; 0 to 600|
-|`Game:Marriage:CeremonySeconds`|`int`|`3600`|`false`|`3600`|seconds of the ceremony before an engaged pair loses it|
+|`Game:Marriage:CeremonySeconds`|`int`|`3600`|`false`|`3600`|our choice, for safety: seconds a wedding hall stays open; at the end a pair that did not marry loses the engagement|
+|`Game:Marriage:WeddingMap`|`string`|`""`|`false`|`""`|map copied for each wedding; empty: weddings are closed and engaging still works|
+|`Game:Marriage:WeddingEntryFirst`, `WeddingEntrySecond`|`{X, Y}`|`0, 0`|`false`|`{"X": 600, "Y": 600}`|where each of the two comes in, in meters from the corner of the wedding map|
+|`Game:Marriage:PlannerSpot`|`{X, Y}`|`0, 0`|`false`|`{"X": 601, "Y": 602}`|where the Wedding Planner stands|
+|`Game:Marriage:PlannerNpc`|`uint`|`0`|`false`|`0`|vnum of the Wedding Planner, put in each hall; needed with a wedding map|
+|`Game:Marriage:MaxWeddings`|`int`|`5`|`false`|`5`|our choice: the most weddings open at once; 1 to 100|
+|`Game:Marriage:EmptyHallSeconds`|`int`|`120`|`false`|`120`|our choice: a hall nobody is in for this long closes and the pair stays engaged; 10 to 86400|
+|`Game:Marriage:EmptyHallPauseSeconds`|`int`|`300`|`false`|`300`|our choice: how long a pair whose hall stood empty waits before it opens another; 0 to 86400|
 |`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
 |`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|
 |`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
+|`Game:Marriage:LoversAmulet`|`uint`|`71145`|`false`|`71145`|the amulet of the lovers' items whose putting on is shown; 0 for none|
 |`Game:Marriage:OldLadyNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the Old Lady NPCs where couples engage; empty: nobody to engage at|
 |`Game:Marriage:GuardianNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the village guardian NPCs where a pair divorces and a leftover Wedding Ring is handed in; empty: nobody to divorce at|
 |`Game:Marriage:RingMpPercent`|`int`|`30`|`false`|`30`|percent of his maximum MP a use of the Wedding Ring costs, taken only when the use is allowed|

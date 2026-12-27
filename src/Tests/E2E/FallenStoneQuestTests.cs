@@ -129,6 +129,8 @@ public sealed class FallenStoneQuestTests
 
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Metin");
+        await aBot.ContinueQuestAsync(ct); // the story, then the group
+        (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("grupo");
         await aBot.AnswerQuestAsync(0, ct); // the offer asks: accepted
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "stone"), "the quest is accepted", ct);
 

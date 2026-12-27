@@ -15,7 +15,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
-    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true)
+    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
@@ -119,6 +119,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (Entry.X < 0 || Entry.Y < 0 || (Exit?.X ?? 0) < 0 || (Exit?.Y ?? 0) < 0) Fail("/entry", "a coordinate is not negative");
         }
 
+        if (SharedFloor?.Why() is { } floorWhy) Fail("/sharedFloor", $"sharedFloor: {floorWhy}");
         if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
             Fail("/timeLimitSeconds", $"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
         if (Id is not null && Id.Length != Id.Trim().Length) Fail("/id", "id has spaces");
@@ -137,6 +138,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         {
             if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
             if (phase.Why(limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+            else if (phase.GoOn is not null && i == PhaseList.Count - 1) Fail($"/phases/{i}", $"phases[{i}]: a rest is not the last phase: there is nowhere to go on to");
         }
     }
 }
@@ -145,3 +147,17 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null);
 
 internal sealed record DungeonExit(string Map, int X, int Y);
+
+/// <summary>
+/// A first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, with a stone at X and Y every
+/// <c>EverySeconds</c>. The group of whoever breaks it goes up into a copy of its own, <c>AfterSeconds</c> later
+/// </summary>
+internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6)
+{
+    public string? Why() =>
+        Stone == 0 ? "stone is the vnum of the stone"
+        : X < 0 || Y < 0 ? "a coordinate is not negative"
+        : EverySeconds is < 10 or > 86_400 ? "everySeconds is 10 to 86400"
+        : RetrySeconds < 1 || RetrySeconds > EverySeconds ? "retrySeconds is 1 to everySeconds"
+        : AfterSeconds is < 0 or > 60 ? "afterSeconds is 0 to 60" : null;
+}

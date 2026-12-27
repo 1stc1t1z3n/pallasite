@@ -41,7 +41,7 @@ step gather {
 
     on talk smith {
         if not done {
-            smith: @smith.left "Faltam {left:claws}. Não te demores." | "{left:claws} to go. Do not be long."
+            smith: @smith.left "Traz-me mais {left:claws}. Não te demores." | "Bring me {left:claws} more. Do not be long."
             stop
         }
         finish {
