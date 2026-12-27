@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+using EnumsNET;
 using Microsoft.EntityFrameworkCore;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.QuickBar;
 using Pallasite.Game.Packets.General;
@@ -39,7 +41,7 @@ public class QuickSlotBar : IQuickSlotBar
 
         for (var i = 0; i < _slots.Length; i++)
         {
-            _slots[i] = dbSlots.TryGetValue((byte)i, out var dbSlot)
+            _slots[i] = dbSlots.TryGetValue((byte)i, out var dbSlot) && Exists(dbSlot.Type, dbSlot.Value)
                 ? new QuickSlotData { Type = dbSlot.Type, Position = dbSlot.Value }
                 : null;
         }
@@ -69,12 +71,10 @@ public class QuickSlotBar : IQuickSlotBar
     public void Add(byte position, QuickSlotData slot)
     {
         ArgumentNullException.ThrowIfNull(slot);
-        if (position >= 8)
+        if (position >= 8 || !Exists(slot.Type, (byte)slot.Position))
         {
             return;
         }
-
-        // todo verify type, and position?
 
         _slots[position] = slot;
         Player.Connection.Send(new QuickBarAddOut
@@ -99,6 +99,17 @@ public class QuickSlotBar : IQuickSlotBar
 
     /// <summary>The type of a shortcut to an item of the bag (the original's quick slot type 1)</summary>
     public const byte ItemType = 1;
+
+    private const byte SkillType = 2, EmotionType = 3;
+
+    /// <summary>Whether there is such a thing to point at: a cell of the bag, a known skill, an emotion (the emotions' numbers)</summary>
+    private bool Exists(byte type, byte position) => type switch
+    {
+        ItemType => position < Player.Inventory.Size,
+        SkillType => position != 0 && ((ESkill)position).IsDefined(),
+        EmotionType => position is >= 1 and <= 18 or >= 51 and <= 53,
+        _ => false,
+    };
 
     /// <summary>The shortcuts to the item that was in this cell of the bag are removed and the client is told</summary>
     internal void ClearItemAt(ushort cell)
