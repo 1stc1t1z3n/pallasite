@@ -5,6 +5,7 @@ using Pallasite.API.Game.Types.Combat;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Quest;
 using Pallasite.API.Packets.Party;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.World;
@@ -553,6 +554,59 @@ public sealed class DungeonRunTests
         """;
 
     /// <summary>A key falls, is picked up and dragged onto a seal; with the next one in the bag he leaves by the guard, and a relog brings none back</summary>
+    private static readonly string RestFile = $$"""
+        {
+          "id": "rest_cave", "map": "metin2_map_a1", "riseOnTheSpot": true,
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "restSeconds": 600, "goOn": { "npc": {{Seal}}, "x": 803, "y": 800, "minLevel": 1 } },
+                      { "at": { "x": 815, "y": 815 }, "spawn": [ { "monster": 101, "x": 825, "y": 815 } ], "until": { "killed": "all" } } ]
+        }
+        """;
+
+    /// <summary>A click on the NPC of a rest floor, a yes, and the next floor; a death there and "restart here" stands up on the spot</summary>
+    [Fact]
+    public async Task ARestFloor_GoesOnAtAYes_AndTheFallenRiseWhereTheyFellAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["rest_cave.json"] = RestFile },
+            Npcs = [Seal],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.WarpSeconds, o.Restart.HereSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("piso1", "Piso1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Piso1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("piso1", a, "Piso1", ct);
+        var player = (PlayerEntity)server.Player("Piso1");
+        var copy = (Map)player.SpawnedOn!;
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.GoOnNpc is { } npc && copy.GetEntity(npc.Vid) is not null), "the NPC of the rest", ct);
+        var keeper = await OnTheTickAsync(server, () => run.GoOnNpc!);
+        await server.OnTheTickAsync(() => player.Move(keeper.PositionX, keeper.PositionY));
+        await a.SendAsync(new ClickNpc { Vid = keeper.Vid }, ct);
+        await a.WaitForAsync<QuestScript>(q => q.Source.Contains("andar", StringComparison.Ordinal) || q.Source.Contains("floor", StringComparison.Ordinal), Timeout, ct);
+        await a.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 1, Alive: 1 }), "the next floor", ct);
+
+        var (x, y) = await OnTheTickAsync(server, () =>
+        {
+            var at = (player.PositionX + 300, player.PositionY + 200);
+            player.Move(at.Item1, at.Item2);
+            player.Die();
+            return at;
+        });
+        await a.ChatAsync("/restart_here", ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => !player.Dead), "up again", ct);
+        (await OnTheTickAsync(server, () => (player.PositionX, player.PositionY))).Should().Be((x, y));
+    }
+
     [Theory]
     [InlineData("guard")]
     [InlineData("staff")]

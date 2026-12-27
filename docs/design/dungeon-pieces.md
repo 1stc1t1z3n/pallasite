@@ -196,6 +196,7 @@ Today one prize can wait for room in the bag, and the state of the internal ques
 - One below it who clicks reads which level is needed. Nothing happens to him.
 - At `restSeconds`: with a member of that level inside, all go up by themselves. With none, the copy closes. That is said when the phase begins, so nobody waits for nothing.
 - A rest is no phase for the share of phases a prize asks for, and the close of a copy where nobody acts does not run in it. The clock of the run goes on.
+- With it, a field of the dungeon, `riseOnTheSpot` (off by default): the fallen stand up where they fell, not at the start of the floor.
 
 ### P7. The goal on the screen (later)
 

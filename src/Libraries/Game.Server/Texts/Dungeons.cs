@@ -120,6 +120,26 @@ public static partial class Texts
         public static readonly Text TooManyOpen = new("dungeon.too-many-open",
             "Já tens cópias abertas a mais. Fecha ou espera que acabem.", "You have too many copies open. Close them or wait for them to end.");
 
+        public static readonly Text RestClock = new("dungeon.rest-clock",
+            "Falem com quem guarda o andar para seguir. Daqui a {0} min seguem sozinhos.",
+            "Talk to the keeper of this floor to go on. In {0} min you go on by yourselves.");
+
+        public static readonly Text RestLevelClock = new("dungeon.rest-level-clock",
+            "Só alguém de nível {1} ou mais pode mandar seguir. Daqui a {0} min seguem, se houver alguém desse nível; senão a dungeon fecha.",
+            "Only somebody of level {1} or higher may say when to go on. In {0} min you go on if somebody of that level is here, else the dungeon closes.");
+
+        public static readonly Text RestNeedsLevel = new("dungeon.rest-needs-level",
+            "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");
+
+        public static readonly Text RestNobody = new("dungeon.rest-nobody",
+            "Não há ninguém de nível {0} para seguir. A dungeon fecha.", "Nobody of level {0} is here to go on. The dungeon closes.");
+
+        public static readonly Text RestAsk = new("dungeon.rest-ask", "Seguimos para o próximo andar?", "Shall you go on to the next floor?");
+
+        public static readonly Text RestGo = new("dungeon.rest-go", "Seguir", "Go on");
+
+        public static readonly Text RestStay = new("dungeon.rest-stay", "Ainda não", "Not yet");
+
         public static readonly Text AskLine = new("dungeon.ask-line",
             "{0} abre a entrada: {1}. Entras com o grupo?", "{0} opens the entrance: {1}. Do you go in with the party?");
 

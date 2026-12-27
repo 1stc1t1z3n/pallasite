@@ -11,7 +11,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
-    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5)
+    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null)
 {
     public const int MaxTrueOnePlaces = 12;
 
@@ -25,9 +25,10 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
     {
         if (At is null) return "at is missing";
         if (At.X < 0 || At.Y < 0) return "at is not negative";
-        if (Until is null) return "until is missing";
         if (Say?.Why() is { } sayWhy) return $"say: {sayWhy}";
         if (RestSeconds is < 0 or > DungeonFile.MaxRestSeconds) return $"restSeconds is 0 to {DungeonFile.MaxRestSeconds}";
+        if (GoOn is not null) return WhyRest(GoOn);
+        if (Until is null) return "until is missing";
         foreach (var s in (IEnumerable<PhaseSpawn>)(Spawn ?? []).Concat(Waves?.Spawn ?? []))
         {
             if (s is null || (s.Monster == 0) == (s.Group == 0) || s.Count < 1 || s.Count > most || s.X < 0 || s.Y < 0)
@@ -87,6 +88,16 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         return WhyKeys();
     }
 
+    /// <summary>A rest phase puts nothing and ends by its NPC or its pause, so it may hold nothing else</summary>
+    private string? WhyRest(PhaseGoOn goOn)
+    {
+        if (goOn.Npc == 0 || goOn.X < 0 || goOn.Y < 0 || goOn.MinLevel is < 0 or > 250) return "goOn needs an npc, a place that is not negative and a minLevel of 0 to 250";
+        if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
+        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null
+            ? null
+            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects or keys";
+    }
+
     private string? WhyKeys()
     {
         if (MostInBag is < 1 or > 45) return "mostInBag is 1 to 45";
@@ -113,6 +124,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         return objects.Any(o => o.Npc == used.On) ? null : "until used on an npc that no object of the phase is";
     }
 }
+
+/// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
+internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0);
 
 /// <summary>An NPC of the copy that takes keys (a seal), at (x, y)</summary>
 internal sealed record PhaseObject(uint Npc, int X, int Y);

@@ -130,13 +130,13 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     /// <summary>
     /// A death is counted and the place decides how the dead restart (<see cref="Place.Restart"/>, read right after by <c>Die</c>): the
-    /// server's waits, on the start of the floor, and "here" refused when no death is left
+    /// server's waits, on the start of the floor (with <c>riseOnTheSpot</c>, where he fell), and "here" refused when no death is left
     /// </summary>
     public void PlayerDied(PlayerEntity player)
     {
         _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
         var outOfDeaths = OutOfDeaths(player.Player.Id);
-        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = DungeonManager.Spread(Copy, _floor, place.Slot) };
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = File.RiseOnTheSpot ? null : DungeonManager.Spread(Copy, _floor, place.Slot) };
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
         else if (File.Deaths > 0) player.SendText(Texts.Dungeons.DeathsLeft, File.Deaths - DeathsOf(player.Player.Id));
     }
@@ -313,7 +313,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
                 if ((Copy.PlaceCount > 0 && Copy.PlayerCount >= Copy.PlaceCount) || ctx.ElapsedSince(Start) >= GatherTime) Begin(0, ctx);
                 break;
             case Stage.Resting:
-                if (ctx.ElapsedSince(_since) >= TimeSpan.FromSeconds(phases[Phase].RestSeconds)) Begin(Phase + 1, ctx);
+                if (phases[Phase].GoOn is { } goOn) StepRest(goOn, ctx);
+                else if (ctx.ElapsedSince(_since) >= TimeSpan.FromSeconds(phases[Phase].RestSeconds)) Begin(Phase + 1, ctx);
                 break;
             case Stage.Fighting:
                 var phase = phases[Phase];
@@ -496,13 +497,20 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
         _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
-        _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
+        _target = phase.GoOn is null && phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
         var newFloor = floor != _floor;
         if (newFloor) GoTo(floor, DungeonManager.LookOf(Copy, phase, floor), announce: index > 0); // the same floor: nobody is moved, nobody stands up
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
+        if (phase.GoOn is { } rest)
+        {
+            _lines = [];
+            BeginRest(rest, phase.RestSeconds);
+            return;
+        }
+
         if (phase.LimitSeconds is { } limit)
         {
             Tell(Texts.Dungeons.PhaseClock, (limit + 59) / 60);
