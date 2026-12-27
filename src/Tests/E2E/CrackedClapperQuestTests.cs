@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
@@ -12,7 +13,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// QC-04, M4 "The Cracked Clapper" (sino_04) played by a bot with the real text file: the claws drop from the Alpha and Blue Wolves and their
+/// QC-04, M4 "The Cracked Clapper" (sino_04) played by a bot with the real script: the claws drop from the Alpha and Blue Wolves and their
 /// second kinds, the handover takes only what is missing from the server's own stack, and the reward is the weapon of the class and path.
 /// </summary>
 public sealed class CrackedClapperQuestTests
@@ -21,17 +22,13 @@ public sealed class CrackedClapperQuestTests
 
     private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null, uint clawAntiFlags = 0)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_04.json"))) dir = dir.Parent;
-        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_04.json"), "content", "quests");
         return new TestServer
         {
-            ClawAntiFlags = clawAntiFlags, // as in the realm's table: none; the server binds what the file quest drops
+            ClawAntiFlags = clawAntiFlags, // as in the realm's table: none; the server binds what a quest drops
             ExtraExperience = "6000\n8000\n",
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
-                ["shipped/sino_04.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_04.quest.json")),
+                ["shipped/sino_04.quest"] = Newcomer.Shipped("sino_04.quest"),
                 ["shipped/sino_03.json"] = TwoPaths.StubTexts, // M3 must be on to be done
                 ["shipped/sino_03.quest.json"] = TwoPaths.StubFile,
                 ["shipped/sino_02.json"] = WellEquipped.StubTexts,
@@ -150,9 +147,12 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.AnswerQuestAsync(0, ct);
         await s.Bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestInfo>(q => q.CounterValue == 5, Timeout, ct);
 
-        // two claws are picked up and not handed over: nothing tells the quest, the once-a-second look does
+        // two claws are picked up and not handed over: nothing tells the quest, the once-a-second look does. A dungeon key of the same number is no claw
+        var key = new Pallasite.API.Core.Models.ItemInstance { ItemId = TestServer.QuestClaw, Count = 1, IsKey = true };
+        await server.OnTheTickAsync(() => s.Player.Bag.TryPlaceFirstFree(key));
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
         await s.Bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestInfo>(q => q.CounterValue == 3, Timeout, ct);
+        await server.OnTheTickAsync(() => s.Player.Bag.RemoveItem(key));
 
         // handed over: the claws leave the bag and are counted by the quest instead, so the line says 3 and never 1 (counted twice) or 5
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 2, Timeout, ct);
@@ -208,6 +208,7 @@ public sealed class CrackedClapperQuestTests
     [Theory]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapper.Dagger, false)]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapper.LongBow, true)]
+    [InlineData((Pallasite.API.Game.Types.Skills.ESkillGroup)3, CrackedClapper.Dagger, false)] // no path that the game knows (a row edited by hand): paid like who has none
     public async Task TheNinja_GetsTheDaggerOnTheBladePath_AndTheBowWithTwoHundredArrowsOnTheBowPathAsync(
         Pallasite.API.Game.Types.Skills.ESkillGroup path, uint weapon, bool arrows)
     {
@@ -269,6 +270,73 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
         s.Quest.State.GetFlag("claws").Should().Be(claws, "what he had stays");
+    }
+
+    /// <summary>
+    /// The rows that the JSON file saved for this quest (the step "gather" and "claws" = 3, and nothing else), read from the database at a login, with one claw in the
+    /// bag: the script plays on from them and pays once
+    /// </summary>
+    [Fact]
+    public async Task ThePlayerOfTheOldFile_FinishesWithTheScript_AndIsPaidOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var before = await EnterAsync(server, ct);
+        await server.GiveItemAsync(before.Player, TestServer.QuestClaw, i => i.Count = 1);
+        await server.OnTheTickAsync(() =>
+        {
+            before.Quest.State.SetName("gather");
+            before.Quest.State.SetFlag("claws", 3);
+        });
+        await before.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Badalo") is null), "the logout", ct);
+
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        s.Quest.Should().NotBeSameAs(before.Quest);
+        s.Quest.State.ToData().Flags.ToArray().Should().BeEquivalentTo([KeyValuePair.Create("claws", 3)]);
+        (s.Quest.State.Name, Claws(s.Player)).Should().Be(("gather", 1));
+        var gold = s.Player.Player.Gold;
+        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 1 }, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 1");
+        await s.Bot.ContinueQuestAsync(ct);
+        await HandOverAsync(server, s, 1, 1, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
+        await s.Bot.ContinueQuestAsync(ct);
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct); // nothing more to be had
+        await s.Bot.SyncAsync(ct);
+
+        s.Quest.State.Name.Should().Be("done");
+        Claws(s.Player).Should().Be(0);
+        s.Player.Player.Gold.Should().Be(gold + 5000, "paid once");
+        s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
+    }
+
+    /// <summary>While the claws are written as taken he drags something onto somebody else: the talk is still with the Smith</summary>
+    [Fact]
+    public async Task ASecondDragOntoAnother_WhileTheFirstIsTaken_DoesNotMoveTheTalkAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+        var claw = s.Player.Inventory.Items.Single(i => i.ItemId == TestServer.QuestClaw);
+        var events = server.Services.GetRequiredService<GameEventManager>();
+
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("gather");
+            s.Player.GivingTo = s.Smith.Vid;
+            GameEventManager.RunWithoutWaiting(events.OnNpcGiveAsync(CrackedClapper.Smith, s.Player, claw, 1), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            s.Player.GivingTo = s.Smith.Vid + 1; // the write of the first is still on its way
+        });
+
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 4");
+        ((Pallasite.Game.Quest.Scripts.ScriptQuest)s.Quest).TalkingTo.Should().Be(s.Smith.Vid);
     }
 
     [Fact]

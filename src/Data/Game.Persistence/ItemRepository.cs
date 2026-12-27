@@ -57,6 +57,7 @@ public class ItemRepository : IItemRepository
     public Task DeleteItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.IsKey) return Task.CompletedTask; // never a row
         return _writeBehind.DeleteItemCommittedAsync(item.Id, item.PlayerId, Writer(item.PlayerId));
     }
 

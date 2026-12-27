@@ -29,7 +29,7 @@ public sealed class NewcomerQuestTests
     {
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.quest"] = Newcomer.Shipped("sino_01.quest") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [171], // the dog of every second pack: the same to the eye, it counts too

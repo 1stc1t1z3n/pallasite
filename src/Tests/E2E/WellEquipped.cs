@@ -2,7 +2,7 @@ using Pallasite.API.Game.Types.Players;
 
 namespace E2E;
 
-/// <summary>What the tests know of M2 (<c>sino_02</c>), which is a file (content/quests/sino_02.quest.json) and has no class</summary>
+/// <summary>What the tests know of M2 (<c>sino_02</c>), which is a file (content/quests/sino_02.quest, a script) and has no class</summary>
 internal static class WellEquipped
 {
     public const string Id = "sino_02";

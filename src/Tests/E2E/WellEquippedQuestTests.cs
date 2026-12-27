@@ -29,18 +29,12 @@ public sealed class WellEquippedQuestTests
 
     private static long Total(PlayerEntity p) => new[] { 0, 300, 1100, 2600, 5100 }[p.Player.Level - 1] + p.Player.Experience;
 
-    private static TestServer NewServer()
+    private static TestServer NewServer() => new()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_02.json"))) dir = dir.Parent;
-        var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_02.json"), "content", "quests", "sino_02.json");
-        return new TestServer
-        {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_02.quest.json"] = Newcomer.Shipped("sino_02.quest.json"), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
-            Npcs = [WellEquipped.Store, WellEquipped.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
-            GameSettings = o => o.Quests.RefuseBadTexts = true,
-        };
-    }
+        QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.quest"] = Newcomer.Shipped("sino_02.quest"), ["shipped/sino_01.quest"] = Newcomer.Shipped("sino_01.quest") },
+        Npcs = [WellEquipped.Store, WellEquipped.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
+        GameSettings = o => o.Quests.RefuseBadTexts = true,
+    };
 
     /// <summary>
     /// The button of a person's menu is pressed by its text, not by its place: the click events of a shop are process-wide and every test server alive in the process
@@ -178,7 +172,7 @@ public sealed class WellEquippedQuestTests
         (await TalkAsync(s, s.Armor, "Test Helmet " + Helmet, ct)).Text.Should().Contain("Test Helmet " + Helmet);
         await s.Bot.ContinueQuestAsync(ct);
         var helmet = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Helmet, Timeout, ct);
-        s.Quest.State.GetFlag("elmo_reposto").Should().Be(1);
+        s.Quest.State.GetFlag("replaced").Should().Be(1);
         await server.OnTheTickAsync(async () => await s.Player.TakeItemAsync(s.Player.Inventory.Items.Single(i => i.ItemId == Helmet), 1));
         (await TalkAsync(s, s.Armor, "Compra outro", ct)).Text.Should().Contain("Compra outro");
         await s.Bot.ContinueQuestAsync(ct);
@@ -186,7 +180,7 @@ public sealed class WellEquippedQuestTests
         helmet.Should().NotBeNull();
     }
 
-    /// <summary>A player saved by the class that was here before the file: every state it wrote plays on, with the same flags and lines</summary>
+    /// <summary>A player saved by the JSON file that was here before the script: every state it wrote plays on after a login, with the same lines</summary>
     [Theory]
     [InlineData("buy", 0, false, "Poção Vermelha", "buy")]
     [InlineData("helmet", 0, false, "Test Helmet", "equip")]
@@ -199,14 +193,18 @@ public sealed class WellEquippedQuestTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
-        await using var _ = s.Bot;
+        var before = await EnterAsync(server, "Gravado", finishedM1: true, ct);
         await server.OnTheTickAsync(() =>
         {
-            s.Quest.State.SetName(saved);
-            if (again != 0) s.Quest.State.SetFlag("elmo_reposto", again);
+            before.Quest.State.SetName(saved);
+            if (again != 0) before.Quest.State.SetFlag("elmo_reposto", again); // the name it had in the file
         });
-        if (holds) await server.GiveItemAsync(s.Player, Helmet);
+        if (holds) await server.GiveItemAsync(before.Player, Helmet);
+        await before.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Gravado") is null), "the logout", ct);
+        var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
+        await using var _ = s.Bot;
+        s.Quest.Should().NotBeSameAs(before.Quest);
 
         if (saved == "buy")
         {
@@ -225,7 +223,7 @@ public sealed class WellEquippedQuestTests
 
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
-        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("elmo_reposto").Should().Be(1, "the second helmet is the last");
+        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("replaced").Should().Be(1, "the second helmet is the last");
     }
 
     [Fact]

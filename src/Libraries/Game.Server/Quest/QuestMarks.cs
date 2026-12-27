@@ -23,6 +23,9 @@ internal enum PieceKind : byte { Text, Arg, Mark, Strong, Paragraph }
 /// </summary>
 internal readonly record struct MarkPiece(PieceKind Kind, string Text = "", MarkKind Mark = 0, string Arg = "", string? Words = null);
 
+/// <summary>A line of a text that was wrapped. <paramref name="Goes"/>: it goes on with the sentence of the line before, so a window that wraps by itself joins them</summary>
+internal sealed record WrappedLine(List<MarkPiece> Pieces, bool Goes);
+
 /// <summary>What a mark shows: the names are the game's own (an item's, a monster's), found when the text is shown, never when it is read</summary>
 internal interface IMarkNames
 {
@@ -237,6 +240,88 @@ internal static partial class QuestMarks
 
     /// <summary>The name a mark shows when nothing better is found: the words of one's own, else the game's name, else the id as a plain text</summary>
     private static string Shown(MarkPiece p, IMarkNames names) => p.Words ?? names.NameOf(p.Mark, p.Arg) ?? p.Arg;
+
+    /// <summary>
+    /// The text in lines of at most <paramref name="max"/> letters as shown, broken between words, never inside a name. A paragraph begins a line, and a strong that
+    /// is open at the end of a line is closed there and opened again on the next, so each line stands alone. The arguments are filled in already
+    /// </summary>
+    public static List<WrappedLine> Wrap(IEnumerable<MarkPiece> pieces, IMarkNames names, int max)
+    {
+        ArgumentNullException.ThrowIfNull(pieces);
+        ArgumentNullException.ThrowIfNull(names);
+        var lines = new List<WrappedLine>();
+        List<MarkPiece> line = [], word = []; // a word: what stands between two spaces, a name with the comma after it too
+        int length = 0, wordLength = 0;
+        bool strong = false, strongAtWord = false, goes = false; // the strong as it is, and as it was where the word began
+
+        void EndLine(bool goesOn)
+        {
+            if (length > 0)
+            {
+                if (strongAtWord) line.Add(new MarkPiece(PieceKind.Strong));
+                lines.Add(new WrappedLine(line, goes));
+                line = strongAtWord ? [new MarkPiece(PieceKind.Strong)] : [];
+                length = 0;
+            }
+
+            goes = goesOn;
+        }
+
+        void EndWord()
+        {
+            if (wordLength > 0)
+            {
+                if (length > 0 && length + 1 + wordLength > max) EndLine(true);
+                if (length > 0) line.Add(new MarkPiece(PieceKind.Text, " "));
+                length += (length > 0 ? 1 : 0) + wordLength;
+            }
+
+            line.AddRange(word); // with no letters: a strong that stands between spaces
+            word.Clear();
+            wordLength = 0;
+            strongAtWord = strong;
+        }
+
+        foreach (var p in pieces)
+        {
+            switch (p.Kind)
+            {
+                case PieceKind.Text:
+                    var first = true;
+                    foreach (var part in p.Text.Split(' '))
+                    {
+                        if (!first) EndWord();
+                        first = false;
+                        for (var rest = part; rest.Length > 0;)
+                        {
+                            var fits = Math.Min(rest.Length, max - Math.Min(wordLength, max));
+                            if (fits == 0) { EndWord(); continue; } // longer than a line: cut
+                            word.Add(new MarkPiece(PieceKind.Text, rest[..fits]));
+                            wordLength += fits;
+                            rest = rest[fits..];
+                        }
+                    }
+
+                    break;
+                case PieceKind.Paragraph:
+                    EndWord();
+                    EndLine(false);
+                    break;
+                case PieceKind.Strong:
+                    word.Add(p);
+                    strong = !strong;
+                    break;
+                default:
+                    word.Add(p);
+                    wordLength += Shown(p, names).Length;
+                    break;
+            }
+        }
+
+        EndWord();
+        EndLine(false);
+        return lines;
+    }
 
     /// <summary>The text for the original client: names in place of the marks, a strong as plain text, a paragraph as a space</summary>
     public static string RenderPlain(IEnumerable<MarkPiece> pieces, IMarkNames names, object?[] args)
