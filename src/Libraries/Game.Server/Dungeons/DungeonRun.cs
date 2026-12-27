@@ -143,6 +143,29 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
+    public void Reborn(MonsterEntity dead, MonsterEntity next)
+    {
+        if (!_alive.Contains(dead)) return;
+        Track(next);
+        // next takes the place of dead in all the phase waits for: the first of the phase, the true one, a spawn line that comes back
+        if (_first.Contains(dead)) _first.Add(next);
+        if (_true is { } real && real.Monster == dead)
+        {
+            _true = (next, real.Place);
+            _first.Remove(dead); // or its death would read as a false one falling
+        }
+
+        if (dead.Line > 0)
+        {
+            next.Line = dead.Line;
+            _lines[dead.Line - 1].Alive++;
+        }
+
+        if (!_summoned.Contains(dead)) return;
+        _summoned.Add(next);
+        (next.NoLoot, next.HelpPercent) = (true, dead.HelpPercent);
+    }
+
     public bool MayCall(int count) => _alive.Count + count <= MostAtOnce;
 
     public void Called(MonsterEntity monster)

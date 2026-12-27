@@ -1315,6 +1315,22 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>A monster at the very place of <paramref name="dead"/>, in its group (and its leader if it was), set up by <paramref name="before"/> it enters</summary>
+    internal void SpawnInPlaceOf(uint id, MonsterEntity dead, Action<MonsterEntity> before)
+    {
+        var next = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, id,
+            dead.PositionX, dead.PositionY, dead.Rotation);
+        if (dead.Group is { } group)
+        {
+            next.Group = group;
+            group.Monsters.Add(next);
+            if (ReferenceEquals(group.Leader, dead)) group.Leader = next;
+        }
+
+        before(next);
+        _world.SpawnEntity(next);
+    }
+
     /// <summary>
     /// What would spawn again stops: the events of the groups and of their missing members are cancelled and the points that were empty
     /// for want of ground no longer count. Called when a copy closes, so nothing keeps a closed copy alive.

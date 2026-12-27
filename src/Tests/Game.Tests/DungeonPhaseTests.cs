@@ -957,6 +957,29 @@ public sealed partial class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ABossThatStandsAgainAsAnother_KeepsThePhaseOpen_UntilThatOneFallsAsync()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var first = run.AliveMonsters.Single();
+        _tick.Tick();
+        first.Proto.ResurrectionId = 43;
+
+        await KillByDamageAsync(player, first);
+        Step(run);
+
+        var next = run.AliveMonsters.Should().ContainSingle().Which;
+        (next.Proto.Id, run.Kills).Should().Be((43u, 1));
+        await KillByDamageAsync(player, next);
+        Step(run);
+        (run.AliveMonsters.Count(), run.Kills).Should().Be((0, 2));
+    }
+
+    [Fact]
     public void APhaseThatCouldNeverEnd_StopsTheStart()
     {
         void Check(string phase)

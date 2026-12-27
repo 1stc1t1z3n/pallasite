@@ -183,6 +183,7 @@ public sealed partial class MonsterEntity : Entity
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
+    private readonly IMonsterManager _monsters;
 
     /// <summary>The map this monster was made for: it spawns there, whatever map the grid has at its coordinates (a copy has the same ones)</summary>
     internal IMap HomeMap => _map;
@@ -228,6 +229,7 @@ public sealed partial class MonsterEntity : Entity
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
+        _monsters = monsterManager;
         _map = map;
         _dropProvider = dropProvider;
         _logger = logger;
@@ -310,6 +312,10 @@ public sealed partial class MonsterEntity : Entity
             if (!_diedAt.HasValue)
             {
                 _diedAt = ctx.Timestamp;
+            }
+            else if (_lie > TimeSpan.Zero && ctx.ElapsedSince(_diedAt.Value) >= _lie && TryBeRevived())
+            {
+                return;
             }
             else if (ctx.ElapsedSince(_diedAt.Value) >= TimeSpan.FromSeconds(5))
             {
@@ -811,6 +817,7 @@ public sealed partial class MonsterEntity : Entity
 
         Wake();
         base.Die();
+        BeforeTheBodyFalls(); // before the rules hear of the death: what stands in its place is counted first
         if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
@@ -826,9 +833,11 @@ public sealed partial class MonsterEntity : Entity
     private void CalculateDrops()
     {
         // no drops if no killer
-        if (LastAttacker is null) return;
+        if (LastAttacker is null || NoKill) return;
         if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = KillOwner = DropOwner()!;
+        // experience and the quest kill are still given: the one that stands in its place carries the yang and the items
+        if (Resurrects) return;
 
         var drops = new List<ItemInstance>();
 
