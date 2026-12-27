@@ -56,6 +56,50 @@ public sealed class AlchemistRulesTests
     public void TheBandOfAPiece_IsTheOneOfItsLevel(uint level, uint? from) =>
         (AlchemistRules.BandOf(File(), level)?.FromLevel).Should().Be(from);
 
+    [Theory]
+    [InlineData(10, 10, 1)]
+    [InlineData(9, 10, 0)]
+    [InlineData(1, 10, 0)]
+    [InlineData(19, 10, 1)]
+    [InlineData(-9, 10, 0)]
+    [InlineData(-19, 10, -1)]
+    [InlineData(100, 7, 7)]
+    public void TheShareOfASum_IsCutTowardsZero(int sum, int percent, int share) => AlchemistRules.Share(sum, percent).Should().Be(share);
+
+    [Fact]
+    public void TheStrengthsOfACrystal_ComeByTheirShares()
+    {
+        var drawn = Enumerable.Range(0, 100).Select(r => AlchemistRules.Strength(new CrystalFile { Item = 1 }, r)).CountBy(p => p).ToDictionary();
+
+        drawn.Should().BeEquivalentTo(new Dictionary<int, int> { [1] = 5, [3] = 10, [5] = 45, [7] = 25, [10] = 15 });
+    }
+
+    [Theory]
+    [InlineData("\"item\": 0")]
+    [InlineData("\"item\": 1, \"fragments\": 0")]
+    [InlineData("\"item\": 1, \"yang\": -1")]
+    [InlineData("\"item\": 1, \"chance\": 101")]
+    [InlineData("\"item\": 1, \"seconds\": 0")]
+    [InlineData("\"item\": 1, \"strengths\": []")]
+    [InlineData("\"item\": 1, \"strengths\": [ { \"percent\": 5, \"share\": 99 } ]")]
+    [InlineData("\"item\": 1, \"strengths\": [ { \"percent\": 200, \"share\": 100 } ]")]
+    [InlineData("\"item\": 1, \"strengths\": [ { \"percent\": 5, \"share\": 50 }, { \"percent\": 5, \"share\": 50 } ]")]
+    public void ACrystalPartWithAMistake_IsRefused(string crystal)
+    {
+        var text = Good.TrimEnd().TrimEnd('}') + $", \"crystal\": {{ {crystal} }} }}";
+
+        AlchemistFile.TryParse(text, out _, out var error).Should().BeFalse();
+        error.Should().StartWith("crystal.");
+    }
+
+    [Fact]
+    public void ACrystalPartWithOnlyItsItem_IsAsInTheOriginal()
+    {
+        AlchemistFile.TryParse(Good.TrimEnd().TrimEnd('}') + ", \"crystal\": { \"item\": 51002 } }", out var file, out var error).Should().BeTrue(error);
+
+        file.Crystal.Should().BeEquivalentTo(new { Item = 51002u, Fragments = 30, Yang = 1000, Chance = 30, Seconds = 7200 });
+    }
+
     private static ItemData Proto(EItemType type, int subtype, uint level = 0) => new()
     {
         Type = (byte)type, Subtype = (byte)subtype, BuyPrice = 1000, Limits = [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = level }],

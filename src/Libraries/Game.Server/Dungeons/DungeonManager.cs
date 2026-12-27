@@ -21,7 +21,7 @@ namespace Pallasite.Game.Dungeons;
 /// step of the tick, a copy is made, each one gets a place and a warp to the entry (docs/design/instances.md). With no file nothing of this exists
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
-internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
+internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
     ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
@@ -170,6 +170,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _byNpc = byNpc;
+        _stones.Clear();
+        _stones.AddRange(every.Where(d => d.Enabled && d.SharedFloor is not null).Select(d => new SharedStone(d)));
         // the base maps are closed to walkers; the map of any file that is also a guard's stays open, and so does one that is the exit of a file,
         // for the maps of a dungeon that is off (which may name a town)
         var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -343,11 +345,30 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
+            if (dungeon.SharedFloor is { } shared)
+            {
+                CheckGround(guardMap, Corner(guardMap, shared.X, shared.Y), dungeon, "sharedFloor");
+                if (monsters is not null && monsters.GetMonster(shared.Stone) is null)
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the stone {shared.Stone} of sharedFloor is not in mob_proto");
+            }
+
             CheckExit(loaded, dungeon);
             for (var i = 0; i < dungeon.PhaseList.Count; i++)
             {
                 var phase = dungeon.PhaseList[i];
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                if (phase.GoOn is { } goOn)
+                {
+                    foreach (var npc in phase.Smiths?.DrawnFrom?.Select(s => s.Npc) ?? [goOn.Npc])
+                    {
+                        if (monsters is not null && monsters.GetMonster(npc) is not { Type: EEntityType.NPC })
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has the npc {npc} on its rest, which is no NPC of mob_proto");
+                    }
+
+                    CheckGround(map, Corner(map, goOn.X, goOn.Y), dungeon, $"phases[{i}].goOn");
+                    continue;
+                }
+
                 CheckKeys(loaded as World.World, map, dungeon, phase, i);
                 if (loaded is World.World real)
                 {
@@ -477,7 +498,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         if (player is not PlayerEntity entity) return false;
         if (npc is not MonsterEntity { Proto.Type: EEntityType.NPC }) return false; // a monster of the same vnum is no guard
-        if (!_byNpc.TryGetValue(npc.EntityClass, out var dungeon)) return false;
+        // the NPC of a rest phase inside the copy, else the guard of a dungeon
+        var resting = entity.Map is Map { Rules: DungeonRun run } && ReferenceEquals(run.GoOnNpc, npc) ? run : null;
+        DungeonFile? dungeon = null;
+        if (resting is null && !_byNpc.TryGetValue(npc.EntityClass, out dungeon)) return false;
         if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange)
         {
             entity.SendText(Texts.Dungeons.GuardFar);
@@ -486,7 +510,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         _ = RunOnTheTickAsync(() =>
         {
-            Talk(entity, dungeon);
+            if (resting is not null) resting.TalkGoOn(entity);
+            else Talk(entity, dungeon!);
             return Task.CompletedTask;
         });
         return true;
@@ -511,6 +536,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
     {
         var now = clock.Now;
+        if (dungeon.SharedFloor is not null)
+        {
+            TellStone(leader, dungeon, now);
+            return false;
+        }
+
         if (_waiting.Find(w => w.Leader == leader) is { } open)
         {
             leader.SendText(Texts.Dungeons.StillAsking, Left(open, now));
@@ -561,19 +592,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         var account = leader.Connection.AccountId ?? Guid.Empty;
-        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
-        {
-            leader.SendText(Texts.Dungeons.TooManyOpen);
-            return false;
-        }
-
-        var address = AddressOf(leader.Connection.RemoteIpAddress);
-        var perAddress = options.Value.Dungeons.MaxLivePerAddress;
-        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
-        {
-            leader.SendText(Texts.Dungeons.TooManyOpen);
-            return false;
-        }
+        if (TooManyRuns(leader)) return false;
 
         var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
         if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
@@ -583,6 +602,27 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         return true;
+    }
+
+    /// <summary>The live copies of an account and of an address, at the guard and at a stone: true, and the leader is told, when he has as many as he may</summary>
+    private bool TooManyRuns(PlayerEntity leader)
+    {
+        var account = leader.Connection.AccountId ?? Guid.Empty;
+        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return true;
+        }
+
+        var address = AddressOf(leader.Connection.RemoteIpAddress);
+        var perAddress = options.Value.Dungeons.MaxLivePerAddress;
+        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
@@ -686,7 +726,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         return members;
     }
 
-    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon)
+    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon, bool fromStone = false)
     {
         var entry = dungeon.Entry;
         var level = member.GetPoint(EPoint.LEVEL);
@@ -716,7 +756,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
-        else if (member.WhyNotTravel(afterFight: true) is { } why)
+        else if (member.WhyNotTravel(afterFight: !fromStone, afterPlayerFight: fromStone) is { } why)
         {
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
@@ -1052,6 +1092,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         if (_waiting.Count > 0) UpdateWaiting(ctx);
         if (_owed.Count > 0) PayOwed(ctx);
+        if (_stones.Count > 0) UpdateStones(ctx);
         for (var i = _running.Count - 1; i >= 0; i--)
         {
             var running = _running[i];

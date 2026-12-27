@@ -45,10 +45,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly uint _zenBean;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
+    private readonly Alchemist.AlchemistService? _alchemist;
 
     public ItemUseHandler(IItemManager itemManager, ILogger<ItemUseHandler> logger, IOptions<GameOptions> gameOptions,
-        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null)
+        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null, Alchemist.AlchemistService? alchemist = null)
     {
+        _alchemist = alchemist;
         _boxes = boxes;
         _fishing = fishing;
         _itemManager = itemManager;
@@ -239,6 +241,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
         // Skills related
         // note: Should maybe create an ItemUseHandler<ItemId> for this ? Similarly to the commands and packet handlers
+        else if (_alchemist?.File.Crystal?.Item == itemProto.Id && player is PlayerEntity charged)
+        {
+            await _alchemist.UseCrystalAsync(charged, item);
+        }
         else if (itemProto.Id == _manualItem && player is PlayerEntity manualReader)
         {
             await manualReader.ReadRidingManualAsync(item);
