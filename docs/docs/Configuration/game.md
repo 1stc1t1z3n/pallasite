@@ -57,6 +57,7 @@ Section: `Game:Skills`
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
 |`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
 |`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
+|`MiningGuideId`|`uint`|`50600`|`false`|`50600`|The Mining Guide, the only book of the Mining skill. 0: none|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|

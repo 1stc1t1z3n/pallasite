@@ -1,4 +1,9 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.Game.Horse;
 using Xunit;
 
@@ -38,5 +43,34 @@ public class HorseTestsFileTests
     {
         HorseTestsFile.TryParse(text, out _, out var error).Should().BeFalse();
         error.Should().NotBeNullOrEmpty();
+    }
+
+    /// <summary>The files of the start are read side by side: the monsters may not be there yet when this file asks for them</summary>
+    [Fact]
+    public async Task TheFile_WaitsForTheMonsters_BeforeItLooksForThemAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "horse_tests.json"), Good, TestContext.Current.CancellationToken);
+            using var files = new PhysicalFileProvider(folder.FullName);
+            var loaded = false;
+            var monsters = Substitute.For<IMonsterManager>();
+            monsters.LoadAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
+            {
+                await Task.Yield();
+                loaded = true;
+            });
+            monsters.GetMonster(Arg.Any<uint>()).Returns(_ => loaded ? new MonsterData() : null);
+
+            var service = new HorseTestsService(NullLogger<HorseTestsService>.Instance, files, monsters);
+            await service.LoadAsync(TestContext.Current.CancellationToken);
+
+            service.File.Hunts.Should().ContainSingle();
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 }

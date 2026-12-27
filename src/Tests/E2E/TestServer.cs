@@ -126,6 +126,12 @@ public sealed class TestServer : IAsyncLifetime
     public const uint GrilledPerch = 27421, FishingMarble = 27430, FishingBook = 27440, CampfireItem = 27450, GrilledTrout = 27422;
 
     /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
+    /// <summary>Ore in jewellery: the diamond that opens a place, two ores, a bracelet and the same one a grade up; the Mining Guide</summary>
+    public const uint Diamond = 81001, CopperOre = 81002, JadeOre = 81003, Bracelet = 81004, BraceletUpgraded = 81005, MiningGuide = 50600;
+
+    /// <summary>Which ore fits which piece (jewellery_ores.txt)</summary>
+    internal string JewelleryOres { get; init; } = $"{CopperOre} {Bracelet}-{BraceletUpgraded}\n";
+
     public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
 
     /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>
@@ -322,6 +328,7 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", StartMap, "Town.txt"), "650 700\n");
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable + ExtraExperience);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "jewellery_ores.txt"), JewelleryOres);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
@@ -774,6 +781,25 @@ public sealed class TestServer : IAsyncLifetime
             Id = Prism, Name = "Glass of Insight", TranslatedName = "Vidro da Perspicácia", Size = 1,
         };
 
+        private static ItemData OreUseProto(uint id, byte subtype) => new()
+        {
+            Id = id, Name = "Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = subtype,
+        };
+
+        private static ItemData BraceletProto(uint id) => new()
+        {
+            Id = id, Name = "Bracelet", Size = 1, Type = (byte)EItemType.ARMOR, WearFlags = (uint)EWearFlags.BRACELET, UpgradeId = id == Bracelet ? BraceletUpgraded : 0, Values = [0, 0, 0, 0, 0, 0],
+            Applies =
+            [
+                new ItemApplyData { Type = (byte)Pallasite.API.Game.Types.Items.EApplyType.MAX_HP, Value = 180 },
+                new ItemApplyData { Type = (byte)Pallasite.API.Game.Types.Items.EApplyType.CRITICAL_PCT, Value = 5 },
+            ],
+        };
+
+        private static readonly ItemData DiamondProto = OreUseProto(Diamond, 20), CopperOreProto = OreUseProto(CopperOre, 21), JadeOreProto = OreUseProto(JadeOre, 21),
+            BraceletItemProto = BraceletProto(Bracelet), BraceletUpgradedProto = BraceletProto(BraceletUpgraded),
+            MiningGuideProto = new() { Id = MiningGuide, Name = "Mining Guide", Size = 1, Type = (byte)EItemType.USE };
+
         private static readonly ItemData ZenBeanProto = new()
         {
             Id = ZenBean, Name = "Zen Bean", Size = 1, Type = (byte)EItemType.USE,
@@ -841,6 +867,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
+            Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,

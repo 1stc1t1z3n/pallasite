@@ -16,7 +16,7 @@ internal static class MetinStones
 
     internal const int SUCCESS_PERCENT = 30;
 
-    private const EWearFlags ACCESSORIES = EWearFlags.BRACELET | EWearFlags.NECKLACE | EWearFlags.EARRINGS;
+    internal const EWearFlags ACCESSORIES = EWearFlags.BRACELET | EWearFlags.NECKLACE | EWearFlags.EARRINGS;
 
     /// <summary>
     /// Weapons and armour hold stones; the accessories do not (their sockets hold other values, the original skips
