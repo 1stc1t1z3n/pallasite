@@ -136,8 +136,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
         var spend = new List<(ItemInstance Stack, byte Count)>();
         var left = crystal.Fragments;
         var bound = false;
-        foreach (var stack in p.Inventory.Items.OfNumber(File.Fragment).Where(i => i.Window == WindowType.INVENTORY && i.Position < p.Bag.Size && !p.IsHeld(i))
-                     .OrderBy(i => i.Position))
+        foreach (var stack in p.Spendable(File.Fragment))
         {
             if (left == 0) break;
             var take = (byte)Math.Min(left, stack.Count);
@@ -178,7 +177,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
         {
             try
             {
-                granted = await p.PayForCrystalAsync(spend, (uint)crystal.Yang, made, mark, unmark);
+                granted = await p.ExchangeStacksAsync(spend, (uint)crystal.Yang, made is null ? [] : [made], mark, unmark);
             }
             catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
             {
@@ -202,7 +201,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(item);
-        if (File.Crystal is not { } crystal || p.Dead || p.CrystalInUse || item.Window != WindowType.INVENTORY) return;
+        if (File.Crystal is not { } crystal || p.Dead || item.Window != WindowType.INVENTORY) return;
         if (p.GetPoint(EPoint.LEVEL) < File.PlayerLevel)
         {
             p.SendText(Texts.Dismantle.TooLow, File.PlayerLevel);
@@ -222,16 +221,8 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
             return;
         }
 
-        p.CrystalInUse = true;
-        try
-        {
-            await p.UseOneAsync(item, [.. p.AffectsToSave(), new AffectData(CrystalAffect, (byte)EApplyType.ENERGY, percent, 0, seconds, 0)]);
-            if (!p.LeftTheGame) p.AddAffect(CrystalAffect, EApplyType.ENERGY, percent, 0, seconds, 0);
-        }
-        finally
-        {
-            p.CrystalInUse = false;
-        }
+        await p.UseForAffectAsync(item, [.. p.AffectsToSave(), new AffectData(CrystalAffect, (byte)EApplyType.ENERGY, percent, 0, seconds, 0)],
+            () => p.AddAffect(CrystalAffect, EApplyType.ENERGY, percent, 0, seconds, 0));
     }
 
     /// <summary>Every check of the server, before the question and again after the answer; false and a line to him otherwise</summary>

@@ -171,6 +171,7 @@ public class DbPlayerRepository : IDbPlayerRepository
             });
         }
 
+        await MarriageRefund.OweThoseLeftAsync(_db, [player.Id]);
         await _db.SaveChangesAsync();
         await _db.Players.Where(x => x.Id == player.Id).ExecuteDeleteAsync();
         await tx.CommitAsync();

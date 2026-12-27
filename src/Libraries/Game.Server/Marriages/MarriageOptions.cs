@@ -3,6 +3,28 @@ namespace Pallasite.Game.Marriages;
 /// <summary>Marriage (docs/design/marriage.md): <c>Game:Marriage</c>. The numbers are the public pages' unless the design page says "our choice"</summary>
 public class MarriageOptions
 {
+    /// <summary>The map of the wedding; each ceremony has its own copy of it. Empty: weddings are closed (engaging still works)</summary>
+    public string WeddingMap { get; set; } = "";
+
+    /// <summary>Where each of the two comes in on the wedding map, and where the Wedding Planner stands (meters from the corner of the map)</summary>
+    public MapSpot WeddingEntryFirst { get; set; } = new();
+
+    public MapSpot WeddingEntrySecond { get; set; } = new();
+
+    public MapSpot PlannerSpot { get; set; } = new();
+
+    /// <summary>The NPC of the Wedding Planner, put in each copy (needed with a wedding map)</summary>
+    public uint PlannerNpc { get; set; }
+
+    /// <summary>Our choice: a hall nobody is in for these seconds closes; the pair stays engaged</summary>
+    public int EmptyHallSeconds { get; set; } = 120;
+
+    /// <summary>Our choice: how long a pair that left its hall empty waits before it opens another</summary>
+    public int EmptyHallPauseSeconds { get; set; } = 300;
+
+    /// <summary>Our choice: the most ceremonies open at once on a process</summary>
+    public int MaxWeddings { get; set; } = 5;
+
     /// <summary>False: the Old Lady and the guardian say that marriage is closed; nothing else changes</summary>
     public bool Enabled { get; set; } = true;
 
@@ -49,6 +71,9 @@ public class MarriageOptions
 
     /// <summary>The item each gets in return; used from the bag to go to the partner (0: engaging is closed)</summary>
     public uint WeddingRing { get; set; }
+
+    /// <summary>The amulet of the lovers' items: putting it on is shown (0: none)</summary>
+    public uint LoversAmulet { get; set; } = 71145;
 
     /// <summary>The Old Lady's NPCs (none: nobody to engage at)</summary>
     public IReadOnlyList<uint> OldLadyNpcs { get; set; } = [];
@@ -98,13 +123,24 @@ public class MarriageOptions
     /// <summary>What the lovers' items give at each step of the love points</summary>
     public LoverTiers Tiers { get; set; } = new();
 
-    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LovePartnerActiveSeconds from 0 to 3600, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, LoveExperienceFactor from 1 to 1000000000, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600 and CeremonySeconds from 60 to 86400";
+    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LovePartnerActiveSeconds from 0 to 3600, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, LoveExperienceFactor from 1 to 1000000000, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600, CeremonySeconds from 60 to 86400 MaxWeddings from 1 to 100, EmptyHallSeconds from 10 to 86400 and EmptyHallPauseSeconds from 0 to 86400; with a WeddingMap, PlannerNpc is set and the three points are not negative";
 
     internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang is >= 0 and <= uint.MaxValue && DivorceTogetherYang is >= 0 and <= uint.MaxValue && DivorceAloneYang is >= 0 and <= uint.MaxValue &&
                              DivorceAfterHours >= 0 && RangeMeters >= 1 && RingMpPercent is >= 0 and <= 100 && AnswerSeconds is >= 5 and <= 600 && AskPauseSeconds is >= 0 and <= 600 && CeremonySeconds is >= 60 and <= 86400 &&
-                             LovePointsPerDay is >= 0 and <= 50 && LoveExperienceFactor is >= 1 and <= 1_000_000_000 && LoveFightPointsPerDay is >= 0 and <= 50 && LovePartnerActiveSeconds is >= 0 and <= 3600 && LoveCap is >= 0 and <= 40 && LoveFeatherCap is >= 0 and <= 40 &&
+                             LovePointsPerDay is >= 0 and <= 50 && LoveExperienceFactor is >= 1 and <= 1_000_000_000 && LoveFightPointsPerDay is >= 0 and <= 50 && LovePartnerActiveSeconds is >= 0 and <= 3600 && MaxWeddings is >= 1 and <= 100 && EmptyHallSeconds is >= 10 and <= 86400 && EmptyHallPauseSeconds is >= 0 and <= 86400 &&
+                             (string.IsNullOrEmpty(WeddingMap) || (PlannerNpc != 0 && WeddingEntryFirst.IsValid && WeddingEntrySecond.IsValid && PlannerSpot.IsValid)) && LoveCap is >= 0 and <= 40 && LoveFeatherCap is >= 0 and <= 40 &&
                              Tiers is { IsValid: true };
 
     /// <summary>The rings are set, so a pair can be engaged and divorced</summary>
     internal bool IsOpen => Enabled && EngagementRing != 0 && WeddingRing != 0;
+}
+
+/// <summary>A point of a map, in meters from its corner</summary>
+public class MapSpot
+{
+    public int X { get; set; }
+
+    public int Y { get; set; }
+
+    internal bool IsValid => X >= 0 && Y >= 0;
 }

@@ -4,6 +4,7 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
+using Pallasite.Game.Jewellery;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
 
@@ -16,7 +17,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 /// item; a failed roll uses it up.
 /// </summary>
 internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTables tables,
-    RefineTables? refine = null, Fishing.FishingService? fishing = null)
+    RefineTables? refine = null, Fishing.FishingService? fishing = null, Jewellery.JewelleryOres? ores = null)
     : IGamePacketHandler<ItemUseToItem>
 {
     // EUseSubTypes
@@ -51,6 +52,20 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } worn && ReferenceEquals(worn, player.Inventory.EquipmentWindow.Weapon))
         {
             await fishing.UseBaitAsync(player, bait, worn);
+            return;
+        }
+
+        // a diamond or an ore on a piece of jewellery: a worn piece is answered, not dropped by the checks below
+        if (packet.SourceWindow == WindowType.INVENTORY && packet.TargetWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
+            player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } gem && itemManager.GetItem(gem.ItemId) is { } gemProto &&
+            gemProto.IsType(EItemType.USE) && gemProto.Subtype is JewelleryRules.UseOpenPlace or JewelleryRules.UseOre)
+        {
+            if (player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } piece && !ReferenceEquals(gem, piece) && !player.IsHeld(gem) &&
+                !player.IsHeld(piece) && itemManager.GetItem(piece.ItemId) is { } pieceProto)
+            {
+                await player.UseOnJewelleryAsync(gem, gemProto.Subtype, piece, pieceProto, ores);
+            }
+
             return;
         }
 

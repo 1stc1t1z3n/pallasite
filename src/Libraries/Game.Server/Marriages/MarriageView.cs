@@ -20,6 +20,12 @@ public sealed class MarriageView(uint rowId, uint partnerId, string partnerName,
 
     public long FightDayUnits { get; set; }
 
+    /// <summary>When the ceremony of an engaged pair ends; null before it starts and after the wedding</summary>
+    public DateTime? CeremonyUntil { get; set; }
+
+    /// <summary>When they married; null while engaged</summary>
+    public DateTime? MarriedAt { get; set; }
+
     /// <summary>The row as the rules read it (the ids in order, the state and the day of the engagement)</summary>
     public Marriage ToRow(uint selfId)
     {
@@ -27,6 +33,7 @@ public sealed class MarriageView(uint rowId, uint partnerId, string partnerName,
         row.Id = RowId;
         row.State = State;
         row.FightUnits = FightUnits;
+        row.MarriedAt = MarriedAt;
         return row;
     }
 

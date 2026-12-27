@@ -125,6 +125,9 @@ public enum MoveReason : short
 
     /// <summary>The Alchemist made an energy crystal, or failed: the fragments and the yang go</summary>
     Crystal = 44,
+
+    /// <summary>Brewing: the herbs, the bottles and the yang go, the drinks come</summary>
+    Brewed = 45,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>
