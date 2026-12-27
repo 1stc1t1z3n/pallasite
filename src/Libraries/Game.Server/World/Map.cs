@@ -160,6 +160,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
     internal bool Closing { get; set; }
 
+    /// <summary>Closing or already emptied: nothing new stands up on it</summary>
+    internal bool Going => Closing || _emptied;
+
     /// <summary>What the dungeon that made this copy asks of it (null: nothing, as every normal map)</summary>
     internal ICopyRules? Rules { get; set; }
 
@@ -201,6 +204,18 @@ public class Map : IMap, IMovementTerrain
         }
 
         return false;
+    }
+
+    /// <summary>A point at most <paramref name="range"/> units each way from (x, y) that one can stand on; (x, y) itself when a few draws find none</summary>
+    internal (int X, int Y) FreeGroundAround(int x, int y, int range, Random dice)
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var (px, py) = (x + dice.Next(-range, range + 1), y + dice.Next(-range, range + 1));
+            if (IsPositionInside(px, py) && !IsAttr(new Coordinates((uint)px, (uint)py), EMapAttributes.BLOCK | EMapAttributes.OBJECT)) return (px, py);
+        }
+
+        return (x, y);
     }
 
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
@@ -1316,6 +1331,24 @@ public class Map : IMap, IMovementTerrain
         {
             return range == 0 ? value : value + _random.Next(-range, range);
         }
+    }
+
+    /// <summary>A monster at the very place of <paramref name="dead"/>, in its group (and its leader if it was), set up by <paramref name="before"/> it enters</summary>
+    internal void SpawnInPlaceOf(uint id, MonsterEntity dead, Action<MonsterEntity> before)
+    {
+        var next = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, id,
+            dead.PositionX, dead.PositionY, dead.Rotation);
+        if (dead.Group is { } group)
+        {
+            next.Group = group;
+            group.Monsters.Add(next);
+            if (ReferenceEquals(group.Leader, dead)) group.Leader = next;
+        }
+
+        // who called the dead one called this one too: a kill of it counts, and pays the stone, as one of the dead one would
+        (next.Called, next.CalledBy) = (dead.Called, dead.CalledBy);
+        before(next);
+        _world.SpawnEntity(next);
     }
 
     /// <summary>
