@@ -71,6 +71,74 @@ public sealed partial class DungeonPhaseTests
         stone.Dead.Should().BeTrue();
     }
 
+    private static string WholeFloor(int most) => Shared.Replace("\"everySeconds\": 100", $"\"goes\": \"floor\", \"most\": {most}, \"everySeconds\": 100");
+
+    [Fact]
+    public void TheWholeFloor_GoesUp_InAPartyOrNot_AndEachWhoIsNotReadyStaysBelow()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, stranger, far, low, dead) = (OnTheFloor(), OnTheFloor(), OnTheFloor(), OnTheFloor(1), OnTheFloor());
+        far.PositionX += DungeonManager.MemberRange + 100; // nobody has to be near anybody
+        dead.Die();
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        ToldExactly(stranger, Said(stranger, Texts.Dungeons.StoneRisingAll, 6)).Should().BeTrue();
+        Turn(manager, 6_100);
+        Turn(manager);
+
+        _tick.World.Copies.Should().ContainSingle();
+        (breaker.WarpTo is not null, stranger.WarpTo is not null, far.WarpTo is not null, low.WarpTo is not null, dead.WarpTo is not null)
+            .Should().Be((true, true, true, false, false));
+        ToldExactly(low, Said(low, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeTrue("the one who stays reads why");
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeFalse("it is no matter of the breaker");
+    }
+
+    [Fact]
+    public void MoreThanTheCap_TheBreakerAndHisPartyGoFirst_ThenTheNearestToTheStone()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(3));
+        var (far, near, friend, breaker) = (OnTheFloor(), OnTheFloor(), OnTheFloor(), OnTheFloor());
+        Join(breaker, friend);
+        far.PositionX += 900;
+        near.PositionX += 100;
+        friend.PositionX += 2_000;
+        breaker.PositionX += 1_500;
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, friend.WarpTo is not null, near.WarpTo is not null, far.WarpTo is not null).Should().Be((true, true, true, false));
+        ToldExactly(far, Said(far, Texts.Dungeons.StoneFull, 3)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheWholeFloor_GoesUp_ThoughTheBreakerLeftTheGame()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, stranger) = (OnTheFloor(), OnTheFloor());
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        breaker.LeftTheGame = true;
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, stranger.WarpTo is not null).Should().Be((false, true));
+    }
+
+    [Theory]
+    [InlineData("\"goes\": \"all\"", "party or floor")]
+    [InlineData("\"goes\": \"floor\"", "most is 1 to 32")]
+    [InlineData("\"goes\": \"floor\", \"most\": 33", "most is 1 to 32")]
+    [InlineData("\"most\": 8", "most is for goes floor")]
+    public void AWrongWordForWhoGoesUp_IsRefused(string fields, string why)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File(Shared.Replace("\"everySeconds\": 100", fields + ", \"everySeconds\": 100")));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
     [Fact]
     public void TheStone_Falls_AndTheGroupOfTheBreakerGoesUp_Once_SixSecondsLater()
     {

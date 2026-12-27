@@ -539,6 +539,43 @@ public sealed class DungeonRunTests
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 1 }), "the floor above", ct);
     }
 
+    /// <summary>The whole floor: three with no party, one below the level. One breaks the stone; who may goes up, the other stays</summary>
+    [Fact]
+    public async Task TheSharedFloor_OfEverybody_TakesUpStrangers_AndLeavesWhoMayNotAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var whole = SharedFile.Replace("\"afterSeconds\"", "\"goes\": \"floor\", \"most\": 32, \"afterSeconds\"").Replace("\"minLevel\": 1,", "\"minLevel\": 5,");
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["stone_tower.json"] = whole },
+            GameSettings = o => o.Portals.WarpSeconds = 0,
+        };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("andar1", "Andar1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("andar2", "Andar2", ct);
+        await using var _b = b;
+        var (c, _) = await server.EnterGameAsync("andar3", "Andar3", ct);
+        await using var _c = c;
+        PlayerEntity P(int i) => (PlayerEntity)server.Player($"Andar{i}");
+        await server.OnTheTickAsync(() =>
+        {
+            P(1).SetPoint(EPoint.LEVEL, 10);
+            P(2).SetPoint(EPoint.LEVEL, 10);
+        });
+        var floor = (Map)server.World.GetMapByName(TestServer.MapName)!;
+        MonsterEntity? stone = null;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () =>
+            (stone = floor.Entities.OfType<MonsterEntity>().FirstOrDefault(m => m.Proto.Id == 101 && !m.Dead)) is not null), "the stone", ct);
+
+        await server.OnTheTickAsync(() => stone!.Damage(P(1), EDamageType.NORMAL, 1_000_000));
+
+        await Task.WhenAll(server.FollowWarpAsync("andar1", a, "Andar1", ct), server.FollowWarpAsync("andar2", b, "Andar2", ct));
+        P(1).SpawnedOn.Should().BeSameAs(P(2).SpawnedOn);
+        ((Map)P(1).SpawnedOn!).IsCopy.Should().BeTrue();
+        P(3).SpawnedOn.Should().BeSameAs(floor, "below the level of the dungeon");
+    }
+
     private const string ComeBackFile = """
         {
           "id": "back_cave", "map": "metin2_map_a1",

@@ -250,7 +250,7 @@ One of the list is drawn when the phase begins, and stands at `goOn`'s place, so
 ### P12. A first floor shared by everybody
 
 ```jsonc
-"sharedFloor": { "stone": 105, "x": 10, "y": 10, "everySeconds": 1000, "retrySeconds": 60, "afterSeconds": 6 }
+"sharedFloor": { "stone": 105, "x": 10, "y": 10, "everySeconds": 1000, "retrySeconds": 60, "afterSeconds": 6, "goes": "floor", "most": 32 }
 ```
 
 The first floor is the guard's map itself (`entry.map`, or `map`), an ordinary open map with its own rules; `x` and `y` are of that map. The stone is the dungeon's own, not a spawn line.
@@ -258,6 +258,8 @@ The first floor is the guard's map itself (`entry.map`, or `map`), an ordinary o
 - **The stone comes** at the start and then every `everySeconds` from that start, as the classic respawn. One stands at most.
 - **6 seconds after it falls** (`afterSeconds`, our choice: time to pick things up), the group of the **last blow** goes up into a copy of its own; the party is told so at once, with no question. Everybody else stays and waits for the next one; two groups on one stone are one winner, once. A stone that no player's blow broke takes nobody up.
 - **The group** is the party of the breaker at the going up (who joins in those seconds goes too): those who could enter at the guard now, of the level, alive, within 30 m of the breaker, no window open, no duel or war enemy, and no hit from or on another player in the last `Game:Portals:FightSeconds` (monsters and the stone hold nobody). Who is not stays and the breaker reads why. A breaker outside the level range still opens the way for his party and stays. Alone, he goes alone. No leader needed.
+- **`goes`** says who goes up. `party` (the default) is the rule above. `floor`, with `most` (1 to 32), takes **everybody on the guard's map**, in a party or not: each one is asked the same things for himself (level, alive, free, no duel or war enemy in sight, no fresh fight with a player, the limit of live copies of his account and address), nobody has to be near anybody, and who fails stays below and reads why while the others go. More than `most`: the breaker, then his party, then the nearest to the stone; the rest read that the tower is full. The breaker need not be among them. `entry.minPlayers` still holds; `entry.maxPlayers` does not.
+- **Strangers in one run** (our choice): the run has no rule of its own for players against players. What holds on the floor below holds inside: another kingdom, a war enemy, the modes of one kingdom and duels. Parties stay as they were. Keys belong to whoever holds them; the rest phase lets anybody of its level say "go on"; a lost connection keeps the place as for anybody; a prize for the most damage goes by each player's damage as outside.
 - **No free copy:** the group is told and the stone is back after `retrySeconds`; the clock keeps its own turns. **Anything else** that keeps them down (fewer than `minPlayers`, nobody ready, the breaker gone, the limit of live copies): the stone keeps its time. A turn that falls while a group waits to go up is served right after.
 - **The guard** lets nobody in: he says that the stone stands, or how many minutes are missing.
 - The limits of live copies of an account and of an address hold here as at the guard; `Game:Dungeons:EntryEverySeconds` is not asked here (the clock of the stone is the pause), and the copy made here counts for that pause at any guard. The way out is the ordinary one of a copy.

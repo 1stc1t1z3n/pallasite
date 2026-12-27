@@ -150,12 +150,20 @@ internal sealed record DungeonExit(string Map, int X, int Y);
 
 /// <summary>
 /// A first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, with a stone at X and Y every
-/// <c>EverySeconds</c>. The group of whoever breaks it goes up into a copy of its own, <c>AfterSeconds</c> later
+/// <c>EverySeconds</c>. <c>AfterSeconds</c> after it falls, a copy of its own takes up who <c>Goes</c> says: <c>party</c>, the group of whoever
+/// broke it (at most <c>entry.maxPlayers</c>), or <c>floor</c>, everybody on the map (at most <c>Most</c>)
 /// </summary>
-internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6)
+internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6,
+    string Goes = "party", int Most = 0)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WholeFloor => Goes == "floor";
+
     public string? Why() =>
-        Stone == 0 ? "stone is the vnum of the stone"
+        Goes is not ("party" or "floor") ? "goes is party or floor"
+        : Goes == "floor" && Most is < 1 or > 32 ? "with goes floor, most is 1 to 32"
+        : Goes == "party" && Most != 0 ? "most is for goes floor: a party has entry.maxPlayers"
+        : Stone == 0 ? "stone is the vnum of the stone"
         : X < 0 || Y < 0 ? "a coordinate is not negative"
         : EverySeconds is < 10 or > 86_400 ? "everySeconds is 10 to 86400"
         : RetrySeconds < 1 || RetrySeconds > EverySeconds ? "retrySeconds is 1 to everySeconds"
