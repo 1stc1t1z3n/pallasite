@@ -6,6 +6,7 @@ using Pallasite.Auth.Persistence;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
@@ -21,6 +22,42 @@ namespace E2E;
 public sealed class DeadLogoutTests
 {
     private const uint Experience = 1_000;
+
+    private readonly Clock _clock = new();
+
+    /// <summary>The game reads the test's clock; the tick keeps the machine's, or a stopped clock would stop the ticks</summary>
+    private void UseClock(IServiceCollection services) =>
+        services.AddSingleton<TimeProvider>(_clock).AddSingleton(new ServerClock(TimeProvider.System));
+
+    /// <summary>
+    /// The server's time: the machine's until <see cref="Stop"/>, then it moves only by <see cref="Advance"/>, so no slow login ends a death's wait
+    /// </summary>
+    private sealed class Clock : TimeProvider
+    {
+        private (long Stamp, DateTimeOffset Utc)? _stopped;
+        private TimeSpan _ahead;
+        private readonly Lock _lock = new();
+
+        public void Stop()
+        {
+            lock (_lock) _stopped ??= (base.GetTimestamp(), base.GetUtcNow());
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            lock (_lock) _ahead += by;
+        }
+
+        public override long GetTimestamp()
+        {
+            lock (_lock) return (_stopped?.Stamp ?? base.GetTimestamp()) + (long)(_ahead.TotalSeconds * TimestampFrequency);
+        }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_lock) return (_stopped?.Utc ?? base.GetUtcNow()) + _ahead;
+        }
+    }
 
     [Fact]
     public async Task BackWithinTheWait_HeIsStillDeadForTheRest_ThenStandsWhereHeFellAsync()
@@ -39,6 +76,7 @@ public sealed class DeadLogoutTests
             c.Message.Contains("seconds", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
         (await server.ReadAsync(() => back.Dead)).Should().BeTrue("the wait is not over");
 
+        _clock.Advance(TimeSpan.FromSeconds(8));
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => !back.Dead), "up when the wait ends", ct);
         await server.OnTheTickAsync(() =>
         {
@@ -55,7 +93,7 @@ public sealed class DeadLogoutTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = await StartAsync(hereSeconds: 1);
         var fell = await DieAndLeaveAsync(server, "tarde", "Tarde", ct);
-        await Task.Delay(TimeSpan.FromSeconds(2.2), ct);
+        _clock.Advance(TimeSpan.FromSeconds(2.2));
 
         for (var login = 0; login < 2; login++)
         {
@@ -85,7 +123,8 @@ public sealed class DeadLogoutTests
         var (again, _) = await server.EnterGameAsync("longe", "Longe", ct);
         await using var _ = again;
         var back = (PlayerEntity)server.Player("Longe");
-        await Task.Delay(TimeSpan.FromSeconds(2), ct);
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct); // some ticks with the standard wait over
 
         (await server.ReadAsync(() => back.Dead)).Should().BeTrue();
     }
@@ -96,11 +135,12 @@ public sealed class DeadLogoutTests
     {
         const string Other = "metin2_map_other";
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { MoreMaps = [$"{Other} 0 0 4 4"], GameSettings = o => o.Restart.HereSeconds = 30 };
+        await using var server = new TestServer { MoreMaps = [$"{Other} 0 0 4 4"], GameSettings = o => o.Restart.HereSeconds = 30, ReplaceServices = UseClock };
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("fechado", "Fechado", ct);
         await server.OnTheTickAsync(() => server.Player("Fechado").Move(500, 600));
         await server.FollowWarpAsync("fechado", bot, "Fechado", ct);
+        _clock.Stop();
         await server.OnTheTickAsync(() => server.Player("Fechado").Die());
         await LeaveAsync(server, bot, "Fechado", ct);
         server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Maps.Closed = [Other];
@@ -162,10 +202,11 @@ public sealed class DeadLogoutTests
         });
     }
 
-    private static async Task<TestServer> StartAsync(int hereSeconds)
+    private async Task<TestServer> StartAsync(int hereSeconds)
     {
         var server = new TestServer
         {
+            ReplaceServices = UseClock,
             GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent, o.Restart.HereSeconds) = (1, 1, 3, hereSeconds),
         };
         await server.InitializeAsync();
@@ -173,7 +214,7 @@ public sealed class DeadLogoutTests
     }
 
     /// <summary>A monster kills him away from the town, and he closes the game. Where he fell and what 3 % of his level is</summary>
-    private static async Task<((int, int) At, uint Loss)> DieAndLeaveAsync(TestServer server, string account, string name, CancellationToken ct, bool leave = true)
+    private async Task<((int, int) At, uint Loss)> DieAndLeaveAsync(TestServer server, string account, string name, CancellationToken ct, bool leave = true)
     {
         var (bot, _) = await server.EnterGameAsync(account, name, ct);
         var player = (PlayerEntity)server.Player(name);
@@ -181,6 +222,7 @@ public sealed class DeadLogoutTests
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
         var (at, loss) = ((0, 0), 0u);
+        _clock.Stop();
         await server.OnTheTickAsync(() =>
         {
             player.Player.Level = 4; // the seed table has five levels
