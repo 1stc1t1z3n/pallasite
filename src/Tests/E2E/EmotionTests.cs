@@ -163,20 +163,20 @@ public sealed class EmotionTests(TestServer server) : IClassFixture<TestServer>
         await b.SyncAsync(ct);
         Read(b, line).Should().Be(0, "he refuses emotions");
 
-        // a second one at once is dropped
+        // a second one at once is dropped: both are in the game first, a login takes longer than the pace
         await SayAsync(b, "/emotion_block off", ct);
         await Task.Delay(Pace, ct);
         var (d, pd) = await EnterAsync("Permite4", ct);
         await using var ____ = d;
         await BesideAsync(pd, pa);
-        await SayAsync(a, $"/emotion_allow {pd.Vid}", ct);
-        await ReadsAsync(d, line, ct);
         var (e, pe) = await EnterAsync("Permite5", ct);
         await using var _____ = e;
         await BesideAsync(pe, pa);
+        await SayAsync(a, $"/emotion_allow {pd.Vid}", ct);
         await SayAsync(a, $"/emotion_allow {pe.Vid}", ct);
-        await e.SyncAsync(ct);
+        await ReadsAsync(d, line, ct);
         await a.SyncAsync(ct);
+        await e.SyncAsync(ct);
         Read(e, line).Should().Be(0, "one a second");
     }
 
