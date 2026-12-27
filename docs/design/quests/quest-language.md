@@ -209,7 +209,7 @@ duration   = number ( "second" | "minute" | "hour" | "day" ) [ "s" ]
 ```
 
 The arguments of each first word are those of the tables above. Whoever writes a quest does not need
-this page: [writing-quests.md](writing-quests.md) has the words on one page and three commented examples, and a test compiles them (PR 1).
+this page: [writing-quests.md](../../docs/Guides/writing-quests.md) has a first quest line by line, the words in one table and three more examples, and a test compiles them (PR 1).
 
 ## 4. Safety
 
@@ -316,7 +316,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 
 ## 9. Examples
 
-Three shorter ones, that run today, are in [writing-quests.md](writing-quests.md).
+Three shorter ones, that run today, are in [writing-quests.md](../../docs/Guides/writing-quests.md).
 
 ### 9.1 The Two Paths (`sino_03`), as it is today
 
@@ -707,7 +707,7 @@ step report {
 
 ## 10. Building it
 
-What [writing-quests.md](writing-quests.md) lists is what the server has today. Any other word of this page is refused with "is a word of the language that this server does not have yet".
+What [writing-quests.md](../../docs/Guides/writing-quests.md) lists is what the server has today. Any other word of this page is refused with "is a word of the language that this server does not have yet".
 
 Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L). Each goes to the `code-reviewer`, and the ones marked * to the `security-engineer` as well.
 

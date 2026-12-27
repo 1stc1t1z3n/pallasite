@@ -1,0 +1,74 @@
+# The quiz event (OX) (CG-13, the quiz only)
+
+State: **the operator's files are read and checked (section 3); the event itself is not built.** Kingdom war is not part of this page. The rules are the
+public pages'; what they do not say is marked "no public source", what we chose is marked "our choice". Off until `Game:Quiz:Enabled`.
+
+Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index.php/OX-Competition),
+[German wiki, OX](https://de-wiki.metin2.gameforge.com/index.php/OX), [French wiki, OX-Competition](https://fr-wiki.metin2.gameforge.com/index.php/OX-Competition),
+[Gameforge SG forum, OX Event](https://forum.metin2sg.com/thread/8081-event-ox-event/).
+
+## 1. A run, led by staff
+
+| Step | What happens | Source |
+|---|---|---|
+| Open | Staff opens it with a command. A notice to everybody | wikis |
+| Enter | The entry person in the first villages takes the player to the quiz map, free, at any level, until staff closes the entry | wikis; free and any level: the English wiki says from level 1 |
+| Late | Who comes after the entry closed goes to the stands and watches | English and French wikis |
+| Question | Staff starts each one. Shown at 0 s; at 15 s a line "ten seconds left"; stand on **O** (yes) or **X** (no) | O and X: wikis; the times: no public source |
+| Judge | Once, at 25 s, by the position the server has. At 30 s the wrong ones are moved to the stands | no public source |
+| Wrong | The wrong side, the strip between or neither: out, and may watch | wikis (wrong); the strip: German wiki asks to keep it clear |
+| All wrong | Nobody is left; staff ends it or opens a new round | our choice |
+| Prize | Staff names an item and a count; everybody still in gets the same | wikis (a game master gives the prizes) |
+| End | Staff ends it; everybody goes home after 5 s. Ended by force: at once, with no prize | German wiki (back to town); 5 s: no public source |
+
+No automatic end and no fixed number of winners: staff ends it (the German wiki says 1 to 3 winners are usual). Staff may skip a question (our choice, a
+tool). Questions are drawn at random, none repeats in one event, and the list is the only limit.
+
+**The prize is checked:** the item exists, the count fits one stack, only after a judged question and with none running, once for each event and account,
+through the reward unit, and written down.
+
+**One character for each account** in the event, on by default. Staff who lead it never take part and never win.
+
+**Who leads:** the commands go by the normal command permissions: by default only the `Operator` group has them, and an operator may give them to another.
+
+**Options, off:** a level range, a number of places (it counts who is in, not who ever came), one player for each address (players of one house share an
+address). Also off: an automatic run by the calendar, with an empty calendar. It ends at 5 left or after 25 questions, and a question everybody gets wrong
+does not count (all three our choice).
+
+**Held always:** the list of players is emptied at every end; a stopped question never judges the next one; a place in the event is given by the server,
+never by where somebody stands; no prize outside the event.
+
+## 2. In the hall
+
+Refused for everybody, watchers too: mounts and horses, transformation, private shops, using and dropping items, skills and hiding, fights (the German wiki
+forbids these by rule), and trade, since items may not be used or dropped either (our choice).
+
+## 3. The operator's files
+
+- **Ground** (`Game:Quiz`): `Map`, `Entry` and the rectangles `AreaO`, `AreaX` and `Stands` (a list: an outer ring is four strips), in meters from the
+  corner of the map. No default. An area holds its near edges and not its far ones: from `X` up to the last of the map's units before `X + Width`, and the
+  same for `Y`. Checked at the start: all set, inside the map, not overlapping, the entry walkable and in neither O nor X. The map goes in `Game:Maps:Closed`
+  (a warning otherwise).
+- **Questions** (`quiz.json` in the data folder): `pt`, `en` and `yes` (true: O), each text one line of at most 200 characters, checked at the start.
+  `content/quiz.example.json` has 10 invented examples. The answer is never sent to a client.
+
+## 4. What it reuses
+
+A **copy** of the map, as weddings (the way in and out, and the character saved where he came from); notices (`ChatOutcoming` NOTICE), no new packet; the
+reward unit with its own `MoveReason`; for the automatic run, the calendar of the daily event. In the core (`Game.Server`), not a feature: a feature has no
+copies, warps or reward unit.
+
+## 5. Failures
+
+- **Lost connection:** out if absent at the next judging. He logs in where he came from.
+- **Restart:** the event is lost, nobody gets a prize, everybody logs in where he came from.
+- One core: the process that has the quiz map runs it.
+
+## 6. Branches, each with its E2E
+
+1. The operator's files (this one; unit tests).
+2. Opening and entering: the commands, the entry person, late comers, the refusals in the hall, the end by force.
+3. Question and who is out: O, X, neither, skip, the stands, a lost connection.
+4. The prize and the normal end.
+5. Restart in the middle.
+6. The automatic run, only if it stays small.
