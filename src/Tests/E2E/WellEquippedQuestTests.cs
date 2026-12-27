@@ -329,7 +329,7 @@ public sealed class WellEquippedQuestTests
         var potion = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion, Timeout, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("potions") == 1), "the first", ct);
         await s.Bot.SendAsync(new ShopSell { Position = (byte)potion.Position, Count = 1 }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!s.Player.Inventory.Items.Any(i => i.ItemId == Newcomer.RedPotion)), "it is sold", ct);
+        await server.WaitOnTheTickAsync(() => !s.Player.Inventory.Items.Any(i => i.ItemId == Newcomer.RedPotion), "it is sold", ct);
         quest.State.GetFlag("potions").Should().Be(1, "a sale takes nothing back");
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
 

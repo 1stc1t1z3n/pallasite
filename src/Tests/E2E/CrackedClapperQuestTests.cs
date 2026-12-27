@@ -139,7 +139,7 @@ public sealed class CrackedClapperQuestTests
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
-        Claws(s.Player).Should().Be(2, "of the four given, two were needed and the stack keeps what was not");
+        (await server.ReadAsync(() => Claws(s.Player))).Should().Be(2, "of the four given, two were needed and the stack keeps what was not");
         s.Player.Inventory.Items.Should().Contain(i => i.ItemId == CrackedClapper.LongSword);
     }
 
@@ -169,7 +169,7 @@ public sealed class CrackedClapperQuestTests
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 2, Timeout, ct);
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 2 }, ct);
         await SayYesAsync(s, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("claws") == 2 && Claws(s.Player) == 0), "the claws are handed over", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.GetFlag("claws") == 2 && Claws(s.Player) == 0, "the claws are handed over", ct);
         await Task.Delay(1500, ct); // the look of a second runs on top
         await s.Bot.SyncAsync(ct);
         var counters = new List<int?>();
@@ -204,7 +204,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.AnswerQuestAsync(1, ct); // the last one: what Esc answers
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Traz-me mais 5");
         await s.Bot.ContinueQuestAsync(ct);
-        (Claws(s.Player), s.Quest.State.GetFlag("claws")).Should().Be((7, 0), "a no takes nothing");
+        ((await server.ReadAsync(() => Claws(s.Player))), s.Quest.State.GetFlag("claws")).Should().Be((7, 0), "a no takes nothing");
 
         await TalkAsync(s, "Queres entregar-mo?", ct);
         await s.Bot.AnswerQuestAsync(0, ct);
@@ -212,7 +212,7 @@ public sealed class CrackedClapperQuestTests
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
-        (Claws(s.Player), s.Quest.State.GetFlag("claws")).Should().Be((2, 5));
+        ((await server.ReadAsync(() => Claws(s.Player))), s.Quest.State.GetFlag("claws")).Should().Be((2, 5));
         s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
     }
 
@@ -241,7 +241,7 @@ public sealed class CrackedClapperQuestTests
 
         s.Quest.State.Name.Should().Be("gather");
         s.Quest.State.GetFlag("claws").Should().Be(0);
-        Claws(s.Player).Should().Be(what == "gone" ? 0 : 5);
+        (await server.ReadAsync(() => Claws(s.Player))).Should().Be(what == "gone" ? 0 : 5);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
         s.Quest.State.GetFlag("claws").Should().Be(5);
-        Claws(s.Player).Should().Be(3, "of the eight, five were lacking and the stack keeps the rest");
+        (await server.ReadAsync(() => Claws(s.Player))).Should().Be(3, "of the eight, five were lacking and the stack keeps the rest");
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public sealed class CrackedClapperQuestTests
         await Task.Delay(300, ct);
 
         s.Quest.State.GetFlag("claws").Should().Be(5);
-        Claws(s.Player).Should().Be(3, "what was credited is exactly what left the bag");
+        (await server.ReadAsync(() => Claws(s.Player))).Should().Be(3, "what was credited is exactly what left the bag");
     }
 
     [Theory]
@@ -325,7 +325,7 @@ public sealed class CrackedClapperQuestTests
         await SayYesAsync(s, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the reward", ct);
 
-        Claws(s.Player).Should().Be(5, "ten were given to hold, five were taken and five stay");
+        (await server.ReadAsync(() => Claws(s.Player))).Should().Be(5, "ten were given to hold, five were taken and five stay");
         s.Quest.State.GetFlag("claws").Should().Be(5);
     }
 
@@ -377,7 +377,7 @@ public sealed class CrackedClapperQuestTests
         await using var bot = s.Bot;
         s.Quest.Should().NotBeSameAs(before.Quest);
         s.Quest.State.ToData().Flags.ToArray().Should().BeEquivalentTo([KeyValuePair.Create("claws", 3)]);
-        (s.Quest.State.Name, Claws(s.Player)).Should().Be(("gather", 1));
+        (s.Quest.State.Name, (await server.ReadAsync(() => Claws(s.Player)))).Should().Be(("gather", 1));
         var gold = s.Player.Player.Gold;
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 1 }, ct);
@@ -391,7 +391,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.SyncAsync(ct);
 
         s.Quest.State.Name.Should().Be("done");
-        Claws(s.Player).Should().Be(0);
+        (await server.ReadAsync(() => Claws(s.Player))).Should().Be(0);
         s.Player.Player.Gold.Should().Be(gold + 5000, "paid once");
         s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
     }
@@ -491,6 +491,6 @@ public sealed class CrackedClapperQuestTests
 
         // destroying it is still allowed: a full bag never holds a player to it
         await s.Bot.SendAsync(new ItemDestroy { Window = slot.Window, Position = slot.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(Claws(s.Player) == 0), "the claw is destroyed", ct);
+        await server.WaitOnTheTickAsync(() => Claws(s.Player) == 0, "the claw is destroyed", ct);
     }
 }
