@@ -339,12 +339,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 41 |
 | CONFIRMED | 77 |
-| TESTED | 52 |
+| TESTED | 53 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 10 |
 | UNKNOWN | 10 |
-| All | 220 |
+| All | 221 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
