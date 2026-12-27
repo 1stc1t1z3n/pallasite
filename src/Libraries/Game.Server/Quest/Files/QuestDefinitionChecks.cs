@@ -96,7 +96,7 @@ internal static class QuestDefinitionChecks
                 if (items is not null)
                 {
                     if (items.GetItem(drop.Item) is not { } proto) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
-                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. {WhyNotOrdinary(drop.Tradeable)}");
+                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a craft (refining, brewing, the jewellery ores, the Alchemist) of this realm: an ordinary item. {WhyNotOrdinary(drop.Tradeable)}");
                     else if (drop.Tradeable) Tradeable(proto, $"{at}/drops/{i}/item");
                     else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, d.PlaceOf($"{at}/drops/{i}/item"), ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
                 }

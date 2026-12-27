@@ -75,7 +75,7 @@ public static class QuestCheck
         --check-quests <folder|file> [--data <folder>] [--config <file>]
           Checks the quest files (*.quest) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
           --text    a line for each fault, for a person, in the place of the JSON.
-          --data    the server's data folder (item_proto, mob_proto, the drop tables, chests and refine recipes): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
+          --data    the server's data folder (item_proto, mob_proto, the drop tables, the chests and what the crafts take): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
           --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
           --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used, and whose Game:Quests:Places the places of the scripts;
                     without it the limits are the built-in defaults and no place is looked for.
@@ -239,7 +239,7 @@ public static class QuestCheck
             await items.LoadAsync(token);
             return (monsters, items, await OrdinaryItems.LoadAsync(provider, items, token));
         }
-        catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException or FatalLoadException)
         {
             report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
             return (null, null, null);

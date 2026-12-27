@@ -203,7 +203,8 @@ internal sealed partial class QuestManager
     /// <summary>
     /// The danger of binding what a quest drops is a typo that binds an ordinary item for everybody. A drop that a shop sells, or that a dungeon's prize, another
     /// quest's prize or another quest's delivery names, is plainly not a quest's item: a fault of the realm's tables for a shipped file (the quest is left out),
-    /// of the file for a realm's own. What is not compared: crafting, events, and the other plugins' own rewards, which this server does not list
+    /// of the file for a realm's own. What the realm's crafts take is in <see cref="OrdinaryItems"/>.
+    /// What is not compared: events, and the other plugins' own rewards, which this server does not list
     /// </summary>
     private void PlainDrops(QuestDefinition d, ContentReport own, HashSet<uint> sold, HashSet<uint> dungeonPrizes)
     {
@@ -245,8 +246,9 @@ internal sealed partial class QuestManager
     /// <summary>Every item number the quests from files give, ask for or drop</summary>
     internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Script.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
 
+    // with what its 'take' lines, its 'on hand' and its 'on use' take
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
-        d.Script.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item).Concat(d.Script.Steps.SelectMany(s => s.Goals).Where(g => g.Kind is Scripts.GoalKind.Bring or Scripts.GoalKind.Hand).Select(g => g.Item));
+        d.Script.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item).Concat(d.Script.Steps.SelectMany(s => s.Goals).Where(g => g.Kind is Scripts.GoalKind.Bring or Scripts.GoalKind.Hand).Select(g => g.Item)).Concat(d.Script.Taken);
 
     private void RegisterDefinition(QuestDefinition definition)
     {

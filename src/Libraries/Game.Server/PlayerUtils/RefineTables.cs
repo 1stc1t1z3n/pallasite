@@ -59,8 +59,8 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
     internal static RefineTables Empty { get; } = new(Microsoft.Extensions.Logging.Abstractions.NullLogger<RefineTables>.Instance,
         new Microsoft.Extensions.FileProviders.NullFileProvider());
 
-    /// <summary>Every item that a refine recipe asks for</summary>
-    internal IEnumerable<uint> NamedItems => Rows.Values.SelectMany(r => r.Materials).Select(m => m.Vnum);
+    /// <summary>Every item that a refine takes besides the raised one: the materials of the recipes and the scrolls</summary>
+    internal IEnumerable<uint> NamedItems => Rows.Values.SelectMany(r => r.Materials).Select(m => m.Vnum).Concat(Scrolls.Keys);
 
     public IReadOnlyDictionary<ushort, RefineRow> Rows { get; internal set; } = new Dictionary<ushort, RefineRow>();
     /// <summary>The NPCs that refine what is given to them: the blacksmiths of the reference server data: general, weapons, armour, accessories and the second general one</summary>
