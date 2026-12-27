@@ -35,7 +35,7 @@ public sealed class RecemChegado(QuestState state, IPlayerEntity player) : Quest
 |---|---|
 | Quest id, state name, flag name | 1 to 32 characters of `a-z 0-9 _ .` |
 | Flags per quest | 64 |
-| Flags per player (all quests) | 256 |
+| Flags per player (all quests) | 1024 |
 | Value of a flag | `int`; `AddFlag` stops at the `int` limits instead of wrapping around |
 
 `TrySetFlag` returns `false` instead of throwing when the number of flags is exceeded. On read, what does not fit the limits
