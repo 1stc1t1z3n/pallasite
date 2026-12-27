@@ -42,6 +42,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly SkillsOptions _skillsOptions;
     private readonly Marriages.MarriageOptions _marriage;
     private readonly uint _manualItem;
+    private readonly uint _zenBean;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
     private readonly Alchemist.AlchemistService? _alchemist;
@@ -57,6 +58,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _skillsOptions = gameOptions.Value.Skills;
         _marriage = gameOptions.Value.Marriage;
         _manualItem = gameOptions.Value.Horse.ManualItem;
+        _zenBean = gameOptions.Value.ZenBeanItem;
     }
 
     public async Task ExecuteAsync(GamePacketContext<ItemUse> ctx, CancellationToken token = default)
@@ -240,6 +242,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (itemProto.Id == _manualItem && player is PlayerEntity manualReader)
         {
             await manualReader.ReadRidingManualAsync(item);
+        }
+        else if (itemProto.Id == _zenBean && player is PlayerEntity eater)
+        {
+            await eater.EatZenBeanAsync(item);
         }
         else if (SupportBookOf(itemProto) is var support && (support is not null || itemProto.IsType(EItemType.SKILLBOOK)))
         {

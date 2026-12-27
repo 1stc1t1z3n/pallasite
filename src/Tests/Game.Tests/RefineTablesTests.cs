@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
+using Pallasite.Game;
 using Pallasite.Game.PlayerUtils;
 using Xunit;
 
@@ -59,6 +60,48 @@ public class RefineTablesTests
         scrolls[9104].Chances.Should().HaveCount(9);
         skipped.Should().Equal(6, 7, 8, 9, 10, 11, 13);
         scrolls[9111].Kind.Should().Be(RefineScrollKind.Stone);
+    }
+
+    [Theory]
+    [InlineData("table 1", true)]
+    [InlineData("table 100", true)]
+    [InlineData("table", false)]
+    [InlineData("table 0", false)]
+    [InlineData("table 101", false)]
+    [InlineData("table -10", false)]
+    [InlineData("table 10 20", false)]
+    [InlineData("table ten", false)]
+    public void ParseScrolls_Table_TakesOneNumberFromOneToAHundred(string rule, bool valid) =>
+        RefineTables.ParseScrolls($"9106 {rule}").ContainsKey(9106).Should().Be(valid);
+
+    [Theory]
+    [InlineData(60, 10, 70)]
+    [InlineData(90, 10, 100)]
+    [InlineData(95, 10, 100)] // never above a hundred
+    [InlineData(1, 100, 100)]
+    public void TheTableScroll_AddsItsPointsToTheSteps_Chance(int step, int points, int chance) =>
+        Refine.Chance(new RefineScroll(RefineScrollKind.Table, [points]), step, level: 3).Should().Be(chance);
+
+    /// <summary>A scroll read wrong changes what an item is risked at: the start stops and names the line</summary>
+    [Fact]
+    public async Task Load_ABadScrollLine_StopsTheStart()
+    {
+        var folder = Directory.CreateTempSubdirectory("qc-scrolls-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "refine_scrolls.txt"), "9100 blessing\n9106 table 0\n",
+                TestContext.Current.CancellationToken);
+            using var files = new PhysicalFileProvider(folder.FullName);
+            var tables = new RefineTables(NullLogger<RefineTables>.Instance, files);
+
+            var load = () => tables.LoadAsync(TestContext.Current.CancellationToken);
+
+            (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("line 2").And.Contain("9106 table 0");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]

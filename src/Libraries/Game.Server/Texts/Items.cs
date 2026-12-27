@@ -159,5 +159,14 @@ public static partial class Texts
         public static readonly Text SashCleaned = new("items.sash-cleaned",
             "A faixa foi limpa: pode absorver outro item.",
             "The sash was cleaned: it can absorb another item.");
+
+        public static readonly Text ZenBeanNotNeeded = new("items.zen-bean-not-needed",
+            "Só podes comer o feijão zen com os pontos de grau negativos.",
+            "You can only eat the Zen Bean while your rank points are negative.");
+
+        /// <summary>{0}: rank points given back</summary>
+        public static readonly Text ZenBeanEaten = new("items.zen-bean-eaten",
+            "Recuperaste {0} pontos de grau.",
+            "You got back {0} rank points.");
     }
 }

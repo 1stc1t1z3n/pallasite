@@ -30,6 +30,10 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         await leader.WaitForAsync<PartyLink>(p => p.Pid == guestPlayer.Player.Id, Timeout, ct);
     }
 
+    /// <summary>The next question, and not another page: a yes is followed by the page that closes its window, which a wait for any script takes for the next call</summary>
+    private static Task<QuestScript> QuestionAsync(HeadlessClient bot, CancellationToken ct) =>
+        bot.WaitForAsync<QuestScript>(q => q.Source.Contains("[QUESTION", StringComparison.Ordinal), Timeout, ct);
+
     private static Task InACopyAsync(TestServer server, IPlayerEntity who) => server.OnTheTickAsync(() =>
     {
         var p = (PlayerEntity)who;
@@ -61,7 +65,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
             m.PositionY = l.PositionY;
         });
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
-        var question = await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        var question = await QuestionAsync(member, ct);
         question.Source.Should().Contain("Chama1");
         var options = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Party;
         options.CallRetrySeconds = 0; // the longer wait after a "no" has its own setting; this test is about the wait between calls
@@ -76,10 +80,12 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         // the waits are settings: with them at 0 the yes puts him beside the leader
         options.CallWaitSeconds = 0;
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
-        await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await QuestionAsync(member, ct);
         await member.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(Math.Abs(m.PositionX - l.PositionX) <= 400 && Math.Abs(m.PositionY - l.PositionY) <= 400), "the member stands beside the leader", ct);
-        m.CallTimeoutArmed.Should().BeFalse("the timer of a question ends with it, so an old one never closes a later question");
+        var armed = true;
+        await server.OnTheTickAsync(() => armed = m.CallTimeoutArmed); // on the tick: the move is seen before the answer's own tick has ended
+        armed.Should().BeFalse("the timer of a question ends with it, so an old one never closes a later question");
         (options.CallWaitSeconds, options.CallRetrySeconds) = (30, 120);
     }
 
@@ -105,7 +111,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
 
         // the member says yes, but a shop opened in between: nobody is moved, the leader is told
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
-        await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await QuestionAsync(member, ct);
         await server.OnTheTickAsync(() => m.OwnShop = (Pallasite.Game.Shops.PrivateShop)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Pallasite.Game.Shops.PrivateShop)));
         await member.AnswerQuestAsync(0, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Busy.Format(Language.Pt, "ChamD2"), Timeout, ct);
@@ -114,7 +120,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
 
         // "stay, and do not ask again": the next call is not even put to him
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
-        await member.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await QuestionAsync(member, ct);
         await member.AnswerQuestAsync(1, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamD2"), Timeout, ct);
         await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = mate.Vid }, ct);
@@ -191,7 +197,7 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
         try
         {
             await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
-            await a.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+            await QuestionAsync(a, ct);
             await a.AnswerQuestAsync(2, ct);
             await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamE2"), Timeout, ct);
 
@@ -201,14 +207,14 @@ public sealed class PartyCallTests(TestServer server) : IClassFixture<TestServer
 
             // another member: asked at once
             await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pb.Vid }, ct);
-            await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+            await QuestionAsync(b, ct);
             await b.AnswerQuestAsync(2, ct);
             await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyCall.Refused.Format(Language.Pt, "ChamE3"), Timeout, ct);
 
             // and when it is over the first one is asked again
             await Task.Delay(3_200, ct);
             await leader.SendAsync(new PartyUseSkill { SkillIndex = CallSkill, TargetVid = pa.Vid }, ct);
-            await a.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+            await QuestionAsync(a, ct);
             await a.AnswerQuestAsync(2, ct);
         }
         finally
