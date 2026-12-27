@@ -918,6 +918,12 @@ public partial class PlayerSkills : IPlayerSkills
     /// </summary>
     internal bool CanReadSupportBook(ESkill skillId, uint volume)
     {
+        if (_player.IsPolymorphed)
+        {
+            _player.SendText(Texts.Polymorph.NotNow);
+            return false;
+        }
+
         var level = (int)GetSkillLevel(skillId);
         var needed = (int)(_skillManager.GetSkill(skillId)?.LevelLimit ?? 0);
         if (skillId == ESkill.COMBO)
@@ -1022,7 +1028,7 @@ public partial class PlayerSkills : IPlayerSkills
     /// <param name="now">unix seconds; the time <see cref="AffectsUsedUpByRead"/> was given, so both agree</param>
     /// <param name="useUpAffects">false: the book affects it reads stay on, and the caller takes off
     /// <see cref="AffectsUsedUpByRead"/> once the book's use is committed (the read runs in its write unit)</param>
-    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true)
+    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0)
     {
         // the book is used up with the read: only then do the affects go, as in the original's book read.
         // Still waiting without the affect (gone since the check): no read, the wait stays the server's.
@@ -1045,7 +1051,7 @@ public partial class PlayerSkills : IPlayerSkills
 
         // 35 %, as the original's number(1, 100) > 65 (LearnSkillByBook); with BookReadBonusAffect, used up
         // by this read, over 0: it always succeeds
-        var failBelow = UseUp(BookReadBonusAffect) ? 0 : 65;
+        var failBelow = UseUp(BookReadBonusAffect) ? 0 : chance > 0 ? 100 - chance : 65; // chance: the book's own, when it has one
         var readSuccess = _player.Random.Next(1, 101) > failBelow;
 
         if (readSuccess)

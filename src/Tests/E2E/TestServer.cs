@@ -766,7 +766,8 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData[] SupportBooks = [.. Enumerable.Range(0, 6).Select(i => new ItemData
         {
-            Id = LeadershipBook + (uint)i, Name = "Support Book", Size = 1, Type = (byte)EItemType.USE,
+            // the "use" kind, as the item tables give them; the Combo's second book carries a chance of its own
+            Id = LeadershipBook + (uint)i, Name = "Support Book", Size = 1, Type = (byte)EItemType.USE, Values = [i == 4 ? 100 : 0, 0, 0, 0, 0, 0],
         })];
 
         private static readonly ItemData SkillBookProto = new()

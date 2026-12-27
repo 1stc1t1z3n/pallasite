@@ -82,7 +82,9 @@ public sealed class SupportBookTests
         Level(player, ESkill.COMBO).Should().Be(0);
 
         await server.OnTheTickAsync(() => player.Player.Level = 30);
-        (await ReadAsync(server, bot, player, TestServer.ComboBook + 1, Texts.Skills.Learned, ct)).Should().BeTrue();
+        // the chance is the book's first value: this one's is 100, the dice at their worst and no scroll
+        await server.OnTheTickAsync(() => player.Random = new LowRandom());
+        (await ReadAsync(server, bot, player, TestServer.ComboBook + 1, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
         Level(player, ESkill.COMBO).Should().Be(1);
         (await ReadAsync(server, bot, player, TestServer.ComboBook, Texts.Skills.BookNeedsLevel, ct, args: 50)).Should().BeFalse();
 
@@ -150,6 +152,35 @@ public sealed class SupportBookTests
         (await ReadAsync(server, bot, player, WuZi, Texts.Skills.WrongBookGrade, ct)).Should().BeFalse();
         (await ReadAsync(server, bot, player, WeiLiaoZi, Texts.Skills.BookRead, ct, args: 10u)).Should().BeTrue("G1 takes eleven");
         Level(player, ESkill.LEADERSHIP).Should().Be(30);
+
+        // at the top no book of any grade has anything left to teach: kept, and no experience taken
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.LEADERSHIP, ESkillLevel.PERFECT_MASTER_P));
+        foreach (var book in new[] { SunZi, WuZi, WeiLiaoZi })
+        {
+            var experience = player.Player.Experience;
+            (await ReadAsync(server, bot, player, book, Texts.Skills.CannotLearn, ct)).Should().BeFalse();
+            player.Player.Experience.Should().Be(experience);
+        }
+
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.LEADERSHIP, (ESkillLevel)30));
+
+        // transformed: refused, the book kept
+        await server.OnTheTickAsync(() => player.StaffForm(TestServer.WildDog).Should().BeNull());
+        (await ReadAsync(server, bot, player, WeiLiaoZi, Texts.Polymorph.NotNow, ct)).Should().BeFalse();
+        await server.OnTheTickAsync(() => player.EndForm());
+
+        // the scroll that lifts the wait works for these books too
+        await server.OnTheTickAsync(() =>
+        {
+            ((Pallasite.API.Game.Skills.Skill)player.Skills[ESkill.LEADERSHIP]!).NextReadTime = int.MaxValue;
+            player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true);
+        });
+        var skipped = await server.GiveItemAsync(player, WeiLiaoZi);
+        var skippedSlot = await bot.WaitForAsync<SetItem>(i => i.ItemId == WeiLiaoZi, Timeout, ct);
+        var lifted = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Skills.ScrollSkipsWait.Format(Language.Pt), Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = skippedSlot.Window, Position = skippedSlot.Position }, ct);
+        await lifted;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(skipped)), "the book is used up", ct);
 
         // a read that fails: the dice are loaded, the book is gone all the same
         await server.OnTheTickAsync(() => player.Random = new LowRandom());

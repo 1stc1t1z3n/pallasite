@@ -235,7 +235,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await manualReader.ReadRidingManualAsync(item);
         }
-        else if (SupportBookOf(itemProto.Id) is var support && (support is not null || itemProto.IsType(EItemType.SKILLBOOK)))
+        else if (SupportBookOf(itemProto) is var support && (support is not null || itemProto.IsType(EItemType.SKILLBOOK)))
         {
             ESkill skill;
             if (support is { } book) skill = book.Skill;
@@ -271,7 +271,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 () =>
                 {
                     var experience = entity.Player.Experience;
-                    skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false);
+                    skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
+                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0); // a Combo book carries its own, in percent
                     spent = experience - entity.Player.Experience;
                     var delay = entity.Random.Next(_skillsOptions.SkillBookDelayMin,
                         _skillsOptions.SkillBookDelayMax + 1);
@@ -402,16 +403,20 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
     }
 
+    /// <summary>The books of the Leadership and the Combo are told by their numbers: the skill and the book's place among the three</summary>
+    private (ESkill Skill, uint Volume)? SupportBookOf(ItemData proto)
+    {
+        // by number alone: the item tables give these books the ordinary "use" kind, not the skill book's
+        var item = proto.Id;
+        return item - _skillsOptions.LeadershipBookStartId < 3 ? (ESkill.LEADERSHIP, item - _skillsOptions.LeadershipBookStartId) // below the first wraps to a big number
+            : item - _skillsOptions.ComboBookStartId < 3 ? (ESkill.COMBO, item - _skillsOptions.ComboBookStartId)
+            : null;
+    }
+
     /// <summary>
     /// The scroll of the city: one of the stack and the journey, which asks the same questions as a portal or an NPC (<see cref="PlayerEntity.WhyNotTravel"/>:
     /// a fight, a duel, a war, the wait after the last warp, an open window). Told why not, and not used up.
     /// </summary>
-    /// <summary>The books of the Leadership and the Combo are told by their numbers: the skill and the book's place among the three</summary>
-    private (ESkill Skill, uint Volume)? SupportBookOf(uint item) =>
-        item - _skillsOptions.LeadershipBookStartId < 3 ? (ESkill.LEADERSHIP, item - _skillsOptions.LeadershipBookStartId) // below the first wraps to a big number
-        : item - _skillsOptions.ComboBookStartId < 3 ? (ESkill.COMBO, item - _skillsOptions.ComboBookStartId)
-        : null;
-
     private static async Task ReadTownScrollAsync(PlayerEntity player, ItemInstance item)
     {
         if (player.TownForScroll() is not { } town)
