@@ -264,7 +264,7 @@ public sealed class CampfireRulesTests
         await GiveAsync(bot, fire, fish, ct);
 
         await FishingTests.SaysAsync(bot, Texts.Angling.NoRoom, ct);
-        NothingChanged(player, fish);
+        await server.OnTheTickAsync(() => NothingChanged(player, fish));
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public sealed class CampfireRulesTests
 
         await bot.SyncAsync(ct);
         await Task.Delay(500, ct); // the give of a held stack is refused with no word
-        NothingChanged(player, fish);
+        await server.OnTheTickAsync(() => NothingChanged(player, fish));
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public sealed class CampfireRulesTests
         await GiveAsync(bot, fire, fish, ct);
 
         await FishingTests.SaysAsync(bot, Texts.Angling.CampfireTooFar, ct);
-        NothingChanged(player, fish);
+        await server.OnTheTickAsync(() => NothingChanged(player, fish));
     }
 
     [Fact]
@@ -310,7 +310,7 @@ public sealed class CampfireRulesTests
         await GiveAsync(bot, fire, bait, ct);
 
         await FishingTests.SaysAsync(bot, Texts.Angling.CampfireNotFish, ct);
-        NothingChanged(player, fish);
+        await server.OnTheTickAsync(() => NothingChanged(player, fish));
         player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, bait) && i.Count == 5);
     }
 }

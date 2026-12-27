@@ -104,11 +104,11 @@ public sealed class BiologistTests
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s.Bot, Texts.Biologist.Accepted, ct, 1, 2, 22, 0);
-        (s.Quest.State.GetFlag("got"), Held(s, TestServer.BioPiece1)).Should().Be((1, 0));
+        (s.Quest.State.GetFlag("got"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 0));
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s.Bot, Texts.Biologist.TooEarly, ct, 22, 0);
-        Held(s, TestServer.BioPiece1).Should().Be(1, "too early: the piece is not taken");
+        (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))).Should().Be(1, "too early: the piece is not taken");
 
         s.Clock.Ahead = TimeSpan.FromHours(22);
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioPiece1).Window, Position = (ushort)s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioPiece1).Position, Count = 1 }, ct);
@@ -117,7 +117,7 @@ public sealed class BiologistTests
 
         await GiveAsync(s, TestServer.BioStone1, ct);
         await SaysAsync(s.Bot, Texts.Biologist.StepDone, ct, 1, "MOV_SPEED +10");
-        Held(s, TestServer.BioBox1).Should().Be(1);
+        (await s.Server.ReadAsync(() => Held(s, TestServer.BioBox1))).Should().Be(1);
         (s.Quest.State.Name, s.Quest.State.GetFlag("step"), s.Quest.State.GetFlag("part"), s.Quest.State.GetFlag("got")).Should().Be(("open", 2, 0, 0));
         s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(speed + 10);
     }
@@ -133,7 +133,7 @@ public sealed class BiologistTests
         await GiveAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s.Bot, Texts.Biologist.Spoiled, ct, 0, 2, 22, 0);
 
-        (Held(s, TestServer.BioPiece1), s.Quest.State.GetFlag("got")).Should().Be((0, 0));
+        ((await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))), s.Quest.State.GetFlag("got")).Should().Be((0, 0));
         s.Quest.State.GetFlag("wait").Should().BeGreaterThan(0);
     }
 
@@ -149,7 +149,7 @@ public sealed class BiologistTests
         await SaysAsync(s.Bot, Texts.Biologist.Spoiled, ct, 0, 2, 22, 0); // no elixir: 80 is a refusal
         await GiveAsync(s, TestServer.BioElixir, ct);
         await SaysAsync(s.Bot, Texts.Biologist.ElixirNotYet, ct, 22, 0);
-        Held(s, TestServer.BioElixir).Should().Be(1, "not yet: the elixir is not taken");
+        (await s.Server.ReadAsync(() => Held(s, TestServer.BioElixir))).Should().Be(1, "not yet: the elixir is not taken");
 
         s.Clock.Ahead = TimeSpan.FromHours(22);
         var elixir = s.Player.Inventory.Items.First(i => i.ItemId == TestServer.BioElixir);
@@ -180,7 +180,7 @@ public sealed class BiologistTests
         await SaysAsync(s.Bot, Texts.Biologist.Accepted, ct, 1, 2, 22, 0);
         await s.Bot.SyncAsync(ct);
 
-        (s.Quest.State.GetFlag("got"), Held(s, TestServer.BioPiece1)).Should().Be((1, 1), "one was taken, the other is still his");
+        (s.Quest.State.GetFlag("got"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 1), "one was taken, the other is still his");
         s.Quest.State.GetFlag("wait").Should().BeGreaterThan(0);
     }
 
@@ -275,7 +275,7 @@ public sealed class BiologistTests
 
         (s.Quest.State.Name, s.Quest.State.GetFlag("c2")).Should().Be(("done", 2));
         s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS).Should().Be(defence + 120);
-        Held(s, TestServer.BioStone2).Should().Be(0);
+        (await s.Server.ReadAsync(() => Held(s, TestServer.BioStone2))).Should().Be(0);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public sealed class BiologistTests
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s.Bot, Texts.Biologist.NothingAsked, ct);
-        Held(s, TestServer.BioPiece1).Should().Be(1, "he asked for nothing yet");
+        (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))).Should().Be(1, "he asked for nothing yet");
 
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
         var page = await s.Bot.ReadQuestAsync(Wait, ct);

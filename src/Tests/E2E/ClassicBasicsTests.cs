@@ -379,7 +379,7 @@ public sealed class ClassicBasicsTests
         await bot.WaitForAsync<ShopOpen>(o => o.Vid == keeper, Wait, ct);
         var plain2 = await server.GiveItemAsync(player, TestServer.Sword);
         await bot.SendAsync(new ShopSell { Position = (byte)plain2.Position, Count = 0 }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.Items.All(i => i.Id != plain2.Id)), "the plain sword was sold", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.Id != plain2.Id), "the plain sword was sold", ct);
         var gold = player.GetPoint(EPoint.GOLD);
         await bot.SendAsync(new ShopSell { Position = (byte)cell, Count = 0 }, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Shops.CannotSell.Format(player.Language, Pallasite.Game.Shops.PrivateShop.ItemName(player.ItemManager, bound.ItemId)), Wait, ct);
