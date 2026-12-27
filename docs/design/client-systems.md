@@ -156,7 +156,7 @@ by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 
   cap (see Risks).
 - Each step is an integer and truncates as in C, over the value already accumulated.
 - PvP without elements, as in the original (PvP bonuses are still class and human).
-- Only the marriage bonuses at the start of the original's attack bonus are left out, because there is no marriage yet.
+- The attack of a lovers' item is added at the start of the attack bonus, against monsters only ([marriage.md](marriage.md)).
 
 ### What already exists in Pallasite
 - `EApplyType` goes up to 91 (`ANTI_PENETRATE_PCT`): **92 to 99 are missing**.
