@@ -218,6 +218,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
         }
 
+        options.Value.Dungeons.Limits.MaxMonsters = options.Value.Dungeons.MaxMonstersAtOnce;
         var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report);
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning))
             logger.LogWarning("dungeons/{File} {Pointer}: {Message}", warning.File, warning.Pointer, warning.Message);
@@ -306,15 +307,15 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                     foreach (var (what, list) in new[] { ("spawn", phase.AtStart()), ("waves.spawn", phase.Waves?.Spawn) })
                     {
                         var size = (list ?? []).Sum(s => DungeonRun.SizeOf(real, s));
-                        if (size > DungeonFile.MaxMonstersAtOnce)
-                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                        if (size > options.Value.Dungeons.MaxMonstersAtOnce)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {options.Value.Dungeons.MaxMonstersAtOnce}");
                     }
 
                     // each phase can end: a wave waits for room for the whole of it, and kills are only counted from what is put
                     var wave = (phase.Waves?.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s));
                     if (phase.Waves is { } w && wave > w.MaxAlive)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].waves puts {wave} monsters at once and allows {w.MaxAlive} alive: no wave would ever come");
-                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills)
+                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills && !(phase.Spawn ?? []).Any(s => s.BackAfterSeconds is not null))
                     {
                         var put = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s)) +
                                   (phase.Thresholds ?? []).Sum(t => t.Group != 0 ? t.Count * (1 + (real.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
@@ -328,8 +329,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                     // what the boss calls comes on top of what the phase put: together they stay inside the limit
                     var together = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(calls, s)) +
                                    called.Sum(t => t.Group != 0 ? t.Count * (1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
-                    if (together > DungeonFile.MaxMonstersAtOnce)
-                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    if (together > options.Value.Dungeons.MaxMonstersAtOnce)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {options.Value.Dungeons.MaxMonstersAtOnce}");
                     foreach (var t in called.Where(t => t.Group != 0 && calls.GetGroup(t.Group) is { } g && (g.Leader == phase.Until.Vnum || g.Members.Any(m => m.Id == phase.Until.Vnum))))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which has the boss's own kind");
                 }
@@ -348,6 +349,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
+                    if (s.BackAfterSeconds is not null && s.Group != 0 && phase.Until.Vnum != 0 && (loaded as World.World)!.GetGroup(s.Group) is { } back &&
+                        (back.Leader == phase.Until.Vnum || back.Members.Any(m => m.Id == phase.Until.Vnum)))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends by the monster {phase.Until.Vnum}, which the group {s.Group} brings back");
                     if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
                     if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
@@ -574,6 +578,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             OnWon = Won,
             Log = logger,
+            MostAtOnce = options.Value.Dungeons.MaxMonstersAtOnce,
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
             PhaseActs = options.Value.Dungeons.PhaseActs,
             Address = leader.Groups.Count > 0 ? null : AddressOf(leader.Connection.RemoteIpAddress), // not kept anywhere but in memory, for this count
