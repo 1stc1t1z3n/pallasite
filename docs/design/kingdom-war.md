@@ -71,7 +71,7 @@ Each says why it has no off switch.
 - **Every round has a time limit:** access 15 min, round one 20 min, round two 20 min (no public source), boss 10 min (wiki). *Why: every war ends.*
   At the end of the access time a kingdom whose gate is shut is out. At the end of round one the kingdom with the fewest points goes out; of round two the one
   with the most wins. Between equal scores, the one that reached it first is ahead (with no points at all, the one with more fighters left, then the order
-  Shinsoo, Chunjo, Jinno); a round two with 0 to 0 has no winner.
+  Shinsoo, Chunjo, Jinno; no public source); a round two with 0 to 0 has no winner.
 - Points count, and players of the Holy Land can hit each other, only once every gate has opened or the access time is over. *Why: nobody loses a round
   before he can be in it.*
 
