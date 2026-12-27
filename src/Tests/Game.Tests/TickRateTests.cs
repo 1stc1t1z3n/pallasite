@@ -152,7 +152,7 @@ public class TickRateTests
     [MemberData(nameof(Rates))]
     public void ADeadMonster_IsBackAfterItsCorpseAndItsRespawnTime(int rate)
     {
-        using var world = new TickWorld(mobs: 1, players: 0);
+        using var world = new TickWorld(mobs: 1, players: 0, settings: new Dictionary<string, string?> { ["Game:Respawn:Classic"] = "false" });
         world.ServerTick(1000d / rate);
         var mob = world.Monsters[0];
         mob.Group!.SpawnPoint!.RespawnTime = 10;
