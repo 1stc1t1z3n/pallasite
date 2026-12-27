@@ -36,6 +36,9 @@ internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
     /// <summary>With <see cref="Number"/>: not the number is shown but a word, one for 1 and one for every other count, 0 too</summary>
     public (string One, string Many)? Words { get; init; }
 
+    /// <summary>A saved moment: how long it is until then is shown (<see cref="ScriptQuest.Lasting"/>)</summary>
+    public ScriptValue? Until { get; init; }
+
     /// <summary>What stands between the braces in the script</summary>
     public string Name { get; init; } = "";
 
@@ -68,7 +71,11 @@ internal sealed record ChooseAct(int Line, ScriptOption[] Options) : Act(Line);
 internal sealed record ScriptOption(ScriptText Text, ScriptValue? When, Act[] Then);
 
 /// <summary>Sets a saved name to <paramref name="Value"/>, or adds it; the result is held between the limits</summary>
-internal sealed record SetAct(int Line, string Flag, int Value, bool Adds, int Min, int Max) : Act(Line);
+internal sealed record SetAct(int Line, string Flag, int Value, bool Adds, int Min, int Max) : Act(Line)
+{
+    /// <summary>The value is so many seconds after the moment it is set</summary>
+    public bool FromNow { get; init; }
+}
 
 internal sealed record GoAct(int Line, int Step, bool Talk) : Act(Line);
 
@@ -136,7 +143,11 @@ internal sealed class ScriptStep
 }
 
 /// <summary>A saved variable, for the texts and the checks</summary>
-internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words);
+internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words)
+{
+    /// <summary>It holds a moment: seconds since the start of 2026 by the clock of the server, 0 when it was never set</summary>
+    public bool Time { get; init; }
+}
 
 /// <summary>A number of the whole server, or of a kingdom when its name ends in <c>{kingdom}</c> (<see cref="ServerFlags"/>)</summary>
 /// <param name="Shared">Another quest may add to it too, when both say so</param>

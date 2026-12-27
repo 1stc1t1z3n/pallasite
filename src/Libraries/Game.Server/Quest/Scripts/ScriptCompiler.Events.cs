@@ -438,6 +438,7 @@ internal sealed partial class ScriptCompiler
             }
 
             var number = Known(_saved, to, "variable");
+            if (number.Time) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is a moment: write 'set {to.Text} to now + 2 hours'.");
             if (number.Words is not null) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is not a number: use 'set {to.Text} to ...'.");
             return new SetAct(first.Line, to.Text, by, true, number.Min, number.Max);
         }
@@ -445,10 +446,32 @@ internal sealed partial class ScriptCompiler
         var name = w.Next("the name of the variable");
         var variable = Known(_saved, name, "variable");
         w.Need("to");
+        if (variable.Time) return new SetAct(first.Line, name.Text, AfterNow(w, name.Text), false, 0, int.MaxValue) { FromNow = true };
         if (variable.Words is null) return new SetAct(first.Line, name.Text, w.Number($"'{name.Text}'", variable.Min, variable.Max), false, variable.Min, variable.Max);
         var word = w.Of(TokenKind.Word, $"what '{name.Text}' holds");
         if (!variable.Words.TryGetValue(word.Text, out var value)) throw Unknown(word, variable.Words.Keys, $"'{name.Text}' cannot be '{word.Text}'. It is {string.Join(", ", variable.Words.Keys)}.");
         return new SetAct(first.Line, name.Text, value, false, variable.Min, variable.Max);
+    }
+
+    /// <summary>The longest wait a script may set, in days: what is longer is a mistake in the number</summary>
+    private const int MaxDays = 60;
+
+    /// <summary><c>now</c>, <c>now + 22 hours</c>: how many seconds after now</summary>
+    private static int AfterNow(Words w, string name)
+    {
+        var now = w.Next("'now'");
+        if (!now.Is("now")) throw new ScriptFault(now, ContentCodes.BadValue, $"'{name}' is a moment: write 'set {name} to now' or 'set {name} to now + 2 hours'.");
+        if (!w.Take("+")) return 0;
+        var many = w.Number("how long", 1, MaxDays * 24 * 60);
+        var unit = w.Of(TokenKind.Word, "'minutes', 'hours' or 'days'");
+        var seconds = many * unit.Text switch
+        {
+            "minute" or "minutes" => 60L,
+            "hour" or "hours" => 3600L,
+            "day" or "days" => 86400L,
+            _ => throw Unknown(unit, ["minutes", "hours", "days"], "a time is counted in 'minutes', 'hours' or 'days'."),
+        };
+        return seconds <= MaxDays * 86400L ? (int)seconds : throw new ScriptFault(unit, ContentCodes.OverLimit, $"a moment is {MaxDays} days from now at most.");
     }
 
     private void SetPath(Token first, Words w, Node node, Context c, List<Act> into)
@@ -579,7 +602,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -630,8 +653,10 @@ internal sealed partial class ScriptCompiler
         return value;
     }
 
-    /// <summary>What a name holds: yes or no, one of some words, or (both null) a number</summary>
-    private sealed record Holds(ScriptValue Value, bool YesNo = false, IReadOnlyDictionary<string, int>? Words = null);
+    /// <summary>What a name holds: yes or no, one of some words, a moment, or (none of them) a number</summary>
+    private sealed record Holds(ScriptValue Value, bool YesNo = false, IReadOnlyDictionary<string, int>? Words = null, bool Time = false);
+
+    private const string NotATime = "a moment is compared with 'now' or with another saved time, and with nothing else.";
 
     private ScriptValue Compare(Words w, Context c)
     {
@@ -665,6 +690,7 @@ internal sealed partial class ScriptCompiler
         var left = Holding(name, w, c);
         var sign = w.Peek;
         var not = false;
+        if (left.Time && sign?.Text is not ("<" or "<=" or ">" or ">=")) throw new ScriptFault(name, ContentCodes.BadValue, "ask if a moment is before or after another: 'now < ready_at'.");
         if (w.Take("is")) not = w.Take("not");
         else if (sign is { Kind: TokenKind.Mark, Text: "<" or "<=" or ">" or ">=" })
         {
@@ -688,6 +714,7 @@ internal sealed partial class ScriptCompiler
             other = (_, _) => n;
             if (left.YesNo && (n == 0) != not && c.Asked.Names is [.., var (asked, holds)] && asked == name.Text) c.Asked.Names[^1] = (asked, 1 - holds);
         }
+        else if (left.Time && right.Kind != TokenKind.Word) throw new ScriptFault(right, ContentCodes.BadValue, NotATime);
         else if (right.Kind == TokenKind.Number)
         {
             if (!int.TryParse(right.Text, out var n)) throw new ScriptFault(right, ContentCodes.OverLimit, "this number is too big.");
@@ -696,6 +723,7 @@ internal sealed partial class ScriptCompiler
         else
         {
             var held = Holding(right, w, c);
+            if (held.Time != left.Time) throw new ScriptFault(right, ContentCodes.BadValue, NotATime);
             if (held.YesNo || held.Words is not null) throw new ScriptFault(right, ContentCodes.BadValue, $"'{right.Text}' is not a number.");
             other = held.Value;
         }
@@ -719,6 +747,7 @@ internal sealed partial class ScriptCompiler
             case "class": return new Holds((q, _) => q.ClassIndex, Words: ClassWords);
             case "kingdom": return new Holds((q, _) => (int)q.Player.Player.Empire, Words: KingdomWords);
             case "skill_path": return new Holds((q, _) => (int)q.Player.Player.SkillGroup, Words: PathWords);
+            case "now": return new Holds((q, _) => q.Now, Time: true);
             case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);
             case "done":
                 if (c.Step is not { } step) throw new ScriptFault(name, ContentCodes.BadValue, "'done' is about the goals of a step, and there is no step here.");
@@ -745,7 +774,7 @@ internal sealed partial class ScriptCompiler
         // held to its limits: a number saved by an older version of the script may be outside them, and a word may be gone
         int Read(ScriptQuest q, ScriptRun? r) => Math.Clamp(r?.Get(name.Text) ?? q.State.GetFlag(name.Text), variable.Min, variable.Max);
         if (ReferenceEquals(variable.Words, YesNo)) return new Holds(Read, YesNo: true);
-        if (variable.Words is not { } known) return new Holds(Read);
+        if (variable.Words is not { } known) return new Holds(Read, Time: variable.Time);
         return new Holds((q, r) => Read(q, r) is var v && known.Values.Contains(v) ? v : 0, Words: known);
     }
 }

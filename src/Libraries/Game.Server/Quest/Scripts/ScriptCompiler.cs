@@ -21,7 +21,7 @@ internal sealed partial class ScriptCompiler
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
         "boss", "place", "use", "arrive", "wait", "hand", "limit", "take", "together", "spawn", "move", "bonus",
-        "pick", "let", "forget", "chance", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
+        "pick", "let", "forget", "chance", "wears", "near", "party_size", "login", "lost", "take",
     };
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
@@ -474,11 +474,11 @@ internal sealed partial class ScriptCompiler
         return Known(_items, name, "item") is [var one] ? one : throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is another item for each class: it can be given or worn, not {what}.");
     }
 
-    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, each with <c>was old_name</c></summary>
+    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, <c>saved ready_at time</c>, each with <c>was old_name</c></summary>
     private void Saved(Words w)
     {
         var name = NewName(w, "the saved variable");
-        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no' or 'one of ...')");
+        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no', 'one of ...' or 'time')");
         switch (kind.Text)
         {
             case "number":
@@ -487,6 +487,9 @@ internal sealed partial class ScriptCompiler
                 var max = w.Number("the highest number", 0, int.MaxValue);
                 if (max <= min) throw new ScriptFault(w.Last, ContentCodes.BadValue, "the highest number must be above the lowest.");
                 _saved[name.Text] = new ScriptVariable(name.Text, min, max, null);
+                break;
+            case "time":
+                _saved[name.Text] = new ScriptVariable(name.Text, 0, int.MaxValue, null) { Time = true };
                 break;
             case "yes":
                 w.Need("or");
@@ -509,7 +512,7 @@ internal sealed partial class ScriptCompiler
                 _saved[name.Text] = new ScriptVariable(name.Text, 0, words.Values.Max(), words);
                 break;
             default:
-                throw Unknown(kind, ["number", "yes", "one"], "a saved variable holds 'number 0 to 9', 'yes or no', or 'one of first = 1, second = 2'.");
+                throw Unknown(kind, ["number", "yes", "one", "time"], "a saved variable holds 'number 0 to 9', 'yes or no', 'one of first = 1, second = 2', or 'time'.");
         }
 
         if (w.Take("was")) Was(w, name.Text, _flagWas);

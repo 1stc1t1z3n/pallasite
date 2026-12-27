@@ -473,6 +473,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
                 { Number: { } number, Words: { } words } => number(this, run) == 1 ? words.One : words.Many,
                 { Number: { } number } => number(this, run),
                 { Item: { } each } => NameOf(MarkKind.Item, Mine(each)),
+                { Until: { } moment } => Lasting((long)moment(this, run) - Now),
                 { Levels: { } levels } => Hunted(levels, run, language),
                 var a => ReadIn(language, a.Text!, run),
             };
@@ -611,8 +612,20 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return Flow.On;
     }
 
-    private static void Set(ScriptRun run, SetAct set) =>
-        run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? (long)run.Get(set.Flag) + set.Value : set.Value, set.Min, set.Max);
+    private void Set(ScriptRun run, SetAct set) =>
+        run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? (long)run.Get(set.Flag) + set.Value : set.FromNow ? (long)Now + set.Value : set.Value, set.Min, set.Max);
+
+    private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>This moment as it is saved: seconds since the start of 2026 by the clock of the server (an int holds them to 2094). The quests of the server's own classes save theirs in the same way</summary>
+    internal int Now => Player is PlayerEntity p ? (int)(p.UtcNow - Epoch).TotalSeconds : 0;
+
+    /// <summary>How long that is, as both languages write it, rounded up to a minute: <c>22 h</c>, <c>1 h 5 min</c>, and <c>0 min</c> when it is over</summary>
+    internal static string Lasting(long seconds)
+    {
+        var minutes = Math.Max(0, (seconds + 59) / 60);
+        return minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+    }
 
     private async Task<Flow> ChooseAsync(ScriptRun run, ChooseAct choose)
     {

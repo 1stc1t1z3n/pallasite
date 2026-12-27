@@ -394,6 +394,43 @@ public sealed class QuestScriptTests
         quest!.Script!.BareNames.Should().HaveCount(bare);
     }
 
+    [Theory]
+    [InlineData(-5, "0 min")]
+    [InlineData(0, "0 min")]
+    [InlineData(1, "1 min")]
+    [InlineData(3540, "59 min")]
+    [InlineData(3541, "1 h")]
+    [InlineData(3661, "1 h 2 min")]
+    [InlineData(79200, "22 h")]
+    public void ATime_IsSaidRoundedUpToAMinute(long seconds, string expected) => ScriptQuest.Lasting(seconds).Should().Be(expected);
+
+    /// <summary>A moment is only compared with a moment, and set from now: a number in its place would let him in at once, or never</summary>
+    [Theory]
+    [InlineData("if now < ready_at", "set ready_at to now + 22 hours", "{left:ready_at}", null)]
+    [InlineData("if ready_at <= now", "set ready_at to now", "{left:ready_at}", null)]
+    [InlineData("if now < ready_at", "set ready_at to now + 1 day", "{left:ready_at}", null)]
+    [InlineData("if now < 5", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
+    [InlineData("if ready_at > level", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
+    [InlineData("if level < now", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
+    [InlineData("if now is ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
+    [InlineData("if ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
+    [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "write 'set ready_at to now'")]
+    [InlineData("if now < ready_at", "add 1 to ready_at", "{left:ready_at}", "write 'set ready_at to now + 2 hours'")]
+    [InlineData("if now < ready_at", "set ready_at to now + 61 days", "{left:ready_at}", "60 days from now at most")]
+    [InlineData("if now < ready_at", "set ready_at to now + 2 weeks", "{left:ready_at}", "'minutes', 'hours' or 'days'")]
+    [InlineData("if now < ready_at", "set ready_at to now + 0 hours", "{left:ready_at}", "how long goes from 1")]
+    [InlineData("if now < ready_at", "set tries to now", "{left:ready_at}", "a number should stand here")]
+    [InlineData("if now < ready_at", "set ready_at to now", "{ready_at}", "Say how long it is until then")]
+    [InlineData("if now < ready_at", "set ready_at to now", "{left:ready_at|a|b}", "takes no words")]
+    public void AMoment_IsSetFromNow_AndComparedWithAMoment(string condition, string set, string mark, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("saved tries", "saved ready_at time\nsaved tries", StringComparison.Ordinal)
+            .Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", $"{condition} {{\n    captain: \"Espera {mark}.\" | \"Wait {mark}.\"\n    stop\n}}\n{set}", StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle().Which.Should().Contain(fault);
+    }
+
     /// <summary>"os Lobo": the game's names are for one</summary>
     [Theory]
     [InlineData("Abate os {monster:wolf}.", true)]
