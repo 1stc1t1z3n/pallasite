@@ -11,8 +11,8 @@ using Pallasite.Game.World;
 
 namespace Pallasite.Game.Quiz;
 
-/// <summary>The quiz event (docs/design/quiz-event.md). For now it reads and checks the operator's files at the start</summary>
-public sealed class QuizService(ILogger<QuizService> logger, IOptions<GameOptions> gameOptions, IFileProvider files) : ILoadable
+/// <summary>The quiz event (docs/design/quiz-event.md). It reads and checks the operator's files at the start; the run is in the other part</summary>
+public sealed partial class QuizService(ILogger<QuizService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IServiceProvider services) : ILoadable
 {
     private QuizOptions Options => gameOptions.Value.Quiz;
 
@@ -56,6 +56,7 @@ public sealed class QuizService(ILogger<QuizService> logger, IOptions<GameOption
         var (entryX, entryY) = DungeonManager.Corner(map, Options.Entry.X, Options.Entry.Y);
         if (!map.IsPositionInside(entryX, entryY) || map.IsAttr(new Coordinates((uint)entryX, (uint)entryY), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
             throw new FatalLoadException("Game:Quiz:Entry is outside the map or on ground that cannot be walked");
+        if (Options.EntryNpc == 0) logger.LogWarning("Game:Quiz:EntryNpc is not set: nobody can enter the quiz");
         if (!gameOptions.Value.Maps.Closed.Contains(map.Name, StringComparer.OrdinalIgnoreCase))
             logger.LogWarning("Game:Quiz:Map {Map} is not in Game:Maps:Closed: players can walk or warp into it", map.Name);
     }

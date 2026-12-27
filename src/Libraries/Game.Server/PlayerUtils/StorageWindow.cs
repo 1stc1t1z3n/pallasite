@@ -89,6 +89,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
 
         if (IsOpen) return;
+        if (player.RefuseInQuiz()) return;
         if (_state == State.Asking)
         {
             if (_hold is not null) player.SendChatCommand("ShowMeSafeboxPassword"); // asked again: the same prompt

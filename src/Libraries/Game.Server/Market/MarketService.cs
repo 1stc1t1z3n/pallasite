@@ -67,6 +67,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     private bool Gate(PlayerEntity p, out IMarketRepository repo, out Guid account, out IServiceScope? scope, bool paced = true)
     {
         (repo, account, scope) = (null!, default, null);
+        if (p.RefuseInQuiz()) return false; // the packets and the chat commands alike
+
         var o = Settings;
         if (!o.Enabled || p.WriteBehind is null || p.Connection.AccountId is not { } id)
         {

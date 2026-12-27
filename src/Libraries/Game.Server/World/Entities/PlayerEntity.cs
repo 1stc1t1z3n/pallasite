@@ -4155,6 +4155,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(Empire, out var start) == true)
             (x, y) = ((int)start.X, (int)start.Y);
         Warp(x, y, entering: false, trusted: true);
+        // no way there: the start of his kingdom, and only then the end of the session
+        if (WarpTo is null && _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(Empire, out var home) == true)
+            Warp((int)home.X, (int)home.Y, entering: false, trusted: true);
         if (WarpTo is null) Connection.Close();
     }
 

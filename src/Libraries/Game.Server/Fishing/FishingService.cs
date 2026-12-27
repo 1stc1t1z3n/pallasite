@@ -133,6 +133,8 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
                 return;
         }
 
+        if (p.RefuseInQuiz()) return;
+
         if (!Options.Enabled || !HasData)
         {
             Refuse(p, Texts.Angling.Disabled);

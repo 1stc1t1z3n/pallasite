@@ -93,6 +93,8 @@ The next floor is another place of the same map. The players inside are put ther
 | **Leaving the party, or being put out of it** | **stays.** The place is the character's, not the party's: nobody is thrown out right before the prize |
 | Quit, character select, lost connection | place kept for 3 minutes |
 
+In every copy, when the way to the exit is refused, the player goes to the start of his kingdom; the session ends only if that way is refused too.
+
 ### Ended
 - **Won:** prize (section 4), a text, 60 seconds, then everybody still inside is warped to the exit.
 - **Time over:** warp at once, without prize.

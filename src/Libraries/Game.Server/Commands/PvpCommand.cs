@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using CommandLine;
 using Pallasite.API.Game;
 using Pallasite.API.Game.World;
@@ -20,6 +21,7 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
 
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
+        if (context.Player is PlayerEntity asker && asker.RefuseInQuiz()) return Task.CompletedTask;
         var target = Find(_world, context.Arguments.Target, context.Player);
         if (target is null) PvpManager.NotFound(context.Player, context.Arguments.Target);
         else _pvp.Request(context.Player, target, context.Arguments.Target);
