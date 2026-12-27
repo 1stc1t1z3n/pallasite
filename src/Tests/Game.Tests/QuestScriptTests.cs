@@ -1160,7 +1160,7 @@ public sealed class QuestScriptTests
 
         faults.Should().BeEmpty();
         quest!.Script!.Steps.Should().HaveCount(2).And.OnlyContain(s => s.PathChosen != null);
-        Compile(ScriptTools.Format(script)).Faults.Should().BeEmpty();
+        Compile(ScriptTools.Format(script)!).Faults.Should().BeEmpty();
     }
 
     /// <summary>A payment that stands for one told by other numbers: they are asked once, and may not be still names of the quest</summary>
