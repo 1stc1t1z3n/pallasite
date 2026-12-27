@@ -23,7 +23,8 @@ public partial class PlayerEntity
             return;
         }
 
-        await UseOneAsync(cape, effect: LureMonsters);
+        await UseOneAsync(cape);
+        LureMonsters(); // only after the unit has held: a refused write calls nobody
     }
 
     private void LureMonsters()
