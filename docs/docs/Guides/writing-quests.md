@@ -1,19 +1,95 @@
 # Writing a quest
 
-A quest is one text file, `<id>.quest`, in `data/quests/` of the realm. This page has every word there is today and four examples. The reasons, and the words still to come, are in [quest-language.md](quest-language.md).
+You do not have to be a programmer to write a quest. A quest is one text file that reads almost like the plan of it: who gives it, what there is to do, what each person says and what he pays. This page explains one small quest line by line, then has every word in one table, and then three larger quests to copy from.
 
-After a change, check it, tidy it and read what it became:
+## Your first quest
+
+```quest
+// The Captain asks for 10 wolves and pays for them.
+quest first_hunt "A Primeira Caçada" | "The First Hunt"
+
+npc captain = 20355
+monster wolf = 102
+
+counter "Lobos" | "Wolves"
+
+start {
+    from captain
+    level 5
+    offer {
+        captain: "Os lobos chegam cada vez mais perto da aldeia. Abate {count:wolves} e volta a falar comigo." |
+            "The wolves come closer to the village every day. Slay {count:wolves} and talk to me again."
+    }
+}
+
+step hunt {
+    goal wolves: kill 10 wolf "Lobos" | "Wolves"
+    back to captain "Voltar ao Capitão" | "Return to the Captain"
+    letter "Abate os lobos perto da aldeia." | "Slay the wolves near the village."
+
+    on talk captain {
+        if not done {
+            captain: "Ainda faltam {left:wolves}." | "There are {left:wolves} left."
+            stop
+        }
+        finish {
+            experience 3000
+            yang 1000
+        }
+        captain: "Bom trabalho. Dorme descansado." | "Good work. Sleep well."
+    }
+}
+```
+
+This is a whole quest and it runs as it is. From the top:
+
+| Line | What it means |
+|---|---|
+| `// The Captain asks...` | A note for people. The server does not read what stands after `//` |
+| `quest first_hunt "A Primeira Caçada" \| "The First Hunt"` | The quest begins. `first_hunt` is its short name, in small letters and with no spaces, and the file must have the same name: `first_hunt.quest`. Then the title. **Every text is written twice, Portuguese, then `\|`, then English**, and each player reads his own language |
+| `npc captain = 20355` | The game knows people by numbers. Here you give number 20355 the name `captain`, and below you only write `captain` |
+| `monster wolf = 102` | The same for a monster. For an item the word is `item` |
+| `counter "Lobos" \| "Wolves"` | The word beside the count in the player's quest page |
+| `start {` | Here begins the part about who gets the quest. `{` opens a part and `}` closes it, and what stands between them belongs to it |
+| `from captain` | The Captain gives it |
+| `level 5` | From level 5 |
+| `offer {` | What is said before the player answers yes or no. The server shows the two answers by itself |
+| `captain: "Os lobos..." \|` | The Captain says this. The line is long, so it goes on in the next one after the `\|`. `{count:wolves}` becomes the number of wolves he asks for, here 10: change it below and the text is still right |
+| `step hunt {` | What there is to do after a yes. A quest has one step or many |
+| `goal wolves: kill 10 wolf "Lobos" \| "Wolves"` | Slay 10 wolves. `wolves` is the name of this count, and the text is the line that the player sees |
+| `back to captain "..." \| "..."` | When the wolves are done, the page says to go back to the Captain |
+| `letter "..." \| "..."` | What the player reads when he clicks on the quest |
+| `on talk captain {` | What happens when he talks to the Captain during this step |
+| `if not done {` | Only when there are still wolves to slay |
+| `captain: "Ainda faltam {left:wolves}." \| "..."` | `{left:wolves}` becomes the number still to slay |
+| `stop` | The talk ends here. Without it the Captain would go on and pay |
+| `finish {` | The wolves are done: pay what stands inside, and the quest is over |
+| `experience 3000` and `yang 1000` | The prize |
+| `captain: "Bom trabalho..." \| "..."` | What he says once he has paid. If he could not pay, nobody hears it |
+
+### Try it
+
+1. Copy it into a new text file `data/quests/first_hunt.quest` of your server. Any editor will do; save it as UTF-8, so that `ç` and `ã` stay right.
+2. Check it. The answer is empty when all is well. If not, it says the line, the column and what to do:
+
+   ```
+   Pallasite.Game --check-quests data/quests --text --data data
+   ```
+
+3. Start the server again: quests are read at the start. A quest with a fault stops it, and it says all the faults at once.
+4. Talk to the Captain with a character of level 5 or more.
+
+Now change something small, such as the number of wolves or the prize, and check it again. Then look for what you need in the table of words.
+
+### Two more helpers
 
 ```
-Pallasite.Game --check-quests data/quests --text --data data
 Pallasite.Game --format-quests data/quests
 Pallasite.Game --describe-quests data/quests --language pt
-Pallasite.Game --describe-quests data/quests/wolf_hunt.quest --texts --language pt --data data
+Pallasite.Game --describe-quests data/quests/first_hunt.quest --texts --language pt --data data
 ```
 
-The last one is for reading a quest aloud: all its talks, letters and answers in one language, with the names of the game in them, and every number of each person. What changes while it is played stands between `<` and `>`.
-
-The check says the line, the column and what to do. A quest with a fault stops the start of the server, with all the faults at once. A change needs a restart.
+The first puts the spaces in order. The second says in a few lines what each quest asks and pays. The third is for reading a quest aloud: all its talks, letters and answers in one language, with the names of the game in them, and every number of each person. What changes while it is played stands between `<` and `>`.
 
 ## The rules
 
@@ -23,7 +99,9 @@ The check says the line, the column and what to do. A quest with a fault stops t
 - **What somebody says is one text, as long as he talks** (600 letters at most). The server breaks it into lines and pages. Write who speaks once and the whole text after it, one line of the file for each language: an editor can show long lines wrapped (`Alt+Z` in VS Code). `{p}` begins a new line, for a list. The old way, one line of the file for each line of the talk, still works, and `--format-quests data/quests --join` makes one text of the lines that one person says in a row.
 - Numbers of people, monsters and items stand only at the top of the file, each with a name. Below it, use the names.
 
-## The words
+## All the words
+
+The first column says where a word may stand. `...` is where your own text goes.
 
 | Where | Write | What it does |
 |---|---|---|
@@ -72,7 +150,7 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
 | | `{left:wolves\|wolf\|wolves}` | One of two words: the first when the count is 1, the second for every other count, 0 too. It shows the word, not the number: `"{left:wolves\|Falta\|Faltam} {left:wolves} {left:wolves\|lobo\|lobos}." \| "{left:wolves} {left:wolves\|wolf\|wolves} to go."`. Also `{wolves\|...\|...}` and `{tries\|...\|...}` |
 | | `{tries}`, `{wait}` | A saved number, a named text |
-| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name, which is for one: the check warns about "os {monster:wolf}" |
+| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name, which is for one: the check warns about `os {monster:wolf}`. It is also the same name in every language, so an English text wants its own words; with `--data` the check says which name would show |
 
 **Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
@@ -82,48 +160,7 @@ What an event changes is saved together, at its end or at a question. If the pla
 
 **A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
 
-## 1. A hunt
-
-The smallest whole quest: somebody offers it, there is one thing to do, he pays.
-
-```quest
-// The Captain asks for 10 wolves and pays for them.
-quest first_hunt "A Primeira Caçada" | "The First Hunt"
-
-npc captain = 20355
-monster wolf = 102
-
-counter "Lobos" | "Wolves"
-
-start {
-    from captain
-    level 5
-    offer {
-        captain: "Os lobos chegam cada vez mais perto da aldeia. Abate {count:wolves} e volta a falar comigo." |
-            "The wolves come closer to the village every day. Slay {count:wolves} and talk to me again."
-    }
-}
-
-step hunt {
-    goal wolves: kill 10 wolf "Lobos" | "Wolves"
-    back to captain "Voltar ao Capitão" | "Return to the Captain"
-    letter "Abate os lobos perto da aldeia." | "Slay the wolves near the village."
-
-    on talk captain {
-        if not done {
-            captain: "Ainda faltam {left:wolves}." | "There are {left:wolves} left."
-            stop
-        }
-        finish {
-            experience 3000
-            yang 1000
-        }
-        captain: "Bom trabalho. Dorme descansado." | "Good work. Sleep well."
-    }
-}
-```
-
-## 2. A choice that is remembered
+## A choice that is remembered
 
 He chooses how to do it, the quest remembers, and the prize is another one. `way` is asked in a later talk, perhaps on another day.
 
@@ -238,7 +275,7 @@ piece report() {
 }
 ```
 
-## 3. Two hunts at once, and a prize in the middle
+## Two hunts at once, and a prize in the middle
 
 Two goals side by side in any order, a payment that is made once whatever happens, and a second person who ends the quest.
 
@@ -313,7 +350,7 @@ step news {
 }
 ```
 
-## 4. Things that fall and are brought
+## Things that fall and are brought
 
 The claws fall only for whoever has the quest. He may bring them in several goes.
 
@@ -361,3 +398,7 @@ step gather {
     }
 }
 ```
+
+## More
+
+The reasons for the language, and the words still to come, are in [quest-language.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quests/quest-language.md). What a prize may be at most, and what those limits do not look at, is in [quests-from-files.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quests/quests-from-files.md).
