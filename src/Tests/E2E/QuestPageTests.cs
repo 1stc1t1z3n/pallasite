@@ -221,8 +221,7 @@ public sealed class QuestPageTests
         {
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_03.json"] = TextsOf("sino_03"),
-                ["shipped/sino_03.quest.json"] = Newcomer.Shipped("sino_03.quest.json"),
+                ["shipped/sino_03.quest"] = Newcomer.Shipped("sino_03.quest"),
                 ["shipped/sino_02.json"] = WellEquipped.StubTexts,
                 ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
             },

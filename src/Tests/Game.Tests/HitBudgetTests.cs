@@ -4,9 +4,11 @@ using Microsoft.Extensions.FileProviders;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 
@@ -164,6 +166,34 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
         player.HitBudgetDryInLastMinute.Should().BePositive();
     }
 
+    /// <summary>
+    /// The chains of Combo 1 and 2 with fast blows from the fifth on: a player with the skill, five minutes with 10 % jitter, is never
+    /// refused; the same pace without the skill runs dry
+    /// </summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task TheLongerChain_IsPaidAtItsOwnPace_OnlyWithTheComboAsync(int level, bool runsDry)
+    {
+        var kind = new Kind("ninja dagger", EPlayerClassGendered.NINJA_FEMALE, DAGGER, level == 1 ? [732, 636, 636, 300, 300] : [732, 636, 636, 300, 300, 667], [], [1, 1, 1, 1, 1, 1]);
+        using var world = World(mobs: 1);
+        var player = Ready(world, kind, horse: false);
+        if (level > 0)
+        {
+            var skills = (PlayerSkills)player.Skills;
+            await skills.LoadAsync(); // the entries of the passive skills
+            skills.SetLevel(ESkill.COMBO, (ESkillLevel)level);
+            ((int)skills.GetSkillLevel(ESkill.COMBO)).Should().Be(level);
+        }
+
+        // level 2 with daggers: ending on 8 (400) is the faster of the two
+        world.Get<ComboSpeeds>().HonestStep(kind.Race, EWeaponType.DAGGER, comboLevel: 2).Should().Be(500);
+        var (_, dry) = Play(world, player, kind, horse: false, bunch: 0, shortChain: false, 300_000, speedFactor: 1, targets: 1, jitter: true);
+
+        (dry > 0).Should().Be(runsDry, $"dry {dry} times in a minute");
+    }
+
     /// <summary>The counter for the staff: it counts what ran dry in the last minute and forgets it after</summary>
     [Fact]
     public void TheDryCounter_CountsTheLastMinute()
@@ -268,7 +298,7 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
     /// landed a hit and how often the budget ran dry
     /// </summary>
     private static (int Swings, int Dry) Play(TickWorld world, PlayerEntity player, Kind kind, bool horse, int bunch, bool shortChain, double durationMs,
-        double speedFactor, int targets, bool sendMoves = true)
+        double speedFactor, int targets, bool sendMoves = true, bool jitter = false)
     {
         var chain = horse ? kind.Horse : kind.Foot;
         var blows = shortChain || horse ? Math.Min(3, chain.Length) : chain.Length;
@@ -279,7 +309,7 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
         for (var i = 0; t < durationMs; i++)
         {
             var blow = i % blows;
-            var ms = chain[blow] * 100.0 / player.AttackSpeed / speedFactor;
+            var ms = chain[blow] * 100.0 / player.AttackSpeed / speedFactor * (jitter ? 0.9 + i * 37 % 101 / 500.0 : 1); // a fixed spread of 90 to 110 %
             var hits = horse ? 1 : kind.Hits[blow];
             if (sendMoves) events.Add((t, 0, new CharacterMove { MovementType = CharacterMovementType.COMBO, Argument = (byte)(14 + blow), PositionX = player.PositionX, PositionY = player.PositionY }));
             for (var h = 0; h < hits; h++)
@@ -370,7 +400,7 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
             Write("warrior", "onehand_sword", [533, 543, 418, 1058], [777, 530, 511]);
             Write("warrior", "twohand_sword", [932, 846, 879, 1530], [701, 514, 534]);
             Write("assassin", "onehand_sword", [592, 509, 488, 1267], [792, 400, 499]);
-            Write("assassin", "dualhand_sword", [732, 636, 636, 667], [676, 557, 524]);
+            Write("assassin", "dualhand_sword", [732, 636, 636, 667, 300, 300, 300, 400], [676, 557, 524]); // 5 to 8: faster than any of the first three
             Write("sura", "onehand_sword", [667, 541, 479, 1267], [792, 479, 491]);
             Write("shaman", "bell", [608, 533, 415, 1333], [730, 431, 440]);
             Write("shaman", "fan", [749, 487, 515, 1167], [982, 679, 775]);

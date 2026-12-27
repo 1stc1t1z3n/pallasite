@@ -1,0 +1,36 @@
+namespace Pallasite.Game.Quest.Scripts;
+
+/// <summary>
+/// One event of a player while it runs: what it changed and did not save yet, the page being written, and the fuse. It is made for an event that does
+/// something and dies with it: a talk that is left in the middle leaves nothing behind
+/// </summary>
+internal sealed class ScriptRun(ScriptQuest quest, string? person)
+{
+    /// <summary>The person of the talk, or null: then a line is a line of the chat</summary>
+    public string? Person { get; } = person;
+
+    /// <summary>The step the player was in when the event last looked: a change of it from elsewhere ends the event</summary>
+    public string At { get; set; } = quest.State.Name;
+
+    public Dictionary<string, int> Pending { get; } = new(StringComparer.Ordinal);
+
+    public List<(string Key, object?[] Args)> Page { get; } = [];
+
+    public int Pages { get; set; }
+
+    public QuestPageState Shows { get; set; } = QuestPageState.Running;
+
+    /// <summary>Things done since the last answer: above <see cref="ScriptCompiler.MaxWay"/> the event is cut</summary>
+    public int Acts { get; set; }
+
+    public int Answers { get; set; }
+
+    public int Entered { get; set; }
+
+    /// <summary>The step to go to when the event ends, or -1</summary>
+    public int Goes { get; set; } = -1;
+
+    public bool GoesTalking { get; set; }
+
+    public int Get(string flag) => Pending.TryGetValue(flag, out var value) ? value : quest.State.GetFlag(flag);
+}
