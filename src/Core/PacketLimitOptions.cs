@@ -72,7 +72,7 @@ public class PacketLimitOptions
     /// <summary>
     /// The brake of <see cref="FaultsPerWindow"/> for the whole server: once connections from more than this many addresses
     /// would be closed by it within <see cref="FaultWindowSeconds"/> (a fault of the server, that fails for everybody), one
-    /// error names the packet and nobody more is closed by it until a window passes with none over the limit. 0: no brake
+    /// error names the packet and nobody more is closed by it until two windows in a row pass with none over the limit. 0: no brake
     /// </summary>
     public int FaultBrakeAddresses { get; set; } = 10;
 

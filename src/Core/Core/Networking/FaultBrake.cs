@@ -17,8 +17,9 @@ internal enum FaultVerdict
 /// <summary>
 /// The brake of <see cref="PacketLimitOptions.FaultsPerWindow"/> for one server: a fault of ours that makes a common handler
 /// fail for everybody must not close every player. Connections over the limit from more than
-/// <see cref="PacketLimitOptions.FaultBrakeAddresses"/> addresses in one window put the brake on, and it stays until a whole
-/// window passes with none over the limit. Addresses, so that one client with many connections does not put it on.
+/// <see cref="PacketLimitOptions.FaultBrakeAddresses"/> addresses in one window put the brake on, and it stays until two
+/// windows pass with none over the limit: a connection says it is over once a window, so while a fault goes on up to almost
+/// two windows lie between one report and the next. Addresses, so that one client with many connections does not put it on.
 /// Only a connection over its limit comes here, from any thread: a small set under a lock.
 /// </summary>
 internal sealed class FaultBrake(int maxAddresses, TimeSpan window, TimeProvider time)
@@ -31,8 +32,8 @@ internal sealed class FaultBrake(int maxAddresses, TimeSpan window, TimeProvider
 
     private readonly Lock _lock = new();
     private readonly HashSet<(ulong Prefix, bool V6)> _addresses = []; // never more than maxAddresses + 1
-    private long _since;
-    private long _last;
+    private long _since; // the first of the addresses being counted
+    private long _last; // the last report while on
     private bool _on;
 
     /// <summary>A connection from <paramref name="address"/> is over its limit: what to do with it</summary>
@@ -43,7 +44,7 @@ internal sealed class FaultBrake(int maxAddresses, TimeSpan window, TimeProvider
         lock (_lock)
         {
             var now = time.GetTimestamp();
-            if (time.GetElapsedTime(_last, now) >= window || (!_on && time.GetElapsedTime(_since, now) >= window))
+            if (_on ? time.GetElapsedTime(_last, now) >= 2 * window : time.GetElapsedTime(_since, now) >= window)
             {
                 _addresses.Clear();
                 _on = false;

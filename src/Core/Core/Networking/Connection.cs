@@ -313,7 +313,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         {
             case FaultVerdict.Trip:
                 _logger.LogError("Failed or refused packets would close connections from more than {Addresses} addresses in {Seconds} s: " +
-                                 "none is closed for them until a window passes with none over the limit. The packet: {Packet}",
+                                 "none is closed for them until two windows pass with none over the limit. The packet: {Packet}",
                     _packetLimits.FaultBrakeAddresses, _packetLimits.FaultWindowSeconds, packet.Name);
                 break;
             case FaultVerdict.Braked:

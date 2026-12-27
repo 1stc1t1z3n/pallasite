@@ -47,20 +47,37 @@ public class FaultBrakeTests
     }
 
     [Fact]
-    public void ItStaysOn_UntilAWholeWindowPassesWithNoneOverTheLimit()
+    public void ItStaysOn_UntilTwoWindowsPassWithNoneOverTheLimit()
     {
         var brake = Brake();
         Over(brake, 1, 2, 3, 4);
 
         for (var i = 0; i < 5; i++)
         {
-            _time.Advance(TimeSpan.FromSeconds(9));
+            _time.Advance(TimeSpan.FromSeconds(19));
             brake.Over(Address(9)).Should().Be(FaultVerdict.Braked);
         }
 
-        _time.Advance(TimeSpan.FromSeconds(10));
+        _time.Advance(TimeSpan.FromSeconds(20));
 
         brake.Over(Address(9)).Should().Be(FaultVerdict.Close);
+    }
+
+    [Fact]
+    public void AFaultThatGoesOn_ReportedOnceAWindowByTheSameConnections_NeverLetsItGo()
+    {
+        var brake = Brake();
+        var closed = 0;
+
+        // each connection is over its limit at about the same point of every window: a little early or late each time
+        for (var window = 0; window < 50; window++)
+        {
+            var at = TimeSpan.FromSeconds(window * 10 + 3 + (window % 2 == 0 ? -0.3 : 0.3));
+            _time.Advance(at - (_time.GetUtcNow() - _time.Start));
+            closed += Over(brake, Enumerable.Range(1, 20).ToArray()).Count(v => v == FaultVerdict.Close);
+        }
+
+        closed.Should().Be(3);
     }
 
     [Fact]
