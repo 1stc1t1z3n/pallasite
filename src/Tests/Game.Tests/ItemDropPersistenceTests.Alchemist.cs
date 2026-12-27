@@ -44,4 +44,43 @@ public partial class ItemDropPersistenceTests
         _player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, piece));
         _player.Inventory.Items.Should().NotContain(i => i.ItemId == FRAGMENT_ITEM);
     }
+
+    [Fact]
+    public async Task MakingACrystal_RefusedByTheDatabase_KeepsFragmentsYangAndTheFirstTryAsync()
+    {
+        _itemManager.GetItem(FRAGMENT_ITEM).Returns(new ItemData { Id = FRAGMENT_ITEM, Size = 1, Flags = 1 << 2 });
+        var first = new ItemInstance { ItemId = FRAGMENT_ITEM, Count = 20 };
+        var second = new ItemInstance { ItemId = FRAGMENT_ITEM, Count = 25 };
+        (await _player.Inventory.PlaceItemAsync(first)).Should().BeTrue();
+        (await _player.Inventory.PlaceItemAsync(second)).Should().BeTrue();
+        _player.Player.Gold = 5000;
+        await Queue.FlushAsync();
+        await FailOnAsync(FAIL_UPDATE); // the second stack keeps 15: that write is refused
+        var tried = false;
+
+        var making = () => _player.PayForCrystalAsync([(first, 20), (second, 10)], 1000, null, () => tried = true, () => tried = false);
+
+        await making.Should().ThrowAsync<DeadLetterException>();
+        _player.Inventory.Items.Where(i => i.ItemId == FRAGMENT_ITEM).Select(i => (int)i.Count).Order().Should().Equal(20, 25);
+        _player.Player.Gold.Should().Be(5000);
+        tried.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MakingACrystal_WithAnUnknownOutcome_KeepsTheMarkOfTheFirstTryAsync()
+    {
+        _itemManager.GetItem(FRAGMENT_ITEM).Returns(new ItemData { Id = FRAGMENT_ITEM, Size = 1, Flags = 1 << 2 });
+        using var entity = EntityOfSelection(await SelectAsync());
+        var fragments = new ItemInstance { ItemId = FRAGMENT_ITEM, Count = 40 };
+        (await entity.Inventory.PlaceItemAsync(fragments)).Should().BeTrue();
+        await Queue.FlushAsync();
+        LoseTheNextCommit();
+        var tried = false;
+
+        var making = () => entity.PayForCrystalAsync([(fragments, 30)], 0, null, () => tried = true, () => tried = false);
+
+        await making.Should().ThrowExactlyAsync<WriteOutcomeUnknownException>();
+        tried.Should().BeTrue("the row may be stored: nothing is put back");
+        fragments.Count.Should().Be(10);
+    }
 }

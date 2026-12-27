@@ -23,6 +23,7 @@ using Pallasite.Core.Utils;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
 using Pallasite.Extensions;
+using Pallasite.Game.Alchemist;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
@@ -276,6 +277,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         [EPoint.MALL_EXP_BONUS]           = EApplyType.MALL_EXP_BONUS,
         [EPoint.MALL_ITEM_BONUS]          = EApplyType.MALL_ITEM_BONUS,
         [EPoint.MALL_GOLD_BONUS]          = EApplyType.MALL_GOLD_BONUS,
+        [EPoint.ENERGY]                   = EApplyType.ENERGY,
     };
 
     // Bonuses of the worn items (proto applies + the item's own bonuses), by EApplyType. Rebuilt from the
@@ -654,6 +656,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         Array.Clear(_equipmentBonus);
         _maxDirty = true;
+        // the energy crystal (docs/design/alchemist.md): the share of the sum of each kind over the pieces, worked out here and never on a hit
+        var energy = GetAffectBonus(EApplyType.ENERGY);
+        Span<int> energySums = stackalloc int[energy == 0 ? 0 : _equipmentBonus.Length];
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
         {
             var item = Inventory.EquipmentWindow.GetItem(slot);
@@ -678,6 +683,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             {
                 _equipmentBonus[bonus.Type] += bonus.Value;
             }
+
+            if (energy != 0 && AlchemistRules.Feeds(slot)) AlchemistRules.AddNormalBonuses(item, energySums);
+        }
+
+        for (var type = 0; type < energySums.Length; type++)
+        {
+            _equipmentBonus[type] += AlchemistRules.Share(energySums[type], energy);
         }
 
         AddCostumeAttrBonus(_equipmentBonus[(byte)EApplyType.COSTUME_ATTR_BONUS]);
@@ -5350,6 +5362,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         switch (applyOn)
         {
+            case EApplyType.ENERGY: // the worn bonuses are worked out again, with its share or without it
+                RecalculateEquipmentBonus();
+                this.SendPoints();
+                return true;
             case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE or EApplyType.MALL_DEF_BONUS:
                 CalculateDefence();
                 break;
