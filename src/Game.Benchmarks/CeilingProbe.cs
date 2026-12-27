@@ -28,6 +28,7 @@ internal static class CeilingProbe
         var ceiling = Measure("ceiling", places, ticks, killLeaders: true);
         var worse = ceiling.NsPerMonster / normal.NsPerMonster - 1;
         Console.WriteLine($"CEILING per monster: {normal.NsPerMonster:F1} -> {ceiling.NsPerMonster:F1} ns ({worse:+0.0%;-0.0%}), bound +{PerMonsterBound:0%}: {Verdict(worse <= PerMonsterBound)}");
+        Console.WriteLine($"CEILING allocation a tick: {normal.Allocated / (double)ticks:F1} -> {ceiling.Allocated / (double)ticks:F1} B, no more than the normal map: {Verdict(ceiling.Allocated <= normal.Allocated)}");
         // 10 of the largest groups of the place (4) without a leader; three followers a group, so the last one takes it to 42
         var reached = ceiling.Monsters == places * 42 && normal.Monsters == places * 4;
         Console.WriteLine($"CEILING reached: {(reached ? "yes" : "NO")} ({ceiling.Monsters / (double)places:F1} monsters a place)");
@@ -36,7 +37,7 @@ internal static class CeilingProbe
 
     private static string Verdict(bool ok) => ok ? "PASS" : "FAIL";
 
-    private static (int Monsters, double NsPerMonster) Measure(string name, int places, int ticks, bool killLeaders)
+    private static (int Monsters, double NsPerMonster, long Allocated) Measure(string name, int places, int ticks, bool killLeaders)
     {
         var groups = Substitute.For<ISpawnGroupProvider>();
         groups.GetSpawnGroupsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroup>>(
@@ -85,6 +86,6 @@ internal static class CeilingProbe
         var perMonster = mean * 1000 / monsters;
         Console.WriteLine($"CEILING {name,-7}: {monsters} monsters, tick us: mean {mean:F0} p50 {times[ticks / 2]:F0} p99 {p99:F0} max {times[^1]:F0}; " +
                           $"p99 bound {P99BoundUs:F0}: {Verdict(p99 <= P99BoundUs)}; {perMonster:F1} ns a monster; {allocated / (double)ticks:F0} B a tick; {world.LoggedErrors} errors logged");
-        return (monsters, perMonster);
+        return (monsters, perMonster, allocated);
     }
 }
