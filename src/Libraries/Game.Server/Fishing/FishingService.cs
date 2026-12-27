@@ -498,10 +498,16 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         if (_file.MarbleOf(item.ItemId) is { } marble)
         {
             using var move = MoveScope.BeginWithLines(MoveReason.Used);
-            var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item));
-            // the affect goes on only once the unit is done: a unit the database refuses gives the item back and leaves no affect
-            // and the player has not left the game by then: the end event of the affect would hold his object
-            if (granted.Done && !p.LeftTheGame) p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true);
+            // the affect is written in the same unit as the item it spends (a player who leaves meanwhile never pays for nothing); a unit the
+            // database refuses gives the item back and takes the affect off again, putting the one he had before back
+            var before = p.AffectSecondsLeft(MarbleAffect, EApplyType.NONE);
+            var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item,
+                InUnit: () => p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true),
+                Undo: () =>
+                {
+                    p.RemoveAffect(MarbleAffect, EApplyType.NONE);
+                    if (before is > 0 && !p.LeftTheGame) p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, before.Value, 0, evenIfZero: true);
+                }));
             p.SendText(granted.Done ? Texts.Angling.MarbleOn : Texts.Angling.MarbleBusy, marble.Minutes);
             return true;
         }

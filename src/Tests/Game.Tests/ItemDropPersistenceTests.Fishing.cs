@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -139,7 +140,7 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public async Task AMarble_WhoseUserLeftTheGameBeforeTheUnitEnded_PutsNoAffectOn()
+    public async Task AMarble_WhoseUserLeftTheGameBeforeTheUnitEnded_HasItsAffectWrittenWithTheItemSpentAsync()
     {
         var service = MarbleService();
         var marble = new ItemInstance { ItemId = MARBLE_ITEM, Count = 1 };
@@ -148,8 +149,35 @@ public partial class ItemDropPersistenceTests
         var use = service.TryUseAsync(_player, marble); // it waits for its write unit
         _player.LeftTheGame = true;                       // and he leaves meanwhile
         await use;
+        await Queue.FlushAsync();
 
-        _player.HasAffect(FishingService.MarbleAffect).Should().BeFalse("his end event would hold the player");
+        _db.ChangeTracker.Clear();
+        (await _db.Items.AsNoTracking().AnyAsync(x => x.PlayerId == _player.Player.Id && x.ItemId == MARBLE_ITEM, TestContext.Current.CancellationToken))
+            .Should().BeFalse("the Marble is spent");
+        (await _db.PlayerAffects.AsNoTracking().AnyAsync(x => x.PlayerId == _player.Player.Id && x.Type == FishingService.MarbleAffect, TestContext.Current.CancellationToken))
+            .Should().BeTrue("and the affect is written with it: he never pays for nothing");
+    }
+
+    [Fact]
+    public async Task AMarble_RefusedByTheDatabase_PutsBackTheMarbleAffectHeHadBeforeAsync()
+    {
+        var service = MarbleService();
+        _player.AddAffect(FishingService.MarbleAffect, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
+        var marble = new ItemInstance { ItemId = MARBLE_ITEM, Count = 1 };
+        (await _player.Inventory.PlaceItemAsync(marble)).Should().BeTrue();
+        await Queue.FlushAsync();
+        await FailOnAsync(FAIL_DELETE);
+
+        try
+        {
+            await service.TryUseAsync(_player, marble);
+        }
+        catch (DeadLetterException)
+        {
+            // the unit is refused
+        }
+
+        _player.AffectSecondsLeft(FishingService.MarbleAffect, EApplyType.NONE).Should().BeInRange(1, 600, "the one he had is back, not the new one of 1200 s");
     }
 
     [Fact]

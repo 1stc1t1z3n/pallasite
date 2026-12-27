@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -17,7 +19,7 @@ namespace E2E;
 /// <summary>CG-10, part M7: the Wedding Ring takes the user to his partner; every refusal is asked before the MP is spent (docs/design/marriage.md)</summary>
 public sealed class MarriageRingTests
 {
-    private const uint Wedding = TestServer.UselessItem;
+    private const uint Wedding = TestServer.UselessItem, HideAffect = 9_001;
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
@@ -87,12 +89,26 @@ public sealed class MarriageRingTests
         await RefusedAsync("no pair", Texts.Marriage.NoPair);
         await service.EnterAsync(pa);
 
+        // a partner who is hidden is answered as away
+        await server.OnTheTickAsync(() => pb.AddAffect(HideAffect, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 600, 0, evenIfZero: true));
+        await UseAsync();
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.RingAway, "Anel2"), Timeout, ct);
+        (await OnTheTickAsync(server, () => (pa.Mana, Math.Abs(pa.PositionX - pb.PositionX) > 10_000))).Should().Be((full, true), "hidden");
+        await server.OnTheTickAsync(() => pb.RemoveAffects(HideAffect));
+
         // allowed: he stands beside his partner, and the cost is taken once
         await UseAsync();
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => Math.Abs(pa.PositionX - pb.PositionX) <= 400 && Math.Abs(pa.PositionY - pb.PositionY) <= 400),
             "beside his partner", ct);
         (await OnTheTickAsync(server, () => pa.Mana)).Should().Be(full - cost);
         (await OnTheTickAsync(server, () => pa.Inventory.Items.Count(i => i.ItemId == Wedding))).Should().Be(1, "the ring is never used up");
+
+        // a partner who fought just now: nothing is spent
+        await server.OnTheTickAsync(pb.NoteFight);
+        var beforeFight = await OnTheTickAsync(server, () => pa.Mana);
+        await UseAsync();
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.RingFighting), Timeout, ct);
+        (await OnTheTickAsync(server, () => pa.Mana)).Should().Be(beforeFight);
 
         // the partner gone from this channel
         await b.DisposeAsync();

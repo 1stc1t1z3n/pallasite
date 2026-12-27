@@ -24,7 +24,8 @@ public partial class PlayerEntity
         }
 
         var partner = Services.GetRequiredService<MarriageService>().OnlinePartnerOf(view.PartnerId);
-        if (partner is null || partner.LeftTheGame || partner.Map is not { } there || Map is not { } here)
+        // a partner who is hidden, in a match (an arena) or on a guild-war field is answered as away, whatever the maps list says
+        if (partner is null || partner.LeftTheGame || partner.Map is not { } there || Map is not { } here || partner.Hidden || partner.InMatch || partner.InGuildWar)
         {
             this.SendText(Texts.Marriage.RingAway, view.PartnerName);
             return;
@@ -36,7 +37,7 @@ public partial class PlayerEntity
             return;
         }
 
-        if (InMatch || partner.InMatch || InDuel || partner.InDuel)
+        if (InMatch || InDuel || partner.InDuel || InGuildWar || InFight(_travel.FightSeconds) || partner.InFight(_travel.FightSeconds))
         {
             this.SendText(Texts.Marriage.RingFighting);
             return;

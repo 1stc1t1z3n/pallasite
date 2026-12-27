@@ -567,6 +567,7 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:DivorceAfterHours`|`int`|`24`|`false`|`24`|hours after the engagement before a divorce|
 |`Game:Marriage:RangeMeters`|`int`|`10`|`false`|`10`|how near the NPC (and the partner) each must stand|
 |`Game:Marriage:AnswerSeconds`|`int`|`30`|`false`|`30`|seconds the partner has to answer|
+|`Game:Marriage:AskPauseSeconds`|`int`|`10`|`false`|`10`|seconds between two questions of the Old Lady to the same player; 0 to 600|
 |`Game:Marriage:CeremonySeconds`|`int`|`3600`|`false`|`3600`|seconds of the ceremony before an engaged pair loses it|
 |`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
 |`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|

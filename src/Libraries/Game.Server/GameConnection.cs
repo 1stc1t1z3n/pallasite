@@ -160,6 +160,9 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
                 _log.LogError(e, "Closing the connection of {Name}: the logout save failed", player.Name);
             }
 
+            // a pair unit he is in ends first (and what a refused one writes back): his session ends after it, so no login reads him before
+            if (player is PlayerEntity inUnit) await StepAsync("waiting for a pair unit", inUnit.WaitForPairUnitsAsync);
+
             // The Server store only: player:{id} (CachePlayerRepository, the write-behind queue) is this core's
             // cache, and the Shared store never holds it. What Shared holds for the player is the account session,
             // which EndSessionAsync below ends, or on a warp keeps for 30 s so the destination core can take it over.

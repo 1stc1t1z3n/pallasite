@@ -140,6 +140,32 @@ public partial class PlayerEntity
     internal static async Task<PairOutcome> PairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId = 0)
     {
         ArgumentNullException.ThrowIfNull(a);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        a._pairUnits = Task.WhenAll(a._pairUnits, gate.Task);
+        if (b is not null && !ReferenceEquals(a, b)) b._pairUnits = Task.WhenAll(b._pairUnits, gate.Task);
+        try
+        {
+            return await RunPairUnitAsync(a, partA, b, partB, kind, now, otherId);
+        }
+        finally
+        {
+            gate.SetResult(); // after the give-back of a refused unit was written again: what the next login reads is what memory held
+        }
+    }
+
+    /// <summary>The pair units this character is in that have not ended (including what a refused one writes back): the logout waits for it, so no login reads him before</summary>
+    private Task _pairUnits = Task.CompletedTask;
+
+    /// <summary>Ends when every pair unit of this character has ended; the close of his connection waits for it before it frees his session, without holding the tick</summary>
+    internal async Task WaitForPairUnitsAsync()
+    {
+#pragma warning disable VSTHRD003 // the gate of a unit that runs on the tick, never one that needs this caller
+        await _pairUnits;
+#pragma warning restore VSTHRD003
+    }
+
+    private static async Task<PairOutcome> RunPairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId)
+    {
         var takers = b is null ? new List<Taker> { new(a, partA) } : [new(a, partA), new(b, partB)];
         if (ReferenceEquals(a, b) || a.WriteBehind is null || takers.Any(x => !ReferenceEquals(x.Player.WriteBehind, a.WriteBehind) || !x.Player.CanTakePart(x.Part)) ||
             takers.Any(x => x.Part.Spend is not null && x.Part.Spend.Count == 0))

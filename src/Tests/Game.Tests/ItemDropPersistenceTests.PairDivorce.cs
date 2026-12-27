@@ -111,4 +111,26 @@ public partial class ItemDropPersistenceTests
         await Queue.FlushAsync();
         (await DbGoldAsync()).Should().Be(5 * FEE, "the stale snapshot of the logout is written over by the memory put back");
     }
+
+    [Fact]
+    public async Task TheLogout_OfOneInARefusedUnit_WaitsUntilWhatMemoryHoldsIsWrittenAgain_AndOfOneInNoUnit_DoesNotWaitAsync()
+    {
+        using var p = await TwoWithRingsAsync();
+        await AddPlayerRowAsync(3, "Third");
+        await ChangePairAsync(PairChangeKind.Engage, 3, OTHER_PLAYER); // the table will refuse
+        _db.ChangeTracker.Clear();
+        await Queue.FlushAsync();
+        p.B.WaitForPairUnitsAsync().IsCompleted.Should().BeTrue("a character in no unit has nothing to wait for");
+
+        var unit = EngageAsync(p);
+        p.A.LeftTheGame = true;
+        p.A.SavePlayerSnapshot();
+        var logout = p.A.WaitForPairUnitsAsync();
+        logout.IsCompleted.Should().BeFalse("the unit is still being written: his session must not end, so no login reads him, before it ends");
+        (await unit).Should().Be(PlayerEntity.PairOutcome.Refused);
+        await logout;
+
+        await Queue.FlushAsync();
+        (await DbGoldAsync()).Should().Be(5 * FEE, "when the wait ends the give-back is already queued: the next login reads it");
+    }
 }
