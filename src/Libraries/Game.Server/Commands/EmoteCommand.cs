@@ -1,5 +1,7 @@
-﻿using Pallasite.API.Game;
-using Pallasite.API.Game.World;
+﻿using CommandLine;
+using Pallasite.API.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
@@ -58,29 +60,59 @@ public sealed class BanterCommand() : EmoteCommand("banter");
 public sealed class JoyCommand() : EmoteCommand("joy");
 
 [Command("kiss", "Emote: Kiss")]
-public sealed class KissCommand() : EmoteCommand("kiss", true);
+public sealed class KissCommand() : EmoteCommand("kiss", true, true);
 
 [Command("french_kiss", "Emote: French Kiss")]
-public sealed class FrenchKissCommand() : EmoteCommand("french_kiss", true);
+public sealed class FrenchKissCommand() : EmoteCommand("french_kiss", true, true);
 
 [Command("slap", "Emote: Slap")]
 public sealed class SlapCommand() : EmoteCommand("slap", true);
 
 [CommandNoPermission] // every emote is for players: the subclasses inherit it
-public abstract class EmoteCommand(string command, bool requiresTarget = false) : ICommandHandler
+public abstract class EmoteCommand(string command, bool forTwo = false, bool otherSex = false) : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)
     {
-        var p = context.Player;
-        if (requiresTarget && p.Target is null or not IPlayerEntity)
-        {
-            p.SendText(Texts.Commands.EmoteNeedsTarget);
-        }
-        else
-        {
-            p.SendChatCommand($"{command} {p.Vid} {p.Target?.Vid ?? 0}");
-        }
-
+        (context.Player as PlayerEntity)?.Emote(command, forTwo, otherSex);
         return Task.CompletedTask;
     }
+}
+
+[Command("emotion_allow", "Take the emotions of a player near without being asked")]
+[CommandNoPermission]
+public sealed class EmotionAllowCommand : ICommandHandler<EmotionAllowOptions>
+{
+    public Task ExecuteAsync(CommandContext<EmotionAllowOptions> context)
+    {
+        (context.Player as PlayerEntity)?.AllowEmotesOf(context.Arguments.Vid);
+        return Task.CompletedTask;
+    }
+}
+
+public class EmotionAllowOptions
+{
+    [Value(0, Required = true)] public uint Vid { get; set; }
+}
+
+[Command("emotion_block", "Take no emotions for two (on), or take them again (off); without a word it switches")]
+[CommandNoPermission]
+public sealed class EmotionBlockCommand : ICommandHandler<EmotionBlockOptions>
+{
+    public Task ExecuteAsync(CommandContext<EmotionBlockOptions> context)
+    {
+        if (context.Player is not PlayerEntity player) return Task.CompletedTask;
+        player.RefusesEmotes = context.Arguments.State?.ToLowerInvariant() switch
+        {
+            "on" => true,
+            "off" => false,
+            _ => !player.RefusesEmotes,
+        };
+        player.SendText(player.RefusesEmotes ? Texts.Emotes.BlockOn : Texts.Emotes.BlockOff);
+        return Task.CompletedTask;
+    }
+}
+
+public class EmotionBlockOptions
+{
+    [Value(0, Required = false)] public string? State { get; set; }
 }
