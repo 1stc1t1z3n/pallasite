@@ -41,6 +41,55 @@ public partial class PlayerEntity
         GameEventManager.RunWithoutWaiting(window.AskAsync(document), _logger);
     }
 
+    /// <summary>
+    /// The Book of Forgetfulness: one point off the class skill in its first socket, and the point is his again. Only a learned skill that is not
+    /// a Master yet (public wiki); anything else keeps the book. The book, the skill and the points in one unit
+    /// </summary>
+    internal async Task ReadForgettingBookAsync(ItemInstance book)
+    {
+        if (Dead || SkillResetInFlight || Skills is not PlayerSkills skills) return;
+        var id = (ESkill)book.Sockets[0];
+        if (!skills.Forgettable().Contains(id) || skills[id] is not Skill skill)
+        {
+            this.SendText(Texts.Skills.ForgetNothing);
+            return;
+        }
+
+        if (skill.MasterType != ESkillMasterType.NORMAL)
+        {
+            this.SendText(Texts.Skills.ForgetMaster);
+            return;
+        }
+
+        var level = skill.Level;
+        SkillResetInFlight = true; // the point cannot be spent before it is safe
+        try
+        {
+            await UseOneAsync(book,
+                effect: () =>
+                {
+                    skills.SetLevel(id, level - 1);
+                    AddPoint(EPoint.SKILL, 1);
+                    SaveSkill(skill);
+                    SavePlayerSnapshot();
+                    skills.Send();
+                },
+                undo: () =>
+                {
+                    skills.SetLevel(id, level);
+                    SetPoint(EPoint.SKILL, (uint)Math.Max(0, (int)GetPoint(EPoint.SKILL) - 1));
+                    skills.Send();
+                });
+        }
+        finally
+        {
+            SkillResetInFlight = false;
+        }
+
+        this.SendPoints();
+        this.SendText(Texts.Skills.Forgot, skills.NameOf(id));
+    }
+
     /// <summary>One document, the skill, its points and the promise, in one unit. The answer may come much later: the document and the skill are looked at again</summary>
     internal async Task ResetSkillWithAsync(ItemInstance document, ESkill id)
     {

@@ -827,7 +827,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private bool HasTrailOfItsOwn(ItemInstance item) =>
         item.Sockets.Any(s => s != 0) || item.Attributes.Any(a => a.Type != 0) ||
-        (EItemType?)_itemManager.GetItem(item.ItemId)?.Type is EItemType.METIN or EItemType.SKILLBOOK or EItemType.POLYMORPH
+        (EItemType?)_itemManager.GetItem(item.ItemId)?.Type is EItemType.METIN or EItemType.SKILLBOOK or EItemType.SKILLFORGET or EItemType.POLYMORPH
             or EItemType.COSTUME or EItemType.WEAPON or EItemType.ARMOR;
 
     /// <summary>

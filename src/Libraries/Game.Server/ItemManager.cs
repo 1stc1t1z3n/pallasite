@@ -13,6 +13,8 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Types;
 
+#pragma warning disable CA5394 // the draw of a skill for a book is a game draw
+
 namespace Pallasite.Game;
 
 /// <summary>
@@ -228,6 +230,8 @@ internal sealed class ItemManager : IItemManager, ILoadable
         {
             item.Sockets[2] = proto.Values[2] == 0 ? proto.Values[0] : (int)Math.Min(int.MaxValue, _time.GetUtcNow().ToUnixTimeSeconds() + proto.Values[0]);
         }
+        // a Book of Forgetfulness names a skill; one that is made with none gets one of the class skills (our choice)
+        if (proto.Type == (byte)EItemType.SKILLFORGET) item.Sockets[0] = (int)Skills.PlayerSkills.ClassSkills[Random.Shared.Next(Skills.PlayerSkills.ClassSkills.Length)];
         return item;
     }
 }
