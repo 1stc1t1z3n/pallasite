@@ -169,6 +169,7 @@ public class MarriageQuest : Quest
             return;
         }
 
+        Say(Texts.Marriage.LovePoints, service.PointsOf(asker));
         Say(Texts.Marriage.GuardianHello, _options.DivorceAfterHours);
         var choice = await ChoiceAsync(false, label(Texts.Marriage.ChoiceTogether), label(Texts.Marriage.ChoiceAlone), label(Texts.Marriage.ChoiceClose));
         if (choice > 1)
