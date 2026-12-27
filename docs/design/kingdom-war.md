@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -48,7 +48,12 @@ from. So a logout in a fight heals nothing.
 
 **On the war grounds** only players of different kingdoms can hit each other. Duels, guild wars, private shops and trade are refused (our choice).
 
-**The key** is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
+**A limit on holding the key** (our rule, off: `KeyHoldSeconds` is 0). Set from 30 to 3600, the key is for the seal and does not stay in a bag: after that long
+it goes back to the boss's place, with a warning 30 s before, and the same character cannot take it again for as long. After three such times in bags, all holders together, without
+the seal, nobody takes it for as long. At the server's run speed (about 6 m a
+second) 180 s is about 1 km, there and back on a ground 500 m across. No map ships: an operator picks the number for its ground.
+
+The key is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
 bag of who kills the boss. Only a player of that kingdom can pick it up, and only its own seal takes it; the server checks both. If its holder leaves the ground
 (a fall, a logout, sent away) or drops it, it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
 
@@ -65,7 +70,8 @@ Each says why it has no off switch.
 - Duels, private shops and trade are refused on the grounds. *Why: none of them may stand in the way of a fight or hide a fighter in it.*
 - **Every round has a time limit:** access 15 min, round one 20 min, round two 20 min (no public source), boss 10 min (wiki). *Why: every war ends.*
   At the end of the access time a kingdom whose gate is shut is out. At the end of round one the kingdom with the fewest points goes out; of round two the one
-  with the most wins. Between equal scores, the one that reached it first is ahead; a round two with 0 to 0 has no winner.
+  with the most wins. Between equal scores, the one that reached it first is ahead (with no points at all, the one with more fighters left, then the order
+  Shinsoo, Chunjo, Jinno; no public source); a round two with 0 to 0 has no winner.
 - Points count, and players of the Holy Land can hit each other, only once every gate has opened or the access time is over. *Why: nobody loses a round
   before he can be in it.*
 
@@ -74,7 +80,8 @@ Each says why it has no off switch.
 - **A kingdom with nobody** signed up is left out. With two kingdoms there is no round one. With one the war is called off: no bonus.
 - **A kingdom that empties** during a round (all fallen three times or gone) is out at once; the round, or the war, goes on with what is left.
 - **A place is given back** (our choice): who is away from the grounds for 10 minutes (`AwayMinutes`) loses his place to the next one. His account stays
-  bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who stands idle on a ground keeps his place
+  bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who had reached the Holy Land comes back there,
+  though his kingdom's gate is open. Who stands idle on a ground keeps his place
   for now: open, to settle with the measurements (KW-8).
 - **Uneven kingdoms** are not evened: no page does it. Each kingdom has the same limit, `Places`, 66 (our choice): three of them are 198, about the 200 measured.
 - **A server that stops:** the war is lost, nobody gets a bonus, everybody logs in where he came from (the saved position is the way out, as in a dungeon).
@@ -159,4 +166,4 @@ Each rule of section 2 gets a headless test with one bot that must be refused an
 | KW-5 | Points and round one, with its time limit and the few-kingdom cases | the weakest goes out at the target and at the time |
 | KW-6 | Round two, last boss, end | a winner kills the boss; a boss left alive gives nothing |
 | KW-7 | The kingdom bonus, kept over a restart | experience and drop with and without it |
-| KW-8 | Load: the measurements of section 3; before the event is switched on | probe, not an E2E |
+| KW-8 | Load: the measurements of section 3, the tick in which a full ground opens, and an idle player who holds a place; before the event is switched on | probe, not an E2E |

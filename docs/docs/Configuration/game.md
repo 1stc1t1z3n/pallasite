@@ -738,7 +738,7 @@ The totals of consumables and of yang picked up (one line per player and minute)
 
 ## The kingdom war
 
-Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds and open their gates to the Holy Land; the fights there and the end come later.
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, and round one puts the weakest kingdom out; round two's end comes later.
 Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|
@@ -748,6 +748,8 @@ Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `stat
 |`Places`|`int`|`66`|characters of one kingdom, at most 300|
 |`AwayMinutes`|`int`|`10`|who is away from the grounds this long loses his place to the next one; his account stays bound to him|
 |`GateSeconds`|`int`|`10`|from the key on the seal to the move|
+|`KeyHoldSeconds`|`int`|`0`|our rule, off at 0: set from 30 to 3600, the key is for the seal and does not stay in a bag; after this long it goes back to the boss, and after three times this long in bags, all holders together, nobody takes it for as long|
+|`ExperiencePercent`, `MonsterDrops`|`int`, `bool`|`100`, `true`|what the war's monsters give: experience, 0 to 100 percent, and drops|
 |`RoundPoints`|`int`|`250`|end rounds one and two|
 |`MonsterPoints`|`int`|`1`|a monster in round two|
 |`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|

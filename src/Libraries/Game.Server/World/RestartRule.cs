@@ -11,6 +11,8 @@ namespace Pallasite.Game.World;
 /// <param name="Here">Where "restart here" puts the player; null: where it died</param>
 /// <param name="Town">Where "restart in town" puts the player; null: the exit of its copy, else its empire's town on the map</param>
 /// <param name="HereFull">"Restart here" gives the whole life and SP (the maximum after the affects the death took), not the usual 50</param>
+/// <param name="TownFull">"Restart in town" gives the whole life and SP too, and so does a logout while dead</param>
+/// <param name="Protect">The seconds of protection after either restart; null: the server's own, after "restart here" alone</param>
 public readonly record struct RestartRule(
     TimeSpan HereWait, TimeSpan TownWait, bool HereAllowed = true, (int X, int Y)? Here = null, (int X, int Y)? Town = null,
-    bool HereFull = false);
+    bool HereFull = false, bool TownFull = false, int? Protect = null);
