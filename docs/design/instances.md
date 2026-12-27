@@ -35,7 +35,8 @@ Everything belongs to the tick (ADR-001): no lock and no `await` in any of the t
 | name, position, size, **terrain attributes** (the same object, only read) | entities, view tree, queues, number (`#12`, in the logs) | reading files, spawn points, writing `maps:{name}` in the cache, creating a metric |
 
 - **The spawn points are not shared.** A `SpawnPoint` is not read-only: it keeps its `CurrentGroup`. And a copy does not need them: its monsters are
-  the ones of the file. Groups made by the file have no spawn point, so they never respawn (`EnqueueGroupRespawn` already returns there).
+  the ones of the file. Groups made by the file have no spawn point, so they never respawn (`EnqueueGroupRespawn` already returns there). The one
+  exception: the hall of a wedding and of the quiz takes the persons (no monsters, no stones) of the map's own spawn files.
 - The **town** of a copy is empty. Who restarts in town goes to the exit.
 
 ### Where the server looks for a map

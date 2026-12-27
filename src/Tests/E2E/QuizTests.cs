@@ -34,11 +34,13 @@ public partial class QuizTests
 
     private static string Pt(Text text) => text.Format(Language.Pt);
 
-    private static async Task<TestServer> StartAsync(int places = 200, TimeProvider? clock = null, Action<IServiceCollection>? services = null)
+    private static async Task<TestServer> StartAsync(int places = 200, TimeProvider? clock = null, Action<IServiceCollection>? services = null,
+        string? persons = null)
     {
         var server = new TestServer
         {
-            Npcs = [Keeper],
+            Npcs = [Keeper, Flower],
+            DataFiles = persons is null ? [] : new Dictionary<string, string> { [$"maps/{TestServer.MapName}/npc.txt"] = persons },
             QuizQuestions = """{ "questions": [ { "pt": "Sim?", "en": "Yes?", "yes": true }, { "pt": "Sim?", "en": "Yes?", "yes": true } ] }""",
             ReplaceServices = s =>
             {
@@ -60,6 +62,23 @@ public partial class QuizTests
         };
         await server.InitializeAsync();
         return server;
+    }
+
+    private const uint Flower = 9106;
+
+    /// <summary>The hall has the persons of the map's own spawn file, and none of its monsters</summary>
+    [Fact]
+    public async Task TheHall_HasThePersonsOfTheMap_AndNoneOfItsMonstersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(persons: $"m\t620\t620\t0\t0\t0\t0\t5s\t100\t1\t{Flower}\nm\t750\t750\t0\t0\t0\t0\t5s\t100\t1\t101\n");
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+
+        await server.WaitOnTheTickAsync(() => Service(server).Current!.Hall.Entities.Count > 0, "the person in the hall", ct);
+        await server.OnTheTickAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Select(m => m.Proto.Id).Should().Equal([Flower]));
     }
 
     private static async Task<HeadlessClient> EnterAsync(TestServer server, string name, CancellationToken ct, bool staff = false)

@@ -381,6 +381,7 @@ public partial class World : IWorld
         var copy = Map.CopyOf(original, ++_copyNumber);
         (copy.Owner, copy.ForArena, copy.ForWedding, copy.ForQuiz, copy.ForWar) = (owner, arena, weddingCap is not null, quiz, war);
         _copies.Add(copy);
+        if (copy.ForWedding || copy.ForQuiz) copy.FillWithPersons(original);
         return copy;
     }
 
