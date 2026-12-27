@@ -68,7 +68,7 @@ public sealed class DungeonEntryTests
         await using var _a = again;
 
         var player = (PlayerEntity)server.Player("Base1");
-        (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y), "the exit of the dungeon, not the base map where he was saved");
+        await server.OnTheTickAsync(() => (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y), "the exit of the dungeon, not the base map where he was saved"));
         player.SpawnedOn!.Name.Should().Be("metin2_map_a1");
     }
 
@@ -139,8 +139,8 @@ public sealed class DungeonEntryTests
         first.IsCopy.Should().BeTrue();
         // the members are put one or two paces apart: the first of them stands on the entry
         var firstOne = new[] { pa, pb }.Single(p => p.CopyPlace!.Slot == 0);
-        (firstOne.PositionX, firstOne.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the client was told the entry, not the exit the row has");
-        (pa.PositionX, pa.PositionY).Should().NotBe((pb.PositionX, pb.PositionY), "not both on one point");
+        await server.OnTheTickAsync(() => (firstOne.PositionX, firstOne.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the client was told the entry, not the exit the row has"));
+        await server.OnTheTickAsync(() => (pa.PositionX, pa.PositionY).Should().NotBe((pb.PositionX, pb.PositionY), "not both on one point"));
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
         await b.WaitForAsync<SpawnCharacter>(s => s.Vid == pa.Vid, Timeout, ct);
         var row = await RowAsync(server, pa, ct);
@@ -155,7 +155,7 @@ public sealed class DungeonEntryTests
         pc.SpawnedOn.Should().BeSameAs(pd.SpawnedOn);
         pc.SpawnedOn.Should().NotBeSameAs(first);
         var secondOne = new[] { pc, pd }.Single(p => p.CopyPlace!.Slot == 0);
-        (secondOne.PositionX, secondOne.PositionY).Should().Be((firstOne.PositionX, firstOne.PositionY), "the same coordinates");
+        await server.OnTheTickAsync(() => (secondOne.PositionX, secondOne.PositionY).Should().Be((firstOne.PositionX, firstOne.PositionY), "the same coordinates"));
         await c.WaitForAsync<SpawnCharacter>(s => s.Vid == pd.Vid, Timeout, ct);
         await a.SyncAsync(ct);
         a.TryTake<SpawnCharacter>(s => s.Vid == pc.Vid || s.Vid == pd.Vid, out _).Should().BeFalse("another copy: no packet of it reaches this one");
@@ -170,14 +170,14 @@ public sealed class DungeonEntryTests
         await using var _b2 = b2;
         pb = (PlayerEntity)server.Player("Masmorra2");
         pb.SpawnedOn.Should().BeSameAs(first);
-        (pb.PositionX, pb.PositionY).Should().Be(Pallasite.Game.Dungeons.DungeonManager.Spread(first, (ENTRY_X, ENTRY_Y), pb.CopyPlace!.Slot), "back at the place of his slot");
+        await server.OnTheTickAsync(() => (pb.PositionX, pb.PositionY).Should().Be(Pallasite.Game.Dungeons.DungeonManager.Spread(first, (ENTRY_X, ENTRY_Y), pb.CopyPlace!.Slot), "back at the place of his slot"));
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
 
         // the way out: one by the leave of the staff, the others when their copy closes
         await server.OnTheTickAsync(() => pa.LeaveCopy()).WaitAsync(Timeout, ct);
         await server.FollowWarpAsync("masmorra1", a, "Masmorra1", ct);
         pa = (PlayerEntity)server.Player("Masmorra1");
-        (pa.PositionX, pa.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        await server.OnTheTickAsync(() => (pa.PositionX, pa.PositionY).Should().Be((EXIT_X, EXIT_Y)));
         pa.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName));
         pa.CopyPlace.Should().BeNull();
 
@@ -284,7 +284,7 @@ public sealed class DungeonEntryTests
         await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Esta cópia fecha em", StringComparison.Ordinal), Timeout, ct);
         await server.FollowWarpAsync("masmorra5", a, "Masmorra5", ct, TimeSpan.FromSeconds(60)); // the end of its life (the server's clock: no race with the default wait)
         var player = (PlayerEntity)server.Player("Masmorra5");
-        (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        await server.OnTheTickAsync(() => (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y)));
 
         // the same account again, too soon: nothing is made
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
@@ -313,7 +313,7 @@ public sealed class DungeonEntryTests
         await server.FollowWarpAsync("masmorra6", a, "Masmorra6", ct);
 
         player = (PlayerEntity)server.Player("Masmorra6");
-        (player.PositionX, player.PositionY).Should().Be((x, y));
+        await server.OnTheTickAsync(() => (player.PositionX, player.PositionY).Should().Be((x, y)));
         player.CopyPlace.Should().BeNull();
         var places = -1;
         await server.OnTheTickAsync(() => places = world.PlaceCount);

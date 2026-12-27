@@ -122,7 +122,7 @@ public sealed class PvpModeTests
         var (third, _) = await server.EnterGameAsync("modo3", "Modo3", ct);
         await using var _3 = third;
         var (a, b, c) = (server.Player("Modo1"), server.Player("Modo2"), server.Player("Modo3"));
-        (a.Empire, b.Empire, c.Empire).Should().Be((a.Empire, a.Empire, a.Empire));
+        await server.OnTheTickAsync(() => (a.Empire, b.Empire, c.Empire).Should().Be((a.Empire, a.Empire, a.Empire)));
         await GrownAsync(server, a, b, c);
         var health = b.Health;
 

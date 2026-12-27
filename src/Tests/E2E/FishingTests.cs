@@ -112,7 +112,7 @@ public sealed class FishingTests
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Success && n.Info == player.Vid, Wait, ct);
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Fish && n.Info == TestServer.Perch, Wait, ct);
 
-        player.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.Perch);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.Perch));
         player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket].Should().Be(0, "the bait is used up with the catch");
         player.Fishing.Should().BeNull();
     }
@@ -181,7 +181,7 @@ public sealed class FishingTests
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Stop && n.Info == player.Vid, Wait, ct);
 
         player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket].Should().Be(10);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch));
         player.Fishing.Should().BeNull();
     }
 
@@ -199,7 +199,7 @@ public sealed class FishingTests
         await bot.WaitForAsync<FishingNotice>(n => n.Event == FishingEvent.Fail && n.Info == player.Vid, Wait, ct);
 
         player.Inventory.EquipmentWindow.Weapon!.Sockets[FishingService.BaitSocket].Should().Be(0);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch));
     }
 
     [Fact]
@@ -310,9 +310,9 @@ public sealed class FishingTests
         await GiveRodAsync(bot, fisherman, old, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Angling.UpgradeOk.Format(Language.Pt, 2), Wait, ct);
 
-        var made = player.Inventory.Items.Single(i => i.ItemId == TestServer.FishingRod2);
+        var made = await server.ReadAsync(() => player.Inventory.Items.Single(i => i.ItemId == TestServer.FishingRod2));
         made.Sockets[FishingService.PointsSocket].Should().Be(0);
-        player.Inventory.Items.Should().NotContain(i => i.Id == old.Id, "the old rod is gone");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.Id == old.Id, "the old rod is gone"));
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         using var scope = server.Services.CreateScope();
         var log = scope.ServiceProvider.GetRequiredService<IMovementRepository>();
@@ -334,8 +334,8 @@ public sealed class FishingTests
         await GiveRodAsync(bot, fisherman, old, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Angling.UpgradeFailed.Format(Language.Pt, 1), Wait, ct);
 
-        player.Inventory.Items.Should().NotContain(i => i.Id == old.Id);
-        var made = player.Inventory.Items.Single(i => i.ItemId == TestServer.FishingRod1 && i.Id != old.Id && !ReferenceEquals(i, player.Inventory.EquipmentWindow.Weapon));
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.Id == old.Id));
+        var made = await server.ReadAsync(() => player.Inventory.Items.Single(i => i.ItemId == TestServer.FishingRod1 && i.Id != old.Id && !ReferenceEquals(i, player.Inventory.EquipmentWindow.Weapon)));
         made.Sockets[FishingService.PointsSocket].Should().Be(0);
     }
 
@@ -355,9 +355,9 @@ public sealed class FishingTests
         await GiveRodAsync(bot, fisherman, worn, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Angling.UpgradeWorn.Format(Language.Pt), Wait, ct);
 
-        player.Inventory.Items.Should().Contain(i => i.Id == notFull.Id);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => i.Id == notFull.Id));
         player.Inventory.EquipmentWindow.Weapon.Should().BeSameAs(worn);
-        player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.FishingRod2, "no new rod");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.FishingRod2, "no new rod"));
     }
 
     [Theory]
@@ -498,7 +498,7 @@ public sealed class FishingTests
         await bot.SyncAsync(ct);
 
         player.Fishing.Should().BeNull();
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Perch));
         await bot.DisposeAsync();
         await TestServer.WaitUntilAsync(async () =>
         {
@@ -508,7 +508,7 @@ public sealed class FishingTests
         var (again, _) = await server.EnterGameAsync("angler", "Angler", ct);
         await using var ___ = again;
         var back = (PlayerEntity)server.Player("Angler");
-        var rods = back.Inventory.Items.Concat(new[] { back.Inventory.EquipmentWindow.Weapon }.OfType<ItemInstance>()).Where(i => i.ItemId == TestServer.FishingRod1).ToList();
+        var rods = await server.ReadAsync(() => back.Inventory.Items.Concat(new[] { back.Inventory.EquipmentWindow.Weapon }.OfType<ItemInstance>()).Where(i => i.ItemId == TestServer.FishingRod1).ToList());
         rods.Should().ContainSingle("exactly one rod").Which.Sockets[FishingService.BaitSocket].Should().Be(10);
     }
 

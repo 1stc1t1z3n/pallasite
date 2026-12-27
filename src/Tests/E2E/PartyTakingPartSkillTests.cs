@@ -100,7 +100,7 @@ public sealed class PartyTakingPartSkillTests(TestServer server) : IClassFixture
         healerPlayer.IsTakingPart.Should().BeFalse("a blessing on oneself");
 
         await CastAsync(healer, ESkill.SWIFTNESS, friendPlayer, ct);
-        friendPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeTrue();
+        await server.OnTheTickAsync(() => friendPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeTrue());
         healerPlayer.IsTakingPart.Should().BeTrue();
     }
 

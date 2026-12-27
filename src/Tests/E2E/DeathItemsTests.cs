@@ -118,7 +118,7 @@ public sealed class DeathItemsTests
         await bot.DisposeAsync();
         var (back, _) = await server.EnterGameAsync("recusa", "Recusa", ct);
         await using var _k = back;
-        server.Player("Recusa").Inventory.Items.Should().ContainSingle(i => i.Id == sword.Id);
+        await server.OnTheTickAsync(() => server.Player("Recusa").Inventory.Items.Should().ContainSingle(i => i.Id == sword.Id));
         back.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().BeEmpty();
     }
 
@@ -143,7 +143,7 @@ public sealed class DeathItemsTests
         await other.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
         var (back, _) = await server.EnterGameAsync("foge", "Foge", ct);
         await using var _k = back;
-        server.Player("Foge").Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => server.Player("Foge").Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword));
         other.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().ContainSingle(g => g.ItemId == TestServer.Sword);
     }
 
@@ -173,7 +173,7 @@ public sealed class DeathItemsTests
         await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, HeadlessClient.DefaultTimeout, ct);
         await other.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
         (await RowsAsync(server, player.Player.Id, ct)).Should().BeEmpty();
-        partner.Inventory.Items.Should().BeEmpty();
+        await server.OnTheTickAsync(() => partner.Inventory.Items.Should().BeEmpty());
         other.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().ContainSingle();
     }
 }

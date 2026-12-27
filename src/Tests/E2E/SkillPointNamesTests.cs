@@ -39,12 +39,12 @@ public sealed class SkillPointNamesTests(TestServer server) : IClassFixture<Test
         var ct = TestContext.Current.CancellationToken;
         var (bot, player) = await CasterAsync("Aura", EPlayerClassGendered.WARRIOR_MALE, ESkillGroup.BRANCH_A, ESkill.AURA_OF_THE_SWORD, ct);
         await using var _ = bot;
-        player.GetAffectBonus(EApplyType.ATT_GRADE_BONUS).Should().Be(0);
+        await server.OnTheTickAsync(() => player.GetAffectBonus(EApplyType.ATT_GRADE_BONUS).Should().Be(0));
 
         await CastAsync(bot, ESkill.AURA_OF_THE_SWORD, ct);
 
-        player.HasAffect((uint)ESkill.AURA_OF_THE_SWORD).Should().BeTrue();
-        player.GetAffectBonus(EApplyType.ATT_GRADE_BONUS).Should().Be(30, "the table's ATT_GRADE is the attack grade bonus");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.AURA_OF_THE_SWORD).Should().BeTrue());
+        await server.OnTheTickAsync(() => player.GetAffectBonus(EApplyType.ATT_GRADE_BONUS).Should().Be(30, "the table's ATT_GRADE is the attack grade bonus"));
     }
 
     [Fact]
@@ -56,8 +56,8 @@ public sealed class SkillPointNamesTests(TestServer server) : IClassFixture<Test
 
         await CastAsync(bot, ESkill.BLESSING, ct);
 
-        player.HasAffect((uint)ESkill.BLESSING).Should().BeTrue();
-        player.GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS).Should().Be(12, "the table's RESIST_NORMAL is the defence against plain hits");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.BLESSING).Should().BeTrue());
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS).Should().Be(12, "the table's RESIST_NORMAL is the defence against plain hits"));
     }
 
     [Fact]
@@ -70,10 +70,10 @@ public sealed class SkillPointNamesTests(TestServer server) : IClassFixture<Test
 
         await CastAsync(bot, ESkill.STEALTH, ct);
 
-        player.HasAffect((uint)ESkill.STEALTH).Should().BeTrue("a skill with a flag and no point still puts its affect");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.STEALTH).Should().BeTrue("a skill with a flag and no point still puts its affect"));
         (player.AffectFlags & (ulong)EAffectFlags.EUNHYUNG).Should().NotBe(0, "the others see the player hidden");
         await server.OnTheTickAsync(() => player.RemoveGoodAffects());
-        player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("a dispel takes it off as it does the other buffs");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("a dispel takes it off as it does the other buffs"));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class SkillPointNamesTests(TestServer server) : IClassFixture<Test
 
         await CastAsync(bot, ESkill.FAST_ATTACK, ct);
 
-        player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("his own attack shows him");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("his own attack shows him"));
         var shown = await viewer.WaitForAsync<SpawnCharacter>(s => s.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
         (shown.Affects & flag).Should().Be(0, "he comes as a player who arrives, with no flag");
     }

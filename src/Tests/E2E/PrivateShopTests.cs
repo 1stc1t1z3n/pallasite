@@ -73,8 +73,8 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await seller.SendAsync(new ShopClose(), ct);
         await buyer.WaitForAsync<ShopEnd>(null, Timeout, ct);
         await seller.WaitForAsync<ShopSign>(s => s.Vid == ps.Vid && string.IsNullOrEmpty(s.Sign), Timeout, ct);
-        ps.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus);
-        pb.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword);
+        await server.OnTheTickAsync(() => ps.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus));
+        await server.OnTheTickAsync(() => pb.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword));
         (ps.GetPoint(EPoint.GOLD), pb.GetPoint(EPoint.GOLD)).Should().Be((400u, 700u));
 
         // what the database has: both log out and back in
@@ -88,8 +88,8 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await using var _ = s2;
         var (b2, pb2) = await EnterAsync("Comprador1", ct);
         await using var __ = b2;
-        ps2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus);
-        pb2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword);
+        await server.OnTheTickAsync(() => ps2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus));
+        await server.OnTheTickAsync(() => pb2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword));
         (ps2.GetPoint(EPoint.GOLD), pb2.GetPoint(EPoint.GOLD)).Should().Be((400u, 700u));
     }
 
@@ -118,7 +118,7 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         var (again, back) = await EnterAsync("Vendedor2", ct);
         await using var _ = again;
-        back.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword);
+        await server.OnTheTickAsync(() => back.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword));
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await seller.SendAsync(new ShopClose(), ct);
         await seller.WaitForAsync<ShopSign>(s => s.Vid == ps.Vid && string.IsNullOrEmpty(s.Sign), Timeout, ct);
         await buyer.WaitForAsync<ShopEnd>(null, Timeout, ct);
-        ps.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus);
+        await server.OnTheTickAsync(() => ps.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus));
         await seller.DisposeAsync();
         await buyer.DisposeAsync();
     }

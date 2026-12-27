@@ -41,11 +41,11 @@ public sealed class HorseNameTests
             got.Should().Be(why, name);
         }
 
-        Result(null).Sugars.Should().Be(3);
+        await server.OnTheTickAsync(() => Result(null).Sugars.Should().Be(3));
         Text? done = null;
         await server.OnTheTickAsync(async () => done = await p.NameHorseAsync("Rocket"));
         done.Should().BeNull();
-        var (name1, until1, sugars1) = (p.Player.HorseName, p.Player.HorseNameUntil, Result(null).Sugars);
+        var (name1, until1, sugars1) = await server.ReadAsync(() => (p.Player.HorseName, p.Player.HorseNameUntil, Result(null).Sugars));
         name1.Should().Be("Rocket");
         sugars1.Should().Be(2);
         until1!.Value.Should().BeCloseTo(DateTime.UtcNow.AddDays(30), TimeSpan.FromMinutes(5));
@@ -57,7 +57,7 @@ public sealed class HorseNameTests
         done.Should().BeNull();
         p.Player.HorseName.Should().Be("Bolt");
         p.Player.HorseNameUntil!.Value.Should().BeCloseTo(DateTime.UtcNow.AddDays(30), TimeSpan.FromMinutes(5));
-        Result(null).Sugars.Should().Be(1);
+        await server.OnTheTickAsync(() => Result(null).Sugars.Should().Be(1));
 
         // the end: told, and the name goes
         await server.OnTheTickAsync(() => p.Player.HorseNameUntil = DateTime.UtcNow.AddHours(-1));

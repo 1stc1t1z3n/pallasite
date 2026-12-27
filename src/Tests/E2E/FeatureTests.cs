@@ -160,7 +160,7 @@ public sealed class FeatureTests
         pt.PacketLog.Select(x => x.Packet).OfType<ChatOutcoming>().Should()
             .NotContain(x => x.MessageType == ChatMessageType.NOTICE);
 
-        server.Player("Evento1").Groups.Add(PermGroup.OperatorGroup);
+        await server.OnTheTickAsync(() => server.Player("Evento1").Groups.Add(PermGroup.OperatorGroup));
         await pt.ChatAsync("/event start 30", ct);
         await pt.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE &&
             m.Message.StartsWith("Começou o evento!") && m.Message.EndsWith("largam mais 100% de itens."), Timeout, ct);

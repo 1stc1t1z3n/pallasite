@@ -59,8 +59,8 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
         (restored.PointApplyOn, restored.ApplyValue).Should().Be(((byte)Pallasite.API.Game.Types.Entities.EPoint.ATTACK_SPEED, 10));
         restored.Duration.Should().BeInRange(1, 600, "the time left at the logout");
         var relogged = (PlayerEntity)server.Player("Afeto");
-        relogged.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
-        relogged.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(10);
+        await server.OnTheTickAsync(() => relogged.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue());
+        await server.OnTheTickAsync(() => relogged.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(10));
     }
 
     [Fact]
@@ -84,8 +84,8 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
         // as the original at death: the client is told, the book affect (512) stays
         await bot.WaitForAsync<AffectRemove>(r => r.Type == buff, HeadlessClient.DefaultTimeout, ct);
         await bot.WaitForAsync<CharacterDead>(d => d.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
-        player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
-        player.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(0);
+        await server.OnTheTickAsync(() => player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue());
+        await server.OnTheTickAsync(() => player.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(0));
 
         // and saved that way: a relog after dying does not bring the buff back
         await TestServer.WaitUntilAsync(async () =>
@@ -122,7 +122,7 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
         var seen = await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.MoveSpeed > before,
             HeadlessClient.DefaultTimeout, ct);
         seen.MoveSpeed.Should().Be(player.MovementSpeed);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.SpeedPotion, "it is used up");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.SpeedPotion, "it is used up"));
 
         // two steps back to back, more than the movement budget at the old speed holds (BurstMs of running plus the
         // slack) and less than at the new one; no step was sent since the spawn, so the budget is full
@@ -130,7 +130,7 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
                      MovementValidator.Slack) * 0.6;
         (Entity.RunSpeedPerMs(PlayerEntity.FALLBACK_RUN_ANIMATION_SPEED, player.MovementSpeed) *
          MovementValidator.BurstMs).Should().BeGreaterThan(2 * steps, "the new speed holds both steps");
-        var (startX, startY) = (player.PositionX, player.PositionY);
+        var (startX, startY) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         await RunAsync(bot, startX, startY, (int)steps, "pocao", ct);
         player.PositionX.Should().Be(startX + 2 * (int)steps);
         server.Logs.Should().NotContain(l => l.Contains("Movement of Pocao") && l.Contains("refused"));
@@ -141,7 +141,7 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
         player.PositionX.Should().BeLessThan(startX + 4 * (int)steps);
 
         // the same two steps by the neighbour, with no potion: the second one is refused
-        var (x, y) = (neighbour.PositionX, neighbour.PositionY);
+        var (x, y) = await server.ReadAsync(() => (neighbour.PositionX, neighbour.PositionY));
         await RunAsync(viewer, x, y, (int)steps, "vizinho", ct);
         server.Logs.Should().Contain(l => l.Contains("Movement of Vizinho") && l.Contains("refused (TooFast"));
         neighbour.PositionX.Should().BeLessThan(x + 2 * (int)steps);

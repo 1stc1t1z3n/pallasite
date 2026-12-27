@@ -169,7 +169,7 @@ public sealed class PrivateShopPlaceTests
         var armour = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour, Timeout, ct);
         await OpenAsync(bot, sword, ct);
         await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Timeout, ct);
-        var listed = player.Inventory.Items.Single(i => i.ItemId == TestServer.Sword);
+        var listed = await server.ReadAsync(() => player.Inventory.Items.Single(i => i.ItemId == TestServer.Sword));
         var cell = listed.Position;
 
         await bot.SendAsync(new ItemMove { FromWindow = sword.Window, FromPosition = sword.Position, ToWindow = sword.Window, ToPosition = 60, Count = 1 }, ct);

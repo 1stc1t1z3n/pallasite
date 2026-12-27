@@ -50,7 +50,7 @@ public sealed class PointChangeTests(TestServer server) : IClassFixture<TestServ
                 change.Vid.Should().Be(player.Vid);
             }
 
-            life.Should().BeLessThan(player.GetPoint(EPoint.MAX_HP), "the dog hurt it");
+            await server.OnTheTickAsync(() => life.Should().BeLessThan(player.GetPoint(EPoint.MAX_HP), "the dog hurt it"));
         }
 
         var (again, _) = await server.EnterGameAsync("ferido", "Ferido", ct);

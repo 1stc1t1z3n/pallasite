@@ -39,7 +39,7 @@ public sealed class PotionTests(TestServer server) : IClassFixture<TestServer>
         var (bot, _) = await server.EnterGameAsync("bebedor", "Bebedor", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Bebedor");
-        var maxHp = (long)player.GetPoint(EPoint.MAX_HP);
+        var maxHp = await server.ReadAsync(() => (long)player.GetPoint(EPoint.MAX_HP));
         await server.OnTheTickAsync(() => player.Health = 1);
         await server.GiveItemAsync(player, TestServer.RedPotion);
         var potion = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.RedPotion, HeadlessClient.DefaultTimeout, ct);

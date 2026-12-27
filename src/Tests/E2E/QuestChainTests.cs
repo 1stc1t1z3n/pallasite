@@ -389,7 +389,7 @@ public sealed class QuestChainTests
             if (arrow is not { } place) return;
             (await UntilAsync(() => _deleted.GetValueOrDefault(place) > before && ShownArrows().Contains(place) && _create[place].Type == TargetCreate.Character))
                 .Should().BeTrue("the place is taken away when he arrives, and the arrow goes over the person");
-            ArrowIsOn(person).Should().BeTrue();
+            await server.OnTheTickAsync(() => ArrowIsOn(person).Should().BeTrue());
         }
 
         private async Task GoNearAsync(MonsterEntity person)

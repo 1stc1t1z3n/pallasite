@@ -30,11 +30,11 @@ public sealed class StanceSkillTests(TestServer server) : IClassFixture<TestServ
         return (bot, player, dog);
     }
 
-    private static async Task CastAsync(HeadlessClient bot, PlayerEntity player, ESkill skill, CancellationToken ct)
+    private async Task CastAsync(HeadlessClient bot, PlayerEntity player, ESkill skill, CancellationToken ct)
     {
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)skill, TargetVid = 0 }, ct);
         await bot.SyncAsync(ct);
-        player.HasAffect((uint)skill).Should().BeTrue();
+        await server.OnTheTickAsync(() => player.HasAffect((uint)skill).Should().BeTrue());
     }
 
     // what each of so many hits of 100 took from the player

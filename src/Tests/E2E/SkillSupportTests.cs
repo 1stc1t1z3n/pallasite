@@ -63,13 +63,13 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
         await server.OnTheTickAsync(() => otherPlayer.Empire = healerPlayer.Empire == EEmpire.JINNO ? EEmpire.SHINSOO : EEmpire.JINNO);
         await healer.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWIFTNESS, TargetVid = (int)otherPlayer.Vid }, ct);
         await healer.SyncAsync(ct);
-        otherPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("another kingdom: refused");
-        healerPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("and not paid for");
+        await server.OnTheTickAsync(() => otherPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("another kingdom: refused"));
+        await server.OnTheTickAsync(() => healerPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("and not paid for"));
 
         await server.OnTheTickAsync(() => otherPlayer.Empire = healerPlayer.Empire);
         await healer.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWIFTNESS, TargetVid = (int)otherPlayer.Vid }, ct);
         await healer.SyncAsync(ct);
-        otherPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeTrue("same kingdom, in view and in reach, no party needed");
+        await server.OnTheTickAsync(() => otherPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeTrue("same kingdom, in view and in reach, no party needed"));
     }
 
     [Fact]
@@ -84,8 +84,8 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
 
         await healer.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWIFTNESS, TargetVid = (int)friendPlayer.Vid }, ct);
         await healer.SyncAsync(ct);
-        friendPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeTrue();
-        healerPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse();
+        await server.OnTheTickAsync(() => friendPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeTrue());
+        await server.OnTheTickAsync(() => healerPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse());
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
         await healer.SyncAsync(ct);
 
         friendPlayer.IsPoisoned.Should().BeFalse();
-        friendPlayer.HasAffect(209).Should().BeFalse("the client's poison affect goes too");
+        await server.OnTheTickAsync(() => friendPlayer.HasAffect(209).Should().BeFalse("the client's poison affect goes too"));
         friendPlayer.Health.Should().BeGreaterThan(before, "50 HP back");
     }
 
@@ -127,9 +127,9 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
             player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
             player.RemoveGoodAffects();
         });
-        player.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse();
-        player.HasAffect(200).Should().BeFalse("the speed potion goes too");
-        player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse());
+        await server.OnTheTickAsync(() => player.HasAffect(200).Should().BeFalse("the speed potion goes too"));
+        await server.OnTheTickAsync(() => player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue());
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
 
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.FLAME_SPIRIT, TargetVid = 0 }, ct);
         await bot.SyncAsync(ct);
-        player.HasAffect((uint)ESkill.FLAME_SPIRIT).Should().BeTrue();
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.FLAME_SPIRIT).Should().BeTrue());
         dog.Health.Should().Be((int)dog.Proto.Hp, "nothing is hit before its first strike");
 
         // a packet of its hits is no way to hurt with it
@@ -192,7 +192,7 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
 
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.FLAME_SPIRIT, TargetVid = 0 }, ct);
         await bot.SyncAsync(ct);
-        player.HasAffect((uint)ESkill.FLAME_SPIRIT).Should().BeFalse("used again, it goes off");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.FLAME_SPIRIT).Should().BeFalse("used again, it goes off"));
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
 
         await healer.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWIFTNESS, TargetVid = (int)redPlayer.Vid }, ct);
         await healer.SyncAsync(ct);
-        redPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("somebody in a duel gets nothing from outside");
+        await server.OnTheTickAsync(() => redPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("somebody in a duel gets nothing from outside"));
 
         // out of the view of the user
         await server.OnTheTickAsync(() => bluePlayer.PositionX = healerPlayer.PositionX + 20000);
@@ -245,6 +245,6 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
         await server.OnTheTickAsync(() => farPlayer.PositionX = healerPlayer.PositionX + 20000);
         await healer.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWIFTNESS, TargetVid = (int)farPlayer.Vid }, ct);
         await healer.SyncAsync(ct);
-        farPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("too far to be seen");
+        await server.OnTheTickAsync(() => farPlayer.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse("too far to be seen"));
     }
 }

@@ -51,7 +51,7 @@ public sealed class SecondLoginSaveTests
         old.Closing.IsCompleted.Should().BeTrue("the older connection ended before the second read");
         using var scope = server.Services.CreateScope();
         var saved = await scope.ServiceProvider.GetRequiredService<IPlayerManager>().GetPlayerAsync(character.Id);
-        (saved!.PositionX, saved.PositionY).Should().Be((X, Y), "what the older session saved is what the character has");
+        await server.OnTheTickAsync(() => (saved!.PositionX, saved.PositionY).Should().Be((X, Y), "what the older session saved is what the character has"));
         var read = other.Characters.CharacterList.First(c => c.Name == "Twice");
         (read.PositionX, read.PositionY).Should().Be((X, Y), "the second login read the older session's save");
     }

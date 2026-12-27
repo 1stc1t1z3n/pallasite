@@ -26,7 +26,7 @@ public sealed class BoxTests(TestServer server) : IClassFixture<TestServer>
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
 
         player.Player.Gold.Should().Be(gold + 777);
-        player.Inventory.Items.Select(i => i.ItemId).Should().Equal(TestServer.Sword);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Select(i => i.ItemId).Should().Equal(TestServer.Sword));
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         using var scope = server.Services.CreateScope();
         var log = scope.ServiceProvider.GetRequiredService<IMovementRepository>();

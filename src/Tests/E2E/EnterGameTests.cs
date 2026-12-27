@@ -138,7 +138,7 @@ public sealed class EnterGameTests
             server.Logs.Should().Contain(m => m.Contains("failed in entry"));
             Volatile.Read(ref saves).Should().Be(1);
             server.World.GetPlayer("Entrada").Should().BeNull();
-            (entity.Map, entity.LastQuadTree).Should().Be((null, null));
+            await server.OnTheTickAsync(() => (entity.Map, entity.LastQuadTree).Should().Be((null, null)));
             await server.OnTheTickAsync(() => map.Entities.Should().NotContain(entity));
         }
 
@@ -146,7 +146,7 @@ public sealed class EnterGameTests
         await using var __ = again;
         var back = (PlayerEntity)server.Player("Entrada");
         await TestServer.WaitUntilAsync(() => Task.FromResult(back.Map is not null), "the player is on the map", ct);
-        (back.PositionX, back.PositionY).Should().Be((x, y));
+        await server.OnTheTickAsync(() => (back.PositionX, back.PositionY).Should().Be((x, y)));
     }
 
     // The saved position is in no map of this core: the player is not placed, so nothing of the entry goes on

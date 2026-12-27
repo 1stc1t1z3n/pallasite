@@ -114,7 +114,7 @@ public sealed class PortalTests
         (warp.PositionX, warp.PositionY).Should().Be((ArriveX, ArriveY));
         var player = (PlayerEntity)server.Player("Portal1");
         player.SpawnedOn!.Name.Should().Be(Other);
-        (player.PositionX, player.PositionY).Should().Be((ArriveX, ArriveY));
+        await server.OnTheTickAsync(() => (player.PositionX, player.PositionY).Should().Be((ArriveX, ArriveY)));
         await bot.MoveToAsync(ArriveX - 300, ArriveY, ct); // away from the portal back
         await bot.SyncAsync(ct);
         player.WarpTo.Should().BeNull("the arrival does not send him back");
@@ -144,7 +144,7 @@ public sealed class PortalTests
         var shown = await bot.WaitForAsync<SpawnCharacter>(x => x.Vid == player.Vid && x.PositionX == InsideX, HeadlessClient.DefaultTimeout, ct);
         shown.PositionY.Should().Be(InsideY);
         await bot.SyncAsync(ct);
-        (player.PositionX, player.PositionY, player.Map!.Name).Should().Be((InsideX, InsideY, TestServer.MapName));
+        await server.OnTheTickAsync(() => (player.PositionX, player.PositionY, player.Map!.Name).Should().Be((InsideX, InsideY, TestServer.MapName)));
         bot.PacketLog.Should().NotContain(x => x.Packet is Warp);
         await bot.MoveToAsync(InsideX + 300, InsideY, ct); // the server and the client agree on where he is
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == InsideX + 300), "he walks on from there", ct);

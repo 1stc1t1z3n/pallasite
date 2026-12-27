@@ -232,8 +232,8 @@ public sealed class DungeonTowerTests
         await UntilAsync(server, () => P(0).Inventory.Items.Any(i => i.ItemId == Chest), "the chest in the bag", ct);
 
         await Task.WhenAll(Enumerable.Range(0, 3).Select(i => server.FollowWarpAsync(names[i].ToLowerInvariant(), bots[i], names[i], ct, TimeSpan.FromSeconds(30))));
-        for (var i = 0; i < 3; i++) (P(i).CopyPlace, P(i).SpawnedOn).Should().Be((null, open));
-        P(0).Inventory.Items.Should().Contain(i => i.ItemId == Chest).And.NotContain(i => i.IsKey || i.ItemId == Key || i.ItemId == Chart);
+        for (var i = 0; i < 3; i++) await server.OnTheTickAsync(() => (P(i).CopyPlace, P(i).SpawnedOn).Should().Be((null, open)));
+        await server.OnTheTickAsync(() => P(0).Inventory.Items.Should().Contain(i => i.ItemId == Chest).And.NotContain(i => i.IsKey || i.ItemId == Key || i.ItemId == Chart));
     }
 
     private const string Short = """
@@ -264,7 +264,7 @@ public sealed class DungeonTowerTests
         await server.FollowWarpAsync("curto1", a, "Curto1", ct);
         var manager = server.Services.GetRequiredService<DungeonManager>();
         var world = (World)server.World;
-        world.Copies.Should().ContainSingle();
+        await server.OnTheTickAsync(() => world.Copies.Should().ContainSingle());
 
         await server.FollowWarpAsync("curto1", a, "Curto1", ct, TimeSpan.FromSeconds(40));
 

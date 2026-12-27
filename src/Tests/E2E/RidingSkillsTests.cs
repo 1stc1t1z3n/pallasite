@@ -49,14 +49,14 @@ public sealed class RidingSkillsTests
         async Task ReadAsync(Text said, params object[] args)
         {
             var wait = bot.WaitForAsync<ChatOutcoming>(m => m.Message == said.Format(Language.Pt, args), Timeout, ct);
-            var manual = p.Inventory.Items.ToArray().First(i => i.ItemId == TestServer.RidingManual);
+            var manual = await server.ReadAsync(() => p.Inventory.Items.ToArray().First(i => i.ItemId == TestServer.RidingManual));
             await bot.SendAsync(new ItemUse { Window = manual.Window, Position = (ushort)manual.Position }, ct);
             await wait;
         }
 
         // below the level: refused, the manual stays
         await ReadAsync(Texts.Horse.ManualNeedLevel, 50);
-        Manuals().Should().Be(4);
+        await server.OnTheTickAsync(() => Manuals().Should().Be(4));
 
         // a win: the manual is used up, one point, and the wait starts
         await server.OnTheTickAsync(() =>
@@ -65,15 +65,15 @@ public sealed class RidingSkillsTests
             p.RollInclusive = (min, _) => min; // the d100 gives 1 and the hours the lowest
         });
         await ReadAsync(Texts.Horse.ManualWon);
-        Manuals().Should().Be(3);
+        await server.OnTheTickAsync(() => Manuals().Should().Be(3));
         p.RidingPoints.Should().Be(1);
 
         // the wait: refused, the manual stays
         var waiting = bot.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Ainda tens de esperar", StringComparison.Ordinal), Timeout, ct);
-        var again = p.Inventory.Items.ToArray().First(i => i.ItemId == TestServer.RidingManual);
+        var again = await server.ReadAsync(() => p.Inventory.Items.ToArray().First(i => i.ItemId == TestServer.RidingManual));
         await bot.SendAsync(new ItemUse { Window = again.Window, Position = (ushort)again.Position }, ct);
         await waiting;
-        Manuals().Should().Be(3);
+        await server.OnTheTickAsync(() => Manuals().Should().Be(3));
 
         // the book that skips a wait works here; a lost read uses the manual up, gives nothing and does not start the wait
         await server.OnTheTickAsync(() =>
@@ -82,9 +82,9 @@ public sealed class RidingSkillsTests
             p.RollInclusive = (min, max) => max == 100 ? 100 : min;
         });
         await ReadAsync(Texts.Horse.ManualFailed);
-        Manuals().Should().Be(2);
+        await server.OnTheTickAsync(() => Manuals().Should().Be(2));
         p.RidingPoints.Should().Be(1);
-        p.HasAffect(PlayerSkills.NoBookDelayAffect).Should().BeFalse();
+        await server.OnTheTickAsync(() => p.HasAffect(PlayerSkills.NoBookDelayAffect).Should().BeFalse());
 
         // spending the point: level 1 of Horseback Slash
         await bot.ChatAsync("/skillup 137", ct);
@@ -113,7 +113,7 @@ public sealed class RidingSkillsTests
             foreach (var s in new[] { ESkill.HORSE_WILD_ATTACK, ESkill.HORSE_CHARGE, ESkill.HORSE_ESCAPE }) p.Skills.SetLevel(s, ESkillLevel.MASTER_M1);
         });
         await ReadAsync(Texts.Horse.ManualAllDone);
-        Manuals().Should().Be(2);
+        await server.OnTheTickAsync(() => Manuals().Should().Be(2));
     }
 
     /// <summary>On a military horse with a row set, the hit goes through the ordinary pipeline: Horseback Slash on a monster, the ninja's Arrow Storm shot at one</summary>

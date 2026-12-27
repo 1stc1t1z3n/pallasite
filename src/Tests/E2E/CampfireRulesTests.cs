@@ -80,7 +80,7 @@ public sealed class CampfireRulesTests
         await bot.SyncAsync(ct);
         await Task.Delay(700, ct); // the refusal is a line of text: its words belong to the rule that refuses (the place, or a match)
         player.Campfire.Should().BeNull("no fire");
-        player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, item), "the item stays");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, item), "the item stays"));
         var fires = 0;
         await server.OnTheTickAsync(() => fires = player.Map!.Entities.OfType<MonsterEntity>().Count(m => m.CampfireOf is not null));
         fires.Should().Be(0);
@@ -173,7 +173,7 @@ public sealed class CampfireRulesTests
         var fire = await LightAsync(server, bot, player, ct);
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 150, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Wait, ct);
-        var (health, experience) = (fire.Health, player.Player.Experience);
+        var (health, experience) = await server.ReadAsync(() => (fire.Health, player.Player.Experience));
 
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWORD_SPIN, TargetVid = 0 }, ct); // the area covers the fire and the dog
         await bot.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.SWORD_SPIN }, ct);
@@ -229,7 +229,7 @@ public sealed class CampfireRulesTests
         var left = 0;
         await server.OnTheTickAsync(() => left = map.Entities.Count(e => e is MonsterEntity { Proto.Id: TestServer.CampfireNpc }));
         left.Should().Be(0, "it is not put back, and it left no item on the ground");
-        map.Entities.Should().NotContain(e => ReferenceEquals(e, fire));
+        await server.OnTheTickAsync(() => map.Entities.Should().NotContain(e => ReferenceEquals(e, fire)));
     }
 
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Fire, ItemInstance Fish)> GrillSceneAsync(string extras, CancellationToken ct)
@@ -311,6 +311,6 @@ public sealed class CampfireRulesTests
 
         await FishingTests.SaysAsync(bot, Texts.Angling.CampfireNotFish, ct);
         await server.OnTheTickAsync(() => NothingChanged(player, fish));
-        player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, bait) && i.Count == 5);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, bait) && i.Count == 5));
     }
 }

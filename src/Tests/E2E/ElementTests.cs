@@ -42,7 +42,7 @@ public sealed class ElementTests(TestServer server) : IClassFixture<TestServer>
         await bot.WaitForAsync<CharacterPoints>(p => p.Points[140] == 20, HeadlessClient.DefaultTimeout, ct);
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
-        var defence = (int)dog.GetPoint(EPoint.DEFENCE_GRADE);
+        var defence = await server.ReadAsync(() => (int)dog.GetPoint(EPoint.DEFENCE_GRADE));
 
         var plain = (await bot.AttackAsync(dog.Vid, ct)).Damage;
         Dog.RaceFlag = (uint)ERaceFlags.ATTACK_ELEC;
@@ -76,8 +76,8 @@ public sealed class ElementTests(TestServer server) : IClassFixture<TestServer>
         await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
         await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.RESIST_FIRE] == 50,
             HeadlessClient.DefaultTimeout, ct);
-        var defence = (int)(player.GetPoint(EPoint.DEFENCE_GRADE) * (100 + player.GetPoint(EPoint.DEFENCE_BONUS)) /
-                            100);
+        var defence = await server.ReadAsync(() => (int)(player.GetPoint(EPoint.DEFENCE_GRADE) * (100 + player.GetPoint(EPoint.DEFENCE_BONUS)) /
+                            100));
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
 

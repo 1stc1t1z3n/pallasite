@@ -160,7 +160,7 @@ public sealed class NewcomerQuestTests
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Cães Selvagens que faltam: 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
         await bot.ContinueQuestAsync(ct);
-        server.Player("Recem").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5, "given once");
+        await server.OnTheTickAsync(() => server.Player("Recem").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5, "given once"));
 
         // a dog that was called does not count; five that were not do, then leaving
         await KillDogsAsync(server, bot, 1, ct, called: true);
@@ -219,7 +219,7 @@ public sealed class NewcomerQuestTests
         await bot.ContinueQuestAsync(ct);
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Não tens espaço", "the step did not move");
         await bot.ContinueQuestAsync(ct);
-        player.Inventory.Items.Any(i => i.ItemId == TestServer.NewcomerPotion).Should().BeFalse();
+        await server.OnTheTickAsync(() => player.Inventory.Items.Any(i => i.ItemId == TestServer.NewcomerPotion).Should().BeFalse());
     }
 
     [Fact]
@@ -284,11 +284,11 @@ public sealed class NewcomerQuestTests
                 await bot.ReadQuestAsync(Timeout, ct);
                 await bot.ContinueQuestAsync(ct);
                 await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "hunting"), "the potions are given and the hunt begins", ct);
-                player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5);
+                await server.OnTheTickAsync(() => player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5));
                 break;
             case "hunting" when dogs < Newcomer.Dogs:
                 after.Name.Should().Be("hunting");
-                after.GetFlag("dogs").Should().Be(dogs, "what he had stays");
+                await server.OnTheTickAsync(() => after.GetFlag("dogs").Should().Be(dogs, "what he had stays"));
                 break;
             default:
                 await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "done"), "the saved hunt is paid", ct);

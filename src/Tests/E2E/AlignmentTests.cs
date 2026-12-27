@@ -82,7 +82,7 @@ public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer
         var said = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Items.ZenBeanNotNeeded.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new ItemUse { Window = keptSlot.Window, Position = keptSlot.Position }, ct);
         await said;
-        player.Inventory.Items.Should().Contain(kept);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(kept));
         player.Alignment.Should().Be(0);
 
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();

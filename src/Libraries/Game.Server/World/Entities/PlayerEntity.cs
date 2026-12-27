@@ -548,6 +548,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         PositionY = player.PositionY;
         _movement = new MovementValidator(PositionX, PositionY);
         _simulation = serviceProvider.GetService<SimulationThread>();
+        if (Inventory is Inventory bag) bag.Holder = this;
         FeatureEvents = serviceProvider.GetService<Features.GameEvents>() ?? new Features.GameEvents();
         QuickSlotBar = ActivatorUtilities.CreateInstance<QuickSlotBar>(_scope.ServiceProvider, this);
         Skills = ActivatorUtilities.CreateInstance<PlayerSkills>(_scope.ServiceProvider, this);
@@ -645,9 +646,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         this.SendPoints();
     }
 
+    /// <summary>
+    /// Debug builds: a read of what the tick changes in several steps (a list, a sum) throws on another thread. A player that is not on a map yet
+    /// is left out: the load builds him, and no tick has him
+    /// </summary>
+    [System.Diagnostics.Conditional("DEBUG")]
+    internal void AssertReadOnTick(string what)
+    {
+        if (Map is not null) _simulation?.AssertTick(what);
+    }
+
     /// <summary>Equipment bonus plus affect bonus for one apply type</summary>
-    internal int GetBonus(EApplyType applyOn) => _equipmentBonus[(byte)applyOn] +
-        (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
+    internal int GetBonus(EApplyType applyOn)
+    {
+        AssertReadOnTick("GetBonus read outside the tick"); // Debug only: the sums are cleared and added again
+        return _equipmentBonus[(byte)applyOn] + (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
+    }
 
     /// <summary>The timed experience bonuses as they count: cut to the limit when read, so the sum kept stays true (docs/design/experience-fish.md)</summary>
     private int TimedExperienceBonus()
@@ -5761,8 +5775,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>An affect of this type, on <paramref name="applyOn"/> if given</summary>
-    internal bool HasAffect(uint type, EApplyType? applyOn = null) =>
-        _activeAffects.Exists(a => a.Type == type && (applyOn is null || a.ApplyOn == applyOn));
+    internal bool HasAffect(uint type, EApplyType? applyOn = null)
+    {
+        AssertReadOnTick("HasAffect read outside the tick"); // Debug only: a walk of a list the tick changes
+        return _activeAffects.Exists(a => a.Type == type && (applyOn is null || a.ApplyOn == applyOn));
+    }
 
     /// <summary>Remove every non-passive affect of the given type (e.g. all buffs of one skill).</summary>
     /// <returns>True if at least one affect was removed.</returns>
