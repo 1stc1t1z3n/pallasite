@@ -137,12 +137,30 @@ internal sealed partial class ScriptCompiler
                 Fault(at, "plural", $"'{plural.Groups[1].Value}' stands before a name of the game, and those are for one. Write your own words: {{{plural.Groups[2].Value}|...}}.", warning: true);
         }
 
+        foreach (System.Text.RegularExpressions.Match bare in BareName().Matches(en.Text)) Bare(en, bare.Groups[1].Value, bare.Groups[2].Value);
         foreach (var mark in ptMarks.Except(enMarks)) Fault(en, "one_language", $"the English text does not have {mark}, which the Portuguese one has. Is it on purpose?", warning: true);
         foreach (var mark in enMarks.Except(ptMarks)) Fault(pt, "one_language", $"the Portuguese text does not have {mark}, which the English one has. Is it on purpose?", warning: true);
         _length[key] = (Shown(pt, ptTemplate, "Portuguese", text.Args, 0), Shown(en, enTemplate, "English", text.Args, 1));
         Room(text, use, pt, en);
         return text;
     }
+
+    /// <summary>A name of the game with no words of its own in an English text: the check says what it shows, when it has the data</summary>
+    private void Bare(Token en, string kind, string name)
+    {
+        var (of, numbers) = kind switch
+        {
+            "item" => (MarkKind.Item, _items[name]),
+            "npc" => (MarkKind.Npc, _npcs[name]),
+            _ when _byLevel.TryGetValue(name, out var levels) => (MarkKind.Monster, levels[0].Words is null ? levels[0].Monsters : []),
+            _ => (MarkKind.Monster, _monsters[name]),
+        };
+        var pointer = $"/bare/{kind}:{name}"; // said once in a quest, however often it stands there
+        if (numbers.Length > 0 && _places.TryAdd(pointer, ScriptReader.Place(en.Line, en.Column))) _bare.Add(new ScriptBareName(of, numbers[0], $"{kind}:{name}", pointer, _byLevel.ContainsKey(name) && kind == "monster"));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{(monster|item|npc):([^}|]+)\}")]
+    private static partial System.Text.RegularExpressions.Regex BareName();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\p{L})(os|as|uns|umas|dos|das|nos|nas|aos|às|pelos|pelas|estes|estas|esses|essas|aqueles|aquelas|these|those|many|several)\s+\*?\{((?:monster|item|npc):[^}|]+)\}",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
@@ -246,8 +264,9 @@ internal sealed partial class ScriptCompiler
             switch (kind)
             {
                 case "item" when Known(_items, word, "item") is { Length: > 1 } each:
-                    if (words.Length > 0) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another item for each class, so the game says its name: {{item:{name}}}.");
-                    Place(body, new ScriptArg(null, null) { Item = each });
+                    names.Add($"item:{name}");
+                    if (words.Length > 0) into.Append(words[1..]); // one word for the item of every class: "armour"
+                    else Place(body, new ScriptArg(null, null) { Item = each });
                     break;
                 case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")[0]}{words}}}"); break;
                 case "monster" when _byLevel.TryGetValue(name, out var levels):
@@ -261,7 +280,10 @@ internal sealed partial class ScriptCompiler
                     else into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{npc:{person}}}"); // the game's own name for him
                     break;
                 case "key": into.Append('{').Append(body).Append('}'); break;
-                case "count": into.Append(Known(_goals, word, "goal").Goal.Count); break;
+                case "count":
+                    if (bar >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"{{count:{name}}} takes no words: it is always the same number, so write the word beside it.");
+                    into.Append(Known(_goals, word, "goal").Goal.Count);
+                    break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
                     var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null);

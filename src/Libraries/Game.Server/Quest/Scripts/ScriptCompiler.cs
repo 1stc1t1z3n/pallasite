@@ -53,6 +53,7 @@ internal sealed partial class ScriptCompiler
     private readonly List<PayAct> _pays = [];
     private readonly HashSet<string> _reads = new(StringComparer.Ordinal); // the quests that a condition names
     private readonly HashSet<string> _maps = new(StringComparer.Ordinal);
+    private readonly List<ScriptBareName> _bare = [];
     private int _acts, _words;
     private bool _tooLong, _failed;
 
@@ -309,7 +310,7 @@ internal sealed partial class ScriptCompiler
         var script = new ScriptDefinition
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
-            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Rest = begin.Rest, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),

@@ -1,5 +1,11 @@
 using System.Text.Json;
 using AwesomeAssertions;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.Content;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Quest.Files;
 
 namespace Game.Tests;
@@ -78,6 +84,68 @@ public sealed class QuestCheckTests : IDisposable
         await QuestCheck.RunAsync(["--check-quests", Path.Combine(_folder, "q_map.quest"), "--data", _folder, "--text"], output, TestContext.Current.CancellationToken);
 
         output.ToString().Should().Contain("'map is vilage' is never true").And.NotContain("'map is village'").And.Contain("line 6");
+    }
+
+    /// <summary>The data has one name for all languages: the check says which one an English text shows. It never stops anything</summary>
+    [Fact]
+    public void ANameOfTheDataInAnEnglishText_IsAWarning_WithTheData()
+    {
+        const string Quest = """
+            // Names with words of their own and without.
+            quest q_names "Nomes" | "Names"
+            npc captain = 20355
+            npc guard = 20354
+            item cap = by class {
+                warrior 1
+                ninja 2
+                sura 3
+                shaman 4
+            }
+            monster prey = by level {
+                to 9: 101
+                above: 102
+            }
+            start {
+                from captain
+                offer {
+                    say()
+                    say()
+                    captain: "Fala com o {npc:guard}. Um {item:cap}." | "Talk to the {npc:guard|Guard}. A {item:cap|cap}."
+                    captain: "Há {monster:prey}." | "There is {monster:prey}."
+                }
+            }
+            step hunt {
+                goal kills: kill 1 prey "Matar" | "Slay"
+                on done {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+            piece say() {
+                captain: "Fala com o {npc:guard|Guarda}. Um {item:cap}." | "Talk to the {npc:guard}. A {item:cap}."
+            }
+            """;
+        var monsters = Substitute.For<IMonsterManager>();
+        monsters.GetMonster(Arg.Any<uint>()).Returns(c => new MonsterData { Type = c.Arg<uint>() > 20000 ? EEntityType.NPC : EEntityType.MONSTER, TranslatedName = c.Arg<uint>() == 20354 ? "Guarda da Cidade" : "Lobo" });
+        var files = new[] { ("q_names.quest", System.Text.Encoding.UTF8.GetBytes(Quest)) };
+
+        var without = new ContentReport();
+        QuestCheck.Check(files, null, null, new QuestLimits(), without);
+        without.Faults.Should().BeEmpty();
+
+        var report = new ContentReport();
+        QuestCheck.Check(files, monsters, null, new QuestLimits(), report);
+        var names = report.Faults.Where(f => f.Code == "data_name").ToArray();
+        names.Select(f => f.Message).Should().BeEquivalentTo(
+            "'{npc:guard}' shows 'Guarda da Cidade' in the English text too. If that is not its English name, write your own words: {npc:guard|...}.",
+            "'{monster:prey}' shows 'Lobo' in the English text too. If that is not its English name, write words at the end of each line of its 'by level'.");
+        names.Should().OnlyContain(f => f.Severity == "warning");
+
+        var many = Enumerable.Range(0, 80).Select(i => ($"q_{i}.quest", System.Text.Encoding.UTF8.GetBytes(Quest.Replace("q_names", $"q_{i}", StringComparison.Ordinal).Replace("from captain", $"from captain\n    level {i + 1} to {i + 1}", StringComparison.Ordinal)))).ToArray();
+        var full = new ContentReport();
+        QuestCheck.Check(many, monsters, null, new QuestLimits(), full);
+        full.Faults.Should().Contain(f => f.Code == "data_name").And.NotContain(f => f.Code == ContentCodes.TooManyFaults);
     }
 
     [Fact]

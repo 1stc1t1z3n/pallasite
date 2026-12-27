@@ -99,5 +99,5 @@ piece errand() {
 
 piece wear_it() {
     armor: @armor.hello "Um elmo não faz um guerreiro, mas ajuda-o a chegar a velho. Toma, é para ti: {item:helmet}. Abre o inventário e clica nele com o botão direito para o pores. Depois volta a falar comigo." |
-        "A helmet does not make a warrior, but it helps him grow old. Here, this is for you: {item:helmet}. Open the bag and right-click it to put it on. Then come back and talk to me."
+        "A helmet does not make a warrior, but it helps him grow old. Here, this {item:helmet|helmet} is for you. Open the bag and right-click it to put it on. Then come back and talk to me."
 }

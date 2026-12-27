@@ -15,6 +15,9 @@ internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? By
     public IEnumerable<ScriptText> All => (ByClass ?? ByKingdom)?.SelectMany(t => t.All) ?? [this];
 }
 
+/// <summary><paramref name="Number"/>: what the mark names, the first when it may be several. <paramref name="Pointer"/>: its place, for <see cref="Files.QuestDefinition.PlaceOf"/></summary>
+internal sealed record ScriptBareName(MarkKind Kind, uint Number, string Mark, string Pointer, bool ByLevel);
+
 /// <summary>An entry of <c>by level</c>: the monsters up to a level (0 in the last one: every level above) and, when the script has them, the words for them</summary>
 internal sealed record ScriptLevel(int Max, uint[] Monsters, ScriptText? Words)
 {
@@ -162,6 +165,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>The maps that a condition names: the check says when the realm has none of that name</summary>
     public required string[] Maps { get; init; }
+
+    /// <summary>The names of the game that stand in an English text without words of their own</summary>
+    public required ScriptBareName[] BareNames { get; init; }
     public required Act[] Offer { get; init; }
     public required Act[]? Accepted { get; init; }
     public required ScriptText? Accept { get; init; }
