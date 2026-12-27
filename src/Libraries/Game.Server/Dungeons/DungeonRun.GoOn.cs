@@ -55,7 +55,7 @@ internal sealed partial class DungeonRun
     {
         foreach (var entity in Copy.Entities)
         {
-            if (entity is PlayerEntity player && HasLevel(player, goOn)) return true;
+            if (entity is PlayerEntity { Dead: false } player && HasLevel(player, goOn)) return true; // a party of the dead goes nowhere by itself
         }
 
         return false;
@@ -79,7 +79,13 @@ internal sealed partial class DungeonRun
     {
         try
         {
-            if (player.GetQuestInstance<InternalQuest>() is not { AskedByServer: false } quest) return;
+            if (player.GetQuestInstance<InternalQuest>() is not { } quest) return;
+            if (quest.AskedByServer || player.CurrentQuest is not null)
+            {
+                player.SendText(Texts.Dungeons.RestBusy); // a second question would take the place of the first
+                return;
+            }
+
             var language = player.Language;
             var phase = Phase;
             if (await quest.AskAsync([Texts.Dungeons.RestAsk.Format(language)], Texts.Dungeons.RestGo.Format(language),
@@ -96,6 +102,6 @@ internal sealed partial class DungeonRun
     /// <summary>Yes: asked again of the one who says it, for he may have died, left or lost the level since the click</summary>
     internal void SaidGoOn(PlayerEntity player)
     {
-        if (Rest is { } goOn && !player.Dead && player.SpawnedOn == Copy && player.WarpTo is null && HasLevel(player, goOn)) _goOn = true;
+        if (Rest is { } goOn && !player.Dead && player.SpawnedOn == Copy && player.WarpTo is null && !player.IsGone && !player.LeftTheGame && HasLevel(player, goOn)) _goOn = true;
     }
 }

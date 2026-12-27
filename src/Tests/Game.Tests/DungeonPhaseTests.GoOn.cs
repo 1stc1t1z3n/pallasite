@@ -2,8 +2,11 @@ using Pallasite.Game;
 using AwesomeAssertions;
 using Pallasite;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Core.Models;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Quest;
 using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Game.Tests;
 
@@ -113,6 +116,91 @@ public sealed partial class DungeonPhaseTests
         Step(run, 150_000).Should().BeFalse("the count of acts begins with the floor");
     }
 
+    /// <summary>Two rests before the floor, and a player of the level with the question of the first one open</summary>
+    private (DungeonRun Run, Map Copy, PlayerEntity Player) Asked()
+    {
+        var (run, copy) = Make(File($$""" "timeLimitSeconds": 3600, "phases": [ {{RestPhase}}, {{RestPhase}}, {{Floor(450)}} ] """));
+        var player = Player(copy, 40);
+        player.Quests[typeof(InternalQuest).FullName!] = new InternalQuest(new QuestState(), player);
+        Step(run);
+        run.TalkGoOn(player);
+        player.CurrentQuest.Should().NotBeNull("the question is open");
+        return (run, copy, player);
+    }
+
+    private static void Yes(PlayerEntity player) => player.CurrentQuest?.Answer(0);
+
+    [Fact]
+    public void AYes_GoesOnByOneRest()
+    {
+        var (run, _, player) = Asked();
+
+        Yes(player);
+        Step(run);
+
+        (run.Phase, run.Now).Should().Be((1, DungeonRun.Stage.Resting));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheYesAndTheEndOfTheWait_InOneTick_MoveByExactlyOne(bool yesFirst)
+    {
+        var (run, _, player) = Asked();
+
+        if (yesFirst) Yes(player);
+        Step(run, 600_000);
+        if (!yesFirst) Yes(player); // an answer to the rest that just ended
+        Step(run);
+        Step(run);
+
+        (run.Phase, run.Now).Should().Be((1, DungeonRun.Stage.Resting));
+    }
+
+    [Theory]
+    [InlineData("died")]
+    [InlineData("left")]
+    [InlineData("level")]
+    public void AYesFromOneWhoMayNoLongerSay_ChangesNothing(string since)
+    {
+        var (run, _, player) = Asked();
+        var quest = player.CurrentQuest!;
+
+        if (since == "died") player.Die();
+        else if (since == "left") _ = _tick.World.DespawnPlayerAsync(player);
+        else player.SetPoint(EPoint.LEVEL, 39);
+        _tick.Tick();
+        quest.Answer(0);
+        Step(run);
+
+        (run.Phase, run.Now).Should().Be((0, DungeonRun.Stage.Resting));
+    }
+
+    [Fact]
+    public void AClickWithTheQuestionOpen_IsToldSo()
+    {
+        var (run, _, player) = Asked();
+        var before = Heard(player, "question you have open");
+
+        run.TalkGoOn(player);
+
+        (Heard(player, "question you have open") - before).Should().Be(1);
+    }
+
+    [Fact]
+    public void AtTheTime_TheDeadOfTheLevelDoNotCount()
+    {
+        var (run, copy) = OnTheRestFloor();
+        var high = Player(copy, 40);
+        Player(copy, 10);
+        Step(run);
+        high.Die();
+
+        Step(run, 601_000).Should().BeTrue();
+
+        run.Phase.Should().Be(0);
+    }
+
     [Fact]
     public void ARestFloor_IsRead_AndAWrongOneStopsTheStart()
     {
@@ -157,6 +245,7 @@ public sealed partial class DungeonPhaseTests
         player.Dead.Should().BeFalse();
         (player.PositionX, player.PositionY).Should().Be((x, y));
         player.GetPoint(EPoint.HP).Should().Be(50);
+        player.ReviveProtected.Should().BeTrue("the ordinary short protection");
         run.DeathsOf(player.Player.Id).Should().Be(1, "a death is a death");
 
         player.Die();

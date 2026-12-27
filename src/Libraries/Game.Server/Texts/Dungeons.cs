@@ -134,6 +134,9 @@ public static partial class Texts
         public static readonly Text RestNobody = new("dungeon.rest-nobody",
             "Não há ninguém de nível {0} para seguir. A dungeon fecha.", "Nobody of level {0} is here to go on. The dungeon closes.");
 
+        public static readonly Text RestBusy = new("dungeon.rest-busy",
+            "Fecha primeiro a janela ou a pergunta que tens aberta.", "Close the window or the question you have open first.");
+
         public static readonly Text RestAsk = new("dungeon.rest-ask", "Seguimos para o próximo andar?", "Shall you go on to the next floor?");
 
         public static readonly Text RestGo = new("dungeon.rest-go", "Seguir", "Go on");
