@@ -747,6 +747,12 @@ public class BattleOptions
     public int MonsterSpDrainPercent { get; set; } = 100;
 
     /// <summary>
+    /// Seconds after a monster's stun on a player ends in which no monster (its hits or its skills) stuns him again, so a pack cannot hold him for good. Our own
+    /// improvement over the classic game, our choice. 0: off. Between 0 and 60. Read at start
+    /// </summary>
+    public int MonsterStunRestSeconds { get; set; } = 3;
+
+    /// <summary>
     /// Life and spirit steal (the item bonuses) work on one plain hit or shot in this many, each of the two on its own draw; the bonus is the share of the damage taken
     /// (not the chance). 10 is the classic's number; 1 steals on every hit. Read at login. Cannot be under 1
     /// </summary>

@@ -18,6 +18,8 @@ public partial class MonsterEntity
     /// <summary>Set while the bolt of a magic monster lands: its plain hit, unlike its skills</summary>
     internal bool Bolting { get; set; }
 
+    internal int StunRestSeconds => _effects.Battle.MonsterStunRestSeconds;
+
     private int Scaled(long tableValue) => (int)(Math.Min(tableValue, 100) * _effects.Battle.MonsterEffectChancePercent / 100);
 
     private int EffectChance(int column) => column < Proto.Enchantments.Length ? Scaled(Proto.Enchantments[column]) : 0;

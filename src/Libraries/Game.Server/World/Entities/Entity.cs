@@ -567,8 +567,15 @@ public abstract partial class Entity : IEntity
         // a monster's bolt is its plain hit, though it is dealt as a skill's damage: what a plain hit leaves goes with it
         var monster = this as MonsterEntity;
         if (monster is not null) monster.Bolting = true;
-        victim.Damage(this, EDamageType.MAGIC, damage);
-        if (monster is not null) monster.Bolting = false;
+        try
+        {
+            victim.Damage(this, EDamageType.MAGIC, damage);
+        }
+        finally
+        {
+            // left on, its skills and its poison would count as plain hits
+            if (monster is not null) monster.Bolting = false;
+        }
     }
 
     /// <summary>

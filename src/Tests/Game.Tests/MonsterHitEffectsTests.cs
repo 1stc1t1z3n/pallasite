@@ -2,6 +2,10 @@ using AwesomeAssertions;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Players;
+using Microsoft.Extensions.Logging.Abstractions;
+using Pallasite.API.Packets;
+using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 
@@ -24,10 +28,10 @@ public sealed class MonsterHitEffectsTests : IDisposable
 
     public MonsterHitEffectsTests() => Build();
 
-    private void Build(Dictionary<string, string?>? settings = null)
+    private void Build(Dictionary<string, string?>? settings = null, int mobs = 1)
     {
         _world?.Dispose();
-        _world = new TickWorld(mobs: 1, players: 1, settings: settings, firstPlayerId: 7);
+        _world = new TickWorld(mobs: mobs, players: 1, settings: settings, firstPlayerId: 7, unpacedAttacks: true);
         _player = _world.Players[0];
         _player.Player.MaxHp = 10000;
         _player.Player.MaxSp = 5000;
@@ -208,6 +212,101 @@ public sealed class MonsterHitEffectsTests : IDisposable
         Poisoned();
 
         (before - _player.Health).Should().Be(ticks * tick);
+    }
+
+    // ten of them, each with a blow every 2 s, one every 0.2 s, all with a stun of 100 %: a minute of it
+    [Theory]
+    [InlineData(null, 30)] // free 3 of every 5 s
+    [InlineData("0", 0)] // the rest turned off: held but for the moments between
+    public void APackOfStunningMonsters_DoesNotHoldAPlayer(string? rest, int freeOfFifty)
+    {
+        Build(rest is null ? null : new() { ["Game:Battle:MonsterStunRestSeconds"] = rest }, mobs: 10);
+        var mobs = _world.Monsters;
+        Table(Stun, 100);
+        foreach (var mob in mobs) mob.Random = FixedRandom.Lowest;
+        var target = mobs[0];
+        var free = new List<bool>();
+        int hits = 0, steps = 0;
+        var wasFree = false;
+
+        for (var tick = 0; tick < 600; tick++)
+        {
+            _player.Health = 5000;
+            if (tick % 2 == 0) mobs[tick / 2 % 10].Attack(_player);
+            _world.ServerTick(100);
+            free.Add(!_player.IsDisabled);
+            if (free[^1] && !wasFree && rest is null)
+            {
+                if (Hits(target)) hits++;
+                if (Walks()) steps++;
+            }
+
+            wasFree = free[^1];
+        }
+
+        var fewest = Enumerable.Range(0, free.Count - 49).Min(from => free.Skip(from).Take(50).Count(f => f));
+        if (rest is null)
+        {
+            fewest.Should().BeGreaterThanOrEqualTo(freeOfFifty);
+            hits.Should().BeGreaterThanOrEqualTo(10, "he hits when he is free");
+            steps.Should().Be(hits, "and walks");
+        }
+        else
+        {
+            free.Count(f => f).Should().BeLessThan(100, "without the rest the pack holds him");
+        }
+    }
+
+    private bool Hits(MonsterEntity mob)
+    {
+        mob.Health = 1_000_000;
+        mob.Stop();
+        mob.PositionX = _player.PositionX + 100;
+        mob.PositionY = _player.PositionY;
+        AttackHandler.Apply(_world.Connections[0], new Attack { Vid = mob.Vid }, NullLogger<AttackHandler>.Instance,
+            _world.Get<Pallasite.Game.PvpManager>());
+        return mob.Health < 1_000_000;
+    }
+
+    private bool Walks()
+    {
+        var to = _player.PositionX + 20;
+        CharacterMoveHandler.Apply(_world.Connections[0],
+            new CharacterMove { MovementType = CharacterMovementType.MOVE, PositionX = to, PositionY = _player.PositionY },
+            NullLogger<CharacterMoveHandler>.Instance);
+        return _player.TargetPositionX == to;
+    }
+
+    [Fact]
+    public void AfterTheRest_AMonsterStunsAgain_AndAPlayersStunNeverWaits()
+    {
+        Table(Stun, 100);
+        _mob.Attack(_player);
+        for (var i = 0; i < 25; i++) _world.ServerTick(100); // 2.5 s: the stun is over, the rest is not
+
+        _mob.Attack(_player);
+        _player.IsStunned.Should().BeFalse();
+        _player.StartStun(TimeSpan.FromSeconds(1)); // not a monster's
+        _player.IsStunned.Should().BeTrue();
+
+        for (var i = 0; i < 30; i++) _world.ServerTick(100);
+        _mob.Attack(_player);
+        _player.IsStunned.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ThePoisonEnds_WhenTheMonsterThatGaveItLeavesTheMap()
+    {
+        Table(Poison, 100);
+        _mob.Attack(_player);
+        _player.IsPoisoned.Should().BeTrue();
+        ((Pallasite.Game.World.Map)_mob.Map!).DespawnEntity(_mob);
+        _world.Tick(10);
+        _player.Health = 5000;
+
+        Poisoned();
+
+        (_player.IsPoisoned, _player.Health).Should().Be((false, 5000L));
     }
 
     // only the status goes on: a whole tick of the world would give life back by itself

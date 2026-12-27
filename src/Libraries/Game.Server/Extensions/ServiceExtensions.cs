@@ -83,6 +83,7 @@ public static class ServiceExtensions
             .Validate(o => o.Battle.AttackAbuseMargin >= 0, "Game:Battle:AttackAbuseMargin cannot be negative")
             .Validate(o => o.Battle is { ManaBurnPercent: >= 0, KillRecoverPercent: >= 0, HitSpRecover: >= 0, ReflectPercent: >= 0 }, "Game:Battle:ManaBurnPercent, KillRecoverPercent, HitSpRecover and ReflectPercent cannot be negative")
             .Validate(o => o.Battle is { MonsterEffectChancePercent: >= 0 and <= 1000, MonsterSpDrainPercent: >= 0 }, "Game:Battle:MonsterEffectChancePercent must be between 0 and 1000, MonsterSpDrainPercent cannot be negative")
+            .Validate(o => o.Battle is { MonsterStunRestSeconds: >= 0 and <= 60 }, "Game:Battle:MonsterStunRestSeconds must be between 0 and 60")
             .Validate(o => o.Battle.FastAttacksToKick >= 0, "Game:Battle:FastAttacksToKick cannot be negative")
             .Validate(o => o.Battle.HitBudgetSwings is >= 0 and <= 1000 && o.Battle.HitBudgetMarginPercent is >= 0 and <= 1000,
                 "Game:Battle:HitBudgetSwings and HitBudgetMarginPercent must be between 0 and 1000")
