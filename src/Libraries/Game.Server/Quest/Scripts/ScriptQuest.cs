@@ -629,8 +629,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>What it gives to this player: some items are for a class or a path only</summary>
-    private QuestReward RewardOf(PayAct pay) => new(pay.Reward.Yang,
-        pay.Reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)pay.Reward.PercentOfMissing / 100) : pay.Reward.Experience,
+    internal QuestReward RewardOf(PayAct pay) => new(pay.Reward.Yang, ExperienceOf(pay.Reward),
         [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], FileQuest.PathName(Player.Player.SkillGroup))).Select(i => new QuestRewardItem(i.Item, i.Count))]);
 
     /// <summary>
@@ -685,13 +684,14 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private void Ring(ScriptText notice)
     {
         if (Player is not PlayerEntity { Map: { } map, ServerFlags: { } flags } p || Files is null || !flags.Allow($"notice:{script.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
-        foreach (var entity in map.Entities) if (entity is PlayerEntity one) one.SendChatNotice(SaidTo(one, notice));
+        foreach (var entity in map.Entities) if (entity is PlayerEntity one) one.SendChatNotice(SaidIn(one.Language, notice));
     }
 
-    private string SaidTo(PlayerEntity one, ScriptText text)
+    private string SaidIn(Language language, ScriptText text)
     {
         if (text.ByClass is { } each) text = each[ClassIndex];
-        var args = text.Args.Select(a => a switch { { Number: { } number } => number(this, null), { Item: { } items } => NameOf(Mine(items)), _ => (object?)SaidTo(one, a.Text!) }).ToArray();
-        return Files!.Say(script.Id, text.Key, one.Language, args, most: QuestTexts.NoticeMax);
+        var args = text.Args.Length == 0 ? [] : new object?[text.Args.Length];
+        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, null), { Item: { } items } => NameOf(Mine(items)), var a => SaidIn(language, a.Text!) };
+        return Files!.Say(script.Id, text.Key, language, args, most: QuestTexts.NoticeMax);
     }
 }

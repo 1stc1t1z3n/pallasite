@@ -555,7 +555,10 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
 |`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `deliver`) of its step asks for|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
-|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give as an amount|
+|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses is paid up to it|
+|`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience in one reward of a quest from a file (a file holds 1 to 50)|
+|`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, all its payments together|
+|`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file may give, all its payments together|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
 |`Game:Quests:Limits:MaxItemsPerReward`|`int`|`6`|`false`|`6`|The most items in one reward of a quest from a file|

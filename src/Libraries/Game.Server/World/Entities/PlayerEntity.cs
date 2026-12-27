@@ -1156,13 +1156,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return LeftTheGame || _questTimers is null ? NoTimer.Instance : _questTimers.Start(delay, work, this);
     }
 
-    /// <summary>The experience missing for the next level (0 at the last one): what a quest that pays a part of it counts on</summary>
-    internal uint ExperienceMissing()
+    /// <summary>The experience missing for the next level (0 at the last one)</summary>
+    private uint ExperienceMissing()
     {
+        if (AtLastLevel) return 0; // its row of the table may hold a number
         var needed = _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL));
         var have = (uint)GetPoint(EPoint.EXPERIENCE);
         return needed > have ? needed - have : 0;
     }
+
+    /// <summary>What a quest pays that gives <paramref name="percent"/> of the missing experience: never above <c>Game:Quests:Limits:MaxExperience</c></summary>
+    internal uint ExperiencePart(int percent) => (uint)Math.Min(ExperienceMissing() * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
 
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;

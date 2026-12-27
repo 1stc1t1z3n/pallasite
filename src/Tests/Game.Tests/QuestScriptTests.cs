@@ -5,6 +5,7 @@ using NSubstitute;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Content;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Quest;
 using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Quest.Scripts;
@@ -246,6 +247,35 @@ public sealed class QuestScriptTests
         var round = Round("hunt");
         round.Should().Contain(from);
         Compile(round.Replace(from, to, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith(fault);
+    }
+
+    /// <summary>The limits of a round count what is paid on the way too, and one of two ways to the end</summary>
+    [Theory]
+    [InlineData("finish {\n", "pay early {\nyang 15000\nexperience 5% of missing\n}\nfinish {\nyang 5000\n", null)]
+    [InlineData("finish {\n", "pay early {\nyang 15000\n}\nfinish {\nyang 5001\n", "20001 yang; Game:Quests:Limits:MaxYangDaily is 20000.")]
+    [InlineData("finish {\n", "pay early {\nexperience 6% of missing\n}\nfinish {\n", "11 % of the missing experience; Game:Quests:Limits:MaxExperiencePercentDaily is 10.")]
+    [InlineData("finish {\n", "if level > 50 {\nfinish {\nyang 20000\n}\nstop\n}\nfinish {\nyang 20000\n", null)]
+    public void ARoundOfAScript_IsHeldToTheDailyLimits(string from, string to, string? fault)
+    {
+        var (quest, faults) = Compile(Round("hunt").Replace(from, to, StringComparison.Ordinal));
+        faults.Should().BeEmpty();
+        var report = new ContentReport();
+
+        QuestDefinitionChecks.Check(quest!, null, null, null, new QuestLimits(), new HashSet<uint>(), report);
+
+        if (fault is null) report.Faults.Should().BeEmpty();
+        else report.Faults.Should().ContainSingle().Which.Message.Should().EndWith(fault);
+    }
+
+    /// <summary>What the server saves for a round has names of its own: no variable, goal or payment has them, now or before</summary>
+    [Theory]
+    [InlineData("kind")]
+    [InlineData("day")]
+    public void TheNamesOfARound_AreTheServers(string name)
+    {
+        Compile(Good.Replace("saved tries", "saved " + name, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith($"'{name}' is a word of the language. Choose another name.", StringComparison.Ordinal));
+        Compile(Good.Replace("goal wolves:", $"goal {name}:", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith($"'{name}' is a word of the language. Choose another name.", StringComparison.Ordinal));
+        Compile(Good.Replace("number 0 to 9", "number 0 to 9 was " + name, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith($"'{name}' is a name the server saves for itself, so it is not an old name.");
     }
 
     /// <summary>A number of the server belongs to one quest: another that writes it is a fault, unless both say that it is shared</summary>

@@ -1773,8 +1773,17 @@ public class QuestLimits
     /// <summary>Drops on one step</summary>
     public int MaxDropsPerStep { get; set; } = 4;
 
-    /// <summary>Experience points of one reward (an amount; a share of what is missing is held to 50 %)</summary>
+    /// <summary>Yang of one round of a daily quest, all its payments together</summary>
+    public uint MaxYangDaily { get; set; } = 20_000;
+
+    /// <summary>Experience points of one reward: an amount above it is a fault, a part of what the player misses is paid up to it</summary>
     public uint MaxExperience { get; set; } = 1_000_000;
+
+    /// <summary>The highest part, in percent, of the missing experience in one reward</summary>
+    public int MaxExperiencePercent { get; set; } = 50;
+
+    /// <summary>The same for one round of a daily quest, all its payments together</summary>
+    public int MaxExperiencePercentDaily { get; set; } = 10;
 
     /// <summary>Items no quest of a file gives, besides the built-in minimum (the money): the realm may add, never take away</summary>
 #pragma warning disable CA1819 // configuration binds an array
