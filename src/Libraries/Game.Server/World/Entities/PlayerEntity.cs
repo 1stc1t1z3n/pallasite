@@ -1029,7 +1029,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
         if (IsPolymorphed) return Texts.Polymorph.NotNow;
         // inside a copy, not for the place he keeps for a return while he is in a village
-        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (Map is Pallasite.Game.World.Map { TakesHorses: false } || InMatch) return Texts.Horse.NotHere;
         if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
         var (health, stamina) = hired ? (3, 3) : HorseBars;
         if (health == 0) return Texts.Horse.Dead;
@@ -1226,7 +1226,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (IsPolymorphed) return Texts.Polymorph.NotNow;
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (Dead || Map is null || MountVnum != 0) return Texts.Horse.CannotMount;
-        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (Map is Pallasite.Game.World.Map { TakesHorses: false } || InMatch) return Texts.Horse.NotHere;
         if (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0) return Texts.Horse.Dead;
         if (CalledHorse is not null) return Texts.Horse.Here;
         if (HitClock < _callAgainAt) return Texts.Horse.CallWait;
@@ -3125,7 +3125,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (CalledHorse is { } called)
         {
             // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
-            if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            if (called.Map != Map || Map is Pallasite.Game.World.Map { TakesHorses: false } || InMatch) DismissHorse();
             else if (HitClock >= _horseDiesAt)
             {
                 var starved = HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0;
