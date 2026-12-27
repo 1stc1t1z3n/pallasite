@@ -65,6 +65,37 @@ public sealed class QuestCheckTests : IDisposable
         faults.EnumerateArray().Should().OnlyContain(f => f.GetProperty("message").GetString()!.Length > 0 && f.GetProperty("severity").GetString() != null);
     }
 
+    /// <summary>A quest begins at every number of its person, so the other quest of the second number is found too</summary>
+    [Fact]
+    public async Task AQuestOnTheSecondNumberOfAPerson_IsAWarningToo()
+    {
+        Write("q_one.quest.json", Definition("q_one"));
+        Write("q_one.json", Texts);
+        Write("q_two.quest", """
+            // A test.
+            quest q_two "Dois" | "Two"
+            npc guardian = 20354, 20355
+            start {
+                from guardian
+                offer {
+                    guardian: "Olá." | "Hello."
+                }
+            }
+            step talk {
+                goal talk guardian "Falar" | "Talk"
+                on talk guardian {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var (_, faults) = await RunAsync(_folder);
+
+        faults.EnumerateArray().Select(f => f.GetProperty("code").GetString()).Should().Equal("same_npc_overlap");
+    }
+
     [Fact]
     public async Task TwoQuestsOnOnePersonWithTheSameLevels_AreAWarning_NotAnError()
     {

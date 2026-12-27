@@ -40,6 +40,38 @@ public sealed class QuestScriptTests
         Copies = [Wolf, 171, 172],
     };
 
+    /// <summary>One person with two numbers: the Captain's and the Guard's</summary>
+    private const string Gates = """
+        // The keepers of two gates are one person to the quest.
+        quest two_gates "Os Portões" | "The Gates"
+
+        npc keeper = 20355, 20354
+        item claw = 30028
+
+        start {
+            from keeper
+            level 5
+            offer {
+                keeper: "Traz 2 garras a qualquer portão." | "Bring 2 claws to either gate."
+            }
+        }
+
+        step gather {
+            goal claws: bring 2 claw to keeper "Garras" | "Claws"
+
+            on talk keeper {
+                if not done {
+                    keeper: "Falta {left:claws}." | "{left:claws} to go."
+                    stop
+                }
+                finish {
+                    yang 700
+                }
+                keeper: "Está pago." | "It is paid."
+            }
+        }
+        """;
+
     private const string Tale = """
         // A person who talks for two pages, in one text.
         quest long_tale "O Conto" | "The Tale"
@@ -274,6 +306,54 @@ public sealed class QuestScriptTests
         (await s.ReadAsync()).Text.Should().Contain("Assim é que se começa.");
         await s.WaitAsync(Id, "done");
         s.Player.Player.Gold.Should().Be(gold + 1_500);
+    }
+
+    /// <summary>Two numbers of one person on the same map: the quest starts at the second, each takes a claw and answers, and it is paid once</summary>
+    [Fact]
+    public async Task TwoNumbersOfOnePerson_StartTakeAndAnswer_AndItIsPaidOnceAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+
+        async Task GiveAsync(MonsterEntity to)
+        {
+            await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+            var claw = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+            await s.Bot.SendAsync(new ItemGive { TargetVid = to.Vid, Window = claw.Window, Position = (ushort)claw.Position, Count = 1 }, ct);
+        }
+
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain("qualquer portão");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "gather");
+        (await s.TalkAsync(s.Captain)).Text.Should().Contain("Falta 2");
+        await s.Bot.ContinueQuestAsync(ct);
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain("Falta 2");
+        await s.Bot.ContinueQuestAsync(ct);
+        var gold = s.Player.Player.Gold;
+
+        await GiveAsync(s.Guard);
+        (await s.ReadAsync()).Text.Should().Contain("Falta 1");
+        await s.Bot.ContinueQuestAsync(ct);
+        await GiveAsync(s.Captain);
+        (await s.ReadAsync()).Text.Should().Contain("Está pago.");
+        await s.Bot.ContinueQuestAsync(ct);
+        await GiveAsync(s.Guard); // the second gate has nothing more to take or to pay
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Guard.Vid }, ct);
+        await s.Bot.SyncAsync(ct);
+
+        s.Of(Id).State.Name.Should().Be("done");
+        s.Player.Player.Gold.Should().Be(gold + 700, "paid once");
+        s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count).Should().Be(1, "the last claw was not taken");
     }
 
     private static async Task<QuestStateData?> SavedAsync(TestServer server, uint characterId, string quest)

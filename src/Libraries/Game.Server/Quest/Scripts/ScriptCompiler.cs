@@ -705,11 +705,14 @@ internal sealed partial class ScriptCompiler
 
     // ---- what the rest of the server sees: the same shape as a quest of a JSON file, so the checks of a realm and of a folder are one
 
+    /// <summary>A person of several numbers is one name for each here: <c>guardian</c>, <c>guardian/1</c>, ...</summary>
+    private static string NumberOf(string person, int i) => i == 0 ? person : $"{person}/{i}";
+
     private QuestDefinition Definition(ScriptDefinition s, string hash) => new()
     {
         Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
-        Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(i == 0 ? n.Key : $"{n.Key}/{i}", vnum))).ToDictionary(StringComparer.Ordinal),
-        Start = new StartDef([s.From], s.MinLevel, s.MaxLevel, null, s.After, []),
+        Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(NumberOf(n.Key, i), vnum))).ToDictionary(StringComparer.Ordinal),
+        Start = new StartDef([.. s.Names[s.From].Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, null, s.After, []),
         // what is brought and what falls is there for the checks of the realm's items; the rest of a step is the script's own
         Steps = [.. s.Steps.Select(x => new StepDef
         {

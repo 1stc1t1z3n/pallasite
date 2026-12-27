@@ -37,7 +37,7 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, all at once or not. What is needed is taken, then the person says his `on talk` |
-| | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
+| | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal talk captain "..." \| "..."` | Go and talk to somebody |
 | | `goal point: raise skill "..." \| "..."` | Put a point in a skill of his path |
 | | `goal signs: count 3 "..." \| "..."` | Counted by the script: `add 1 to signs` |

@@ -74,6 +74,8 @@ internal static class QuestDefinitionChecks
             {
                 var drop = step.Drops[i];
                 if (drop.Percent > limits.MaxDropPercent) Fault($"{at}/drops/{i}/percent", "over_limit", $"A drop of {drop.Percent} %; Game:Quests:Limits:MaxDropPercent is {limits.MaxDropPercent}.");
+                else if (drop.Percent > limits.MaxDropPercentWithoutBring && !step.Parts.Any(p => p.Kind == StepKind.Deliver && p.Item == drop.Item))
+                    Fault($"{at}/drops/{i}/percent", "over_limit", $"This falls {drop.Percent} % of the time and nobody in this step asks for it, so it has no end. Add a goal that brings it to somebody, or write {limits.MaxDropPercentWithoutBring} % or less (Game:Quests:Limits:MaxDropPercentWithoutBring).");
                 if (drop.Max > limits.MaxItemCount) Fault($"{at}/drops/{i}/max", "over_limit", $"A drop up to {drop.Max} of an item; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
                 if (items is not null)
                 {
