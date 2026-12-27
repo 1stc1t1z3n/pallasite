@@ -207,6 +207,7 @@ From the `quest-designer` (context in `docs/design/quests/`). The IDs `QM-xx` (e
 | QM-07 | **Priority P1.** Arrows and places: `TargetCreate` (GC 125), `TargetUpdate` (GC 123), `TargetDelete` (GC 124) and the "arrived at the place" event in the validated movement | protocol-engineer and gameplay-engineer | M | The `client-engineer` first confirms the size of `TargetUpdate` in the build. Byte tests of the three. E2E: M1's arrow, the bot walks to the point and receives the `TargetDelete` | in progress: the three packets and the arrival at a place are done (PR 292, 308); the end-to-end criterion is still open |
 | QC-09 | **Priority P1.** Letters and arrows across the whole chain. Depends on QC-01 to QC-08, QM-06 and QM-07 | gameplay-engineer | S | Each step shows the letter with the right title and counter and the arrow at the NPC of the player's village, on the three maps | in progress: the letters (PR 283, 286), the arrows (292, 308) and the page (309) exist; the chain is not checked end to end |
 | QC-10 | **Priority P1.** A limit for each account on the rewards of the first quests (potions and yang), so that characters of one account do not draw them again and again. The numbers come from the balance-designer | balance-designer (with gameplay-engineer) | S | The numbers are in `docs/design/` with the reason; a test: a second character of one account gets the reward only up to the limit, and the first quest is not blocked for a new account; the limit is a setting, off by default (an idea of our own, 27/12) | to do |
+| QM-25 | **Priority P3.** VS Code for quest writers: the colours of the language and a task that runs the check, in `tools/vscode-quests` | gameplay-engineer | S | A `.quest` file opens with colours; a fault of the check shows in the list of problems | in review: to be opened in VS Code (built in PR 526: see the colours, and a fault in the Problems list) |
 
 ## Balance
 
@@ -701,9 +702,8 @@ Pull request numbers are the ones of this repository. Items still open after the
 | CG-13 (KW-2 to KW-7, and the run of KW-8) | The call and sign-up, the access grounds, key and gates, the Holy Land, two rounds, the last boss and the bonus, off by default; the load run is written | 519, 522, 523, 530, 531, 534 |
 | QM-23 | A quest in JSON is no longer read; the start names the files that are left | 524 |
 | QM-24 | `--play-quest`: a quest played in the terminal | 525 |
-| QM-25 | Colours for the quest scripts in VS Code and the check as a task (not opened in VS Code yet) | 526 |
 | (quests) | A misspelt option starts no server; follow-ups to the quest tools; tradeable drops, the bonus against hits, what falls in `--play-quest` | 529, 532 |
-| S2-123 | The tests read on the tick what the tick changes, and a Debug build refuses a read of the bag from outside it; single stored values and polls that retry are left as they were | 527 |
+| S2-123 | The tests read on the tick what the tick changes, and a Debug build refuses a read of the bag from outside it. The acceptance was narrowed to the reads that walk a list or a sum; single stored values and polls that retry stay as they are, because they cannot tear or are asked again (decided by the coordinator on 27 Dec 2026; PR 527 was reviewed in that form) | 527 |
 | (arena) | The ranking after a match | 528 |
 | (world) | A thing on the ground is no target of a skill or a hit, and is not chosen, clicked or given to | 533, 535 |
 
