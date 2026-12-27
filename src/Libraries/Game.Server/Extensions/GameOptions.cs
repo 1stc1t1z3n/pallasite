@@ -58,6 +58,8 @@ public class GameOptions
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
+    public KingdomWar.KingdomWarOptions KingdomWar { get; set; } = new();
+
     public SashOptions Sash { get; set; } = new SashOptions();
 
     public DungeonOptions Dungeons { get; set; } = new();
