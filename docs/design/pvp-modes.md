@@ -39,8 +39,7 @@ The mode is not saved: each login (and each warp, which loads the character agai
 - It goes with the player through a warp, a portal and a relog: its end is kept with the saved affects (a row the
   client never sees) and the time left is worked out from it at the load. One that ended while he was away is gone. The
   mode itself starts again in `PEACEFUL`.
-- Killing a marked player gains nothing: no alignment, no item, now or when the items at death come. It only costs
-  nothing.
+- Killing a marked player gains nothing by the mark; it only costs nothing. The items he may lose come from his rank, not from the mark (below).
 - A marked player may be hit by anyone of the kingdom, and killing one costs nothing.
 
 **Home maps:** `Game:Pvp:HomeMaps`, a kingdom per map; the defaults are the village maps and the maps beside them of
@@ -71,20 +70,67 @@ Below level 15 (`Game:Pvp:ProtectBelowLevel`; the international classic game, th
   - one roll in three (one in five for a killer below 0) spares it;
   - a party near the killer shares the cost;
   - a marked victim costs nothing.
-- **Items at death: not built, waits for a decision.** The classic rule, for when the owner decides. It applies to a player of level 50 or more, killed by a player outside a duel, war or match, any kingdom, with no private shop open. It depends on the victim's alignment:
+- **Items at death:** the next section.
 
-  | Alignment on screen | Bag: chance, up to n items | Worn: chance, 1 piece |
-  |---|---|---|
-  | 0 or more | nothing | nothing |
-  | 0 to -3999 | 2.5 %, 1 | 5 % |
-  | -4000 to -7999 | 5 %, 2 | 10 % |
-  | -8000 to -11999 | 7.5 %, 4 | 15 % |
-  | -12000 and below | 10 %, 8; with an empty bag every worn piece may go | 20 % |
+## Items lost at death with a negative rank
 
-  How many is rolled between 1 and n.
-  - Items that cannot be traded, or are marked as never dropped by PvP, stay with the victim.
-  - A worn charm item that guards against this saves everything and is itself lost.
-  - What falls lies on the ground for anyone, for the usual ground time.
+`Game:Death:Items`, on by default. A player of level 50 or more whose rank is negative may leave items on the ground when he dies.
+The rank is his real one (the points on screen, a tenth of the alignment), whatever title an item makes him show.
+
+| Rank points | Bag: chance, up to n items | Worn: chance, up to n items |
+|---|---|---|
+| 0 or more | nothing | nothing |
+| -1 to -3999 | 20 %, 5 | 5 %, 1 |
+| -4000 to -7999 | 40 %, 10 | 10 %, 2 |
+| -8000 to -11999 | 60 %, 20 | 30 %, 3 |
+| -12000 and below | 80 %, 40 | 40 %, 4 |
+
+The numbers are those of the public wiki (https://en-wiki.metin2.gameforge.com/index.php/Rank). An operator who wants others writes them
+in `Bands`. What the page does not say (which killers count, the two separate rolls, the order of the write and the ground) is our choice.
+
+**The draw.** The server draws everything, at the death. The bag and the worn items are two separate rolls, and both can happen. A roll that wins takes 1 to n items, evenly, from places
+drawn at random without repeating. A stack counts as one item and falls whole. An item that may not fall is skipped when it is drawn, and no other is drawn in its place. Yang never falls.
+
+**Which deaths count**
+
+| Death | Items |
+|---|---|
+| By a monster (its poison and fire too), also in the copy of a dungeon | yes |
+| By a player of any kingdom | yes |
+| By the partner of a duel, by an enemy of a running guild war, in an arena match | no |
+| By a monster, while a duel is being fought in sight or the guild is at war | no, as for the experience |
+| With the player's own private shop open | yes, but nothing that is for sale in it |
+| Of a member of the staff | no |
+| With no killer (a command) | no |
+
+The killer mark changes nothing here: only the rank counts. A marked player with a good rank loses nothing, and the mark protects nobody, or a murderer would hit first to be safe.
+
+**What never falls**
+
+- an item bound to its owner;
+- an item whose table refuses it: not to be dropped, not to be given, or not to fall at a death (`EAntiFlags.DROP`, `GIVE`, `PK_DROP`);
+- a quest item: by its type, or by the flags the server puts on what a quest drops;
+- an item held at the moment of the death: in a trade, for sale in his own shop, in the sash window, with a write not answered yet, or past its time;
+- what is in the storage or on the market: it is not in the bag.
+
+**The guard item.** `GuardItems` lists item numbers, and is empty by default: no item guards until the operator names one. With one of them worn, a roll that wins takes only that item. If the item is one that never falls, it stays and still guards.
+
+**In what order**
+
+1. The death, on the tick: the draw. In the same step what was drawn leaves the bag and the body, and the client is told. From here no other flow finds the items: no trade, no save, no second death.
+2. Their deletes are queued as one write unit, with one operation in the movement log (`MoveReason.DroppedAtDeath`).
+3. Only when the database has it do the items lie on the ground, on the map and at the place of the death: the first there, the others up to 140 units around, never on blocked ground.
+4. The player is told what he lost, by name.
+
+- **The unit is refused:** nothing lies on the ground, the session ends as for any refused write, and the next login has every item.
+- **The outcome is not known** (the connection to the database is lost at the commit): nothing lies on the ground and the session ends. The next login has what the database has.
+- **The connection is lost, or the player warps, right after the death:** the unit is queued already, before the save of the logout. The items fall all the same, once.
+- **The server stops between the write and the ground:** the items are gone, as for an item dropped by hand. Never twice.
+- **The copy of a dungeon closes between the write and the ground:** the items are gone too, as at a stop of the server: a copy that is closing takes nothing new. The player is still told what he lost.
+
+**Who picks them up.** Anyone, at once, for the 5 minutes of an item dropped by a player: they have no owner.
+
+**What the player is told.** Once, when the rank becomes negative: from which level items can fall. After a loss: the names.
 
 ## What the places change
 

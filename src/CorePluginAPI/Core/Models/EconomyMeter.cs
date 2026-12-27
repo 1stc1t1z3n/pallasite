@@ -58,7 +58,7 @@ public static class EconomyMeter
     /// One list: the ledger leaves these out
     /// </summary>
     public static bool IsMoveOnly(MoveReason reason) => reason is
-        MoveReason.Dropped or MoveReason.PickedUp or MoveReason.YangDropped or MoveReason.YangPickedUp
+        MoveReason.Dropped or MoveReason.DroppedAtDeath or MoveReason.PickedUp or MoveReason.YangDropped or MoveReason.YangPickedUp
         or MoveReason.StackMerged or MoveReason.StackSplit or MoveReason.StorageDeposit or MoveReason.StorageWithdraw
         or MoveReason.BagSorted
         // the market: an item in a listing or in the box still exists; the yang of a sale waits in the box of the seller. What leaves

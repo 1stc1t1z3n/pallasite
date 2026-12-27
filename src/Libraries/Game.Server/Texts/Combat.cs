@@ -35,5 +35,12 @@ public static partial class Texts
         public static readonly Text RankSpared = new("combat.rank-spared",
             "Tiveste sorte: a tua graduação não desceu.",
             "Lucky you: your rank did not drop.");
+
+        public static readonly Text RankNegative = new("combat.rank-negative",
+            "A tua graduação é agora negativa: a partir do nível {0}, podes perder itens ao morrer.",
+            "Your rank is now negative: from level {0} on, you may lose items when you die.");
+
+        public static readonly Text DeathItemsLost = new("combat.death-items-lost",
+            "Perdeste com a morte: {0}.", "You lost in the death: {0}.");
     }
 }

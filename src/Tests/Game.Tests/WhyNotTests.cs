@@ -139,7 +139,8 @@ public class WhyNotTests
         p.WhyNot(Activity.Arena).Should().BeNull();
         p.NoteFight();
         p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Fight);
-        p.WhyNot(Activity.Trade).Should().BeNull("only the arena asks for a quiet minute");
+        p.WhyNot(Activity.OpenShop)!.Value.Reason.Should().Be(Reason.Fight);
+        p.WhyNot(Activity.Trade).Should().BeNull("only the arena and the private shop ask for a quiet moment");
     }
 
     [Fact]

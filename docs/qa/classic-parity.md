@@ -217,7 +217,7 @@ The short name in the Source column is a link to the page.
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; `Game:Death:HalfLossItems` lists the items (none by default) that halve it when worn in a special place, after the cap, not used up; `S/World/Entities/PlayerEntity.cs` (`SettleDeathLoss`) | `DeathLossTests`, `E2E/DeathLossTests` | TESTED |
-| Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | none; waits for the owner (CG-04) | - | MISSING |
+| Items dropped by a negative rank | from level 50; 20 to 80 % by rank, up to 40 items and 4 worn | [rank] | the numbers of the wiki; from which killer: any but a duel, a war or a match (the wiki does not say); `Game:Death:Items`; `S/World/Entities/PlayerEntity.DeathItems.cs` | `DeathItemsTests`, `ItemDropPersistenceTests.DeathItems`, `E2E/DeathItemsTests` | TESTED |
 
 ## 11. Alignment and PvP
 
@@ -323,10 +323,10 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 36 |
 | CONFIRMED | 77 |
-| TESTED | 45 |
+| TESTED | 46 |
 | DIFFERENT ON PURPOSE | 28 |
 | WRONG | 0 |
-| MISSING | 10 |
+| MISSING | 9 |
 | UNKNOWN | 9 |
 | All | 205 |
 
@@ -339,7 +339,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
-| 4 | Mining's guide, guild smelter, change of kind and use of ores, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
+| 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
