@@ -30,18 +30,27 @@ public sealed class TextFormat : IFormatProvider, ICustomFormatter
         return info;
     }
 
-    private static readonly System.Text.RegularExpressions.Regex OneOfThem = new(
-        @"(?<![\d.,])1 (segundo|minuto|hora|dia|metro|unidade|second|minute|hour|day|metre|unit)s\b",
-        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+    // what is counted in the texts of the server, in both languages: every one of them takes an 's' for many
+    private const string Counted = "segundo|minuto|hora|dia|metro|unidade|sítio|abate|monstro|ponto|coisa|second|minute|hour|day|metre|unit|place|kill|point|thing";
+
+    private static readonly System.Text.RegularExpressions.Regex OneOfThem = Pattern($@"(?:\b(?<verb>[Ff]alta|[Rr]esta)m (?<about>cerca de )?)?(?<![\d.,])1 (?<what>{Counted})(?:s\b|\(s\))(?<are> are left)?");
+
+    private static readonly System.Text.RegularExpressions.Regex Many = Pattern($@"(?<=\d )(?<what>{Counted})\(s\)");
+
+    private static System.Text.RegularExpressions.Regex Pattern(string pattern) =>
+        new(pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
-    /// A time or a distance of exactly 1 is written in the singular, in either language ("1 segundo", "1 second"): the one place of it, so no text
-    /// needs its own wording for the one. Anything that is not a lone 1 followed by one of these words is left as it is
+    /// A count of exactly 1 is written in the singular, in either language ("falta 1 segundo", "1 second is left"), and what a text writes as <c>dia(s)</c>
+    /// becomes the one or the many: the one place of it, so no text needs its own wording for the one. Anything that is not a number followed by one of
+    /// these words is left as it is
     /// </summary>
     public static string Singular(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Contains("1 ", StringComparison.Ordinal) ? OneOfThem.Replace(text, "1 $1") : text;
+        if (text.Contains("1 ", StringComparison.Ordinal))
+            text = OneOfThem.Replace(text, m => $"{(m.Groups["verb"] is { Success: true } verb ? $"{verb.Value} {m.Groups["about"].Value}" : "")}1 {m.Groups["what"].Value}{(m.Groups["are"].Success ? " is left" : "")}");
+        return text.Contains("(s)", StringComparison.Ordinal) ? Many.Replace(text, "${what}s") : text;
     }
 
     public object? GetFormat(Type? formatType) =>
