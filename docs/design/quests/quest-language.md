@@ -139,13 +139,15 @@ step hunt was wolves_hunt { ... }
 | `goal wolves: kill 15 wolf "Lobos" \| "Wolves"` | Also `kill 1 stone with party of 2`, `kill 20 archer alone` (only his own kills), `kill 5 imp even called` |
 | `goal claws: bring 5 claw to smith "..."` | Dragged onto the person. Taken and counted in one write unit |
 | `goal seen: arrive mill, bridge in order mounted "..."` | One place or several, in any order or `in order`; `mounted`: only in the saddle, also for a `kill`. Also `level 30`, `use scroll`, `buy potion`, `wear helmet`, `raise skill`, `finish duel level 10 other account` (won or lost)``, `wait 2 hours` |
+| `goal claws: hand 5 claw to smith "..."` | Looks like `bring` in the panel, but `on hand claw to smith { }` says what happens, and raises the count |
 | `goal got: count 3 "..."` | A counter that the script raises (`add 1 to got`) |
-| `goal talk captain "..."`, `goal hand stone to smith "..."` | No name and no count: the line of the panel and the arrow. The event of that person takes it from there |
+| `goal talk captain "..."` | No name and no count: the line of the panel and the arrow. The event of that person takes it from there |
 | `back to captain "..." \| "..."` | Once all goals are done: the last line of the panel and the arrow |
 | `letter "..." \| "..."` | What a click on the quest page says in this step |
+| `note "..." \| "..." if now < ready_at` | A line of the panel that is there while something is so |
 | `drop claw from tiger, boar 20% up to 5` | Falls only for this player, in this step, while he holds fewer. The item is bound to him |
 | `limit 10 minutes "Tempo" \| "Time" { ... }` | A time limit with its clock in the quest page. Saved as a moment: a relog does not stop it. The block runs when it ends |
-| `on <event> { }` | `talk npc`, `hand item to npc`, `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
+| `on <event> { }` | `talk npc`, `hand item to npc` (dragged onto the person; nothing is taken but what the event takes), `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
 
 Several goals are done side by side in any order. Entering a step puts its goals at 0, in the same write as the step. `on done` runs once all goals are done, and again
 at the next login if the server stopped before the quest moved on.
@@ -223,7 +225,7 @@ this page: [writing-quests.md](../../docs/Guides/writing-quests.md) has a first 
 | The longest way through one event, questions, pieces, `go ... and talk` and the `on done` it leads to included, counted when compiled | 200 actions, or the file is refused |
 | The same count while it runs, from one answer of the player to the next, as a fuse | 200: the event ends and what it had not saved is dropped, one line in the log names the quest and the line; a payment is never cut in two |
 | Steps entered in one event (`go`, then `on done`, then `go` ...) | 4, and the count above assumes all of them |
-| File, steps, goals in a step, events in a step, blocks inside blocks | 64 KB, 24, 6, 12, 8 |
+| File, steps, goals in a step, events in a step, blocks inside blocks | 64 KB, 48, 6, 12, 8 |
 | Words of one line, and of the whole script, with what the pieces are given filled in (counted before it is copied) | 400, 200 000 |
 
 **The hot path.** Monsters asked for are compiled to one table: a kill first asks one bit (does any quest of his listen to kills), then the table. A kill that no quest asks for allocates nothing, and neither does an event that
@@ -250,7 +252,7 @@ script reads a refusal in `otherwise`. It goes when its time ends, when its owne
 | A goal asks for fewer or more | His count stays: he may be done at once, or has more to do |
 | A step or a variable has a new name | `step hunt was wolves_hunt`, `saved tries number 0 to 9 was attempts`: read under the old name, saved under the new |
 | A step is gone and nothing says `was` | The log says it once, with the quest and the step, and the quest is **offered to him again** from the start. The marks of what was paid stay, so nothing is paid twice. This is saved with his next change of the quest: a script put right before that finds him in his step |
-| A payment has a new name | `pay helmet was old_helmet` keeps the mark (`was saved as old_mark` when it had a name of its own). An old name that is still used in the script is refused. Without it the payment is another one, and the check says so against the older folder |
+| A payment has a new name | `pay helmet was old_helmet` keeps the mark (`was saved as old_mark` when it had a name of its own). An old name that is still used in the script is refused. `was paid when step > 1 and c2 is 1`: it had no mark, and these saved numbers told it; they are asked once, at the login, and go. Without it the payment is another one, and the check says so against the older folder |
 | A variable changes its type, or a choice changes the number of a word | Cannot be seen in the file alone, so the check compares with the version before (below): an error. Use a new name |
 | A saved number is outside its new limits, or a choice no longer has it | Held to the limits; `none` |
 
@@ -464,8 +466,8 @@ step hunt {
 
 ### 9.2 The Biologist, the step of level 30
 
-To show chances, a wait, an item that is taken and a lasting bonus. The rules are those of [biologist.md](../biologist.md): 60 % accepted, 90 % with the elixir, 22 hours between two pieces. The numbers of items and monsters are the invented ones of its
-configuration page, and so are the prizes. The Biologist that runs moves in PR 11, one piece for each step (section 11).
+To show chances, a wait, an item that is taken and a lasting bonus. The rules are those of [biologist.md](../biologist.md): 60 % accepted, 90 % with the elixir, 22 hours between two pieces. The numbers of items, monsters
+and prizes are invented. The whole Biologist, with two levels, is [a page of its own](../../docs/Guides/biologist.md).
 
 ```quest
 // The Biologist wants 3 pieces, one every 22 hours. Some spoil; an elixir makes that rarer.
@@ -552,7 +554,7 @@ step pieces {
 }
 
 step keystone {
-    goal hand stone to biologist "Levar {item:stone}" | "Bring {item:stone}"
+    goal stone_in: hand 1 stone to biologist "Levar {item:stone}" | "Bring {item:stone}"
     drop stone from carrier 1% up to 1
 
     on talk biologist {
@@ -746,14 +748,14 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | `horse`: the first horse's test | a script | `limit`, `time`, `kill ... alone`, `take ... into` and `give back`, `horse level 1`, `on counted` | 9 | moved |
 | `horse_training`: levels 2 to 21 | a script; the rides and hunts are the realm's own | `repeats`, `arrive ... mounted`, `kill ... alone mounted`, a place for each kingdom, `chance`, `limit`, `time`, `on dismount or placed or logout`, `horse level next`, `was ... when` | 10 | moved |
 | The Soul Stone (grand master) | C#, no saved state | `on use item`, `choose skill`, `input`, `train skill` as one action of the engine (its cost, chance and wait stay in C#) | 9 | to move |
-| `biologist` | C#, and the operator's `biologist.json` | `hand`, `take`, `drop`, `chance`, `time`, `bonus`, `was ... when` | 11 | to move |
+| `biologist` | a script of the realm, from the page of the guide; none is shipped | `hand`, `take`, `drop`, `chance`, `time`, `note`, `bonus`, `was ... when`, `was paid when` | 11 | moved |
 
 The words of each quest are read again in its own PR; this table is the plan, not the proof. No second quest about the skill path exists in the code: the choice itself is `sino_03`, and the window that offers it is the engine's.
 
-**The Biologist.** One script with a step for each of his (`level_30`, `level_30_stone`, `level_40`, ...), each made of the same shared pieces, so a step is five lines: its level, its item, its monsters, its prize. The steps with the realm's own items
-are the realm's script in `data/quests/`, because no game table is in this repository; the shipped file is the example with invented numbers. A player saved as `open` with `step` 3 and `part` 1 goes on by
-`step level_50_stone was open when step is 3 and part is 1`. The lasting bonuses he already has are worked out today from those two numbers: the script's paid marks must be set from them in the change that moves him, and that is the test this PR stands on.
-`--convert-quests` writes the script from an operator's `biologist.json`; the server that finds the old file afterwards stops and says so.
+**The Biologist.** One script with three steps for each level after the first (`before_40`, `level_40`, `level_40_stone`), made of the same shared pieces. No game table is in this
+repository, so none is shipped: the page [The Biologist](../../docs/Guides/biologist.md) holds the whole script with invented numbers, and the tests play it. A player saved as `open` with `step` 3 and `part` 1 goes on by
+`step level_50_stone was open when step is 3 and part is 1`. The lasting bonuses he had were worked out from those two numbers and his choices: `pay stone_30 was paid when step > 1` and `finish life_40 was paid when c2 is 1` set the marks when he next comes in,
+before anything reads them. The start stops while `biologist.json` is there and the realm has no such script. There is no command that converts the file: the page says where each field went.
 
 ### 11.2 Services: they stay, listed
 

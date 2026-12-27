@@ -158,7 +158,7 @@ internal sealed record ScriptBonus(string Name, int Value)
     public EApplyType Type { get; } = Names[Name];
 }
 
-internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel, Arrive }
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel, Arrive, Hand }
 
 /// <param name="Flag">The saved name that counts it, or null for a talk</param>
 /// <param name="Npcs">Whom to talk to (one person, who may have several numbers), or whom to bring the <paramref name="Item"/> to</param>
@@ -221,12 +221,33 @@ internal sealed class ScriptStep
     /// <summary><c>on dismount</c>, <c>on placed</c> and <c>on logout</c>, by that word: they do not wait for anything</summary>
     public Dictionary<string, Act[]> Broken { get; } = new(StringComparer.Ordinal);
 
+    /// <summary><c>on hand piece to smith</c>: what happens when this is dragged onto that person. Nothing is taken but what the event takes</summary>
+    public List<ScriptHand> Hands { get; } = [];
+
+    /// <summary>Lines of the panel that are there only while something is so</summary>
+    public List<ScriptNote> Notes { get; } = [];
+
+    public Act[]? HandOf(string person, uint item)
+    {
+        foreach (var hand in Hands) if (hand.Item == item && hand.Person == person) return hand.Acts;
+        return null;
+    }
+
     public Act[]? Done { get; set; }
     public Act[]? PathChosen { get; set; }
 
     /// <summary>A goal that the player has to do besides talking: only such a step can be done</summary>
     public bool Counts => Goals.Exists(g => g.Kind != GoalKind.Talk);
 }
+
+/// <summary><c>on hand piece to smith { }</c></summary>
+internal sealed record ScriptHand(uint Item, string Person)
+{
+    public Act[] Acts { get; set; } = [];
+}
+
+/// <summary><c>note "..." | "..." if now &lt; ready_at</c></summary>
+internal sealed record ScriptNote(ScriptText Text, ScriptValue When);
 
 /// <summary><c>limit until: 30 minutes { }</c></summary>
 /// <param name="Flag">Where the moment it ends is saved, from when the step begins</param>
@@ -255,6 +276,9 @@ internal sealed record ScriptServerNumber(string Number, bool Shared);
 
 /// <summary><c>step hunt was open when part is 2 and way is 1</c>: the step now, and what was saved with the old one</summary>
 internal sealed record ScriptWas(string Now, (string Flag, int Value)[] When);
+
+/// <summary><c>pay stone was paid when step > 1</c>: the payment stands for one that was saved in other names. All of them must hold; <c>Above</c>: more than the value, else that value</summary>
+internal sealed record ScriptPaidWhen(string Mark, (string Flag, int Value, bool Above)[] When);
 
 /// <summary>A quest compiled from <c>&lt;id&gt;.quest</c>: made once at the start, shared by every player, never changed</summary>
 internal sealed class ScriptDefinition
@@ -331,6 +355,12 @@ internal sealed class ScriptDefinition
 
     /// <summary>Old saved names to the ones they have now: goals and ends of a <c>limit</c> of several steps may have been one</summary>
     public required IReadOnlyDictionary<string, List<string>> FlagWas { get; init; }
+
+    /// <summary>Payments that were made before they had a mark of their own</summary>
+    public required IReadOnlyList<ScriptPaidWhen> PaidWhen { get; init; }
+
+    /// <summary>What only <see cref="StepWas"/> and <see cref="PaidWhen"/> still ask: once they were asked, it goes</summary>
+    public required string[] OldFlags { get; init; }
 
     public ScriptStep? StepNamed(string name)
     {

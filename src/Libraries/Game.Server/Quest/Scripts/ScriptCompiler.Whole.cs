@@ -29,7 +29,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []).Concat(step.Limit?.Then ?? []).Concat(step.Counted.Values.SelectMany(a => a)).Concat(step.Broken.Values.SelectMany(a => a)));
+    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.Concat(step.Hands.Select(h => h.Acts)).SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []).Concat(step.Limit?.Then ?? []).Concat(step.Counted.Values.SelectMany(a => a)).Concat(step.Broken.Values.SelectMany(a => a)));
 
     private static IEnumerable<int> Goes(IEnumerable<Act> acts) => acts.Select(a => a switch { GoAct g => g.Step, PayAct p => p.Go, _ => -1 }).Where(s => s >= 0);
 
@@ -57,6 +57,22 @@ internal sealed partial class ScriptCompiler
             foreach (var npc in step.Goals.Where(g => g.Kind == GoalKind.Bring).Select(g => _npcs.First(n => ReferenceEquals(n.Value, g.Npcs)).Key).Distinct())
                 if (!step.Talks.ContainsKey(npc)) Fault(at, "dead_end", $"things are brought to '{npc}', but the step '{step.Name}' has no 'on talk {npc}': that is also what he says when he takes them.");
         }
+
+        foreach (var step in _steps)
+        {
+            var at = _stepAt[step.Name];
+            foreach (var hand in step.Hands)
+            {
+                if (!step.Talks.ContainsKey(hand.Person)) Fault(at, "dead_end", $"things are handed to '{hand.Person}', but the step '{step.Name}' has no 'on talk {hand.Person}': who only talks to him hears nothing.");
+                if (step.Goals.Exists(g => g.Kind == GoalKind.Bring && g.Item == hand.Item && g.Npcs.Intersect(_npcs[hand.Person]).Any())) Fault(at, ContentCodes.DuplicateName, $"the step '{step.Name}' has a 'bring' goal and an 'on hand' for the same item and '{hand.Person}': the goal takes it by itself. Write 'hand' in the goal, or take the event out.");
+            }
+
+            foreach (var goal in step.Goals.Where(g => g.Kind == GoalKind.Hand))
+                if (!step.Hands.Exists(h => h.Item == goal.Item && ReferenceEquals(_npcs[h.Person], goal.Npcs))) Fault(at, "dead_end", $"the goal '{goal.Flag}' waits for something that is handed over, but the step '{step.Name}' has no 'on hand' for it.");
+        }
+
+        foreach (var (_, when) in _paidWhen)
+            foreach (var (flag, _, _) in when) if (IsSaved(flag)) Fault(1, 1, ContentCodes.DuplicateName, $"'{flag}' stands after 'was paid when' and is still a name of this quest.");
 
         if (_failed) return; // what is below follows from the script being right
 
@@ -102,6 +118,7 @@ internal sealed partial class ScriptCompiler
         foreach (var step in _steps)
         {
             foreach (var (person, _) in step.Talks) TooFar(Way(step.Index, person, 0, ways), step, $"on talk {person}");
+            foreach (var hand in step.Hands) TooFar(Way(hand.Acts, hand.Person, 0, ways), step, $"on hand to {hand.Person}");
             if (step.Done is not null) TooFar(Way(step.Index, "", 0, ways), step, "on done");
             foreach (var (goal, said) in step.Counted) TooFar(Way(said, null, 0, ways), step, $"on counted {goal}");
             foreach (var (what, acts) in step.Broken) TooFar(Way(acts, null, 0, ways), step, $"on {what}");

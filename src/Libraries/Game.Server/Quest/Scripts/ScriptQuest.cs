@@ -59,7 +59,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var goals = script.Steps.SelectMany(s => s.Goals).ToArray();
         if (goals.Any(g => g.Kind == GoalKind.Kill)) RegisterEvent(QuestEventKind.Kill, KilledAsync, e => !e.Called && Asks(e) is not null);
         foreach (var (name, npc) in script.Steps.SelectMany(s => s.Talks.Keys).Distinct(StringComparer.Ordinal).SelectMany(n => script.Names[n].Select(v => (n, v))))
-            if (goals.Any(g => g.Kind == GoalKind.Bring && Array.IndexOf(g.Npcs, npc) >= 0)) RegisterNpcGiveEvent(name, npc, (_, item, _) => HandOverAsync(name, npc, item), (_, item, _) => Wants(npc, item.ItemId) is not null);
+        {
+            uint[] handed = [.. script.Steps.SelectMany(s => s.Hands).Where(h => h.Person == name).Select(h => h.Item).Distinct()];
+            if (handed.Length > 0 || goals.Any(g => g.Kind == GoalKind.Bring && Array.IndexOf(g.Npcs, npc) >= 0))
+                RegisterNpcGiveEvent(name, npc, (_, item, _) => TalkAsync(name, (Player as PlayerEntity)?.GivingTo ?? 0, item.ItemId), (_, item, _) => Wants(npc, item.ItemId) is not null || Array.IndexOf(handed, item.ItemId) >= 0 && Answers(name));
+        }
+
         foreach (var step in script.Steps)
             foreach (var drop in step.Drops)
                 foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
@@ -256,13 +261,6 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return null;
     }
 
-    /// <summary>
-    /// An item dragged onto a person is a talk about that item: he asks, and takes what the goal still lacks on a yes (<see cref="AskForWhatHeBringsAsync"/>).
-    /// The client drags a stack with a count of 1, whatever is in it, so the count of the packet says nothing
-    /// </summary>
-    private Task HandOverAsync(string person, uint npc, ItemInstance item) =>
-        Wants(npc, item.ItemId) is null ? Task.CompletedTask : TalkAsync(person, (Player as PlayerEntity)?.GivingTo ?? 0, item.ItemId);
-
     /// <summary>A quest drop falls in its step, until what it is brought for is there. Asked for every kill: it allocates nothing</summary>
     private bool Falls(ScriptStep step, uint item)
     {
@@ -270,7 +268,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var asked = false;
         foreach (var goal in step.Goals)
         {
-            if (goal.Kind != GoalKind.Bring || goal.Item != item) continue;
+            if (goal.Kind is not (GoalKind.Bring or GoalKind.Hand) || goal.Item != item) continue;
             if (!IsReached(this, null, goal)) return true;
             asked = true;
         }
@@ -278,7 +276,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return !asked;
     }
 
-    protected override bool CountsWhatIsCarried => Step?.Goals.Exists(g => g.Kind == GoalKind.Bring) == true;
+    protected override bool CountsWhatIsCarried => Step is { } step && (step.Notes.Count > 0 || step.Goals.Exists(g => g.Kind == GoalKind.Bring)); // a note comes and goes with the clock
 
     private Task RaisedAsync()
     {
@@ -331,10 +329,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             var shown = new List<QuestStep>(step.Goals.Count + 1);
             foreach (var goal in step.Goals)
             {
-                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.Arrive => QuestStepKind.Place, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
+                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.Arrive => QuestStepKind.Place, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Hand or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
                 shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, DoneOf(this, null, goal) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
             }
 
+            foreach (var note in step.Notes)
+                if (note.When(this, null) != 0) shown.Add(new QuestStep(QuestStepKind.None, note.Text.Key, 0, 1, note.Text.Args is not [var arg] ? null : arg.Until is { } moment ? About((long)moment(this, null) - Now) : ArgsOf(note.Text, null, Player.Language)[0]));
             if (step.BackKey is { } back && AllReached(this, null, step)) shown.Add(new QuestStep(QuestStepKind.Person, back, 0, 1));
             return shown;
         }
@@ -448,7 +448,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return true;
     }
 
-    /// <param name="dragged">The item he dragged onto the person, or 0: then the person asks for everything that is brought to him</param>
+    /// <param name="dragged">
+    /// The item he dragged onto the person, or 0: then the person asks for everything that is brought to him. An <c>on hand</c> for it is what happens; else he asks, and takes
+    /// what the goal still lacks on a yes. The client drags a stack with a count of 1, whatever is in it, so the count of the packet says nothing
+    /// </param>
     private async Task TalkAsync(string person, uint vid, uint dragged = 0)
     {
         TalkingTo = vid;
@@ -457,6 +460,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var run = new ScriptRun(this, person);
         if (Resting && !OpenAgain("day")) await SayAsync(run, script.Rest!);
         else if (State.Name.Length == 0 || Resting) await OfferAsync(run);
+        else if (dragged != 0 && Step?.HandOf(person, dragged) is { } handed) await RunAsync(run, handed);
         else if (Step?.Talks.GetValueOrDefault(person) is { } acts && await AskForWhatHeBringsAsync(run, dragged)) await RunAsync(run, acts);
         Show(run, more: false);
         Done();
@@ -794,6 +798,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var minutes = Math.Max(0, (seconds + 59) / 60);
         return minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
     }
+
+    /// <summary>The same for the panel, which is not a clock: whole hours, rounded up, until the last one</summary>
+    private static string About(long seconds) => Lasting(seconds > 3600 ? (seconds + 3599) / 3600 * 3600 : seconds);
 
     private async Task<Flow> ChooseAsync(ScriptRun run, ChooseAct choose)
     {

@@ -15,7 +15,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>One arrow for each: a quest has 15 on the map</summary>
     public const int MaxPlaces = 15;
 
-    public const int MaxBytes = 64 * 1024, MaxSteps = 24, MaxGoals = 6, MaxEvents = 12, MaxActs = 5000;
+    public const int MaxBytes = 64 * 1024, MaxSteps = 48, MaxGoals = 6, MaxEvents = 12, MaxActs = 5000;
 
     /// <summary>The words of one line, and of the whole script, after what the pieces are given stands in them</summary>
     private const int MaxLineWords = 400, MaxWords = 200_000;
@@ -23,7 +23,7 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "use", "wait", "hand", "spawn", "move",
+        "boss", "use", "wait", "spawn", "move",
         "pick", "let", "forget", "wears", "near", "party_size", "login", "lost",
     };
 
@@ -321,7 +321,7 @@ internal sealed partial class ScriptCompiler
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
-            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas,
+            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Bonuses = [.. _pays.SelectMany(p => p.Bonuses.Select(b => (p.Mark!, b)))], Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas, PaidWhen = _paidWhen, OldFlags = [.. _stepWas.Values.SelectMany(w => w).SelectMany(w => w.When).Select(x => x.Flag).Concat(_paidWhen.SelectMany(p => p.When).Select(x => x.Flag)).Distinct(StringComparer.Ordinal).Where(f => !IsSaved(f))],
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
@@ -493,9 +493,10 @@ internal sealed partial class ScriptCompiler
     }
 
     /// <summary>An item that is the same one for everybody</summary>
-    private uint OneItem(Words w, string what)
+    private uint OneItem(Words w, string what) => OneItemOf(w.Next("the name of the item"), what);
+
+    private uint OneItemOf(Token name, string what)
     {
-        var name = w.Next("the name of the item");
         return Known(_items, name, "item") is [var one] ? one : throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is another item for each class: it can be given or worn, not {what}.");
     }
 
@@ -623,7 +624,10 @@ internal sealed partial class ScriptCompiler
         _steps.Add(new ScriptStep { Name = name.Text, Index = _steps.Count });
     }
 
-    private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "on"];
+    /// <summary>The server saves something under this name, now</summary>
+    private bool IsSaved(string name) => _saved.ContainsKey(name) || _goals.ContainsKey(name) || _marks.ContainsKey(name) || name is "kind" or "day";
+
+    private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
 
     private void StepGoals(ScriptStep step, List<Node> body)
     {
@@ -667,10 +671,10 @@ internal sealed partial class ScriptCompiler
                         _saved[until.Text] = new ScriptVariable(until.Text, 0, int.MaxValue, null) { Time = true, Limit = true };
                         w.End();
                         break;
-                    case "on": // read when every goal and every step is known
+                    case "note" or "on": // read when every goal and every step is known
                         break;
                     default:
-                        throw Unknown(first, StepWords, $"'{first.Text}' cannot stand here. A step holds 'goal', 'back to', 'letter', 'drop', 'limit' and 'on ...' blocks.");
+                        throw Unknown(first, StepWords, $"'{first.Text}' cannot stand here. A step holds 'goal', 'back to', 'letter', 'drop', 'limit', 'note' and 'on ...' blocks.");
                 }
             });
         }
@@ -734,7 +738,7 @@ internal sealed partial class ScriptCompiler
     private void Count(ScriptStep step, Words w, Token name)
     {
         w.Need(":");
-        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill' or 'count')");
+        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'arrive', 'bring', 'hand', 'buy', 'wear', 'finish duel', 'raise skill' or 'count')");
         ScriptGoal goal;
         switch (kind.Text)
         {
@@ -761,11 +765,11 @@ internal sealed partial class ScriptCompiler
                 if (!inOrder && spots.Distinct(StringComparer.Ordinal).Count() != spots.Count) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, "a place is there twice: that is only possible 'in order'.");
                 goal = new ScriptGoal(GoalKind.Arrive, name.Text, spots.Count, [], [], "") { Places = [.. spots], InOrder = inOrder, Mounted = w.Take("mounted") };
                 break;
-            case "bring":
+            case "bring" or "hand":
                 var brought = w.Number("how many", 1, 10_000);
                 var item = OneItem(w, "brought");
                 w.Need("to");
-                goal = new ScriptGoal(GoalKind.Bring, name.Text, brought, [], Known(_npcs, w.Next("the name of the person"), "person"), "", item);
+                goal = new ScriptGoal(kind.Text == "hand" ? GoalKind.Hand : GoalKind.Bring, name.Text, brought, [], Known(_npcs, w.Next("the name of the person"), "person"), "", item);
                 break;
             case "buy":
                 var bought = w.Peek?.Kind == TokenKind.Word ? 1 : w.Number("how many", 1, 10_000);
@@ -790,7 +794,7 @@ internal sealed partial class ScriptCompiler
                 goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], [], "");
                 break;
             default:
-                throw Unknown(kind, ["kill", "arrive", "bring", "buy", "wear", "finish", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.");
+                throw Unknown(kind, ["kill", "arrive", "bring", "hand", "buy", "wear", "finish", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'hand', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.");
         }
 
         goal = goal with { TextKey = StepText(w, name.Text + ".step") };
@@ -909,7 +913,7 @@ internal sealed partial class ScriptCompiler
         Steps = [.. s.Steps.Select(x => new StepDef
         {
             Id = x.Name, Kind = StepKind.All, Flag = x.Name, Drops = [.. x.Drops],
-            Steps = [.. x.Goals.Where(g => g.Kind == GoalKind.Bring).Select(g => new StepDef { Id = g.Flag!, Kind = StepKind.Deliver, Flag = g.Flag!, Item = g.Item, Count = g.Count })],
+            Steps = [.. x.Goals.Where(g => g.Kind is GoalKind.Bring or GoalKind.Hand).Select(g => new StepDef { Id = g.Flag!, Kind = StepKind.Deliver, Flag = g.Flag!, Item = g.Item, Count = g.Count })],
         })],
         Reward = null,
         TextKeys = [.. _keysOnly],

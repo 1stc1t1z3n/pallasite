@@ -51,7 +51,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
     private readonly List<(Token At, int Step, string Person)> _talksOn = [];
 
-    private static readonly string[] EventWords = ["talk", "done", "path", "counted", "dismount", "placed", "logout"], BrokenWords = ["dismount", "placed", "logout"];
+    private static readonly string[] EventWords = ["talk", "hand", "done", "path", "counted", "dismount", "placed", "logout"], BrokenWords = ["dismount", "placed", "logout"];
 
     private void StepEvents(ScriptStep step, List<Node> body)
     {
@@ -66,6 +66,7 @@ internal sealed partial class ScriptCompiler
             });
         }
 
+        foreach (var node in body.Where(n => n.Head[0].Is("note"))) Try(() => Note(step, node));
         foreach (var node in events)
         {
             Try(() =>
@@ -74,7 +75,7 @@ internal sealed partial class ScriptCompiler
                 w.Need("on");
                 var persons = new List<string>();
                 var context = new Context(step);
-                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'done', 'counted', 'path chosen', 'dismount', 'placed' or 'logout')");
+                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'hand', 'done', 'counted', 'path chosen', 'dismount', 'placed' or 'logout')");
                 switch (kind.Text)
                 {
                     case "talk":
@@ -82,7 +83,7 @@ internal sealed partial class ScriptCompiler
                         {
                             var person = w.Next("the name of the person");
                             Known(_npcs, person, "person");
-                            if (persons.Contains(person.Text) || step.Talks.ContainsKey(person.Text)) throw new ScriptFault(person, ContentCodes.DuplicateName, $"the step has an 'on talk {person.Text}' already.");
+                            if (persons.Contains(person.Text) || step.Talks.ContainsKey(person.Text)) throw new ScriptFault(person, ContentCodes.DuplicateName, $"the step '{step.Name}' has an 'on talk {person.Text}' already.");
                             persons.Add(person.Text);
                             if (!w.Take("or")) break;
                             w.Need("talk");
@@ -98,9 +99,18 @@ internal sealed partial class ScriptCompiler
                         }
 
                         break;
+                    case "hand":
+                        var what = w.Next("the name of the item");
+                        var hand = new ScriptHand(OneItemOf(what, "handed over"), HandedTo(w));
+                        w.End();
+                        if (step.HandOf(hand.Person, hand.Item) is not null) throw new ScriptFault(what, ContentCodes.DuplicateName, $"the step '{step.Name}' has an 'on hand {what.Text} to {hand.Person}' already.");
+                        step.Hands.Add(hand);
+                        if (_taken.Add(hand.Item)) _places[$"/takes/{hand.Item}"] = ScriptReader.Place(what.Line, what.Column);
+                        hand.Acts = Acts(Block(node), context with { Person = hand.Person });
+                        break;
                     case "done":
                         w.End();
-                        if (step.Done is not null) throw new ScriptFault(kind, ContentCodes.DuplicateName, "the step has an 'on done' already.");
+                        if (step.Done is not null) throw new ScriptFault(kind, ContentCodes.DuplicateName, $"the step '{step.Name}' has an 'on done' already.");
                         step.Done = [];
                         if (!step.Counts) throw new ScriptFault(kind, ContentCodes.BadValue, "this step has only a talk to do: it is never 'done'. Use 'on talk'.");
                         step.Done = Acts(Block(node), context);
@@ -110,37 +120,59 @@ internal sealed partial class ScriptCompiler
                         var hunt = w.Next("the name of the goal");
                         w.End();
                         if (Known(_goals, hunt, "goal") is var (of, counts) && (of != step || counts.Kind is not (GoalKind.Kill or GoalKind.Arrive))) throw new ScriptFault(hunt, ContentCodes.BadValue, $"'{hunt.Text}' is not a 'kill' or an 'arrive' goal of this step.");
-                        if (!step.Counted.TryAdd(hunt.Text, [])) throw new ScriptFault(hunt, ContentCodes.DuplicateName, $"the step has an 'on counted {hunt.Text}' already.");
+                        if (!step.Counted.TryAdd(hunt.Text, [])) throw new ScriptFault(hunt, ContentCodes.DuplicateName, $"the step '{step.Name}' has an 'on counted {hunt.Text}' already.");
                         step.Counted[hunt.Text] = Acts(Block(node), context with { Counted = true });
                         break;
                     case "dismount" or "placed" or "logout":
                         List<string> whats = [];
-                        for (var what = kind; ; what = w.Of(TokenKind.Word, "'dismount', 'placed' or 'logout'"))
+                        for (var way = kind; ; way = w.Of(TokenKind.Word, "'dismount', 'placed' or 'logout'"))
                         {
-                            if (!BrokenWords.Contains(what.Text)) throw Unknown(what, BrokenWords, "one block may be for 'dismount', 'placed' and 'logout' together, and for nothing else.");
-                            if (!step.Broken.TryAdd(what.Text, [])) throw new ScriptFault(what, ContentCodes.DuplicateName, $"the step has an 'on {what.Text}' already.");
-                            whats.Add(what.Text);
+                            if (!BrokenWords.Contains(way.Text)) throw Unknown(way, BrokenWords, "one block may be for 'dismount', 'placed' and 'logout' together, and for nothing else.");
+                            if (!step.Broken.TryAdd(way.Text, [])) throw new ScriptFault(way, ContentCodes.DuplicateName, $"the step '{step.Name}' has an 'on {way.Text}' already.");
+                            whats.Add(way.Text);
                             if (!w.Take("or")) break;
                         }
 
                         w.End();
                         var broken = Acts(Block(node), context with { Broken = true });
-                        foreach (var what in whats) step.Broken[what] = broken;
+                        foreach (var each in whats) step.Broken[each] = broken;
                         // asked again at his next login, when the server stopped before he could leave: so it must not find him in the same step twice
                         if (whats.Contains("logout") && !Moves(broken)) Fault(kind, "dead_end", "'on logout' must leave the step whatever happens: end it with 'go'.");
                         break;
                     case "path":
                         w.Need("chosen");
                         w.End();
-                        if (step.PathChosen is not null) throw new ScriptFault(kind, ContentCodes.DuplicateName, "the step has an 'on path chosen' already.");
+                        if (step.PathChosen is not null) throw new ScriptFault(kind, ContentCodes.DuplicateName, $"the step '{step.Name}' has an 'on path chosen' already.");
                         step.PathChosen = [];
                         step.PathChosen = Acts(Block(node), context);
                         break;
                     default:
-                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on done', 'on counted wolves', 'on path chosen', 'on dismount', 'on placed' and 'on logout'.");
+                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on hand claw to captain', 'on done', 'on counted wolves', 'on path chosen', 'on dismount', 'on placed' and 'on logout'.");
                 }
             });
         }
+    }
+
+    private string HandedTo(Words w)
+    {
+        w.Need("to");
+        var person = w.Next("the name of the person");
+        Known(_npcs, person, "person");
+        return person.Text;
+    }
+
+    /// <summary><c>note "Voltar daqui a {left:ready_at}" | "Back in {left:ready_at}" if now &lt; ready_at</c></summary>
+    private void Note(ScriptStep step, Node node)
+    {
+        var w = new Words(node.Head);
+        w.Need("note");
+        var at = w.Peek;
+        var text = Text(w, TextUse.Step, $"{step.Name}.note{step.Notes.Count + 1}.step");
+        if (text.ByClass is not null || text.ByKingdom is not null || text.Args.Length > 1) throw new ScriptFault(at, ContentCodes.BadValue, "a note has one text, the same for everybody, and names one thing that changes at most.");
+        if (!text.Key.EndsWith(".step", StringComparison.Ordinal)) throw new ScriptFault(at, "bad_name", "write the text of a note itself, or give it a key that ends in '.step'.");
+        w.Need("if");
+        step.Notes.Add(new ScriptNote(text, Condition(w, new Context(step))));
+        Closed(w, node);
     }
 
     private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open"];
@@ -318,7 +350,8 @@ internal sealed partial class ScriptCompiler
             if (_saved.ContainsKey(mark) || _goals.ContainsKey(mark)) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, $"'{mark}' is already a variable or a goal.");
         }
 
-        if (w.Take("was"))
+        if (w.Peek?.Is("was") == true && w.After?.Is("paid") == true && w.Third?.Is("when") == true) PaidWhen(w, mark);
+        else if (w.Take("was"))
         {
             var paid = "paid_";
             if (w.Take("saved"))
@@ -335,6 +368,27 @@ internal sealed partial class ScriptCompiler
         if (_marks.TryGetValue(mark, out var other) && other != (name.Line, name.Column)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the payment '{name.Text}' is already on line {other.Item1}: each has a name of its own, because it is paid once.");
         _marks[mark] = (name.Line, name.Column);
         return mark;
+    }
+
+    private readonly List<ScriptPaidWhen> _paidWhen = [];
+
+    /// <summary><c>was paid when step > 2 and c2 is 1</c>: it was paid before it had this name, and these numbers, saved then, say so</summary>
+    private void PaidWhen(Words w, string mark)
+    {
+        w.Need("was");
+        w.Need("paid");
+        w.Need("when");
+        var when = new List<(string, int, bool)>();
+        do
+        {
+            var flag = w.Of(TokenKind.Word, "the saved name it was told by");
+            if (IsSaved(flag.Text)) throw new ScriptFault(flag, ContentCodes.DuplicateName, $"'{flag.Text}' is still a name of this quest, so it does not say what was paid before.");
+            var above = w.Take(">");
+            if (!above) w.Need("is");
+            when.Add((flag.Text, w.Number("what it held", 0, int.MaxValue), above));
+        }
+        while (w.Take("and"));
+        if (!_marks.ContainsKey(mark)) _paidWhen.Add(new ScriptPaidWhen(mark, [.. when])); // else a piece that is used twice
     }
 
     private readonly HashSet<string> _paidAs = new(StringComparer.Ordinal); // a piece that is used twice with the same words pays the same
@@ -487,7 +541,7 @@ internal sealed partial class ScriptCompiler
             var to = w.Next("the name of the variable");
             if (_goals.TryGetValue(to.Text, out var goal))
             {
-                if (goal.Goal.Kind != GoalKind.Count) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' counts by itself. Only a 'count' goal is raised by the script.");
+                if (goal.Goal.Kind is not (GoalKind.Count or GoalKind.Hand)) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' counts by itself. Only a 'count' or a 'hand' goal is raised by the script.");
                 return new SetAct(first.Line, to.Text, by, true, 0, goal.Goal.Count);
             }
 

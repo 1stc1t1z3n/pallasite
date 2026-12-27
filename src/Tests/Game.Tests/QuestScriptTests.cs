@@ -101,7 +101,7 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'arrive', 'bring', 'hand', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
     [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
@@ -1037,6 +1037,17 @@ public sealed class QuestScriptTests
         }
     }
 
+    [Theory]
+    [InlineData("biologist")]
+    [InlineData("horse-training")]
+    public void TheWholeScriptOfAPage_IsRightAndInForm(string page)
+    {
+        var script = File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", $"{page}.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+
+        Compile(script, page.Replace("horse-", "horse_", StringComparison.Ordinal) + ".quest").Faults.Should().BeEmpty();
+        ScriptTools.Format(script).Should().Be(script);
+    }
+
     [Fact]
     public void TheShippedScripts_AreRightAndInForm()
     {
@@ -1087,6 +1098,57 @@ public sealed class QuestScriptTests
         var script = Compile(Good).Quest!.Script!;
         ScriptTools.Describe(script, pt: false, new GameMarkNames(null, null)).Should().Be("The Hunt (hunt)\n  Who: captain (20355), level 5+\n  field: kill 10 wolf (102) or wolf (103). Then back to captain (20355)\n  Prize: 100 experience, 2 potion (27001)\n");
         ScriptTools.Describe(script, pt: true, new GameMarkNames(null, null)).Should().StartWith("A Caçada (hunt)\n  Quem: captain (20355), nível 5+\n  field: matar 10 wolf (102)");
+    }
+
+    private static readonly string Handed = Good.Replace("item potion = 27001", "item potion = 27001\nitem claw = 30028", StringComparison.Ordinal)
+        .Replace("    goal wolves: kill 10 wolf \"Lobos\" | \"Wolves\"\n", "    goal claws: hand 5 claw to captain \"Garras\" | \"Claws\"\n    drop claw from wolf 20% up to 5\n    note \"Pouco\" | \"Few\" if tries < 2\n\n    on hand claw to captain {\n        together {\n            take 1 claw\n            add 1 to claws\n        }\n    }\n", StringComparison.Ordinal)
+        .Replace("wolves", "claws", StringComparison.Ordinal);
+
+    /// <summary>What a person takes from the hand is an event: it says what is taken and what counts</summary>
+    [Fact]
+    public void WhatIsHandedOver_IsAnEvent_ReadAndTold()
+    {
+        var (quest, faults) = Compile(Handed);
+
+        faults.Should().BeEmpty();
+        var step = quest!.Script!.Steps[0];
+        step.Hands.Should().ContainSingle(h => h.Item == 30028 && h.Person == "captain");
+        step.Notes.Should().ContainSingle();
+        quest.Script.Taken.Should().Contain(30028u, "a realm item with this number is checked like any other that a script takes");
+        ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("hand 5 claw (30028) to captain (20355)");
+        ScriptTools.Format(Handed).Should().Contain("on hand claw to captain {");
+    }
+
+    [Theory]
+    [InlineData("on hand claw to captain {", "on hand potion to captain {", "has no 'on hand' for it.")]
+    [InlineData("on hand claw to captain {", "on hand claw to smith {", "has no 'on talk smith': who only talks to him hears nothing.")]
+    [InlineData("on hand claw to captain {", "on hand claw to captain {\n stop\n }\n on hand claw to captain {", "has an 'on hand claw to captain' already.")]
+    [InlineData("on hand claw to captain {", "on hand clew to captain {", "there is no item called 'clew' in this quest. Did you mean 'claw'?")]
+    [InlineData("hand 5 claw to captain", "bring 5 claw to captain", "Write 'hand' in the goal, or take the event out.")]
+    [InlineData(" if tries < 2", "", "the line ends too early: 'if' is missing.")]
+    [InlineData("\"Pouco\" | \"Few\"", "\"{tries} de {left:claws}\" | \"{tries} of {left:claws}\"", "names one thing that changes at most.")]
+    public void AWrongHand_IsSaid(string from, string to, string fault)
+    {
+        Handed.Should().Contain(from);
+
+        Compile(Handed.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
+    /// <summary>A payment that stands for one told by other numbers: they are asked once, and may not be still names of the quest</summary>
+    [Theory]
+    [InlineData("pay y was paid when part > 1 and c2 is 1", "")]
+    [InlineData("pay y was paid when wolves > 1", "'wolves' is still a name of this quest, so it does not say what was paid before.")]
+    [InlineData("pay y was paid when part", "the line ends too early: 'is' is missing.")]
+    public void APaymentToldByOtherNumbers_IsRead(string pay, string fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("if not done {", pay + " {\n yang 1\n}\nif not done {", StringComparison.Ordinal));
+
+        if (fault.Length > 0) faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+        else
+        {
+            quest!.Script!.PaidWhen.Should().ContainSingle(p => p.Mark == "paid_y" && p.When.Length == 2);
+            quest.Script.OldFlags.Should().BeEquivalentTo("part", "c2");
+        }
     }
 
     /// <summary>What is brought and what falls are read, told in the summary, and there for the checks of the realm's items</summary>
