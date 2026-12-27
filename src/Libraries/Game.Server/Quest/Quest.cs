@@ -165,6 +165,8 @@ public abstract class Quest : IQuest
 
     private readonly HashSet<int> _shown = [];
 
+    private protected bool Shows(int slot) => _shown.Contains(OwnNumber(slot));
+
     /// <summary>At login and after a warp the client has forgotten every target: nothing counts as shown, so nothing is deleted and the arrow is sent again</summary>
     internal void ForgetArrows()
     {
@@ -431,6 +433,7 @@ public abstract class Quest : IQuest
         if (stamp != _arrowStamp || _arrowEntity is { } gone && !ReferenceEquals(gone.Map, map))
         {
             _arrowStamp = stamp;
+            SendPlaceArrows(map);
             var wanted = ArrowNpc;
             if (wanted != _arrowWanted || !ReferenceEquals(map, _arrowMap) || _arrowEntity is not null && !ReferenceEquals(_arrowEntity.Map, map))
             {
@@ -453,6 +456,11 @@ public abstract class Quest : IQuest
         if (mode == _arrowMode) return;
         _arrowMode = mode;
         ShowTarget(target, e.Proto.TranslatedName, e.PositionX, e.PositionY, inView ? e.Vid : null);
+    }
+
+    /// <summary>The arrows of the quest's places (<see cref="ShowArrow"/>), looked at whenever the one on the person is</summary>
+    private protected virtual void SendPlaceArrows(IMap map)
+    {
     }
 
     /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>

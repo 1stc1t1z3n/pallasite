@@ -290,7 +290,7 @@ internal sealed partial class ScriptCompiler
                     break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
-                    var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null);
+                    var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - ScriptQuest.DoneOf(q, null, goal)), null);
                     if (bar < 0) Place(body, left);
                     else Choose(at, left, words[1..]);
                     break;
@@ -349,11 +349,11 @@ internal sealed partial class ScriptCompiler
         {
             if (variable.Time) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is a moment. Say how long it is until then: {{left:{name}}}.");
             if (variable.Words is not null) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is not a number. Say it with 'if {name} ...' and a line for each.");
-            if (variable.Yang) return new ScriptArg((q, run) => run is { GivenBack: > 0 and var back } ? back : q.State.GetFlag(name), null);
+            if (variable.Yang) return new ScriptArg((q, run) => run?.GivenBack is var (of, back) && of == name ? back : q.State.GetFlag(name), null);
             return new ScriptArg((q, run) => run?.Get(name) ?? q.State.GetFlag(name), null);
         }
 
-        if (_goals.TryGetValue(name, out var goal)) return new ScriptArg((q, run) => run?.Get(goal.Goal.Flag!) ?? q.State.GetFlag(goal.Goal.Flag!), null);
+        if (_goals.TryGetValue(name, out var goal)) return new ScriptArg((q, run) => ScriptQuest.DoneOf(q, run, goal.Goal), null);
         throw Unknown(at with { Text = name }, _named.Keys.Concat(_saved.Keys).Concat(_goals.Keys), $"'{{{ContentText.Clean(name, 24)}}}': there is no text, variable or goal with this name.");
     }
 }

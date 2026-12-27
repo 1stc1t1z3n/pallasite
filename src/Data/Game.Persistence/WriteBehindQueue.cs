@@ -195,8 +195,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
     }
 
-    /// <summary>The queue said it is late and has not caught up since</summary>
-    internal bool Lagging => _lagging;
+    /// <summary>The queue said it is late and has not caught up since. With nothing waiting it has, whether or not the writer has come to say so</summary>
+    internal bool Lagging => _lagging && Pending > 0;
 
     /// <summary>The oldest change may wait this long before the queue says so in the log (zero turns the line off)</summary>
     internal TimeSpan LagLimit { get; set; } = TimeSpan.FromSeconds(30);

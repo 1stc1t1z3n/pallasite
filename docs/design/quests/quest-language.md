@@ -137,14 +137,14 @@ step hunt was wolves_hunt { ... }
 |---|---|
 | `goal wolves: kill 15 wolf "Lobos" \| "Wolves"` | Also `kill 1 stone with party of 2`, `kill 20 archer alone` (only his own kills), `kill 5 imp even called` |
 | `goal claws: bring 5 claw to smith "..."` | Dragged onto the person. Taken and counted in one write unit |
-| `goal seen: arrive mill "..."` | also `level 30`, `use scroll`, `buy potion`, `wear helmet`, `raise skill`, `finish duel level 10 other account` (won or lost)``, `wait 2 hours` |
+| `goal seen: arrive mill, bridge in order mounted "..."` | One place or several, in any order or `in order`; `mounted`: only in the saddle, also for a `kill`. Also `level 30`, `use scroll`, `buy potion`, `wear helmet`, `raise skill`, `finish duel level 10 other account` (won or lost)``, `wait 2 hours` |
 | `goal got: count 3 "..."` | A counter that the script raises (`add 1 to got`) |
 | `goal talk captain "..."`, `goal hand stone to smith "..."` | No name and no count: the line of the panel and the arrow. The event of that person takes it from there |
 | `back to captain "..." \| "..."` | Once all goals are done: the last line of the panel and the arrow |
 | `letter "..." \| "..."` | What a click on the quest page says in this step |
 | `drop claw from tiger, boar 20% up to 5` | Falls only for this player, in this step, while he holds fewer. The item is bound to him |
 | `limit 10 minutes "Tempo" \| "Time" { ... }` | A time limit with its clock in the quest page. Saved as a moment: a relog does not stop it. The block runs when it ends |
-| `on <event> { }` | `talk npc`, `hand item to npc`, `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`. Several with `or`: `on talk woman or talk smith` |
+| `on <event> { }` | `talk npc`, `hand item to npc`, `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
 
 Several goals are done side by side in any order. Entering a step puts its goals at 0, in the same write as the step. `on done` runs once all goals are done, and again
 at the next login if the server stopped before the quest moved on.
