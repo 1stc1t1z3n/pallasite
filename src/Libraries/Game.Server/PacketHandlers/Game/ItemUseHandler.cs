@@ -353,6 +353,21 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 [.. user.AffectsToSave(), new AffectData(type, (byte)applyOn, value, 0, Math.Max(0, duration), 0)],
                 () => user.AddAffect(type, applyOn, value, 0, duration, 0, evenIfZero: true));
         }
+        else if (ItemEffects.ExperienceFood(itemProto.Id) is var gain and > 0 && player is PlayerEntity diner)
+        {
+            const uint type = ItemEffects.ExperienceFoodAffect;
+            const EApplyType applyOn = EApplyType.MALL_EXP_BONUS;
+            const int seconds = 30 * 60; // of time in the game: an affect keeps what is left of it over a logout
+            if (diner.HasAffect(type, applyOn))
+            {
+                player.SendText(Texts.Items.EffectAlreadyActive);
+                return;
+            }
+
+            await diner.UseForAffectAsync(item,
+                [.. diner.AffectsToSave(), new AffectData(type, (byte)applyOn, gain, 0, seconds, 0)],
+                () => diner.AddAffect(type, applyOn, gain, 0, seconds, 0));
+        }
         else if (_brewing is { } cellar && cellar.IsDrink(itemProto) && player is PlayerEntity sipper)
         {
             // what the realm brews (docs/design/potion-brewing.md): the item table's level, then the instant ones as any instant potion
