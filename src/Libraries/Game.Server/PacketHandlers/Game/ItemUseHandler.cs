@@ -40,6 +40,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly IItemManager _itemManager;
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
+    private readonly Marriages.MarriageOptions _marriage;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
 
@@ -51,6 +52,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _itemManager = itemManager;
         _logger = logger;
         _skillsOptions = gameOptions.Value.Skills;
+        _marriage = gameOptions.Value.Marriage;
     }
 
     public async Task ExecuteAsync(GamePacketContext<ItemUse> ctx, CancellationToken token = default)
@@ -340,6 +342,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                     player.SendText(Texts.Boxes.TooMuchYang);
                     break;
             }
+        }
+        else if (_marriage.WeddingRing != 0 && itemProto.Id == _marriage.WeddingRing && player is PlayerEntity ringed)
+        {
+            ringed.UseWeddingRing(); // takes the user to his partner; the ring is never used up
         }
         else if (itemProto.Id == GIVE_STAT_RESET_COUNT && player is PlayerEntity resetter)
         {

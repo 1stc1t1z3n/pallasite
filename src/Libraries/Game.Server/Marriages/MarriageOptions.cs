@@ -53,11 +53,20 @@ public class MarriageOptions
     /// <summary>The village guardians' NPCs where a pair divorces and a leftover Wedding Ring is handed in (none: nobody to divorce at)</summary>
     public IReadOnlyList<uint> GuardianNpcs { get; set; } = [];
 
+    /// <summary>The percentage of his maximum MP the Wedding Ring costs (taken only when the use is allowed)</summary>
+    public int RingMpPercent { get; set; } = 30;
+
+    /// <summary>Maps where the Wedding Ring cannot be used, nor used to arrive (a copy refuses by being a copy). None: the realm lists them</summary>
+    public IReadOnlyList<string> RingRefusedMaps { get; set; } = [];
+
+    /// <summary>Maps that need a level to arrive at with the Wedding Ring (map name: level)</summary>
+    public Dictionary<string, byte> RingLevelMaps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The outfits: each of the two wears one of them. Empty: no outfit is asked</summary>
     public IReadOnlyList<uint> Outfits { get; set; } = [];
 
     internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang is >= 0 and <= uint.MaxValue && DivorceTogetherYang is >= 0 and <= uint.MaxValue && DivorceAloneYang is >= 0 and <= uint.MaxValue &&
-                             DivorceAfterHours >= 0 && RangeMeters >= 1 && AnswerSeconds is >= 5 and <= 600 && CeremonySeconds is >= 60 and <= 86400;
+                             DivorceAfterHours >= 0 && RangeMeters >= 1 && RingMpPercent is >= 0 and <= 100 && AnswerSeconds is >= 5 and <= 600 && CeremonySeconds is >= 60 and <= 86400;
 
     /// <summary>The rings are set, so a pair can be engaged and divorced</summary>
     internal bool IsOpen => Enabled && EngagementRing != 0 && WeddingRing != 0;

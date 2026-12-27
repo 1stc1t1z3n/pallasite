@@ -555,6 +555,9 @@ Section: `Game:Marriage`. The rules are in [docs/design/marriage.md](../../desig
 |`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
 |`Game:Marriage:OldLadyNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the Old Lady NPCs where couples engage; empty: nobody to engage at|
 |`Game:Marriage:GuardianNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the village guardian NPCs where a pair divorces and a leftover Wedding Ring is handed in; empty: nobody to divorce at|
+|`Game:Marriage:RingMpPercent`|`int`|`30`|`false`|`30`|percent of his maximum MP a use of the Wedding Ring costs, taken only when the use is allowed|
+|`Game:Marriage:RingRefusedMaps`|`string[]`|`[]`|`false`|`[]`|maps where the Wedding Ring cannot be used nor used to arrive; a copy of a map always refuses|
+|`Game:Marriage:RingLevelMaps`|`map: level`|`{}`|`false`|`{}`|maps that need that level to arrive at with the Wedding Ring|
 |`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
 
 ## Features

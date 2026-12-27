@@ -139,6 +139,24 @@ public static partial class Texts
             "{0} desfez o par. Entrega o anel ao guardião da aldeia.",
             "{0} ended the pair. Hand in the ring to the village guardian.");
 
+        public static readonly Text RingAway = new("marriage.ring-away",
+            "{0} não está aqui neste canal.",
+            "{0} is not here on this channel.");
+
+        public static readonly Text RingDead = new("marriage.ring-dead", "Um dos dois está morto.", "One of you is dead.");
+
+        public static readonly Text RingFighting = new("marriage.ring-fighting", "Um dos dois está num duelo ou numa arena.", "One of you is in a duel or an arena.");
+
+        public static readonly Text RingHere = new("marriage.ring-here", "Daqui não se usa o anel.", "The ring cannot be used from here.");
+
+        public static readonly Text RingThere = new("marriage.ring-there", "{0} está num sítio onde o anel não leva.", "{0} is somewhere the ring does not reach.");
+
+        public static readonly Text RingLevel = new("marriage.ring-level", "Para ir para lá precisas do nível {0}.", "To go there you need level {0}.");
+
+        public static readonly Text RingNoMp = new("marriage.ring-no-mp", "Precisas de {0} de mana para usar o anel.", "You need {0} MP to use the ring.");
+
+        public static readonly Text RingNoPlace = new("marriage.ring-no-place", "Não há lugar ao lado de {0}.", "There is no room beside {0}.");
+
         public static readonly Text NotDone = new("marriage.not-done",
             "Não foi possível noivar agora. Nada foi gasto.",
             "The engagement could not be made now. Nothing was spent.");
