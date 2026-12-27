@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
@@ -44,6 +45,24 @@ public class Map : IMap, IMovementTerrain
     public IReadOnlyCollection<IEntity> Entities => _entities;
 
     private readonly List<IEntity> _entities = new(); // in the order they entered: the order of the updates
+
+    /// <summary>
+    /// The entities the tick visits, by their <see cref="Entity.EntryNumber"/>: players, monsters that are awake, whoever moved. The
+    /// others are in <see cref="_toWake"/> or wait for something to happen to them (<see cref="Entity.AtRest"/>)
+    /// </summary>
+    private readonly List<(long Number, IEntity Entity, Entity? Own)> _visits = new(); // Own: the same one, null if it is of another class
+    private long _entries;
+    private int _visiting = -1; // the place in _visits of the one whose turn it is; -1 out of the walk
+
+    /// <summary>
+    /// When the monsters asleep wake by themselves. An entry that no longer holds (woken before, gone) stays until its time and is
+    /// dropped then (<see cref="MonsterEntity.ListedToWake"/>): a monster has one that counts
+    /// </summary>
+    private readonly PriorityQueue<MonsterEntity, ServerTimestamp> _toWake = new();
+
+    /// <summary>How many times the tick has visited an entity of this map since it started</summary>
+    internal long Visits { get; private set; }
+
     // the same entities by VID, for GetEntity; tick thread only, as the list
     private readonly Dictionary<uint, IEntity> _entitiesByVid = new();
 
@@ -429,7 +448,7 @@ public class Map : IMap, IMovementTerrain
         {
             try
             {
-                Enter(entity);
+                Enter(entity, ctx);
             }
             catch (Exception e)
             {
@@ -516,6 +535,7 @@ public class Map : IMap, IMovementTerrain
 
             // Remove map from the entity
             entity.Map = null;
+            StopVisiting(entity);
 
             // Remove entity from the quad tree
             _quadTree.Remove(entity);
@@ -562,17 +582,29 @@ public class Map : IMap, IMovementTerrain
             hurt.HurtListed = false;
         }
 
-        foreach (var entity in _entities)
+        WakeTheDue(ctx);
+        var resting = false;
+        var visits = 0;
+        // by index: a visit may wake another monster, which joins the list at its place (Visit)
+        for (_visiting = 0; _visiting < _visits.Count; _visiting++)
         {
+            // read in place: List's indexer copies the whole entry, on every visit. Taken again each turn, a visit may grow the list
+            ref readonly var visit = ref CollectionsMarshal.AsSpan(_visits)[_visiting];
+            var (entity, own) = (visit.Entity, visit.Own);
+            visits++;
             var step = "update";
             try
             {
-                entity.Update(ctx);
-                if (!entity.PositionChanged) continue;
+                if (own is not null) own.Update(ctx);
+                else entity.Update(ctx);
+                if (own is not null ? own.PositionChanged : entity.PositionChanged)
+                {
+                    step = "move";
+                    entity.PositionChanged = false;
+                    UpdateView(entity);
+                }
 
-                step = "move";
-                entity.PositionChanged = false;
-                UpdateView(entity);
+                if (own is { MayRest: true, AtRest: true }) resting = true;
             }
             catch (Exception e)
             {
@@ -583,6 +615,91 @@ public class Map : IMap, IMovementTerrain
                 _remove.Clear();
             }
         }
+
+        _visiting = -1;
+        Visits += visits;
+        if (resting) LetRest();
+    }
+
+    /// <summary>The tick visits <paramref name="entity"/> again. In a walk of the list, one that entered after the entity of the turn still has its visit in this tick</summary>
+    internal void Visit(Entity entity)
+    {
+        Simulation?.AssertTick();
+        if (entity.Visited || entity.EntryNumber == 0) return; // 0: not in the map, whatever its Map says; the tick never updates (nor saves) such a one
+        entity.Visited = true;
+        int from = 0, to = _visits.Count;
+        while (from < to)
+        {
+            var middle = (from + to) / 2;
+            if (_visits[middle].Number < entity.EntryNumber) from = middle + 1;
+            else to = middle;
+        }
+
+        // ponytail: moves what is after it (400 awake of 4000: some ns). 4000 that wake in one tick, which nothing does, took 1 ms in their
+        // order of entry, 8 in any order and 14 backwards (measured). If something ever does: mark them and sort once
+        _visits.Insert(from, (entity.EntryNumber, entity, entity));
+        if (from <= _visiting) _visiting++;
+    }
+
+    private void StopVisiting(IEntity gone)
+    {
+        if (gone is Entity left)
+        {
+            left.EntryNumber = 0;
+            if (!left.Visited) return;
+        }
+
+        for (var i = _visits.Count - 1; i >= 0; i--)
+        {
+            if (!ReferenceEquals(_visits[i].Entity, gone)) continue;
+            _visits.RemoveAt(i);
+            break;
+        }
+
+        if (gone is Entity entity) entity.Visited = false;
+    }
+
+    /// <summary>
+    /// The monsters whose time to wake came. With no player on the map, one that would only take a random step sleeps on, out of the queue,
+    /// until a player comes (<see cref="Enter"/>); one that stands away from its place still walks back
+    /// </summary>
+    private void WakeTheDue(TickContext ctx)
+    {
+        while (_toWake.TryPeek(out var monster, out var at) && at <= ctx.Timestamp)
+        {
+            _toWake.Dequeue();
+            if (!ReferenceEquals(monster.Map, this) || monster.ListedToWake != at) continue;
+            monster.ListedToWake = default;
+            if (!monster.Asleep) continue;
+            if (monster.AsleepUntil > ctx.Timestamp) ListToWake(monster);
+            else if (PlayerCount > 0 || !monster.OnlyWanders) Visit(monster);
+        }
+    }
+
+    private void ListToWake(MonsterEntity monster)
+    {
+        if (monster.ListedToWake != default && monster.ListedToWake <= monster.AsleepUntil) return; // looked at then, and listed again
+        monster.ListedToWake = monster.AsleepUntil;
+        _toWake.Enqueue(monster, monster.AsleepUntil);
+    }
+
+    /// <summary>Those at rest leave the visits, the others keep their order</summary>
+    private void LetRest()
+    {
+        var kept = 0;
+        for (var i = 0; i < _visits.Count; i++)
+        {
+            if (_visits[i].Own is not { AtRest: true } resting)
+            {
+                _visits[kept++] = _visits[i];
+                continue;
+            }
+
+            resting.Visited = false;
+            if (resting is MonsterEntity { Asleep: true } monster) ListToWake(monster);
+        }
+
+        _visits.RemoveRange(kept, _visits.Count - kept);
     }
 
     /// <summary>An entity of this map got its first status: the tick counts it down from now on</summary>
@@ -601,7 +718,7 @@ public class Map : IMap, IMovementTerrain
         _hurt.Add(monster);
     }
 
-    private void Enter(IEntity entity)
+    private void Enter(IEntity entity, TickContext ctx)
     {
         if (!_quadTree.Insert(entity)) return;
         if (entity is Entity placed) (placed.ViewX, placed.ViewY) = (placed.PositionX, placed.PositionY); // its view is built here
@@ -632,15 +749,28 @@ public class Map : IMap, IMovementTerrain
         if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving));
 
         _entities.Add(entity);
+        _visits.Add((++_entries, entity, entity as Entity)); // the last to enter: its place is the end
+        if (entity is Entity listed) (listed.EntryNumber, listed.Visited) = (_entries, true);
         if (entity is IPlayerEntity)
         {
-            PlayerCount++;
+            if (++PlayerCount == 1) WanderAgain(ctx);
             Entered = true;
         }
         if (entity is Entity { StatusActive: true } burning) WatchStatus(burning); // a status put on before it entered
         if (entity is MonsterEntity { Proto.Type: EEntityType.NPC } npc) _persons.TryAdd(npc.Proto.Id, npc);
         _entitiesByVid.TryAdd(entity.Vid, entity); // World.GenerateVid never repeats one; if it did, the first stays
         entity.Map = this;
+    }
+
+    /// <summary>The first player of the map: the monsters that slept on without him take their random steps again</summary>
+    private void WanderAgain(TickContext ctx)
+    {
+        foreach (var entity in _entities)
+        {
+            if (entity is not MonsterEntity { Asleep: true } monster || monster.ListedToWake != default) continue;
+            monster.WanderAgain(ctx);
+            ListToWake(monster);
+        }
     }
 
     /// <summary>
