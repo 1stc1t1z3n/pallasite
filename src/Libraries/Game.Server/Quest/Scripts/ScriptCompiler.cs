@@ -380,10 +380,14 @@ internal sealed partial class ScriptCompiler
 
     private static readonly Dictionary<string, int> YesNo = new(StringComparer.Ordinal) { ["no"] = 0, ["yes"] = 1 };
 
-    private static void Was(Words w, string now, Dictionary<string, string> into)
+    private readonly List<(Token At, string Name, bool Step)> _olds = []; // every 'was', looked at when all the names are known (Whole)
+
+    /// <param name="before">What stood before the old name when it was saved: <c>paid_</c> for a payment</param>
+    private void Was(Words w, string now, Dictionary<string, string> into, string before = "")
     {
         var old = w.Of(TokenKind.Word, "the name it had before");
-        if (!into.TryAdd(old.Text, now)) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of '{into[old.Text]}'.");
+        if (!into.TryAdd(before + old.Text, now)) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of '{into[before + old.Text]}'.");
+        _olds.Add((old, before + old.Text, ReferenceEquals(into, _stepWas)));
     }
 
     private void NewPiece(Words w, Node node)
@@ -474,7 +478,7 @@ internal sealed partial class ScriptCompiler
             w.Next("talk");
             var person = w.Next("the name of the person");
             var vnum = Known(_npcs, person, "person");
-            step.Goals.Add(new ScriptGoal(GoalKind.Talk, null, 1, [], vnum, StepText(w)));
+            step.Goals.Add(new ScriptGoal(GoalKind.Talk, null, 1, [], vnum, StepText(w, $"{step.Name}.{step.Goals.Count + 1}.step")));
             return;
         }
 

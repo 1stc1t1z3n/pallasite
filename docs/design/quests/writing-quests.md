@@ -59,7 +59,7 @@ The check says the line, the column and what to do. A quest with a fault stops t
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 
-**To change a quest that players are in**: texts, prizes and counts may change freely. When a step or a saved name gets a new name, say the old one: `step hunt was wolves_hunt {`. The same for a payment: `pay helmet was old_helmet {`, or it is paid again to whoever had it. If a step is taken out, whoever was in it is offered the quest again from the start.
+**To change a quest that players are in**: texts, prizes and counts may change freely. When a step or a saved name gets a new name, say the old one: `step hunt was wolves_hunt {`. The same for a payment: `pay helmet was old_helmet {`, or it is paid again to whoever had it (if the old one was `saved as old_mark`, write `was saved as old_mark`). An old name must not be used by anything else in the quest any more. If a step is taken out, whoever was in it is offered the quest again from the start. So put a changed script on every server of the realm at the same time: a server with an older file takes the players of a new step for lost ones.
 
 **A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
 

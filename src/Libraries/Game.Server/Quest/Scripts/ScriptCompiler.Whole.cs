@@ -35,6 +35,13 @@ internal sealed partial class ScriptCompiler
 
     private void Whole(ScriptDefinition s)
     {
+        // what is saved under an old name moves to the new one: from a name that is still used it would be taken away, and a payment paid again
+        foreach (var (at, name, ofStep) in _olds)
+        {
+            var still = ofStep ? _stepAt.ContainsKey(name) ? "step" : null : _marks.ContainsKey(name) ? "payment" : _goals.ContainsKey(name) ? "goal" : _saved.ContainsKey(name) ? "variable" : null;
+            if (still is not null) Fault(at, ContentCodes.DuplicateName, $"'{at.Text}' is still a {still} of this quest, so it is not an old name.");
+        }
+
         foreach (var (at, step, person) in _talksOn)
         {
             if (!_steps[step].Talks.ContainsKey(person)) Fault(at, "no_talk", $"the step '{at.Text}' has no 'on talk {person}', so there is nothing to go on with.");

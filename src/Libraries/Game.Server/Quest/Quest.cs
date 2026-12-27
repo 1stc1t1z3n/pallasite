@@ -375,7 +375,7 @@ public abstract class Quest : IQuest
     private MonsterEntity? _arrowEntity;
     private byte _arrowMode; // what the client has: 0 nothing, 1 the place, 2 the person (his vid)
     private (long Changes, int Level, IMap? Map) _arrowStamp = (-1, -1, null); // what ArrowNpc was last worked out for
-    private Quest?[]? _arrowReads;
+    private Quest?[]? _arrowReads; // a login makes the quests of a player anew, and this with them
 
     /// <summary>
     /// The other quests that <see cref="ArrowNpc"/> asks about: with them it is worked out again only when this quest or one of those changed. Null, when the

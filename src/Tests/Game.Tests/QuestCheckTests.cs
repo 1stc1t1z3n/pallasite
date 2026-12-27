@@ -122,6 +122,12 @@ public sealed class QuestCheckTests : IDisposable
 
         Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
         (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Text.Should().Contain("the payment saved as 'paid_toll'");
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays.Replace("toll", "toll saved as old_mark", StringComparison.Ordinal) + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Text.Should().Contain("write 'pay new_name was saved as old_mark {'");
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate was saved as old_mark", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Should().Be((0, ""));
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
         Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate was toll", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
         (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Should().Be((0, ""));
     }
@@ -130,14 +136,17 @@ public sealed class QuestCheckTests : IDisposable
     [Fact]
     public async Task ATextWithNoKey_IsNotReplacedByTheTextsFile()
     {
-        var script = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal);
+        var script = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal).Replace("    back to boss", "    goal talk boss \"Falar\" | \"Talk\"\n    back to boss", StringComparison.Ordinal);
         Write("q_script.quest", script);
-        Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." }, "l21.13": { "pt": "Outra.", "en": "Another." } }""");
+        Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." }, "w.step": { "pt": "Cão", "en": "Dog" }, "run.2.step": { "pt": "Fala", "en": "Speak" }, "l21.13": { "pt": "Outra.", "en": "Another." } }""");
 
         var (code, text) = await CommandAsync("--check-quests", _folder, "--text");
 
         code.Should().Be(1);
-        text.Should().Contain("'l21.13'").And.NotContain("'go'");
+        text.Should().Contain("'l21.13'").And.NotContain("'go'").And.NotContain("'w.step'").And.NotContain("'run.2.step'");
+        text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().ContainSingle();
+        Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_script.quest", System.Text.Encoding.UTF8.GetBytes(script), new Pallasite.Game.Content.ContentReport())!.Script!.Texts.Keys
+            .Should().Contain(["w.step", "run.2.step"], "a goal and a talk have names, so their texts are replaced");
     }
 
     [Fact]

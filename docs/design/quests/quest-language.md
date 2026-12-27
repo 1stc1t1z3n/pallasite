@@ -249,7 +249,7 @@ script reads a refusal in `otherwise`. It goes when its time ends, when its owne
 | A goal asks for fewer or more | His count stays: he may be done at once, or has more to do |
 | A step or a variable has a new name | `step hunt was wolves_hunt`, `saved tries number 0 to 9 was attempts`: read under the old name, saved under the new |
 | A step is gone and nothing says `was` | The log says it once, with the quest and the step, and the quest is **offered to him again** from the start. The marks of what was paid stay, so nothing is paid twice. This is saved with his next change of the quest: a script put right before that finds him in his step |
-| A payment has a new name | `pay helmet was old_helmet` keeps the mark. Without it the payment is another one, and the check says so against the older folder |
+| A payment has a new name | `pay helmet was old_helmet` keeps the mark (`was saved as old_mark` when it had a name of its own). An old name that is still used in the script is refused. Without it the payment is another one, and the check says so against the older folder |
 | A variable changes its type, or a choice changes the number of a word | Cannot be seen in the file alone, so the check compares with the version before (below): an error. Use a new name |
 | A saved number is outside its new limits, or a choice no longer has it | Held to the limits; `none` |
 

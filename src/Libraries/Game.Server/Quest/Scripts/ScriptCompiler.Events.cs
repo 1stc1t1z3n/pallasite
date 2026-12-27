@@ -241,8 +241,15 @@ internal sealed partial class ScriptCompiler
 
                 if (w.Take("was"))
                 {
-                    var old = w.Of(TokenKind.Word, "the name it had before");
-                    if (!_marks.ContainsKey(mark) && !_flagWas.TryAdd("paid_" + old.Text, mark)) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of another payment.");
+                    var paid = "paid_";
+                    if (w.Take("saved"))
+                    {
+                        w.Need("as");
+                        paid = ""; // the old payment had given its mark a name
+                    }
+
+                    if (_marks.ContainsKey(mark)) w.Of(TokenKind.Word, "the name it had before"); // a piece that is used twice
+                    else Was(w, mark, _flagWas, paid);
                 }
 
                 w.End();

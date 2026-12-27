@@ -146,7 +146,7 @@ public static class QuestCheck
             foreach (var mark in ours.Script?.Pays.Select(p => p.Mark).OfType<string>().Distinct() ?? [])
             {
                 if (own.Script is { } script && (script.Pays.Any(p => p.Mark == mark) || script.FlagWas.ContainsKey(mark))) continue;
-                report.Warn(own.Source, own.PlaceOf("/pays/0"), "payment_dropped", $"The shipped file has the payment saved as '{mark}' and this one does not: under a new name it is paid again to whoever had it. If it was only renamed, write 'pay new_name was old_name {{'.");
+                report.Warn(own.Source, own.PlaceOf("/pays/0"), "payment_dropped", $"The shipped file has the payment saved as '{mark}' and this one does not: under a new name it is paid again to whoever had it. If it was only renamed, write 'pay new_name was {(mark.StartsWith("paid_", StringComparison.Ordinal) ? mark[5..] : "saved as " + mark)} {{'.");
             }
         }
 

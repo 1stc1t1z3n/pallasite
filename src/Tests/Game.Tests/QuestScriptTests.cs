@@ -229,6 +229,30 @@ public sealed class QuestScriptTests
         else faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
     }
 
+    /// <summary>What <c>was</c> names is taken from there: if it is still used, the payment that stays would lose its mark and be paid again</summary>
+    [Theory]
+    [InlineData("pay x {\n yang 1\n}\npay y was x {\n yang 1\n}", "'x' is still a payment of this quest, so it is not an old name.")]
+    [InlineData("pay y was x {\n yang 1\n}\npay x {\n yang 1\n}", "'x' is still a payment of this quest, so it is not an old name.")]
+    [InlineData("pay x saved as sold {\n yang 1\n}\npay y was saved as sold {\n yang 1\n}", "'sold' is still a payment of this quest, so it is not an old name.")]
+    [InlineData("pay y was saved as wolves {\n yang 1\n}", "'wolves' is still a goal of this quest, so it is not an old name.")]
+    [InlineData("pay y was saved as tries {\n yang 1\n}", "'tries' is still a variable of this quest, so it is not an old name.")]
+    [InlineData("pay y was wolves {\n yang 1\n}", "")] // the payment 'wolves', saved as paid_wolves: another thing than the goal
+    [InlineData("pay y was saved as sold {\n yang 1\n}", "")]
+    public void AnOldNameThatIsStillUsed_IsRefused(string pay, string fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("if not done {", pay + "\nif not done {", StringComparison.Ordinal));
+
+        if (fault.Length == 0) quest.Should().NotBeNull(string.Join('\n', faults));
+        else faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnOldNameOfAVariableOrAStep_ThatIsStillUsed_IsRefused()
+    {
+        Compile(Good.Replace("saved tries number 0 to 9", "saved tries number 0 to 9 was way", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'way' is still a variable of this quest, so it is not an old name.", StringComparison.Ordinal));
+        Compile(Good + Tail.Replace("step two", "step two was field", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'field' is still a step of this quest, so it is not an old name.", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AnEventThatIsTooLong_IsRefused()
     {
