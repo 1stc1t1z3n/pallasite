@@ -46,10 +46,13 @@ public sealed partial class DungeonPhaseTests
         var seen = new HashSet<int>();
         for (var seed = 1; seed <= 200 && seen.Count < 7; seed++)
         {
-            var (run, copy, player) = Floor(Stones(), seed);
+            // 20 cells from each other: a monster is put up to 5 cells from its place, by a draw of the map that no seed fixes
+            var (run, copy, player) = Floor(Stones("", 500, 520, 540, 560, 580, 600, 620), seed);
             run.Alive.Should().Be(7);
-            var place = (run.TrueOne!.PositionX - (int)copy.Position.X) / 100;
-            if (!seen.Add((place - 500 + 2) / 5)) continue;
+            var off = (run.TrueOne!.PositionX - (int)copy.Position.X) / 100 - 500;
+            var place = (off + 10) / 20;
+            (off - 20 * place).Should().BeInRange(-5, 5, "the monster tells its place");
+            if (!seen.Add(place)) continue;
 
             // every false one first, one at a time, in one order or the other
             var others = run.AliveMonsters.Where(m => m != run.TrueOne).OrderBy(m => m.PositionX * (seed % 2 == 0 ? 1 : -1)).ToList();
