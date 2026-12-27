@@ -17,6 +17,8 @@ On by default (`Game:MonsterSkills:Enabled`, `docs/docs/Configuration/game.md`).
 - Every hit has a time, a distance and a radius. Its point lies that far straight ahead, towards the target of the moment the skill started, and stays
   there: stepping aside works. Distance 0 is around the monster.
 - Everyone attackable within the radius of the point is hit, with no maximum number; never a player in a safe zone.
+- Every player at the point is hit, also one who is fighting another monster.
+- The point has no check for walls: a row with a long reach can hit behind one (the classic rows stay below 11 m).
 - A monster that is stunned or dead at the time of a hit loses that hit.
 - A push (a row's `PushUnits`) throws away from the monster only whom the hit hurt and left alive and not stunned (`Entity.Push`, below).
 
@@ -26,7 +28,7 @@ On by default (`Game:MonsterSkills:Enabled`, `docs/docs/Configuration/game.md`).
 |---|---|
 | Which skill, its level | the monster's slot in the monster table (`Skills`, 5 slots; the classic bosses use the first two) |
 | Damage, cooldown | the skill's row of `skilltable.txt` when the data has one (the row's `CooldownSeconds` goes before it). Else the row's `DamagePercent` of the monster's melee attack less the defence, and `CooldownSeconds` |
-| Times and distances of the hits | the row (`Hits`); without any, one hit around the monster at the time of its motion file, else `FallbackWarningSeconds` |
+| Times and distances of the hits | the row (`Hits`, at most 10); without any, one hit around the monster at the time of its motion file, else `FallbackWarningSeconds`. In the classic rows: no public source, as for the two slots and the 50 % |
 | Radius, cooldown, damage percent, push of the classic rows | our choice: no public source |
 
 The defence of each victim, its resistance and its bonus against skills count as against any skill (`Entity.Damage`).

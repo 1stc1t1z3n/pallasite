@@ -1434,7 +1434,7 @@ public class MonsterSkillsOptions
     public const string Error = "Game:MonsterSkills: FallbackWarningSeconds is 0.1 to 10, FallbackCooldownSeconds 1 to 600; in a row Slot is 0 to 4, " +
                                 "FirstUseMinSeconds is 0 to 60 and not above FirstUseMaxSeconds (up to 60), ChancePercent 0 to 100, WarningSeconds 0 to 10, " +
                                 "StunSeconds 0 to 10, PushUnits 0 to 1000, CooldownSeconds 0 to 600, DamagePercent 0 to 1000; in a hit DelaySeconds is 0 to 10, " +
-                                "Distance 0 to 2000, Radius 1 to 1000; a Second row has no Second; PushCooldownSeconds 0 to 60";
+                                "Distance 0 to 2000, Radius 1 to 1000; a row has at most 10 Hits; a Second row has no Second; PushCooldownSeconds 0 to 60";
 
     /// <summary>The bounds of what the options say (the data of the skills is clamped to the same bounds where it is read)</summary>
     public bool IsValid => FallbackWarningSeconds is >= MinWarningSeconds and <= MaxWarningSeconds &&
@@ -1480,9 +1480,11 @@ public class MonsterSkillRow
 
     internal SkillData? Stand; // for a skill without a row in the data, made once
 
+    public const int MaxHits = 10;
+
     public bool IsValid => Slot is >= 0 and <= 4 && ChancePercent is >= 0 and <= 100 && CooldownSeconds is >= 0 and <= 600 && DamagePercent is >= 0 and <= 1000 &&
                            WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10 && PushUnits is >= 0 and <= 1000 &&
-                           Hits is not null && Hits.All(h => h is { DelaySeconds: >= 0 and <= 10, Distance: >= 0 and <= 2000, Radius: > 0 and <= 1000 }) &&
+                           Hits is { Count: <= MaxHits } && Hits.All(h => h is { DelaySeconds: >= 0 and <= 10, Distance: >= 0 and <= 2000, Radius: > 0 and <= 1000 }) &&
                            (Second is null || (Second.Second is null && Second.IsValid));
 }
 

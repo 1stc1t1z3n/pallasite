@@ -208,6 +208,17 @@ public class MonsterSkillTests
         root.Delete(true);
     }
 
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public void ARow_HasAtMostTenHits(int hits, bool valid)
+    {
+        var row = new MonsterSkillRow { Hits = [.. Enumerable.Range(0, hits).Select(_ => new MonsterSkillHit { Radius = 100 })] };
+
+        new MonsterSkillsOptions { Monsters = { [1] = row } }.IsValid.Should().Be(valid);
+        MonsterSkillsOptions.Error.Should().Contain("at most 10 Hits");
+    }
+
     [Fact]
     public void TheClassicRows_AreValid_AndAnOperatorsRowTakesTheirPlace()
     {
