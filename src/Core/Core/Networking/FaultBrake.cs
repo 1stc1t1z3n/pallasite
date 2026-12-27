@@ -30,6 +30,10 @@ internal sealed class FaultBrake(int maxAddresses, TimeSpan window, TimeProvider
     internal static readonly Counter<long> Closes = Meter.CreateCounter<long>("FaultCloses",
         description: "Connections closed for their failed or refused packets");
 
+    /// <summary>Grows for as long as the brake is held on: at most once a window for each connection over its limit</summary>
+    internal static readonly Counter<long> Braked = Meter.CreateCounter<long>("FaultsBraked",
+        description: "Connections over their limit of failed or refused packets and not closed, the brake being on");
+
     private readonly Lock _lock = new();
     private readonly HashSet<(ulong Prefix, bool V6)> _addresses = []; // never more than maxAddresses + 1
     private long _since; // the first of the addresses being counted
