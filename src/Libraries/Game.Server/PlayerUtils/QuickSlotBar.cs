@@ -55,38 +55,42 @@ public class QuickSlotBar : IQuickSlotBar
     {
         for (var i = 0; i < _slots.Length; i++)
         {
-            var slot = _slots[i];
-            if (slot is null)
-            {
-                continue;
-            }
+            if (_slots[i] is not null) SendPlace((byte)i);
+        }
+    }
 
+    /// <summary>
+    /// What the server holds at this place: the shortcut, or that there is none. Also the answer to a change that is
+    /// refused, or the client would show one the server does not have until the next login.
+    /// </summary>
+    private void SendPlace(byte position)
+    {
+        if (position < _slots.Length && _slots[position] is { } slot)
+        {
             Player.Connection.Send(new QuickBarAddOut
             {
-                Position = (byte)i, Slot = new QuickSlot { Position = slot.Position, Type = slot.Type }
+                Position = position, Slot = new QuickSlot { Position = slot.Position, Type = slot.Type }
             });
+        }
+        else
+        {
+            Player.Connection.Send(new QuickBarRemoveOut { Position = position });
         }
     }
 
     public void Add(byte position, QuickSlotData slot)
     {
         ArgumentNullException.ThrowIfNull(slot);
-        if (position >= 8 || !Exists(slot.Type, (byte)slot.Position))
-        {
-            return;
-        }
-
-        _slots[position] = slot;
-        Player.Connection.Send(new QuickBarAddOut
-        {
-            Position = position, Slot = new QuickSlot { Position = slot.Position, Type = slot.Type }
-        });
+        if (position < 8 && Exists(slot.Type, (byte)slot.Position)) _slots[position] = slot;
+        SendPlace(position);
     }
 
     public void Swap(byte position1, byte position2)
     {
         if (position1 >= 8 || position2 >= 8)
         {
+            SendPlace(position1);
+            SendPlace(position2);
             return;
         }
 
@@ -138,12 +142,7 @@ public class QuickSlotBar : IQuickSlotBar
 
     public void Remove(byte position)
     {
-        if (position >= 8)
-        {
-            return;
-        }
-
-        _slots[position] = null;
-        Player.Connection.Send(new QuickBarRemoveOut { Position = position });
+        if (position < 8) _slots[position] = null;
+        SendPlace(position);
     }
 }

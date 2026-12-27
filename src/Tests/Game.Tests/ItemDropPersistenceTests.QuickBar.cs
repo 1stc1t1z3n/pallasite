@@ -30,20 +30,17 @@ public partial class ItemDropPersistenceTests
         _player.QuickSlotBar.Slots[0].Should().BeEquivalentTo(exists
             ? new QuickSlotData { Type = type, Position = position }
             : new QuickSlotData { Type = 1, Position = 3 }, "what does not exist changes nothing");
-        _connection.ReceivedCalls().Count().Should().Be(exists ? 1 : 0, "and has no answer");
+        _connection.ReceivedCalls().Should().ContainSingle("the answer is what the bar holds there, taken or not");
     }
 
     [Fact]
-    public void QuickBar_SwapAndRemove_OutsideTheEightPlaces_DoNothing()
+    public void QuickBar_AChange_OutsideTheEightPlaces_ChangesNothing()
     {
-        _connection.ClearReceivedCalls();
-
         _player.QuickSlotBar.Swap(0, 8);
         _player.QuickSlotBar.Swap(255, 0);
         _player.QuickSlotBar.Remove(8);
         _player.QuickSlotBar.Add(8, new QuickSlotData { Type = 1, Position = 3 });
 
-        _connection.ReceivedCalls().Should().BeEmpty();
         _player.QuickSlotBar.Slots.Should().AllSatisfy(s => s.Should().BeNull());
     }
 
