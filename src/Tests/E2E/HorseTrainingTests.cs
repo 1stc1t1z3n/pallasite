@@ -209,8 +209,8 @@ public sealed class HorseTrainingTests
         await s.TalkAsync(NeedMedal);
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.AcceptAsync(Offered, "ride_6");
-        s.Has(TestServer.HorseMedal).Should().BeTrue("the medal is looked at, not taken");
-        var wait = s.Flag("wait");
+        await server.OnTheTickAsync(() => s.Has(TestServer.HorseMedal).Should().BeTrue("the medal is looked at, not taken"));
+        var wait = await server.ReadAsync(() => s.Flag("wait"));
         wait.Should().BeGreaterThan(s.Quest.Now + 11 * 3600, "the next wait starts at once");
 
         // getting off fails the test: the medal and the wait stay
@@ -218,8 +218,8 @@ public sealed class HorseTrainingTests
         await server.OnTheTickAsync(() => s.P.GetOffHorse());
         await failed;
         await s.WaitAsync("");
-        s.Flag("wait").Should().Be(wait);
-        s.Has(TestServer.HorseMedal).Should().BeTrue();
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(wait));
+        await server.OnTheTickAsync(() => s.Has(TestServer.HorseMedal).Should().BeTrue());
         await s.MountAsync();
         await s.TalkAsync("Ainda não podes fazer outro teste. Tempo que falta: ");
 
@@ -228,7 +228,7 @@ public sealed class HorseTrainingTests
         await s.RollAsync(100); // a lost roll later
         await s.AcceptAsync(Offered, "ride_6");
         await s.GoToAsync(Bridge, Y);
-        s.Flag("course").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Flag("course").Should().Be(0));
         await s.GoToAsync(Gate, Y);
         (await s.UntilAsync(() => s.Flag("course") == 1)).Should().BeTrue();
         await s.GoToAsync(Bridge, Y);
@@ -238,9 +238,9 @@ public sealed class HorseTrainingTests
         // a lost roll: nothing is taken, the wait is cleared, the level stays
         await s.TalkAsync(Lost);
         await s.WaitAsync("");
-        s.Flag("wait").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(0));
         s.P.Player.HorseLevel.Should().Be(5);
-        s.Has(TestServer.HorseMedal).Should().BeTrue();
+        await server.OnTheTickAsync(() => s.Has(TestServer.HorseMedal).Should().BeTrue());
 
         // a won roll: the medal is taken and the horse has level 6; the new wait stays
         await s.RollAsync(1);
@@ -252,7 +252,7 @@ public sealed class HorseTrainingTests
         await s.TalkAsync($"{Won} 6.");
         await s.WaitAsync("");
         (await s.UntilAsync(() => s.P.Player.HorseLevel == 6 && !s.Has(TestServer.HorseMedal))).Should().BeTrue();
-        s.Flag("wait").Should().BeGreaterThan(0);
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().BeGreaterThan(0));
     }
 
     [Fact]
@@ -264,26 +264,26 @@ public sealed class HorseTrainingTests
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.MountAsync();
         await s.AcceptAsync(Offered, "ride_2");
-        var wait = s.Flag("wait");
+        var wait = await server.ReadAsync(() => s.Flag("wait"));
 
         // a place counts only when ridden to: a move of the server's ends the test like getting off, and the wait stays
         var moved = s.SaidAsync(Moved);
         await server.OnTheTickAsync(() => s.P.Move(s.P.PositionX + 40, s.P.PositionY));
         await moved;
         await s.WaitAsync("");
-        s.Flag("wait").Should().Be(wait);
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(wait));
 
         // a logout in a ride: the wait is still there at the next login
         await s.SetFlagAsync("wait", 0);
         await s.AcceptAsync(Offered, "ride_2");
-        wait = s.Flag("wait");
+        await server.OnTheTickAsync(() => wait = s.Flag("wait"));
         wait.Should().BeGreaterThan(0);
         await s.DisposeAsync();
         (await s.UntilAsync(() => s.P.LeftTheGame)).Should().BeTrue();
         await using var again = await EnterAsync(server, "Train5", 1, ct);
         await again.WaitAsync("");
-        again.Flag("wait").Should().Be(wait, "a new ride cannot start at once");
-        again.Has(TestServer.HorseMedal).Should().BeTrue();
+        await server.OnTheTickAsync(() => again.Flag("wait").Should().Be(wait, "a new ride cannot start at once"));
+        await server.OnTheTickAsync(() => again.Has(TestServer.HorseMedal).Should().BeTrue());
     }
 
     /// <summary>He gets off and, in the same moment, somebody of the staff puts him elsewhere: the test failed when he got off, and the call takes nothing more</summary>
@@ -299,7 +299,7 @@ public sealed class HorseTrainingTests
         await s.AcceptAsync(Offered, "ride_2");
         await s.GoToAsync(Mill, TestServer.StartY);
         (await s.UntilAsync(() => s.Flag("places") == 2)).Should().BeTrue();
-        var wait = s.Flag("wait");
+        var wait = await server.ReadAsync(() => s.Flag("wait"));
         var failed = s.SaidAsync(Failed);
 
         await server.OnTheTickAsync(() =>
@@ -314,15 +314,15 @@ public sealed class HorseTrainingTests
         });
 
         await failed;
-        s.Flag("wait").Should().Be(wait);
-        s.Has(TestServer.HorseMedal).Should().BeTrue();
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(wait));
+        await server.OnTheTickAsync(() => s.Has(TestServer.HorseMedal).Should().BeTrue());
         s.P.Player.HorseLevel.Should().Be(1);
 
         // and the next ride begins as any other
         await s.SetFlagAsync("wait", 0);
         await s.MountAsync();
         await s.AcceptAsync(Offered, "ride_2");
-        s.Flag("places").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Flag("places").Should().Be(0));
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed class HorseTrainingTests
         });
         await s.Bot.MoveToAsync(Gate + 10, Y, ct); // his own step inside it
         await s.Bot.SyncAsync(ct);
-        s.Flag("places").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Flag("places").Should().Be(0));
         s.Quest.State.Name.Should().Be("ride_2");
 
         await s.GoToAsync(Mill, Y); // out of it
@@ -367,7 +367,7 @@ public sealed class HorseTrainingTests
         await s.TalkAsync("O percurso para este nível não é neste mapa.");
 
         s.Quest.State.Name.Should().BeEmpty();
-        s.Flag("wait").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(0));
         (await server.ReadAsync(() => s.Has(TestServer.HorseMedal))).Should().BeTrue();
     }
 
@@ -391,7 +391,7 @@ public sealed class HorseTrainingTests
 
         (await s.UntilAsync(() => s.P.MountVnum != 0)).Should().BeTrue("a map change does not take the rider off");
         s.Quest.State.Name.Should().Be("hunt_12");
-        s.Flag("dogs").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Flag("dogs").Should().Be(1));
         await s.KillOneAsync();
         (await s.UntilAsync(() => s.Flag("dogs") == 2)).Should().BeTrue();
 
@@ -404,7 +404,7 @@ public sealed class HorseTrainingTests
             s.Quest.State.SetName("hunt_12");
         });
         await s.KillOneAsync();
-        s.Flag("dogs").Should().Be(2);
+        await server.OnTheTickAsync(() => s.Flag("dogs").Should().Be(2));
 
         // a logout in the saddle is no map change: it fails as before, and he arrives on foot
         await s.MountAsync();
@@ -453,16 +453,16 @@ public sealed class HorseTrainingTests
         await s.RollAsync(1);
         await s.MountAsync();
         await s.AcceptAsync(Offered, "hunt_20");
-        s.Flag("wait").Should().BeGreaterThan(s.Quest.Now + 15 * 3600, "16 to 32 hours");
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().BeGreaterThan(s.Quest.Now + 15 * 3600, "16 to 32 hours"));
         await server.OnTheTickAsync(() => s.P.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Wolf, Own: false)));
-        s.Flag("wolves").Should().Be(0, "a friend's kill is not his own");
+        await server.OnTheTickAsync(() => s.Flag("wolves").Should().Be(0, "a friend's kill is not his own"));
         await s.KillOneAsync(Wolf);
         await s.KillOneAsync(Wolf);
         await s.WaitAsync("back");
         await s.TalkAsync($"{Won} 20.");
         await s.WaitAsync("");
         s.P.Player.HorseLevel.Should().Be(20);
-        s.Flag("wait").Should().Be(0, "at the levels 10 and 20 the wait is cleared");
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(0, "at the levels 10 and 20 the wait is cleared"));
     }
 
     [Fact]
@@ -484,7 +484,7 @@ public sealed class HorseTrainingTests
         await s.WaitAsync("bigdone");
         await s.TalkAsync("O teu cavalo ainda precisa de "); // the roll above gave the lowest: 8 hours
         await s.WaitAsync("bigwait");
-        s.Flag("ready").Should().BeInRange(s.Quest.Now + 8 * 3600 - 60, s.Quest.Now + 8 * 3600, "8 to 16 hours");
+        await server.OnTheTickAsync(() => s.Flag("ready").Should().BeInRange(s.Quest.Now + 8 * 3600 - 60, s.Quest.Now + 8 * 3600, "8 to 16 hours"));
 
         await s.SetFlagAsync("ready", 1);
         var before = s.P.Player.Gold;
@@ -506,8 +506,8 @@ public sealed class HorseTrainingTests
         await s.AcceptAsync("O grande teste: abate 2", "big_11");
         await s.SaidAsync(Late, TimeSpan.FromSeconds(100)); // no kill, no talk: the clock alone ends it
         await s.WaitAsync("");
-        s.Has(TestServer.HorseMedal).Should().BeFalse();
-        s.Has(TestServer.HorseSeal).Should().BeTrue("nothing else is lost");
+        await server.OnTheTickAsync(() => s.Has(TestServer.HorseMedal).Should().BeFalse());
+        await server.OnTheTickAsync(() => s.Has(TestServer.HorseSeal).Should().BeTrue("nothing else is lost"));
     }
 
     /// <summary>What was asked for one level pays that level: a horse that changed since is not raised for the old price, and a dead one is not brought back by it</summary>
@@ -576,8 +576,8 @@ public sealed class HorseTrainingTests
         {
             await SavedAsync(open, 5, ("route", 2), ("got", 1), ("monster", 101), ("need", 5), ("kills", 1), ("target", 6), ("wait", now + 40_000));
             await s.WaitAsync("");
-            s.Flag("wait").Should().Be(now + 40_000);
-            s.Has(TestServer.HorseMedal).Should().BeTrue();
+            await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(now + 40_000));
+            await server.OnTheTickAsync(() => s.Has(TestServer.HorseMedal).Should().BeTrue());
         }
 
         await SavedAsync("", 5, ("wait", now + 40_000));
@@ -593,7 +593,7 @@ public sealed class HorseTrainingTests
 
         await SavedAsync("big", 20, ("target", 21), ("need", 4), ("kills", 2), ("until", now + 1_500));
         await s.WaitAsync("big_21");
-        s.Flag("demons").Should().Be(2);
+        await server.OnTheTickAsync(() => s.Flag("demons").Should().Be(2));
 
         await SavedAsync("big", 10, ("target", 11), ("need", 4), ("kills", 3), ("until", now - 60)); // the time ended while he was away
         await s.WaitAsync("");
@@ -610,14 +610,14 @@ public sealed class HorseTrainingTests
         await s.TalkAsync($"{Won} 21.");
         (await s.UntilAsync(() => s.P.Player.HorseLevel == 21 && s.Has(TestServer.MilitaryBook) && s.Has(TestServer.RidingManual) && !s.Has(TestServer.HorseBook))).Should().BeTrue();
         s.P.Player.Gold.Should().Be(4_000_000u);
-        s.Flag("wait").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(0));
 
         await SavedAsync("back", 5, ("target", 6), ("wait", now + 40_000));
         await s.RollAsync(1);
         await s.TalkAsync($"{Won} 6.");
         await s.WaitAsync("");
         s.P.Player.HorseLevel.Should().Be(6);
-        s.Flag("wait").Should().Be(now + 40_000);
+        await server.OnTheTickAsync(() => s.Flag("wait").Should().Be(now + 40_000));
         (await s.UntilAsync(() => !s.Has(TestServer.HorseMedal))).Should().BeTrue();
         await s.DisposeAsync();
     }

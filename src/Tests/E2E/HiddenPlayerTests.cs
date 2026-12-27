@@ -140,7 +140,7 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await s.A.SyncAsync(ct);
 
         // a view update: B goes out of view and back
-        var (x, y) = (s.PlayerB.PositionX, s.PlayerB.PositionY);
+        var (x, y) = await server.ReadAsync(() => (s.PlayerB.PositionX, s.PlayerB.PositionY));
         await server.OnTheTickAsync(() => s.PlayerB.Move(x + 12_000, y));
         await s.B.WaitForAsync<RemoveCharacter>(r => r.Vid == s.PlayerA.Vid, Timeout, ct);
         var mark = s.B.PacketLog.Count;

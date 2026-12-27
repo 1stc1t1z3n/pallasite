@@ -75,13 +75,13 @@ public class HorseTests
         await rider.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
 
         var riding = (PlayerEntity)server.Player("Speed1");
-        var (rx, ry) = (riding.PositionX, riding.PositionY);
+        var (rx, ry) = await server.ReadAsync(() => (riding.PositionX, riding.PositionY));
         await rider.SendAsync(Step(1, rx + 2000, ry), ct);
         await rider.SendAsync(Step(2, rx + 4000, ry), ct);
         (await ReachesAsync(server, "Speed1", rx + 4000, ct)).Should().BeTrue("the speed of the saddle is not put back");
 
         var foot = (PlayerEntity)server.Player("Speed2");
-        var (fx, fy) = (foot.PositionX, foot.PositionY);
+        var (fx, fy) = await server.ReadAsync(() => (foot.PositionX, foot.PositionY));
         await walker.SendAsync(Step(1, fx + 2000, fy), ct);
         await walker.SendAsync(Step(2, fx + 4000, fy), ct);
         await Task.Delay(1500, ct);
@@ -94,7 +94,7 @@ public class HorseTests
         await rider.ChatAsync("/user_horse_ride", ct); // in the saddle the key gets him off
         await Task.Delay(2500, ct); // the grace of the step under way is over, and the budget is full again
         riding.MountVnum.Should().Be(0u);
-        var (ox, oy) = (riding.PositionX, riding.PositionY);
+        var (ox, oy) = await server.ReadAsync(() => (riding.PositionX, riding.PositionY));
         await rider.SendAsync(Step(3, ox + 2000, oy), ct);
         await rider.SendAsync(Step(4, ox + 4000, oy), ct);
         await Task.Delay(1500, ct);
@@ -223,7 +223,7 @@ public class HorseTests
         await using var _c = fresh;
         var p = (PlayerEntity)server.Player("Jumper1");
         var (wBoth, wNew) = ((PlayerEntity)server.Player("ViewBoth"), (PlayerEntity)server.Player("ViewNew"));
-        var (sx, sy) = (p.PositionX, p.PositionY);
+        var (sx, sy) = await server.ReadAsync(() => (p.PositionX, p.PositionY));
         var map = p.Map!;
         var d = map.IsPositionInside(sx + 20000, sy) ? 1 : -1;
 
@@ -302,20 +302,20 @@ public class HorseTests
         var refused = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.WrongFood.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new ItemUse { Window = carrot.Window, Position = (ushort)carrot.Position }, ct);
         await refused;
-        p.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseCarrot);
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseCarrot));
         p.Player.HorseHealth.Should().Be(3);
 
         var ate = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.Fed.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new ItemUse { Window = hay.Window, Position = (ushort)hay.Position }, ct);
         await ate;
         p.Player.HorseHealth.Should().Be(4);
-        p.Inventory.Items.Count(i => i.ItemId == TestServer.HorseHay).Should().Be(1);
+        await server.OnTheTickAsync(() => p.Inventory.Items.Count(i => i.ItemId == TestServer.HorseHay).Should().Be(1));
 
         var ateAgain = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.Fed.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         await bot.ChatAsync("/user_horse_feed", ct);
         await ateAgain;
         p.Player.HorseHealth.Should().Be(5);
-        p.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseHay);
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseHay));
         _ = hay2;
     }
 }

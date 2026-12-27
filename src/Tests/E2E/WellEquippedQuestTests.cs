@@ -137,7 +137,7 @@ public sealed class WellEquippedQuestTests
         s.Quest.State.Name.Should().Be("equip");
         (await TalkAsync(s, s.Armor, "inventário", ct)).Text.Should().Contain("inventário");
         await s.Bot.ContinueQuestAsync(ct);
-        s.Player.Inventory.Items.Count(i => i.ItemId == Helmet).Should().Be(1, "given once");
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Count(i => i.ItemId == Helmet).Should().Be(1, "given once"));
 
         // wearing it
         await s.Bot.SendAsync(new ItemUse { Window = helmet.Window, Position = helmet.Position }, ct);
@@ -173,11 +173,11 @@ public sealed class WellEquippedQuestTests
         (await TalkAsync(s, s.Armor, "Test Helmet " + Helmet, ct)).Text.Should().Contain("Test Helmet " + Helmet);
         await s.Bot.ContinueQuestAsync(ct);
         var helmet = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Helmet, Timeout, ct);
-        s.Quest.State.GetFlag("replaced").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("replaced").Should().Be(1));
         await server.OnTheTickAsync(async () => await s.Player.TakeItemAsync(s.Player.Inventory.Items.Single(i => i.ItemId == Helmet), 1));
         (await TalkAsync(s, s.Armor, "Compra um igual", ct)).Text.Should().Contain("Compra um igual");
         await s.Bot.ContinueQuestAsync(ct);
-        s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == Helmet);
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == Helmet));
         helmet.Should().NotBeNull();
     }
 
@@ -224,7 +224,7 @@ public sealed class WellEquippedQuestTests
 
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
-        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("replaced").Should().Be(1, "the second helmet is the last");
+        if (saved == "equip" && !holds && again == 0) await server.OnTheTickAsync(() => s.Quest.State.GetFlag("replaced").Should().Be(1, "the second helmet is the last"));
     }
 
     /// <summary>The server stopped after the helmet was paid and before the step moved: it is not given again, and the quest goes on</summary>
@@ -248,7 +248,7 @@ public sealed class WellEquippedQuestTests
         await s.Bot.ContinueQuestAsync(ct);
 
         s.Quest.State.Name.Should().Be("equip");
-        s.Player.Inventory.Items.Count(i => i.ItemId == Helmet).Should().Be(1, "it was paid before the stop");
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Count(i => i.ItemId == Helmet).Should().Be(1, "it was paid before the stop"));
     }
 
     /// <summary>He saved with the helmet on, in the step that asks for it: the goal is met at once when he comes back</summary>
@@ -327,13 +327,13 @@ public sealed class WellEquippedQuestTests
 
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
         var potion = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion, Timeout, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("potions") == 1), "the first", ct);
+        await server.WaitOnTheTickAsync(() => quest.State.GetFlag("potions") == 1, "the first", ct);
         await s.Bot.SendAsync(new ShopSell { Position = (byte)potion.Position, Count = 1 }, ct);
         await server.WaitOnTheTickAsync(() => !s.Player.Inventory.Items.Any(i => i.ItemId == Newcomer.RedPotion), "it is sold", ct);
-        quest.State.GetFlag("potions").Should().Be(1, "a sale takes nothing back");
+        await server.OnTheTickAsync(() => quest.State.GetFlag("potions").Should().Be(1, "a sale takes nothing back"));
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("potions") == 2), "the second", ct);
+        await server.WaitOnTheTickAsync(() => quest.State.GetFlag("potions") == 2, "the second", ct);
     }
 
     [Fact]

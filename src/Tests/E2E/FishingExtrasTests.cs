@@ -49,7 +49,7 @@ public sealed class FishingExtrasTests
         await using var _ = server;
         await using var __ = bot;
         await UseAsync(server, bot, player, TestServer.FishingMarble, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.HasAffect(FishingService.MarbleAffect)), "the Marble is on", ct);
+        await server.WaitOnTheTickAsync(() => player.HasAffect(FishingService.MarbleAffect), "the Marble is on", ct);
         await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != TestServer.FishingMarble), "the Marble is used up", ct);
         await FishingTests.UseBaitAsync(bot, bait, rod, ct);
         await FishingTests.WaitForBaitAsync(player, 10, ct);
@@ -112,7 +112,7 @@ public sealed class FishingExtrasTests
         await UseAsync(server, bot, player, TestServer.CampfireItem, ct); // one at a time
         await bot.SyncAsync(ct);
         player.Campfire!.Fire.Should().BeSameAs(fire);
-        player.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.CampfireItem, "the second item is not used");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.CampfireItem, "the second item is not used"));
 
         await bot.SendAsync(new Attack { Vid = fire.Vid }, ct);
         await bot.SyncAsync(ct);

@@ -231,7 +231,7 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
 
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.DASH, TargetVid = 0 }, ct);
         await bot.SyncAsync(ct);
-        player.HasAffect((uint)ESkill.DASH).Should().BeTrue("the first use is the run-up");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.DASH).Should().BeTrue("the first use is the run-up"));
         dog.Health.Should().Be((int)dog.Proto.Hp, "and hurts nobody");
 
         // a packet of the skill's hits is no way to hurt with it
@@ -242,7 +242,7 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.DASH, TargetVid = (int)dog.Vid }, ct);
         await bot.SyncAsync(ct);
         dog.Health.Should().BeLessThan((int)dog.Proto.Hp);
-        player.HasAffect((uint)ESkill.DASH).Should().BeFalse("the hit ends the run-up");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.DASH).Should().BeFalse("the hit ends the run-up"));
     }
 
     [Fact]
@@ -257,6 +257,6 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
         await bot.SyncAsync(ct);
 
         dog.Health.Should().BeLessThan((int)dog.Proto.Hp);
-        player.HasAffect((uint)ESkill.DASH).Should().BeFalse();
+        await server.OnTheTickAsync(() => player.HasAffect((uint)ESkill.DASH).Should().BeFalse());
     }
 }

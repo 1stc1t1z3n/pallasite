@@ -30,7 +30,7 @@ public sealed class DeadPlayerInViewTests
         await other.WaitForAsync<CharacterDead>(d => d.Vid == dead.Vid, Timeout, ct);
 
         // he leaves the view and comes back: the picture of the dead one must lie
-        var (x, y) = (watcher.PositionX, watcher.PositionY);
+        var (x, y) = await server.ReadAsync(() => (watcher.PositionX, watcher.PositionY));
         await server.OnTheTickAsync(() => watcher.Move(x + 12_000, y));
         await other.WaitForAsync<RemoveCharacter>(r => r.Vid == dead.Vid, Timeout, ct);
         await server.OnTheTickAsync(() => watcher.Move(x, y));

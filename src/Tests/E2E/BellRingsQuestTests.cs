@@ -98,18 +98,18 @@ public sealed class BellRingsQuestTests
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
         await s.Bot.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
-        s.Quest.State.GetFlag("new_clapper").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("new_clapper").Should().Be(1));
 
         await server.OnTheTickAsync(() => s.Quest.State.SetFlag("wolves", 12));
         await KillAsync(server, s, BellRings.AlphaGreyWolf, ct);
         await KillAsync(server, s, SecondKind, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 14), "fourteen wolves", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.GetFlag("wolves") == 14, "fourteen wolves", ct);
         (await TalkAsync(s, s.Captain, "que faltam: 1", ct)).Should().NotBeNull();
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("hunt");
 
         await KillAsync(server, s, BellRings.AlphaGreyWolf, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 15), "fifteen wolves", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.GetFlag("wolves") == 15, "fifteen wolves", ct);
         var heard = watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
         (await TalkAsync(s, s.Captain, "É este", ct)).HasNext.Should().BeTrue();
         await s.Bot.ContinueQuestAsync(ct);
@@ -119,8 +119,8 @@ public sealed class BellRingsQuestTests
 
         s.Quest.State.Name.Should().Be("done");
         await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(1));
-        s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Sum(i => (int)i.Count).Should().Be(20);
-        s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.BluePotion).Sum(i => (int)i.Count).Should().Be(10);
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Sum(i => (int)i.Count).Should().Be(20));
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.BluePotion).Sum(i => (int)i.Count).Should().Be(10));
 
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct); // done: neither the Smith nor the Captain has more to say to him
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
@@ -259,7 +259,7 @@ public sealed class BellRingsQuestTests
             await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
             var silent = async () => await s.Bot.ReadQuestAsync(TimeSpan.FromSeconds(1), ct);
             await silent.Should().ThrowAsync<TimeoutException>();
-            s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Should().BeEmpty("a done quest pays nothing again");
+            await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Should().BeEmpty("a done quest pays nothing again"));
             return;
         }
 
@@ -268,7 +268,7 @@ public sealed class BellRingsQuestTests
         if (wolves < BellRings.Wolves)
         {
             s.Quest.State.Name.Should().Be("hunt");
-            s.Quest.State.GetFlag("wolves").Should().Be(wolves, "what he had stays");
+            await server.OnTheTickAsync(() => s.Quest.State.GetFlag("wolves").Should().Be(wolves, "what he had stays"));
             return;
         }
 

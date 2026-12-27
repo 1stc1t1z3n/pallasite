@@ -81,18 +81,18 @@ public sealed class DailyPatrolQuestTests
         (await ClickAsync("30 Lobos Alfa Cinza")).Text.Should().Contain("30 Lobos Alfa Cinza");
         await bot.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the quest is accepted", ct);
-        quest.State.GetFlag("kind").Should().Be(107, "the state and its flags moved in one step");
+        await server.OnTheTickAsync(() => quest.State.GetFlag("kind").Should().Be(107, "the state and its flags moved in one step"));
 
         await server.OnTheTickAsync(() => quest.State.SetFlag("kills", 29));
         var wolf = server.SpawnMonster(DailyPatrol.GreyAlpha, player.PositionX, player.PositionY + 80);
         await bot.WaitForAsync<SpawnCharacter>(c => c.Vid == wolf.Vid, Timeout, ct);
         await server.OnTheTickAsync(() => wolf.Damage(player, EDamageType.NORMAL, int.MaxValue));
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("kills") == 30), "thirty kills", ct);
+        await server.WaitOnTheTickAsync(() => quest.State.GetFlag("kills") == 30, "thirty kills", ct);
 
         (await ClickAsync("Ronda feita")).Text.Should().Contain("Ronda feita");
         await bot.ContinueQuestAsync(ct);
         quest.State.Name.Should().Be("rest");
-        player.Inventory.Items.Where(i => i.ItemId == DailyPatrol.RedPotion).Sum(i => (int)i.Count).Should().Be(5);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Where(i => i.ItemId == DailyPatrol.RedPotion).Sum(i => (int)i.Count).Should().Be(5));
 
         (await ClickAsync("Já fizeste a ronda de hoje")).Text.Should().Contain("Já fizeste a ronda de hoje");
         await bot.ContinueQuestAsync(ct);
@@ -102,7 +102,7 @@ public sealed class DailyPatrolQuestTests
         (await ClickAsync("30")).Text.Should().Contain("30");
         await bot.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the quest is accepted", ct);
-        quest.State.GetFlag("kills").Should().Be(0, "a new round counts from nothing");
+        await server.OnTheTickAsync(() => quest.State.GetFlag("kills").Should().Be(0, "a new round counts from nothing"));
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public sealed class DailyPatrolQuestTests
         await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(called);
         await bot.AnswerQuestAsync(0, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.QuestOf(DailyPatrol.Id).State.GetFlag("kind") == kind), "the monster of the round is chosen", ct);
+        await server.WaitOnTheTickAsync(() => player.QuestOf(DailyPatrol.Id).State.GetFlag("kind") == kind, "the monster of the round is chosen", ct);
 
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.LEVEL, 20)); // the names stay the ones of the round
         await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
@@ -177,6 +177,6 @@ public sealed class DailyPatrolQuestTests
 
         await server.OnTheTickAsync(() => wolf.Damage(player, EDamageType.NORMAL, int.MaxValue));
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("kills") == 1), "a 109 counts for the kind 105", ct);
+        await server.WaitOnTheTickAsync(() => quest.State.GetFlag("kills") == 1, "a 109 counts for the kind 105", ct);
     }
 }

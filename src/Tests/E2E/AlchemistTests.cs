@@ -291,7 +291,7 @@ public sealed class AlchemistTests
         await SaysAsync(s, Texts.Digging.Busy, ct);
 
         s.Draws.Should().BeEmpty();
-        s.Player.Inventory.Items.Should().Contain(sword);
+        await s.Server.OnTheTickAsync(() => s.Player.Inventory.Items.Should().Contain(sword));
     }
 
     [Theory]

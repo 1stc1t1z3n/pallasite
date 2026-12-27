@@ -45,8 +45,8 @@ public sealed class ArenaCopyTests
         await server.OnTheTickAsync(() => pa.LeaveByWill(10).Should().BeTrue());
         pa.CopyPlace.Should().NotBeNull("in the countdown /leave_copy is no way out of a match");
         ((Pallasite.Game.World.Map)pa.SpawnedOn!).IsCopy.Should().BeTrue();
-        (pa.PositionX, pa.PositionY).Should().Be((409600 + 80_000, 896000 + 80_000));
-        (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
+        await server.OnTheTickAsync(() => (pa.PositionX, pa.PositionY).Should().Be((409600 + 80_000, 896000 + 80_000)));
+        await server.OnTheTickAsync(() => (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000)));
 
         // the round begins after the countdown
         Match match = null!;
@@ -72,15 +72,15 @@ public sealed class ArenaCopyTests
             await server.OnTheTickAsync(() => ready = match.Round == 2 && match.State == MatchState.Countdown && !pb.Dead);
             return ready;
         }, "the second round, with the dead one up", TimeSpan.FromSeconds(40), ct);
-        pb.Health.Should().Be(pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP));
+        await server.OnTheTickAsync(() => pb.Health.Should().Be(pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP)));
         await server.OnTheTickAsync(() => pa.LeaveByWill(10).Should().BeTrue());
         pa.CopyPlace.Should().NotBeNull("nor between the rounds");
-        (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
+        await server.OnTheTickAsync(() => (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000)));
         (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps after a revive and a new round are accepted");
 
         // one leaves and comes out at once; the match ends, and the other comes out when it closes (here: the server stops it)
         // what the match put on him goes with him (poison, a team-mate's blessing), and the life he had at the entry is capped at his maximum now
-        var maxHp = pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
+        var maxHp = await server.ReadAsync(() => pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP));
         await server.OnTheTickAsync(() =>
         {
             pb.AddAffect(8, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
@@ -93,16 +93,16 @@ public sealed class ArenaCopyTests
         await server.OnTheTickAsync(() => matches.Leave(idB, matches.Now));
         await server.FollowWarpAsync("arena2", b, "Arena2", ct);
         var after = (PlayerEntity)server.Player("Arena2"); // the warp made a new entity: the old one has no affects left
-        after.HasAffect(8).Should().BeTrue("what he brought stays");
-        after.HasAffect(209).Should().BeFalse("a match leaves nothing behind");
-        after.HasAffect(7).Should().BeFalse("what a team-mate blessed him with goes too");
+        await server.OnTheTickAsync(() => after.HasAffect(8).Should().BeTrue("what he brought stays"));
+        await server.OnTheTickAsync(() => after.HasAffect(209).Should().BeFalse("a match leaves nothing behind"));
+        await server.OnTheTickAsync(() => after.HasAffect(7).Should().BeFalse("what a team-mate blessed him with goes too"));
         after.Health.Should().Be(maxHp, "the life of the entry never goes above his maximum");
         await server.OnTheTickAsync(() => matches.Stop());
         await server.FollowWarpAsync("arena1", a, "Arena1", ct);
         foreach (var name in new[] { "Arena1", "Arena2" })
         {
             var p = (PlayerEntity)server.Player(name);
-            (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+            await server.OnTheTickAsync(() => (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name));
             p.CopyPlace.Should().BeNull(name);
         }
         (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps after the exit are accepted");
@@ -190,12 +190,12 @@ public sealed class ArenaCopyTests
         pb = (PlayerEntity)server.Player("Arena6");
         pb.Dead.Should().BeFalse();
         pb.Health.Should().Be(hurt, "the match heals nobody, not even who died in it and left");
-        pb.HasAffect(8).Should().BeTrue("what he brought is saved");
-        pb.HasAffect(7).Should().BeFalse("what came inside is not");
+        await server.OnTheTickAsync(() => pb.HasAffect(8).Should().BeTrue("what he brought is saved"));
+        await server.OnTheTickAsync(() => pb.HasAffect(7).Should().BeFalse("what came inside is not"));
         pb.CopyPlace.Should().BeNull();
-        (pb.PositionX, pb.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        await server.OnTheTickAsync(() => (pb.PositionX, pb.PositionY).Should().Be((EXIT_X, EXIT_Y)));
         pb.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "not in the running round");
-        match.Left.Should().Contain(idB);
+        await server.OnTheTickAsync(() => match.Left.Should().Contain(idB));
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class ArenaCopyTests
         foreach (var name in new[] { "Arena7", "Arena8" })
         {
             var p = (PlayerEntity)server.Player(name);
-            (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+            await server.OnTheTickAsync(() => (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name));
             p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
         }
     }
@@ -384,7 +384,7 @@ public sealed class ArenaCopyTests
 
         // the result is known at once (Ended); the copy closes a little later
         await TestServer.WaitUntilAsync(() => Task.FromResult(match.State is MatchState.Ended or MatchState.Closed), "the result", TimeSpan.FromSeconds(30), ct);
-        match.Left.Should().Contain(idA, "he gave it up");
+        await server.OnTheTickAsync(() => match.Left.Should().Contain(idA, "he gave it up"));
         match.Winner.Should().Be(1, "the one who gave up lost, the other won");
         await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Closed), "the match closed", TimeSpan.FromSeconds(60), ct);
         // the exit: each who was in the copy follows his warp out

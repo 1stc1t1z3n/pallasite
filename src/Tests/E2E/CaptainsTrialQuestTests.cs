@@ -113,17 +113,17 @@ public sealed class CaptainsTrialQuestTests
         await KillAsync(server, s, CaptainsTrial.GreyWolf, ct);
         await KillAsync(server, s, SecondKind, ct);
         await KillAsync(server, s, SecondKind, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 20), "twenty wolves", ct);
+        await server.WaitOnTheTickAsync(() => s.Quest.State.GetFlag("wolves") == 20, "twenty wolves", ct);
         (await TalkAsync(s, "duelo", ct)).Text.Should().Contain("Ainda não acabaste");
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("run");
 
         await DuelAsync(server, s, ct);
-        s.Quest.State.GetFlag("duel").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("duel").Should().Be(1));
         (await TalkAsync(s, "Não caíste", ct)).Should().NotBeNull();
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
-        s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Sum(i => (int)i.Count).Should().Be(5);
+        await server.OnTheTickAsync(() => s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Sum(i => (int)i.Count).Should().Be(5));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class CaptainsTrialQuestTests
 
         await DuelAsync(server, s, ct);
 
-        s.Quest.State.GetFlag("duel").Should().Be(0, "a friend of the same account earns nothing");
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("duel").Should().Be(0, "a friend of the same account earns nothing"));
     }
 
     /// <summary>The Captain says it: to win or to lose counts the same. A player under level 10 is no opponent</summary>
@@ -167,7 +167,7 @@ public sealed class CaptainsTrialQuestTests
         await DuelAsync(server, s, ct, lost: true);
 
         s.PlayerA.Dead.Should().BeTrue("he lost it");
-        s.Quest.State.GetFlag("duel").Should().Be(counted);
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("duel").Should().Be(counted));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class CaptainsTrialQuestTests
         await TalkAsync(s, after == "done" ? "Não caíste" : duel == 0 ? "Ainda não acabaste" : "que faltam", ct);
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
-        (s.Quest.State.GetFlag("duel"), s.Quest.State.GetFlag("wolves")).Should().Be((duel, wolves), "what he had stays");
+        await server.OnTheTickAsync(() => (s.Quest.State.GetFlag("duel"), s.Quest.State.GetFlag("wolves")).Should().Be((duel, wolves), "what he had stays"));
     }
 
     [Fact]
@@ -234,6 +234,6 @@ public sealed class CaptainsTrialQuestTests
         await s.A.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
         var silent = async () => await s.A.ReadQuestAsync(TimeSpan.FromSeconds(1), ct);
         await silent.Should().ThrowAsync<TimeoutException>();
-        s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Should().BeEmpty();
+        await server.OnTheTickAsync(() => s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Should().BeEmpty());
     }
 }

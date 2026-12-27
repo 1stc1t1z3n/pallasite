@@ -113,7 +113,7 @@ public sealed class FallenStoneQuestTests
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "done"), "the reward", ct);
-        a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm);
+        await server.OnTheTickAsync(() => a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm));
     }
 
     [Fact]
@@ -279,7 +279,7 @@ public sealed class FallenStoneQuestTests
         await aBot.ContinueQuestAsync(ct);
 
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == after), "the state after the talk", ct);
-        if (after == "done") a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm);
+        if (after == "done") await server.OnTheTickAsync(() => a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm));
     }
 
     [Fact]

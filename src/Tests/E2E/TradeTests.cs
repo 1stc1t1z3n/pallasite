@@ -60,8 +60,8 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await b.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ReturnScroll, Timeout, ct);
         await a.SyncAsync(ct);
 
-        pa.Inventory.Items.Should().BeEmpty();
-        pb.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(mark);
+        await server.OnTheTickAsync(() => pa.Inventory.Items.Should().BeEmpty());
+        await server.OnTheTickAsync(() => pb.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(mark));
     }
 
     [Fact]
@@ -95,8 +95,8 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await b.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
         await a.SyncAsync(ct);
 
-        pa.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus);
-        pb.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword);
+        await server.OnTheTickAsync(() => pa.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus));
+        await server.OnTheTickAsync(() => pb.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword));
         (pa.GetPoint(EPoint.GOLD), pb.GetPoint(EPoint.GOLD)).Should().Be((700u, 700u));
 
         // what the database has: both log out and back in
@@ -110,8 +110,8 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await using var _ = a2;
         var (b2, pb2) = await EnterAsync("Troca2", ct);
         await using var __ = b2;
-        pa2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus);
-        pb2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword);
+        await server.OnTheTickAsync(() => pa2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus));
+        await server.OnTheTickAsync(() => pb2.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword));
         (pa2.GetPoint(EPoint.GOLD), pb2.GetPoint(EPoint.GOLD)).Should().Be((700u, 700u));
     }
 
@@ -134,8 +134,8 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.CancelledTooFar.Format(Language.Pt), Timeout, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
         await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
-        pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
-        pb.Inventory.Items.Should().BeEmpty();
+        await server.OnTheTickAsync(() => pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword));
+        await server.OnTheTickAsync(() => pb.Inventory.Items.Should().BeEmpty());
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         await a.WaitForAsync<ChatOutcoming>(c => c.Message == "A troca foi cancelada: Troca6 saiu.", Timeout, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
-        pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword));
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
     }
 
@@ -176,7 +176,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         await a.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
         await a.SyncAsync(ct);
-        pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.SpeedPotion, "it is in the window");
+        await server.OnTheTickAsync(() => pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.SpeedPotion, "it is in the window"));
 
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemDel, Arg1 = 0 }, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemDel && r.IsMe == 1, Timeout, ct);
@@ -254,7 +254,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         await a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("não tem espaço", StringComparison.Ordinal) ||
                                                  m.Message.Contains("has no room", StringComparison.Ordinal), Timeout, ct);
-        pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword));
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemDel, Arg1 = 0 }, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemDel && r.IsMe == 1, Timeout, ct); // still a window
     }
@@ -312,7 +312,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         var refusal = byTheAsker ? Texts.Refusal.Fight.Format(pa.Language) : Texts.Trade.OtherCannotTradeNow.Format(pa.Language, "Outro");
         await a.WaitForAsync<ChatOutcoming>(c => c.Message == refusal, Timeout, ct);
-        (pa.Trade, pb.Trade).Should().Be((null, null));
+        await server.OnTheTickAsync(() => (pa.Trade, pb.Trade).Should().Be((null, null)));
         await quick.OnTheTickAsync(() => { if (!dog.Dead) dog.Die(); });
         await TestServer.WaitUntilAsync(() => Task.FromResult(!pa.InFight(3) && !pb.InFight(3)), "the wait is over", ct);
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);

@@ -26,7 +26,7 @@ public sealed class SpeedHackTests(TestServer server) : IClassFixture<TestServer
         var (bot, _) = await server.EnterGameAsync("veloz", "Veloz", ct);
         await using var __ = bot;
         var player = (PlayerEntity)server.Player("Veloz");
-        var (startX, startY) = (player.PositionX, player.PositionY);
+        var (startX, startY) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         var stopwatch = Stopwatch.StartNew();
 
         // Short jumps of 180 units, alternating WAIT and MOVE, sent back to back in rounds of 30 until the server

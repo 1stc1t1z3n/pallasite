@@ -166,7 +166,7 @@ public sealed class ClassicBasicsTests
             o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.NewcomerPotion, 20)];
         });
         var (first, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
-        server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+        await server.OnTheTickAsync(() => server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20));
 
         await first.DisposeAsync();
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("PotionsCl") is null), "left", ct);
@@ -174,7 +174,7 @@ public sealed class ClassicBasicsTests
         var (again, _) = await server.EnterGameAsync("potionscl", "PotionsCl", ct);
         await using var _ = again;
 
-        server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+        await server.OnTheTickAsync(() => server.Player("PotionsCl").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20));
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class ClassicBasicsTests
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("LigadoCl");
 
-        var potions = player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).ToList();
+        var potions = await server.ReadAsync(() => player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).ToList());
         potions.Where(i => i.Bound).Select(i => (int)i.Count).Should().Equal(20); // the mark came back from the database
         var plain = potions.Single(i => !i.Bound);
         var bound = potions.Single(i => i.Bound);
@@ -410,7 +410,7 @@ public sealed class ClassicBasicsTests
         await using var _ = bot;
 
         // a new character: the potions, level 1, no yang
-        player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Select(i => (int)i.Count).Should().Equal(20));
         player.GetPoint(EPoint.LEVEL).Should().Be(1u);
 
         // the storage: no yang, no storage and nothing paid; with 600 it opens and 100 are left

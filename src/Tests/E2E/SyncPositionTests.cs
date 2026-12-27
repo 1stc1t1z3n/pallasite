@@ -29,7 +29,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         await pusher.WaitForAsync<SpawnCharacter>(s => s.Vid == victim.Vid, HeadlessClient.DefaultTimeout, ct);
         await HitAsync(pusher, "Empurra", pushed, "Empurrado", victim.Vid, ct);
 
-        var (x, y) = (victim.PositionX + 150, victim.PositionY - 50);
+        var (x, y) = await server.ReadAsync(() => (victim.PositionX + 150, victim.PositionY - 50));
         await pusher.SendAsync(new SyncPosition { Data = Element(victim.Vid, x, y) }, ct);
 
         var sync = await watcher.WaitForAsync<SyncPositionOut>(null, HeadlessClient.DefaultTimeout, ct);
@@ -38,7 +38,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
             HeadlessClient.DefaultTimeout, ct);
         await pushed.WaitForAsync<SyncOwnership>(o => o.OwnerVid == owner.Vid && o.VictimVid == victim.Vid,
             HeadlessClient.DefaultTimeout, ct);
-        (victim.PositionX, victim.PositionY).Should().Be((x, y));
+        await server.OnTheTickAsync(() => (victim.PositionX, victim.PositionY).Should().Be((x, y)));
 
         // the pusher's own client already shows the push: it does not get it back
         await TickBarrierAsync(pusher, victim.Vid, ct);
@@ -60,7 +60,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         await first.WaitForAsync<SpawnCharacter>(s => s.Vid == victim.Vid, HeadlessClient.DefaultTimeout, ct);
         await HitAsync(first, "Primeiro", pushed, "Alvo", victim.Vid, ct);
 
-        var (x, y) = (victim.PositionX + 100, victim.PositionY);
+        var (x, y) = await server.ReadAsync(() => (victim.PositionX + 100, victim.PositionY));
         await first.SendAsync(new SyncPosition { Data = Element(victim.Vid, x, y) }, ct);
         await second.WaitForAsync<SyncPositionOut>(null, HeadlessClient.DefaultTimeout, ct);
 
@@ -69,7 +69,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         await second.SendAsync(new SyncPosition { Data = Element(victim.Vid, x + 100, y) }, ct);
         await TickBarrierAsync(second, victim.Vid, ct);
 
-        (victim.PositionX, victim.PositionY).Should().Be((x, y), "the first client syncs the victim for 3 s");
+        await server.OnTheTickAsync(() => (victim.PositionX, victim.PositionY).Should().Be((x, y), "the first client syncs the victim for 3 s"));
         await TickBarrierAsync(first, victim.Vid, ct);
         first.PacketLog.Select(p => p.Packet).OfType<SyncPositionOut>().Should().BeEmpty();
     }
@@ -85,14 +85,14 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         var victim = server.Player("Longe");
         await cheater.WaitForAsync<SpawnCharacter>(s => s.Vid == victim.Vid, HeadlessClient.DefaultTimeout, ct);
         await HitAsync(cheater, "Batoteiro", pushed, "Longe", victim.Vid, ct);
-        var (x, y) = (victim.PositionX, victim.PositionY);
+        var (x, y) = await server.ReadAsync(() => (victim.PositionX, victim.PositionY));
 
         // more than 2500 units from where the server has the victim
         await cheater.SendAsync(new SyncPosition { Data = Element(victim.Vid, x + 2700, y) }, ct);
 
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Batoteiro") is null),
             "the cheater was disconnected", ct);
-        (victim.PositionX, victim.PositionY).Should().Be((x, y));
+        await server.OnTheTickAsync(() => (victim.PositionX, victim.PositionY).Should().Be((x, y)));
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         var owner = server.Player("Arrasta");
         var victim = server.Player("Arrastado");
         await pusher.WaitForAsync<SpawnCharacter>(s => s.Vid == victim.Vid, HeadlessClient.DefaultTimeout, ct);
-        var (startX, ownerX, ownerY) = (victim.PositionX, owner.PositionX, owner.PositionY);
+        var (startX, ownerX, ownerY) = await server.ReadAsync(() => (victim.PositionX, owner.PositionX, owner.PositionY));
 
         await DragAsync();
         victim.PositionX.Should().Be(startX, "no hit, no knockback");
@@ -119,7 +119,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
         await DragAsync();
 
         server.World.GetPlayer("Arrasta").Should().NotBeNull();
-        (owner.PositionX, owner.PositionY).Should().Be((ownerX, ownerY));
+        await server.OnTheTickAsync(() => (owner.PositionX, owner.PositionY).Should().Be((ownerX, ownerY)));
         (victim.PositionX - startX).Should().Be(1000, "one hit, one knockback, cut to the longest the server takes");
 
         async Task DragAsync()

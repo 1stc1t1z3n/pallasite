@@ -285,7 +285,7 @@ public sealed class WarpSaveTests
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("SemDestino");
         var connection = (Connection)player.Connection;
-        var (startX, startY) = (player.PositionX, player.PositionY);
+        var (startX, startY) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
 
         await server.OnTheTickAsync(() => player.Teleport(TestServer.StartX + 5_000_000, TestServer.StartY));
         for (var i = 0; i < 20; i++) await server.OnTheTickAsync(() => { }); // the ticks a warp needs to leave

@@ -119,7 +119,7 @@ public sealed class HorseTicketTests(HorseTicketServer fixture) : IClassFixture<
         await told;
 
         player.Player.HorseHealth.Should().Be(HorseRules.MaxHealth(5));
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseHerb, "the herb is used up");
+        await Server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseHerb, "the herb is used up"));
         _ = herb;
     }
 }

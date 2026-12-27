@@ -188,7 +188,7 @@ public sealed class SupportBookTests
         var lifted = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Skills.ScrollSkipsWait.Format(Language.Pt), Timeout, ct);
         await bot.SendAsync(new ItemUse { Window = skippedSlot.Window, Position = skippedSlot.Position }, ct);
         await lifted;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(skipped)), "the book is used up", ct);
+        await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Contains(skipped), "the book is used up", ct);
 
         // a read that fails: the dice are loaded, the book is gone all the same
         await server.OnTheTickAsync(() => player.Random = new LowRandom());
@@ -259,7 +259,7 @@ public sealed class SupportBookTests
         var said = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Skills.BookFailed.Format(Language.Pt), Timeout, ct);
         await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
         await said;
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(item)), "the book is used up", ct);
+        await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Contains(item), "the book is used up", ct);
         return true;
     }
 }

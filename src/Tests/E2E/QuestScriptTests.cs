@@ -164,7 +164,7 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(0, ct);
         await s.WaitAsync(Id, "cooling");
         (await s.TalkAsync(s.Guard, "Volta")).Text.Should().Contain("Volta daqui a 2 h.");
-        var readyAt = s.Of(Id).State.GetFlag("ready_at");
+        var readyAt = await server.ReadAsync(() => s.Of(Id).State.GetFlag("ready_at"));
         readyAt.Should().Be((int)(clock.GetUtcNow() - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalSeconds + 7200, "seconds since 2026, as the server's own quests save them");
 
         await s.Bot.DisposeAsync();
@@ -265,18 +265,18 @@ public sealed class QuestScriptTests
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
         await s.TalkAsync(s.Guard, "Não tens contigo o que é preciso.");
         await s.Bot.ContinueQuestAsync(ct);
-        (Claws(), s.Of(Id).State.GetFlag("handed")).Should().Be((2, 0), "two of three are not taken");
+        await server.OnTheTickAsync(() => (Claws(), s.Of(Id).State.GetFlag("handed")).Should().Be((2, 0), "two of three are not taken"));
 
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
-        s.Player.Inventory.Items.Count(i => i.ItemId == TestServer.QuestClaw).Should().Be(2, "they are two stacks");
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Count(i => i.ItemId == TestServer.QuestClaw).Should().Be(2, "they are two stacks"));
         await s.TalkAsync(s.Guard, "Agora mais uma.");
         await s.Bot.ContinueQuestAsync(ct);
-        (Claws(), s.Of(Id).State.GetFlag("handed")).Should().Be((1, 1));
+        await server.OnTheTickAsync(() => (Claws(), s.Of(Id).State.GetFlag("handed")).Should().Be((1, 1)));
 
         await s.TalkAsync(s.Guard, "Está pronta.");
         await s.WaitAsync(Id, "done");
-        (Claws(), s.Player.Player.Gold).Should().Be((0, 170u));
-        s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(2);
+        await server.OnTheTickAsync(() => (Claws(), s.Player.Player.Gold).Should().Be((0, 170u)));
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(2));
     }
 
     private const string Trade = """
@@ -378,7 +378,7 @@ public sealed class QuestScriptTests
         await AcceptAsync();
         (await s.ReadAsync()).Text.Should().Contain("Não tens uma garra.");
         await s.Bot.ContinueQuestAsync(ct);
-        (s.Of(Id).State.Name, s.Of(Id).State.GetFlag("wait")).Should().Be(("", 0));
+        await server.OnTheTickAsync(() => (s.Of(Id).State.Name, s.Of(Id).State.GetFlag("wait")).Should().Be(("", 0)));
 
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
         (int, int) asked = default;
@@ -390,7 +390,7 @@ public sealed class QuestScriptTests
         await AcceptAsync();
         await s.WaitAsync(Id, "dogs");
         asked.Should().Be((12, 24), "whole hours are drawn");
-        var wait = s.Of(Id).State.GetFlag("wait");
+        var wait = await server.ReadAsync(() => s.Of(Id).State.GetFlag("wait"));
         wait.Should().Be((int)(clock.GetUtcNow() - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalSeconds + 13 * 3600);
 
         await s.TalkAsync(s.Guard, "Desistes?");
@@ -405,12 +405,12 @@ public sealed class QuestScriptTests
             clock.Ahead += TimeSpan.FromHours(13);
             await AcceptAsync();
             await s.WaitAsync(Id, "dogs");
-            s.Of(Id).State.GetFlag("dogs").Should().Be(0);
+            await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("dogs").Should().Be(0));
             await s.KillAsync(Dog, 1);
             await s.TalkAsync(s.Guard, $"O teu cavalo tem nível {5 + round}.");
             await s.WaitAsync(Id, "");
-            (s.Player.Player.HorseLevel, s.Player.HorseBars.Stamina).Should().Be(((byte)(5 + round), 3000));
-            (Many(TestServer.QuestClaw), Many(Newcomer.RedPotion)).Should().Be((2 - round, round));
+            await server.OnTheTickAsync(() => (s.Player.Player.HorseLevel, s.Player.HorseBars.Stamina).Should().Be(((byte)(5 + round), 3000)));
+            await server.OnTheTickAsync(() => (Many(TestServer.QuestClaw), Many(Newcomer.RedPotion)).Should().Be((2 - round, round)));
         }
     }
 
@@ -488,7 +488,7 @@ public sealed class QuestScriptTests
                 quest.Answer(answer).Should().BeTrue();
                 quest.Answer(answer).Should().BeFalse("the question was answered");
             });
-            await TestServer.WaitUntilAsync(() => Task.FromResult(Yang() == then && !s.Player.RewardPending), $"{then}, it is {Yang()}", ct);
+            await server.WaitOnTheTickAsync(() => Yang() == then && !s.Player.RewardPending, $"{then}, it is {Yang()}", ct);
         }
 
         await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.GOLD, 1_000));
@@ -509,14 +509,14 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(0, ct);
         (await s.ReadAsync()).Text.Should().Contain("Não posso guardar mais.");
         await s.Bot.ContinueQuestAsync(ct);
-        Yang().Should().Be((770u, 1_999_999_950, 30));
+        await server.OnTheTickAsync(() => Yang().Should().Be((770u, 1_999_999_950, 30)));
         await server.OnTheTickAsync(() => s.Of(Id).State.SetFlag("first", 200));
 
         await s.TalkAsync(s.Guard, "Tenho 200 e 30 yang.");
         await TwiceAsync(2, (970u, 0, 30));
         (await s.ReadAsync()).Text.Should().Contain("Devolvi 200, e 30 não.");
         await s.WaitAsync(Id, "done");
-        Yang().Should().Be((970u, 0, 30));
+        await server.OnTheTickAsync(() => Yang().Should().Be((970u, 0, 30)));
     }
 
     private const string Round = """
@@ -602,7 +602,7 @@ public sealed class QuestScriptTests
         (await ArrowAsync(Mill)).Id.Should().NotBe((await ArrowAsync(Bridge)).Id, "one arrow for each");
 
         await server.OnTheTickAsync(() => s.Player.PushTo(Bridge, TestServer.StartY));
-        Flag("seen").Should().Be(0, "a push is no step of his");
+        await server.OnTheTickAsync(() => Flag("seen").Should().Be(0, "a push is no step of his"));
         await GoToAsync(Bridge);
         await s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message == "Ronda: 1 de 2.", Timeout, ct);
         await GoToAsync(Bridge);
@@ -613,21 +613,21 @@ public sealed class QuestScriptTests
         s = await EnterAsync(server, ct);
         await using var _ = s.Bot;
         s.Of(Id).State.Name.Should().Be("look");
-        Flag("seen").Should().Be(2, "the second place of the line was reached");
+        await server.OnTheTickAsync(() => Flag("seen").Should().Be(2, "the second place of the line was reached"));
         await ArrowAsync(Mill);
         await GoToAsync(Mill);
         await s.WaitAsync(Id, "rounds");
 
         await ArrowAsync(Bridge);
         await GoToAsync(Mill);
-        Flag("way").Should().Be(0, "it is not the next one");
+        await server.OnTheTickAsync(() => Flag("way").Should().Be(0, "it is not the next one"));
         await GoToAsync(Bridge);
         await GoToAsync(Mill);
-        Flag("way").Should().Be(2);
+        await server.OnTheTickAsync(() => Flag("way").Should().Be(2));
         await server.OnTheTickAsync(() => s.Player.PlaceAt(TestServer.StartX, TestServer.StartY, notify: false));
         await s.TalkAsync(s.Guard, "Faltam 1 de 3.");
         await GoToAsync(Bridge);
-        Flag("way").Should().Be(3);
+        await server.OnTheTickAsync(() => Flag("way").Should().Be(3));
         await server.OnTheTickAsync(() => s.Player.PlaceAt(TestServer.StartX, TestServer.StartY, notify: false));
         await s.TalkAsync(s.Guard, "Tudo calmo.");
         await s.WaitAsync(Id, "done");
@@ -760,7 +760,7 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(0, ct);
         await StepAsync("ride");
         await GoToAsync(Mill);
-        State().GetFlag("way").Should().Be(0, "he came on foot");
+        await server.OnTheTickAsync(() => State().GetFlag("way").Should().Be(0, "he came on foot"));
 
         await MountAsync();
         await server.OnTheTickAsync(() => player.GetOffHorse());
@@ -774,21 +774,21 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => player.PushTo(Mill, TestServer.StartY));
         await s.Bot.MoveToAsync(Mill + 10, TestServer.StartY, ct); // his own step, in a place he was pushed into
         await s.Bot.SyncAsync(ct);
-        State().GetFlag("way").Should().Be(0);
+        await server.OnTheTickAsync(() => State().GetFlag("way").Should().Be(0));
         await GoToAsync(Mill + 900); // out of it by his own steps, and in again
         await GoToAsync(Mill);
         await StepAsync("hunt");
 
         void Slain() => player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Dog));
         await server.OnTheTickAsync(Slain);
-        State().GetFlag("dogs").Should().Be(1);
+        await server.OnTheTickAsync(() => State().GetFlag("dogs").Should().Be(1));
         await server.OnTheTickAsync(() => player.Teleport(50_000, 60_000));
         await server.FollowWarpAsync("guioes", s.Bot, "Guioes", ct);
         player = (PlayerEntity)server.Player("Guioes");
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.MountVnum != 0), "he arrives in the saddle", ct);
-        (State().Name, State().GetFlag("dogs")).Should().Be(("hunt", 1), "a map change is not getting off");
+        await server.OnTheTickAsync(() => (State().Name, State().GetFlag("dogs")).Should().Be(("hunt", 1), "a map change is not getting off"));
         await server.OnTheTickAsync(Slain);
-        State().GetFlag("dogs").Should().Be(2);
+        await server.OnTheTickAsync(() => State().GetFlag("dogs").Should().Be(2));
 
         await s.Bot.DisposeAsync();
         await StepAsync("again_later"); // of the player who leaves: it is saved with him
@@ -882,18 +882,18 @@ public sealed class QuestScriptTests
         (await s.TalkAsync(s.Guard, "Restam")).Text.Should().Contain("Restam 30 min.");
         await s.Bot.ContinueQuestAsync(ct);
         await s.KillAsync(Dog, 1);
-        var until = s.Of(Id).State.GetFlag("until");
+        var until = await server.ReadAsync(() => s.Of(Id).State.GetFlag("until"));
 
         // a kill after the time does not count: it only shows that the time is over
         clock.Ahead = TimeSpan.FromMinutes(31);
         await server.OnTheTickAsync(() => s.Player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Dog, Own: true)));
         await s.WaitAsync(Id, "late");
-        s.Of(Id).State.GetFlag("dogs").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("dogs").Should().Be(1));
 
         // the step begins again with all of its time, and with nothing done
         await s.TalkAsync(s.Guard, "Outra vez");
         await s.WaitAsync(Id, "race");
-        (s.Of(Id).State.GetFlag("dogs"), s.Of(Id).State.GetFlag("until")).Should().Be((0, until + 31 * 60));
+        await server.OnTheTickAsync(() => (s.Of(Id).State.GetFlag("dogs"), s.Of(Id).State.GetFlag("until")).Should().Be((0, until + 31 * 60)));
 
         // it ends while he is away
         await s.Bot.DisposeAsync();
@@ -955,7 +955,7 @@ public sealed class QuestScriptTests
         await s.KillAsync(Dog, 2); // enough, had the time not ended
 
         await s.WaitAsync(Id, "late");
-        s.Of(Id).State.GetFlag("dogs").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("dogs").Should().Be(1));
     }
 
     private const string Dice = """
@@ -1137,7 +1137,7 @@ public sealed class QuestScriptTests
         page = await s.ReadAsync();
         page.Text.Should().Contain("Como os queres apanhar?");
         page.Choices.Should().Equal("À força.", "Com isco.", "E quanto pagas?", "Ainda não sei.");
-        s.Of(Id).State.GetFlag("asked").Should().Be(1, "saved before he is asked");
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("asked").Should().Be(1, "saved before he is asked"));
 
         // a question of his, and the same question again
         await s.Bot.AnswerQuestAsync(2, ct);
@@ -1155,10 +1155,10 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(1, ct);
         (await s.ReadAsync()).Text.Should().Contain("carne de cão");
         await s.WaitAsync(Id, "dogs");
-        s.Of(Id).State.GetFlag("way").Should().Be(2);
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("way").Should().Be(2));
         await s.KillAsync(Wolf, 3); // not asked for
         await s.KillAsync(Dog, 1);
-        s.Of(Id).State.GetFlag("meat").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("meat").Should().Be(1));
 
         // leaves and comes back: the step, the count and the choice are there
         await s.Bot.DisposeAsync();
@@ -1172,7 +1172,7 @@ public sealed class QuestScriptTests
         (await s.TalkAsync(s.Captain)).Text.Should().Contain("Ainda ouço uivos");
         await s.Bot.ContinueQuestAsync(ct);
         await s.KillAsync(Wolf, 5);
-        s.Of(Id).State.GetFlag("baited").Should().Be(1, "it stops at what is asked");
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("baited").Should().Be(1, "it stops at what is asked"));
 
         // the prize of the way he chose, once
         var gold = s.Player.Player.Gold;
@@ -1182,7 +1182,7 @@ public sealed class QuestScriptTests
         s.Player.Player.Gold.Should().Be(gold);
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
         await Task.Delay(300, ct);
-        s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(5);
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(5));
     }
 
     /// <summary>Without a <c>busy</c> of its own a script says the realm's (<c>quests/realm.json</c>), and without that the server's</summary>
@@ -1206,7 +1206,7 @@ public sealed class QuestScriptTests
 
         (await s.ReadAsync()).Text.Should().Contain(said);
         s.Of(Id).State.Name.Should().Be("plan");
-        s.Of(Id).State.GetFlag("way").Should().Be(0);
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("way").Should().Be(0));
     }
 
     [Fact]
@@ -1236,7 +1236,7 @@ public sealed class QuestScriptTests
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Guard.Vid }, ct);
         await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion && i.Count == 5, Timeout, ct);
         await s.WaitAsync(Id, "news");
-        s.Of(Id).State.GetFlag("paid_potions").Should().Be(1);
+        await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("paid_potions").Should().Be(1));
         var gold = s.Player.Player.Gold;
         (await s.TalkAsync(s.Captain, "a estrada está livre")).Choices.Should().Equal("Está.", "Deixa-me ver outra vez.");
         await s.Bot.AnswerQuestAsync(0, ct);
@@ -1293,7 +1293,7 @@ public sealed class QuestScriptTests
 
         s.Of(Id).State.Name.Should().Be("done");
         s.Player.Player.Gold.Should().Be(gold + 700, "paid once");
-        s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count).Should().Be(1, "the last claw was not taken");
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count).Should().Be(1, "the last claw was not taken"));
     }
 
     /// <summary>A payment on the way is made once a round: the talk after it does not pay again, a new day does</summary>
@@ -1325,7 +1325,7 @@ public sealed class QuestScriptTests
             (await s.TalkAsync(s.Guard)).Text.Should().Contain("qualquer portão");
             await s.Bot.AnswerQuestAsync(0, ct);
             await s.WaitAsync(Id, "gather");
-            state.GetFlag("claws").Should().Be(0);
+            await server.OnTheTickAsync(() => state.GetFlag("claws").Should().Be(0));
             for (var talk = 0; talk < 2; talk++)
             {
                 (await s.TalkAsync(s.Guard)).Text.Should().Contain("Falta 2");
@@ -1371,8 +1371,8 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(0, ct);
         (await s.ReadAsync()).Text.Should().Contain("Falta 0", "the talk goes on: nothing was too late");
 
-        (s.Of(Id).State.GetFlag("claws"), s.Of(Id).State.GetFlag("more")).Should().Be((2, 2));
-        s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw);
+        await server.OnTheTickAsync(() => (s.Of(Id).State.GetFlag("claws"), s.Of(Id).State.GetFlag("more")).Should().Be((2, 2)));
+        await server.OnTheTickAsync(() => s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw));
     }
 
     /// <summary>Two quests want the same item from him: the person asks which, and the one he chose answers in that window, with no page in between that closes it</summary>
@@ -1406,7 +1406,7 @@ public sealed class QuestScriptTests
         await s.Bot.AnswerQuestAsync(0, ct);
 
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Falta 1");
-        (s.Of("two_gates").State.GetFlag("claws") + s.Of("old_gates").State.GetFlag("claws")).Should().Be(1, "one of them took it");
+        await server.OnTheTickAsync(() => (s.Of("two_gates").State.GetFlag("claws") + s.Of("old_gates").State.GetFlag("claws")).Should().Be(1, "one of them took it"));
     }
 
     /// <summary>One person with another number on each map: the arrow is on the one of the player's map, before and after he goes to the other</summary>

@@ -159,12 +159,12 @@ public sealed class HorseFirstTests
         await s.OrderAsync();
         p.Player.Gold.Should().Be(4_000u);
         await s.TalkAsync("Tempo que falta: 2"); // 24 h, or 23 h 59 min
-        p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1));
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1)));
 
         // a day later: the seal and the horse
         await s.SetFlagAsync("ready", 1);
         await s.TalkAsync("A Miniatura do teu Cavalo está pronta!");
-        p.Inventory.Items.Should().Contain(i => i.ItemId == HorseRules.SealOf(1));
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().Contain(i => i.ItemId == HorseRules.SealOf(1)));
         p.Player.HorseLevel.Should().Be(1);
         p.Player.Gold.Should().Be(4_000u, "no second charge");
     }
@@ -203,7 +203,7 @@ public sealed class HorseFirstTests
 
         p.Player.HorseLevel.Should().Be(25, "the better horse is not reset to 1");
         p.Player.Gold.Should().Be(4_700u, "the amount paid is back");
-        p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1));
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1)));
     }
 
     [Fact]
@@ -309,12 +309,12 @@ public sealed class HorseFirstTests
         });
 
         await s.TalkAsync("Faz espaço na mochila");
-        p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1));
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1)));
         p.Player.HorseLevel.Should().Be(0);
 
         await server.OnTheTickAsync(() => p.Inventory.Items.Where(i => i.ItemId == TestServer.RedPotion).ToList().ForEach(i => p.Inventory.RemoveItem(i)));
         await s.TalkAsync("A Miniatura do teu Cavalo está pronta!");
-        p.Inventory.Items.Should().ContainSingle(i => i.ItemId == HorseRules.SealOf(1));
+        await server.OnTheTickAsync(() => p.Inventory.Items.Should().ContainSingle(i => i.ItemId == HorseRules.SealOf(1)));
     }
 
     /// <summary>What the quest saved before it was a script is read as it is: each player goes on where he was</summary>
@@ -364,7 +364,7 @@ public sealed class HorseFirstTests
         await s.TalkAsync("Devolvi-te os 700 yang.");
         s.P.Player.Gold.Should().Be(5_700u);
         s.P.Player.HorseLevel.Should().Be(25);
-        (s.Quest.State.Name, s.Quest.State.GetFlag("paid")).Should().Be(("done", 0));
+        await server.OnTheTickAsync(() => (s.Quest.State.Name, s.Quest.State.GetFlag("paid")).Should().Be(("done", 0)));
 
         await SavedAsync("making", 0, ("ready", now - 1), ("paid", 700));
         await s.TalkAsync("A Miniatura do teu Cavalo está pronta!");

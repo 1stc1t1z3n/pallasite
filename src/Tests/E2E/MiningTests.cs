@@ -246,7 +246,7 @@ public sealed class MiningTests
         await SaysAsync(bot, Texts.Digging.Stopped, ct);
 
         player.Inventory.EquipmentWindow.Weapon.Should().BeSameAs(second);
-        (first.Sockets[MiningService.PointsSocket], second.Sockets[MiningService.PointsSocket]).Should().Be((0, 0));
+        await server.OnTheTickAsync(() => (first.Sockets[MiningService.PointsSocket], second.Sockets[MiningService.PointsSocket]).Should().Be((0, 0)));
         await bot.SyncAsync(ct);
         bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is GroundItemAdd);
     }
@@ -329,7 +329,7 @@ public sealed class MiningTests
         await SaysAsync(bot, Texts.Digging.UpgradeOk, ct, 1);
 
         (await server.ReadAsync(() => InBag(player, 1))).Sockets[MiningService.PointsSocket].Should().Be(0);
-        player.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, old), "the old pickaxe is gone");
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, old), "the old pickaxe is gone"));
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed class MiningTests
             await SaysAsync(bot, Texts.Digging.UpgradeFailed, ct, 1, 1200);
 
             old.Sockets[MiningService.PointsSocket].Should().Be(10_800);
-            player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, old));
+            await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, old)));
         }
 
         var (server2, bot2, player2, smith2) = await SmithAsync(1, o => o.FailedUpgrade = "OneGradeDown", roll: false, null, ct);
@@ -359,7 +359,7 @@ public sealed class MiningTests
             await SaysAsync(bot2, Texts.Digging.UpgradeFailedDown, ct, 0);
 
             (await server2.ReadAsync(() => InBag(player2, 0))).Sockets[MiningService.PointsSocket].Should().Be(0);
-            player2.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, old));
+            await server2.OnTheTickAsync(() => player2.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, old)));
         }
     }
 
@@ -374,7 +374,7 @@ public sealed class MiningTests
         await GiveAsync(bot, smith, old, ct);
         await SaysAsync(bot, Texts.Digging.UpgradeNotFull, ct, 0, 6000);
 
-        player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, old));
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(i => ReferenceEquals(i, old)));
     }
 
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, ItemInstance Ore)> OreAsync(
@@ -403,9 +403,9 @@ public sealed class MiningTests
         await GiveAsync(bot, smith, ore, ct);
         await SaysAsync(bot, Texts.Digging.SmeltOk, ct);
 
-        player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.RefinedOre);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.RawOre);
-        player.Inventory.Items.Single(i => i.ItemId == TestServer.SpiritStone).Count.Should().Be(1);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.RefinedOre));
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.RawOre));
+        await server.OnTheTickAsync(() => player.Inventory.Items.Single(i => i.ItemId == TestServer.SpiritStone).Count.Should().Be(1));
         player.GetPoint(EPoint.GOLD).Should().Be(4000);
     }
 
@@ -419,8 +419,8 @@ public sealed class MiningTests
         await GiveAsync(bot, smith, ore, ct);
         await SaysAsync(bot, Texts.Digging.SmeltFailed, ct);
 
-        player.Inventory.Items.Select(i => i.ItemId).Should().NotContain([TestServer.RefinedOre, TestServer.RawOre]);
-        player.Inventory.Items.Single(i => i.ItemId == TestServer.SpiritStone).Count.Should().Be(1);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Select(i => i.ItemId).Should().NotContain([TestServer.RefinedOre, TestServer.RawOre]));
+        await server.OnTheTickAsync(() => player.Inventory.Items.Single(i => i.ItemId == TestServer.SpiritStone).Count.Should().Be(1));
         player.GetPoint(EPoint.GOLD).Should().Be(4000);
     }
 
@@ -438,7 +438,7 @@ public sealed class MiningTests
         else await SaysAsync(bot, Texts.Digging.SmeltNoYang, ct, 1000);
 
         ore.Count.Should().Be(100);
-        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.RefinedOre);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.RefinedOre));
         player.GetPoint(EPoint.GOLD).Should().Be(yang);
     }
 
@@ -458,7 +458,7 @@ public sealed class MiningTests
         await SaysAsync(bot, succeeds ? Texts.Digging.SmeltOk : Texts.Digging.SmeltFailed, ct);
 
         var refined = oreItem == TestServer.RawOre ? TestServer.RefinedOre : TestServer.RefinedOre2;
-        player.Inventory.Items.Count(i => i.ItemId == refined).Should().Be(succeeds ? 1 : 0);
+        await server.OnTheTickAsync(() => player.Inventory.Items.Count(i => i.ItemId == refined).Should().Be(succeeds ? 1 : 0));
     }
 
     [Fact]

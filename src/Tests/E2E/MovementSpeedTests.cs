@@ -55,12 +55,12 @@ public sealed class MovementSpeedTests(TestServer server) : IClassFixture<TestSe
 
         var update = await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.MoveSpeed == expected,
             HeadlessClient.DefaultTimeout, ct);
-        player.GetPoint(EPoint.MOVE_SPEED).Should().Be(expected, "100 and the bonuses as points, as the original");
+        await server.OnTheTickAsync(() => player.GetPoint(EPoint.MOVE_SPEED).Should().Be(expected, "100 and the bonuses as points, as the original"));
 
         // 18 s of running at the speed the client was sent (no animation data here: the server's fallback): long
         // enough that the check's burst (3 s) cannot cover a check at 100 (1.5 × 18 s > 3 s + 1.25 × 18 s)
         var perStep = Entity.RunSpeedPerMs(PlayerEntity.FALLBACK_RUN_ANIMATION_SPEED, update.MoveSpeed) * StepMs;
-        var (x, y) = (player.PositionX, player.PositionY);
+        var (x, y) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         for (var i = 1; i <= Steps; i++)
         {
             await Task.Delay(StepMs, ct);

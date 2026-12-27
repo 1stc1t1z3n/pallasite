@@ -49,7 +49,7 @@ public class RiderStepTimeTests
         await rider.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
 
         // 650 units at 500 a second is 1,300 ms; the horse's 260 % makes it 500
-        var (x, y) = (player.PositionX, player.PositionY);
+        var (x, y) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         await rider.SendAsync(Step(x + 650, y), ct);
         var told = await other.WaitForAsync<CharacterMoveOut>(m => m.Vid == player.Vid && m.MovementType == CharacterMovementType.MOVE, TimeSpan.FromSeconds(15), ct);
         told.Duration.Should().Be(500u);
@@ -58,7 +58,7 @@ public class RiderStepTimeTests
         await rider.ChatAsync("/user_horse_ride", ct); // in the saddle the key gets him off
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.MountVnum == 0), "he is on foot", ct);
         await Task.Delay(2500, ct); // the step under way after getting off is over
-        var (fx, fy) = (player.PositionX, player.PositionY);
+        var (fx, fy) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
         await rider.SendAsync(Step(fx + 650, fy), ct);
         var foot = await other.WaitForAsync<CharacterMoveOut>(m => m.Vid == player.Vid && m.PositionX == fx + 650, TimeSpan.FromSeconds(15), ct);
         foot.Duration.Should().Be(1300u);

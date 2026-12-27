@@ -56,8 +56,8 @@ public sealed class MarketTests
         }, "the sale is written", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(buyerEntity.Player.Gold == 900_000), "the buyer paid", ct);
 
-        buyerEntity.Inventory.Items.Should().Contain(x => x.ItemId == TestServer.Sword, "the item is in the buyer's bag, not in the seller's");
-        sellerEntity.Inventory.Items.Should().NotContain(x => x.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => buyerEntity.Inventory.Items.Should().Contain(x => x.ItemId == TestServer.Sword, "the item is in the buyer's bag, not in the seller's"));
+        await server.OnTheTickAsync(() => sellerEntity.Inventory.Items.Should().NotContain(x => x.ItemId == TestServer.Sword));
 
         var before = sellerEntity.Player.Gold;
         await seller.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/market_collect" }, ct);
@@ -114,7 +114,7 @@ public sealed class MarketTests
 
         var bought = await buyer.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Buy, Number = entry.Number, Price = 100_000 }, ct);
         bought.Code.Should().Be((ushort)MarketCode.Bought);
-        buyerEntity.Inventory.Items.Should().Contain(x => x.ItemId == TestServer.Sword);
+        await server.OnTheTickAsync(() => buyerEntity.Inventory.Items.Should().Contain(x => x.ItemId == TestServer.Sword));
 
         (await seller.MarketOwnAsync(0, ct)).Entries.Should().BeEmpty("the listing is sold");
         var yang = await seller.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.CollectYang }, ct);
@@ -202,7 +202,7 @@ public sealed class MarketTests
 
             replies.Count(r => r.Code == (ushort)MarketCode.Bought).Should().Be(1, "only one of them gets the listing");
             replies.Where(r => r.Code != (ushort)MarketCode.Bought).Should().OnlyContain(r => r.Code == (ushort)MarketCode.NotOnSale || r.Code == (ushort)MarketCode.TooLate, "the others are told that it is gone or that they were too late");
-            buyers.Count(b => b.Entity.Inventory.Items.Any(x => x.ItemId == TestServer.Sword)).Should().Be(1, "the item is in one bag only");
+            await server.OnTheTickAsync(() => buyers.Count(b => b.Entity.Inventory.Items.Any(x => x.ItemId == TestServer.Sword)).Should().Be(1, "the item is in one bag only"));
             buyers.Sum(b => (long)b.Entity.Player.Gold).Should().Be(4 * 1_000_000 - 100_000, "one price was paid, by one buyer");
             await TestServer.WaitUntilAsync(async () =>
             {
@@ -285,7 +285,7 @@ public sealed class MarketTests
 
         var gone = await buyer.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Buy, Number = first[0], Price = 100_000 }, ct);
         gone.Code.Should().Be((ushort)MarketCode.NotOnSale);
-        buyerEntity.Inventory.Items.Count(x => x.ItemId == TestServer.Sword).Should().Be(sold.Count);
+        await server.OnTheTickAsync(() => buyerEntity.Inventory.Items.Count(x => x.ItemId == TestServer.Sword).Should().Be(sold.Count));
         buyerEntity.Player.Gold.Should().Be((uint)(1_000_000 - 100_000 * sold.Count));
         using var scope = server.Services.CreateScope();
         (await scope.ServiceProvider.GetRequiredService<GameDbContext>().MarketSales.CountAsync(ct)).Should().Be(sold.Count);

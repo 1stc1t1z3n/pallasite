@@ -83,7 +83,7 @@ public sealed class SkillSlideTests
 
         // the next move of the victim, from where it was left, is taken, once the stun of the blow is over (a client sends none before)
         await TestServer.WaitUntilAsync(() => Task.FromResult(!victim.IsDisabled), "the stun of the blow is over", ct);
-        var (x, y) = (victim.PositionX - 50, victim.PositionY + 50);
+        var (x, y) = await server.ReadAsync(() => (victim.PositionX - 50, victim.PositionY + 50));
         await blue.MoveToAsync(x, y, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(victim.PositionX == x && victim.PositionY == y),
             "the move from the new place was taken", ct);

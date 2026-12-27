@@ -34,7 +34,7 @@ public sealed class SkillBonusWordsTests(TestServer server) : IClassFixture<Test
         });
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)skill, TargetVid = 0 }, ct);
         await bot.SyncAsync(ct);
-        player.HasAffect((uint)skill).Should().BeTrue("the cast put the affect");
+        await server.OnTheTickAsync(() => player.HasAffect((uint)skill).Should().BeTrue("the cast put the affect"));
         await server.OnTheTickAsync(() => (player.Health, player.Mana) = (500, 2000)); // after the cast paid its spirit
         return (bot, player, dog);
     }

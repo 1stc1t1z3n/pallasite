@@ -82,7 +82,7 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         plain.PartyBonus.Should().Be(0, "no role");
         ((PlayerEntity)lead).PartyBonus.Should().Be(0, "the leader has none");
         // the points go out when it comes: the window shows the attack with the bonus
-        var withBonus = attacker.GetPoint(EPoint.MIN_ATTACK_DAMAGE);
+        var withBonus = await server.ReadAsync(() => attacker.GetPoint(EPoint.MIN_ATTACK_DAMAGE));
         await one.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.MIN_ATTACK_DAMAGE] == withBonus, Timeout, ct);
 
         // far from the leader (at exactly 5,000 it does not count) the bonus goes at the next look, the role stays
