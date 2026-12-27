@@ -276,6 +276,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     public void SaveItem(ItemInstance item, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.IsKey) return; // a key of a dungeon is never a row
         if (item.Id == Guid.Empty)
         {
             item.Id = Guid.NewGuid();
@@ -304,6 +305,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     public Task SaveItemCommittedAsync(ItemInstance item, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.IsKey) return Task.CompletedTask; // never a row
         if (item.Id == Guid.Empty)
         {
             item.Id = Guid.NewGuid();
@@ -489,6 +491,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.IsKey) return; // never a row
         if (item.Sockets is not { Length: ItemInstance.SOCKET_COUNT } ||
             item.Attributes is not { Length: ItemInstance.ATTRIBUTE_COUNT })
         {
@@ -656,6 +659,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         var ops = new List<Op>(items.Count + 2);
         foreach (var (item, session) in items)
         {
+            if (item.IsKey) continue; // never a row
             if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
             ops.Add(new Op(ItemSave(item), null, null, null, null, WriterOf(item.PlayerId, session)));
         }

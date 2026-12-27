@@ -344,7 +344,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         foreach (var (vnum, count) in row.Materials)
         {
             var left = count;
-            foreach (var stack in stacks.Where(x => x.ItemId == vnum))
+            foreach (var stack in stacks.OfNumber(vnum))
             {
                 var free = stack.Count - taken.GetValueOrDefault(stack);
                 var use = (byte)Math.Min(left, free);

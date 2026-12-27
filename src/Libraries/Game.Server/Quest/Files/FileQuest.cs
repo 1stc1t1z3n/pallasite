@@ -143,7 +143,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     internal bool Holds(StepDef step)
     {
         var wanted = Wanted(step).ToArray();
-        return Player.Inventory.Items.Any(i => Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
+        return Player.Inventory.Items.Any(i => !i.IsKey && Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
     }
 
     /// <summary>The item is given once more (it was sold or thrown away): the step's flag says it was, in the same unit as the gift</summary>
@@ -233,7 +233,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
     private int Shown(StepDef part) => part.Kind == StepKind.Deliver
-        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count) - _taking))
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.CountOf(part.Item) - _taking))
         : Done(part);
 
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>

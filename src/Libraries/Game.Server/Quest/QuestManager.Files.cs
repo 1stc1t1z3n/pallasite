@@ -224,6 +224,9 @@ internal sealed partial class QuestManager
         if (bound.Count > 0) _logger.LogInformation("Quests: {Count} items bound to their owner (not given, sold, stored, put in a shop or on the ground): {Items}", bound.Count, string.Join(", ", bound));
     }
 
+    /// <summary>Every item number the quests from files give, ask for or drop</summary>
+    internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
+
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
         (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Script?.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
 

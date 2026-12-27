@@ -136,7 +136,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
         var spend = new List<(ItemInstance Stack, byte Count)>();
         var left = crystal.Fragments;
         var bound = false;
-        foreach (var stack in p.Inventory.Items.Where(i => i.ItemId == File.Fragment && i.Window == WindowType.INVENTORY && i.Position < p.Bag.Size && !p.IsHeld(i))
+        foreach (var stack in p.Inventory.Items.OfNumber(File.Fragment).Where(i => i.Window == WindowType.INVENTORY && i.Position < p.Bag.Size && !p.IsHeld(i))
                      .OrderBy(i => i.Position))
         {
             if (left == 0) break;

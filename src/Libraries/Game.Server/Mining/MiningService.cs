@@ -421,7 +421,7 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
         ItemInstance? stone = null;
         if (kind.NeedsStone && _file.SpiritStones.Count > 0)
         {
-            stone = p.Inventory.Items.FirstOrDefault(i => i.Window == WindowType.INVENTORY && !p.IsHeld(i) && _file.SpiritStones.Contains(i.ItemId));
+            stone = p.Inventory.Items.FirstOrDefault(i => i.Window == WindowType.INVENTORY && !p.IsHeld(i) && !i.IsKey && _file.SpiritStones.Contains(i.ItemId));
             if (stone is null)
             {
                 p.SendText(Texts.Digging.SmeltNoStone);

@@ -507,9 +507,9 @@ public class Inventory : IInventory
     internal bool CanJoin(ItemInstance a, ItemInstance b) =>
         !ReferenceEquals(a, b) && SameKind(a, b) && CanStack(a) && CanStack(b);
 
-    /// <summary>The one rule of which stacks may join: the same item, mark and fields. <see cref="CanJoin"/>, <see cref="PlanJoins"/> and the bag sort all follow it</summary>
+    /// <summary>The one rule of which stacks may join: the same item, mark and fields, and never a dungeon key. <see cref="CanJoin"/>, <see cref="PlanJoins"/> and the bag sort all follow it</summary>
     internal static bool SameKind(ItemInstance a, ItemInstance b) =>
-        a.ItemId == b.ItemId && a.Bound == b.Bound && a.Sockets.AsSpan().SequenceEqual(b.Sockets);
+        a.ItemId == b.ItemId && a.Bound == b.Bound && !a.IsKey && !b.IsKey && a.Sockets.AsSpan().SequenceEqual(b.Sockets);
 
     /// <summary>
     /// How an item would fill the stacks of its kind, in slot order (the original's order): each stack and what it takes,
