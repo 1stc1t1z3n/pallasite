@@ -1538,7 +1538,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// Writes the quest states of a batch: one read of the players' rows, then the difference (new rows, changed
+    /// Writes the quest states of a batch: one read of the rows of those quests, then the difference (new rows, changed
     /// state and flags, flags that are gone, rows of a quest with nothing left, and the rows of older ids that a quest
     /// replaces). EF sends the changes in a few statements, however many quests the batch has.
     /// </summary>
@@ -1546,7 +1546,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         CancellationToken token)
     {
         var players = quests.Keys.Select(x => x.Item1).Distinct().ToList();
-        var rows = (await db.PlayerQuests.Include(x => x.Flags).Where(x => players.Contains(x.PlayerId))
+        // the quests of the batch and the older ids they replace, not all that the players have: a counted kill saves one quest of many
+        var ids = quests.SelectMany(x => (x.Value.Data.Replaces ?? []).Append(x.Key.Item2)).Distinct().ToList();
+        var rows = (await db.PlayerQuests.Include(x => x.Flags).Where(x => players.Contains(x.PlayerId) && ids.Contains(x.QuestId))
             .ToListAsync(token)).ToDictionary(x => (x.PlayerId, x.QuestId));
         foreach (var ((playerId, questId), op) in quests)
         {
