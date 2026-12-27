@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
@@ -24,6 +25,7 @@ public partial class QuizTests
     {
         private long _ahead;
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _ahead));
+        public override long GetTimestamp() => base.GetTimestamp() + (long)((double)Interlocked.Read(ref _ahead) / TimeSpan.TicksPerSecond * TimestampFrequency);
         public void Advance(TimeSpan by) => Interlocked.Add(ref _ahead, by.Ticks);
     }
 
@@ -103,6 +105,8 @@ public partial class QuizTests
         await staff.ChatAsync("/quiz skip", ct);
         await SaidAsync(staff, Pt(Texts.Quiz.NoQuestion), ct); // a judged one cannot be taken back
 
+        await SaidAsync(right, Texts.Quiz.Answer.Format(Language.Pt, "O", 1), ct);
+
         await AdvanceAsync(server, clock, 5);
         (await GroundAsync(server, "Errado")).Should().Be("stands");
         (await GroundAsync(server, "Meio")).Should().Be("stands");
@@ -112,6 +116,8 @@ public partial class QuizTests
         await staff.ChatAsync("/quiz question", ct);
         await SaidAsync(right, "Sim?", ct);
         await StandAsync(server, "Certo", 608, 594);
+        await AdvanceAsync(server, clock, 15); // after the warning, before the judging
+        await SaidAsync(right, Pt(Texts.Quiz.TenSeconds), ct);
         await staff.ChatAsync("/quiz skip", ct);
         await SaidAsync(right, Pt(Texts.Quiz.Skipped), ct);
         await AdvanceAsync(server, clock, 40);
@@ -137,6 +143,53 @@ public partial class QuizTests
         await staff.ChatAsync("/quiz status", ct);
         await SaidAsync(staff, Texts.Quiz.Status.Format(Language.Pt, Pt(Texts.Quiz.EntryIsOpen), 0, 0), ct);
         await server.OnTheTickAsync(() => Service(server).Current!.Asking.Should().BeNull());
+    }
+
+    /// <summary>Everyone runs 250 units a second: the test server has no animation data, and without it a step is instant</summary>
+    private sealed class Runs : IAnimationManager, ILoadable
+    {
+        public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
+
+        public Animation? GetAnimation(uint id, AnimationType type, AnimationSubType subType) =>
+            type == AnimationType.ATTACK ? null : new Animation(1, 0, -250, 0);
+    }
+
+    [Fact]
+    public async Task AWalkingPlayer_IsJudgedWhereHeIsThen_NotWhereHisWalkEndsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock,
+            services: s => s.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new Runs())));
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var walker = await EnterAsync(server, "Andante", ct);
+        var keeper = await KeeperAsync(server, "Andante", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, walker, "Andante", keeper, Texts.Quiz.Hello, ct);
+        await staff.ChatAsync("/quiz close", ct);
+        await staff.ChatAsync("/quiz question", ct);
+        await SaidAsync(walker, "Sim?", ct);
+        await StandAsync(server, "Andante", 591, 594);
+        await AdvanceAsync(server, clock, 24);
+
+        // he sets off from O to X one second before the judging: the walk ends on the wrong side, he is still on the right one
+        var end = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            var player = Of(server, "Andante");
+            var at = DungeonManager.Corner(Service(server).Current!.Hall, 608, 594);
+            end = at.X;
+            player.Goto(at.X, at.Y, ((Map)player.Map!).Clock.Now);
+        });
+        await AdvanceAsync(server, clock, 1);
+
+        await server.OnTheTickAsync(() =>
+        {
+            Service(server).Current!.Asking!.Judged.Should().BeTrue();
+            Of(server, "Andante").PositionX.Should().BeLessThan(end, "he is still on his way");
+        });
+        await InAsync(server, "Andante");
     }
 
     private sealed class WallEastOfTheStart : IMapAttributeProvider

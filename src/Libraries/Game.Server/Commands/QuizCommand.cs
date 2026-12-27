@@ -6,24 +6,35 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
-[Command("quiz", "Leads the quiz event: /quiz open | close | question | skip | stop | status")]
+[Command("quiz", "Leads the quiz event: /quiz open | close | question | skip | prize <item> <count> | confirm | end | stop | status")]
 internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizCommandOptions>
 {
-    public Task ExecuteAsync(CommandContext<QuizCommandOptions> context)
+    public async Task ExecuteAsync(CommandContext<QuizCommandOptions> context)
     {
         var player = context.Player;
         if (!quiz.IsOn)
         {
             player.SendText(Texts.Quiz.Off);
-            return Task.CompletedTask;
+            return;
+        }
+
+        switch (context.Arguments.Action?.ToLowerInvariant())
+        {
+            case "prize":
+                quiz.Offer(player, context.Arguments.Item, context.Arguments.Count);
+                return;
+            case "confirm":
+                await quiz.ConfirmAsync(player);
+                return;
         }
 
         var refusal = context.Arguments.Action?.ToLowerInvariant() switch
         {
             "open" => quiz.Open(),
             "close" => quiz.CloseEntry(),
-            "question" => player is PlayerEntity staff ? quiz.Ask(staff) : null,
+            "question" => player is PlayerEntity staff ? quiz.Ask(staff) : Texts.Quiz.NeedsAPlayer,
             "skip" => quiz.Skip(),
+            "end" => quiz.End(),
             "stop" => quiz.Stop(),
             "status" => quiz.Current is null ? Texts.Quiz.NotOpen : null,
             _ => Texts.Quiz.Usage,
@@ -38,12 +49,12 @@ internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizComman
             var entry = (run.EntryOpen ? Texts.Quiz.EntryIsOpen : Texts.Quiz.EntryIsClosed).Format(player.Language);
             player.SendText(Texts.Quiz.Status, entry, inside, Math.Max(0, run.Hall.PlayerCount - inside));
         }
-
-        return Task.CompletedTask;
     }
 }
 
 internal sealed class QuizCommandOptions
 {
     [Value(0)] public string? Action { get; set; }
+    [Value(1)] public uint Item { get; set; }
+    [Value(2)] public int Count { get; set; }
 }
