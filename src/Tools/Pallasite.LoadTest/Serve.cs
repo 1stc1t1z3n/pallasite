@@ -51,12 +51,14 @@ internal static class Serve
         using var metrics = new TickMetrics();
         // the startup warnings (no animations, no quests: client data is not in the repo) are the same on every run
         logs.Clear();
+        if (o.War) await WarServe.ConfigureAsync(host, o);
         metrics.Mark("ramp");
         Console.WriteLine($"READY {server.AuthPort} {server.GamePort}");
 
         while (await Console.In.ReadLineAsync() is { } line && line != "STOP")
         {
-            if (line == "MARK") metrics.Mark("steady");
+            if (line.StartsWith("MARK", StringComparison.Ordinal)) metrics.Mark(line.Length > 5 ? line[5..] : "steady");
+            else if (line.StartsWith("WAR ", StringComparison.Ordinal)) Console.WriteLine("DONE " + await WarServe.RunAsync(host, line[4..], o));
         }
 
         var game = host.Services.GetRequiredService<IGameServer>();
@@ -77,7 +79,7 @@ internal static class Serve
     {
         var dataDir = Directory.CreateTempSubdirectory("qc-loadtest-").FullName;
         // one map that covers the SHINSOO start position, as in Tests/E2E/TestServer.cs, and the seed protos
-        await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} 4 5\n");
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "atlasinfo.txt"), $"{MapName} {MapX} {MapY} 4 5\n" + (o.War ? WarServe.Atlas : ""));
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(dataDir, proto));
@@ -90,6 +92,11 @@ internal static class Serve
         var builder = SingleHost.CreateBuilder(["--environment=Development", "--Serilog:MinimumLevel:Default=Fatal"]);
         builder.Environment.ContentRootPath = dataDir;
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        if (o.War)
+        {
+            builder.Configuration.AddInMemoryCollection(WarServe.Settings);
+            WarServe.Prepare(dataDir, builder.Services);
+        }
         // every bot is on 127.0.0.1: no per-IP limits (S1-84, S2-09)
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>
         {
@@ -180,6 +187,7 @@ internal static class Serve
         private readonly List<double> _interval = new(1 << 20);
         private readonly List<(string Name, int Duration, int Interval, Snapshot At)> _marks = [];
         private long _last;
+        private readonly SentBytes _sent = new();
 
         public TickMetrics()
         {
@@ -205,7 +213,7 @@ internal static class Serve
         public void Mark(string name)
         {
             lock (_duration)
-                _marks.Add((name, _duration.Count, _interval.Count, Snapshot.Take()));
+                _marks.Add((name, _duration.Count, _interval.Count, Snapshot.Take(_sent.Total)));
         }
 
         public ServerWindow[] Windows()
@@ -226,22 +234,26 @@ internal static class Serve
                 windows[i] = new ServerWindow(name, seconds, Percentiles.Of(duration), Percentiles.Of(interval),
                     interval.Count(x => x > 50), (b.Cpu - a.Cpu).TotalSeconds / seconds * 100,
                     b.Gen0 - a.Gen0, b.Gen1 - a.Gen1, b.Gen2 - a.Gen2, (b.Pause - a.Pause).TotalMilliseconds,
-                    (b.Allocated - a.Allocated) / 1048576.0 / seconds);
+                    (b.Allocated - a.Allocated) / 1048576.0 / seconds, b.Sent - a.Sent);
             }
 
             return windows;
         }
 
-        public void Dispose() => _listener.Dispose();
+        public void Dispose()
+        {
+            _listener.Dispose();
+            _sent.Dispose();
+        }
 
         private readonly record struct Snapshot(TimeSpan Time, TimeSpan Cpu, int Gen0, int Gen1, int Gen2,
-            TimeSpan Pause, long Allocated)
+            TimeSpan Pause, long Allocated, long Sent)
         {
             private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
-            public static Snapshot Take() => new(Clock.Elapsed, Process.GetCurrentProcess().TotalProcessorTime,
+            public static Snapshot Take(long sent) => new(Clock.Elapsed, Process.GetCurrentProcess().TotalProcessorTime,
                 GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration(),
-                GC.GetTotalAllocatedBytes());
+                GC.GetTotalAllocatedBytes(), sent);
         }
     }
 

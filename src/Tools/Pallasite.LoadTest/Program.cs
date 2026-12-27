@@ -19,7 +19,8 @@ using Pallasite.LoadTest;
 Options options;
 try
 {
-    options = Options.Parse(args.Length > 0 && args[0] == "serve" ? args[1..] : args);
+    options = Options.Parse(args.Length > 0 && args[0] is "serve" or "war" ? args[1..] : args);
+    if (args.Length > 0 && args[0] == "war") options = options with { War = true };
 }
 catch (ArgumentException e)
 {
@@ -29,7 +30,9 @@ catch (ArgumentException e)
 
 return args.Length > 0 && args[0] == "serve"
     ? await Serve.RunAsync(options)
-    : await LoadRun.RunAsync(options);
+    : options.War
+        ? await WarRun.RunAsync(options)
+        : await LoadRun.RunAsync(options);
 
 namespace Pallasite.LoadTest
 {
@@ -46,6 +49,8 @@ namespace Pallasite.LoadTest
               --mix:      weight of each action of a step; a chat or shop before the minimum time becomes a move
               --monsters: dogs around the start in the child server (0 = half of the bots, at least 5)
               --concurrent-logins N: at most N logins at the same time (0 = no limit)
+              war:        the measurement of the kingdom war (docs/design/kingdom-war.md):
+                          war [--bots 300] [--ground-monsters 500] [--land-monsters 200] [--fight-seconds 60] [--idle-seconds 15]
               serve:      only the server, with the accounts <prefix>0..N-1; writes MARK/STOP to the console
             """;
 
@@ -80,6 +85,14 @@ namespace Pallasite.LoadTest
         public string Prefix { get; init; } = "lt";
         public string Password { get; init; } = "lt-password"; // the login packet holds at most 16 bytes
 
+        /// <summary>The measurement of the kingdom war instead of the usual scenario</summary>
+        public bool War { get; init; }
+
+        public int GroundMonsters { get; init; } = 500;
+        public int LandMonsters { get; init; } = 200;
+        public int FightSeconds { get; init; } = 60;
+        public int IdleSeconds { get; init; } = 15;
+
         public static Options Parse(string[] args)
         {
             var o = new Options();
@@ -97,6 +110,11 @@ namespace Pallasite.LoadTest
                     "--chat-ms" => o with { ChatMs = int.Parse(v, inv) },
                     "--shop-ms" => o with { ShopMs = int.Parse(v, inv) },
                     "--mix" => o with { Mix = Mix.Parse(v) },
+                    "--war" => o with { War = v == "1" },
+                    "--ground-monsters" => o with { GroundMonsters = int.Parse(v, inv) },
+                    "--land-monsters" => o with { LandMonsters = int.Parse(v, inv) },
+                    "--fight-seconds" => o with { FightSeconds = int.Parse(v, inv) },
+                    "--idle-seconds" => o with { IdleSeconds = int.Parse(v, inv) },
                     "--monsters" => o with { Monsters = int.Parse(v, inv) },
                     "--concurrent-logins" => o with { ConcurrentLogins = int.Parse(v, inv) },
                     "--host" => o with { Host = v },
@@ -110,6 +128,8 @@ namespace Pallasite.LoadTest
 
             if (o.Bots < 1 || o.Ramp <= 0 || o.ConcurrentLogins < 0 || o.Monsters < 0)
                 throw new ArgumentException("--bots and --ramp must be positive, --concurrent-logins and --monsters not negative");
+            if (o.GroundMonsters is < 1 or > 1000 || o.LandMonsters is < 1 or > 1000 || o.FightSeconds < 1 || o.IdleSeconds < 0)
+                throw new ArgumentException("--ground-monsters and --land-monsters go from 1 to 1000, --fight-seconds 1 or more");
             // a real player's pace: under the chat limit (S2-10) and the packet limit (S2-35) whatever the mix
             if (o.MoveMs < 400 || o.ChatMs < 1000 || o.ShopMs < 5000)
                 throw new ArgumentException("--move-ms must be 400 or more, --chat-ms 1000 or more, --shop-ms 5000 or more");
@@ -240,7 +260,7 @@ namespace Pallasite.LoadTest
             return 0;
         }
 
-        private static async Task LoginAsync(Bot bot, Options o, IPEndPoint auth, IPEndPoint game,
+        internal static async Task LoginAsync(Bot bot, Options o, IPEndPoint auth, IPEndPoint game,
             SemaphoreSlim? slots)
         {
             await Task.Delay(TimeSpan.FromSeconds(bot.Index / o.Ramp));
@@ -254,7 +274,7 @@ namespace Pallasite.LoadTest
                     o.Password);
                 var classes = Enum.GetValues<EPlayerClassGendered>();
                 bot.Character = await client.CreateOrSelectCharacterAsync($"Lt{bot.Index}",
-                    classes[bot.Index % classes.Length]);
+                    o.War ? EPlayerClassGendered.WARRIOR_MALE : classes[bot.Index % classes.Length]);
                 // sent at the selection: the bot's own VID, to tell its death from the others'
                 bot.Vid = (await client.WaitForAsync<CharacterDetails>(null,
                     HeadlessClient.HeadlessClient.DefaultTimeout)).Vid;
@@ -331,7 +351,7 @@ namespace Pallasite.LoadTest
         /// of what the bot does not wait for (moves and chat of the others, hits, items) is dropped here, so the
         /// inbox does not fill up with 250 bots in view.
         /// </summary>
-        private static void ReadInbox(Bot bot)
+        internal static void ReadInbox(Bot bot)
         {
             var client = bot.Client!;
             while (client.TryTake<SpawnCharacter>(null, out var spawn))
@@ -374,7 +394,7 @@ namespace Pallasite.LoadTest
             await MoveAsync(bot, x, y, ct);
         }
 
-        private static async Task MoveAsync(Bot bot, int x, int y, CancellationToken ct)
+        internal static async Task MoveAsync(Bot bot, int x, int y, CancellationToken ct)
         {
             await bot.Client!.SendAsync(new CharacterMove
             {
@@ -585,7 +605,7 @@ namespace Pallasite.LoadTest
 
     internal sealed record ServerWindow(string Name, double Seconds, Percentiles TickDuration,
         Percentiles TickInterval, int IntervalsOver50Ms, double CpuPercent, int Gen0, int Gen1, int Gen2,
-        double GcPauseMs, double AllocatedMbPerSecond);
+        double GcPauseMs, double AllocatedMbPerSecond, long BytesSent);
 
     internal sealed record ServerLogEntry(string Key, int Count, string? Sample);
 
@@ -610,18 +630,22 @@ namespace Pallasite.LoadTest
 
         public static async Task<ServerProcess> StartAsync(Options o)
         {
-            var info = new ProcessStartInfo(Environment.ProcessPath!)
+            // in another program (a test) this process is not the tool: its library is run by "dotnet"
+            var ours = System.Reflection.Assembly.GetEntryAssembly() == typeof(ServerProcess).Assembly;
+            var info = new ProcessStartInfo(ours ? Environment.ProcessPath! : "dotnet")
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
             // "dotnet Pallasite.LoadTest.dll" instead of the apphost
-            if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+            if (!ours || Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
                 info.ArgumentList.Add(typeof(ServerProcess).Assembly.Location);
             foreach (var arg in new[]
                      {
                          "serve", "--bots", o.Bots.ToString(CultureInfo.InvariantCulture), "--port", "0",
                          "--game-port", "0", "--prefix", o.Prefix, "--password", o.Password,
-                         "--monsters", o.MonsterCount.ToString(CultureInfo.InvariantCulture)
+                         "--monsters", o.MonsterCount.ToString(CultureInfo.InvariantCulture), "--war", o.War ? "1" : "0",
+                         "--ground-monsters", o.GroundMonsters.ToString(CultureInfo.InvariantCulture),
+                         "--land-monsters", o.LandMonsters.ToString(CultureInfo.InvariantCulture)
                      })
                 info.ArgumentList.Add(arg);
 
@@ -653,8 +677,20 @@ namespace Pallasite.LoadTest
                 _result.TrySetException(error);
             }
             else if (line.StartsWith("READY ", StringComparison.Ordinal)) _ready.TrySetResult(line[6..]);
+            else if (line.StartsWith("DONE ", StringComparison.Ordinal)) _done?.TrySetResult(line[5..]);
             else if (line.StartsWith("RESULT ", StringComparison.Ordinal)) _result.TrySetResult(line[7..]);
             else Console.Error.WriteLine("[server] " + line);
+        }
+
+        private TaskCompletionSource<string>? _done;
+
+        /// <summary>A line the server answers with "DONE ..." once it has run it</summary>
+        public Task<string> CommandAsync(string command)
+        {
+            var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _done = done;
+            Send(command);
+            return done.Task.WaitAsync(TimeSpan.FromMinutes(5));
         }
 
         public void Send(string command)
