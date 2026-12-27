@@ -1,3 +1,7 @@
+using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
+using Pallasite.Game;
+using Pallasite.Game.World;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -5,7 +9,6 @@ using NSubstitute;
 using Pallasite.API;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
-using Pallasite.Game.World;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Monsters;
@@ -39,6 +42,70 @@ public class MonsterRebirthTests
     private static void Run(TickWorld world, double seconds)
     {
         for (var t = 0.0; t < seconds; t += 0.5) world.ServerTick(500);
+    }
+
+    private sealed class Rules : ICopyRules
+    {
+        public int PhasesOver { get; set; }
+        public int ExperiencePercentOf(MonsterEntity monster) => 100;
+        public bool NoDrops(MonsterEntity monster) => false;
+        public void MonsterDied(MonsterEntity monster) { }
+        public void PlayerDied(PlayerEntity player) { }
+        public bool MayComeBack(PlayerEntity player) => true;
+        public void Acted() { }
+        public bool MayCall(int count) => true;
+        public void Called(MonsterEntity monster) { }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void NobodyIsRevived_OnAMapThatCloses_NorOnceThePhaseIsOver(bool closing, bool phaseOver)
+    {
+        using var world = new TickWorld(1, 1, dice: new Lowest(), groups: Groups(), spawnGroup: Group);
+        var leader = world.Monsters.Single(m => m.Group!.Leader == m);
+        (leader.Proto.AiFlag, leader.Proto.RevivePoint) = (EAiFlags.REVIVE, 100);
+        var map = (Map)leader.Map!;
+        var rules = new Rules();
+        map.Rules = rules;
+        var alive = world.Monsters.Count;
+
+        Kill(world, leader);
+        map.Closing = closing;
+        if (phaseOver) rules.PhasesOver++;
+        Run(world, 4.5);
+
+        world.Monsters.Count(m => !m.Dead).Should().Be(closing || phaseOver ? alive - 1 : alive);
+    }
+
+    [Fact]
+    public void AResurrectionNumberThatIsUnknown_ItsOwnOrInALoop_IsDroppedAtTheLoad()
+    {
+        static MonsterData Monster(uint id, uint next) => new() { Id = id, ResurrectionId = next };
+        ImmutableArray<MonsterData> monsters =
+        [
+            Monster(1, 2), Monster(2, 0), // a chain that ends: kept
+            Monster(3, 99), // unknown
+            Monster(4, 4), // its own
+            Monster(5, 6), Monster(6, 7), Monster(7, 5), // a loop
+            Monster(8, 5) // leads into the loop, which is no longer one once it is dropped
+        ];
+        var logger = new Listed();
+
+        MonsterManager.DropBrokenResurrections(logger, monsters);
+
+        monsters.Select(m => m.ResurrectionId).Should().Equal(2u, 0u, 0u, 0u, 0u, 0u, 0u, 5u);
+        logger.Lines.Should().HaveCount(5);
+    }
+
+    private sealed class Listed : ILogger
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
     }
 
     [Fact]

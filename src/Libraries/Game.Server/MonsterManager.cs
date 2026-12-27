@@ -79,8 +79,38 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         }
 
         _logger.LogDebug("Loaded {Count} monsters", _proto.Length);
+        DropBrokenResurrections(_logger, _proto);
         WarnIfNoYang(_logger, _proto);
         WarnIfAggressiveWithoutSight(_logger, _proto);
+    }
+
+    /// <summary>
+    /// A resurrection number that names no monster, the monster itself or a loop back to it would fail at a death or never end: it is dropped, with
+    /// one warning for each such monster. A chain that ends is kept.
+    /// </summary>
+    internal static void DropBrokenResurrections(ILogger logger, ImmutableArray<MonsterData> monsters)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        var byId = new Dictionary<uint, MonsterData>();
+        foreach (var monster in monsters) byId.TryAdd(monster.Id, monster);
+
+        var broken = new List<MonsterData>(); // all are found before any is dropped: dropping one opens its loop
+        var seen = new HashSet<uint>();
+        foreach (var monster in monsters)
+        {
+            if (monster.ResurrectionId == 0) continue;
+            seen.Clear();
+            var next = monster.ResurrectionId;
+            while (next != monster.Id && seen.Add(next) && byId.TryGetValue(next, out var data)) next = data.ResurrectionId;
+            if (next == monster.Id || !byId.ContainsKey(monster.ResurrectionId)) broken.Add(monster);
+        }
+
+        foreach (var monster in broken)
+        {
+            logger.LogWarning("Monster {Id} ({Name}): resurrection number {Number} is unknown, its own or part of a loop; dropped",
+                monster.Id, monster.TranslatedName, monster.ResurrectionId);
+            monster.ResurrectionId = 0;
+        }
     }
 
     /// <summary>

@@ -976,7 +976,35 @@ public sealed partial class DungeonPhaseTests : IDisposable
         (next.Proto.Id, run.Kills).Should().Be((43u, 1));
         await KillByDamageAsync(player, next);
         Step(run);
-        (run.AliveMonsters.Count(), run.Kills).Should().Be((0, 2));
+        (run.AliveMonsters.Count(), run.Kills, run.PhasesOver).Should().Be((0, 2, 1)); // both deaths are kills of a phase that counts them
+    }
+
+    [Fact]
+    public void ARevivedMonster_KeepsItsPlaceOnTheSpawnLine_AndCountsForNoKill()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "group": 7, "x": 500, "y": 500, "backAfterSeconds": 5 } ], "until": { "kills": [100, 100] } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick();
+        var all = run.AliveMonsters.ToList();
+        var first = all.Single(m => m.Group!.Leader == m);
+        (first.Proto.AiFlag, first.Proto.RevivePoint) = (Pallasite.API.Game.Types.Monsters.EAiFlags.REVIVE, 100); // one row for all four
+        first.Damage(player, EDamageType.NORMAL, 1_000_000);
+        for (var i = 0; i < 9; i++) _tick.ServerTick(500);
+        Step(run);
+        var back = run.AliveMonsters.Except(all).Single();
+        first.Proto.RevivePoint = 0; // the others stay down
+
+        foreach (var monster in all.Where(m => m != first)) monster.Die();
+        for (var i = 0; i < 16; i++) Step(run, 1_000);
+
+        run.AliveMonsters.Should().Equal([back], "the line does not come back while the revived one stands");
+        back.Damage(player, EDamageType.NORMAL, 1_000_000);
+        Step(run);
+        run.Kills.Should().Be(4, "the second death is no kill");
     }
 
     [Fact]

@@ -99,6 +99,26 @@ public sealed partial class DungeonPhaseTests
     private static void Use(PlayerEntity player, ItemInstance key) => player.KeyRunOf(key)!.UseKey(player, key);
 
     [Fact]
+    public void BothDeathsOfAResurrectionCountForKeys_AndADeathThatIsNoKillDoesNot()
+    {
+        var (run, copy, player) = KeyFloor(seals: false, until: """{ "kills": [1000, 1000] }""");
+        var first = run.AliveMonsters.First();
+        first.Proto.ResurrectionId = 42;
+        first.Damage(player, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1_000_000);
+        _tick.Tick();
+        first.Proto.ResurrectionId = 0;
+        var next = run.AliveMonsters.Should().ContainSingle(m => m.PositionX == first.PositionX && m.PositionY == first.PositionY).Which;
+        next.Damage(player, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1_000_000);
+        var revived = run.AliveMonsters.First();
+        revived.NoKill = true;
+        revived.Die();
+        _tick.Tick();
+
+        Down(copy).Should().HaveCount(2);
+        run.Kills.Should().Be(2);
+    }
+
+    [Fact]
     public void AKeyFallsAtTheKillDrawn_AndNotBefore_WhateverTheMonsterCarries()
     {
         var (run, copy, _) = KeyFloor("""{ "item": 1, "from": [42], "everyKills": [15, 15] }""");

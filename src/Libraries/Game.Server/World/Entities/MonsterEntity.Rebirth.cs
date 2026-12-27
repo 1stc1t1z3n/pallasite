@@ -10,6 +10,7 @@ public partial class MonsterEntity
     private const int LieIfLucky = 3, LieIfNot = 2; // seconds a body that may be revived lies before the draw that decides
 
     private TimeSpan _lie; // above zero: a companion may revive it after this
+    private int _lieSince; // the phases that were over at the death
 
     // only a death by a player's hand: a command, a stone that takes its calls with it or a dungeon that clears its floor raise nobody
     private bool Resurrects => Slayer is not null && !NoKill && Proto.ResurrectionId != 0 && _monsters.GetMonster(Proto.ResurrectionId) is not null;
@@ -48,18 +49,24 @@ public partial class MonsterEntity
             return;
         }
 
-        if (Slayer is not null && !NoKill && HasReviver()) _lie = TimeSpan.FromSeconds(AnyoneRevives() ? LieIfLucky : LieIfNot);
+        if (Slayer is not null && !NoKill && HasReviver())
+        {
+            _lie = TimeSpan.FromSeconds(AnyoneRevives() ? LieIfLucky : LieIfNot);
+            _lieSince = (_map as Map)?.Rules?.PhasesOver ?? 0;
+        }
     }
 
     /// <summary>The body has lain long enough: a second, separate draw decides. True when it stood again and this body is gone</summary>
     private bool TryBeRevived()
     {
         _lie = TimeSpan.Zero;
-        if (_map is not Map map || !AnyoneRevives()) return false;
+        // not on a map that is going, nor into the next phase of a copy
+        if (_map is not Map map || map.Going || (map.Rules?.PhasesOver ?? 0) != _lieSince || !AnyoneRevives()) return false;
         var slayer = Slayer;
         map.SpawnInPlaceOf(Proto.Id, this, next =>
         {
             next.NoKill = next.NoLoot = true; // its second death gives nothing at all
+            next.Line = Line;
             map.Rules?.Called(next); // and a dungeon does not count it again
             next.Target = slayer;
         });

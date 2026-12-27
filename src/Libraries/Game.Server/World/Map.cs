@@ -160,6 +160,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
     internal bool Closing { get; set; }
 
+    /// <summary>Closing or already emptied: nothing new stands up on it</summary>
+    internal bool Going => Closing || _emptied;
+
     /// <summary>What the dungeon that made this copy asks of it (null: nothing, as every normal map)</summary>
     internal ICopyRules? Rules { get; set; }
 
