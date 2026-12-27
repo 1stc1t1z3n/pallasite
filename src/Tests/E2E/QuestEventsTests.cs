@@ -60,8 +60,8 @@ public sealed class QuestEventsTests
         return server;
     }
 
-    private static Task WaitAsync(Func<bool> condition, CancellationToken ct) =>
-        TestServer.WaitUntilAsync(() => Task.FromResult(condition()), "the quest event", ct);
+    private static Task WaitAsync(TestServer server, Func<bool> condition, CancellationToken ct) =>
+        server.WaitOnTheTickAsync(condition, "the quest event", ct); // the probe's lists are written on the tick
 
     private static Probe ProbeOf(PlayerEntity player) => player.GetQuestInstance<Probe>()!;
 
@@ -86,7 +86,7 @@ public sealed class QuestEventsTests
         var dog = server.SpawnMonster(TestServer.WildDog, lead.PositionX + 100, lead.PositionY);
         await killer.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
         await TestServer.KillAsync(killer, lead, dog, ct, 0);
-        await WaitAsync(() => ProbeOf(guest).Of(QuestEventKind.Kill).Length == 1, ct);
+        await WaitAsync(server, () => ProbeOf(guest).Of(QuestEventKind.Kill).Length == 1, ct);
         ProbeOf(lead).Of(QuestEventKind.Kill).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, TestServer.WildDog, Victim: dog));
         ProbeOf(guest).Of(QuestEventKind.Kill).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, TestServer.WildDog, Victim: dog, Own: false)); // a member's kill is told, but is not his own hand
 
@@ -94,7 +94,7 @@ public sealed class QuestEventsTests
         var second = server.SpawnMonster(TestServer.WildDog, lead.PositionX + 100, lead.PositionY);
         await killer.WaitForAsync<SpawnCharacter>(s => s.Vid == second.Vid, Timeout, ct);
         await TestServer.KillAsync(killer, lead, second, ct, 0);
-        await WaitAsync(() => ProbeOf(lead).Of(QuestEventKind.Kill).Length == 2, ct);
+        await WaitAsync(server, () => ProbeOf(lead).Of(QuestEventKind.Kill).Length == 2, ct);
         ProbeOf(guest).Of(QuestEventKind.Kill).Should().HaveCount(1, "he was far away");
     }
 
@@ -106,29 +106,29 @@ public sealed class QuestEventsTests
         var (bot, _) = await server.EnterGameAsync("evtlone", "EvtLone", ct);
         var player = (PlayerEntity)server.Player("EvtLone");
         var probe = ProbeOf(player);
-        await WaitAsync(() => probe.Of(QuestEventKind.Login).Length == 1, ct);
+        await WaitAsync(server, () => probe.Of(QuestEventKind.Login).Length == 1, ct);
 
         await server.GiveItemAsync(player, TestServer.SpeedPotion);
         var potion = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.SpeedPotion, Timeout, ct);
         await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
-        await WaitAsync(() => probe.Of(QuestEventKind.Use).Length == 1, ct);
+        await WaitAsync(server, () => probe.Of(QuestEventKind.Use).Length == 1, ct);
         probe.Of(QuestEventKind.Use).Single().Should().Be(new QuestEventArgs(QuestEventKind.Use, TestServer.SpeedPotion, 1));
         probe.UsedItemWasGone().Should().Equal(true); // heard after the item left the bag
 
         await server.GiveItemAsync(player, TestServer.Sword);
         var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
         await bot.SendAsync(new ItemUse { Window = sword.Window, Position = sword.Position }, ct);
-        await WaitAsync(() => probe.Of(QuestEventKind.Equip).Length == 1, ct);
+        await WaitAsync(server, () => probe.Of(QuestEventKind.Equip).Length == 1, ct);
         probe.Of(QuestEventKind.Equip).Single().Id.Should().Be(TestServer.Sword);
 
         var level = player.GetPoint(EPoint.LEVEL);
         await server.OnTheTickAsync(() => player.AddPoint(EPoint.EXPERIENCE, (int)player.GetPoint(EPoint.NEEDED_EXPERIENCE)));
-        await WaitAsync(() => probe.Of(QuestEventKind.LevelUp).Length >= 1, ct);
+        await WaitAsync(server, () => probe.Of(QuestEventKind.LevelUp).Length >= 1, ct);
         probe.Of(QuestEventKind.LevelUp)[0].Id.Should().Be((uint)level + 1);
 
         probe.Of(QuestEventKind.Logout).Should().BeEmpty();
         await bot.DisposeAsync();
-        await WaitAsync(() => probe.Of(QuestEventKind.Logout).Length == 1, ct);
+        await WaitAsync(server, () => probe.Of(QuestEventKind.Logout).Length == 1, ct);
         probe.Of(QuestEventKind.Login).Should().HaveCount(1);
     }
 }

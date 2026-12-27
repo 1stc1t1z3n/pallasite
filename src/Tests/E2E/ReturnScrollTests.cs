@@ -55,7 +55,7 @@ public sealed class ReturnScrollTests
 
         await UseAsync(bot, slot, ct);
         await WaitMarkedAsync(server, player, 1, ct);
-        SocketsOf(player).Should().Equal([new[] { PlayerEntity.ScrollMarkSign, mark.Item1, mark.Item2 }], (a, b) => a.SequenceEqual(b), "it stays in the bag, marked");
+        (await server.ReadAsync(() => SocketsOf(player))).Should().Equal([new[] { PlayerEntity.ScrollMarkSign, mark.Item1, mark.Item2 }], (a, b) => a.SequenceEqual(b), "it stays in the bag, marked");
 
         // the mark is the item's: it is there after the player leaves and comes back
         await bot.DisposeAsync();
@@ -64,7 +64,7 @@ public sealed class ReturnScrollTests
         var (bot2, _) = await server.EnterGameAsync("regresso", "Regresso", ct);
         await using var _b = bot2;
         player = (PlayerEntity)server.Player("Regresso");
-        SocketsOf(player).Should().Equal([new[] { PlayerEntity.ScrollMarkSign, mark.Item1, mark.Item2 }], (a, b) => a.SequenceEqual(b));
+        (await server.ReadAsync(() => SocketsOf(player))).Should().Equal([new[] { PlayerEntity.ScrollMarkSign, mark.Item1, mark.Item2 }], (a, b) => a.SequenceEqual(b));
 
         // away from the mark, and after the wait that follows a warp: the second use brings him back and the scroll is gone
         await server.OnTheTickAsync(() => player.PositionX += 3_000);
@@ -164,7 +164,7 @@ public sealed class ReturnScrollTests
             return number != 0;
         }, "the listing is written", ct);
         await buyer.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = $"/market_buy {number} 100000" }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(buyerEntity.Inventory.Items.Any(i => i.ItemId == TestServer.ReturnScroll)), "the scroll is the buyer's", ct);
+        await server.WaitOnTheTickAsync(() => buyerEntity.Inventory.Items.Any(i => i.ItemId == TestServer.ReturnScroll), "the scroll is the buyer's", ct);
 
         buyerEntity.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark, "the mark went with the item");
     }

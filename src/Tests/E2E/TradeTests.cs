@@ -181,7 +181,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemDel, Arg1 = 0 }, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemDel && r.IsMe == 1, Timeout, ct);
         await a.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(pa.Inventory.Items.All(i => i.ItemId != TestServer.SpeedPotion)),
+        await server.WaitOnTheTickAsync(() => pa.Inventory.Items.All(i => i.ItemId != TestServer.SpeedPotion),
             "the potion is used up once it is out of the window", ct);
     }
 
