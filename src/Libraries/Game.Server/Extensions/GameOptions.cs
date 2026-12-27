@@ -368,6 +368,12 @@ public class SashOptions
 public class RatesOptions
 {
     /// <summary>
+    /// The most the timed experience bonuses (the 30-minute ring, the potions, the grilled fish) give together, in percent; one that alone
+    /// gives more keeps its own. Worn items are not counted
+    /// </summary>
+    public int TimedExpBonusCap { get; set; } = 100;
+
+    /// <summary>
     /// The experience rate by level range: each band applies from its level up to the next band. Empty: x1 for every level.
     /// A level below the first band is x1 too. The rate is the one of the level of the character that gets the experience
     /// (the killer, and a party's members near the kill).

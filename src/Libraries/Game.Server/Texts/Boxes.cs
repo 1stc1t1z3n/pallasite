@@ -11,6 +11,18 @@ public static partial class Texts
             "Não tens espaço na mochila para o maior prémio desta caixa.",
             "You have no room in the bag for the biggest prize of this box.");
 
+        public static readonly Text NeedsKey = new("boxes.needs-key",
+            "Precisas de uma chave: arrasta-a para cima da caixa.",
+            "You need a key: drag it onto the chest.");
+
+        public static readonly Text WrongKey = new("boxes.wrong-key",
+            "Esta chave não abre isso.",
+            "This key does not open that.");
+
+        public static readonly Text NotWhileTrading = new("boxes.not-while-trading",
+            "Não podes abrir a caixa durante uma troca.",
+            "You cannot open the chest during a trade.");
+
         public static readonly Text TooMuchYang = new("boxes.too-much-yang",
             "Não podes abrir a caixa: ficarias com yang a mais.",
             "You cannot open the box: you would end with too much yang.");

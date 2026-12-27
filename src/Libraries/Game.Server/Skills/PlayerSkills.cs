@@ -369,6 +369,8 @@ public partial class PlayerSkills : IPlayerSkills
             }
         }
 
+        if (method == ESkillLevelMethod.POINT && _player.SkillResetInFlight) return;
+
         if (method == ESkillLevelMethod.POINT)
         {
             EPoint idx; // enum

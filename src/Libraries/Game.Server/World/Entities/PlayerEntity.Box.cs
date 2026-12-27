@@ -21,14 +21,16 @@ public partial class PlayerEntity
     /// limit: both are asked before the roll, so a refused box cannot be opened again and again until a small prize falls. The room of the
     /// box itself is not counted. A refused database puts back every count, the box, the yang and the experience, and throws
     /// <see cref="DeadLetterException"/>; an unknown outcome ends the session (<see cref="WriteWasNotDone"/>).
+    /// A chest also takes one of its <paramref name="key"/>, in the same unit.
     /// </summary>
-    internal async Task<BoxResult> OpenBoxAsync(ItemInstance box, BoxGroup group)
+    internal async Task<BoxResult> OpenBoxAsync(ItemInstance box, BoxGroup group, ItemInstance? key = null)
     {
         ArgumentNullException.ThrowIfNull(box);
         ArgumentNullException.ThrowIfNull(group);
         var bag = Bag;
-        if (!CanReceiveReward || RewardPending || YangBusy || IsHeld(box) || box.Window != WindowType.INVENTORY || box.Position >= bag.Size ||
-            !ReferenceEquals(bag.GetItem((ushort)box.Position), box) || box.Count == 0)
+        bool CanGo(ItemInstance item) => !IsHeld(item) && item.Window == WindowType.INVENTORY && item.Position < bag.Size &&
+                                         ReferenceEquals(bag.GetItem((ushort)item.Position), item) && item.Count > 0;
+        if (!CanReceiveReward || RewardPending || YangBusy || !CanGo(box) || key is not null && !CanGo(key))
         {
             return BoxResult.Unavailable;
         }
@@ -40,6 +42,7 @@ public partial class PlayerEntity
         // with the box held, as in the grant that follows: both see the same bag, so the box's own stack is not room that only the check has
         Action? undoWorst;
         bag.Mark(box);
+        if (key is not null) bag.Mark(key);
         try
         {
             undoWorst = StageItems(MakeItems(group.BiggestItems(CellsOf)), out _, out _);
@@ -47,6 +50,7 @@ public partial class PlayerEntity
         finally
         {
             bag.Unmark(box);
+            if (key is not null) bag.Unmark(key);
         }
 
         if (undoWorst is null) return BoxResult.NoSpace;
@@ -58,7 +62,7 @@ public partial class PlayerEntity
         var made = MakeItems(rolled.Where(r => r.Kind == BoxKind.Item));
 
         using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
-        var granted = await GrantAsync(new Grant(made, (uint)yang, experience, box));
+        var granted = await GrantAsync(new Grant(made, (uint)yang, experience, box, Takes: key is null ? null : [(key, (byte)1)]));
         if (granted.Outcome == GrantOutcome.Unavailable) return BoxResult.Unavailable;
         if (granted.Outcome == GrantOutcome.TooMuchYang) return BoxResult.TooMuchYang;
         if (!granted.Done)

@@ -133,6 +133,94 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
     }
 
     /// <summary>
+    /// The hourly targets of <c>docs/design/drop-tables.md</c>: its chances, for made-up monsters of one level, 100,000 deaths by the server's
+    /// own code, and what that makes in the document's hour. A target of 0 is a rule (who never gives it) and has to be 0.
+    /// </summary>
+    [Theory]
+    [InlineData(25), InlineData(45), InlineData(55), InlineData(65), InlineData(75), InlineData(85), InlineData(95)] // one of each range the tables tell apart
+    public async Task AnHour_GivesTheTargetsOfTheDocument(byte level)
+    {
+        const int Draws = 20;
+        string[] ranks = ["Pawn", "Strong pawn", "Knight", "Strong knight", "Metin", "Boss"];
+        var targets = Table("hourly targets").Where(r => Within(r["Levels"], level)).ToList();
+        var chances = Table("chances").Where(r => Within(r["Monsters of level"], level)).ToList();
+        var hour = Table("an hour").Single(r => Within(r["Levels"], level));
+        targets.Should().NotBeEmpty();
+
+        // Every chance is in the file Draws times, so that a thing of one kill in 700 is within 10 % by its chance and not by luck.
+        // Item 10 is the first target, 11 the second...; monster 101 is a pawn, 102 a strong pawn...
+        var text = new System.Text.StringBuilder();
+        for (var rank = 0; rank < ranks.Length; rank++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"Group\tg{rank}\n{{\n\tType\tDrop\n\tMob\t{101 + rank}\n");
+            var line = 0;
+            for (var i = 0; i < targets.Count * Draws; i++)
+                foreach (var row in chances.Where(r => r["Item"] == targets[i % targets.Count]["Item"] && Number(r[ranks[rank]]) > 0))
+                    text.Append(CultureInfo.InvariantCulture, $"\t{++line}\t{10 + i % targets.Count}\t{row["Count"]}\t{Number(row[ranks[rank]]) * 400:F6}\n");
+            text.Append("}\n");
+        }
+
+        var folder = (_temporary = Directory.CreateTempSubdirectory("qc-drop-tables-")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "mob_drop_item.txt"), text.ToString(), TestContext.Current.CancellationToken);
+        var items = Substitute.For<IItemManager>();
+        items.GetItem(Arg.Any<uint>()).Returns(c => new ItemData { Id = c.Arg<uint>() });
+        items.CreateItem(Arg.Any<ItemData>(), Arg.Any<byte>())
+            .Returns(c => new ItemInstance { ItemId = c.Arg<ItemData>().Id, Count = c.Arg<byte>() });
+        using var files = new PhysicalFileProvider(folder);
+        var drops = await DropsAsync(items, files, new Random(9));
+        var hunter = Player(level);
+
+        var found = new double[targets.Count];
+        for (var rank = 0; rank < ranks.Length; rank++)
+        {
+            var monster = new MonsterData { Id = (uint)(101 + rank), Type = ranks[rank] == "Metin" ? EEntityType.STONE : EEntityType.MONSTER, Level = level, Hp = 100 };
+            var monsters = Substitute.For<IMonsterManager>();
+            monsters.GetMonster(monster.Id).Returns(monster);
+            var times = Kills / ranks.Length + 1;
+            var fell = Kill(monsters, drops, monster, hunter, times);
+            var anHour = ranks[rank] switch
+            {
+                "Metin" => Number(hour["Metins"]),
+                "Boss" => Number(hour["Bosses"]),
+                var common => Number(hour["Kills"]) * Number(hour[common])
+            };
+            for (var i = 0; i < found.Length; i++) found[i] += fell.GetValueOrDefault((uint)(10 + i)) * anHour / times / Draws;
+        }
+
+        for (var i = 0; i < found.Length; i++)
+        {
+            var target = targets[i]["Per hour"].Split('\u2013'); // one number, or from-to
+            found[i].Should().BeInRange(Number(target[0]) * .9, Number(target[^1]) * 1.1, "it is the target of {0} at level {1}", targets[i]["Item"], level);
+        }
+    }
+
+    /// <summary>The rows of a marked table of the document, as column and cell</summary>
+    private static List<Dictionary<string, string>> Table(string name)
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "design", "drop-tables.md"))) folder = folder.Parent;
+        var lines = File.ReadLines(Path.Combine(folder!.FullName, "docs", "design", "drop-tables.md"))
+            .SkipWhile(l => l != $"<!-- table: {name} -->").Skip(1).TakeWhile(l => l.StartsWith('|'))
+            .Select(l => l.Trim('|').Split('|', StringSplitOptions.TrimEntries)).ToList();
+        lines.Should().HaveCountGreaterThan(2, "the document has the table {0}", name);
+        return lines.Skip(2).Select(cells => lines[0].Zip(cells).ToDictionary(c => c.First, c => c.Second)).ToList();
+    }
+
+    private static bool Within(string levels, int level)
+    {
+        var ends = levels.Split('\u2013').Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+        return level >= ends[0] && level <= ends[^1];
+    }
+
+    /// <summary>1/120, 1.5 or 15 % as a number; a dash is none</summary>
+    private static double Number(string cell)
+    {
+        if (cell == "\u2014") return 0;
+        var parts = cell.TrimEnd('%', ' ').Split('/').Select(n => double.Parse(n, NumberStyles.Number, CultureInfo.InvariantCulture)).ToArray();
+        return parts[0] / (parts.Length > 1 ? parts[1] : 1) / (cell.EndsWith('%') ? 100 : 1);
+    }
+
+    /// <summary>
     /// The operator's own files: 100,000 kills in each ten levels, shared by the monsters of those levels that have drops.
     /// <c>docs/design/drop_tables.py --counts</c> compares the count with the document.
     /// </summary>
