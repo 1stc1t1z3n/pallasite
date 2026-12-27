@@ -15,7 +15,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
-    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null)
+    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null, bool NoHorses = false)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce

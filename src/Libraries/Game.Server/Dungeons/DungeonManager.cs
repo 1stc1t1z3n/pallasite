@@ -640,6 +640,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         copy.IdleLimit = TimeSpan.FromSeconds(options.Value.Dungeons.EmptySeconds);
+        copy.Horses = !dungeon.NoHorses; // before the places: a rider who takes one stays in the saddle
         var entry = Corner(copy, dungeon.Entry.X, dungeon.Entry.Y);
         var exitMap = (Map)real.GetMapByName(dungeon.Exit.Map)!;
         var exit = Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y);

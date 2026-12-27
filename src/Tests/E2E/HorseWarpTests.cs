@@ -14,12 +14,13 @@ public sealed class HorseWarpTests
           "id": "test_cave", "map": "metin2_map_a1",
           "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
           "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
-          "timeLimitSeconds": 600
+          "timeLimitSeconds": 600,
+          "noHorses": true
         }
         """;
 
     [Fact]
-    public async Task ARiderWhoEntersADungeon_ArrivesOnFootAsync()
+    public async Task ARiderWhoEntersADungeonThatRefusesHorses_ArrivesOnFootAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
