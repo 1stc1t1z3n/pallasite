@@ -49,7 +49,12 @@ public class MarriageOptionsTests
         new MarriageOptions { WeddingMap = "a_map", PlannerNpc = 1 }.IsValid.Should().BeTrue();
         new MarriageOptions { WeddingMap = "a_map", PlannerNpc = 1, PlannerSpot = new MapSpot { X = -1 } }.IsValid.Should().BeFalse();
         new MarriageOptions { MaxWeddings = 0 }.IsValid.Should().BeFalse();
-        new MarriageOptions { WeddingMusic = "two words.mp3" }.IsValid.Should().BeFalse("it goes into a command line");
+        foreach (var music in (string[])["two words.mp3", "line\nbreak.mp3", "bell\a.mp3", "folder/song.mp3", "quote\".mp3", "canção.mp3", new string('a', 65)])
+        {
+            new MarriageOptions { WeddingMusic = music }.IsValid.Should().BeFalse("it goes into a command line");
+        }
+
+        new MarriageOptions { WeddingMusic = "Wedding-march_2.mp3" }.IsValid.Should().BeTrue();
         new MarriageOptions { EmptyHallSeconds = 0 }.IsValid.Should().BeFalse("a hall would close before anybody is in");
         new MarriageOptions { EmptyHallPauseSeconds = -1 }.IsValid.Should().BeFalse();
     }
