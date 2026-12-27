@@ -149,7 +149,7 @@ The Reaper and the four stones drop nothing on the ground: otherwise a party wou
 drop what their tables say. At the end, each member who took part and still has one of the two prizes of the day gets **their own**. Many parties run at the
 same time and each member draws, so the chances are lower than the ones of a boss in the open:
 
-| Prize | Boss of 75 in the open | Tower, each member |
+| Prize | Boss of 75 in the open, before the [wiki check](drop-tables.md) of 27 Dec 2026 | Tower, each member |
 |---|---:|---:|
 | piece of equipment of 65 to 75, with the upgrade of a boss | 3 | 1 |
 | skill book | 2 | 1 |
