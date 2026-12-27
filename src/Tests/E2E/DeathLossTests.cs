@@ -106,22 +106,24 @@ public sealed class DeathLossTests
     }
 
     /// <summary>
-    /// The charm in the list of the items that halve the loss, worn in a special place through the client's own packet: the death takes half of the 3 %,
-    /// the client is told that half, and the charm stays on
+    /// A charm that halves the loss, worn in a special place through the client's own packet: the death takes half of the 3 %, the client is told that
+    /// half, and the charm stays on. One of the operator's list, and with no list the Goddess Tear
     /// </summary>
-    [Fact]
-    public async Task AWornCharmOfTheList_HalvesTheLoss_TheClientIsToldTheHalf_AndTheCharmStaysAsync()
+    [Theory]
+    [InlineData(TestServer.HalvingCharm, true)]
+    [InlineData(TestServer.GoddessTear, false)]
+    public async Task AWornHalvingCharm_HalvesTheLoss_TheClientIsToldTheHalf_AndTheCharmStaysAsync(uint item, bool listed)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent, o.Restart.HereSeconds, o.Death.HalfLossItems) = (1, 1, 3, 0, [TestServer.HalvingCharm]) };
+        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent, o.Restart.HereSeconds, o.Death.HalfLossItems) = (1, 1, 3, 0, listed ? [item] : []) };
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("amuleto", "Amuleto", ct);
         await using var _b = bot;
         var player = server.Player("Amuleto");
-        await server.GiveItemAsync(player, TestServer.HalvingCharm);
-        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.HalvingCharm, HeadlessClient.DefaultTimeout, ct);
+        await server.GiveItemAsync(player, item);
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == item, HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
-        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.HalvingCharm && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == item && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
         uint needed = 0;
@@ -140,6 +142,6 @@ public sealed class DeathLossTests
         await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.EXPERIENCE && p.Amount == -(int)half, HeadlessClient.DefaultTimeout, ct);
         var (now, charm) = (0u, 0u);
         await server.OnTheTickAsync(() => (now, charm) = (player.GetPoint(EPoint.EXPERIENCE), player.Inventory.EquipmentWindow.Unique1?.ItemId ?? 0));
-        (now, charm).Should().Be((1_000 - half, TestServer.HalvingCharm));
+        (now, charm).Should().Be((1_000 - half, item));
     }
 }

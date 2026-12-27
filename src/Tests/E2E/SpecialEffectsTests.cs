@@ -42,4 +42,40 @@ public sealed class SpecialEffectsTests
 
         await server.OnTheTickAsync(() => player.ScaleExperience(1000).Should().Be(plain * 18 / 10, "then the medal on that: x1.5 x1.2"));
     }
+
+    /// <summary>With no settings at all the ring, the gloves and the book of the public wikis count as soon as they are worn</summary>
+    [Fact]
+    public async Task WithNoSettings_TheClassicRingGlovesAndBook_Count_AsSoonAsTheyAreWornAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("classico", "Classico", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Classico");
+        int plain = 0;
+        await server.OnTheTickAsync(() => plain = player.ScaleExperience(1000));
+
+        await WearAsync(server, bot, player, TestServer.ClassicExperienceRing, ct);
+        await WearAsync(server, bot, player, TestServer.ThiefGloves, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.ScaleExperience(1000).Should().Be(plain * 3 / 2, "the ring: 50 % more");
+            ((IHasSpecialGains)player).SpecialGains.DropChance.Should().BeTrue("the gloves");
+            player.Inventory.EquipmentWindow.Unique1!.ItemId.Should().Be(TestServer.ClassicExperienceRing);
+            player.Inventory.EquipmentWindow.Unique2!.ItemId.Should().Be(TestServer.ThiefGloves);
+        });
+
+        // the book takes the place of the gloves
+        await WearAsync(server, bot, player, TestServer.LeaderBook, ct);
+        await server.OnTheTickAsync(() => (((IHasSpecialGains)player).SpecialGains.LeaderBook, ((IHasSpecialGains)player).SpecialGains.DropChance).Should().Be((30, false)));
+    }
+
+    private static async Task WearAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint item, CancellationToken ct)
+    {
+        await server.GiveItemAsync(player, item);
+        var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == item, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == item && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+    }
 }

@@ -125,7 +125,7 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |`Bands`|list|empty (the classic bands)|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on. Empty: the classic bands, 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63. What you write replaces them (it does not add to them). `From` 1 to 250, `Percent` 0 to 100|
 |`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
-|`HalfLossItems`|list of item numbers|empty|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. Each number from 1, up to 100 items|
+|`HalfLossItems`|list of item numbers|empty (then `[70012]`, the Goddess Tear)|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. A list replaces the classic one. Each number from 1, up to 100 items|
 
 #### Items lost with a negative rank
 
@@ -136,7 +136,7 @@ Section: `Game:Death:Items`. A death may leave items of a character with a negat
 |`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes items|
 |`MinLevel`|`int`|`50`|`false`|`50`|Nothing is lost below this level. 1 to 250|
 |`Bands`|list|empty (the four ranks of the public wiki)|`false`|`[{"AtOrBelow":-1,"BagPercent":12.5,"BagItems":3,"WornPercent":2,"WornItems":1}]`|From which rank points down (as the client shows them, -20000 to -1) which chances and limits count. `BagPercent` and `WornPercent` 0 to 100, decimals allowed; a roll that wins takes 1 to `BagItems` (0 to 200) or 1 to `WornItems` (0 to 30). Empty: from -1, 20 % and 5, 5 % and 1; from -4000, 40 % and 10, 10 % and 2; from -8000, 60 % and 20, 30 % and 3; from -12000, 80 % and 40, 40 % and 4. What you write replaces them|
-|`GuardItems`|list of item numbers|empty|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. Empty by default: no item protects, name the one of your item table that should. Each number from 1, up to 100 items|
+|`GuardItems`|list of item numbers|empty (then `[70049]`, Lucy's Ring)|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. A list replaces the classic one. Each number from 1, up to 100 items|
 
 ### Special
 
@@ -169,7 +169,7 @@ The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of th
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The original's three kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`) and `double-items` (70043, `DropChance`).
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50) and `leader-book` (70003, `LeaderBook`, 30). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 
