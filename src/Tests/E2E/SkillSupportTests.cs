@@ -214,7 +214,7 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
         await healer.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.SWIFTNESS, TargetVid = (int)otherPlayer.Vid }, ct);
         await healer.SyncAsync(ct);
 
-        otherPlayer.HasAtLeast((uint)ESkill.SWIFTNESS, EApplyType.MOV_SPEED, 50, 600).Should().BeTrue("still the good one");
+        await server.OnTheTickAsync(() => otherPlayer.HasAtLeast((uint)ESkill.SWIFTNESS, EApplyType.MOV_SPEED, 50, 600).Should().BeTrue("still the good one"));
         healerPlayer.Mana.Should().Be(mana, "refused before it was paid");
     }
 

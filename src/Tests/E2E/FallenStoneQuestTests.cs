@@ -187,8 +187,8 @@ public sealed class FallenStoneQuestTests
         StateOf(a).Should().Be(mate == Mate.NearAndHitting ? "fell" : "stone");
         if (mate != Mate.NearAndHitting) return;
         StateOf(b).Should().Be("fell");
-        a.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1, "one metin counts once for a group");
-        b.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1);
+        await server.OnTheTickAsync(() => a.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1, "one metin counts once for a group"));
+        await server.OnTheTickAsync(() => b.GetQuestInstance<QuestEventsTests.Probe>()!.Of(QuestEventKind.Kill).Should().HaveCount(1));
     }
 
     [Fact]

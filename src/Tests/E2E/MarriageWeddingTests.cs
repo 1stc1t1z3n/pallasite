@@ -632,7 +632,7 @@ public sealed class MarriageWeddingTests
 
         // as at a login after a restart: no hall is open for the row
         var service = server.Services.GetRequiredService<MarriageService>();
-        await service.EnterAsync(pa);
+        await server.OnTheTickAsync(() => service.EnterAsync(pa));
         await UntilAsync(server, () => pa.Player.Gold == Fee, "the yang back", ct);
         (await RowsAsync(server)).Should().BeEmpty();
         (await OwedAsync(server)).Should().Be(2, "neither holds a Wedding Ring to swap: each ring waits");

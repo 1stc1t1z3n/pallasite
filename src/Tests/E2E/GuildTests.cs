@@ -55,7 +55,7 @@ public sealed class GuildTests(TestServer server) : IClassFixture<TestServer>
                 .CreateGuildAsync("Convites", leader.Player.Id, ct);
         }
 
-        await leader.RefreshGuildAsync();
+        await server.OnTheTickAsync(() => leader.RefreshGuildAsync());
 
         await leaderBot.SendAsync(new GuildInviteIncoming { InvitedPlayerId = member.Vid }, ct);
         var invite = await memberBot.WaitForAsync<GuildInviteOutgoing>(null, HeadlessClient.DefaultTimeout, ct);
