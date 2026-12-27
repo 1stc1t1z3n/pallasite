@@ -676,6 +676,18 @@ public class BattleOptions
     public int MobDamageRate { get; set; } = 100;
 
     /// <summary>
+    /// Percent more damage a player takes from direct hits while Berserk is on. The public pages say Berserk raises the damage received and give no
+    /// number: our choice (docs/design/berserk-fear.md). 0: off. Applies from a player's next login
+    /// </summary>
+    public int BerserkDamageTakenPercent { get; set; } = 20;
+
+    /// <summary>
+    /// Fear: percent less damage of the hits on its holder, and percent of the plain hits and shots that miss him, at skill power factor 1; the skill's
+    /// factor scales it (30 gives the 15, 24 and 37 of the public page at M1, G1 and P). 0: off. Applies from a player's next login
+    /// </summary>
+    public int FearPercent { get; set; } = 30;
+
+    /// <summary>
     /// A monster hits at the pace of its own attack motion: the motion's length × 100 / its mob_proto attack speed,
     /// the time the client takes to play it. False: every monster hits every 2 s, as before. Monsters without a usable
     /// attack motion hit every 2 s either way. A change applies from each monster's next hit.

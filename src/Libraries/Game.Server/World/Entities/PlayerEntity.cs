@@ -506,6 +506,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _reflectPercent = battle?.ReflectPercent ?? 100;
         _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
         _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
+        (_berserkTaken, _fearAtFullK) = (battle?.BerserkDamageTakenPercent ?? 20, battle?.FearPercent ?? 30);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;

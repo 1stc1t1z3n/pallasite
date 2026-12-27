@@ -106,6 +106,9 @@ The short name in the Source column is a link to the page.
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
+| Fear | opponents' attack and aim down, 15, 24 and 37 % at M1, G1 and P, when its holder is hit | [fear] | the same, times the skill power factor; `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
+| Berserk: damage received | raised, no number | [berserk] | 20 % more; `Game:Battle:BerserkDamageTakenPercent` | `E2E/StanceSkillTests` | TESTED |
+| Blessing | less physical damage taken | [blessing] | the row's `RESIST_NORMAL`, on plain hits and shots, once | `E2E/StanceSkillTests` | TESTED |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
@@ -328,14 +331,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 36 |
+| PROVEN | 37 |
 | CONFIRMED | 77 |
-| TESTED | 49 |
+| TESTED | 51 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 11 |
 | UNKNOWN | 9 |
-| All | 212 |
+| All | 215 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -350,6 +353,9 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 5 | Belt, guild land, Lycan, the wedding ceremony, love points and the lovers' items, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
+[fear]: https://en-wiki.metin2.gameforge.com/index.php/Fear
+[berserk]: https://en-wiki.metin2.gameforge.com/index.php/Berserk
+[blessing]: https://en-wiki.metin2.gameforge.com/index.php/Blessing
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
