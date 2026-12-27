@@ -218,6 +218,28 @@ public sealed class QuestScriptTests
             .Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
     }
 
+    /// <summary>A yes or no guards a prize that changes it. One that holds already what the prize sets guards nothing. The prize is where the condition is false</summary>
+    [Theory]
+    [InlineData("had", "yes", false)]
+    [InlineData("not had", "yes", true)]
+    [InlineData("had is no", "yes", true)]
+    [InlineData("had is not no", "yes", false)]
+    [InlineData("not (had is no)", "yes", false)]
+    [InlineData("had", "no", true)]
+    [InlineData("not had", "no", false)]
+    public void APrizeThatLeavesItsGuardAsItWas_IsAWarning(string asks, string sets, bool warned) =>
+        Compile(Good.Replace("saved tries", "saved had yes or no\n        saved tries", StringComparison.Ordinal).Replace("if not done {", $"if {asks} {{", StringComparison.Ordinal)
+            .Replace("experience 100", $"experience 100\n                            set had to {sets}", StringComparison.Ordinal)).Faults.Should().HaveCount(warned ? 1 : 0);
+
+    /// <summary>The same inside the condition: 'if had { pay ... set had to yes }' is paid without a guard</summary>
+    [Theory]
+    [InlineData("had", "yes", true)]
+    [InlineData("not had", "no", false)]
+    public void APrizeInsideItsOwnCondition_IsLookedAtTheSame(string asks, string after, bool warned) =>
+        Compile(Good.Replace("saved tries", "saved had yes or no\n        saved tries", StringComparison.Ordinal)
+            .Replace("if not done {", $"if {asks} {{\n                    pay x {{\n                        experience 1\n                        set had to yes\n                    }}", StringComparison.Ordinal)
+            .Replace("experience 100", $"experience 100\n                            set had to {after}", StringComparison.Ordinal)).Faults.Should().HaveCount(warned ? 1 : 0);
+
     [Fact]
     public void AMarkInOneLanguageOnly_IsAWarning()
     {
@@ -536,5 +558,24 @@ public sealed class QuestScriptTests
         kill.Condition(other with { Id = 102, Called = true }).Should().BeFalse();
         quest.State.SetFlag("wolves", 10);
         kill.Condition(other with { Id = 102 }).Should().BeFalse("the goal is reached");
+    }
+
+    [Fact]
+    public void AKillThatCountsForAParty_AllocatesNothing()
+    {
+        using var world = PartyTakingPartTests.Party();
+        foreach (var player in world.Players) player.TookPart();
+        var quest = new ScriptQuest(new QuestState("hunt"), world.Players[0], Compile(Good.Replace("kill 10 wolf", "kill 10000 wolf with party of 2", StringComparison.Ordinal)).Quest!.Script!);
+        quest.Init();
+        quest.State.SetName("field");
+        var kill = quest.Events.Single(e => e.Kind == QuestEventKind.Kill);
+        var wolf = new QuestEventArgs(QuestEventKind.Kill, 102, Victim: world.AnyMonster);
+        for (var i = 0; i < 100; i++) _ = kill.Callback(wolf); // the array is made at the first
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) _ = kill.Callback(wolf);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+
+        quest.State.GetFlag("wolves").Should().Be(1100);
     }
 }

@@ -41,7 +41,7 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
 | | `goal worn: wear helmet "..." \| "..."` | Put on. The goal is met at once when he wears it already, also in a quest that can be done again |
-| | `goal duel: finish duel level 10 other account "..." \| "..."` | A duel fought until one dies, won or lost. The other player must have level 10 or more and be of another account; both may be left out |
+| | `goal duel: finish duel level 10 other account "..." \| "..."` | A duel fought until one dies, won or lost. The other player must have level 10 or more and be of another account; both may be left out. Two friends can arrange a duel, and a hunt with a party, at any time: a quest that can be done again should not pay much for either |
 | | `goal talk captain "..." \| "..."` | Go and talk to somebody |
 | | `goal point: raise skill "..." \| "..."` | Put a point in a skill of his path |
 | | `goal signs: count 3 "..." \| "..."` | Counted by the script: `add 1 to signs` |

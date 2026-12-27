@@ -26,6 +26,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private string? _stepName;
     private ScriptStep? _step;
     internal uint TalkingTo { get; private set; }
+    private PlayerEntity?[]? _near; // made at the first kill that counts for a party, and used again
     private bool _choosing; // the script itself sets the skill path now: it does not hear its own act
 
     /// <summary>A line for the log of the server when an event was cut by the fuse; set by the quest manager</summary>
@@ -86,7 +87,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>How many of his party were near what fell and took part, himself too. The monster tells its kill to every party that hit it enough</summary>
-    private int Together(IEntity? victim) => victim is not null && Player is PlayerEntity p ? p.NearPartyMembers(victim, new PlayerEntity?[PartyData.MaxMembers]) : 0;
+    private int Together(IEntity? victim)
+    {
+        if (victim is null || Player is not PlayerEntity p) return 0;
+        var count = p.NearPartyMembers(victim, _near ??= new PlayerEntity?[PartyData.MaxMembers]);
+        Array.Clear(_near); // it keeps nobody who left
+        return count;
+    }
 
     /// <summary>A duel that ended in a death counts, whoever won</summary>
     private Task FoughtAsync(QuestEventArgs e)
@@ -229,8 +236,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return false;
     }
 
-    /// <summary>How many he has, in the bag or on him</summary>
-    /// <summary>What is held for something else (an open trade, his own shop, the sash window) or is past its time is not his to show</summary>
+    /// <summary>How many he has, in the bag or on him. What is held for something else (an open trade, his own shop, the sash window) or is past its time is not his to show</summary>
     internal int Has(uint[] items)
     {
         var item = Mine(items);

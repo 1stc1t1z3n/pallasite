@@ -28,8 +28,8 @@ internal sealed record AgainAct(int Line) : Act(Line);
 
 internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else) : Act(Line)
 {
-    /// <summary>The saved names its condition asks, for the checks of the compiler</summary>
-    public string[] Asks { get; init; } = [];
+    /// <summary>The saved names its condition asks and what each holds when it is true (yes 1, no 0, else -1), for the checks of the compiler</summary>
+    public (string Name, int Holds)[] Asks { get; init; } = [];
 }
 
 internal sealed record ChooseAct(int Line, ScriptOption[] Options) : Act(Line);
