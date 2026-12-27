@@ -87,7 +87,7 @@ used by private shops.
   and unique. A price of 0 is refused, both yang and cheque at most their caps (one shop cannot make yang appear).
 - The seller cannot trade, fight, move, or use items while his shop is open (opening a storage is refused too once
   the storage window checks `OwnShop`, which is part of the storage work, not of this one); he cannot open a shop while dead,
-  riding or in another shop window.
+  riding, in another shop window, or in the `Game:Portals:FightSeconds` after a hit given or taken (he is told).
 - A buyer needs the owner's vid in view; the slot must exist; the price is the server's, never the client's. The
   yang and the cheques are checked together; the owner's cap on yang is checked too.
 - Searches: the item name at most 24 characters; the ranges are clamped; at most 100 results per answer (a design

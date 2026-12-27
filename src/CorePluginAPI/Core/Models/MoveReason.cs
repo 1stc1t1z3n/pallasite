@@ -113,6 +113,9 @@ public enum MoveReason : short
 
     /// <summary>A smelting (docs/design/mining.md): the ore, the spirit stone and the yang are used up and the refined ore is made, in one operation</summary>
     Smelted = 40,
+
+    /// <summary>From a player to the ground at his death, for his negative rank (docs/design/pvp-modes.md): all the items of a death in one operation</summary>
+    DroppedAtDeath = 41,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>
