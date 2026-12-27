@@ -1,0 +1,7 @@
+{
+  "title": { "pt": "O Biólogo", "en": "The Biologist" },
+  "piece.step": { "pt": "Levar {0}", "en": "Bring {0}" },
+  "level.step": { "pt": "Chegar ao nível {0}", "en": "Reach level {0}" },
+  "wait.step": { "pt": "Voltar em {0} h", "en": "Back in {0} h" },
+  "wait_soon.step": { "pt": "Voltar em menos de 1 h", "en": "Back in under 1 h" }
+}
