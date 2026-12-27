@@ -1342,6 +1342,8 @@ public class Map : IMap, IMovementTerrain
             if (ReferenceEquals(group.Leader, dead)) group.Leader = next;
         }
 
+        // who called the dead one called this one too: a kill of it counts, and pays the stone, as one of the dead one would
+        (next.Called, next.CalledBy) = (dead.Called, dead.CalledBy);
         before(next);
         _world.SpawnEntity(next);
     }

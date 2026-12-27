@@ -764,7 +764,7 @@ public class BattleOptions
     public int MonsterEffectChancePercent { get; set; } = 100;
 
     /// <summary>
-    /// The most helpers a monster with a summon number calls in one fight (docs/design/monster-helpers.md); only the first 3 give experience, yang and items.
+    /// The most helpers a monster with a summon number calls in one fight (docs/design/monster-helpers.md); only the first 3 for each life of the caller give experience, yang and items.
     /// Our own protection against farming. 0: none is called. Cannot be negative. Read at start
     /// </summary>
     public int MonsterHelpersPerFight { get; set; } = 10;

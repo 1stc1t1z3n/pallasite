@@ -292,7 +292,7 @@ public class SimpleBehaviour : IBehaviour
             return;
         }
 
-        if (Target is not null && _monster is { Proto.SummonId: not 0, Dead: false } caller) caller.TryCallHelper(ctx, Target);
+        if (Target is not null && _monster is { FightsSpecially: true, Proto.SummonId: not 0, Dead: false } caller) caller.TryCallHelper(ctx, Target);
 
         if (Target is not null)
         {
@@ -353,7 +353,7 @@ public class SimpleBehaviour : IBehaviour
             }
 
             // a skill (docs/design/monster-skills.md): while it runs the monster stands; else it is tried at an attack's moment
-            if (Target is not null && _monster is { Skills: { } skills } && SkillHolds(skills, Target, ctx)) { }
+            if (Target is not null && _monster is { FightsSpecially: true, Skills: { } skills } && SkillHolds(skills, Target, ctx)) { }
             // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
             // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             else if (Target is not null)
@@ -375,7 +375,7 @@ public class SimpleBehaviour : IBehaviour
                     var outOfReach = HitRange < _entity.DistanceTo(Target);
                     if (outOfReach && Chase(ctx)) outOfReach = HitRange < _entity.DistanceTo(Target);
                     // in reach and about to hit: what its life has come to begins (before a skill or the hit)
-                    if (!outOfReach && _nextBlowAt <= ctx.TotalElapsed) _monster?.EnterStates();
+                    if (!outOfReach && _monster is { FightsSpecially: true } && _nextBlowAt <= ctx.TotalElapsed) _monster.EnterStates();
                     if (outOfReach)
                     {
                         MoveTo(Target, ctx);

@@ -257,6 +257,7 @@ public class MonsterSkillTests
         var (world, boss, caster, root) = await SetUpAsync(players: 1);
         using var _1 = world;
         boss.Proto.SummonId = 43;
+        boss.SettleSpecial();
         var player = world.Players[0];
         Advance(world, caster, 0.25);
         caster.Casting.Should().BeTrue();

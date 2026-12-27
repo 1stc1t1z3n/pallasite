@@ -62,9 +62,11 @@ public sealed partial class MonsterEntity : Entity
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
     internal TimeSpan AttackInterval =>
-        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, GodSpeed ? MONSTER_SPEED_LIMIT : _attackSpeed,
-            // with no floor the pace is the motion's own, which the speed scales
-            GodSpeed && _attackSpeed > 0 ? _attackInterval * ((double)_attackSpeed / MONSTER_SPEED_LIMIT) : _attackInterval, _motionSeconds);
+        GodSpeed
+            ? IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, MONSTER_SPEED_LIMIT,
+                // with no floor the pace is the motion's own, which the speed scales
+                _attackSpeed > 0 ? _attackInterval * ((double)_attackSpeed / MONSTER_SPEED_LIMIT) : _attackInterval, _motionSeconds)
+            : IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
 
     /// <summary>
     /// The one function of the time between two blows, for the server and for the wiki export: the default with <c>MobAttackSpeed</c> off, the motion's
@@ -195,7 +197,20 @@ public sealed partial class MonsterEntity : Entity
     private readonly INpcTranslationManager? _npcTranslations;
 
     /// <summary>The skill this monster uses (docs/design/monster-skills.md), or null: the option is off, it is not in our table or its slot has none</summary>
-    internal Pallasite.Game.Skills.MonsterSkillCaster? Skills { get; set; }
+    internal Pallasite.Game.Skills.MonsterSkillCaster? Skills
+    {
+        get;
+        set
+        {
+            field = value;
+            SettleSpecial();
+        }
+    }
+
+    /// <summary>States, skills or a summon number. Settled when it is made: nearly every monster has none, and its behaviour asks nothing more</summary>
+    internal bool FightsSpecially { get; private set; }
+
+    internal void SettleSpecial() => FightsSpecially = _hasStates || Skills is not null || Proto.SummonId != 0;
 
     // ---- regeneration out of combat (docs/design/monster-regeneration.md)
     private readonly bool _regen, _regenStones;

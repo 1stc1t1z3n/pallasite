@@ -8,6 +8,7 @@ using Pallasite.Game.Services;
 using Pallasite.Game.Extensions;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.World;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -29,6 +30,7 @@ public class MonsterHelperTests
         var world = new TickWorld(1, 1, dice: new Lowest(), settings: settings);
         var caller = world.Monsters[0];
         caller.Proto.SummonId = Kind;
+        caller.SettleSpecial();
         world.Players[0].Health = int.MaxValue;
         caller.Health = 1_000_000;
         caller.Damage(world.Players[0], EDamageType.NORMAL, 1);
@@ -95,6 +97,7 @@ public class MonsterHelperTests
         (helper.Proto.AiFlag, helper.Proto.RevivePoint) = (byNumber ? 0 : EAiFlags.REVIVE, 100);
         var before = world.Monsters.Count;
 
+        helper.SettleSpecial();
         Think(world, 4);
         world.Monsters.Count.Should().Be(before, "a helper calls nobody");
         helper.Damage(world.Players[0], EDamageType.NORMAL, 1_000_000);
@@ -115,6 +118,7 @@ public class MonsterHelperTests
         var caller = world.Monsters.Single(m => m.Group!.Leader == m);
         var row = caller.Proto; // one row for the four
         row.SummonId = Kind;
+        caller.SettleSpecial();
         world.Players[0].Health = int.MaxValue;
         foreach (var mate in world.Monsters.Where(m => m != caller)) mate.StartStun(TimeSpan.FromMinutes(5)); // only the leader calls
         caller.Damage(world.Players[0], EDamageType.NORMAL, 1);
@@ -130,6 +134,7 @@ public class MonsterHelperTests
         Helpers(world).Should().BeEmpty("they leave with the death");
         var again = world.Monsters.Where(m => !m.Dead).Except(before).Should().ContainSingle().Which;
         row.SummonId = Kind;
+        again.SettleSpecial();
         again.Damage(world.Players[0], EDamageType.NORMAL, 1);
         Think(world, 4);
         Helpers(world).Should().BeEmpty("the two of this fight were called");
@@ -142,6 +147,32 @@ public class MonsterHelperTests
             [new SpawnGroup { Id = 7, Leader = 42, Members = [new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }] }]));
         provider.GetSpawnGroupCollectionsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroupCollection>>([]));
         return provider;
+    }
+
+    [Fact]
+    public void TheThreeThatPay_AreForEachLifeOfTheCaller_NotForEachFight()
+    {
+        var (world, caller) = Fight();
+        using var _ = world;
+        Think(world, 6);
+        Helpers(world).Should().HaveCount(3).And.OnlyContain(h => !h.NoKill);
+
+        caller.EndHelperFight(); // what giving up does
+        Think(world, 6);
+
+        Helpers(world).Should().HaveCount(3).And.OnlyContain(h => h.NoKill && h.NoLoot);
+    }
+
+    [Fact]
+    public void ACallerOnAMapThatIsClosing_CallsNobody()
+    {
+        var (world, caller) = Fight();
+        using var _ = world;
+        ((Map)caller.Map!).Closing = true;
+
+        Think(world, 6);
+
+        Helpers(world).Should().BeEmpty();
     }
 
     [Fact]

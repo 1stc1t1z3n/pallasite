@@ -133,6 +133,23 @@ public class MonsterRebirthTests
         drops.ReceivedCalls().Should().NotBeEmpty("the second pays as any monster");
     }
 
+    [Fact]
+    public void WhatStandsInThePlaceOfOneAStoneCalled_KeepsTheMarksOfTheCall()
+    {
+        using var world = new TickWorld(1, 1);
+        var first = world.Monsters[0];
+        first.Proto.ResurrectionId = Other;
+        var stone = ((Map)first.Map!).SpawnMonster(44, (first.PositionX - (int)first.Map!.Position.X) / 100, (first.PositionY - (int)first.Map!.Position.Y) / 100)!;
+        world.Tick();
+        (first.Called, first.CalledBy) = (true, stone);
+
+        Kill(world, first);
+        world.Tick();
+
+        var next = world.Monsters.Single(m => !m.Dead && m != stone);
+        (next.Called, next.CalledBy).Should().Be((true, stone));
+    }
+
     [Theory]
     [InlineData(EAiFlags.REVIVE, 40, true)]
     [InlineData(EAiFlags.REVIVE, 0, false)]
