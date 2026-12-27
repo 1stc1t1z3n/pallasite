@@ -264,7 +264,7 @@ internal sealed partial class ScriptCompiler
             if (index < 0)
             {
                 index = args.Count;
-                args.Add((name, arg));
+                args.Add((name, arg with { Name = name }));
             }
 
             names.Add(name);

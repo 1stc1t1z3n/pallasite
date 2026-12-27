@@ -352,6 +352,38 @@ public sealed class QuestScriptTests
         report.Faults.Should().HaveCount(wrong ? 1 : 0);
     }
 
+    /// <summary>All that a player reads, in one language: every text of every shipped script that has one stands there once at least</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ToldWithItsTexts_AScriptLeavesNothingOut(bool pt)
+    {
+        foreach (var path in Directory.GetFiles(Path.Combine(Repository(), "content", "quests"), "*.quest"))
+        {
+            var text = File.ReadAllText(path).ReplaceLineEndings("\n");
+            var script = Compile(text, Path.GetFileName(path)).Quest!.Script!;
+
+            var told = ScriptTools.Tell(script, pt, Substitute.For<IMarkNames>(), text);
+
+            foreach (var (key, pair) in script.Texts)
+            {
+                if (key == "title") continue; // the summary above has it
+                var start = (pt ? pair.Pt : pair.En).Split('{', '*')[0]; // up to its first name
+                if (start.Length > 0) told.Should().Contain(start, $"{Path.GetFileName(path)} has {key}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ToldWithItsTexts_TheConditionsAndTheAnswersStandInTheirPlace()
+    {
+        var text = Round("hunt");
+        var told = ScriptTools.Tell(Compile(text).Quest!.Script!, pt: false, Substitute.For<IMarkNames>(), text);
+
+        told.Should().Contain("captain = 20355").And.Contain("daily: Tomorrow.").And.Contain("notice on the map: The bell rang.").And.Contain("goal: Wolves").And.Contain("offer:\n    Slay wolves.")
+            .And.Contain("    if not done:\n      <left:wolves> left.\n      (the talk ends)\n").And.Contain("    > I do.\n      notice on the map").And.Contain("    > Later.\n      I can wait.");
+    }
+
     private static string Round(string id) => Good.Replace("quest hunt", "quest " + id, StringComparison.Ordinal)
         .Replace("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102, 103\n    above: 101\n}\nserver bells = \"bell_{kingdom}\"", StringComparison.Ordinal)
         .Replace("    level 5\n", "    level 5\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", StringComparison.Ordinal)

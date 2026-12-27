@@ -8,7 +8,10 @@ After a change, check it, tidy it and read what it became:
 Pallasite.Game --check-quests data/quests --text --data data
 Pallasite.Game --format-quests data/quests
 Pallasite.Game --describe-quests data/quests --language pt
+Pallasite.Game --describe-quests data/quests/wolf_hunt.quest --texts --language pt --data data
 ```
+
+The last one is for reading a quest aloud: all its talks, letters and answers in one language, with the names of the game in them, and every number of each person. What changes while it is played stands between `<` and `>`.
 
 The check says the line, the column and what to do. A quest with a fault stops the start of the server, with all the faults at once. A change needs a restart.
 
