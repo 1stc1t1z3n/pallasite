@@ -271,16 +271,22 @@ public partial class KingdomWarTests
             clock.Advance(TimeSpan.FromSeconds(1));
             Kill(server, Blue, Yellow); // as many as Chunjo, later (no third fall for anybody)
             (PointsOf(server, EEmpire.CHUNJO), PointsOf(server, EEmpire.JINNO)).Should().Be((1, 1));
-            clock.Advance(TimeSpan.FromMinutes(21));
         });
-        await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 2, "round two", ct);
+
+        // the round's end and the blow in one step of the tick: at the next one the kingdom that is out begins to be moved
         await server.OnTheTickAsync(() =>
         {
-            War(server).Current!.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
+            clock.Advance(TimeSpan.FromMinutes(21));
+            War(server).Update();
+            var run = War(server).Current!;
+            run.Round.Should().Be(2);
+            run.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
             // Jinno is out: a blow of one of its fighters who is not yet moved away counts for nobody
             Of(server, Yellow).Damage(Of(server, Blue), EDamageType.NORMAL, 1_000_000);
-            War(server).Current!.Scores.Should().BeEmpty();
+            run.Scores.Should().BeEmpty();
         });
+        await server.FollowWarpAsync("guerreiro3", blue, Blue, ct);
+        await server.WaitOnTheTickAsync(() => Of(server, Blue).Map!.Name == TestServer.MapName, "moved away, and home", ct);
         server.Logs.Should().ContainSingle(l => l.Contains("round 1 ends", StringComparison.Ordinal));
     }
 }
