@@ -189,4 +189,19 @@ public sealed class BrewingTests
         await SaysAsync(s, Texts.Brewing.TooLowToDrink, ct, 32u);
         Count(s, TestServer.Water).Should().Be(1);
     }
+
+    [Fact]
+    public async Task ABoundHerbNeedsAPlaceOfItsOwnForItsBoundJuice_AskedBeforeAnythingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        await GiveAsync(s, TestServer.Herb, 2, bound: true);
+        await GiveAsync(s, TestServer.Juice); // not bound: the bound juice cannot join it
+        for (var i = 2; i < s.Player.Bag.Size; i++) await GiveAsync(s, TestServer.Bottle, 200);
+
+        await BrewAsync(s, recipe: 0, how: 0, ct);
+
+        await SaysAsync(s, Texts.Brewing.NoRoom, ct);
+        (Count(s, TestServer.Herb), Count(s, TestServer.Juice)).Should().Be((2, 1));
+    }
 }

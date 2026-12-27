@@ -138,9 +138,11 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
         }
 
         // room for the most that may come, asked before the draws: a full bag costs nothing and draws nothing again
+        // a bound drink does not join an unbound pile: with a bound ingredient at hand, both kinds must fit
+        var mayBeBound = recipe.Ingredients.Any(i => p.Spendable(i.Item).Any(s => s.Bound));
         for (; brews > 0; brews--)
         {
-            if (p.HasRoomFor(Most(recipe, brews))) break;
+            if (p.HasRoomFor(Most(recipe, brews, false)) && (!mayBeBound || p.HasRoomFor(Most(recipe, brews, true)))) break;
         }
 
         if (brews == 0)
@@ -215,13 +217,13 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
 
     /// <summary>The most room a go of so many brews can take. Each brew of a dew may differ from the others, so each counts as a place of its own</summary>
     // ponytail: more places asked than the dews may need (equal ones stack); "all" comes down to the free cells
-    private List<ItemInstance> Most(BrewRecipe recipe, int brews)
+    private List<ItemInstance> Most(BrewRecipe recipe, int brews, bool bound)
     {
-        if (recipe.Dew is null) return Stacks(recipe.Item, recipe.Count * brews, false);
+        if (recipe.Dew is null) return Stacks(recipe.Item, recipe.Count * brews, bound);
         var places = new List<ItemInstance>();
         for (var i = 0; i < brews; i++)
         {
-            foreach (var stack in Stacks(recipe.Item, recipe.Count, false))
+            foreach (var stack in Stacks(recipe.Item, recipe.Count, bound))
             {
                 stack.Sockets[1] = i + 1; // never written: it only keeps the places apart
                 places.Add(stack);
