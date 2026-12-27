@@ -597,6 +597,9 @@ Exchange quest (NPC 9005), `item_proto` (80020).
 
 ## 7. Energy system
 
+The Alchemist and the exchange of old pieces have their own page: [alchemist.md](alchemist.md). The public pages give the crystal two hours
+of play that only run online, not the 30 minutes below: to be settled in F2-13.
+
 ### For the player
 Old items (level 35+) are handed to the alchemist in exchange for energy fragments; 30 fragments
 make a crystal. Using the crystal gives, for 30 minutes, N % more of all equipment bonuses.
