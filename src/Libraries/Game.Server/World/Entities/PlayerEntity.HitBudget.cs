@@ -1,3 +1,5 @@
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game.Skills;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
@@ -86,7 +88,8 @@ public partial class PlayerEntity
             var weapon = Inventory.EquipmentWindow.Weapon;
             var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
             step = proto is not null && proto.IsType(EItemType.WEAPON)
-                ? _comboSpeeds?.HonestStep(Player.PlayerClass, (EWeaponType)proto.Subtype, MountVnum != 0) ?? ComboSpeeds.Unloaded
+                ? _comboSpeeds?.HonestStep(Player.PlayerClass, (EWeaponType)proto.Subtype, MountVnum != 0,
+                    Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.COMBO) : 0) ?? ComboSpeeds.Unloaded
                 : 1000;
         }
 
