@@ -143,7 +143,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     internal bool Holds(StepDef step)
     {
         var wanted = Wanted(step).ToArray();
-        return Player.Inventory.Items.Any(i => Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
+        return Player.Inventory.Items.Any(i => !i.IsKey && Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
     }
 
     /// <summary>The item is given once more (it was sold or thrown away): the step's flag says it was, in the same unit as the gift</summary>

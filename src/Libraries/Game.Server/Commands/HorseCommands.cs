@@ -79,7 +79,7 @@ public class HorseCommand : ICommandHandler<HorseCommandOptions>
         player.GiveHorse(level);
         player.SendText(level == 0 ? Texts.Horse.Taken : Texts.Horse.Given, level);
         // until the quest of the horse exists: the seal of that kind, if he has none, so that he can call it
-        if (level > 0 && !player.Inventory.Items.Any(i => HorseRules.IsSeal(i.ItemId)))
+        if (level > 0 && !player.Inventory.Items.Any(i => !i.IsKey && HorseRules.IsSeal(i.ItemId)))
         {
             var seal = new Pallasite.API.Core.Models.ItemInstance { ItemId = (uint)(50051 + HorseRules.Kind(level)), Count = 1, PlayerId = player.Player.Id };
             if (!await PlayerEntity.GiveAsync(player, seal)) player.SendText(Texts.Gm.NoRoom);

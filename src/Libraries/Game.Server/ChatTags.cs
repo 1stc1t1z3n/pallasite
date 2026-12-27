@@ -1,6 +1,7 @@
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game;
 
@@ -61,7 +62,7 @@ internal static class ChatTags
         var (links, colored) = Scan(text);
         if (links == 0) return !colored;
 
-        var prisms = player.Inventory.Items.Where(x => x.ItemId == Prism && !player.IsHeld(x)).ToList();
+        var prisms = player.Inventory.Items.OfNumber(Prism).Where(x => !player.IsHeld(x)).ToList();
         if (prisms.Sum(x => x.Count) < links) return false;
 
         // from the stacks in order, as the original takes items of a vnum; all of them in one write unit
