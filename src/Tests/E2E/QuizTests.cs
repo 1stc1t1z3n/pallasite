@@ -26,19 +26,24 @@ using Pallasite.Game.Mining;
 namespace E2E;
 
 /// <summary>The quiz event (docs/design/quiz-event.md): the opening, who gets in, what the hall refuses and the end by force</summary>
-public class QuizTests
+public partial class QuizTests
 {
     private const uint Keeper = 9104;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private static string Pt(Text text) => text.Format(Language.Pt);
 
-    private static async Task<TestServer> StartAsync(int places = 200)
+    private static async Task<TestServer> StartAsync(int places = 200, TimeProvider? clock = null, Action<IServiceCollection>? services = null)
     {
         var server = new TestServer
         {
             Npcs = [Keeper],
-            QuizQuestions = """{ "questions": [ { "pt": "Sim?", "en": "Yes?", "yes": true } ] }""",
+            QuizQuestions = """{ "questions": [ { "pt": "Sim?", "en": "Yes?", "yes": true }, { "pt": "Sim?", "en": "Yes?", "yes": true } ] }""",
+            ReplaceServices = s =>
+            {
+                if (clock is not null) s.AddSingleton(clock);
+                services?.Invoke(s);
+            },
             GameSettings = o =>
             {
                 o.Portals.WarpSeconds = 0;
@@ -194,6 +199,11 @@ public class QuizTests
             ("destroy", () => bot.SendAsync(new ItemDestroy { Window = window, Position = cell }, ct)),
             ("move", () => bot.SendAsync(new ItemMove { FromWindow = window, FromPosition = cell, ToWindow = window, ToPosition = 30, Count = 1 }, ct)),
             ("sort", () => bot.ChatAsync("/sort_bag", ct)),
+            ("use", () => bot.SendAsync(new ItemUse { Window = window, Position = cell }, ct)),
+            ("use on an item", () => bot.SendAsync(new ItemUseToItem { SourceWindow = window, SourcePosition = cell, TargetWindow = window, TargetPosition = 30 }, ct)),
+            ("skill", () => bot.SendAsync(new PlayerUseSkill { SkillId = 1, TargetVid = (int)target }, ct)),
+            ("duel", () => bot.ChatAsync("/pvp Sabio5", ct)),
+            ("trade", () => bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = target }, ct)),
             ("storage", () => server.OnTheTickAsync(() => Of(server, "Sabio4").Storage.Open(Of(server, "Sabio4"), Of(server, "Sabio4")))),
             ("private shop", () => bot.SendAsync(new MyShopBuild
             {
@@ -217,6 +227,14 @@ public class QuizTests
         await bot.SendAsync(new SafeboxCheckin { StoragePosition = 1, Window = window, Position = cell }, ct);
         var listed = await bot.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Sell, Cell = cell, Price = 100_000, Days = 1 }, ct);
         listed.Ok.Should().Be(0);
+
+        // a push gets no line: the other one stays where he was
+        (int, int) stood = default;
+        await server.OnTheTickAsync(() => stood = (Of(server, "Sabio5").PositionX, Of(server, "Sabio5").PositionY));
+        await bot.SendAsync(new SyncPosition { Data = [.. BitConverter.GetBytes(target), .. BitConverter.GetBytes(stood.Item1 + 200), .. BitConverter.GetBytes(stood.Item2)] }, ct);
+        await bot.ChatAsync("/sort_bag", ct); // answered after the push was read
+        await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+        await server.OnTheTickAsync(() => (Of(server, "Sabio5").PositionX, Of(server, "Sabio5").PositionY).Should().Be(stood));
 
         (await BagAsync(server, "Sabio4")).Should().Equal(before);
     }

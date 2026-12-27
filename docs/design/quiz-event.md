@@ -1,7 +1,7 @@
 # The quiz event (OX) (CG-13, the quiz only)
 
-State: **the operator's files (section 3) and the opening are built: open, enter, close the entry, the refusals in the hall, the end by force. Questions and
-prizes are not.** Kingdom war is not part of this page. The rules are the
+State: **the operator's files (section 3), the opening and the questions are built: open, enter, close the entry, the refusals in the hall, question,
+judging, skip, the end by force. Prizes and the normal end are not.** Kingdom war is not part of this page. The rules are the
 public pages'; what they do not say is marked "no public source", what we chose is marked "our choice". Off until `Game:Quiz:Enabled`.
 
 Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index.php/OX-Competition),
@@ -21,6 +21,9 @@ Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index
 | All wrong | Nobody is left; staff ends it or opens a new round | our choice |
 | Prize | Staff names an item and a count; everybody still in gets the same | wikis (a game master gives the prizes) |
 | End | Staff ends it; everybody goes home after 5 s. Ended by force: at once, with no prize | German wiki (back to town); 5 s: no public source |
+
+The commands, one for each step: `/quiz open`, `close`, `question`, `skip`, `stop` and `status`. A question is asked only with the entry closed and none
+running; it can be skipped until it is judged. The question is read in the hall, and by who asked it; the answer is not shown.
 
 No automatic end and no fixed number of winners: staff ends it (the German wiki says 1 to 3 winners are usual). Staff may skip a question (our choice, a
 tool). Questions are drawn at random, none repeats in one event, and the list is the only limit.
@@ -64,7 +67,7 @@ copies, warps or reward unit.
 
 ## 5. Failures
 
-- **Lost connection:** out if absent at the next judging. He logs in where he came from.
+- **Lost connection:** out if absent at the next judging. Back before it, he is where he was; after it, he logs in where he came from.
 - **Restart:** the event is lost, nobody gets a prize, everybody logs in where he came from.
 - One core: the process that has the quiz map runs it.
 
