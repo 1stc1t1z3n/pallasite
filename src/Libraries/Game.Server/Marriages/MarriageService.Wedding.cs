@@ -1,3 +1,4 @@
+using Pallasite.API.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -192,7 +193,8 @@ internal sealed partial class MarriageService
         foreach (var wedding in _weddings.Values)
         {
             if (wedding.First == asker.Player.Id || wedding.Second == asker.Player.Id || wedding.Copy.Closing || wedding.CloseAt is not null) continue;
-            if (world.GetPlayerByPid(wedding.First) is { } first && world.GetPlayerByPid(wedding.Second) is { } second) list.Add((wedding, $"{first.Name} & {second.Name}"));
+            if (world.GetPlayerByPid(wedding.First) is { } first && world.GetPlayerByPid(wedding.Second) is { } second &&
+                !first.IsHiddenFrom(asker) && !second.IsHiddenFrom(asker)) list.Add((wedding, $"{first.Name} & {second.Name}"));
         }
 
         return list;
@@ -203,7 +205,7 @@ internal sealed partial class MarriageService
     {
         if (guest.Marriage is { State: MarriageState.Engaged }) return;
         var id = guest.Player.Id;
-        if (_weddings.GetValueOrDefault(wedding.RowId) != wedding || guest.Map == wedding.Copy || wedding.Leaving.ContainsKey(id)) return;
+        if (_weddings.GetValueOrDefault(wedding.RowId) != wedding || wedding.Copy.Closing || wedding.CloseAt is not null || guest.Map == wedding.Copy || wedding.Leaving.ContainsKey(id)) return;
         if (wedding.Copy.PlayerCount + wedding.Leaving.Count >= Options.MaxGuests + 2)
         {
             guest.SendText(Texts.Marriage.HallFull);
@@ -228,11 +230,14 @@ internal sealed partial class MarriageService
     /// <summary>Gives the gift to each witness still in the hall, from the level asked; the list is emptied, so once</summary>
     private void GiveGuestGifts(Wedding wedding)
     {
+        // once an account, and no more than the guests a hall takes: the most potions one wedding gives
+        var given = new HashSet<Guid>();
         foreach (var id in wedding.Witnesses)
         {
+            if (given.Count >= Options.MaxGuests) break;
             if (world.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false } guest || guest.Map != wedding.Copy ||
                 guest.GetPoint(EPoint.LEVEL) < Options.GuestLevel || Options.GuestGift == 0 || Options.GuestGiftCount == 0) continue;
-            _ = GiveGiftAsync(guest);
+            if (given.Add(guest.Player.AccountId)) _ = GiveGiftAsync(guest);
         }
 
         wedding.Witnesses.Clear();
@@ -244,6 +249,14 @@ internal sealed partial class MarriageService
         {
             var items = services.GetRequiredService<IItemManager>();
             if (items.GetItem(Options.GuestGift) is not { } proto) return;
+            // as every reward: not in the middle of a warp, another reward, a sale or a trade's write
+            if (!guest.CanReceiveReward || guest.RewardPending || guest.YangBusy)
+            {
+                guest.SendText(Texts.Marriage.BusyForGift);
+                return;
+            }
+
+            using var move = MoveScope.Begin(MoveReason.WeddingGift);
             if (!await PlayerEntity.GiveAsync(guest, items.CreateItem(proto, (byte)Options.GuestGiftCount))) guest.SendText(Texts.Marriage.NoRoomForGift);
         }
         catch (Exception e) when (e is not OperationCanceledException)

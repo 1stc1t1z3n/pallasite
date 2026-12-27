@@ -269,6 +269,99 @@ public sealed class MarriageWeddingTests
         await server.OnTheTickAsync(() => (Potions("Conviva2"), Potions("Festa1")).Should().Be((0, 0)));
     }
 
+    private static async Task<HeadlessClient> AttendingAsync(TestServer server, Couple c, string name, CancellationToken ct)
+    {
+        var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(name)).Player.Level = 30);
+        await PickTheWeddingAsync(bot, c, ct);
+        await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+        return bot;
+    }
+
+    private static async Task PickTheWeddingAsync(HeadlessClient bot, Couple c, CancellationToken ct)
+    {
+        await bot.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
+        await bot.AnswerQuestAsync(2, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(c.NameA + " & " + c.NameB, StringComparison.Ordinal), Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+    }
+
+    [Fact]
+    public async Task AFullHallRefuses_AndSoDoesTheListForAnEngagedPersonAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), more: o => o.Marriage.MaxGuests = 1);
+        await using var c = await CoupleAsync(server, "Cheio1", "Cheio2", ct);
+        await using var other = await CoupleAsync(server, "Noivo1", "Noivo2", ct);
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        await using var first = await AttendingAsync(server, c, "Conviva1", ct);
+
+        var (late, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
+        await using var _late = late;
+        await PickTheWeddingAsync(late, c, ct);
+        await late.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.HallFull), Timeout, ct);
+
+        await other.EngageAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var service = server.Services.GetRequiredService<MarriageService>();
+            var wedding = service.WeddingOf(((PlayerEntity)server.Player("Cheio1")).Marriage!.RowId)!;
+            var engaged = (PlayerEntity)server.Player("Noivo1");
+            service.Attend(engaged, wedding);
+            wedding.Leaving.Should().NotContainKey(engaged.Player.Id);
+        });
+    }
+
+    [Fact]
+    public async Task NoPotionsForWhoLeft_CameLate_HasNoRoom_IsBusyOrGone_AndOneGiftAnAccountAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock());
+        await using var c = await CoupleAsync(server, "Fim1", "Fim2", ct);
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var planner = await PlannerOfAsync(server, c.PA);
+        var guests = new Dictionary<string, HeadlessClient>();
+        foreach (var name in (string[])["Sai", "Cheia", "Ocupada", "Caiu", "Igual1", "Igual2"]) guests[name] = await AttendingAsync(server, c, name, ct);
+        PlayerEntity Guest(string name) => (PlayerEntity)server.Player(name);
+        await server.OnTheTickAsync(() => Guest("Igual2").Player.AccountId = Guest("Igual1").Player.AccountId);
+        await MarryAsync(c, planner, ct);
+        guests["Tarde"] = await AttendingAsync(server, c, "Tarde", ct);
+
+        await server.OnTheTickAsync(() => Guest("Sai").LeaveCopy());
+        await server.FollowWarpAsync("sai", guests["Sai"], "Sai", ct);
+        for (var i = 0; i < 200; i++)
+        {
+            try
+            {
+                await server.GiveItemAsync(Guest("Cheia"), TestServer.Sword34);
+            }
+            catch (InvalidOperationException)
+            {
+                break;
+            }
+        }
+
+        await server.OnTheTickAsync(() => Guest("Ocupada").RewardPending = true);
+        await guests["Caiu"].DisposeAsync();
+
+        await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(0, ct);
+        await guests["Cheia"].WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.NoRoomForGift), Timeout, ct);
+        await guests["Ocupada"].WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.BusyForGift), Timeout, ct);
+        string[] stayed = ["Cheia", "Ocupada", "Igual1", "Igual2", "Tarde"];
+        await Task.WhenAll(stayed.Select(name => server.FollowWarpAsync(name.ToLowerInvariant(), guests[name], name, ct))
+            .Append(c.ArriveAsync(ct)));
+
+        int Potions(string name) => Guest(name).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
+        await UntilAsync(server, () => Potions("Igual1") + Potions("Igual2") == 5, "one gift for the account", ct);
+        await server.OnTheTickAsync(() => new[] { Potions("Sai"), Potions("Cheia"), Potions("Ocupada"), Potions("Tarde") }.Should().AllBeEquivalentTo(0));
+        foreach (var bot in guests.Values) await bot.DisposeAsync();
+    }
+
     [Fact]
     public async Task WhoDiesInTheHall_AndRestartsInTown_LeavesIt_AndMayGoBackAsync()
     {

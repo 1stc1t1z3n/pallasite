@@ -85,10 +85,12 @@ Planner is not married; the preparations cost 1,000,000 yang. What we add is for
 
 **Guests.** While a wedding is open, the Old Lady lists the couples; anybody who is not engaged picks one and is taken in after 5 s: no invitation, price,
 level or kingdom is asked. Who is trading, has a shop, storage or crafting window open, is fighting or duelling is refused, as for any journey. A hall takes
-`MaxGuests` (50, our choice: the pages name no limit). Below `GuestLevel` (10) a guest only watches: no emotions, no gift (our reading of "watcher").
+`MaxGuests` (50, our choice: the pages name no limit). Below `GuestLevel` (10) a guest only watches: no emotions, no gift (no public source).
 At the end everybody goes back where he came from. A guest from `GuestLevel` who was in the hall when the vows were said, and is still there at the end,
-gets `GuestGiftCount` (5) of `GuestGift` (27002, the middle red potion), once for that wedding. Asking to have been there for the vows is our choice, so
-that nobody collects potions by walking through halls. A full bag gets a line and no potions.
+gets `GuestGiftCount` (5) of `GuestGift` (27002, the middle red potion) (no public source), once for that wedding and once an account. Asking to have been
+there for the vows is our choice, so that nobody collects potions by walking through halls. A full bag, or a guest busy with a warp, a sale or another
+reward at that moment, gets a line and no potions. One wedding gives at most `MaxGuests` x `GuestGiftCount` potions (250 with the defaults). The list
+shows the first 20 weddings (our choice) and leaves out a couple when one of the two is hidden from who asks.
 
 **Not built yet:** the march, night and snow (they need the
 packets of part M9).

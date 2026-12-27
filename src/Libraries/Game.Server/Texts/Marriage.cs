@@ -77,6 +77,10 @@ public static partial class Texts
 
         public static readonly Text HallFull = new("marriage.hall-full", "O salão está cheio.", "The hall is full.");
 
+        public static readonly Text BusyForGift = new("marriage.busy-for-gift",
+            "Estavas ocupado: não recebeste a lembrança do casamento.",
+            "You were busy: you did not get the wedding gift.");
+
         public static readonly Text NoRoomForGift = new("marriage.no-room-for-gift",
             "Não tens espaço para a lembrança do casamento.",
             "You have no room for the wedding gift.");
