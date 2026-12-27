@@ -26,8 +26,8 @@ public static partial class Texts
             "The previous request has not finished yet.");
 
         public static readonly Text TooSoon = new("travel.too-soon",
-            "Espera {0} segundos antes de viajar outra vez.",
-            "Wait {0} seconds before you travel again.");
+            "Acabaste de chegar. Espera {0} segundos antes de viajar.",
+            "You have just arrived. Wait {0} seconds before you travel.");
 
         public static readonly Text InADuel = new("travel.in-a-duel",
             "Não podes viajar durante um duelo.",
