@@ -51,7 +51,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
     private readonly List<(Token At, int Step, string Person)> _talksOn = [];
 
-    private static readonly string[] EventWords = ["talk", "done", "path", "counted", "dismount", "placed", "logout"];
+    private static readonly string[] EventWords = ["talk", "done", "path", "counted", "dismount", "placed", "logout"], BrokenWords = ["dismount", "placed", "logout"];
 
     private void StepEvents(ScriptStep step, List<Node> body)
     {
@@ -114,11 +114,20 @@ internal sealed partial class ScriptCompiler
                         step.Counted[hunt.Text] = Acts(Block(node), context with { Counted = true });
                         break;
                     case "dismount" or "placed" or "logout":
+                        List<string> whats = [];
+                        for (var what = kind; ; what = w.Of(TokenKind.Word, "'dismount', 'placed' or 'logout'"))
+                        {
+                            if (!BrokenWords.Contains(what.Text)) throw Unknown(what, BrokenWords, "one block may be for 'dismount', 'placed' and 'logout' together, and for nothing else.");
+                            if (!step.Broken.TryAdd(what.Text, [])) throw new ScriptFault(what, ContentCodes.DuplicateName, $"the step has an 'on {what.Text}' already.");
+                            whats.Add(what.Text);
+                            if (!w.Take("or")) break;
+                        }
+
                         w.End();
-                        if (!step.Broken.TryAdd(kind.Text, [])) throw new ScriptFault(kind, ContentCodes.DuplicateName, $"the step has an 'on {kind.Text}' already.");
-                        var broken = step.Broken[kind.Text] = Acts(Block(node), context with { Broken = true });
+                        var broken = Acts(Block(node), context with { Broken = true });
+                        foreach (var what in whats) step.Broken[what] = broken;
                         // asked again at his next login, when the server stopped before he could leave: so it must not find him in the same step twice
-                        if (kind.Text == "logout" && !Moves(broken)) Fault(kind, "dead_end", "'on logout' must leave the step whatever happens: end it with 'go'.");
+                        if (whats.Contains("logout") && !Moves(broken)) Fault(kind, "dead_end", "'on logout' must leave the step whatever happens: end it with 'go'.");
                         break;
                     case "path":
                         w.Need("chosen");
@@ -303,7 +312,7 @@ internal sealed partial class ScriptCompiler
                     }
 
                     if (_marks.ContainsKey(mark)) w.Of(TokenKind.Word, "the name it had before"); // a piece that is used twice
-                    else Was(w, mark, _flagWas, paid);
+                    else Was(w, mark, paid);
                 }
 
                 w.End();
@@ -778,7 +787,8 @@ internal sealed partial class ScriptCompiler
         {
             w.Need("is");
             var away = w.Take("not");
-            var map = w.Of(TokenKind.Word, "the name of the map").Text;
+            var map = w.Of(TokenKind.Word, "the name of the map, or of a place").Text;
+            if (_spots.TryGetValue(map, out var place)) return (q, _) => q.IsOnTheMapOf(place) != away ? 1 : 0;
             _maps.Add(map);
             _places.TryAdd($"/maps/{map}", ScriptReader.Place(name.Line, name.Column));
             return (q, _) => q.Player.Map?.Name == map != away ? 1 : 0;

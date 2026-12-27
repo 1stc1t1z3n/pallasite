@@ -52,7 +52,8 @@ internal sealed partial class ScriptCompiler
     private readonly HashSet<string> _called = new(StringComparer.Ordinal);
     private readonly List<ScriptStep> _steps = [];
     private readonly Dictionary<string, Token> _stepAt = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _stepWas = new(StringComparer.Ordinal), _flagWas = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<ScriptWas>> _stepWas = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<string>> _flagWas = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _places = new(StringComparer.Ordinal);
     private readonly List<PayAct> _pays = [];
     private readonly HashSet<uint> _taken = [];
@@ -320,7 +321,7 @@ internal sealed partial class ScriptCompiler
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
-            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
+            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, Saved = [.. _saved.Values.Where(v => !v.Limit).Select(v => v.Name)], StepWas = _stepWas, FlagWas = _flagWas,
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
@@ -429,18 +430,18 @@ internal sealed partial class ScriptCompiler
         w.End();
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^[a-z0-9_]{1,32}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[a-z0-9_]{1,32}(\{kingdom\})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex PlaceName();
 
-    /// <summary><c>place mill = "old_mill"</c>: where that is stands in the options of the realm</summary>
+    /// <summary><c>place mill = "old_mill"</c>, <c>place gate = "gate_{kingdom}"</c>: where that is stands in the options of the realm</summary>
     private void Place(Words w)
     {
         var name = NewName(w, "the place");
         w.Need("=");
         var place = w.Of(TokenKind.Text, "the name of the place in the options of the realm, between quotes");
-        if (!PlaceName().IsMatch(place.Text)) throw new ScriptFault(place, "bad_name", "a place is called by lower case letters, digits and '_', 32 at most, as in Game:Quests:Places of the realm.");
+        if (!PlaceName().IsMatch(place.Text)) throw new ScriptFault(place, "bad_name", "a place is called by lower case letters, digits and '_', 32 at most, as in Game:Quests:Places of the realm, and may end in {kingdom}: then each kingdom has its own.");
         _spots[name.Text] = place.Text;
-        _places[$"/places/{place.Text}"] = ScriptReader.Place(name.Line, name.Column);
+        for (var kingdom = 1; kingdom <= 3; kingdom++) _places[$"/places/{ScriptDefinition.PlaceIn(place.Text, kingdom)}"] = ScriptReader.Place(name.Line, name.Column);
         w.End();
     }
 
@@ -542,7 +543,7 @@ internal sealed partial class ScriptCompiler
                 throw Unknown(kind, ["number", "yes", "one", "time", "yang"], "a saved variable holds 'number 0 to 9', 'yes or no', 'one of first = 1, second = 2', 'time' or 'yang'.");
         }
 
-        if (w.Take("was")) Was(w, name.Text, _flagWas);
+        if (w.Take("was")) Was(w, name.Text);
         w.End();
     }
 
@@ -551,11 +552,36 @@ internal sealed partial class ScriptCompiler
     private readonly List<(Token At, string Name, bool Step)> _olds = []; // every 'was', looked at when all the names are known (Whole)
 
     /// <param name="before">What stood before the old name when it was saved: <c>paid_</c> for a payment</param>
-    private void Was(Words w, string now, Dictionary<string, string> into, string before = "")
+    /// <param name="several">Another one may have had the same old name: the goals and the limits of two steps that were one</param>
+    private void Was(Words w, string now, string before = "", bool several = false)
     {
         var old = w.Of(TokenKind.Word, "the name it had before");
-        if (!into.TryAdd(before + old.Text, now)) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of '{into[before + old.Text]}'.");
-        _olds.Add((old, before + old.Text, ReferenceEquals(into, _stepWas)));
+        if (_flagWas.TryGetValue(before + old.Text, out var others) && !several) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of '{others[0]}'.");
+        if (others is null) _flagWas[before + old.Text] = [now];
+        else others.Add(now);
+        _olds.Add((old, before + old.Text, false));
+    }
+
+    /// <summary><c>was open</c>, or <c>was open when part is 2 and way is 1</c>: one old step may have become several, by the numbers that were saved with it</summary>
+    private void StepWas(Words w, string now)
+    {
+        var old = w.Of(TokenKind.Word, "the name it had before");
+        var when = new List<(string, int)>();
+        if (w.Take("when"))
+        {
+            do
+            {
+                var flag = w.Of(TokenKind.Word, "the saved name it was told by").Text;
+                w.Need("is");
+                when.Add((flag, w.Number("what it held", 0, int.MaxValue)));
+            }
+            while (w.Take("and"));
+        }
+
+        if (!_stepWas.TryGetValue(old.Text, out var all)) _stepWas[old.Text] = all = [];
+        if (all.Find(o => o.When.Length == 0) is { } first) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of '{first.Now}'.");
+        all.Add(new ScriptWas(now, [.. when]));
+        _olds.Add((old, old.Text, true));
     }
 
     private void NewPiece(Words w, Node node)
@@ -589,7 +615,7 @@ internal sealed partial class ScriptCompiler
         var name = w.Of(TokenKind.Word, "the name of the step");
         CheckName(name);
         if (_stepAt.TryGetValue(name.Text, out var first)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the step '{name.Text}' is already on line {first.Line}.");
-        if (w.Take("was")) Was(w, name.Text, _stepWas);
+        if (w.Take("was")) StepWas(w, name.Text);
         w.End();
         _bodies[name.Text] = Block(node);
         _stepAt[name.Text] = name;
@@ -635,6 +661,7 @@ internal sealed partial class ScriptCompiler
                     case "limit":
                         if (step.Limit is not null) throw new ScriptFault(first, ContentCodes.DuplicateName, "a step has one 'limit'.");
                         var until = NewName(w, "the moment it ends");
+                        if (w.Take("was")) Was(w, until.Text, several: true);
                         w.Need(":");
                         step.Limit = new ScriptLimit(until.Text, Duration(w));
                         _saved[until.Text] = new ScriptVariable(until.Text, 0, int.MaxValue, null) { Time = true, Limit = true };
@@ -687,8 +714,9 @@ internal sealed partial class ScriptCompiler
             return;
         }
 
-        if (w.Peek is { Kind: TokenKind.Word } word && w.After?.Is(":") != true) throw Unknown(word, ["talk"], "a goal has a name and a colon: goal wolves: kill 10 wolf \"...\" | \"...\".");
+        if (w.Peek is { Kind: TokenKind.Word } word && w.After?.Text is not (":" or "was")) throw Unknown(word, ["talk"], "a goal has a name and a colon: goal wolves: kill 10 wolf \"...\" | \"...\".");
         var name = NewName(w, "the goal");
+        if (w.Take("was")) Was(w, name.Text, several: true);
         try
         {
             Count(step, w, name);

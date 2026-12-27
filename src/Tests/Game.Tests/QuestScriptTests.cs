@@ -490,6 +490,8 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("place mill = \"old_mill\"", "arrive mill", null)]
     [InlineData("place mill = \"old_mill\"", "arrive mill in order", null)]
+    [InlineData("place mill = \"mill_{kingdom}\"", "arrive mill", null)]
+    [InlineData("place mill = \"mill_{class}\"", "arrive mill", "a place is called by lower case letters")]
     [InlineData("place mill = \"Old Mill\"", "arrive mill", "a place is called by lower case letters")]
     [InlineData("place mill = 100, 200", "arrive mill", "between quotes")]
     [InlineData("place mill = \"old_mill\"", "arrive mil", "there is no place called 'mil' in this quest. Did you mean 'mill'?")]
@@ -513,6 +515,13 @@ public sealed class QuestScriptTests
                 return report.Faults;
             }
 
+            if (place.Contains("{kingdom}", StringComparison.Ordinal))
+            {
+                Checked("mill_shinsoo", "mill_chunjo", "mill_jinno").Should().BeEmpty();
+                Checked("mill_shinsoo", "mill_jinno").Should().ContainSingle().Which.Message.Should().StartWith("The realm has no place 'mill_chunjo'.");
+                return;
+            }
+
             Checked("old_mill").Should().BeEmpty();
             Checked("mill").Should().ContainSingle().Which.Message.Should().StartWith("The realm has no place 'old_mill'.");
         }
@@ -534,6 +543,10 @@ public sealed class QuestScriptTests
     [InlineData("on logout {\n    set tries to 1\n}", "'on logout' must leave the step")]
     [InlineData("on dismount {\n    finish {\n        yang 5\n    }\n}", "nothing is paid or asked")]
     [InlineData("on placed {\n    go field\n}\non placed {\n    go field\n}", "already")]
+    [InlineData("on dismount or placed or logout {\n    go field\n}", null)]
+    [InlineData("on dismount or logout {\n    tell wait\n}", "'on logout' must leave the step")]
+    [InlineData("on dismount or done {\n    go field\n}", "and for nothing else")]
+    [InlineData("on placed {\n    go field\n}\non dismount or placed {\n    go field\n}", "already")]
     [InlineData("on arrival {\n    go field\n}", "'on dismount', 'on placed' and 'on logout'")]
     public void WhatEndsARide_WaitsForNothing(string line, string? fault)
     {
@@ -856,6 +869,12 @@ public sealed class QuestScriptTests
         Compile(Good.Replace("saved tries number 0 to 9", "saved tries number 0 to 9 was way", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'way' is still a variable of this quest, so it is not an old name.", StringComparison.Ordinal));
         Compile(Good + Tail.Replace("step two", "step two was field", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'field' is still a step of this quest, so it is not an old name.", StringComparison.Ordinal));
     }
+
+    /// <summary>Of several new names of one step the first that fits is taken: after one that always fits, none is asked</summary>
+    [Fact]
+    public void AStepThatWasTheSameOne_AfterOneThatAlwaysFits_IsRefused() =>
+        Compile(Good.Replace("step field", "step field was old", StringComparison.Ordinal) + Tail.Replace("step two", "step two was old when part is 2", StringComparison.Ordinal))
+            .Faults.Should().Contain(f => f.EndsWith("'old' is already the old name of 'field'.", StringComparison.Ordinal));
 
     [Fact]
     public void AnEventThatIsTooLong_IsRefused()

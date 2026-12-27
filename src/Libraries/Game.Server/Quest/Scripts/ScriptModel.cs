@@ -227,6 +227,9 @@ internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDi
 /// <param name="Shared">Another quest may add to it too, when both say so</param>
 internal sealed record ScriptServerNumber(string Number, bool Shared);
 
+/// <summary><c>step hunt was open when part is 2 and way is 1</c>: the step now, and what was saved with the old one</summary>
+internal sealed record ScriptWas(string Now, (string Flag, int Value)[] When);
+
 /// <summary>A quest compiled from <c>&lt;id&gt;.quest</c>: made once at the start, shared by every player, never changed</summary>
 internal sealed class ScriptDefinition
 {
@@ -251,8 +254,20 @@ internal sealed class ScriptDefinition
     /// <summary>The maps that a condition names: the check says when the realm has none of that name</summary>
     public required string[] Maps { get; init; }
 
-    /// <summary>The places it names, as the realm's options call them</summary>
+    /// <summary>The places it names, as the realm's options call them; with <c>{kingdom}</c> at the end, one for each (<see cref="PlaceIn"/>)</summary>
     public required string[] Places { get; init; }
+
+    /// <summary>Every place the realm must have for it</summary>
+    public IEnumerable<string> AllPlaces => Places.SelectMany(p => p.EndsWith(Kingdom, StringComparison.Ordinal) ? Enumerable.Range(1, 3).Select(k => PlaceIn(p, k)!) : [p]);
+
+    public const string Kingdom = "{kingdom}";
+
+    /// <summary><c>mill_{kingdom}</c> is <c>mill_shinsoo</c> for the kingdom 1; null for who has no kingdom</summary>
+    public static string? PlaceIn(string place, int kingdom) => !place.EndsWith(Kingdom, StringComparison.Ordinal) ? place
+        : kingdom is >= 1 and <= 3 ? place[..^Kingdom.Length] + ScriptCompiler.KingdomNames[kingdom - 1] : null;
+
+    /// <summary>What <c>saved</c> declares, without the ends of a <c>limit</c></summary>
+    public required string[] Saved { get; init; }
 
     /// <summary>The names of the game that stand in an English text without words of their own</summary>
     public required ScriptBareName[] BareNames { get; init; }
@@ -282,10 +297,11 @@ internal sealed class ScriptDefinition
     /// <summary>Every text of the script by its key; the texts file of a realm replaces the ones that have a name (<see cref="ScriptCompiler.IsPositionKey"/>)</summary>
     public required IReadOnlyDictionary<string, TextPair> Texts { get; init; }
 
-    /// <summary>Old names of steps (<c>was</c>) to the ones they have now, and the same for the saved names</summary>
-    public required IReadOnlyDictionary<string, string> StepWas { get; init; }
+    /// <summary>Old names of steps (<c>was</c>) to the ones they have now: the first whose old numbers are these</summary>
+    public required IReadOnlyDictionary<string, List<ScriptWas>> StepWas { get; init; }
 
-    public required IReadOnlyDictionary<string, string> FlagWas { get; init; }
+    /// <summary>Old saved names to the ones they have now: goals and ends of a <c>limit</c> of several steps may have been one</summary>
+    public required IReadOnlyDictionary<string, List<string>> FlagWas { get; init; }
 
     public ScriptStep? StepNamed(string name)
     {

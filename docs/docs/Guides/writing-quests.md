@@ -123,7 +123,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | Top | `quest wolf_hunt "..." \| "..."` | The id, which is the name of the file, and the title |
 | | `npc captain = 20355`, `npc guardian = 11000, 11002, 11004` (another one in each kingdom), `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
 | | `monster prey = by level { to 12: 105, 109` ... `above: 107 }`, one line for each | Other monsters for each level, for a `kill` goal. The levels rise and `above` is the last. His level chooses when the quest begins, and it stays so to the end of the round. `{monster:prey}` in a text says which: the names of the game, or your own words at the end of each line: `to 12: 105, 109 "Lobos ou Javalis" \| "Wolves or Boars"`. One in a quest |
-| | `place mill = "old_mill"` | A place of the realm. Where it is stands in the options of the server and not here: `Game:Quests:Places:old_mill` with `Map`, `X`, `Y` and `Radius` |
+| | `place mill = "old_mill"` | A place of the realm. Where it is stands in the options of the server and not here: `Game:Quests:Places:old_mill` with `Map`, `X`, `Y` and `Radius`. `place gate = "gate_{kingdom}"` is another place for each kingdom, `gate_shinsoo`, `gate_chunjo` and `gate_jinno` in the options; who has no kingdom has no such place |
 | | `server bells = "bell_{kingdom}"` | A number of the whole server, or of each kingdom. A prize adds to it; a quest cannot ask for it yet. When two quests add to the same one, both end the line with `shared` |
 | | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class. `text village = by kingdom { shinsoo "..." \| "..." ... else "..." \| "..." }`: one for each kingdom, and `else` for who has none |
@@ -153,7 +153,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `limit until: 30 minutes { ... go late }` | The step lasts so long, also in `hours` and `days`, and the time goes on while the player is away. When it ends and a goal is not reached, the block happens: it must end in a `go` or a `finish`. Goals reached in time stay reached. `until` is a name of yours: `{left:until}` in a talk says how long there is |
 | | `letter "..." \| "..."` | What a click on the quest page says |
 | | `on talk captain { }`, `on done { }`, `on path chosen { }` | What happens then |
-| | `on dismount { }`, `on placed { }`, `on logout { }` | He got off his horse, whatever the way; the server put him somewhere else, a map change included; he left the game. A map change is neither getting off nor leaving. They hold `tell`, `set`, `add`, `if`, `stop` and `go`, and `on logout` must end in a `go`: when the server stopped with him in the step, it happens at his next login |
+| | `on dismount { }`, `on placed { }`, `on logout { }` | He got off his horse, whatever the way; the server put him somewhere else, a map change included; he left the game. A map change is neither getting off nor leaving. One block may be for several: `on dismount or placed or logout { }`. They hold `tell`, `set`, `add`, `if`, `stop` and `go`, and `on logout` must end in a `go`: when the server stopped with him in the step, it happens at his next login |
 | | `on counted wolves { }` | At each kill that counts for that hunt, or each place reached of an `arrive` goal. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
 | In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
 | | `tell "..." \| "..."` | A text that nobody says |
@@ -178,7 +178,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `has helmet`, `has 3 claw`, `has 500 yang` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
 | | `now < ready_at`, `now >= ready_at` | If a moment is still to come, or has come. One that was never set has come |
 | | `chance 30%` | True so many times in a hundred. Only in the `if` of an event, which is where it is rolled. Take first and roll after: put a `together { take ... }` before the `if`, so that nobody walks away from a bad roll with his things. **A roll that fails and changes nothing saves nothing**: he comes back and rolls again. For one try only, write it down before the `if`: `set rolled to yes`, and ask `if rolled` first |
-| | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map |
+| | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map. With the name of a `place` of the script, `map is mill`, the map that place is on |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
 | | `{left:wolves\|wolf\|wolves}` | One of two words: the first when the count is 1, the second for every other count, 0 too. It shows the word, not the number: there is an example below this table. Also `{wolves\|...\|...}` and `{tries\|...\|...}` |
@@ -223,7 +223,17 @@ step hunt was wolves_hunt {
 
 Whoever was in `wolves_hunt` is now in `hunt` and loses nothing. It is the same for a saved name, `saved tries number 0 to 9 was attempts`, and for a payment, `pay helmet was old_helmet {`: without the `was`, a player who had the helmet already would get another one. When the old line of the payment ended in `saved as some_name {`, write that name: `pay helmet was saved as some_name {`. Do not use an old name for anything else in the same quest.
 
-If you take a step out, whoever was in it is offered the quest again from the start. The same happens on a server that still has the old file. If your realm has more than one game server, stop them all, put the new file on each and start them again.
+A goal and a `limit` say it before the colon: `goal wolves was dogs: kill 5 wolf`, `limit until was time_left: 30 minutes {`. When one old step is several now, a number that was saved with it tells which:
+
+```
+step hunt_low was hunt when part is 1 {
+step hunt_high was hunt when part is 2 and way is 1 {
+step hunt_rest was hunt {
+```
+
+The first line that fits is taken. The goals and limits of such steps may have the same old name.
+
+If you take a step out, whoever was in it is offered the quest again from the start; a quest that `repeats` keeps what `saved` holds. The same happens on a server that still has the old file. If your realm has more than one game server, stop them all, put the new file on each and start them again.
 
 **A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
 

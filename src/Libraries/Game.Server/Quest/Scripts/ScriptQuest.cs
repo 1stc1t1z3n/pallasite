@@ -176,12 +176,15 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     // ---- places
 
-    private Dictionary<string, QuestPlace>? _spots; // the realm's, as they were when he came
+    private Dictionary<string, QuestPlace>? _spots; // by their names in the script: the realm's, and of his kingdom, as they were when he came
     private string?[]? _arrows; // the place each arrow of the quest was last sent for
 
     private void RegisterPlaces()
     {
-        _spots = (Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Quests.Places;
+        if ((Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Quests.Places is not { } realm) return;
+        _spots = new(StringComparer.Ordinal);
+        foreach (var place in script.Places)
+            if (ScriptDefinition.PlaceIn(place, (int)Player.Player.Empire) is { } name && realm.TryGetValue(name, out var found)) _spots[place] = found;
         uint id = 0;
         foreach (var step in script.Steps)
         {
@@ -189,13 +192,15 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             {
                 for (var i = 0; i < goal.Places.Length; i++)
                 {
-                    if (_spots?.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
+                    if (_spots.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
                     var which = i;
                     RegisterArrival(++id, at.Map, at.X, at.Y, at.Radius, () => ArrivedAsync(goal, which), () => ReferenceEquals(Step, step) && Lacks(goal, which) && (Rides || !goal.Mounted), notByPush: goal.Mounted);
                 }
             }
         }
     }
+
+    internal bool IsOnTheMapOf(string place) => _spots?.GetValueOrDefault(place) is { } at && Player.Map?.Name == at.Map;
 
     /// <summary>He still has to come to this place, and may do it now</summary>
     private bool Lacks(ScriptGoal goal, int which) => State.GetFlag(goal.Flag!) is var saved && (goal.InOrder ? saved == which : (saved & 1 << which) == 0);

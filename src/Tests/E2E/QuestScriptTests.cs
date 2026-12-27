@@ -639,12 +639,17 @@ public sealed class QuestScriptTests
 
         npc guard = 20354
         monster dog = 101
-        place mill = "old_mill"
+        place mill = "mill_{kingdom}"
+        place far = "far_mill"
 
         start {
             from guard
             level 5
             offer {
+                if map is not mill or map is far {
+                    guard: "O moinho não é neste mapa." | "The mill is not on this map."
+                    stop
+                }
                 guard: "Vai a cavalo ao moinho." | "Ride to the mill."
             }
         }
@@ -715,7 +720,9 @@ public sealed class QuestScriptTests
             GameSettings = o =>
             {
                 o.Quests.RefuseBadTexts = true;
-                o.Quests.Places["old_mill"] = new() { Map = TestServer.MapName, X = Mill, Y = TestServer.StartY, Radius = 300 };
+                foreach (var kingdom in (string[])["shinsoo", "chunjo", "jinno"])
+                    o.Quests.Places[$"mill_{kingdom}"] = new() { Map = kingdom == "shinsoo" ? TestServer.MapName : "metin2_map_base", X = Mill, Y = TestServer.StartY, Radius = 300 };
+                o.Quests.Places["far_mill"] = new() { Map = "metin2_map_base", X = 1, Y = 1 };
             },
             MoreMaps = ["metin2_map_base 0 0 4 4"],
             Npcs = [Newcomer.Captain, Newcomer.Guard],
