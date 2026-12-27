@@ -70,6 +70,9 @@ internal sealed class BrewingFile
     public List<Brewer> Persons { get; init; } = [];
     public List<BrewRecipe> Recipes { get; init; } = [];
 
+    /// <summary>Every item that a recipe takes or gives</summary>
+    internal IEnumerable<uint> NamedItems => Recipes.SelectMany(r => r.Ingredients.Select(i => i.Item).Append(r.Item));
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,

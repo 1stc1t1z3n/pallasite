@@ -115,7 +115,7 @@ public sealed class QuestPlayTests : IDisposable
         (await RunAsync(QuestPlayTool.Option, Shipped("sino_03"), "--class", "monk")).Told.Should().Contain("warrior, ninja, sura, shaman");
     }
 
-    private const string Scout = """
+    private static readonly string Scout = """
         // Everything a player can do, for a try.
         quest scout "Teste" | "Test"
 
@@ -172,7 +172,7 @@ public sealed class QuestPlayTests : IDisposable
                 guard: "Adeus." | "Bye."
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public async Task PlacesDuelsTheSaddleAndTheHand_CountAsInTheGameAsync()
@@ -293,7 +293,7 @@ public sealed class QuestPlayTests : IDisposable
         listener.Pending().Should().BeFalse();
     }
 
-    private const string Gift = """
+    private static readonly string Gift = """
         // A gift in the middle, a hunt, and a prize at the end.
         quest q_gift "Um" | "One"
 
@@ -334,7 +334,7 @@ public sealed class QuestPlayTests : IDisposable
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>
     /// The rows that a quest in JSON saved (the step, the counts by their flags, <c>done</c>, or <c>rest</c> with its day), read as at a login into the script that

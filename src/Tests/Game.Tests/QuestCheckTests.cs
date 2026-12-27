@@ -105,7 +105,7 @@ public sealed class QuestCheckTests : IDisposable
     [Fact]
     public void ANameOfTheDataInAnEnglishText_IsAWarning_WithTheData()
     {
-        const string Quest = """
+        var quest = """
             // Names with words of their own and without.
             quest q_names "Nomes" | "Names"
             npc captain = 20355
@@ -140,10 +140,10 @@ public sealed class QuestCheckTests : IDisposable
             piece say() {
                 captain: "Fala com o {npc:guard|Guarda}. Um {item:cap}." | "Talk to the {npc:guard}. A {item:cap}."
             }
-            """;
+            """.ReplaceLineEndings("\n");
         var monsters = Substitute.For<IMonsterManager>();
         monsters.GetMonster(Arg.Any<uint>()).Returns(c => new MonsterData { Type = c.Arg<uint>() > 20000 ? EEntityType.NPC : EEntityType.MONSTER, TranslatedName = c.Arg<uint>() == 20354 ? "Guarda da Cidade" : "Lobo" });
-        var files = new[] { ("q_names.quest", System.Text.Encoding.UTF8.GetBytes(Quest)) };
+        var files = new[] { ("q_names.quest", System.Text.Encoding.UTF8.GetBytes(quest)) };
 
         var without = new ContentReport();
         QuestCheck.Check(files, null, null, new QuestLimits(), without);
@@ -157,7 +157,7 @@ public sealed class QuestCheckTests : IDisposable
             "'{monster:prey}' shows 'Lobo' in the English text too. If that is not its English name, write words at the end of each line of its 'by level'.");
         names.Should().OnlyContain(f => f.Severity == "warning");
 
-        var many = Enumerable.Range(0, 80).Select(i => ($"q_{i}.quest", System.Text.Encoding.UTF8.GetBytes(Quest.Replace("q_names", $"q_{i}", StringComparison.Ordinal).Replace("from captain", $"from captain\n    level {i + 1} to {i + 1}", StringComparison.Ordinal)))).ToArray();
+        var many = Enumerable.Range(0, 80).Select(i => ($"q_{i}.quest", System.Text.Encoding.UTF8.GetBytes(quest.Replace("q_names", $"q_{i}", StringComparison.Ordinal).Replace("from captain", $"from captain\n    level {i + 1} to {i + 1}", StringComparison.Ordinal)))).ToArray();
         var full = new ContentReport();
         QuestCheck.Check(many, monsters, null, new QuestLimits(), full);
         full.Faults.Should().Contain(f => f.Code == "data_name").And.NotContain(f => f.Code == ContentCodes.TooManyFaults);
@@ -259,7 +259,7 @@ public sealed class QuestCheckTests : IDisposable
         const string Pays = "            pay toll {\n                yang 5\n            }\n";
         var shipped = Path.Combine(_folder, "shipped");
         Directory.CreateDirectory(shipped);
-        var ours = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal);
+        var ours = Script.Replace("999999999", "1", StringComparison.Ordinal);
         var finish = ours[ours.IndexOf("            finish {", StringComparison.Ordinal)..];
         await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
 
@@ -279,7 +279,7 @@ public sealed class QuestCheckTests : IDisposable
     [Fact]
     public async Task ATextWithNoKey_IsNotReplacedByTheTextsFile()
     {
-        var script = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal).Replace("    back to boss", "    goal talk boss \"Falar\" | \"Talk\"\n    back to boss", StringComparison.Ordinal);
+        var script = Script.Replace("999999999", "1", StringComparison.Ordinal).Replace("    back to boss", "    goal talk boss \"Falar\" | \"Talk\"\n    back to boss", StringComparison.Ordinal);
         Write("q_script.quest", script);
         Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." }, "w.step": { "pt": "Cão", "en": "Dog" }, "run.2.step": { "pt": "Fala", "en": "Speak" }, "l21.13": { "pt": "Outra.", "en": "Another." } }""");
 
@@ -323,7 +323,7 @@ public sealed class QuestCheckTests : IDisposable
         faults.EnumerateArray().Select(f => (f.GetProperty("code").GetString(), f.GetProperty("pointer").GetString())).Should().Contain(("bad_value", ", line 5, column 8"));
     }
 
-    private const string Script = """
+    private static readonly string Script = """
         // Two hunts and a prize that this realm does not allow.
         quest q_script "Uma" | "One"
 
@@ -351,7 +351,7 @@ public sealed class QuestCheckTests : IDisposable
             }
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     private static async Task<(int? Code, string Text)> CommandAsync(params string[] args)
     {
@@ -360,10 +360,13 @@ public sealed class QuestCheckTests : IDisposable
         return (code, output.ToString().ReplaceLineEndings("\n"));
     }
 
-    [Fact]
-    public async Task AScript_IsCheckedTidiedAndTold()
+    /// <summary>With the line ends of Windows too: the same places and texts, and they are not untidy</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task AScript_IsCheckedTidiedAndTold(string lineEnd)
     {
-        Write("q_script.quest", Script.ReplaceLineEndings("\n"));
+        Write("q_script.quest", Script.Replace("\n", lineEnd, StringComparison.Ordinal));
         Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." } }""");
 
         var (code, text) = await CommandAsync("--check-quests", _folder, "--text");
@@ -371,10 +374,10 @@ public sealed class QuestCheckTests : IDisposable
         text.Should().StartWith("q_script.quest, line 21, column 13: The reward gives 999999999 yang");
 
         (await CommandAsync("--format-quests", _folder, "--verify")).Should().Be((0, ""));
-        Write("q_script.quest", Script.ReplaceLineEndings("\n").Replace("    level 5", "  level   5", StringComparison.Ordinal));
+        Write("q_script.quest", Script.Replace("    level 5", "  level   5", StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal));
         (await CommandAsync("--format-quests", _folder, "--verify")).Code.Should().Be(1);
         (await CommandAsync("--format-quests", _folder)).Should().Be((0, "q_script.quest: written\n"));
-        (await File.ReadAllTextAsync(Path.Combine(_folder, "q_script.quest"), TestContext.Current.CancellationToken)).Should().Be(Script.ReplaceLineEndings("\n"));
+        (await File.ReadAllTextAsync(Path.Combine(_folder, "q_script.quest"), TestContext.Current.CancellationToken)).Should().Be(Script);
 
         (await CommandAsync("--describe-quests", _folder, "--language", "pt")).Text.Should().Be("Uma (q_script)\n  Quem: boss (20355), nível 5+\n  run: matar 5 dog (106). Depois voltar a boss (20355)\n  Prémio: 999999999 yang\n\n");
     }

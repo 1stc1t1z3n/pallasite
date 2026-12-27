@@ -19,6 +19,9 @@ internal sealed class JewelleryOres(ILogger<JewelleryOres> logger, IFileProvider
 
     private List<(uint Ore, uint From, uint To)> _rows = [];
 
+    /// <summary>Every ore of the table</summary>
+    internal IEnumerable<uint> NamedItems => _rows.Select(r => r.Ore);
+
     internal bool Fits(uint ore, uint piece)
     {
         foreach (var row in _rows)

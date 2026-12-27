@@ -29,10 +29,12 @@ public sealed class QuestFilesStartTests : IDisposable
 
     private Task WriteAsync(string name, string content) => File.WriteAllTextAsync(Path.Combine(_root, "quests", name), content, TestContext.Current.CancellationToken);
 
-    [Fact]
-    public async Task AGoodFile_Starts()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")] // written on Windows
+    public async Task AGoodFile_Starts(string lineEnd)
     {
-        await LoadAsync(Script);
+        await LoadAsync(Script.Replace("\n", lineEnd, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -50,15 +52,17 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Messages.Where(l => l.Contains("Game:Quests:Off", StringComparison.Ordinal)).Should().ContainSingle().Which.Should().Contain("'q_onne'");
     }
 
-    [Fact]
-    public async Task AFaultyRealmFile_StopsTheStart_TheShippedOneDoesNotRunInItsPlace()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task AFaultyRealmFile_StopsTheStart_TheShippedOneDoesNotRunInItsPlace(string lineEnd)
     {
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script, Script.Replace("from boss", "from bos", StringComparison.Ordinal).Replace("5 dog", "5 dgo", StringComparison.Ordinal)));
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script, Script.Replace("from boss", "from bos", StringComparison.Ordinal).Replace("5 dog", "5 dgo", StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal)));
 
         stop.Message.Should().Contain("quests/q_one.quest, line 8").And.Contain("quests/q_one.quest, line 15", "every fault comes at once");
     }
 
-    private const string Script = """
+    private static readonly string Script = """
         // A hunt and a prize.
         quest q_one "Uma" | "One"
 
@@ -84,7 +88,7 @@ public sealed class QuestFilesStartTests : IDisposable
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>A quest in JSON, the form before the scripts, never goes missing without a word: the start stops, names every such file at once and says what to do, whatever the file holds</summary>
     [Fact]
@@ -176,7 +180,7 @@ public sealed class QuestFilesStartTests : IDisposable
         said.Should().StartWith($"{old} is no longer read").And.Contain($"quests/{quest}.quest").And.Contain($"take {old} away");
     }
 
-    private const string TwoOfOne = """
+    private static readonly string TwoOfOne = """
         // What was one step is two now, told by a number that was saved with it.
         quest q_one "Uma" | "One"
 
@@ -232,7 +236,7 @@ public sealed class QuestFilesStartTests : IDisposable
                 go start
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>An old step goes on in the new one its numbers name, with its count and its time; who is in no step of a quest that repeats begins again with what it saves from one time to the next</summary>
     [Theory]
@@ -386,6 +390,61 @@ public sealed class QuestFilesStartTests : IDisposable
 
         manager.FileQuestCount.Should().Be(0);
         claw.AntiFlags.Should().Be(0, "an ordinary item is not bound for everybody");
+    }
+
+    /// <summary>What each craft of the realm takes is an ordinary item: from the files of the data folder, for the server and for the check tool</summary>
+    [Theory]
+    [InlineData("brewing.json", """{ "recipes": [{ "id": "a", "ingredients": [{ "item": 30028 }], "item": 27001 }] }""")]
+    [InlineData("jewellery_ores.txt", "30028 14000-14009")]
+    [InlineData("alchemist.json", """{ "npcs": [20001], "fragment": 30028, "playerLevel": 35, "amounts": [1], "bands": [{ "fromLevel": 35, "percent": [50] }], "crystal": { "item": 51002 } }""")]
+    [InlineData("refine_proto.txt", "1 100 50 30028 1")]
+    [InlineData("refine_scrolls.txt", "30028 blessing")]
+    public async Task WhatACraftTakes_IsAnOrdinaryItem(string file, string content)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(Path.Combine(_root, file), content, ct);
+        using var files = new PhysicalFileProvider(_root);
+        var items = new Items(Item(30028));
+        var brewing = new Pallasite.Game.Brewing.BrewingService(NullLogger<Pallasite.Game.Brewing.BrewingService>.Instance, files, items);
+        var ores = new Pallasite.Game.Jewellery.JewelleryOres(NullLogger<Pallasite.Game.Jewellery.JewelleryOres>.Instance, files);
+        var alchemist = new Pallasite.Game.Alchemist.AlchemistService(NullLogger<Pallasite.Game.Alchemist.AlchemistService>.Instance, files, items);
+        var refine = new RefineTables(NullLogger<RefineTables>.Instance, files);
+        foreach (var craft in new Pallasite.API.ILoadable[] { brewing, ores, alchemist, refine }) await craft.LoadAsync(ct);
+        await using var services = new ServiceCollection().AddSingleton(brewing).AddSingleton(ores).AddSingleton(alchemist).AddSingleton(refine).BuildServiceProvider();
+
+        OrdinaryItems.Of(services).Should().Contain(30028u).And.NotContain(0u);
+        (await OrdinaryItems.LoadAsync(files, items, ct)).Should().Contain(30028u).And.NotContain(0u);
+    }
+
+    /// <summary>The smith of a dungeon and the blacksmith raise the pieces that the table and the recipes let them</summary>
+    [Fact]
+    public async Task WhatASmithRaises_IsAnOrdinaryItem()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var fixtures = new PhysicalFileProvider(Path.Combine(AppContext.BaseDirectory, "Fixtures"));
+        var items = new Pallasite.Game.ItemManager(NullLogger<Pallasite.Game.ItemManager>.Instance, fixtures, Microsoft.Extensions.Options.Options.Create(new Pallasite.Game.Extensions.GameOptions()));
+        await items.LoadAsync(ct);
+        var piece = items.Items.First(i => i.UpgradeId != 0);
+        await File.WriteAllTextAsync(Path.Combine(_root, "refine_proto.txt"), $"{piece.UpgradeSet} 100 50", ct);
+        using var files = new PhysicalFileProvider(_root);
+
+        var ordinary = await OrdinaryItems.LoadAsync(files, items, ct);
+
+        ordinary.Should().Contain(piece.Id);
+        ordinary.Should().BeEquivalentTo(items.Items.Where(i => i.UpgradeId != 0 && i.UpgradeSet == piece.UpgradeSet).Select(i => i.Id));
+    }
+
+    /// <summary>What another quest takes in one go with its prize ('take 5 claw' in its 'finish') is no quest's to bind</summary>
+    [Fact]
+    public async Task ADropThatAnotherQuestTakes_LeavesAShippedQuestOut()
+    {
+        await WriteAsync("shipped/q_two.quest", Script.Replace("q_one", "q_two", StringComparison.Ordinal).Replace("monster dog = 106", "monster dog = 106\nitem claw = 30028", StringComparison.Ordinal).Replace("finish {\n", "finish {\n                take 5 claw\n", StringComparison.Ordinal));
+        var claw = Item(30028);
+
+        var manager = await StartAsync(new Items(claw), new Shops());
+
+        manager.FileQuestCount.Should().Be(1, "the one that drops it is left out, the one that takes it stays");
+        claw.AntiFlags.Should().Be(0);
     }
 
     [Fact]

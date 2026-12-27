@@ -77,6 +77,9 @@ internal sealed class AlchemistFile
     /// <summary>By rising level; the first one is the least level of a piece he takes</summary>
     public List<AlchemistBand> Bands { get; init; } = [];
 
+    /// <summary>The fragment, which he gives and the crystal takes, and the crystal. None without a file</summary>
+    internal IEnumerable<uint> NamedItems => new[] { Fragment, Crystal?.Item ?? 0 }.Where(i => i != 0);
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,

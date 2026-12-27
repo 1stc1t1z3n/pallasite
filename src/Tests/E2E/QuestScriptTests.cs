@@ -35,7 +35,7 @@ public sealed class QuestScriptTests
 
     private static TestServer NewServer(string? realm = null) => new()
     {
-        QuestTexts = new Dictionary<string, string>(realm is null ? [] : [KeyValuePair.Create("realm.json", realm)]) { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road"), ["long_tale.quest"] = Tale.ReplaceLineEndings("\n") },
+        QuestTexts = new Dictionary<string, string>(realm is null ? [] : [KeyValuePair.Create("realm.json", realm)]) { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road"), ["long_tale.quest"] = Tale },
         ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")),
         GameSettings = o => o.Quests.RefuseBadTexts = true,
         Npcs = [Newcomer.Captain, Newcomer.Guard],
@@ -43,7 +43,7 @@ public sealed class QuestScriptTests
     };
 
     /// <summary>One person with two numbers: the Captain's and the Guard's</summary>
-    private const string Gates = """
+    private static readonly string Gates = """
         // The keepers of two gates are one person to the quest.
         quest two_gates "Os Portões" | "The Gates"
 
@@ -72,9 +72,9 @@ public sealed class QuestScriptTests
                 keeper: "Está pago." | "It is paid."
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
-    private const string Tale = """
+    private static readonly string Tale = """
         // A person who talks for two pages, in one text.
         quest long_tale "O Conto" | "The Tale"
 
@@ -99,7 +99,7 @@ public sealed class QuestScriptTests
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     private sealed class Clock : TimeProvider
     {
@@ -107,7 +107,7 @@ public sealed class QuestScriptTests
         public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2030, 3, 1, 12, 0, 0, TimeSpan.Zero) + Ahead;
     }
 
-    private const string Blade = """
+    private static readonly string Blade = """
         // The blade is ready two hours after it was ordered.
         quest the_blade "A Lâmina" | "The Blade"
 
@@ -141,7 +141,7 @@ public sealed class QuestScriptTests
                 guard: "Está pronta." | "It is ready."
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>A saved moment runs on the clock of the server while the player is away, and is still there when he comes back</summary>
     [Fact]
@@ -153,7 +153,7 @@ public sealed class QuestScriptTests
         await using var server = new TestServer
         {
             ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_blade.quest"] = Blade.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_blade.quest"] = Blade },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -184,7 +184,7 @@ public sealed class QuestScriptTests
         s.Player.Player.Gold.Should().Be(gold + 70);
     }
 
-    private const string Forge = """
+    private static readonly string Forge = """
         // The Guard has a blade made, for yang and claws.
         quest the_forge "A Forja" | "The Forge"
 
@@ -230,7 +230,7 @@ public sealed class QuestScriptTests
                 guard: "Está pronta." | "It is ready."
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>A script takes yang and items, from as many stacks as it needs, all or nothing; without them he reads so and stays where he was</summary>
     [Fact]
@@ -240,7 +240,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_forge.quest"] = Forge.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_forge.quest"] = Forge },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -280,7 +280,7 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(2));
     }
 
-    private const string Trade = """
+    private static readonly string Trade = """
         // The Guard changes a claw for a potion, as often as he is asked, with a wait after each.
         quest the_trade "A Troca" | "The Trade"
 
@@ -339,7 +339,7 @@ public sealed class QuestScriptTests
                 guard: "O teu cavalo tem nível {horse_level}." | "Your horse is level {horse_level}."
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>A quest that repeats is offered again at once: after its end, when he gives up, and when he may not begin. The wait it draws stays through all of it</summary>
     [Fact]
@@ -351,7 +351,7 @@ public sealed class QuestScriptTests
         await using var server = new TestServer
         {
             ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_trade.quest"] = Trade.ReplaceLineEndings("\n").Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_trade.quest"] = Trade.Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -415,7 +415,7 @@ public sealed class QuestScriptTests
         }
     }
 
-    private const string Deposit = """
+    private static readonly string Deposit = """
         // The Guard keeps yang in two places, and gives the first one back.
         quest the_deposit "O Depósito" | "The Deposit"
 
@@ -462,7 +462,7 @@ public sealed class QuestScriptTests
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>What was taken into a saved yang is added to what it holds, two answers in one tick pay once and are paid back once, and each name says its own yang</summary>
     [Fact]
@@ -472,7 +472,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_deposit.quest"] = Deposit.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_deposit.quest"] = Deposit },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -520,7 +520,7 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => Yang().Should().Be((970u, 0, 30)));
     }
 
-    private const string Round = """
+    private static readonly string Round = """
         // The Guard sends the player to two places, first as he likes and then one after the other.
         quest the_round "A Ronda" | "The Round"
 
@@ -563,7 +563,7 @@ public sealed class QuestScriptTests
                 guard: "Tudo calmo." | "All quiet."
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>A place counts when his own step comes into it, once; in order only the next one counts; the arrows show where he may go, and what was reached is saved</summary>
     [Fact]
@@ -574,7 +574,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_round.quest"] = Round.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_round.quest"] = Round },
             GameSettings = o =>
             {
                 o.Quests.RefuseBadTexts = true;
@@ -634,7 +634,7 @@ public sealed class QuestScriptTests
         await s.WaitAsync(Id, "done");
     }
 
-    private const string Ride = """
+    private static readonly string Ride = """
         // The Guard asks for a ride to the mill and a hunt, both in the saddle.
         quest the_ride "A Cavalgada" | "The Ride"
 
@@ -706,7 +706,7 @@ public sealed class QuestScriptTests
                 go ride
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>In the saddle: getting off, being put somewhere and leaving end the ride; a push does not arrive; the hunt goes on over a map change and not over a login</summary>
     [Fact]
@@ -717,7 +717,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_ride.quest"] = Ride.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_ride.quest"] = Ride },
             GameSettings = o =>
             {
                 o.Quests.RefuseBadTexts = true;
@@ -813,7 +813,7 @@ public sealed class QuestScriptTests
         await again.DisposeAsync();
     }
 
-    private const string Race = """
+    private static readonly string Race = """
         // Two dogs in half an hour, or from the beginning.
         quest dog_race "A Corrida" | "The Race"
 
@@ -857,7 +857,7 @@ public sealed class QuestScriptTests
                 go race
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>The time of a step ends by itself, while he is away too; what was done in time stays done</summary>
     [Fact]
@@ -869,7 +869,7 @@ public sealed class QuestScriptTests
         await using var server = new TestServer
         {
             ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["dog_race.quest"] = Race.ReplaceLineEndings("\n").Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["dog_race.quest"] = Race.Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -934,7 +934,7 @@ public sealed class QuestScriptTests
         await using var server = new TestServer
         {
             ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["dog_race.quest"] = Race.ReplaceLineEndings("\n").Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["dog_race.quest"] = Race.Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -959,7 +959,7 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => s.Of(Id).State.GetFlag("dogs").Should().Be(1));
     }
 
-    private const string Dice = """
+    private static readonly string Dice = """
         // One roll, and a page to read after it.
         quest one_roll "O Dado" | "The Die"
 
@@ -1002,7 +1002,7 @@ public sealed class QuestScriptTests
                 guard: "Vês?" | "Do you see?"
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>What a roll decided is saved before the page is sent: who leaves with the page open does not roll again. And a prize does not make a horse worse</summary>
     [Fact]
@@ -1012,7 +1012,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["one_roll.quest"] = Dice.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["one_roll.quest"] = Dice },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -1125,7 +1125,7 @@ public sealed class QuestScriptTests
         await using var server = new TestServer
         {
             ClawAntiFlags = 0,
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -1173,7 +1173,7 @@ public sealed class QuestScriptTests
         await using var server = new TestServer
         {
             ClawAntiFlags = 0, // as in the table of a realm where it may be given away
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("item claw = 30028", "monster dog = 101\nitem claw = 30028", StringComparison.Ordinal).Replace("step gather {\n", "step gather {\n    drop claw from dog 100% up to 1 tradeable\n", StringComparison.Ordinal) },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.Replace("item claw = 30028", "monster dog = 101\nitem claw = 30028", StringComparison.Ordinal).Replace("step gather {\n", "step gather {\n    drop claw from dog 100% up to 1 tradeable\n", StringComparison.Ordinal) },
             GameSettings = o => (o.Quests.RefuseBadTexts, o.Portals.FightSeconds) = (true, 0), // nobody trades just after a fight
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -1355,7 +1355,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [Wolf],
@@ -1409,7 +1409,7 @@ public sealed class QuestScriptTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["first_hunt.quest"] = Example("first_hunt"),
-                ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("    level 5\n", "    level 5\n    daily \"Volta amanhã.\" | \"Come back tomorrow.\"\n", StringComparison.Ordinal)
+                ["two_gates.quest"] = Gates.Replace("    level 5\n", "    level 5\n    daily \"Volta amanhã.\" | \"Come back tomorrow.\"\n", StringComparison.Ordinal)
                     .Replace("        if not done {\n", "        pay early {\n            yang 100\n        }\n        if not done {\n", StringComparison.Ordinal),
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
@@ -1457,7 +1457,7 @@ public sealed class QuestScriptTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["first_hunt.quest"] = Example("first_hunt"),
-                ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("\"Garras\" | \"Claws\"\n", "\"Garras\" | \"Claws\"\n    goal more: bring 3 claw to keeper \"Mais garras\" | \"More claws\"\n", StringComparison.Ordinal),
+                ["two_gates.quest"] = Gates.Replace("\"Garras\" | \"Claws\"\n", "\"Garras\" | \"Claws\"\n    goal more: bring 3 claw to keeper \"Mais garras\" | \"More claws\"\n", StringComparison.Ordinal),
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
@@ -1482,7 +1482,7 @@ public sealed class QuestScriptTests
     public async Task AnItemThatTwoQuestsAskFor_AMenuChooses_AndTheQuestAnswersInItsWindowAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var gates = Gates.ReplaceLineEndings("\n");
+        var gates = Gates;
         await using var server = new TestServer
         {
             QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = gates, ["old_gates.quest"] = gates.Replace("quest two_gates", "quest old_gates") },
@@ -1519,7 +1519,7 @@ public sealed class QuestScriptTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            QuestTexts = new Dictionary<string, string> { ["two_gates.quest"] = Gates },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             MoreMaps = ["metin2_map_other 0 0 4 4"],

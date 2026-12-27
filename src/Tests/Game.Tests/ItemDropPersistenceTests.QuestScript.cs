@@ -20,7 +20,7 @@ namespace Game.Tests;
 /// <summary>What a quest script pays, on the real player and database: once, with its state and its mark, whatever stops in the middle</summary>
 public partial class ItemDropPersistenceTests
 {
-    private const string PaysTwice = """
+    private static readonly string PaysTwice = """
         // Pays a potion, then yang.
         quest reward_test "Teste" | "Test"
 
@@ -63,12 +63,12 @@ public partial class ItemDropPersistenceTests
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
-    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null, QuestFlagBudget? budget = null, string text = PaysTwice)
+    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null, QuestFlagBudget? budget = null, string? text = null)
     {
         var report = new ContentReport();
-        var script = ScriptCompiler.Read(REWARD_ID + ".quest", Encoding.UTF8.GetBytes(text), report)?.Script;
+        var script = ScriptCompiler.Read(REWARD_ID + ".quest", Encoding.UTF8.GetBytes(text ?? PaysTwice), report)?.Script;
         script.Should().NotBeNull(report.ToText());
         var state = new QuestState(REWARD_ID, budget);
         state.TryTransition("", saved?.State ?? "first", [.. (saved?.Flags ?? []).Select(f => (f.Key, f.Value))]);
