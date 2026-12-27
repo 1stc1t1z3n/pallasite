@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **design only, nothing built.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1). Nothing runs yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -37,7 +37,7 @@ never adds to the amount.
 It stands **beside the timed experience bonuses, outside their limit** (`Game:Rates:TimedExpBonusCap`): with the defaults, up to +100 % from those and +50 %
 from the war make **+150 %**, before what worn items give and the server's rate. The most one kill gives stays as it is ([exp-rules.md](exp-rules.md)).
 
-**Falls** (no public source, each a setting): he stands up with full HP and SP, with the protection of the restart for 5 s, in which neither player nor
+**Falls** (no public source; the seconds, the full life and the number of falls are settings): he stands up with full HP and SP, with the protection of the restart for 5 s, in which neither player nor
 monster can hurt him; his own blow or skill ends it. A fall on the war grounds costs no experience and no item. Scrolls of return and town do not work there,
 nor does any other travel.
 
@@ -150,7 +150,7 @@ Each rule of section 2 gets a headless test with one bot that must be refused an
 | KW-1 | The file, its checks and the settings, off | unit tests: a wrong file stops the start |
 | KW-2 | Call, sign-up, access copies, levels and accounts, stop; refusals on the grounds | two kingdoms sign up and are sent home by `stop` |
 | KW-3 | Access ground: monsters, boss, key, seal, the gate and the move, the access time limit | a key opens the gate and only that kingdom moves; a gate still shut at the time puts its kingdom out |
-| KW-4 | Holy Land: who may hit whom, falls and standing up, protection, three falls | falls counted; a relogin keeps them |
+| KW-4 | Holy Land: who may hit whom, falls and standing up, protection, three falls; a fall at a logout follows the war's rule, not the realm's | falls counted; a relogin keeps them |
 | KW-5 | Points and round one, with its time limit and the few-kingdom cases | the weakest goes out at the target and at the time |
 | KW-6 | Round two, last boss, end | a winner kills the boss; a boss left alive gives nothing |
 | KW-7 | The kingdom bonus, kept over a restart | experience and drop with and without it |
