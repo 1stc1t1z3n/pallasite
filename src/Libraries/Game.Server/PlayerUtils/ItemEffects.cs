@@ -15,6 +15,20 @@ internal static class ItemEffects
     /// <summary>The affect of the shop's lasting potions (item_proto USE subtype 8, first value 510): the applies it is kept under are told apart by the apply</summary>
     public const uint MallAffect = 510;
 
+    /// <summary>
+    /// The affect of the grilled fish that give experience (docs/design/experience-fish.md): a slot of its own, so one fish at a time, and it
+    /// runs beside the shop's ring or potion (<see cref="MallAffect"/>)
+    /// </summary>
+    public const uint ExperienceFoodAffect = 570;
+
+    /// <summary>The share of experience a grilled fish adds, in percent; 0 for any other item. Their rows in the item table have no values</summary>
+    public static int ExperienceFood(uint item) => item switch
+    {
+        27879 => 10, // Grilled Sweetfish
+        27883 => 50, // Grilled Goldfish
+        _ => 0,
+    };
+
     /// <summary>What a food or a drink can give: strength, dexterity, the two grades, the resistance to magic (and the two speeds, which have their own affects)</summary>
     public static bool AbilityUpIsBuilt(EApplyType apply) =>
         apply is EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.DEF_GRADE_BONUS or EApplyType.RESIST_MAGIC;

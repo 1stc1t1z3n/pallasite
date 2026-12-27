@@ -258,6 +258,36 @@ public sealed class SkillResetDocumentTests
         player.GetPoint(EPoint.SKILL).Should().Be(0);
     }
 
+    /// <summary>While the reset is being written its points cannot be spent: a refused write leaves skill, points and levels as before</summary>
+    [Fact]
+    public async Task WhileTheResetIsWritten_NoSkillIsRaisedWithAPointAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { SkillRows = [Row(62, "DragonSwirl")] };
+        await server.InitializeAsync();
+        var (bot, player) = await SuraAsync(server, ct);
+        await using var _ = bot;
+        server.Services.GetRequiredService<WriteBehindQueue>().RetryBaseDelay = TimeSpan.FromMilliseconds(200);
+        await using (var scope = server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER refuse_reset BEFORE UPDATE ON Items BEGIN SELECT RAISE(ABORT, 'refused'); END;", ct);
+
+        await UseAsync(bot, Documents(player), ct);
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.GetPoint(EPoint.SKILL) == 17), "given back, not yet written", ct);
+        await bot.ChatAsync($"/skillup {(int)ESkill.DRAGON_SWIRL}", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Esquece") is null), "the session ends", ct);
+
+        player.Skills[ESkill.FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.MASTER_M1);
+        player.Skills[ESkill.DRAGON_SWIRL]!.Level.Should().Be(ESkillLevel.UNLEARNED);
+        player.GetPoint(EPoint.SKILL).Should().Be(0);
+    }
+
     private sealed class EveryDrawFails : Random
     {
         public override int Next(int minValue, int maxValue) => maxValue - 1;

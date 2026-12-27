@@ -48,7 +48,7 @@ SHOP_KINDS = {"weapon": ("SWORD", "TWO_HANDED", "DAGGER", "BOW", "FAN", "BELL"),
               "helmet": tuple(f"HEAD {c}" for c in CLASSES), "shield": ("SHIELD",), "shoes": ("FOOTS",), "bracelet": ("WRIST",),
               "necklace": ("NECK",), "earrings": ("EAR",)}
 COMMON = ["SHIELD", "WRIST", "FOOTS", "NECK", "EAR"]
-BRANCHES = [range(1, 6), range(16, 21), range(31, 36), range(46, 51), range(61, 67), range(76, 82), range(91, 97), range(106, 112)]
+SKILLS = {s for a, b in ((1, 6), (16, 21), (31, 36), (46, 51), (61, 67), (76, 82), (91, 97), (106, 112)) for s in range(a, b)}      # of the eight branches
 
 
 # ---------------------------------------------------------------- the document
@@ -80,6 +80,11 @@ def number(cell):
         return float(cell[:-1]) / 100
     a, _, b = cell.partition("/")
     return float(a) / float(b or 1)
+
+
+def spans(cell):
+    """'68, 70, 75–77' as a set of levels."""
+    return {n for part in cell.split(",") for n in span(part.strip())}
 
 
 def span(cell):
@@ -174,6 +179,15 @@ class Data:
                         out[item] = min(n + 1, out.get(item, 9))
         return out
 
+    def asked(self, level, plus):
+        """The materials whose first use is on ordinary equipment of this level, to reach this upgrade level."""
+        first = {}
+        for of, v in sorted(f for rows in self.kinds.values() for f in rows):
+            for n in range(9):
+                for item in map(int, self.sets.get(self.items[v + n]["set"], [0] * 3)[3::2]):
+                    first.setdefault(item, set()).add((of, n + 1))
+        return sorted(i for i, uses in first.items() if i in self.items and min(uses) == (level, plus))
+
     def of(self, type_, sub="", test=lambda i: True):
         return sorted(v for v, i in self.items.items() if (i["type"], i["sub"]) == (type_, sub) and test(i))
 
@@ -198,12 +212,20 @@ class Drops:
         own = {r["What"]: float(r["Value"]) for r in doc["dealing"]}
         self.favour, self.older = own["times a favourite kind is likelier"], own["older family, share of a favourite kind"]
         self.top = top
-        owned = {data.mobs[m]["own"] for m in placed}
+        self.by_map = defaultdict(list)                      # monster: the materials that the table of the maps gives it
+        for row in doc["materials by map"]:
+            found = data.asked(int(row["First asked for by equipment of level"]), int(row["To reach"].strip("+")))
+            who = [m for name in row["Map"].split(",") for m in data.standing.get(name.strip(" `"), ()) if data.mobs[m]["level"] in spans(row["Monsters of level"])
+                   and not data.mobs[m]["stone"] and SOURCES[data.mobs[m]["rank"]] != "Boss"]
+            if not found or not who:
+                raise SystemExit(f"{DOC}, line {row['line']}: the data has no such {'monster' if found else 'material'}; nothing was written")
+            for m in dict.fromkeys(who):
+                self.by_map[m].append(found[-1])             # at level 87 two are asked for together: the first is the alchemist's work
+        owned = {data.mobs[m]["own"] for m in placed} | {i for given in self.by_map.values() for i in given}
         self.orphans = {level: sorted(i for i in data.materials(level) if i in data.items and i not in owned)
                         for level in range(1, top + 1)}
         self.grades = {int(k[1:]): number(v) for k, v in doc["spirit stones"][0].items() if k != "line" and number(v)}
         self.kinds = self.deal(sorted(data.kinds), int(own["creatures that favour each kind of equipment"]))
-        self.books = self.deal(list(range(len(BRANCHES))), int(own["creatures that give the books of each branch"]))
         for m in self.monsters:
             self.fill(m)
 
@@ -258,14 +280,13 @@ class Drops:
     def look(self, item, m, mob):
         d = self.data
         if item == "own material":
-            if mob["own"]:
-                return [mob["own"]] if mob["own"] in d.items else []
+            mine = [i for i in dict.fromkeys([mob["own"], *self.by_map.get(m, ())]) if i in d.items]
+            if mine or mob["own"]:
+                return mine
             family = [o for o in d.mobs.values() if o["own"] in d.items and o["creature"] == mob["creature"]]
             return [min(family, key=lambda o: (abs(o["level"] - mob["level"]), o["id"]))["own"]] if family and mob["creature"] else []
         if item == "skill book":
-            mine = self.books.get((self.band(m), mob["creature"]), range(len(BRANCHES)))      # a rare one gives any
-            skills = {s for b in mine for s in BRANCHES[b]}
-            return d.of("SKILLBOOK", test=lambda i: i["values"][0] in skills)
+            return d.of("SKILLBOOK", test=lambda i: i["values"][0] in SKILLS)
         if item == "blessing scroll":
             return d.of("USE", "TUNING", lambda i: not i["values"][0] and i["sell"])[:1]
         if item in ("red potion", "blue potion"):
@@ -338,7 +359,7 @@ class Drops:
         """{keeper: [(item, count)]}"""
         out, d = defaultdict(list), self.data
         for row in self.doc["shops"]:
-            wanted = {n for part in row["Of level"].split(",") for n in span(part.strip())}
+            wanted = spans(row["Of level"])
             for count in (int(c) for c in row["Count"].split(",")):
                 if row["Item"] in ("red potion", "blue potion"):
                     found = [v for n, v in enumerate(self.potion_steps(row["Item"]), 1) if n in wanted]
@@ -458,6 +479,45 @@ def merge(old, covered):
 
 # ---------------------------------------------------------------- the check
 
+def kinds_of(drops):
+    """{the item of a target: its numbers in the data}"""
+    d = drops.data
+    return {"skill book": set(d.of("SKILLBOOK")), "blessing scroll": set(d.of("USE", "TUNING")), "soul stone": {50513},
+            "spirit stone": {v + 100 * g for v in STONES for g in range(5)},
+            "own material": {m["own"] for m in d.mobs.values() if m["own"]} | {i for given in drops.by_map.values() for i in given}}
+
+
+def check_targets(drops, expect):
+    """What an hour gives against the hourly targets, by ten levels: the monsters of the hunting maps, as many as stand there, at their own
+    level, with the kills, metins and bosses of the document's hour. A target of 0 is a rule: nobody of those levels gives it."""
+    data, kinds = drops.data, kinds_of(drops)
+    stand = Counter()
+    for name in model.MAPS:
+        stand.update(data.standing.get(name, {}))
+    for row in drops.doc["hourly targets"]:
+        kind, levels = kinds[row["Item"]], spans(row["Levels"])
+        low, _, high = row["Per hour"].replace("–", "-").partition("-")
+        low, high = float(low) * .9, float(high or low) * 1.1
+        gives = {m: sum(p for v, p in drops.per_kill(m) if v in kind) for m in drops.monsters if data.mobs[m]["level"] in levels}
+        if not high:
+            expect(not any(gives.values()), f"no monster of level {min(levels)} to {max(levels)} gives a {row['Item']}")
+            continue
+        for ten in sorted({n // 10 for n in levels}):
+            hour = next(h for h in drops.doc["an hour"] if min(n for n in levels if n // 10 == ten) in span(h["Levels"]))
+            here = {"Kills": [], "Metins": [], "Bosses": []}
+            for m in gives:
+                mob = data.mobs[m]
+                if mob["level"] // 10 == ten and m in stand:
+                    here["Metins" if mob["stone"] else "Bosses" if SOURCES[mob["rank"]] == "Boss" else "Kills"].append(m)
+            if row["Item"] == "own material":                # among the monsters that have one: the document says where nobody has
+                here["Kills"], here["Bosses"] = [m for m in here["Kills"] if gives[m]], []
+            elif not here["Metins"]:
+                continue
+            if here["Kills"]:
+                got = sum(float(hour[k]) * sum(gives[m] * stand[m] for m in ms) / sum(stand[m] for m in ms) for k, ms in here.items() if ms)
+                expect(low <= got <= high, f"{row['Item']}, levels {max(min(levels), ten * 10)} to {min(max(levels), ten * 10 + 9)}: {got:.3g} an hour, the target is {row['Per hour'].replace('–', '-')}")
+
+
 class Hunt:
     """What one player finds per hour at each level, on the map the experience model chooses, without metins or bosses."""
 
@@ -474,7 +534,17 @@ class Hunt:
                 gold += rate * drops.yang(m) * YANG_CHANCE[mob["rank"]] * YANG_LUCK
                 for item, p in drops.per_kill(m):
                     found[item] += rate * p
-            self.rows[lv] = dict(hours=self.data.world.need[lv] / exp, kills=kills, found=found, gold=gold)
+            whole = Counter(found)                           # with the metins and the bosses of the document's hour, of the nearest level
+            hour = next(h for h in drops.doc["an hour"] if lv in span(h["Levels"]))
+            for key, stone in (("Metins", True), ("Bosses", False)):
+                near = [m for m in drops.monsters if self.data.mobs[m]["stone"] == stone and (stone or SOURCES[self.data.mobs[m]["rank"]] == "Boss")]
+                level = min((self.data.mobs[m]["level"] for m in near), key=lambda n: (abs(n - lv), n))
+                near = [m for m in near if self.data.mobs[m]["level"] == level]
+                rate = float(hour[key]) / len(near) * model.percent(model.STUDY, lv, level) / 100
+                for m in near:
+                    for item, p in drops.per_kill(m):
+                        whole[item] += rate * p
+            self.rows[lv] = dict(whole=whole, hours=self.data.world.need[lv] / exp, kills=kills, found=found, gold=gold)
 
     def slots(self, who, level, upto=99):
         """The eight pieces of a full set of the best families of this level or, up to `upto`, better: the vnums for each place."""
@@ -593,19 +663,23 @@ def check(drops):
         expect(keeper in data.keepers, f"the keeper {keeper} is in the data")
         expect(fits([data.items[v]["size"] for v, _ in things]), f"the {len(things)} things of {keeper} fit in the shop window")
 
+    check_targets(drops, expect)
     check_sales(drops, expect)
 
     hunts = {name: Hunt(drops, kw) for name, kw in (("dedicated", {}), ("casual", dict(kpm=10, aoe=2)))}
     hunt = hunts["dedicated"]
     print("\nper hour, dedicated: level, kills, pieces of equipment, own materials, books, scrolls, red potions, yang, yang of the pieces at the NPC")
-    own = {data.mobs[m]["own"] for m in drops.monsters}
-    books, scroll = set(data.of("SKILLBOOK")), set(data.of("USE", "TUNING"))
+    books, scroll, own = (kinds_of(drops)[k] for k in ("skill book", "blessing scroll", "own material"))
     red = set(data.of("USE", "POTION", lambda i: i["values"][0]))
     for lv in (5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95):
         r, f = hunt.rows[lv], hunt.rows[lv]["found"]
         equip = {v: n for v, n in f.items() if data.items[v]["type"] in ("WEAPON", "ARMOR")}
         print(f"{lv:>3} {r['kills']:6.0f} {sum(equip.values()):6.1f} " + " ".join(f"{sum(n for v, n in f.items() if v in s):6.2f}" for s in (own, books, scroll, red))
               + f" {r['gold']:8,.0f} {sum(n * data.items[v]['sell'] / 5 * .97 for v, n in equip.items()):8,.0f}")
+    print("\nper hour with the metins and bosses of the document's hour: level, books, scrolls, soul stones, spirit stones of these tables, materials with an owner")
+    kinds = kinds_of(drops)
+    for lv in (30, 50, 75, 95):
+        print(f"{lv:>3} " + " ".join(f"{sum(n for v, n in hunt.rows[lv]['whole'].items() if v in kinds[k]):7.3f}" for k in ("skill book", "blessing scroll", "soul stone", "spirit stone", "own material")))
     print("\nfull set of eight: the level at which half the players have it just by levelling up; hours of hunting only at its level")
     for row in doc["set targets"]:
         level, most = int(row["Set of level"]), int(row["Half have it by level"])
@@ -643,7 +717,7 @@ def compare(drops, path):
         kinds[v] = "equipment" if i["type"] in ("WEAPON", "ARMOR") else "skill book" if i["type"] == "SKILLBOOK" else "potion" if i["sub"] == "POTION" else \
             "scroll" if i["sub"] == "TUNING" else "other"
     kinds.update({v + 100 * g: "spirit stone" for v in STONES for g in range(5)})
-    kinds.update({m["own"]: "material" for m in data.mobs.values() if m["own"]})
+    kinds.update({i: "material" for i in kinds_of(drops)["own material"]} | {50513: "soul stone"})
     killed, fell, due, spread = {}, Counter(), Counter(), Counter()
     for monster, times, item, count in (map(int, x.split("\t")) for x in model.lines(path)[1:]):
         killed[monster] = times
@@ -673,13 +747,34 @@ def compare(drops, path):
     return bad
 
 
+def stone_readings(doc):
+    """The average number of soul stones from Grand Master 1 to Perfect Master: the readings are counted over all the steps."""
+    one_in, earliest, certain = ([int(v) for k, v in r.items() if k.startswith("G")] for r in doc["soul stone readings"])
+    at, total = {0: 1.0}, 0.0                                # {readings so far: chance}
+    for sides, first, last in zip(one_in, earliest, certain):
+        after = Counter()
+        for reads, p in at.items():
+            while p:
+                reads, total = reads + 1, total + p
+                up = 0 if reads < first else 1 if reads > last else 1 / sides
+                after[reads] += p * up
+                p *= 1 - up
+        at = after
+    return total
+
+
 def selfcheck():
     assert number("1/120") == 1 / 120 and number("15 %") == .15 and number("—") == 0 and number("1/3,000") == 1 / 3000
     assert span("1–45") == range(1, 46) and span("30") == range(30, 31)
     doc = tables()
-    assert set(doc) >= {"chances", "upgrade level", "potions", "dealing", "set targets"}
+    assert spans("68, 70, 75–77") == {68, 70, 75, 76, 77}
+    assert set(doc) >= {"chances", "upgrade level", "potions", "dealing", "set targets", "materials by map", "an hour", "hourly targets", "soul stone readings"}
     for r in doc["upgrade level"]:
         assert abs(sum(number(v) for k, v in r.items() if k.startswith("+")) - 1) < 1e-9, r["Source"]
+    # a skill takes the same hours from Master to Grand Master by books (55 good ones at 35 %, one in four of the class) as from there by stones
+    hourly = {r["Item"]: float(r["Per hour"]) for r in doc["hourly targets"] if r["Item"] in ("skill book", "soul stone")}
+    books, stones = 55 / .35 / (hourly["skill book"] / 4), stone_readings(doc) / hourly["soul stone"]
+    assert abs(stones / books - 1) < .05, (books, stones)
     # the file of the operator: what is not ours stays as it was, and a second run changes nothing
     other = "// mine\r\nGroup\tA\r\n{\r\n\tMob\t9\r\n\tType\tdrop\r\n\t1\t10\t1\t5\r\n}\r\n"
     limit = "Group B\n{\n\tType\tLimit\n\tMob\t7\n\tLevel_limit\t20\n\t1\t\xb0\xa1\t1\t5\n}\n"
