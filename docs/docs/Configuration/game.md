@@ -746,7 +746,7 @@ Leave it off. With `Enabled` the server does not start with a mistake in the set
 |---|---|---|---|
 |`Enabled`|`bool`|`false`|off: the server has no kingdom war|
 |`MinLevel`, `MaxLevel`|`int`|`50`, `99`|who may sign up|
-|`Places`|`int`|`66`|characters of one kingdom|
+|`Places`|`int`|`66`|characters of one kingdom, at most 300|
 |`GateSeconds`|`int`|`10`|from the key on the seal to the move|
 |`RoundPoints`|`int`|`250`|end rounds one and two|
 |`MonsterPoints`|`int`|`1`|a monster in round two|
@@ -755,7 +755,10 @@ Leave it off. With `Enabled` the server does not start with a mistake in the set
 |`AccessMinutes`, `RoundOneMinutes`, `RoundTwoMinutes`, `BossMinutes`|`int`|`15`, `20`, `20`, `10`|time limits|
 |`Falls`|`int`|`3`|falls on the Holy Land that put a character out|
 |`ProtectSeconds`, `StandUpFull`|`int`, `bool`|`5`, `true`|standing up again|
-|`ExpBonus`, `DropBonus`, `BonusHours`|`int`|`50`, `20`, `12`|the winners' bonus|
+|`ExpBonus`, `DropBonus`, `BonusHours`|`int`|`50`, `20`, `12`|the winners' bonus; each percent at most 200|
+
+Other limits: `RoundPoints` 1 to 10000, `Falls` 1 to 20. The file is at most 1 MB. Its maps are in `Game:Maps:Closed`, are no map a kingdom starts on and
+no dungeon's; the Holy Land's map is not an access ground's. Everything that stands somewhere stands on ground that can be walked, and `keyItem` is no dungeon's key.
 
 `kingdom-war.json` (places are meters from the corner of the map; `count` is 1 if left out):
 

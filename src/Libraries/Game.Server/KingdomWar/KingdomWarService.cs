@@ -17,6 +17,7 @@ namespace Pallasite.Game.KingdomWar;
 internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOptions<GameOptions> gameOptions, IFileProvider files) : ILoadable
 {
     private const string FileName = "kingdom-war.json";
+    private const long MostBytes = 1 << 20;
 
     private KingdomWarOptions Options => gameOptions.Value.KingdomWar;
 
@@ -28,6 +29,7 @@ internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOpti
         if (!Options.Enabled) return;
         var info = files.GetFileInfo(FileName);
         if (!info.Exists) throw new FatalLoadException($"Game:KingdomWar is enabled and there is no {FileName} in the data folder");
+        if (info.Length > MostBytes) throw new FatalLoadException($"{FileName}: the file is larger than {MostBytes} bytes");
         string text;
         try
         {
@@ -46,7 +48,7 @@ internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOpti
     }
 
     /// <summary>What only the loaded realm can say: the maps and places are there, and the monsters, people and key exist</summary>
-    internal void Validate(IWorld world, IMonsterManager monsters, IItemManager items)
+    internal void Validate(IWorld world, IMonsterManager monsters, IItemManager items, DungeonManager? dungeons = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -69,6 +71,8 @@ internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOpti
 
         var land = file.HolyLand!;
         var holy = MapOf("holyLand.map", land.Map!);
+        if (file.Grounds.Any(g => string.Equals(g.Ground!.Map, holy.Name, StringComparison.OrdinalIgnoreCase)))
+            throw Fault($"holyLand.map: {holy.Name} is an access ground too: the Holy Land needs a map of its own");
         foreach (var (kingdom, spot) in new[] { ("shinsoo", land.Start!.Shinsoo!), ("chunjo", land.Start.Chunjo!), ("jinno", land.Start.Jinno!) })
         {
             Walkable(holy, $"holyLand.start.{kingdom}", spot.X, spot.Y);
@@ -83,7 +87,10 @@ internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOpti
         Map MapOf(string name, string map)
         {
             if (world.GetMapByName(map) is not Map found) throw Fault($"{name}: this server has no map {map}");
-            if (!gameOptions.Value.Maps.IsClosed(found.Name)) logger.LogWarning("Kingdom war: the map {Map} is not in Game:Maps:Closed: players can walk or warp into it", found.Name);
+            if (!gameOptions.Value.Maps.IsClosed(found.Name)) throw Fault($"{name}: {found.Name} is not in Game:Maps:Closed: players could walk or warp into it");
+            if (gameOptions.Value.Empire.Values.Any(town => world.GetMapAt(town.X, town.Y) == found))
+                throw Fault($"{name}: {found.Name} is the map a kingdom starts on");
+            if (dungeons?.Uses(found.Name) == true) throw Fault($"{name}: {found.Name} is the map of a dungeon");
             return found;
         }
 
@@ -103,7 +110,7 @@ internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOpti
         {
             if (monsters.GetMonster(spawn.Monster) is not { Type: EEntityType.MONSTER or EEntityType.STONE })
                 throw Fault($"{name} has {spawn.Monster}, which is no monster of mob_proto");
-            Inside(map, name, spawn.X, spawn.Y);
+            Walkable(map, name, spawn.X, spawn.Y); // one on blocked ground cannot move, and a boss there may never be reached
         }
 
         void Person(string name, uint npc)
@@ -112,9 +119,11 @@ internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOpti
         }
     }
 
-    /// <summary>The key is made by the war alone: a number that the realm gives or asks for stops the start</summary>
-    internal void CheckKeyItem(IReadOnlySet<uint> taken)
+    /// <summary>The key is made by the war alone: a number that the realm gives or asks for, or that is a dungeon's key, stops the start</summary>
+    internal void CheckKeyItem(IReadOnlySet<uint> taken, IEnumerable<uint>? dungeonKeys = null)
     {
+        if (Options.Enabled && File is { } war && dungeonKeys?.Contains(war.KeyItem) == true)
+            throw new FatalLoadException($"{FileName}: keyItem {war.KeyItem} is a key of a dungeon: the war's key needs a number of its own");
         if (Options.Enabled && File is { } file && taken.Contains(file.KeyItem))
             throw new FatalLoadException($"{FileName}: keyItem {file.KeyItem} is an item that the realm gives or asks for (a drop, a shop, a chest, a recipe, a quest, a prize): the key needs a number of its own");
     }

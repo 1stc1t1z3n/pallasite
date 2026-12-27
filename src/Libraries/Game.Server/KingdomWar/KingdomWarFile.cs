@@ -4,13 +4,13 @@ using System.Text.Json.Serialization;
 namespace Pallasite.Game.KingdomWar;
 
 /// <summary>A point of a map, in meters from its corner</summary>
-internal sealed record WarSpot(int X, int Y);
+internal sealed record WarSpot(int X = -1, int Y = -1); // one left out is refused, as out of range
 
 /// <summary>A monster (or the person of <c>seal</c>) and where it stands</summary>
-internal sealed record WarNpc(uint Npc, int X, int Y);
+internal sealed record WarNpc(uint Npc, int X = -1, int Y = -1);
 
 /// <summary><see cref="Count"/> monsters of one kind at a point</summary>
-internal sealed record WarSpawn(uint Monster, int X, int Y, int Count = 1);
+internal sealed record WarSpawn(uint Monster, int X = -1, int Y = -1, int Count = 1);
 
 /// <summary>The access ground of one kingdom</summary>
 internal sealed record AccessGround(string? Map, WarSpot? Entry, IReadOnlyList<WarSpawn?>? Monsters, WarSpawn? Boss, WarNpc? Seal);

@@ -1,8 +1,14 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
+using Microsoft.Extensions.Options;
 using Pallasite.Game;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Services;
 using Pallasite.Game.KingdomWar;
 using Pallasite.Game.World;
 using Xunit;
@@ -14,20 +20,36 @@ public class KingdomWarFileTests
 {
     private const uint Administrator = 9105, Seal = 9106;
 
-    private const int MeterX = (TestServer.StartX - 409_600) / 100, MeterY = (TestServer.StartY - 896_000) / 100;
+    internal const string Access = "war_access", Holy = "war_holy";
+    private const int MeterX = 100, MeterY = 100;
+
+    /// <summary>Two maps of their own for the war, closed, away from the test realm's start</summary>
+    internal static readonly string[] WarMaps = [$"{Access} 2048000 0 4 4", $"{Holy} 2252800 0 4 4"];
+
+    /// <summary>Blocked ground from 500 m east on the access map, nowhere else</summary>
+    private sealed class Wall : IMapAttributeProvider
+    {
+        public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth,
+            uint mapHeight, CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(new Set());
+
+        private sealed class Set : IMapAttributeSet
+        {
+            public EMapAttributes GetAttributesAt(Coordinates coords) => coords.X is >= 2_098_000 and < 2_150_400 ? EMapAttributes.BLOCK : EMapAttributes.NONE;
+        }
+    }
 
     private static string Ground(string at) => $$"""
-        { "map": "{{TestServer.MapName}}", "entry": {{{at}}}, "monsters": [ { "monster": {{TestServer.WildDog}}, {{at}} } ],
+        { "map": "{{Access}}", "entry": {{{at}}}, "monsters": [ { "monster": {{TestServer.WildDog}}, {{at}} } ],
           "boss": { "monster": {{TestServer.WildDog}}, {{at}} }, "seal": { "npc": {{Seal}}, {{at}} } }
         """;
 
-    private static string Json()
+    internal static string Json()
     {
         var at = $"\"x\": {MeterX}, \"y\": {MeterY}";
         return $$"""
             { "npc": {{Administrator}}, "keyItem": {{TestServer.UselessItem}},
               "access": { "shinsoo": {{Ground(at)}}, "chunjo": {{Ground(at)}}, "jinno": {{Ground(at)}} },
-              "holyLand": { "map": "{{TestServer.MapName}}", "start": { "shinsoo": {{{at}}}, "chunjo": {{{at}}}, "jinno": {{{at}}} },
+              "holyLand": { "map": "{{Holy}}", "start": { "shinsoo": {{{at}}}, "chunjo": {{{at}}}, "jinno": {{{at}}} },
                 "monsters": [ { "monster": {{TestServer.WildDog}}, {{at}} } ], "respawnSeconds": 90, "boss": { "monster": {{TestServer.WildDog}}, {{at}} } } }
             """;
     }
@@ -39,7 +61,13 @@ public class KingdomWarFileTests
         {
             Npcs = [Administrator, Seal],
             KingdomWar = Json(),
-            GameSettings = o => o.KingdomWar.Enabled = true,
+            MoreMaps = WarMaps,
+            ReplaceServices = s => s.AddSingleton<IMapAttributeProvider, Wall>(),
+            GameSettings = o =>
+            {
+                o.KingdomWar.Enabled = true;
+                o.Maps.Closed = [Access, Holy];
+            },
         };
         await server.InitializeAsync();
         var war = server.Services.GetRequiredService<KingdomWarService>();
@@ -60,22 +88,33 @@ public class KingdomWarFileTests
             Chunjo(ground with { Boss = new(999_999, MeterX, MeterY) }, "access.chunjo.boss*no monster");
             Chunjo(ground with { Seal = new(TestServer.WildDog, MeterX, MeterY) }, "access.chunjo.seal.npc*no NPC");
             Chunjo(ground with { Seal = new(Seal, 100_000, MeterY) }, "access.chunjo.seal is outside");
-            Holy(land with { Map = "nowhere" }, "holyLand.map*no map");
-            Holy(land with { Start = land.Start! with { Jinno = new(100_000, MeterY) } }, "holyLand.start.jinno is outside");
-            Holy(land with { Monsters = [new(Seal, MeterX, MeterY)] }, "holyLand.monsters*no monster");
-            Holy(land with { Boss = new(Seal, MeterX, MeterY) }, "holyLand.boss*no monster");
+            Holy_(land with { Map = "nowhere" }, "holyLand.map*no map");
+            Holy_(land with { Start = land.Start! with { Jinno = new(100_000, MeterY) } }, "holyLand.start.jinno is outside");
+            Holy_(land with { Monsters = [new(Seal, MeterX, MeterY)] }, "holyLand.monsters*no monster");
+            Holy_(land with { Boss = new(Seal, MeterX, MeterY) }, "holyLand.boss*no monster");
+
+            Chunjo(ground with { Monsters = [new(TestServer.WildDog, 600, MeterY)] }, "access.chunjo.monsters*cannot be walked");
+            Chunjo(ground with { Boss = new(TestServer.WildDog, 600, MeterY) }, "access.chunjo.boss*cannot be walked");
+            Chunjo(ground with { Map = Holy }, "holyLand.map*access ground");
+            Holy_(land with { Map = TestServer.MapName }, "holyLand.map*not in Game:Maps:Closed");
+            var closed = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Maps.Closed;
+            closed.Add(TestServer.MapName);
+            Holy_(land with { Map = TestServer.MapName }, "holyLand.map*kingdom starts");
+            closed.Remove(TestServer.MapName);
+            var dungeonKey = () => war.CheckKeyItem(new HashSet<uint>(), [TestServer.UselessItem]);
+            dungeonKey.Should().Throw<FatalLoadException>().WithMessage("*key of a dungeon*");
 
             var taken = () => war.CheckKeyItem(new HashSet<uint> { TestServer.UselessItem });
             taken.Should().Throw<FatalLoadException>().WithMessage("*number of its own*");
         });
 
         void Chunjo(AccessGround changed, string why) => Refused(good with { Access = good.Access! with { Chunjo = changed } }, why);
-        void Holy(HolyLand changed, string why) => Refused(good with { HolyLand = changed }, why);
+        void Holy_(HolyLand changed, string why) => Refused(good with { HolyLand = changed }, why);
 
         void Refused(KingdomWarFile file, string why)
         {
             war.File = file;
-            var check = () => war.Validate(world, monsters, items);
+            var check = () => war.Validate(world, monsters, items, server.Services.GetRequiredService<DungeonManager>());
             check.Should().Throw<FatalLoadException>().WithMessage($"*{why}*");
             war.File = good;
         }

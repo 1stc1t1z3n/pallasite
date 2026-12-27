@@ -139,7 +139,8 @@ No map, monster table or item ships. The operator gives, in `kingdom-war.json` i
   and time to come back (the Ice Land page of 2022 gives 90 s), the last boss;
 - the key's item number, which no drop, shop or quest may give.
 
-The maps are listed in `Game:Maps:Closed`, so nobody walks or warps into them.
+The maps are listed in `Game:Maps:Closed`, so nobody walks or warps into them; none is a map a kingdom starts on or a dungeon's, and the Holy Land has a map
+of its own. Three access grounds on one map need no distance between them: each is played on its own copy.
 
 ## 9. Pieces, each able to go in alone
 
