@@ -1,0 +1,72 @@
+﻿using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Skills;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Quest;
+using Pallasite.Game.Skills;
+
+namespace Pallasite.Game.World.Entities;
+
+/// <summary>The Skill Reset Document: one class skill forgotten and its points back (docs/design/skill-reset-document.md)</summary>
+public partial class PlayerEntity
+{
+    private const string MasterPromiseFlag = "master";
+
+    private QuestState? ResetFlags => GetQuestInstance<SkillResetQuest>()?.Flags;
+
+    /// <summary>
+    /// A skill just raised to 17 with a point: true once after a reset, and the promise is spent. The caller makes it a Master and then
+    /// saves it with <see cref="KeepPromised"/>
+    /// </summary>
+    internal bool HasMasterPromise => ResetFlags?.GetFlag(MasterPromiseFlag) > 0;
+
+    /// <summary>The promise spent and what it gave, in one unit: a crash never keeps one without the other</summary>
+    internal void KeepPromised(Skill skill)
+    {
+        using var unit = BeginWriteUnit();
+        ResetFlags?.SetFlag(MasterPromiseFlag, 0);
+        SaveSkill(skill);
+        SavePlayerSnapshot(); // the point it took
+    }
+
+    /// <summary>The double-click: opens the window, one at a time, and returns at once (the answer comes in another packet)</summary>
+    internal void AskSkillReset(ItemInstance document)
+    {
+        if (Dead || CurrentQuest is not null || GetQuestInstance<SkillResetQuest>() is not { } window) return;
+        GameEventManager.RunWithoutWaiting(window.AskAsync(document), _logger);
+    }
+
+    /// <summary>One document, the skill, its points and the promise, in one unit. The answer may come much later: the document and the skill are looked at again</summary>
+    internal async Task ResetSkillWithAsync(ItemInstance document, ESkill id)
+    {
+        if (Dead || document.Window != WindowType.INVENTORY || Inventory.GetItem((ushort)document.Position) != document || IsHeld(document) ||
+            Skills is not PlayerSkills skills || ResetFlags is not { } flags || !skills.Forgettable().Contains(id) || skills[id] is not Skill skill)
+        {
+            return;
+        }
+
+        var (level, master, next, reads, points, promised) = (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired, 0, 0);
+        await UseOneAsync(document,
+            effect: () =>
+            {
+                (level, master, next, reads) = (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired);
+                promised = flags.GetFlag(MasterPromiseFlag);
+                var free = (int)GetPoint(EPoint.SKILL);
+                skills.Reset(id);
+                points = (int)GetPoint(EPoint.SKILL) - free;
+                SaveSkill(skill);
+                flags.SetFlag(MasterPromiseFlag, 1); // two resets do not add up
+            },
+            undo: () =>
+            {
+                (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired) = (level, master, next, reads);
+                flags.SetFlag(MasterPromiseFlag, promised);
+                // they may have been spent while the write was tried: never under zero
+                SetPoint(EPoint.SKILL, (uint)Math.Max(0, (int)GetPoint(EPoint.SKILL) - points));
+                skills.Send();
+            });
+        this.SendPoints();
+    }
+}

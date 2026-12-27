@@ -93,7 +93,7 @@ public sealed class BrewingTests
 
     private static async Task DrinkAsync(Scene s, uint item, CancellationToken ct)
     {
-        var stack = s.Player.Inventory.Items.First(i => i.ItemId == item);
+        var stack = await s.Server.ReadAsync(() => s.Player.Inventory.Items.First(i => i.ItemId == item));
         await s.Bot.SendAsync(new ItemUse { Window = stack.Window, Position = (ushort)stack.Position }, ct);
         await s.Bot.SyncAsync(ct);
     }
@@ -109,14 +109,14 @@ public sealed class BrewingTests
 
         await BrewAsync(s, recipe: 0, how: 2, ct);
         await SaysAsync(s, Texts.Brewing.Made, ct, 2, 2);
-        Count(s, TestServer.Herb).Should().Be(0);
-        Count(s, TestServer.Juice).Should().Be(2);
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Herb))).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Juice))).Should().Be(2);
 
         await DrinkAsync(s, TestServer.Juice, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.HasAffect(Affect, EApplyType.MOV_SPEED)), "the juice works", ct);
         await DrinkAsync(s, TestServer.Juice, ct);
         await SaysAsync(s, Texts.Items.EffectAlreadyActive, ct);
-        Count(s, TestServer.Juice).Should().Be(1, "the second was refused and stays");
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Juice))).Should().Be(1, "the second was refused and stays");
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class BrewingTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.HasAffect(Affect, EApplyType.PENETRATE_PCT)), "the dew works", ct);
         await DrinkAsync(s, TestServer.Water, ct);
         await SaysAsync(s, Texts.Items.EffectAlreadyActive, ct);
-        (Count(s, TestServer.Dew), Count(s, TestServer.Water)).Should().Be((9, 1));
+        ((await s.Server.ReadAsync(() => Count(s, TestServer.Dew))), (await s.Server.ReadAsync(() => Count(s, TestServer.Water)))).Should().Be((9, 1));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class BrewingTests
         await BrewAsync(s, recipe: 3, how: 2, ct);
         await SaysAsync(s, Texts.Brewing.Made, ct, 1, 2);
 
-        (Count(s, TestServer.Lilac), Count(s, TestServer.Juice)).Should().Be((3, 1));
+        ((await s.Server.ReadAsync(() => Count(s, TestServer.Lilac))), (await s.Server.ReadAsync(() => Count(s, TestServer.Juice)))).Should().Be((3, 1));
         s.Player.GetPoint(EPoint.GOLD).Should().Be(4800);
     }
 
@@ -169,7 +169,7 @@ public sealed class BrewingTests
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Npc.Vid, Window = herb.Window, Position = (ushort)herb.Position, Count = 2 }, ct);
         await QuestionAsync(s, ct);
 
-        Count(s, TestServer.Herb).Should().Be(2);
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Herb))).Should().Be(2);
     }
 
     [Fact]
@@ -183,11 +183,11 @@ public sealed class BrewingTests
 
         await BrewAsync(s, recipe: 0, how: 0, ct);
         await SaysAsync(s, Texts.Brewing.NoRoom, ct);
-        Count(s, TestServer.Herb).Should().Be(2);
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Herb))).Should().Be(2);
 
         await DrinkAsync(s, TestServer.Water, ct);
         await SaysAsync(s, Texts.Brewing.TooLowToDrink, ct, 32u);
-        Count(s, TestServer.Water).Should().Be(1);
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Water))).Should().Be(1);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class BrewingTests
         await BrewAsync(s, recipe: 0, how: 0, ct);
 
         await SaysAsync(s, Texts.Brewing.NoRoom, ct);
-        (Count(s, TestServer.Herb), Count(s, TestServer.Juice)).Should().Be((2, 1));
+        ((await s.Server.ReadAsync(() => Count(s, TestServer.Herb))), (await s.Server.ReadAsync(() => Count(s, TestServer.Juice)))).Should().Be((2, 1));
     }
 
     [Theory]
@@ -220,7 +220,7 @@ public sealed class BrewingTests
 
         if (!runs) await SaysAsync(s, Texts.Items.NoEffectYet, ct);
         else await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.HasAffect(Affect, EApplyType.PENETRATE_PCT)), "the dew works", ct);
-        Count(s, TestServer.Dew).Should().Be(runs ? 0 : 1);
+        (await s.Server.ReadAsync(() => Count(s, TestServer.Dew))).Should().Be(runs ? 0 : 1);
     }
 
     [Fact]

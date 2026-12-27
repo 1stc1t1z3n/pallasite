@@ -95,6 +95,15 @@ public static partial class Texts
             "Não podes usar a Capa de Bravura aqui.",
             "You cannot use the Bravery Cape here.");
 
+        public static readonly Text DyeHairStyleOn = new("items.dye-hair-style-on",
+            "Tira primeiro o penteado: nada foi gasto.",
+            "Take off the hair style first: nothing was used up.");
+
+        /// <summary>{0}: the level from which the hair takes a dye again</summary>
+        public static readonly Text DyeTooSoon = new("items.dye-too-soon",
+            "Só podes voltar a pintar o cabelo no nível {0}.",
+            "You can dye your hair again at level {0}.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");

@@ -32,7 +32,7 @@ public sealed class SkillBookTests(TestServer server) : IClassFixture<TestServer
 
         await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(book)), "the book is used up", ct);
+        await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Contains(book), "the book is used up", ct);
         player.Player.Experience.Should().Be(0);
         ((Pallasite.API.Game.Skills.Skill)player.Skills[ESkill.THREE_WAY_CUT]!).NextReadTime.Should().BeGreaterThan((int)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
     }

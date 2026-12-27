@@ -90,7 +90,7 @@ public sealed class HorseTrainingTests
         {
             for (var i = 0; i < 100; i++)
             {
-                if (condition()) return true;
+                if (await server.ReadAsync(condition)) return true;
                 await Task.Delay(100, ct);
             }
 
@@ -368,7 +368,7 @@ public sealed class HorseTrainingTests
 
         s.Quest.State.Name.Should().BeEmpty();
         s.Flag("wait").Should().Be(0);
-        s.Has(TestServer.HorseMedal).Should().BeTrue();
+        (await s.Server.ReadAsync(() => s.Has(TestServer.HorseMedal))).Should().BeTrue();
     }
 
     [Fact]

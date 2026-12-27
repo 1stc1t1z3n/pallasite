@@ -37,6 +37,24 @@ public static partial class Texts
             "Leste o livro de habilidade. Faltam {0} livros.",
             "You read the skill book. {0} more books to go.");
 
+        public static readonly Text ResetWhich = new("skills.reset-which",
+            "Que habilidade queres esquecer? Os pontos dela voltam para ti, no máximo 17.",
+            "Which skill do you want to forget? Its points come back to you, 17 at most.");
+
+        public static readonly Text ResetSure = new("skills.reset-sure",
+            "Esquecer {0}? O que aprendeste com livros perde-se.",
+            "Forget {0}? What you learned from books is lost.");
+
+        public static readonly Text ResetForGood = new("skills.reset-for-good",
+            "Isto não pode ser desfeito. Continuar?",
+            "This cannot be undone. Go on?");
+
+        public static readonly Text ResetYes = new("skills.reset-yes", "Sim, esquecer", "Yes, forget it");
+
+        public static readonly Text NothingToReset = new("skills.nothing-to-reset",
+            "Não tens nenhuma habilidade de classe para esquecer: nada foi gasto.",
+            "You have no class skill to forget: nothing was used up.");
+
         public static readonly Text BookFailed = new("skills.book-failed",
             "Não conseguiste ler o livro de habilidade.",
             "You failed to read the skill book.");

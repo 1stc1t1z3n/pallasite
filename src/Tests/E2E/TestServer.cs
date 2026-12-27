@@ -140,6 +140,9 @@ public sealed class TestServer : IAsyncLifetime
 
     public const uint BraveryCape = 70038;
 
+    /// <summary>A hair style costume and the shape it puts on the head</summary>
+    public const uint HairStyle = 45001, HairStyleShape = 1001;
+
     public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
 
     /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>
@@ -164,6 +167,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint SoulStone = 50513;
 
     public const uint ZenBean = 70102;
+    public const uint SkillResetDocument = 71003;
 
     /// <summary>The first of the three books of the Leadership (50301 to 50303); the Combo's three follow (50304 to 50306)</summary>
     public const uint LeadershipBook = 50301, ComboBook = 50304;
@@ -365,6 +369,23 @@ public sealed class TestServer : IAsyncLifetime
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(_dataDir, proto));
         }
 
+        await StartHostAsync();
+        StartupTime = stopwatch.Elapsed;
+    }
+
+    /// <summary>Stops the server and starts it again on the same data folder and database. Bots of before are gone with it</summary>
+    public async Task RestartAsync()
+    {
+        await StopHostAsync();
+        _host!.Dispose();
+        _host = null;
+        _sessions.Clear();
+        _stopped = false;
+        await StartHostAsync();
+    }
+
+    private async Task StartHostAsync()
+    {
         using var cts = new CancellationTokenSource(StartTimeout);
         for (var attempt = 1; ; attempt++)
         {
@@ -394,8 +415,6 @@ public sealed class TestServer : IAsyncLifetime
         // (SimulationThread.RunAsync runs work inline while no tick runs) and race the tick that starts meanwhile
         var simulation = _host!.Services.GetRequiredService<SimulationThread>();
         while (!simulation.IsRunning) await Task.Delay(5, cts.Token);
-
-        StartupTime = stopwatch.Elapsed;
     }
 
     /// <summary>
@@ -813,6 +832,8 @@ public sealed class TestServer : IAsyncLifetime
             BraceletItemProto = BraceletProto(Bracelet), BraceletUpgradedProto = BraceletProto(BraceletUpgraded),
             MiningGuideProto = new() { Id = MiningGuide, Name = "Mining Guide", Size = 1, Type = (byte)EItemType.USE };
 
+        private static readonly ItemData SkillResetDocumentProto = Stackable(new() { Id = SkillResetDocument, Name = "Skill Reset Document", Size = 1, Type = (byte)EItemType.QUEST });
+
         private static readonly ItemData ZenBeanProto = new()
         {
             Id = ZenBean, Name = "Zen Bean", Size = 1, Type = (byte)EItemType.USE,
@@ -851,6 +872,11 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData BundleProto = Stackable(UseProto(Bundle, 10));
 
+        private static readonly ItemData HairStyleProto = new()
+        {
+            Id = HairStyle, Name = "Hair Style", Size = 1, Type = (byte)EItemType.COSTUME, Subtype = 1, Values = [0, 0, 0, (int)HairStyleShape, 0, 0],
+        };
+
         private static readonly ItemData RefineMaterialProto = new()
         {
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
@@ -884,9 +910,9 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
-            Bundle => BundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
+            HairStyle => HairStyleProto, >= 70201 and <= 70206 => Stackable(UseProto(id, 10)), Bundle => BundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
-            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
+            RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillResetDocument => SkillResetDocumentProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
@@ -1067,6 +1093,22 @@ public sealed class TestServer : IAsyncLifetime
             return Task.CompletedTask;
         });
     }
+
+    /// <summary>
+    /// What <paramref name="read"/> sees on the tick. A list of the world (bag, affects, party, entities nearby) walked from the test's thread
+    /// while the tick changes it throws "Collection was modified": walk it here, and take a copy out if it is needed outside
+    /// </summary>
+    public async Task<T> ReadAsync<T>(Func<T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var seen = default(T)!;
+        await OnTheTickAsync(() => { seen = read(); });
+        return seen;
+    }
+
+    /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
+    public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
+        WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
 
     /// <inheritdoc cref="OnTheTickAsync(Action)"/>
     public Task OnTheTickAsync(Func<Task> change) => Services.GetRequiredService<SimulationThread>().RunAsync(change);

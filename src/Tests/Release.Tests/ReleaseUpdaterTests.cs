@@ -556,6 +556,23 @@ public sealed class ReleaseUpdaterTests : IDisposable
     }
 
     [Fact]
+    public async Task OverHttp_AManifestOfMoreThan16MiB_IsRefusedByItsLength_BeforeItsBodyIsRead()
+    {
+        Directory.CreateDirectory(_data.At("bucket4"));
+        // signed, so that only its size is wrong
+        var bytes = new byte[(16 * 1024 * 1024) + 1];
+        File.WriteAllBytes(Path.Combine(_data.At("bucket4"), "manifest.json"), bytes);
+        File.WriteAllBytes(Path.Combine(_data.At("bucket4"), "manifest.json.sig"), ManifestSigning.Sign(_key, bytes));
+
+        // the server sends the length and one byte, then nothing: an updater that read the body would end in the read timeout, an IOException
+        using var server = new LoopbackServer(_data.At("bucket4")) { Drip = true };
+        using var source = new HttpReleaseSource(server.Address, readTimeout: TimeSpan.FromMilliseconds(300));
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), source).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.ManifestRefused);
+        e.Message.Should().Contain("too large");
+    }
+
+    [Fact]
     public async Task OverHttp_AServerThatDrips_IsGivenUpOnAfterTheReadTimeout()
     {
         foreach (var f in Directory.EnumerateFiles(_rel1, "*", SearchOption.AllDirectories))

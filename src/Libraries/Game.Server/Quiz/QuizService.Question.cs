@@ -16,15 +16,19 @@ public sealed partial class QuizService
 {
     private const int WarnSeconds = 15, JudgeSeconds = 25, MoveSeconds = 30;
 
+    // the walk to the stands is shared out over ticks: each one is shown again to everybody near, too much for one tick with a full hall
+    private const int MovedPerTick = 20;
+
     /// <summary>The question that is being asked. A skip or the end drops it, so it can never judge anything afterwards</summary>
-    internal sealed class Asked(QuizQuestion question, DateTimeOffset at)
+    internal sealed class Asked(QuizQuestion question, long at)
     {
         public QuizQuestion Question { get; } = question;
-        public DateTimeOffset At { get; } = at;
+        /// <summary>On the server's monotonic clock</summary>
+        public long At { get; } = at;
         public bool Warned { get; set; }
         public bool Judged { get; set; }
 
-        /// <summary>Who was in the hall on the wrong ground at the judging</summary>
+        /// <summary>Who was in the hall on the wrong ground at the judging and still waits to be moved to the stands</summary>
         public List<uint> Wrong { get; } = [];
     }
 
@@ -32,6 +36,7 @@ public sealed partial class QuizService
     internal Text? Ask(PlayerEntity staff)
     {
         if (Current is not { } run) return Texts.Quiz.NotOpen;
+        if (run.EndingAt is not null) return Texts.Quiz.Ending;
         if (run.EntryOpen) return Texts.Quiz.EntryStillOpen;
         if (run.Asking is not null) return Texts.Quiz.QuestionRunning;
         var left = Enumerable.Range(0, File.Questions.Count).Where(i => !run.Used.Contains(i)).ToArray();
@@ -39,7 +44,8 @@ public sealed partial class QuizService
         var index = left[RandomNumberGenerator.GetInt32(left.Length)];
         run.Used.Add(index);
         var question = File.Questions[index];
-        run.Asking = new Asked(question, time.GetUtcNow());
+        run.Asking = new Asked(question, time.GetTimestamp());
+        run.Pending = null; // a prize shown before this question is not confirmed after it
 
         var text = new TextPair(question.Pt, question.En);
         TellHall(run, language => text.For(language));
@@ -56,11 +62,18 @@ public sealed partial class QuizService
         return null;
     }
 
-    /// <summary>The clock of the question; on the tick</summary>
+    /// <summary>The clocks of the question and of the end; on the tick</summary>
     internal void Update()
     {
-        if (Current is not { Asking: { } asked } run) return;
-        var seconds = (time.GetUtcNow() - asked.At).TotalSeconds;
+        if (Current is not { } run) return;
+        if (run.EndingAt is { } ending)
+        {
+            if (time.GetElapsedTime(ending).TotalSeconds >= EndSeconds) Stop();
+            return;
+        }
+
+        if (run.Asking is not { } asked) return;
+        var seconds = time.GetElapsedTime(asked.At).TotalSeconds;
         if (!asked.Warned && seconds >= WarnSeconds)
         {
             asked.Warned = true;
@@ -71,7 +84,7 @@ public sealed partial class QuizService
         if (asked.Judged && seconds >= MoveSeconds)
         {
             MoveToTheStands(run, asked.Wrong);
-            run.Asking = null;
+            if (asked.Wrong.Count == 0) run.Asking = null; // until the last one stands outside, no new question
         }
     }
 
@@ -96,14 +109,21 @@ public sealed partial class QuizService
                 asked.Wrong.Add(id);
             }
         }
+
+        run.Judged = true;
+        var answer = asked.Question.Yes == true ? "O" : "X";
+        TellHall(run, language => Texts.Quiz.Answer.Format(language, answer, run.Players.Count));
     }
 
     private void MoveToTheStands(Run run, List<uint> wrong)
     {
         var world = services.GetRequiredService<IWorld>();
-        foreach (var id in wrong)
+        for (var moved = 0; moved < MovedPerTick && wrong.Count > 0; moved++)
         {
-            if (world.GetPlayerByPid(id) is not PlayerEntity player || player.Map != run.Hall) continue;
+            var id = wrong[^1];
+            wrong.RemoveAt(wrong.Count - 1);
+            // gone, on his way out or dead while he waited: left where he is
+            if (world.GetPlayerByPid(id) is not PlayerEntity { Dead: false, WarpTo: null } player || player.Map != run.Hall) continue;
             var stands = Options.Stands[RandomNumberGenerator.GetInt32(Options.Stands.Count)];
             var (x, y) = DungeonManager.Corner(run.Hall, stands.X, stands.Y);
             player.PlaceAt(x + RandomNumberGenerator.GetInt32(stands.Width * 100), y + RandomNumberGenerator.GetInt32(stands.Height * 100));

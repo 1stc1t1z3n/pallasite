@@ -49,7 +49,8 @@ public sealed class VerifiedManifest
 /// </summary>
 public static class ManifestSigning
 {
-    public const int MaxManifestBytes = 4 * 1024 * 1024;
+    /// <summary>The largest manifest a reader takes: room for <see cref="MaxFiles"/> entries of about 160 bytes</summary>
+    public const int MaxManifestBytes = 16 * 1024 * 1024;
     public const int MaxFiles = 100_000;
     public const int MaxRealms = 64;
     public const int SignatureSize = CipherConstants.SignatureSize;

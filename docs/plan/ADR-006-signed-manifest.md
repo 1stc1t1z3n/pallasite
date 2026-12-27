@@ -7,7 +7,7 @@ public keys of each realm and of the required mode, and of a list of files for u
 
 ### 1. Two files, served as static files
 
-- `manifest.json`: UTF-8, JSON, up to 4 MiB. The signature is made over **the exact bytes of the file**; nobody rewrites or
+- `manifest.json`: UTF-8, JSON, up to 16 MiB (4 MiB until December 2026: an updater built before that refuses a larger one). The signature is made over **the exact bytes of the file**; nobody rewrites or
   normalizes it before verifying.
 - `manifest.json.sig`: 64 bytes, ECDSA P-256 (r ‖ s, IEEE P1363), in binary.
 - The files in the list sit alongside, as static files behind HTTPS (nginx, Caddy or a CDN). HTTPS protects the
@@ -42,7 +42,7 @@ from the signing keys of auth and game, which live on the servers.
 
 In this order, and any failure leaves the client with the **last good manifest** (or, if there is none, unable to enter):
 
-1. Size above 4 MiB or empty: refuse.
+1. Size above 16 MiB or empty: refuse.
 2. **Signature** against the signing keys the client knows (the current one and the next one). Invalid: refuse, **without
    interpreting the content**.
 3. Only then read the JSON and validate: `format`, maximum validity, `fingerprint`/keys, `realms` without repeated ids, paths and hashes.

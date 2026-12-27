@@ -104,7 +104,7 @@ beside the folder and checked -> journal -> moves. Properties the format relies 
 - **A few large archives**: any change costs the archive, and the installed game would need an archive reader.
 - **A binary diff between versions (bsdiff and similar)**: one diff per pair of versions, and the client must have the exact previous version.
   Chunks work from any earlier version, or none.
-- **An index in the manifest itself**: the manifest is capped at 4 MiB and is downloaded often; a file of the manifest keeps it small.
+- **An index in the manifest itself**: the manifest is capped at 16 MiB and is downloaded often; a file of the manifest keeps it small.
 - **A library such as casync/desync, Velopack or butler**: good designs, other formats and languages. The signed manifest already carries
   the trust, so the dependency would add a second one.
 
