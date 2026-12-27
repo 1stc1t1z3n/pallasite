@@ -190,6 +190,7 @@ The short name in the Source column is a link to the page.
 | The two special places | slots 7 and 8, equal: the first if it is empty, otherwise the second; a third item swaps with the second; only the special type with the special mark is worn | no public source | `S/PlayerUtils/Equipment.cs`, `S/World/Entities/PlayerEntity.Special.cs` | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Grilled Sweetfish and Goldfish | +10 % and +50 % experience for 30 minutes, one fish at a time | [fishing], [goldfish] | the same; beside the 30-minute ring or potion, added to it; `docs/design/experience-fish.md` | `E2E/ExperienceFishTests` | CONFIRMED |
 | Time of special items | wearing minutes count only worn and in the game; real-time ones count always; the item goes at 0 | no public source | the same, with a line to the player five minutes before and when it ends (not in the classic game) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Experience bonuses of worn items | each bonus on the result of the last: 50 % and 20 % make x1.8 | no public source | `S/SpecialItemEffects.cs`, `PlayerEntity.ScaleExperience`; effect `Experience` of a kind in `Game:Special:Kinds` | `SpecialEffectsTests`, `E2E/SpecialEffectsTests` | TESTED |
 | Chance of items doubled | once, whether from a bought status, the gloves or both | no public source | `S/Services/DropProvider.cs`, effect `DropChance` (the chance times 2 once, in every list that reads it; the range of the roll does not change, no public source for it; the list with a minimum player level has a fixed chance; the old +50 / +100 range bonus is gone) | `EconomyDropsTests.TheDoubleDropChance_IsOnce_WhateverGivesIt` | TESTED |
@@ -389,6 +390,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
 [horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
+[goldfish]: https://en-wiki.metin2.gameforge.com/index.php/Grilled_Goldfish
 [fishing]: https://en-wiki.metin2.gameforge.com/index.php/Fishing
 [mining]: https://en-wiki.metin2.gameforge.com/index.php/Mining
 [biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests
