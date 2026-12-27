@@ -147,21 +147,32 @@ the tower does not become the only place to go. Whoever does nothing in the part
 ### Prizes
 The Reaper and the four stones drop nothing on the ground: otherwise a party would enter, break the stones, leave and enter again. The other monsters
 drop what their tables say. At the end, each member who took part and still has one of the two prizes of the day gets **their own**. Many parties run at the
-same time and each member draws, so the chances are lower than the ones of a boss in the open:
+same time and each member draws, so most chances are lower than the ones of a boss in the open. The scroll and the soul stone are higher, for the reason below:
 
-| Prize | Boss of 75 in the open, before the [wiki check](drop-tables.md) of 27 Dec 2026 | Tower, each member |
+| Prize | Boss of 75 in the open ([drop-tables.md](drop-tables.md)) | Tower, each member |
 |---|---:|---:|
 | piece of equipment of 65 to 75, with the upgrade of a boss | 3 | 1 |
-| skill book | 2 | 1 |
+| skill book | — | 1 |
 | material that no monster has | 2 | 1 |
-| blessing scroll | 1/2 | 1/4 |
+| blessing scroll | 1/15 | **1/3** |
 | item that changes bonuses | 1/2 | 1/4 |
 | item that adds a bonus | 1/3 | 1/6 |
 | first grade sash | 1/3 | **1/6** |
-| soul stone | 1/8 | 1/16 |
+| soul stone | 1/20 | **1/13** |
 | special weapon of level 70 | 1/60 | **1/120** |
 | bell of level 52 | 1/60 | 1/120 |
 | yang | | 60,000 |
+
+**Scroll and soul stone (27 Dec 2026).** An open boss falls in minutes, and a run takes about 25. So these two are measured against 25 minutes of hunting outside, with its metins, and a run
+gives at most 1.25 times that, the ceiling of [creating-content.md](creating-content.md). How often is our choice, no public source.
+
+| Each member, party of four | 25 minutes outside | One run | Run against outside | Prize against an open boss |
+|---|---:|---:|---:|---:|
+| soul stone | 0.063 | 0.077, all of it the prize | 1.23 times | 1.5 times |
+| blessing scroll | 0.42 | 0.47: 0.14 from the monsters of the tower and 0.33 the prize | 1.14 times | 5 times |
+
+The scroll is that far above the boss because outside it comes from ordinary monsters, and in 25 minutes the tower has few for each member. With eight members a run is shorter, and gives
+about 1.7 times the soul stones of the same minutes outside: the two prizes a day are the limit. They are one soul stone in six and a half days.
 
 Somebody who takes both prizes every day sees a special weapon about once in two months, and two sashes a week. Everything can be traded. With the
 prizes of the day taken, one still gets the experience and helps the others.

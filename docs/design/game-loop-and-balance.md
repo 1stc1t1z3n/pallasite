@@ -778,8 +778,8 @@ delta 100, an entry of x % in the file gives x/400 per kill.
 |---|---|---|---|---|
 | Skill book (of the class) | 20–60 | 1 every 2 h | none: metins only | 1/2 per metin, of any class |
 | Skill book | 60–90 | 1 every 1.5 h | none: metins only | 2/3 per metin, of any class; none at 75 to 89 |
-| Soul stone (G → P) | 40+ | 1 every 25 h | none | 1/105 per metin, 1/200 per boss |
-| Blessing scroll | 50+ | 1 per hour (section 3.5) | ~1/700 to 1/800 | 1/15 per boss, 1/50 per metin from 85 |
+| Soul stone (G → P) | 40+ | 1 every 6.7 h (it was 25 h; the sum is in `drop-tables.md`, section 2.4) | none | 1/32 per metin, 1/20 per boss |
+| Blessing scroll | 50+ | 1 per hour (section 3.5, decided on 27 Dec 2026) | ~1/700 to 1/800 | 1/15 per boss, 1/50 per metin from 85 |
 | Refining materials (mob parts) | per map | 4 to 6 per hour | ~1/180 | 3 per boss |
 | Spirit stones | metins 25–70 and 90–105 | 1 every ~6 metins | — | 60 % per metin (the grade rises with the level) |
 

@@ -81,7 +81,7 @@ of the times; "Count" is how many come together.
 | change | 46–110 | 1 | — | — | — | 1/1,500 | 1/5 | 1/2 |
 | add | 46–110 | 1 | — | — | — | 1/2,500 | 1/8 | 1/3 |
 | spirit stone | 90–110 | 1 | — | — | — | — | 60 % | — |
-| soul stone | 40–110 | 1 | — | — | — | — | 1/105 | 1/200 |
+| soul stone | 40–110 | 1 | — | — | — | — | 1/32 | 1/20 |
 | first grade sash | 50–110 | 1 | — | — | — | — | 1/25 | 1/3 |
 | special weapon of level 30 | 30–45 | 1 | — | — | — | 1/2,000 | 1/200 | 1/40 |
 | special weapon of level 30 | 46–59 | 1 | — | — | — | — | 1/200 | 1/40 |
@@ -171,7 +171,7 @@ the bosses. A monster with more than one gives each less often, so an hour gives
 | skill book | 75–89 | 0 |
 | skill book | 90–110 | 2.67 |
 | soul stone | 1–39 | 0 |
-| soul stone | 40–110 | 0.04 |
+| soul stone | 40–110 | 0.15 |
 | blessing scroll | 1–49 | 0 |
 | blessing scroll | 50–110 | 1 |
 | own material | 1–110 | 4–6 |
@@ -248,7 +248,7 @@ The weapon shop has only levels 0, 10 and 20 because its window has 40 places. A
 ### 2.3 Who drops it, and from which page
 
 The wikis are the public ones of the game, `en-wiki`, `de-wiki` and `pt-wiki` at metin2.gameforge.com. **They say who, never how often: every chance in
-this document is our choice**, made to meet the hourly targets. Where a page of today differs from its version of 2010, the older one is the classic game.
+this document is our choice, with no public source**, made to meet the hourly targets. Where a page of today differs from its version of 2010, the older one is the classic game.
 
 | What | Who, by the pages | Pages |
 |---|---|---|
@@ -262,21 +262,55 @@ Where two readings were possible:
 
 - **Spirit stones of the metins of 75, 80 and 85.** The pages of these metins said until February 2022 that they give none, or did not list them, and the page of the
   stones still says so. The list of metins and their own pages of today say that they do. The classic game is the first.
+- **Skill books at level 75 to 89.** The metins of 75, 80 and 85 give none, by the wiki of 2010 and still by the page of the book today, so a player there goes down to the metins of 70 or up to the ones of 90.
 - **Soul stones from metins of 40 or of 45.** The English page of 2010 begins its list at the metin of 45. The three pages of today begin at 40, and these tables follow them.
 - **The scroll "from level 50"** is a level of the player. Here it is the level of the monster, which is the same for who hunts at their level.
 - **Water Crystal** also falls from the Underworld Ice Splinters. In the data they have the level of another creature of the same cave, so the script cannot
   tell them apart, and only the golem gives it.
 
-What these tables still do that no page says:
+**Still different from the wiki.** These tables do it, a page of today says otherwise, and it was not changed:
 
-- **Materials without an owner** (fish bones, pearls, the demon's keepsakes and gems, finger bones, energy fragments) come from metins and bosses. By the wiki the fish bones
-  and the clams with the pearls come from fishing, and the others from the demon tower, the catacomb and the alchemist.
-- **The spiders of the caves** give the material of their cousins in the desert. Their own pages list none.
-- **Monsters of level 95 and up** outside the second cave of exile give no material. The pages list some, all for equipment above level 99, which nothing here gives.
-- **Equipment** follows our own rules (section 1). In the classic game many pieces depend on the level of the player: from level 75 on, for example, any monster can give a weapon of 65
-  from +4 to +6 ([Alternative Drop](https://en-wiki.metin2.gameforge.com/index.php/Alternative_Drop)).
-- **Change and add** fall from strong knights, metins and bosses. By the wiki
-  ([Enchant Item](https://en-wiki.metin2.gameforge.com/index.php/Enchant_Item)) they come from boxes, and from one boss.
+- **Materials nobody owns** (11, such as pearls and fish bones) come from metins and bosses; by the wiki from fishing, the demon tower, the catacomb and the alchemist: [Clam](https://en-wiki.metin2.gameforge.com/index.php/Clam), [Demon's Keepsake](https://en-wiki.metin2.gameforge.com/index.php/Demon's_Keepsake).
+- **The spiders of the caves** give the material of their cousins in the desert; their own pages list none: [Baby Poison Spider](https://en-wiki.metin2.gameforge.com/index.php/Baby_Poison_Spider).
+- **Items that change or add bonuses** fall from strong knights, metins and bosses; by the wiki from boxes and one boss: [Enchant Item](https://en-wiki.metin2.gameforge.com/index.php/Enchant_Item).
+- **Weapons of level 65 for a player from 75 up** fall by the level of the monster; by the wiki any monster can give one, from +4 to +6: [Alternative Drop](https://en-wiki.metin2.gameforge.com/index.php/Alternative_Drop).
+- **Monsters of level 95 and up** outside the second cave of exile give no material; the wiki lists some, for equipment above level 99, which nothing here gives: [Gnoll Warrior](https://en-wiki.metin2.gameforge.com/index.php/Gnoll_Warrior).
+
+### 2.4 How long a skill takes, and why a soul stone every 6.7 hours
+
+**Our choice, no public source.** The old target was one stone in 25 hours. This is the sum that replaced it.
+
+**What a skill needs.** From Master 1 to Grand Master 1 it takes 55 good readings at 35 %, so 157 books. From Grand Master 1 to Perfect Master it takes ten
+steps with the server's rules below. A step can succeed only from its earliest reading and is certain after its latest, and the readings are counted over the whole way,
+not for each step. Every reading uses up the stone, also a failed one. On average it is **35 stones, and never more than 36**.
+
+<!-- table: soul stone readings -->
+| Step | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | G9 | G10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| one reading in | 3 | 3 | 5 | 5 | 7 | 7 | 10 | 10 | 10 | 20 |
+| earliest reading | 1 | 1 | 1 | 2 | 2 | 3 | 3 | 4 | 5 | 6 |
+| certain after | 5 | 7 | 9 | 11 | 13 | 15 | 20 | 25 | 30 | 35 |
+
+**What gives stones.** Metins and bosses, and the prize of the demon tower (`levels-70-to-78.md`) where a server has it. The Soul Stone quest is how a stone is read: it gives none. No other quest gives one.
+
+| | At one in 25 h | At one in 6.7 h |
+|---|---:|---:|
+| One skill, 35 stones, hunting | 876 h | **234 h** |
+| Four main skills, 140 stones, hunting | 3,500 h | **934 h** |
+| The same with the tower's two prizes every day (4 h of play a day) | 1,786 h | 743 h |
+
+The way from 1 to 99 takes about 1,300 h, so at one in 25 hours nobody would have had a second perfect skill from hunting on that way: it was no real source.
+
+**The new target follows the books.** The player's own class gets one book in an hour and a half (2.67 books of any class, one in four), so a skill takes 157 books, or 235 h, to reach
+Grand Master 1, and four skills 940 h. This counts that books of the class are swapped one for one for the skill wanted. 235 hours for 35 stones is one in 6.7 hours, 0.15 an hour. So the second half of a skill takes as long as the first. Both come from the same metins in
+the same hours, and what one does not need is for trade. The script stops if the two ways are more than 5 % apart.
+
+**The other two brakes:**
+
+- **The wait** is one for all skills, 8 to 12 hours: 35 readings take at least 15 days, and 140 take 58. For the books it is 18 to 30 hours for each skill, so 157 days, for all of them at the same time.
+- **Rank points.** One skill costs about 72,000 points, or 144,000 with a negative rank, where they cost double. At 700 kills an hour a player gains about 170 points an hour with a positive
+  rank and 850 with a negative one. So the points of one skill take from 170 to 420 h: who keeps a positive rank all the way waits
+  for the points and not for the stones. More stones than one in 5 hours could not be read.
 
 ## 3. What a player gets
 
@@ -302,9 +336,9 @@ bosses are not counted**, so real play gives more.
 | Level | Skill books, any class: before | after | Blessing scrolls: before | after | Soul stones: before | after | Spirit stones: before | after | Upgrade materials of any kind: before | after |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 30 | 3.4 | 2.0 | 0.5 | 0 | 0 | 0 | 2.4 | 2.4 | 7.7 | 6.5 |
-| 50 | 4.1 | 2.0 | 1.9 | 1.2 | 0 | 0.04 | 2.4 | 2.4 | 10.6 | 9.3 |
-| 75 | 3.4 | 0 | 1.2 | 0.6 | 0.16 | 0.04 | 2.4 | 0 | 6.3 | 5.7 |
-| 95 | 4.0 | 2.7 | 1.5 | 0.8 | 0.20 | 0.04 | 2.4 | 2.4 | 3.1 | 6.6 |
+| 50 | 4.1 | 2.0 | 1.9 | 1.2 | 0 | 0.15 | 2.4 | 2.4 | 10.6 | 9.3 |
+| 75 | 3.4 | 0 | 1.2 | 0.6 | 0.16 | 0.15 | 2.4 | 0 | 6.3 | 5.7 |
+| 95 | 4.0 | 2.7 | 1.5 | 0.8 | 0.20 | 0.15 | 2.4 | 2.4 | 3.1 | 6.6 |
 
 At 75 the nearest metins are the ones that give no book and no spirit stone. Who wants them goes to the metins of 70, and finds 2.5 books and 2.2 stones an hour.
 
@@ -369,7 +403,7 @@ and 1,267 h to 99, instead of 183 and 1,299. A party can already do better: the 
   makes the server refuse to load. It then says the line and the column of this document.
 - **1.2 million kills by the server's own code**, 100,000 in each ten levels (`DropTablesSimulationTests`): the monsters are hit, die and drop as in the game.
   What fell, of each kind and in each ten levels, is within 7 % of this document (most within 3 %), and the yang within 3 %, with the server reading
-  the monster table that `--yang` wrote. Soul stones are the exception: some 50 to 300 fell in each ten levels, and so few are up to 29 % away by luck. To repeat it
+  the monster table that `--yang` wrote. To repeat it
   on any data folder:
 
 ```shell
@@ -401,11 +435,11 @@ python -I docs/design/drop_tables.py --data <server>/data --counts counts.tsv
 
 What stays without a source on purpose: costumes, mounts, pets, event items and Dragon stones.
 
-## 6. For the owner to decide
+## 6. For the owner to decide, and decided
 
 1. **Special weapons.** Those of level 30 only from bosses (1 in 40), metins (1 in 200) and, very rarely, strong knights (1 in 2,000); the others,
    one in 60 bosses? *Recommendation: yes.* It keeps them a prize that is worth a trade, as in the old days.
 2. **Village shops.** Sell potions, arrows, and weapons and armors +0 up to level 20, and nothing above?
    *Recommendation: yes.* The first hours do not depend on luck, and from there on the equipment comes from hunting and from other players.
-3. **Blessing scrolls.** One per hour from level 50, and none before, where the blacksmith alone is enough to reach +7?
-   *Recommendation: yes.* The level is the one of the wiki (section 2.3); how many is our choice.
+3. **Blessing scrolls. Decided on 27 Dec 2026:** one per hour from level 50, and none before, where the blacksmith alone is enough to reach +7.
+   The team settled it, under the owner's rule that recommendations are settled by the team. The level is the one of the wiki (section 2.3); how many is our choice.

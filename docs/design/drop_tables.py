@@ -747,14 +747,34 @@ def compare(drops, path):
     return bad
 
 
+def stone_readings(doc):
+    """The average number of soul stones from Grand Master 1 to Perfect Master: the readings are counted over all the steps."""
+    one_in, earliest, certain = ([int(v) for k, v in r.items() if k.startswith("G")] for r in doc["soul stone readings"])
+    at, total = {0: 1.0}, 0.0                                # {readings so far: chance}
+    for sides, first, last in zip(one_in, earliest, certain):
+        after = Counter()
+        for reads, p in at.items():
+            while p:
+                reads, total = reads + 1, total + p
+                up = 0 if reads < first else 1 if reads > last else 1 / sides
+                after[reads] += p * up
+                p *= 1 - up
+        at = after
+    return total
+
+
 def selfcheck():
     assert number("1/120") == 1 / 120 and number("15 %") == .15 and number("—") == 0 and number("1/3,000") == 1 / 3000
     assert span("1–45") == range(1, 46) and span("30") == range(30, 31)
     doc = tables()
     assert spans("68, 70, 75–77") == {68, 70, 75, 76, 77}
-    assert set(doc) >= {"chances", "upgrade level", "potions", "dealing", "set targets", "materials by map", "an hour", "hourly targets"}
+    assert set(doc) >= {"chances", "upgrade level", "potions", "dealing", "set targets", "materials by map", "an hour", "hourly targets", "soul stone readings"}
     for r in doc["upgrade level"]:
         assert abs(sum(number(v) for k, v in r.items() if k.startswith("+")) - 1) < 1e-9, r["Source"]
+    # a skill takes the same hours from Master to Grand Master by books (55 good ones at 35 %, one in four of the class) as from there by stones
+    hourly = {r["Item"]: float(r["Per hour"]) for r in doc["hourly targets"] if r["Item"] in ("skill book", "soul stone")}
+    books, stones = 55 / .35 / (hourly["skill book"] / 4), stone_readings(doc) / hourly["soul stone"]
+    assert abs(stones / books - 1) < .05, (books, stones)
     # the file of the operator: what is not ours stays as it was, and a second run changes nothing
     other = "// mine\r\nGroup\tA\r\n{\r\n\tMob\t9\r\n\tType\tdrop\r\n\t1\t10\t1\t5\r\n}\r\n"
     limit = "Group B\n{\n\tType\tLimit\n\tMob\t7\n\tLevel_limit\t20\n\t1\t\xb0\xa1\t1\t5\n}\n"
