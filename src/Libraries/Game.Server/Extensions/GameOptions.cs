@@ -58,6 +58,9 @@ public class GameOptions
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
+    /// <summary>Named periods and what only drops in them (docs/design/event-periods.md)</summary>
+    public Periods.PeriodsOptions Periods { get; set; } = new();
+
     public KingdomWar.KingdomWarOptions KingdomWar { get; set; } = new();
 
     public SashOptions Sash { get; set; } = new SashOptions();

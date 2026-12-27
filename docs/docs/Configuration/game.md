@@ -636,6 +636,39 @@ Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main
 |`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters; an area holds its near edges, not its far ones|
 |`Stands:N`|as above|empty|with `Enabled`||where those who are out watch; O, X and the stands do not overlap|
 
+## Periods
+
+Section: `Game:Periods`
+
+Named periods with a start and an end, and the items every monster may also drop in them (see `docs/design/event-periods.md`). None by default. They begin and end while the server runs, and every player online reads a notice; changing the configuration needs a restart. A bad date or time zone, an end that is not after the start, a drop of a period or of an item that does not exist, or a chance or level range out of bounds stops the start with a line that says which.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Periods:TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the dates below|
+|`Game:Periods:Dates:<name>:Start`|`string`||`true`|`"2027-10-25 00:00"`|`yyyy-MM-dd HH:mm`; the period is on from this minute|
+|`Game:Periods:Dates:<name>:End`|`string`||`true`|`"2027-11-02 00:00"`|It is over at this minute|
+|`Game:Periods:Drops:N:Period`|`string`||`true`|`"halloween"`|The name of a period above (case does not matter)|
+|`Game:Periods:Drops:N:Item`|`uint`||`true`|`50011`|An item of `item_proto`|
+|`Game:Periods:Drops:N:Chance`|`decimal`||`true`|`0.5`, `100`|Percent, above 0 and up to 100, before the level difference, `Game:Rates:Item` and the bonuses, which count as for any common drop|
+|`Game:Periods:Drops:N:MinLevel`|`byte`|`1`|`false`|`10`|Lowest level **of the monster**|
+|`Game:Periods:Drops:N:MaxLevel`|`byte`|`255`|`false`|`60`|Highest level of the monster, included|
+
+```json
+{
+  "Game": {
+    "Periods": {
+      "TimeZone": "Europe/Lisbon",
+      "Dates": {
+        "halloween": { "Start": "2027-10-25 00:00", "End": "2027-11-02 00:00" }
+      },
+      "Drops": [
+        { "Period": "halloween", "Item": 50011, "Chance": 0.5, "MinLevel": 1, "MaxLevel": 75 }
+      ]
+    }
+  }
+}
+```
+
 ## Features
 
 Section: `Features`
@@ -661,6 +694,7 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 |`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
 |`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
 |`Schedule:N:Minutes`|`int`|`60`|`false`|`90`|How long it takes, `1` to `1440`|
+|`Schedule:N:Period`|`string`|empty|`false`|`"halloween"`|A [period](#periods): the entry counts only inside it, and ends with it. A name that no period has stops the start|
 
 ```json
 {
