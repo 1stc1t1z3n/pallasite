@@ -159,6 +159,7 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
 |`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
 |`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
+|`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 

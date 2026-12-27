@@ -286,7 +286,7 @@ The short name in the Source column is a link to the page.
 | First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `GameOptions` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
 | Highest horse level | 40 today | [horse] | 30; `docs/design/horse.md` section 4; `S/HorseRules.cs:13` | `HorseRulesTests` | DIFFERENT ON PURPOSE |
 | First horse: medal and seal wait | 1 medal at the start, then a wait of 8 to 16 hours | no public source | no medal, seal after 24 hours (`Game:Horse:SealHours`); `docs/design/horse.md` | `E2E/HorseFirstTests` | DIFFERENT ON PURPOSE |
-| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | TESTED |
+| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; a ride is one of the map he stands on and a map change fails it, a hunt goes on over one (he arrives in the saddle); the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | TESTED |
 | Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | TESTED |
 | Horse levels 22 to 30 | no test is known | no public source | not built; a proposal is in `docs/design/horse.md` | - | UNKNOWN |
 | The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | TESTED |
@@ -326,20 +326,21 @@ The short name in the Source column is a link to the page.
 | Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only (no ceremony yet makes one); `E2E/MarriageLoveTests` | TESTED |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
-| Special items of features we lack | fugitive's cape (shown rank 0 in fights), emotion mask, language ring, orc stubbornness | no public source | none: the emotion, language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
+| Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
+| Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
 
 ## Count by state
 
 | State | Rows |
 |---|---:|
-| PROVEN | 37 |
+| PROVEN | 38 |
 | CONFIRMED | 77 |
 | TESTED | 52 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 10 |
 | UNKNOWN | 10 |
-| All | 216 |
+| All | 217 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -355,6 +356,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
+[emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

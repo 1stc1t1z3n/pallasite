@@ -2,7 +2,7 @@ namespace Pallasite.Game;
 
 /// <summary>
 /// What a special item (the two special places) does besides its own applies: the closed list an entry of <c>Game:Special:Kinds</c> picks from by name
-/// (docs/design/special-slots.md). The emotion mask, the language ring and the running stamina are not here: the features behind them do not exist
+/// (docs/design/special-slots.md). The language ring and the running stamina are not here: the features behind them do not exist
 /// </summary>
 internal enum SpecialItemEffect
 {
@@ -55,6 +55,9 @@ internal enum SpecialItemEffect
 
     /// <summary>The Necklace of Harmony: defence</summary>
     LoversDefence,
+
+    /// <summary>The Emotion Mask: with a kind of this effect in the list, the emotions ask for it (docs/design/emotions.md)</summary>
+    EmotionMask,
 }
 
 /// <summary>Which of the lovers' items are worn</summary>
@@ -95,6 +98,7 @@ internal readonly record struct SpecialGains
     public bool LoveFeather { get; init; }
 
     public LoverItems LoverItems { get; init; }
+    public bool EmotionMask { get; init; }
 
     /// <summary>The experience after the bonuses: each on the result of the last, as one factor (no worn item: unchanged)</summary>
     public long Experience(long exp) => ExperienceOver10000 is 0 or 10000 ? exp : exp * ExperienceOver10000 / 10000;
@@ -118,6 +122,7 @@ internal readonly record struct SpecialGains
         SpecialItemEffect.LoversGuard => this with { LoverItems = LoverItems | LoverItems.Guard },
         SpecialItemEffect.LoversAttack => this with { LoverItems = LoverItems | LoverItems.Attack },
         SpecialItemEffect.LoversDefence => this with { LoverItems = LoverItems | LoverItems.Defence },
+        SpecialItemEffect.EmotionMask => this with { EmotionMask = true },
         _ => this,
     };
 }

@@ -74,9 +74,9 @@ public partial class PlayerEntity
 
     /// <summary>
     /// The row of the affects that carries the mark through a warp, a portal or a relog: its end in UTC seconds, which
-    /// the client never sees (beside the waits of the skills, <see cref="PlayerSkills.CooldownRowBase"/>)
+    /// the client never sees (beside the waits of the skills, <see cref="SavedAffectRows.CooldownBase"/>)
     /// </summary>
-    internal const uint MarkRow = 0xFF00;
+    internal const uint MarkRow = SavedAffectRows.Mark;
 
     private void AppendMark(List<AffectData> rows)
     {
