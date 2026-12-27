@@ -724,6 +724,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var kept = run.Pending.ToArray();
         var back = pay.GivesBack is { } taken ? Math.Max(0, State.GetFlag(taken)) : 0; // before the payment puts it at 0
         foreach (var set in pay.Sets) Set(run, set);
+        // what is kept already is not forgotten; more than a character may hold could never go back to him, so it is not taken
+        var keeps = pay.KeepsIn is { } into ? (long)Math.Max(0, State.GetFlag(into)) + pay.Cost : 0;
+        if (keeps > 0 && !YangLimit.Refuses(0, keeps)) run.Pending[pay.KeepsIn!] = (int)keeps;
         if (pay.Go >= 0)
         {
             ClearGoals(run, pay.Go);
@@ -737,12 +740,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var takes = new List<(ItemInstance Item, byte Count)>();
         var hasAll = paidBefore || Gather(pay, takes); // chosen and taken in one step, with nothing waited for between them
         var result = !hasAll ? QuestRewardResult.Unavailable
+            : YangLimit.Refuses(0, keeps) ? QuestRewardResult.TooMuchGold
             : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back), pay.Adds.Length == 0 && pay.Horse == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost);
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();
             run.At = to;
-            run.GivenBack = back;
+            if (pay.GivesBack is { } name) run.GivenBack = (name, back);
             if (pay.Finishes) run.Shows = QuestPageState.Ready;
             if (pay.Notice is { } notice && !paidBefore) Ring(notice, run);
             if (pay.Go < 0) return Flow.On;

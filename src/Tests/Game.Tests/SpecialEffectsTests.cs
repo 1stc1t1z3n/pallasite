@@ -2,6 +2,7 @@
 using Game.Tests.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -139,6 +140,38 @@ public sealed class SpecialEffectsTests
         var read = () => services.GetRequiredService<IOptions<GameOptions>>().Value;
 
         read.Should().Throw<OptionsValidationException>().WithMessage("*the effect 'Flying' is not known*");
+    }
+
+    /// <summary>A number that moved into a script is not read any more: who still has the key is told at the start, once for each, and nobody else is</summary>
+    [Fact]
+    public void AnOldKeyOfTheConfiguration_IsNamedAtTheStart()
+    {
+        using var log = new Lines();
+        var settings = new Dictionary<string, string?> { ["Game:Horse:FirstPrice"] = "5000", ["Game:Horse:SealHours"] = "2", ["Game:Horse:MedalItem"] = "50050", ["Game:Special:DoubleDropItem"] = "71001" };
+        using var services = new ServiceCollection()
+            .AddCoreServices(new ConfigurationBuilder().Build())
+            .AddGameServices()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddPallasiteDefaults().AddInMemoryCollection(settings).Build())
+            .AddSingleton<ILoggerFactory>(log)
+            .BuildServiceProvider();
+
+        _ = services.GetRequiredService<IOptions<GameOptions>>().Value;
+
+        log.Read.Where(l => l.Contains("no longer read", StringComparison.Ordinal)).Should().SatisfyRespectively(
+            l => l.Should().StartWith("Game:Special:DoubleDropItem is no longer read"),
+            l => l.Should().StartWith("Game:Horse:FirstPrice is no longer read: copy quests/shipped/horse.quest"),
+            l => l.Should().StartWith("Game:Horse:SealHours is no longer read"));
+    }
+
+    private sealed class Lines : ILoggerFactory, ILogger
+    {
+        public List<string> Read { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
+        public void AddProvider(ILoggerProvider provider) { }
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Read.Add(formatter(state, exception));
     }
 
     /// <summary>A real-time special item is made with its end already written; a wearing-clock one with its minutes; any other item with nothing</summary>

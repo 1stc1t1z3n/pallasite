@@ -104,7 +104,10 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
     /// <summary>The horse he gets with it, by its level; who has as good a one keeps his. 0: none</summary>
     public byte Horse { get; init; }
 
-    /// <summary>The saved yang (<see cref="ScriptVariable.Yang"/>) that goes back to him in the same unit</summary>
+    /// <summary>The saved yang (<see cref="ScriptVariable.Yang"/>) that <see cref="Cost"/> is added to in the same unit</summary>
+    public string? KeepsIn { get; init; }
+
+    /// <summary>The saved yang that goes back to him in the same unit</summary>
     public string? GivesBack { get; init; }
 
     /// <summary>After its <c>go</c>, what the same person says in the step it went to</summary>

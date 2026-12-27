@@ -549,7 +549,7 @@ internal sealed partial class ScriptCompiler
         var (go, cost) = (-1, 0u);
         var together = first.Is("together");
         var (horse, talks) = ((byte)0, false);
-        string? back = null;
+        string? back = null, keptIn = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Block(node))
         {
@@ -574,7 +574,7 @@ internal sealed partial class ScriptCompiler
                             // a payment that was paid is skipped and what it sets is not: it would remember yang that was never taken
                             if (!together) throw new ScriptFault(into, ContentCodes.BadValue, "'into' stands in a 'together': there the yang is taken each time.");
                             if (!Known(_saved, into, "variable").Yang) throw new ScriptFault(into, ContentCodes.BadValue, $"'{into.Text}' does not hold yang. Write 'saved {into.Text} yang' at the top.");
-                            sets.Add(new SetAct(word.Line, into.Text, many, false, 0, int.MaxValue));
+                            keptIn = into.Text;
                         }
                         else if (many > MaxTaken) throw new ScriptFault(word, ContentCodes.OverLimit, $"{MaxTaken} of an item is the most that is taken at once.");
                         else takes.Add((Known(_items, what, "item"), many));
@@ -659,7 +659,7 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, GivesBack = back, Talks = talks };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, GivesBack = back, KeepsIn = keptIn, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
         if (!together && !_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {

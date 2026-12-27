@@ -162,7 +162,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `pay helmet { }` | Pays in the middle, once ever (in a `daily` quest, once a round). It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, and with `go hunt and talk` he reads it at once |
 | | `take 2 claw`, `take 500 yang` | Inside `finish`, `pay` or `together`, in a talk: takes it from the bag, together with what else stands there. If he lacks any of it, nothing is taken, nothing is given and the talk ends: he reads the `otherwise { }` that follows the block, or the server's own line. Say in the talk what will be taken before you take it |
 | | `together { }` | Takes something without giving a prize, as often as he comes: `take` and, with it, `set`, `add` and `go`. All of it happens or none |
-| | `take 500 yang into paid`, `give back paid` | The first, inside `together`, remembers what was taken in a `saved paid yang`, and `{paid}` says it. The second, inside `finish`, gives that back, once, whatever the price is by then. Nothing else sets it |
+| | `take 500 yang into paid`, `give back paid` | The first, inside `together`, remembers what was taken in a `saved paid yang`, added to what is there already, and `{paid}` says it. The second, inside `finish`, gives that back, once, whatever the price is by then. Nothing else sets it |
 | | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |

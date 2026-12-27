@@ -278,6 +278,111 @@ public sealed class QuestScriptTests
         s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(2);
     }
 
+    private const string Deposit = """
+        // The Guard keeps yang in two places, and gives the first one back.
+        quest the_deposit "O Depósito" | "The Deposit"
+
+        npc guard = 20354
+
+        saved first yang
+        saved second yang
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Eu guardo-te os yang." | "I keep your yang."
+            }
+        }
+
+        step keeping {
+            goal talk guard "Falar com o Guarda" | "Talk to the Guard"
+
+            on talk guard {
+                guard: "Tenho {first} e {second} yang." | "I have {first} and {second} yang."
+                choose {
+                    option "Guardar 100" | "Keep 100" {
+                        together {
+                            take 100 yang into first
+                        } otherwise {
+                            guard: "Não posso guardar mais." | "I cannot keep more."
+                        }
+                    }
+                    option "Guardar 30" | "Keep 30" {
+                        together {
+                            take 30 yang into second
+                        }
+                    }
+                    option "Devolver" | "Give back" {
+                        finish {
+                            give back first
+                        }
+                        guard: "Devolvi {first}, e {second} não." | "I gave {first} back, and not {second}."
+                    }
+                    option "Nada" | "Nothing" {
+                        stop
+                    }
+                }
+            }
+        }
+        """;
+
+    /// <summary>What was taken into a saved yang is added to what it holds, two answers in one tick pay once and are paid back once, and each name says its own yang</summary>
+    [Fact]
+    public async Task YangThatIsKept_IsAdded_AndAnswersInOneTickCountOnceAsync()
+    {
+        const string Id = "the_deposit";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_deposit.quest"] = Deposit.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        (uint, int, int) Yang() => (s.Player.Player.Gold, s.Of(Id).State.GetFlag("first"), s.Of(Id).State.GetFlag("second"));
+        async Task TwiceAsync(byte answer, (uint, int, int) then)
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                var quest = s.Player.CurrentQuest!;
+                quest.Answer(answer).Should().BeTrue();
+                quest.Answer(answer).Should().BeFalse("the question was answered");
+            });
+            await TestServer.WaitUntilAsync(() => Task.FromResult(Yang() == then && !s.Player.RewardPending), $"{then}, it is {Yang()}", ct);
+        }
+
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.GOLD, 1_000));
+        await s.TalkAsync(s.Guard, "Eu guardo-te");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "keeping");
+
+        await s.TalkAsync(s.Guard, "Tenho 0 e 0 yang.");
+        await TwiceAsync(0, (900u, 100, 0));
+        await s.TalkAsync(s.Guard, "Tenho 100 e 0 yang.");
+        await TwiceAsync(0, (800u, 200, 0));
+        await s.TalkAsync(s.Guard, "Tenho 200 e 0 yang."); // the first 100 are not forgotten
+        await TwiceAsync(1, (770u, 200, 30));
+        await s.TalkAsync(s.Guard, "Tenho 200 e 30 yang.");
+
+        // more than a character may hold could never be given back
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetFlag("first", 1_999_999_950));
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Não posso guardar mais.");
+        await s.Bot.ContinueQuestAsync(ct);
+        Yang().Should().Be((770u, 1_999_999_950, 30));
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetFlag("first", 200));
+
+        await s.TalkAsync(s.Guard, "Tenho 200 e 30 yang.");
+        await TwiceAsync(2, (970u, 0, 30));
+        (await s.ReadAsync()).Text.Should().Contain("Devolvi 200, e 30 não.");
+        await s.WaitAsync(Id, "done");
+        Yang().Should().Be((970u, 0, 30));
+    }
+
     private const string Race = """
         // Two dogs in half an hour, or from the beginning.
         quest dog_race "A Corrida" | "The Race"
