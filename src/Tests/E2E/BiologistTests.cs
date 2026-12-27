@@ -261,15 +261,16 @@ public sealed class BiologistTests
 
         s = await RelogAsync(s, ct);
         await using var __ = s.Bot;
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10, "worked out from the saved payment at the login");
+        // read on the tick: the sums are cleared and added again there
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(before + 10, "worked out from the saved payment at the login");
 
         var armour = await s.Server.GiveItemAsync(s.Player, TestServer.Armour);
         await s.Bot.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.Inventory.EquipmentWindow.Body is not null), "the armour is worn", ct);
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10, "a change of the equipment keeps it");
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(before + 10, "a change of the equipment keeps it");
         await s.Bot.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.Inventory.EquipmentWindow.Body is null), "the armour is off", ct);
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10);
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(before + 10);
     }
 
     [Fact]
