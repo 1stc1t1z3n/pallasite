@@ -53,6 +53,21 @@ public static partial class Texts
         public static readonly Text StillClosing = new("kingdom-war.still-closing",
             "A guerra anterior ainda está a fechar. Espera um momento.",
             "The last war is still closing. Wait a moment.");
+        public static readonly Text Gate = new("kingdom-war.gate",
+            "O portão de {0} abriu. Ainda fechados: {1}.",
+            "The gate of {0} is open. Still shut: {1}.");
+        public static readonly Text LastGate = new("kingdom-war.last-gate",
+            "O portão de {0} abriu. Todos os portões estão abertos.",
+            "The gate of {0} is open. No gate is shut.");
+        public static readonly Text Late = new("kingdom-war.late",
+            "{0} não abriu o portão a tempo e está fora da guerra.",
+            "{0} did not open its gate in time and is out of the war.");
+        public static readonly Text GateOpened = new("kingdom-war.gate-opened",
+            "O portão do teu reino já abriu: já não entra mais ninguém.",
+            "Your kingdom's gate is open: nobody else is admitted.");
+        public static readonly Text KingdomOut = new("kingdom-war.kingdom-out",
+            "O teu reino está fora desta guerra.",
+            "Your kingdom is out of this war.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");

@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -50,7 +50,7 @@ from. So a logout in a fight heals nothing.
 
 **The key** is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
 bag of who kills the boss. Only a player of that kingdom can pick it up, and only its own seal takes it; the server checks both. If its holder leaves the ground
-(a fall, a logout, sent away), it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
+(a fall, a logout, sent away) or drops it, it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
 
 ## 2. Rules always on (our choice)
 
@@ -137,7 +137,8 @@ sign up; watching a war unseen (no hit given or taken, no place, no key) is left
 No map, monster table or item ships. The operator gives, in `kingdom-war.json` in the data folder and checked at the start:
 
 - the Administrator's number;
-- for each kingdom, its access ground: map, entry, the monsters and where, the boss, the seal; three maps or three corners of one;
+- for each kingdom, its access ground: map, entry, the monsters and where (left out: the map's own regen files, with their counts and times), the boss,
+  the seal; three maps or three corners of one;
 - the Holy Land: map (the wiki names three lands, ice, fire and desert: the operator picks one per file), each kingdom's start, round two's monsters, places
   and time to come back (the Ice Land page of 2022 gives 90 s), the last boss;
 - the key's item number, which no drop, shop or quest may give.

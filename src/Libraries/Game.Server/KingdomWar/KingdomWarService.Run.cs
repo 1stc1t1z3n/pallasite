@@ -14,13 +14,19 @@ namespace Pallasite.Game.KingdomWar;
 // A war, led by staff: open, the kingdoms sign up, close, stop. One state, read and changed only on the tick
 internal sealed partial class KingdomWarService
 {
-    internal sealed class Run(Dictionary<EEmpire, Map> grounds)
+    internal sealed class Run(Dictionary<EEmpire, KingdomGround> grounds, Map land, long openedAt)
     {
         /// <summary>The war, as the log names it</summary>
         public Guid Id { get; } = Guid.NewGuid();
 
         /// <summary>Each kingdom's copy of its access ground</summary>
-        public Dictionary<EEmpire, Map> Grounds { get; } = grounds;
+        public Dictionary<EEmpire, KingdomGround> Grounds { get; } = grounds;
+
+        /// <summary>The copy of the Holy Land</summary>
+        public Map Land { get; } = land;
+
+        /// <summary>On the server's monotonic clock: the access time counts from here</summary>
+        public long OpenedAt { get; } = openedAt;
 
         /// <summary>Who signed up, by account: one character each, kept until the war ends</summary>
         public Dictionary<Guid, Fighter> Fighters { get; } = [];
@@ -29,6 +35,8 @@ internal sealed partial class KingdomWarService
 
         /// <summary>How many places of the kingdom are taken</summary>
         public int Of(EEmpire kingdom) => Fighters.Values.Count(f => f.Kingdom == kingdom && f.HasPlace);
+
+        public IEnumerable<Map> Maps => Grounds.Values.Select(g => g.Copy).Append(Land);
     }
 
     /// <summary>One account's fighter. His account stays bound to him until the war ends; his place among the kingdom's, only while he is there</summary>
@@ -56,7 +64,7 @@ internal sealed partial class KingdomWarService
     internal bool IsOn => Options.Enabled;
 
     /// <summary>The war that is on, or null: one whose grounds the world closed is over</summary>
-    internal Run? Current => _run is { } run && !run.Grounds.Values.Any(m => m.Closing) ? run : null;
+    internal Run? Current => _run is { } run && !run.Land.Closing && !run.Grounds.Values.Any(g => g.Copy.Closing) ? run : null;
 
     /// <summary>The state of the war, as the log names it</summary>
     internal string State => Current is { } run ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up" : "no war";
@@ -76,24 +84,36 @@ internal sealed partial class KingdomWarService
         if (Current is not null) return Texts.KingdomWar.AlreadyOpen;
         if (services.GetRequiredService<IWorld>() is not World.World world) return Texts.KingdomWar.NoGround;
         if (world.Copies.Any(c => c.ForWar)) return Texts.KingdomWar.StillClosing;
-        var grounds = new Dictionary<EEmpire, Map>();
-        foreach (var (kingdom, _) in Kingdoms(file))
+        var copies = new List<Map>();
+        var grounds = new Dictionary<EEmpire, KingdomGround>();
+        foreach (var (kingdom, access) in Kingdoms(file))
         {
-            var ground = Ground(file, kingdom);
-            if (world.MakeCopy(ground.Map!, war: true) is not { } copy)
-            {
-                foreach (var made in grounds.Values) made.Closing = true;
-                return Texts.KingdomWar.NoGround;
-            }
-
-            copy.IdleLimit = TimeSpan.FromHours(6); // an empty ground waits for its kingdom: staff ends a war
-            copy.Rules = new WarGroundRules(Options);
-            grounds[kingdom] = copy;
+            if (Copy(access.Map!) is not { } copy) return GiveUp();
+            var ground = new KingdomGround(kingdom, copy, access, this, Options);
+            copy.Rules = ground;
+            if (world.GetMapByName(access.Map!) is not Map original || !ground.Fill(original)) return GiveUp();
+            grounds[kingdom] = ground;
         }
 
-        _run = new Run(grounds);
+        if (Copy(file.HolyLand!.Map!) is not { } land) return GiveUp();
+        land.Rules = new WarGroundRules(Options);
+        _run = new Run(grounds, land, Time.GetTimestamp());
         Tell(Texts.KingdomWar.Opened);
         return null;
+
+        Map? Copy(string map)
+        {
+            if (world.MakeCopy(map, war: true) is not { } copy) return null;
+            copy.IdleLimit = TimeSpan.FromHours(6); // an empty ground waits for its kingdom: the war ends by itself or by staff
+            copies.Add(copy);
+            return copy;
+        }
+
+        Text GiveUp()
+        {
+            foreach (var made in copies) made.Closing = true;
+            return Texts.KingdomWar.NoGround;
+        }
     }
 
     /// <summary>No more sign-ups. Who signed up may still come back</summary>
@@ -110,7 +130,7 @@ internal sealed partial class KingdomWarService
     internal Text? Stop()
     {
         if (Current is not { } run) return Texts.KingdomWar.NotOpen;
-        foreach (var ground in run.Grounds.Values) ((WarGroundRules)ground.Rules!).Ended = true; // nobody logs in there again
+        foreach (var map in run.Maps) ((WarGroundRules)map.Rules!).Ended = true; // nobody logs in there again
         _ending.Add(run);
         _run = null;
         Tell(Texts.KingdomWar.Over);
@@ -162,6 +182,12 @@ internal sealed partial class KingdomWarService
             return;
         }
 
+        if (!ground.Shut)
+        {
+            player.SendText(ground.Out ? Texts.KingdomWar.KingdomOut : Texts.KingdomWar.GateOpened);
+            return;
+        }
+
         if (fighter is not { HasPlace: true } && run.Of(player.Empire) >= Options.Places)
         {
             player.SendText(Texts.KingdomWar.Full);
@@ -169,8 +195,10 @@ internal sealed partial class KingdomWarService
         }
 
         var start = Ground(file, player.Empire).Entry!;
-        var spot = DungeonManager.Corner(ground, start.X, start.Y);
-        if (world.Enter(id, ground, spot, (player.PositionX, player.PositionY)) is null) return;
+        var spot = DungeonManager.Corner(ground.Copy, start.X, start.Y);
+        if (world.Enter(id, ground.Copy, spot, (player.PositionX, player.PositionY)) is not { } place) return;
+        var restart = gameOptions.Value.Restart;
+        place.Restart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds), HereAllowed: false);
         player.EnterCopy(spot.X, spot.Y);
         if (player.WarpTo is null)
         {
@@ -182,27 +210,13 @@ internal sealed partial class KingdomWarService
         else (fighter.HasPlace, fighter.AwaySince) = (true, null);
     }
 
-    /// <summary>Once a tick while a copy exists: who is away loses his place in time, and an ended war sends at most 20 home</summary>
-    internal void Update()
-    {
-        if (services.GetRequiredService<IWorld>() is not World.World world) return;
-        if (Current is { } run) GivePlacesBack(world, run);
-        for (var i = _ending.Count - 1; i >= 0; i--)
-        {
-            if (SendHome(world, _ending[i])) continue;
-            foreach (var ground in _ending[i].Grounds.Values) ground.Closing = true;
-            _ending.RemoveAt(i);
-        }
-    }
-
     private void GivePlacesBack(World.World world, Run run)
     {
         var limit = TimeSpan.FromMinutes(Options.AwayMinutes);
         foreach (var fighter in run.Fighters.Values)
         {
             if (!fighter.HasPlace) continue;
-            var ground = run.Grounds[fighter.Kingdom];
-            if (world.GetPlayerByPid(fighter.Character) is PlayerEntity { LeftTheGame: false } player && player.Map == ground)
+            if (world.GetPlayerByPid(fighter.Character) is PlayerEntity { LeftTheGame: false, Map: Map on } && run.Maps.Contains(on))
             {
                 fighter.AwaySince = null;
             }
@@ -213,28 +227,28 @@ internal sealed partial class KingdomWarService
             else if (Time.GetElapsedTime(since) >= limit)
             {
                 fighter.HasPlace = false;
-                if (world.PlaceOf(fighter.Character)?.Map == ground) world.RemovePlace(fighter.Character); // his next login is where he came from
+                if (world.PlaceOf(fighter.Character) is { } place && run.Maps.Contains(place.Map))
+                    world.RemovePlace(fighter.Character); // his next login is where he came from
             }
         }
     }
 
-    /// <summary>At most 20 of an ended war go back where they came from; false when nobody is left to send</summary>
+    /// <summary>At most 20 of an ended war go back where they came from, the ones who are away among them; false when nobody is left to send</summary>
     private static bool SendHome(World.World world, Run run)
     {
         var (budget, left) = (Quiz.QuizService.MovedPerTick, false);
         foreach (var fighter in run.Fighters.Values)
         {
-            var ground = run.Grounds[fighter.Kingdom];
-            if (world.PlaceOf(fighter.Character)?.Map != ground) continue;
+            if (world.PlaceOf(fighter.Character)?.Map is not { } ground || !run.Maps.Contains(ground)) continue;
             var player = world.GetPlayerByPid(fighter.Character) as PlayerEntity;
             if (player is { LeftTheGame: true }) player = null;
-            if (player is not null && (budget == 0 || player.WarpTo is not null || player.SpawnedOn != ground))
+            if (budget == 0 || (player is not null && (player.WarpTo is not null || player.SpawnedOn != ground)))
             {
                 left = true; // a later tick
                 continue;
             }
 
-            if (player is not null) budget--;
+            budget--;
             world.RemovePlace(fighter.Character);
             player?.LeaveToExit();
         }
@@ -246,7 +260,8 @@ internal sealed partial class KingdomWarService
     internal int Inside(Run run, EEmpire kingdom)
     {
         var world = services.GetRequiredService<IWorld>();
-        return run.Fighters.Values.Count(f => f.Kingdom == kingdom && world.GetPlayerByPid(f.Character)?.Map == run.Grounds[kingdom]);
+        return run.Fighters.Values.Count(f => f.Kingdom == kingdom && world.GetPlayerByPid(f.Character)?.Map is { } map &&
+            (map == run.Land || map == run.Grounds[kingdom].Copy));
     }
 
     private static IEnumerable<(EEmpire, AccessGround)> Kingdoms(KingdomWarFile file) =>

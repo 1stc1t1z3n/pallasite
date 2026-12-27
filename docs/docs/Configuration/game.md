@@ -739,7 +739,7 @@ The totals of consumables and of yang picked up (one line per player and minute)
 
 ## The kingdom war
 
-Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms can sign up and gather on their access grounds; monsters, fights and the end come later.
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds and open their gates to the Holy Land; the fights there and the end come later.
 Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|
@@ -760,6 +760,9 @@ Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `stat
 
 Other limits: `RoundPoints` 1 to 10000, `Falls` 1 to 20. The file is at most 1 MB. Its maps are in `Game:Maps:Closed`, are no map a kingdom starts on and
 no dungeon's; the Holy Land's map is not an access ground's. Everything that stands somewhere stands on ground that can be walked, and `keyItem` is no dungeon's key.
+
+An access ground with no `monsters` takes its map's own regen files (`regen.txt`, `stone.txt`, `boss.txt`, `npc.txt`), with their counts and times,
+as a map of the world does; the start refuses a map with none. The boss and the seal are always those of `kingdom-war.json`.
 
 `kingdom-war.json` (places are meters from the corner of the map; `count` is 1 if left out):
 

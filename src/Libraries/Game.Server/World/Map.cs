@@ -284,6 +284,7 @@ public class Map : IMap, IMovementTerrain
         _events = original._events;
         _ownershipTime = original._ownershipTime;
         _dynamicMinFactor = original._dynamicMinFactor;
+        (_classic, _maxLeaderless, _spreadClocks) = (original._classic, original._maxLeaderless, original._spreadClocks); // for a copy that keeps the regen clocks
         Name = original.Name;
         Position = original.Position;
         Width = original.Width;
@@ -412,7 +413,26 @@ public class Map : IMap, IMovementTerrain
 
         NoteNothingWithoutExperience();
 
-        // Populate map
+        Populate();
+    }
+
+    /// <summary>
+    /// A copy whose monsters are the map's own: the places the world's map loaded from its regen files, with the same count and clock. Nothing is
+    /// read again. Only on the tick
+    /// </summary>
+    internal void FillAsTheMap(Map original)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        _ownRegen = true;
+        _spawnPoints.AddRange(original._spawnPoints.Select(p => p.Fresh()));
+        Populate();
+    }
+
+    /// <summary>A copy that keeps the clocks of the regen files, as a map of the world does</summary>
+    private bool _ownRegen;
+
+    private void Populate()
+    {
         _spawnFailures = 0;
         _populating = true;
         foreach (var spawnPoint in _spawnPoints)
@@ -422,7 +442,7 @@ public class Map : IMap, IMovementTerrain
         }
 
         _populating = false;
-        if (_classic && Number == 0) StartClassicClocks();
+        if (_classic && (Number == 0 || _ownRegen)) StartClassicClocks();
         if (_spawnFailures > 0)
         {
             _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
@@ -1038,7 +1058,7 @@ public class Map : IMap, IMovementTerrain
     private static int _classicWarned;
 
     /// <summary>The place has a clock of its own (<see cref="RespawnOptions.Classic"/>): it fills what is missing every <c>time</c> seconds, so a group does not come back by itself</summary>
-    internal bool UsesClassicClock(SpawnPoint? spawnPoint) => _classic && Number == 0 && spawnPoint is { RespawnTime: > 0 };
+    internal bool UsesClassicClock(SpawnPoint? spawnPoint) => _classic && (Number == 0 || _ownRegen) && spawnPoint is { RespawnTime: > 0 };
 
     /// <summary>
     /// A clock for each place with a time: every <c>time</c> seconds from its own start. The starts are within 16 s of the map's start, or each a

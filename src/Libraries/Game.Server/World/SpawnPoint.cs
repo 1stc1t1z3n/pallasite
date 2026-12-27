@@ -25,6 +25,14 @@ public class SpawnPoint
 
     /// <summary>The classic respawn: groups of this place that lost their leader and still have monsters (null: none)</summary>
     internal List<MonsterGroup>? Leaderless { get; set; }
+    /// <summary>The same line of a regen file for a copy of the map: nothing stands on it yet</summary>
+    internal SpawnPoint Fresh()
+    {
+        var point = (SpawnPoint)MemberwiseClone();
+        (point.CurrentGroup, point.Leaderless, point.NoGround, point.NextNoGroundLog) = (null, null, false, default);
+        return point;
+    }
+
     public short Chance { get; set; }
     public short MaxAmount { get; set; }
 }

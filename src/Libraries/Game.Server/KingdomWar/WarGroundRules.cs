@@ -5,8 +5,8 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.KingdomWar;
 
-/// <summary>What a war ground asks of the world. So far the level at a login, and that a fall costs nothing</summary>
-internal sealed class WarGroundRules(KingdomWarOptions options) : ICopyRules
+/// <summary>What a war ground asks of the world: the level at a login, and that a fall costs nothing. The Holy Land has these; an access ground adds its own</summary>
+internal class WarGroundRules(KingdomWarOptions options) : ICopyRules
 {
     /// <summary>A level gained on the grounds changes nothing, so only one that is now under the war's levels is sent home</summary>
     public bool Admits(PlayerEntity player) => !Ended && player.GetPoint(EPoint.LEVEL) >= options.MinLevel;
@@ -20,11 +20,11 @@ internal sealed class WarGroundRules(KingdomWarOptions options) : ICopyRules
 
     public int? DeathLossPercent => 0;
 
-    public void MonsterDied(MonsterEntity monster)
+    public virtual void MonsterDied(MonsterEntity monster)
     {
     }
 
-    public void PlayerDied(PlayerEntity player)
+    public virtual void PlayerDied(PlayerEntity player)
     {
     }
 

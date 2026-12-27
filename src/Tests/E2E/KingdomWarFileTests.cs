@@ -38,17 +38,21 @@ public class KingdomWarFileTests
         }
     }
 
-    private static string Ground(string at) => $$"""
-        { "map": "{{Access}}", "entry": {{{at}}}, "monsters": [ { "monster": {{TestServer.WildDog}}, {{at}} } ],
-          "boss": { "monster": {{TestServer.WildDog}}, {{at}} }, "seal": { "npc": {{Seal}}, {{at}} } }
-        """;
+    private static string Ground(string at, bool listed)
+    {
+        var monsters = listed ? $$""" "monsters": [ { "monster": {{TestServer.WildDog}}, {{at}} } ],""" : "";
+        return $$"""
+            { "map": "{{Access}}", "entry": {{{at}}},{{monsters}}
+              "boss": { "monster": {{TestServer.WildDog}}, {{at}} }, "seal": { "npc": {{Seal}}, {{at}} } }
+            """;
+    }
 
-    internal static string Json()
+    internal static string Json(bool listed = true)
     {
         var at = $"\"x\": {MeterX}, \"y\": {MeterY}";
         return $$"""
             { "npc": {{Administrator}}, "keyItem": {{TestServer.UselessItem}},
-              "access": { "shinsoo": {{Ground(at)}}, "chunjo": {{Ground(at)}}, "jinno": {{Ground(at)}} },
+              "access": { "shinsoo": {{Ground(at, listed)}}, "chunjo": {{Ground(at, listed)}}, "jinno": {{Ground(at, listed)}} },
               "holyLand": { "map": "{{Holy}}", "start": { "shinsoo": {{{at}}}, "chunjo": {{{at}}}, "jinno": {{{at}}} },
                 "monsters": [ { "monster": {{TestServer.WildDog}}, {{at}} } ], "respawnSeconds": 90, "boss": { "monster": {{TestServer.WildDog}}, {{at}} } } }
             """;

@@ -64,7 +64,7 @@ internal sealed record KingdomWarFile(uint Npc, uint KeyItem, KingdomSpots<Acces
             if (ground is null) return $"{name} is missing";
             if (string.IsNullOrWhiteSpace(ground.Map)) return $"{name}.map is missing";
             if (Spot($"{name}.entry", ground.Entry?.X, ground.Entry?.Y) is { } entry) return entry;
-            if (Spawns($"{name}.monsters", ground.Monsters) is { } monsters) return monsters;
+            if (ground.Monsters is not null && Spawns($"{name}.monsters", ground.Monsters) is { } monsters) return monsters; // left out: the map's own regen
             if (Spawn($"{name}.boss", ground.Boss) is { } boss) return boss;
             if (ground.Boss!.Count != 1) return $"{name}.boss is one monster: leave count out";
             if (ground.Seal is not { Npc: > 0 } seal) return $"{name}.seal.npc is missing";

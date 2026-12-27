@@ -64,7 +64,14 @@ internal sealed partial class KingdomWarService(ILogger<KingdomWarService> logge
         {
             var map = MapOf($"{name}.map", ground!.Map!);
             Walkable(map, $"{name}.entry", ground.Entry!.X, ground.Entry.Y);
-            foreach (var spawn in ground.Monsters!) Monster(map, $"{name}.monsters", spawn!);
+            if (ground.Monsters is null)
+            {
+                if (map.SpawnPoints.Count == 0) throw Fault($"{name}: it lists no monsters and {map.Name} has no regen files of its own");
+            }
+            else
+            {
+                foreach (var spawn in ground.Monsters!) Monster(map, $"{name}.monsters", spawn!);
+            }
             Monster(map, $"{name}.boss", ground.Boss!);
             Person($"{name}.seal.npc", ground.Seal!.Npc);
             Walkable(map, $"{name}.seal", ground.Seal.X, ground.Seal.Y);

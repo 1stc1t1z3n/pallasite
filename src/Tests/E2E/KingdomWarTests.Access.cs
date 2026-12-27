@@ -1,0 +1,205 @@
+using AwesomeAssertions;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Packets;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>The access grounds (CG-13, KW-3): the boss and its key, the seal and the gate, the access time, a fall there and the monsters of a regen file</summary>
+public partial class KingdomWarTests
+{
+    private static KingdomGroundView Ground(TestServer server, EEmpire kingdom) => new(War(server).Current!.Grounds[kingdom].Copy,
+        War(server).Current!.Grounds[kingdom].Boss!, War(server).Current!.Grounds[kingdom].Seal!);
+
+    private sealed record KingdomGroundView(Map Map, MonsterEntity Boss, MonsterEntity Seal);
+
+    private static ItemInstanceView? Key(TestServer server, string name) => Of(server, name).Keys?.Keys.Select(k => new ItemInstanceView(k.Window, (ushort)k.Position)).FirstOrDefault();
+
+    private sealed record ItemInstanceView(Pallasite.API.Game.Types.Items.WindowType Window, ushort Position);
+
+    private static List<GroundItem> KeysDown(TestServer server, EEmpire kingdom) =>
+        War(server).Current!.Grounds[kingdom].Copy.Entities.OfType<GroundItem>().Where(g => !g.Gone && g.KeyOf is not null).ToList();
+
+    private static async Task KillBossAsync(TestServer server, string name, EEmpire kingdom, CancellationToken ct)
+    {
+        await server.WaitOnTheTickAsync(() => Of(server, name).Map!.GetEntity(Ground(server, kingdom).Seal.Vid) is not null, "the ground filled", ct);
+        await server.OnTheTickAsync(() => Ground(server, kingdom).Boss.Damage(Of(server, name), EDamageType.NORMAL, 1_000_000));
+    }
+
+    private static async Task GiveToSealAsync(TestServer server, HeadlessClient bot, string name, EEmpire kingdom, CancellationToken ct)
+    {
+        var (seal, key) = await server.ReadAsync(() => (Ground(server, kingdom).Seal.Vid, Key(server, name)!));
+        await bot.SendAsync(new ItemGive { TargetVid = seal, Window = key.Window, Position = key.Position, Count = 1 }, ct);
+    }
+
+    [Fact]
+    public async Task TheBossGivesTheKey_AndTheSealMovesThatKingdomAloneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        var red = await EnterAsync(server, "Guerreiro1", ct);
+        await using var low = await EnterAsync(server, "Guerreiro2", ct);
+        await using var late = await EnterAsync(server, "Guerreiro3", ct);
+        await using var yellow = await EnterAsync(server, "Guerreiro4", ct, kingdom: EEmpire.CHUNJO);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, red, "Guerreiro1", npc, ct);
+        await GoInAsync(server, low, "Guerreiro2", npc, ct);
+        await GoInAsync(server, yellow, "Guerreiro4", npc, ct);
+
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await server.WaitOnTheTickAsync(() => Key(server, "Guerreiro1") is not null, "the key in the bag of who killed the boss", ct);
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro2").SetPoint(EPoint.LEVEL, 2));
+        await GiveToSealAsync(server, red, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await SaidAsync(yellow, Pt(Texts.KingdomWar.Gate, "Shinsoo", "Chunjo, Jinno"), ct);
+
+        // admitted no more from the moment the key is on the seal
+        await AskAsync(late, npc, ct);
+        await SaidAsync(late, Pt(Texts.KingdomWar.GateOpened), ct);
+
+        await server.FollowWarpAsync("guerreiro1", red, "Guerreiro1", ct);
+        await server.FollowWarpAsync("guerreiro2", low, "Guerreiro2", ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro1").Map == War(server).Current!.Land, "on the Holy Land", ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro2").Map!.Name == TestServer.MapName, "under the war's levels at the gate: home", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Guerreiro4").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.CHUNJO].Copy, "its gate is shut");
+            Of(server, "Guerreiro1").Keys.Should().BeNullOrEmpty();
+            KeysDown(server, EEmpire.SHINSOO).Should().BeEmpty("a key that opened its gate does not come again");
+        });
+
+        // a logout on the Holy Land comes back there
+        await red.DisposeAsync();
+        var (again, _) = await server.EnterGameAsync("guerreiro1", "Guerreiro1", ct);
+        await using var back = again;
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Land));
+    }
+
+    [Fact]
+    public async Task AFallSendsToTheVillage_AndTheKeyLiesAtTheBossForTheKingdomAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        await using var one = await EnterAsync(server, "Guerreiro1", ct);
+        var two = await EnterAsync(server, "Guerreiro2", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, one, "Guerreiro1", npc, ct);
+        await GoInAsync(server, two, "Guerreiro2", npc, ct);
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Die());
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1, "the key at the boss's place", ct);
+        await server.OnTheTickAsync(async () =>
+        {
+            Of(server, "Guerreiro1").Keys.Should().BeNullOrEmpty();
+            await Of(server, "Guerreiro2").PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]);
+            Key(server, "Guerreiro2").Should().NotBeNull();
+        });
+
+        // a logout takes it from the bag and it lies at the boss's place again
+        await two.DisposeAsync();
+        await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1, "the key back", ct);
+
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Restart.HereAllowed.Should().BeFalse("no restart on the spot there"));
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Revive(town: true));
+        await server.FollowWarpAsync("guerreiro1", one, "Guerreiro1", ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro1").Map!.Name == TestServer.MapName, "home", ct);
+        await GoInAsync(server, one, "Guerreiro1", npc, ct); // the gate is still shut
+
+        // logging out dead there is a fall too: home at the next login
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Die());
+        await one.DisposeAsync();
+        var (again, _) = await server.EnterGameAsync("guerreiro1", "Guerreiro1", ct);
+        await using var back = again;
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Guerreiro1").Map!.Name.Should().Be(TestServer.MapName);
+            Of(server, "Guerreiro1").Dead.Should().BeFalse();
+        });
+    }
+
+    [Fact]
+    public async Task AGateStillShutAtTheAccessTime_PutsItsKingdomOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        await using var red = await EnterAsync(server, "Guerreiro1", ct);
+        await using var yellow = await EnterAsync(server, "Guerreiro2", ct, kingdom: EEmpire.CHUNJO);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, red, "Guerreiro1", npc, ct);
+        await GoInAsync(server, yellow, "Guerreiro2", npc, ct);
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await GiveToSealAsync(server, red, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await server.FollowWarpAsync("guerreiro1", red, "Guerreiro1", ct);
+
+        clock.Advance(TimeSpan.FromMinutes(16));
+        await server.FollowWarpAsync("guerreiro2", yellow, "Guerreiro2", ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro2").Map!.Name == TestServer.MapName, "its kingdom is out", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var run = War(server).Current!;
+            run.Grounds[EEmpire.CHUNJO].Out.Should().BeTrue();
+            run.Grounds[EEmpire.SHINSOO].Out.Should().BeFalse();
+            Of(server, "Guerreiro1").Map.Should().BeSameAs(run.Land);
+        });
+        await AskAsync(yellow, npc, ct);
+        await SaidAsync(yellow, Pt(Texts.KingdomWar.KingdomOut), ct);
+    }
+
+    [Fact]
+    public async Task AStopSendsAtMostTwentyHomeATickAsync()
+    {
+        await using var server = await StartAsync();
+        await server.OnTheTickAsync(() =>
+        {
+            var war = War(server);
+            war.Open().Should().BeNull();
+            var run = war.Current!;
+            var world = (World)server.World;
+            var ground = run.Grounds[EEmpire.SHINSOO].Copy;
+            var at = ((int)ground.Position.X + 10_000, (int)ground.Position.Y + 10_000);
+            for (var pid = 1000u; pid < 1021; pid++)
+            {
+                run.Fighters[Guid.NewGuid()] = new Pallasite.Game.KingdomWar.KingdomWarService.Fighter(pid, EEmpire.SHINSOO);
+                world.Enter(pid, ground, at, at).Should().NotBeNull();
+            }
+
+            war.Stop().Should().BeNull();
+            war.Update();
+            Enumerable.Range(1000, 21).Count(pid => world.PlaceOf((uint)pid) is not null).Should().Be(1);
+            ground.Closing.Should().BeFalse("one is still to go");
+            war.Update();
+            Enumerable.Range(1000, 21).Count(pid => world.PlaceOf((uint)pid) is not null).Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task AGroundWithNoMonstersListed_HasItsMapsRegenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(regen: $"m\t100\t100\t2\t2\t0\t0\t5s\t100\t1\t{TestServer.WildDog}\nm\t200\t200\t2\t2\t0\t0\t5s\t100\t1\t{TestServer.WildDog}\n");
+        await server.OnTheTickAsync(() => War(server).Open().Should().BeNull());
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Grounds.Values.All(g => g.Copy.Entities.OfType<MonsterEntity>().Count() == 4),
+            "two of the regen file, the boss and the seal on each ground", ct);
+
+        // and they come back, as on a map of the world
+        await server.OnTheTickAsync(() =>
+        {
+            var copy = War(server).Current!.Grounds[EEmpire.SHINSOO].Copy;
+            copy.SpawnPoints.Should().HaveCount(2);
+            copy.UsesClassicClock(copy.SpawnPoints[0]).Should().Be(server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Respawn.Classic);
+        });
+    }
+}

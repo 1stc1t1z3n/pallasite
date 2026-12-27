@@ -20,19 +20,20 @@ using Xunit;
 namespace E2E;
 
 /// <summary>A war that is on (CG-13, KW-2): the call, the sign-up, the access grounds and the stop</summary>
-public class KingdomWarTests
+public partial class KingdomWarTests
 {
     private const uint Administrator = KingdomWarFileTests.Administrator;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(int places = 66, TimeProvider? clock = null)
+    private static async Task<TestServer> StartAsync(int places = 66, TimeProvider? clock = null, string? regen = null)
     {
         var server = new TestServer
         {
             Npcs = [Administrator, KingdomWarFileTests.Seal],
-            KingdomWar = KingdomWarFileTests.Json(),
+            KingdomWar = KingdomWarFileTests.Json(listed: regen is null),
+            DataFiles = regen is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [$"maps/{KingdomWarFileTests.Access}/regen.txt"] = regen },
             MoreMaps = KingdomWarFileTests.WarMaps,
             ReplaceServices = services =>
             {
@@ -44,6 +45,7 @@ public class KingdomWarTests
                 o.Dungeons.AbsentSeconds = 10; // a war's places outlast it
                 o.KingdomWar.Enabled = true;
                 o.KingdomWar.Places = places;
+                o.KingdomWar.GateSeconds = 1;
                 (o.KingdomWar.MinLevel, o.KingdomWar.MaxLevel) = (3, 4); // the seed has five levels
                 o.Maps.Closed = [KingdomWarFileTests.Access, KingdomWarFileTests.Holy];
             },
@@ -121,8 +123,8 @@ public class KingdomWarTests
         {
             var run = War(server).Current!;
             run.Fighters.Should().HaveCount(2);
-            Of(server, "Guerreiro1").Map.Should().BeSameAs(run.Grounds[EEmpire.SHINSOO]);
-            Of(server, "Guerreiro2").Map.Should().BeSameAs(run.Grounds[EEmpire.CHUNJO], "each kingdom has its own ground");
+            Of(server, "Guerreiro1").Map.Should().BeSameAs(run.Grounds[EEmpire.SHINSOO].Copy);
+            Of(server, "Guerreiro2").Map.Should().BeSameAs(run.Grounds[EEmpire.CHUNJO].Copy, "each kingdom has its own ground");
             Of(server, "Novato").Map.Should().BeSameAs(town);
         });
 
@@ -176,14 +178,14 @@ public class KingdomWarTests
         var (back, _) = await server.EnterGameAsync("guerreiro", "Guerreiro1", ct);
         await server.OnTheTickAsync(() =>
         {
-            Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.SHINSOO]);
+            Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.SHINSOO].Copy);
             Of(server, "Guerreiro1").SetPoint(EPoint.LEVEL, 3); // the lowest of the war's levels is in
         });
         await back.DisposeAsync();
         var (again, _) = await server.EnterGameAsync("guerreiro", "Guerreiro1", ct);
         await server.OnTheTickAsync(() =>
         {
-            Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.SHINSOO]);
+            Of(server, "Guerreiro1").Map.Should().BeSameAs(War(server).Current!.Grounds[EEmpire.SHINSOO].Copy);
             Of(server, "Guerreiro1").SetPoint(EPoint.LEVEL, 2);
         });
 
