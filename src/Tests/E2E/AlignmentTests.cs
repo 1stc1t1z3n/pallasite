@@ -91,6 +91,29 @@ public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer
         saved!.Alignment.Should().Be(0);
     }
 
+    [Fact]
+    public async Task TwoZenBeansAtOnce_At300Short_EndAtZero_AndOneIsKeptAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("doisfeijoes", "DoisFeijoes", ct);
+        await using var _ = bot;
+        var player = (Pallasite.Game.World.Entities.PlayerEntity)server.Player("DoisFeijoes");
+        await server.OnTheTickAsync(() => player.AddAlignment(-3000 - player.Alignment));
+        var first = await server.GiveItemAsync(player, TestServer.ZenBean);
+        var second = await server.GiveItemAsync(player, TestServer.ZenBean);
+
+        // both started in one tick: the second before the first is written
+        Task one = Task.CompletedTask, two = Task.CompletedTask;
+        await server.OnTheTickAsync(() => (one, two) = (player.EatZenBeanAsync(first), player.EatZenBeanAsync(second)));
+        await Task.WhenAll(one, two).WaitAsync(TestServer.ConditionTimeout, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Alignment.Should().Be(0);
+            player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.ZenBean);
+        });
+    }
+
     /// <summary>The rank of a real player in a real server raises the chance of the items of a kill by its step, and the setting turns it off</summary>
     [Fact]
     public async Task ThePositiveRank_RaisesTheChanceOfTheItemsOfAKill_AndTheSettingTurnsItOffAsync()

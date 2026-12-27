@@ -3449,8 +3449,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             return;
         }
 
-        var gain = Math.Min(5000, -Player.Alignment);
-        await UseOneAsync(bean, effect: () => AddAlignment(gain), undo: () => AddAlignment(-gain));
+        // worked out where it is given. It cannot be 0 there: nothing yields between the check above and the effect (in a write
+        // unit the item's row is only queued), and another bean meanwhile already finds the rank this one raised
+        var gain = 0;
+        await UseOneAsync(bean, effect: () =>
+        {
+            gain = Math.Clamp(-Player.Alignment, 0, 5000);
+            AddAlignment(gain);
+        }, undo: () => AddAlignment(-gain));
         this.SendText(Texts.Items.ZenBeanEaten, (gain + 9) / 10); // the shown points are whole
     }
 
