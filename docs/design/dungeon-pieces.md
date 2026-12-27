@@ -143,15 +143,16 @@ Closing an object counts as one cast on a member for [taking part](party-taking-
 Our choice for a floor that never empties: **each line of `spawn` comes back by itself**, `backAfterSeconds` (1 to 3600) after the last monster it put has fallen, at its own place and with its own time.
 Without the field a line is put once, as today. `waves` stay as they are, for the dungeons that have them.
 
-- What comes back is an ordinary monster: its drops, its experience, and quests count it. The clock of P11 or of the run is what ends it.
-- Never more alive than the phase put at the start, so there is no field to be full.
+- What comes back is an ordinary monster: its drops, its experience, and quests count it. A phase with such a line has a clock of its own (P11): the start refuses it without `limitSeconds`. The shared first floor will be the one exception, when it is built.
+- Never more alive than the phase put at the start, and never over the limit at once: a line that does not fit waits (a boss's calls take room too).
+- Nothing comes back on top of a player: with somebody within 5 paces of its point the line waits 5 seconds, at most 3 times, and then it is put anyway.
 - Such a phase ends by `used`, by `killed` with the vnum of a line that does not come back, or by `kills`. `Why()` refuses it with `killed: all`.
 - **For the build:** one deadline for each line, looked at in the run's own once-a-second update; nothing goes on the event queue, for a line or for a monster.
 - A monster knows its line by an index, and its death lowers that line's count of the living, with no lookup.
 - A place with no free ground at that moment moves the line's deadline 5 seconds later.
 
 **The limit of 60 monsters at once** (`MaxMonstersAtOnce`, groups counted) is too low for a floor of 40 to 50 groups. It becomes an option of the server, `Game:Dungeons:MaxMonstersAtOnce`, 60 by default
-and 300 at most. A realm passes test 28 with its own number before it raises it.
+and 300 at most. A realm passes test 28 with its own number before it raises it. The most dungeon monsters of a server are its copies times this limit.
 
 ### P4. Parts (later)
 

@@ -147,9 +147,12 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.AnswerQuestAsync(0, ct);
         await s.Bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestInfo>(q => q.CounterValue == 5, Timeout, ct);
 
-        // two claws are picked up and not handed over: nothing tells the quest, the once-a-second look does
+        // two claws are picked up and not handed over: nothing tells the quest, the once-a-second look does. A dungeon key of the same number is no claw
+        var key = new Pallasite.API.Core.Models.ItemInstance { ItemId = TestServer.QuestClaw, Count = 1, IsKey = true };
+        await server.OnTheTickAsync(() => s.Player.Bag.TryPlaceFirstFree(key));
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
         await s.Bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestInfo>(q => q.CounterValue == 3, Timeout, ct);
+        await server.OnTheTickAsync(() => s.Player.Bag.RemoveItem(key));
 
         // handed over: the claws leave the bag and are counted by the quest instead, so the line says 3 and never 1 (counted twice) or 5
         var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 2, Timeout, ct);

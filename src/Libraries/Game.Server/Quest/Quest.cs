@@ -6,6 +6,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -757,12 +758,7 @@ public abstract class Quest : IQuest
     private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
 
     /// <summary>How many of the item the player carries, without what a hand-over is taking now</summary>
-    private protected int Carried(uint item)
-    {
-        var sum = 0;
-        foreach (var held in Player.Inventory.Items) if (held.ItemId == item) sum += held.Count;
-        return Math.Max(0, sum - _taking);
-    }
+    private protected int Carried(uint item) => Math.Max(0, Player.Inventory.Items.CountOf(item) - _taking);
 
     /// <summary>
     /// Takes <paramref name="take"/> of a stack the player handed over and counts them in <paramref name="flag"/>, in one unit (the way a reward is paid): a stop
