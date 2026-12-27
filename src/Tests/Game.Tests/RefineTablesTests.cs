@@ -52,13 +52,15 @@ public class RefineTablesTests
             9110
             9111 stone
             9112 stone 5
+            9101 blessing
             """, (line, _) => skipped.Add(line));
 
         scrolls.Keys.Should().BeEquivalentTo(new uint[] { 9100, 9101, 9102, 9103, 9104, 9111 });
         scrolls[9102].Chances.Should().Equal(100);
         (scrolls[9102].MinLevel, scrolls[9102].MaxLevel).Should().Be((0, 3));
         scrolls[9104].Chances.Should().HaveCount(9);
-        skipped.Should().Equal(6, 7, 8, 9, 10, 11, 13);
+        skipped.Should().Equal(6, 7, 8, 9, 10, 11, 13, 14); // 14: its item has a rule already
+        scrolls[9101].Kind.Should().Be(RefineScrollKind.Destroy);
         scrolls[9111].Kind.Should().Be(RefineScrollKind.Stone);
     }
 

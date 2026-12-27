@@ -508,6 +508,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _reflectPercent = battle?.ReflectPercent ?? 100;
         _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
         _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
+        (_berserkAtFullK, _fearAtFullK) = (battle?.BerserkDamageTakenPercent ?? 25, battle?.FearPercent ?? 30);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
@@ -5742,6 +5743,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             ReviveProtected = false;
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
+        else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
