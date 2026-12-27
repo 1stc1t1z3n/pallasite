@@ -122,7 +122,8 @@ public sealed partial class QuizService
             return;
         }
 
-        var spot = DungeonManager.Corner(run.Hall, Options.Entry.X, Options.Entry.Y);
+        // after the close whoever comes is out, late or back again: he arrives in the stands
+        var spot = run.EntryOpen ? DungeonManager.Corner(run.Hall, Options.Entry.X, Options.Entry.Y) : InTheStands(run);
         var (id, account) = (player.Player.Id, player.Player.AccountId);
         if (world.Enter(id, run.Hall, spot, (player.PositionX, player.PositionY)) is null) return;
         player.EndForm(); // no transformation inside

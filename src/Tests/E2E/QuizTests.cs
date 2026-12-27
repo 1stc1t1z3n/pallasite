@@ -10,6 +10,7 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence.Entities;
@@ -90,6 +91,14 @@ public partial class QuizTests
         await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
     }
 
+    private static void ShouldStandInTheStands(TestServer server, string name)
+    {
+        var player = Of(server, name);
+        var (x, y) = DungeonManager.Corner((Map)player.SpawnedOn!, 0, 0);
+        (player.PositionX - x).Should().BeInRange(590 * 100, 610 * 100, name);
+        (player.PositionY - y).Should().BeInRange(610 * 100, 614 * 100, name);
+    }
+
     private static PlayerEntity Of(TestServer server, string name) => (PlayerEntity)server.Player(name);
 
     private static QuizService Service(TestServer server) => server.Services.GetRequiredService<QuizService>();
@@ -129,6 +138,7 @@ public partial class QuizTests
         await SaidAsync(staff, Pt(Texts.Quiz.EntryClosedAlready), ct);
         await GoInAsync(server, late, "Sabio2", keeper, Texts.Quiz.Watch, ct);
         await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().ContainSingle("who comes late only watches"));
+        await server.OnTheTickAsync(() => ShouldStandInTheStands(server, "Sabio2"));
         await staff.ChatAsync("/quiz status", ct);
         await SaidAsync(staff, Texts.Quiz.Status.Format(Language.Pt, Pt(Texts.Quiz.EntryIsClosed), 1, 1), ct);
 
@@ -137,6 +147,7 @@ public partial class QuizTests
         await server.FollowWarpAsync("sabio1", first, "Sabio1", ct);
         await GoInAsync(server, first, "Sabio1", keeper, Texts.Quiz.Watch, ct);
         await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().BeEmpty());
+        await server.OnTheTickAsync(() => ShouldStandInTheStands(server, "Sabio1"));
 
         // two stops at once: one ends it, the other gets a line
         await staff.ChatAsync("/quiz stop", ct);
