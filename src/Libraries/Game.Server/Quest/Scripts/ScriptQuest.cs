@@ -96,6 +96,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>He came in by a login. A step with an <c>on logout</c> that he is still in then was not left as it says: the server stopped, or his warp never ended</summary>
     private bool _stopped;
 
+    /// <summary><c>--play-quest</c> puts him in a state as he plays, not as he comes back: he was never away</summary>
+    internal void PlaysOn() => _stopped = false;
+
     private bool Warps => Player is PlayerEntity { WarpTo: not null };
 
     internal bool Rides => Player is PlayerEntity { MountVnum: not 0 };

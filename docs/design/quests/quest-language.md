@@ -318,7 +318,7 @@ A shipped quest that names what a realm does not have is left out with one line 
   > relog
   ```
 
-  `help` lists the commands; `back` takes the last one back. `--commands <file>` reads them from a file, where `expect <text>` makes a cheap test of a quest, and `--all-ways` walks every option and both ends of every draw from every state it reaches and prints the talks: what a proof-reader wants. It stops, and says so, at 500 states or 5,000 ways.
+  `help` lists the commands; `back` takes the last one back. `--commands <file>` reads them from a file, where `expect <text>` makes a cheap test of a quest, and `--all-ways` walks every option and both ends of every draw from every state it reaches and prints the talks: what a proof-reader wants. It names the steps it never came to and ends with 1, but for those that a `skip` in the file of `--commands` names. It stops, and says so, at 500 states or 5,000 ways.
 - **VS Code** (built): `tools/vscode-quests`, a grammar file for the colours, brackets and comments, plus a task that runs the check, so that faults are red lines and entries of the Problems list. No language server.
 - **Reload without a restart** is possible, with rules, and comes last: `/questreload` (staff) reads and checks the folder off the tick; any fault and nothing changes. Then, between two ticks, it changes a quest **only if no online player is in it or talking**, and lists those it did not. A player who is offline reads the new version at his login, exactly as after a restart. What binds items for the whole server (a new `drop`) still needs a restart.
 

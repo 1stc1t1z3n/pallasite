@@ -88,6 +88,7 @@ public static class QuestCheck
           Plays a script in the terminal, with no server, client or database: the player exists only here. 'help' lists what he can do.
           --commands <file>  the commands come from a file, one on each line: exit 1 at the first that cannot be done, or when an 'expect' is not met.
           --all-ways         every answer, both ends of every draw and every step, told at once. With --commands, the file first makes the player what he has to be (his path, his horse).
+                             Exit 1 when he never came to a step; 'skip <step>...' in that file names the ones that are for another player.
           --data             the realm's own items, monsters and experience; without it every number exists and has the name the script gives it.
         """;
 

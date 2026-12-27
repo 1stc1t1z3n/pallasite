@@ -27,6 +27,7 @@ internal static class QuestPlayTool
           state                 the step, what is saved, the panel and the bag
           back                  as if the last command had not been given
           expect <text>         a fault if what the last command showed has no such text (for a file of commands)
+          skip <step>...        only in the file for --all-ways: he need not come to these steps
           help, quit
         """;
 
@@ -106,19 +107,18 @@ internal static class QuestPlayTool
         private int _pages;
         private (string State, KeyValuePair<string, int>[] Flags) _saved = ("", []);
         private string[] _panel = [];
-        private Dictionary<uint, int> _bag = [];
-        private (uint Yang, uint Experience, byte Level, byte Horse) _has;
+        private (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) _has = ([], 0, 0, 0, 0);
 
         public QuestPlay Play => _play!;
 
         public async Task<bool> StartAsync(CancellationToken token)
         {
             _play?.Dispose();
-            (_pages, _saved, _panel, _bag) = (0, ("", []), [], []);
+            (_pages, _saved, _panel) = (0, ("", []), []);
             _play = await QuestPlay.StartAsync(file, options, seed, Say, token);
             if (_play is null) return false;
             _play.Dice.Told = Say;
-            _has = Has();
+            _has = _play.Holds;
             Say($"{_play.Script.Title.Pt} | {_play.Script.Title.En} ({_play.Script.Id}): a player of level {_has.Level}. 'help' lists what he can do");
             Report();
             return true;
@@ -171,28 +171,20 @@ internal static class QuestPlayTool
             return Play.Trouble();
         }
 
-        private (uint, uint, byte, byte) Has() => (Play.Player.Player.Gold, Play.Player.Player.Experience, Play.Player.Player.Level, Play.Player.Player.HorseLevel);
-
-        private string NameOf(uint item) => Play.Script.Names.FirstOrDefault(n => Array.IndexOf(n.Value, item) >= 0).Key ?? item.ToString(CultureInfo.InvariantCulture);
-
         /// <summary>What the last command changed: the pages, the step, what is saved, what he has and the panel</summary>
         private void Report()
         {
             for (; _pages < Play.Pages.Count; _pages++) foreach (var line in Written(Play.Pages[_pages])) Say(line);
-            var (saved, bag, has) = (Play.Saved, Play.Bag, Has());
+            var (saved, has) = (Play.Saved, Play.Holds);
             if (saved.State != _saved.State) Say($"[step] {(saved.State.Length == 0 ? "none" : saved.State)}");
             var before = _saved.Flags.ToDictionary();
             var now = saved.Flags.ToDictionary();
             foreach (var flag in now.Keys.Union(before.Keys).Order(StringComparer.Ordinal))
                 if (now.GetValueOrDefault(flag) != before.GetValueOrDefault(flag)) Say($"[saved] {flag} = {Play.Shown(flag, now.GetValueOrDefault(flag))}");
-            foreach (var item in bag.Keys.Union(_bag.Keys).Where(i => bag.GetValueOrDefault(i) != _bag.GetValueOrDefault(i))) Say($"[bag] {NameOf(item)} {bag.GetValueOrDefault(item) - _bag.GetValueOrDefault(item):+0;-0}");
-            if (has.Item1 != _has.Yang) Say($"[yang] {(long)has.Item1 - _has.Yang:+0;-0}");
-            if (has.Item3 != _has.Level) Say($"[level] {has.Item3}");
-            if (has.Item2 != _has.Experience) Say($"[experience] {(long)has.Item2 - _has.Experience:+0;-0}");
-            if (has.Item4 != _has.Horse) Say($"[horse] level {has.Item4}");
+            foreach (var line in Changed(Play.Script, _has, has)) Say(line);
             string[] panel = Play.IsAway ? _panel : [.. Play.Panel()];
             if (!panel.SequenceEqual(_panel)) Say($"[panel] {(panel.Length == 0 ? "empty" : string.Join("; ", panel))}");
-            (_saved, _bag, _has, _panel) = (saved, bag, has, panel);
+            (_saved, _has, _panel) = (saved, has, panel);
         }
 
         private void State()
@@ -201,9 +193,22 @@ internal static class QuestPlayTool
             Say($"[step] {(saved.State.Length == 0 ? "none" : saved.State)}");
             foreach (var (flag, value) in saved.Flags) Say($"[saved] {flag} = {Play.Shown(flag, value)}");
             Say($"[panel] {(_panel.Length == 0 ? "empty" : string.Join("; ", _panel))}");
-            Say($"[bag] {(_bag.Count == 0 ? "empty" : string.Join(", ", _bag.Select(i => $"{NameOf(i.Key)} {i.Value}")))}; {_has.Yang} yang, level {_has.Level}{(_has.Horse > 0 ? $", horse {_has.Horse}" : "")}");
+            Say($"[bag] {(_has.Bag.Count == 0 ? "empty" : string.Join(", ", _has.Bag.Select(i => $"{NameOf(Play.Script, i.Key)} {i.Value}")))}; {_has.Yang} yang, level {_has.Level}{(_has.Horse > 0 ? $", horse {_has.Horse}" : "")}");
             if (Play.Waits > 0) foreach (var line in Written(Play.Pages[^1])) Say(line);
         }
+    }
+
+    internal static string NameOf(ScriptDefinition script, uint item) => script.Names.FirstOrDefault(n => Array.IndexOf(n.Value, item) >= 0).Key ?? item.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>What he got and what was taken from him, a line for each</summary>
+    internal static IEnumerable<string> Changed(ScriptDefinition script, (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) had, (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) has)
+    {
+        foreach (var item in has.Bag.Keys.Union(had.Bag.Keys))
+            if (has.Bag.GetValueOrDefault(item) - had.Bag.GetValueOrDefault(item) is not 0 and var more) yield return $"[bag] {NameOf(script, item)} {more:+0;-0}";
+        if (has.Yang != had.Yang) yield return $"[yang] {(long)has.Yang - had.Yang:+0;-0}";
+        if (has.Level != had.Level) yield return $"[level] {has.Level}";
+        if (has.Experience != had.Experience) yield return $"[experience] {(long)has.Experience - had.Experience:+0;-0}";
+        if (has.Horse != had.Horse) yield return $"[horse] level {has.Horse}";
     }
 
     /// <summary>One command that does something to the player</summary>
@@ -232,7 +237,7 @@ internal static class QuestPlayTool
             case "dismount": return play.Ride(on: false);
             case "duel" when name.Length == 0 || number is > 0 and < 256: return play.Duel((byte)(name.Length == 0 ? play.Player.Player.Level : number));
             case "skill" when name.Length == 0 || number is > 0 and <= 10: return play.RaiseSkill(Math.Max(0, number));
-            case "bag" when name == "full": play.FillBag(); return null;
+            case "bag" when name == "full": return play.FillBag();
             case "bag" when name == "empty": play.EmptyBag(); return null;
             case "bag": return play.Put(name, count);
             case "horse" when number is >= 0 and <= 30: play.SetHorse((byte)number); return null;
@@ -270,19 +275,48 @@ internal static class QuestPlayTool
 
 /// <summary>
 /// <c>--play-quest ... --all-ways</c>: every answer to every question and both ends of every draw, from every state a player can be saved in, printed once each. In a state
-/// he talks to each person with a full pocket and with an empty one, uses each item, has the goals done, and comes back two days later
+/// he talks to each person with a full pocket and with an empty one, uses each item, has the goals done, and comes back two days later; what gives him an item is tried
+/// with a full bag too. The steps that he never came to are named at the end
 /// </summary>
-internal static class QuestWays
+internal static partial class QuestWays
 {
     private const int MaxPlays = 5_000, MaxStates = 500;
 
     /// <param name="Path">With <paramref name="Horse"/>: what a quest changes of a player that it may ask about later</param>
     private sealed record Node(string Name, QuestStateData[] Saved, TimeSpan Later, ESkillGroup Path = 0, byte Horse = 0);
 
-    private sealed record Way(Node From, string What, bool Rich, int[] Decisions);
+    /// <param name="Full">His bag is full, with none of these in it: they are what the same way gave him, and would join their like</param>
+    private sealed record Way(Node From, string What, bool Rich, int[] Decisions, uint[]? Full = null);
 
-    /// <param name="before">Commands that make the player what he is before anything is tried: his path, his horse</param>
-    /// <returns>Whether the script could be read and the commands done</returns>
+    /// <summary>A talk as it is told. The same one with other numbers (3 to go, 2 to go) is told once, with all of them</summary>
+    private sealed class Told(string? title, string[] lines)
+    {
+        private readonly List<SortedSet<string>> _numbers = [];
+
+        public string? Title => title;
+
+        public void Add(IEnumerable<string> same)
+        {
+            var i = 0;
+            foreach (var number in same.SelectMany(l => Number().Matches(l)).Select(m => m.Value))
+            {
+                if (_numbers.Count == i) _numbers.Add(new(Comparer<string>.Create((a, b) => a.Length != b.Length ? a.Length - b.Length : string.CompareOrdinal(a, b)))); // the shorter is the smaller
+                _numbers[i++].Add(number);
+            }
+        }
+
+        public IEnumerable<string> Lines()
+        {
+            var i = 0;
+            foreach (var line in lines) yield return Number().Replace(line, _ => _numbers[i++] is { Count: > 3 } many ? $"{many.Min}..{many.Max}" : string.Join(" or ", _numbers[i - 1]));
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d+(?:[.,]\d{3})*")]
+    private static partial System.Text.RegularExpressions.Regex Number();
+
+    /// <param name="before">Commands that make the player what he is before anything is tried: his path, his horse. <c>skip</c> names the steps that he need not come to</param>
+    /// <returns>Whether the script could be read, the commands done, and every step but those come to</returns>
     public static async Task<bool> PrintAsync(string file, QuestPlayOptions options, string[] before, Action<string> say, CancellationToken token)
     {
         var heard = new List<string>(); // the lines of the chat, and what the server would log
@@ -290,6 +324,14 @@ internal static class QuestWays
         if (server is null)
         {
             heard.ForEach(say);
+            return false;
+        }
+
+        var skipped = before.Where(l => Words(l)[0] == "skip").SelectMany(l => Words(l)[1..]).ToHashSet();
+        before = [.. before.Where(l => Words(l)[0] != "skip")];
+        if (skipped.FirstOrDefault(s => server.Script.StepNamed(s) is null) is { } none)
+        {
+            say($"! skip: there is no step '{none}'");
             return false;
         }
 
@@ -307,7 +349,8 @@ internal static class QuestWays
         var ways = new Stack<Way>();
         var nodes = new Queue<Node>([new Node("", [], default)]);
         var plays = 0;
-        var title = "";
+        string? title = null, noRoom = null;
+        var (told, alike, reached) = (new List<Told>(), new Dictionary<string, Told>(), new HashSet<string>());
         var named = new HashSet<string>();
         while (nodes.TryDequeue(out var node))
         {
@@ -317,11 +360,11 @@ internal static class QuestWays
                 if (!states.Add(look.Standing())) continue;
                 if (states.Count > MaxStates) break;
                 title = $"== {(node.Name.Length == 0 ? "before the start" : $"step {node.Name}")}{(look.Panel().ToArray() is { Length: > 0 } panel ? $" == {string.Join("; ", panel)}" : "")}";
-                if (named.Add(node.Name)) Title(); // each step is named; the same step in another state only when he reads something new there
-                string[] what = [.. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {h.Item} to {h.Person}") ?? [], "goals", "two days later"];
+                if (named.Add(node.Name)) Tell([]); // each step is named; the same step in another state only when he reads something new there
+                string[] what = [.. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later"];
                 foreach (var each in what.Reverse())
                 {
-                    if (each is not ("goals" or "two days later")) ways.Push(new Way(node, each, false, []));
+                    if (Words(each)[0] is "talk" or "use" or "hand") ways.Push(new Way(node, each, false, []));
                     ways.Push(new Way(node, each, true, []));
                 }
             }
@@ -331,14 +374,24 @@ internal static class QuestWays
         }
 
         if (states.Count > MaxStates || plays >= MaxPlays) say($"== it stops here: there are more than {MaxStates} states or {MaxPlays} ways");
-        return true;
+        foreach (var each in told)
+        {
+            if (each.Title is { } step) say(step);
+            foreach (var line in each.Lines()) say(line);
+        }
+
+        if (noRoom is not null) say($"! {noRoom}");
+        string[] never = [.. server.Script.Steps.Select(s => s.Name).Where(s => !reached.Contains(s) && !skipped.Contains(s))];
+        if (never.Length > 0) say($"! he never came to: {string.Join(", ", never)}. Say in the file of --commands what he needs to come there (his horse, his path, 'ride'), or 'skip' and the steps that are for another player");
+        return never.Length == 0 && noRoom is null;
 
         static string[] Words(string line) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        void Title()
+        Told Tell(string[] lines)
         {
-            if (title.Length > 0) say(title);
-            title = "";
+            told.Add(new Told(title, lines));
+            title = null;
+            return told[^1];
         }
 
         QuestPlay At(Node node, bool rich)
@@ -348,7 +401,7 @@ internal static class QuestWays
             play.Wait(node.Later);
             if (node.Path != 0 && node.Path != play.Player.Player.SkillGroup) play.ChoosePath(node.Path == ESkillGroup.BRANCH_A ? "a" : "b");
             if (node.Horse != 0 && node.Horse != play.Player.Player.HorseLevel) play.SetHorse(node.Horse);
-            if (node.Saved.Length > 0) play.ComeIn(node.Saved);
+            if (node.Saved.Length > 0) play.ComeIn(node.Saved, playing: true);
             foreach (var quest in play.Script.After) play.Finished(quest);
             heard.Clear();
             if (!rich) return play;
@@ -360,7 +413,15 @@ internal static class QuestWays
         void Play(Way way)
         {
             using var play = At(way.From, way.Rich);
+            if (way.Full is not null)
+            {
+                play.EmptyBag(way.Full);
+                if ((noRoom ??= play.FillBag()) is not null) return;
+            }
+
             heard.Clear();
+            var had = play.Holds;
+            play.State.Changed += state => reached.Add(state.Name); // also the ones he only passes through
             var (made, lines, path, page) = (new List<int>(), new List<string>(), new List<string>(), play.Pages.Count);
             play.Dice.Decides = (low, high) =>
             {
@@ -371,7 +432,7 @@ internal static class QuestWays
             var words = way.What.Split(' ');
             var wrong = words[0] switch
             {
-                "talk" => play.Talk(words[1]), "use" => play.Use(words[1]), "hand" => play.Hand(words[1], words[3]), "goals" => play.Reach(), _ => Later(),
+                "talk" => play.Talk(words[1]), "use" => play.Use(words[1]), "hand" => play.Hand(words[1], words[3]), "goals" => play.Reach(), "gets" => play.Ride(on: false), "is" => Elsewhere(), "leaves" => Relog(), _ => Later(),
             };
             if (wrong is not null) return;
             var cut = false;
@@ -405,14 +466,33 @@ internal static class QuestWays
 
             if (play.Trouble() is { } trouble) lines.Add($"! {trouble}");
             if (play.State.Name != way.From.Name) lines.Add($"[step] {(play.State.Name.Length == 0 ? "none" : play.State.Name)}");
+            reached.Add(play.State.Name);
+            var has = play.Holds;
+            lines.AddRange(QuestPlayTool.Changed(play.Script, had, has));
             if (lines.Count > 0 && printed.Add($"{way.From.Name}|{string.Join('|', path)}|{string.Join('\n', lines)}"))
             {
-                Title();
-                say($"-- {way.What}{string.Concat(path.Select(p => $" > {p}"))}{(way.Rich ? "" : " (with nothing in his bag)")}");
-                foreach (var line in lines) say(line);
+                lines.Insert(0, $"-- {way.What}{string.Concat(path.Select(p => $" > {p}"))}{(way.Full is not null ? " (with a full bag)" : way.Rich ? "" : " (with nothing in his bag)")}");
+                var same = $"{way.From.Name}|{string.Join(',', made)}|{Number().Replace(string.Join('\n', lines), "#")}";
+                if (!alike.TryGetValue(same, out var talk)) alike[same] = talk = Tell([.. lines]);
+                talk.Add(lines);
             }
 
+            uint[] got = [.. has.Bag.Where(i => i.Value > had.Bag.GetValueOrDefault(i.Key)).Select(i => i.Key)];
+            if (way.Full is null && got.Length > 0) ways.Push(way with { Decisions = [.. made], Full = got });
             if (!cut && !states.Contains(play.Standing())) nodes.Enqueue(new Node(play.State.Name, [play.State.ToData()], way.From.Later + (way.What == "two days later" ? TimeSpan.FromDays(2) : default), play.Player.Player.SkillGroup, play.Player.Player.HorseLevel));
+
+            string? Elsewhere()
+            {
+                play.Place();
+                return null;
+            }
+
+            string? Relog()
+            {
+                play.GoAway();
+                play.ComeBack();
+                return null;
+            }
 
             string? Later()
             {

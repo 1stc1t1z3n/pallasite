@@ -221,6 +221,8 @@ internal sealed class QuestPlay : IDisposable
 
     public Dictionary<uint, int> Bag => _player.Inventory.Items.GroupBy(i => i.ItemId).ToDictionary(g => g.Key, g => g.Sum(i => i.Count));
 
+    public (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) Holds => (Bag, _player.Player.Gold, _player.Player.Experience, _player.Player.Level, _player.Player.HorseLevel);
+
     public IEnumerable<string> Panel() => Quest.Panel();
 
     /// <summary>A saved name as the script writes its value</summary>
@@ -310,17 +312,20 @@ internal sealed class QuestPlay : IDisposable
         return null;
     }
 
-    public void FillBag()
+    public string? FillBag()
     {
-        // one of a kind that joins no other, in every place that is left
-        while (_player.Bag.HasFreeSlotFor(Junk()) && _player.Bag.TryPlaceFirstFree(Junk())) { }
-
-        static ItemInstance Junk() => new() { ItemId = MadeUp.Junk, Count = 1 };
+        // one of a kind that joins no other and that the script does not know, in every place that is left
+        var junk = _services.GetRequiredService<IItemManager>() is ItemManager realm
+            ? realm.Items.Where(i => i.Size == 1 && !Script.Names.Values.Any(n => n.Contains(i.Id))).OrderBy(i => (i.Flags & Inventory.StackableFlag) != 0).FirstOrDefault()?.Id : MadeUp.Junk;
+        if (junk is not { } filler) return "the bag cannot be filled: the data has no item that takes one place and is none of the script's";
+        while (_player.Bag.TryPlaceFirstFree(new ItemInstance { ItemId = filler, Count = 1 })) { }
+        return null;
     }
 
-    public void EmptyBag()
+    /// <param name="of">Only of these; null: of everything</param>
+    public void EmptyBag(uint[]? of = null)
     {
-        foreach (var item in _player.Inventory.Items.ToArray()) _player.Inventory.RemoveItem(item);
+        foreach (var item in _player.Inventory.Items.Where(i => of?.Contains(i.ItemId) != false).ToArray()) _player.Inventory.RemoveItem(item);
     }
 
     public string? Wear(string item)
@@ -399,6 +404,9 @@ internal sealed class QuestPlay : IDisposable
         _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.LevelUp, level));
     }
 
+    /// <summary>The server puts him somewhere else</summary>
+    public void Place() => _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Placed));
+
     public void SetMap(string name) => _map.Name = name;
 
     /// <summary>He walks away from whoever he talks to, with the window open</summary>
@@ -440,12 +448,14 @@ internal sealed class QuestPlay : IDisposable
     }
 
     /// <summary>His quests are made anew from what was saved, as at each login</summary>
-    public void ComeIn(IReadOnlyCollection<QuestStateData> saved)
+    /// <param name="playing">He was not away: a step that ends when he leaves the game goes on, and he is in the saddle if he was</param>
+    public void ComeIn(IReadOnlyCollection<QuestStateData> saved, bool playing = false)
     {
         _away = null;
         _player.Quests.Clear();
         _player.QuestListens = 0;
         _services.GetRequiredService<IQuestManager>().InitializePlayer(_player, saved);
+        if (playing) Quest.PlaysOn();
         foreach (var other in saved.Where(s => s.QuestId != Script.Id)) Finished(other.QuestId);
         _player.SendQuestLetters();
         _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Login));
