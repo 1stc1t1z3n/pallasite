@@ -541,6 +541,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Saves what a pair gained fighting together (docs/design/marriage.md): the values as they are now, the last of a batch winning. The row is named by
+    /// its id, so a pair that was divorced meanwhile is not there to write and a new pair of the same two is not touched. No I/O: safe in the tick
+    /// </summary>
+    public void SavePairPoints(uint rowId, long fightUnits, int fightDay, long fightDayUnits) =>
+        Enqueue(new Op(default, null, null, null, null, new PairPointsOp(rowId, fightUnits, fightDay, fightDayUnits)));
+
+    /// <summary>
     /// Adds <paramref name="add"/> points of spirit to the guild, in the unit it is queued in (with the charge of the yang): the check is the
     /// update, in the batch's own transaction, so it runs only while the guild's spirit plus <paramref name="add"/> still fits in the maximum of its
     /// level (a spirit never saved is full). If it does not fit (another member filled it first, or the guild is gone) the unit is refused
@@ -1409,6 +1416,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 }
             }
 
+            foreach (var points in _changes.PairPoints.Values)
+            {
+                await db.Marriages.Where(x => x.Id == points.RowId).ExecuteUpdateAsync(s => s.SetProperty(x => x.FightUnits, points.Units)
+                    .SetProperty(x => x.FightDay, points.Day).SetProperty(x => x.FightDayUnits, points.DayUnits), token);
+            }
+
             if (_changes.StorageItems.Count > 0 || _changes.StorageSettings.Count > 0 || _changes.StorageTries.Count > 0)
             {
                 await WriteStorageAsync(db, _changes, token);
@@ -1750,6 +1763,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>A change of a pair (<see cref="ChangePair"/>)</summary>
     private sealed record PairChange(PairChangeKind Kind, uint Low, uint High, DateTime Now);
 
+    /// <summary>The fighting points of a pair (<see cref="SavePairPoints"/>); no character wrote it, as a flag of the server</summary>
+    private sealed record PairPointsOp(uint RowId, long Units, int Day, long DayUnits);
+
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
         WrongTryResult Verdict, PlayerSession? Session);
@@ -1782,6 +1798,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<uint, QuickSlotsOp> QuickSlots = new();
         public readonly Dictionary<(uint, string), QuestOp> Quests = new();
         public readonly Dictionary<string, FlagOp> Flags = new();
+        public readonly Dictionary<uint, PairPointsOp> PairPoints = new();
         public readonly Dictionary<Guid, StorageItemOp> StorageItems = new();
         public readonly Dictionary<Guid, StorageSettingsOp> StorageSettings = new();
         public readonly List<StorageTryOp> StorageTries = new();
@@ -1793,7 +1810,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
-                               QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && StorageItems.Count == 0 &&
+                               QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && PairPoints.Count == 0 && StorageItems.Count == 0 &&
                                StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill && !HasPair; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
@@ -1812,6 +1829,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             QuickSlots.Clear();
             Quests.Clear();
             Flags.Clear();
+            PairPoints.Clear();
             StorageItems.Clear();
             StorageSettings.Clear();
             StorageTries.Clear();
@@ -1853,6 +1871,10 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 Flags[flag.Name] = Flags.TryGetValue(flag.Name, out var before) && !flag.Set
                     ? before with { Value = Math.Clamp(before.Value + flag.Value, -GameFlag.MaxValue, GameFlag.MaxValue) }
                     : flag;
+            }
+            else if (op.Row is PairPointsOp points)
+            {
+                PairPoints[points.RowId] = points;
             }
             else if (op.Row is StorageItemOp storage)
             {

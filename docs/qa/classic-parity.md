@@ -3,8 +3,8 @@
 Owner: `qa-automation`. Sources read on 26 Dec 2026.
 
 This page says, rule by rule, what the classic game does, where that is known from, what our server does **by default**,
-and which test proves it. "Is the base proven against the original?" is answered by the count at the end, and today the
-answer is: only in part.
+and which test proves it. "Is the base proven against the original?" Today the answer is: only in part. To count the rows by
+state, search for the state between `| ` and ` |`; no total is kept here, as every change of a row had to change it too.
 
 ## How to read it
 
@@ -112,6 +112,9 @@ The short name in the Source column is a link to the page.
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
+| Fear | plain hits and arrows on the holder do 2, 15, 24 and 37 % less at level 1, M1, G1 and P, and arrows miss by as much; skills are not touched; aggressive monsters of his level or lower leave him alone | [fear] | the same, times the skill power factor (1 % at level 1); which bit of a monster's immunity flags is terror has no public source; `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `AggressiveMonsterTests`, `E2E/StanceSkillTests` | PROVEN |
+| Berserk: damage received | plain hits and arrows on the user do about 1, 10, 20 and 30 % more at level 1, M1, G1 and P | [berserk] | 25 % times the skill power factor: 1, 12, 20 and 31 %; `Game:Battle:BerserkDamageTakenPercent` | `StanceRulesTests.BerserkBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
+| Blessing | less physical damage taken | [blessing] | the row's `RESIST_NORMAL`, on plain hits and shots, once | `E2E/StanceSkillTests` | TESTED |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
@@ -327,25 +330,12 @@ The short name in the Source column is a link to the page.
 | Marriage: the two of one sex | a man and a woman | [marriage] | any two characters; `Game:Marriage:RequireOppositeSex` turns it back; `docs/design/marriage.md` | DIFFERENT ON PURPOSE |
 | Marriage: a ceremony that is lost | the rings and the yang are not returned | [marriage] | returned; `Game:Marriage:RefundOnLostCeremony`; `docs/design/marriage.md` (the ceremony itself is not built) | DIFFERENT ON PURPOSE |
 | Marriage: the ceremony | the wedding map, the Wedding Planner, the yes in 30 s | [marriage] | none (M8) | MISSING |
-| Marriage: love points | counted from the engagement day, the experience together and a feather | [marriage] | none (M5) | MISSING |
-| Marriage: the lovers' items | six items that work for the two | [marriage] | none (M6) | MISSING |
+| Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
+| Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only (no ceremony yet makes one); `E2E/MarriageLoveTests` | TESTED |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 | Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
-
-## Count by state
-
-| State | Rows |
-|---|---:|
-| PROVEN | 41 |
-| CONFIRMED | 77 |
-| TESTED | 50 |
-| DIFFERENT ON PURPOSE | 30 |
-| WRONG | 0 |
-| MISSING | 12 |
-| UNKNOWN | 10 |
-| All | 220 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -356,11 +346,14 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
-| 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild land, Lycan, the wedding ceremony, love points and the lovers' items, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 4 | Mining's guild smelter and change of kind, the special items of features we lack | MISSING | M | A table or E2E each |
+| 5 | Belt, guild land, Lycan, the wedding ceremony, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
+[fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
+[berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
+[blessing]: https://en-wiki.metin2.gameforge.com/index.php/Blessing
 [emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
@@ -394,3 +387,5 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests
 [marriage]: https://de-wiki.metin2.gameforge.com/index.php/Heirat
 [ring]: https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring
+[marriage-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Le_Mariage
+[item-shop]: https://en-wiki.metin2.gameforge.com/index.php/Item-Shop

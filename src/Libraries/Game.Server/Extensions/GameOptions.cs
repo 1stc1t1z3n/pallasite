@@ -682,6 +682,18 @@ public class BattleOptions
     public int MobDamageRate { get; set; } = 100;
 
     /// <summary>
+    /// Percent more damage a player takes from plain hits and arrows while Berserk is on, at skill power factor 1; the factor of the skill's level
+    /// scales it (25: 1, 12, 20 and 31 % at level 1, M1, G1 and P). 0 turns it off
+    /// </summary>
+    public int BerserkDamageTakenPercent { get; set; } = 25;
+
+    /// <summary>
+    /// Fear: percent less damage of plain hits and arrows on its holder, and percent of the arrows that miss him, at skill power factor 1; the
+    /// factor of the skill's level scales it, to at most 90. 0 turns off all that Fear does here, also that aggressive monsters do not start on him
+    /// </summary>
+    public int FearPercent { get; set; } = 30;
+
+    /// <summary>
     /// A monster hits at the pace of its own attack motion: the motion's length × 100 / its mob_proto attack speed,
     /// the time the client takes to play it. False: every monster hits every 2 s, as before. Monsters without a usable
     /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
