@@ -252,11 +252,14 @@ this document is our choice, with no public source**, made to meet the hourly ta
 
 | What | Who, by the pages | Pages |
 |---|---|---|
-| Skill book | Every metin from level 5, but not the ones of 75, 80 and 85. No ordinary monster of these levels, and of the bosses only the Demon King, who is on no map | en: [Skill Book](https://en-wiki.metin2.gameforge.com/index.php/Skill_Book) (the same in April 2010), [Metin:List](https://en-wiki.metin2.gameforge.com/index.php/Metin:List); de: [Fertigkeitsbuch](https://de-wiki.metin2.gameforge.com/index.php/Fertigkeitsbuch) |
+| Skill book | Every metin from level 5 that is not in a dungeon, but not the ones of 75, 80 and 85. No ordinary monster of these levels, and of the bosses only the Demon King, who is on no map | en: [Skill Book](https://en-wiki.metin2.gameforge.com/index.php/Skill_Book) (the same in April 2010), [Metin:List](https://en-wiki.metin2.gameforge.com/index.php/Metin:List); de: [Fertigkeitsbuch](https://de-wiki.metin2.gameforge.com/index.php/Fertigkeitsbuch) |
 | Soul stone, which a grand master reads | Every metin from level 40; every boss and every monster of stage 5 above level 40. No ordinary monster | en: [Soul Stone](https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone); de: [Seelenstein](https://de-wiki.metin2.gameforge.com/index.php/Seelenstein); pt: [Pedra da Alma](https://pt-wiki.metin2.gameforge.com/index.php/Pedra_da_Alma) |
 | Spirit stone | Every metin from level 25 that is not in a dungeon, but not the ones of 75, 80 and 85 | en: [Spirit Stones](https://en-wiki.metin2.gameforge.com/index.php/Spirit_Stones); [Metin Pung-Ma](https://en-wiki.metin2.gameforge.com/index.php/Metin_Pung-Ma) and [Metin Tu-Young](https://en-wiki.metin2.gameforge.com/index.php/Metin_Tu-Young) as they were in April 2010 |
 | Blessing scroll | Any monster of stage 1 to 4, for a player of level 50 or more; metins from level 85; the boxes of the bosses from Chief Orc (level 50) up | en: [Blessing Scroll](https://en-wiki.metin2.gameforge.com/index.php/Blessing_Scroll), [Alternative Drop](https://en-wiki.metin2.gameforge.com/index.php/Alternative_Drop); pt: [Drop Alternativo](https://pt-wiki.metin2.gameforge.com/index.php/Drop_Alternativo) |
 | Materials of a map | The table "materials by map" of section 2 | en: the page of each material named there, such as [Clam](https://en-wiki.metin2.gameforge.com/index.php/Clam), [Magic Seeds](https://en-wiki.metin2.gameforge.com/index.php/Magic_Seeds) and [Quartz Sand](https://en-wiki.metin2.gameforge.com/index.php/Quartz_Sand) |
+
+**No metin of a dungeon is covered today.** The script gives drops to the monsters that stand on a map of the data folder, and there every metin is on an open map. A dungeon that calls
+metins with the same numbers would share these drops, so it has to say that they drop nothing, as the demon tower does (`levels-70-to-78.md`).
 
 Where two readings were possible:
 
@@ -297,7 +300,7 @@ not for each step. Every reading uses up the stone, also a failed one. On averag
 |---|---:|---:|
 | One skill, 35 stones, hunting | 876 h | **234 h** |
 | Four main skills, 140 stones, hunting | 3,500 h | **934 h** |
-| The same with the tower's two prizes every day (4 h of play a day) | 1,786 h | 743 h |
+| The same with the tower's two prizes every day (4 h of play a day): the old prize of 1/16 on the left, the new one of 1/13 on the right | 1,966 h | 743 h |
 
 The way from 1 to 99 takes about 1,300 h, so at one in 25 hours nobody would have had a second perfect skill from hunting on that way: it was no real source.
 
@@ -307,10 +310,12 @@ the same hours, and what one does not need is for trade. The script stops if the
 
 **The other two brakes:**
 
-- **The wait** is one for all skills, 8 to 12 hours: 35 readings take at least 15 days, and 140 take 58. For the books it is 18 to 30 hours for each skill, so 157 days, for all of them at the same time.
+- **The wait** is one for all skills, 8 to 12 hours: 35 readings take 14 days on average and 11 at the least; 140 take 58, and 46 at the least. For the books it is 18 to 30 hours for each skill, so 157 days, for all of them at the same time.
 - **Rank points.** One skill costs about 72,000 points, or 144,000 with a negative rank, where they cost double. At 700 kills an hour a player gains about 170 points an hour with a positive
   rank and 850 with a negative one. So the points of one skill take from 170 to 420 h: who keeps a positive rank all the way waits
-  for the points and not for the stones. More stones than one in 5 hours could not be read.
+  for the points and not for the stones. At the best rate, a negative rank and 850 points
+  an hour, a stone costs 144,000 / 35 = 4,100 points, or 4.8 hours of play. So a player who found more than one stone in 5 hours of play would not have the points to read them.
+  The wait runs by the clock, also when one does not play, so it is no limit for each hour of play: it allows two or three readings a day.
 
 ## 3. What a player gets
 
