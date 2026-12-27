@@ -464,6 +464,15 @@ public class OriginalPacketSizeTests
         I32(bytes, 13).Should().Be(-7890);
     }
 
+    // TPacketGCCreateFly (GC 70): header, the kind (1), the start vid (4), the end vid (4)
+    [Fact]
+    public void CreateFly_Is10()
+    {
+        var bytes = Serialize(new CreateFly { Kind = 10, StartVid = 0xA0000001, EndVid = 0xB0000002 }, 10, header: 0x46, sequence: false);
+
+        bytes.Should().Equal(0x46, 10, 0x01, 0x00, 0x00, 0xA0, 0x02, 0x00, 0x00, 0xB0);
+    }
+
     // TPacketCGShoot: header, Type (1)
     [Fact]
     public void Shoot_Is2()
