@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
@@ -74,7 +75,8 @@ public partial class ItemDropPersistenceTests
         _player.RollInclusive = (min, _) => min; // a win
         var waitsUntil = (int)_player.UtcNow.ToUnixTimeSeconds() + 100_000;
         quest.Flags.SetFlag("next", waitsUntil); // waiting, so the read uses up the affect that skips it
-        _player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 3600, 0);
+        _player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true);
+        _player.HasAffect(PlayerSkills.NoBookDelayAffect).Should().BeTrue("the setup adds the affect that skips the wait");
         var manual = new ItemInstance { ItemId = VNUM, Count = 2 };
         (await _player.Inventory.PlaceItemAsync(manual)).Should().BeTrue();
         await Queue.FlushAsync();
