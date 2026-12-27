@@ -107,6 +107,16 @@ public class ParserTests
         });
     }
 
+    /// <summary>The count of a spawn line is 1 to 100 (no public source): what is outside is cut at the load</summary>
+    [Theory]
+    [InlineData("0", 1)]
+    [InlineData("-3", 1)]
+    [InlineData("7", 7)]
+    [InlineData("101", 100)]
+    [InlineData("99999999", 100)]
+    public void Spawn_Count_IsCutToItsBounds(string count, int used) =>
+        _parserService.GetSpawnFromLine($"m\t751\t311\t10\t10\t0\t0\t5s\t100\t{count}\t101")!.MaxAmount.Should().Be((short)used);
+
     [Fact]
     public async Task Group_RegularAsync()
     {

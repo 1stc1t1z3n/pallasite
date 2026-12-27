@@ -93,7 +93,7 @@ internal sealed class TickWorld : IDisposable
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
         Func<Coordinates, EMapAttributes>? ground = null, ISpawnGroupProvider? groups = null, IGuildManager? guilds = null,
         Action<IServiceCollection>? configure = null, uint firstPlayerId = 0, int respawnTime = 0, uint spawnGroup = 0,
-        int idleMaps = 0)
+        int idleMaps = 0, short amount = 1)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -163,6 +163,7 @@ internal sealed class TickWorld : IDisposable
                                 new SpawnPoint
                                 {
                                     Chance = 100,
+                                    MaxAmount = amount,
                                     Type = spawnGroup == 0 ? ESpawnPointType.MONSTER : ESpawnPointType.GROUP,
                                     Monster = spawnGroup == 0 ? 42 : spawnGroup,
                                     RespawnTime = respawnTime,
@@ -264,7 +265,7 @@ internal sealed class TickWorld : IDisposable
 
         _world.Update(Context(0.2)); // spawn entities
         var spawned = _world.GetMapAt(0, 0)!.Entities.Count;
-        if (spawned != mobs * (spawnGroup == 0 ? 1 : 4) + players) // the group of the tests has a leader and three members
+        if (spawned != mobs * amount * (spawnGroup == 0 ? 1 : 4) + players) // the group of the tests has a leader and three members
         {
             // a setup that spawns nothing still runs and reports a fast, meaningless tick
             throw new InvalidOperationException($"{spawned} entities on the map, expected {mobs + players}");
