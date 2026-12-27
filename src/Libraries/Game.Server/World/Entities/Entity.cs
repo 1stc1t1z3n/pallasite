@@ -342,6 +342,7 @@ public abstract partial class Entity : IEntity
         LastAttacker = attacker;
         LastHitAt = now;
         attacker.NoteHitDealt();
+        if (this is MonsterEntity) attacker.NoteMonsterFight();
         KnockbackPending = true;
     }
 
@@ -480,8 +481,7 @@ public abstract partial class Entity : IEntity
         var attack = MeleeAttackValue(victim);
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} With bonus and level {attack}");
 
-        var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
-                            100);
+        var defence = DefenceOf(victim, this);
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} Base defence: {defence}");
 
         var damage = Math.Max(0, attack - defence);
@@ -497,6 +497,11 @@ public abstract partial class Entity : IEntity
         victim.Damage(this, type, damage);
     }
 
+    /// <summary>The defence of <paramref name="victim"/> against a plain hit, a shot or a bolt, with what a lovers' item adds against a monster</summary>
+    private static int DefenceOf(IEntity victim, IEntity attacker) =>
+        (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) / 100) +
+        (victim is PlayerEntity { Marriage: not null } lover && attacker is MonsterEntity ? lover.Lovers.Defence : 0);
+
     private void RangeAttack(IEntity victim)
     {
         // todo verify victim is in range
@@ -509,8 +514,7 @@ public abstract partial class Entity : IEntity
         var attack = AttackBeforeVictim(Random.Next(minDamage, maxDamage + 1), attackRating);
         attack = CalculateAttackBonus(victim, attack);
 
-        var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
-                            100);
+        var defence = DefenceOf(victim, this);
         if (this is MonsterEntity thisMonster)
         {
             attack = (int)(attack * thisMonster.Proto.DamageMultiply);
@@ -556,7 +560,7 @@ public abstract partial class Entity : IEntity
     private void MagicAttack(IEntity victim)
     {
         var attack = MeleeAttackValue(victim);
-        var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) / 100);
+        var defence = DefenceOf(victim, this);
         var damage = Math.Max(0, attack - defence);
         if (damage < 3) damage = Random.Next(1, 6);
 
@@ -659,12 +663,13 @@ public abstract partial class Entity : IEntity
     /// </list>
     /// As the original in everything (Hélder's decision, docs/design/client-systems.md, F2-03): an element
     /// monster that is also an animal gets only the element; the fire and ice elements give no attack bonus; no limit on any
-    /// point; no elements in PvP. The marriage bonuses of the original's first lines are left out: no marriage yet.
+    /// point; no elements in PvP. A lovers' item adds its attack first, against monsters only (docs/design/marriage.md).
     /// </summary>
     internal int CalculateAttackBonus(IEntity victim, int attack)
     {
         long value = attack;
         var target = victim as Entity;
+        if (this is PlayerEntity { Marriage: not null } lover && target?.MonsterRace is not null) value += lover.Lovers.Attack;
         if (MonsterRace is not null && target?.Job is not null)
         {
             value = value * GetMobDamageRate() / 100;
@@ -765,7 +770,9 @@ public abstract partial class Entity : IEntity
         {
             var member = members[i]!;
             var (level, before) = (member.GetPoint(EPoint.LEVEL), member.GetPoint(EPoint.EXPERIENCE));
-            member.AddPoint(EPoint.EXPERIENCE, member.ScaleAndCapExperience(shares[i], this));
+            var gained = member.ScaleAndCapExperience(shares[i], this);
+            member.AddPoint(EPoint.EXPERIENCE, gained);
+            member.FoughtBesideThePartner(gained, (int)level);
             var after = member.GetPoint(EPoint.EXPERIENCE);
             // a level: its CheckLevelUp sent all the points. A quarter of one moved the life, the SP and the status
             // points: all of them. Otherwise only the experience moved: its own packet, not 1 KB of points
@@ -835,6 +842,10 @@ public abstract partial class Entity : IEntity
             otherPlayer.SendChatInfo(text);
         }
     }
+
+    /// <summary>A plain hit on a player after Berserk (more) and Fear (less), in percent; whole numbers, never wrapping, and a hit of 1 or more stays one</summary>
+    internal static int StanceDamage(int damage, int berserkPercent, int fearPercent) =>
+        (int)Math.Clamp(damage * (100L + berserkPercent) / 100 * (100 - fearPercent) / 100, Math.Min(damage, 1), int.MaxValue);
 
     public virtual int Damage(IEntity attacker, EDamageType damageType, int damage)
     {
@@ -910,11 +921,17 @@ public abstract partial class Entity : IEntity
             }
         }
 
+        // Fear (docs/design/berserk-fear.md): arrows miss the one who holds it; it and Berserk change the plain hits and arrows below
+        var fear = normal && this is PlayerEntity fearful ? fearful.FearPercentNow() : 0;
+        if (damageType == EDamageType.NORMAL_RANGE && fear > 0 && Random.Next(1, 101) <= fear)
+        {
+            SendDamageInfo(attacker as PlayerEntity, 0, EDamageFlags.DODGE);
+            return 0;
+        }
+
         // a hit that lands (not one blocked or dodged) on a hidden player shows him before the damage goes out: an area, or a monster that strikes
         // around itself. Poison and burning go on without it
         if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
-
-        // todo handle berserk, fear, blessing skill
 
         if (TracesDamage(attacker)) SendDebugDamage(attacker, $"{attacker}->{this} Base Damage: {damage}");
 
@@ -928,7 +945,9 @@ public abstract partial class Entity : IEntity
         var rolls = monsterAttacker is null ? normal || skill : monsterStrikes;
         var capped = skill && !monsterStrikes;
 
-        var criticalPercentage = rolls ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) : 0;
+        // the lovers' items work against monsters only; a hit of one with no pair reads nothing of them
+        var lover = attacker is PlayerEntity { Marriage: not null } paired && this is MonsterEntity ? paired : null;
+        var criticalPercentage = rolls ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) + (lover?.Lovers.Critical ?? 0) : 0;
         if (criticalPercentage > 0)
         {
             // Normal hits use the raw percentage, like the original; a skill's the soft cap
@@ -944,7 +963,7 @@ public abstract partial class Entity : IEntity
             }
         }
 
-        var penetratePercentage = rolls ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) : 0;
+        var penetratePercentage = rolls ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)(lover?.Lovers.Pierce ?? 0) : 0;
         if (penetratePercentage > 0)
         {
             // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
@@ -953,7 +972,7 @@ public abstract partial class Entity : IEntity
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;
-                damage += (int)(GetPoint(EPoint.DEFENCE_GRADE) * (100 + GetPoint(EPoint.DEFENCE_BONUS)) / 100) / ((attacker as PlayerEntity)?.HitShares ?? 1);
+                damage += DefenceOf(this, attacker) / ((attacker as PlayerEntity)?.HitShares ?? 1);
                 if (TracesDamage(attacker)) SendDebugDamage(attacker,
                     $"{attacker}->{this} Penetrate hit -> {damage} (percentage was {penetratePercentage})");
             }
@@ -981,8 +1000,18 @@ public abstract partial class Entity : IEntity
             damage = (int)(damage * (100 - Math.Min(99, (long)GetPoint(EPoint.SKILL_DEFEND_BONUS))) / 100);
         }
 
+        if (this is PlayerEntity { Marriage: not null } guarded && attacker is MonsterEntity && guarded.Lovers.Guard > 0) damage = (int)((long)damage * (100 - guarded.Lovers.Guard) / 100);
+
         // a hit from a skill can leave less than nothing (the defence of a melee skill): no healing from it
         damage = Math.Max(0, damage);
+
+        // Fear and Berserk, with the other percent steps: after the critical, the piercing and the steal (which take their share of the hit
+        // itself), and before the mana shield, so the spirit takes its share of what really arrives. Only plain hits and arrows: not skills,
+        // nor a monster's bolt (dealt as magic), poison or fire. Blessing is not here: its table row gives the defence against plain hits
+        if (normal && this is PlayerEntity stance)
+        {
+            damage = StanceDamage(damage, stance.BerserkTakenNow(), fear);
+        }
 
         var damageFlags = damageType is EDamageType.POISON ? EDamageFlags.POISON : EDamageFlags.NORMAL; // 1 = normal
         if (isCritical)

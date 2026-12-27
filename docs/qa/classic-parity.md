@@ -3,8 +3,8 @@
 Owner: `qa-automation`. Sources read on 26 Dec 2026.
 
 This page says, rule by rule, what the classic game does, where that is known from, what our server does **by default**,
-and which test proves it. "Is the base proven against the original?" is answered by the count at the end, and today the
-answer is: only in part.
+and which test proves it. "Is the base proven against the original?" Today the answer is: only in part. To count the rows by
+state, search for the state between `| ` and ` |`; no total is kept here, as every change of a row had to change it too.
 
 ## How to read it
 
@@ -109,9 +109,13 @@ The short name in the Source column is a link to the page.
 | Chance of a book | 35 %, certain with the bonus item | no public source | `S/Skills/PlayerSkills.cs:953` | `CommandTests.LearnSkillByBook_ReadsAboveSixtyFive_AndAlwaysCostsTheExperience` | CONFIRMED |
 | Leadership books | one book a grade (to M1, M1 to G1, G1 to P); good reads for a level: 1 up to 20, then 1 to 10 (55) and 11 to 20 (155); a failed read keeps the count | [leadership], [fuehrung] | as skill books (wait and its scroll, chance and its scroll, experience, the book used up); refused before anything is spent: no skill path, last level, wrong grade, transformed; `S/Skills/PlayerSkills.cs` | `E2E/SupportBookTests` | PROVEN |
 | Combo books | two levels, from player level 30 and 50, any of the three books, one good read a level | [combo] | chance from the item table (the book's first value, percent; 35 if none); the server counts swings by time, and takes the faster of the first three blows and the chain of the level (our choice of the chains to measure); `S/World/Entities/ComboSpeeds.cs` | `E2E/SupportBookTests`, `HitBudgetTests` | PROVEN |
+| Combo switch | using the skill switches the longer chain on and off; off again after a map change or a new login | [combo-de] | the page tells the activation and how long it lasts; that a second use switches it off, with no cost and no wait, is our choice; the client is told by the command `combo 1` / `combo 0`; a jump inside a map keeps it; a second switch within 0.3 s is dropped, with no word (ours); `S/Skills/PlayerSkills.cs` | `E2E/ComboSwitchTests`, `HitBudgetTests` | PROVEN |
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
+| Fear | plain hits and arrows on the holder do 2, 15, 24 and 37 % less at level 1, M1, G1 and P, and arrows miss by as much; skills are not touched; aggressive monsters of his level or lower leave him alone | [fear] | the same, times the skill power factor (1 % at level 1); which bit of a monster's immunity flags is terror has no public source; `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `AggressiveMonsterTests`, `E2E/StanceSkillTests` | PROVEN |
+| Berserk: damage received | plain hits and arrows on the user do about 1, 10, 20 and 30 % more at level 1, M1, G1 and P | [berserk] | 25 % times the skill power factor: 1, 12, 20 and 31 %; `Game:Battle:BerserkDamageTakenPercent` | `StanceRulesTests.BerserkBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
+| Blessing | less physical damage taken | [blessing] | the row's `RESIST_NORMAL`, on plain hits and shots, once | `E2E/StanceSkillTests` | TESTED |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
@@ -165,6 +169,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
+| A scroll that raises the smith's chance | the Dragon Scroll: 10 % more than the smith, a failure takes one grade and does not destroy; the Blacksmith's Handbook more, no number | [dragon] | the kind `table N` of `refine_scrolls.txt` (the step's chance plus N points, at most 100; the server ships no scrolls file); `S/PlayerUtils/ItemRefinement.cs` | `RefineTablesTests`, `E2E/ItemTests` | TESTED |
 | A scroll that keeps the level on failure | the magic stone: on a failure the item is neither destroyed nor lowered | [magic-stone] | the kind `stone` of `refine_scrolls.txt`: the table's chance, the item stays, the stone, materials and yang are spent; its own movement reason (`UpgradeKept`); `S/PlayerUtils/RefineTables.cs`, `S/PlayerUtils/ItemRefinement.cs` | `CP` `AMagicStoneKeepsTheItem`, `ItemRefinementTests.Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce`, `E2E/ItemTests.Refine_WithAMagicStone_AFailureKeepsTheItemAsync` | PROVEN |
 | Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
@@ -202,7 +207,7 @@ The short name in the Source column is a link to the page.
 | Poison keeps a chase alive | the poison of the target counts as a hit | no public source | each tick of poison is damage dealt by the target, so the 15 s without a hit start over; `S/World/Entities/Entity.Status.cs`, `S/World/AI/SimpleBehaviour.cs` (`Hurt`) | `AggressiveMonsterTests.APoisonedMonster_IsNotGivenUpOn_WhileTheTargetsPoisonRuns` | CONFIRMED |
 | Stolen life and aggression | the life a steal takes on top is not part of the hit | no public source | the weight of a hit is its damage; the steal is not added; `S/World/Entities/Entity.cs` | `MonsterAggroTests.TheLifeStolenOnTopOfAHit_IsNotCountedForTheAggression` | CONFIRMED |
 | After giving up | walks back to where it was last hit; when the target was too far it stays; followers more than 10 m away go to the leader | no public source | `S/World/AI/SimpleBehaviour.cs` | `AggressiveMonsterTests.ItWalksBackToWhereItWasLastHit_NotToWhereItWasBorn`, `.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
-| Respawn | each place has its own clock that fills what is missing, every `time` seconds from its own start (within 16 s of the map's start, or spread by a setting); a group is missing once the body of the leader it came with is gone; a place does not fill while its leaderless monsters number 2 of its largest groups or more | no public source | built behind `Game:Respawn:Classic` (off): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`; with it off, a group comes back when all of it is dead | `ClassicRespawnTests` | BUILT, OFF |
+| Respawn | each place has its own clock that fills what is missing: full at the start, the first turn after its `time` plus 0 to 16 s, then every `time` seconds, not counted from the kill; a group is missing once the body of the leader it came with is gone, whatever the rest does; no limit on the groups left over | no public source | the same, on by default (`Game:Respawn:Classic`): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`. As a technical protection a place keeps at most 10 of its largest groups without a leader. Off: a group comes back when all of it is dead | `ClassicRespawnTests` | CONFIRMED |
 | How long a body stays | not on a public page | no public source | 5 s: the server's own choice; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `GameOptions` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | CONFIRMED |
@@ -325,25 +330,12 @@ The short name in the Source column is a link to the page.
 | Marriage: the two of one sex | a man and a woman | [marriage] | any two characters; `Game:Marriage:RequireOppositeSex` turns it back; `docs/design/marriage.md` | DIFFERENT ON PURPOSE |
 | Marriage: a ceremony that is lost | the rings and the yang are not returned | [marriage] | returned; `Game:Marriage:RefundOnLostCeremony`; `docs/design/marriage.md` (the ceremony itself is not built) | DIFFERENT ON PURPOSE |
 | Marriage: the ceremony | the wedding map, the Wedding Planner, the yes in 30 s | [marriage] | none (M8) | MISSING |
-| Marriage: love points | counted from the engagement day, the experience together and a feather | [marriage] | none (M5) | MISSING |
-| Marriage: the lovers' items | six items that work for the two | [marriage] | none (M6) | MISSING |
+| Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
+| Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only (no ceremony yet makes one); `E2E/MarriageLoveTests` | TESTED |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 | Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
-
-## Count by state
-
-| State | Rows |
-|---|---:|
-| PROVEN | 41 |
-| CONFIRMED | 77 |
-| TESTED | 50 |
-| DIFFERENT ON PURPOSE | 30 |
-| WRONG | 0 |
-| MISSING | 12 |
-| UNKNOWN | 10 |
-| All | 220 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -355,16 +347,20 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild land, Lycan, the wedding ceremony, love points and the lovers' items, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 5 | Belt, guild land, Lycan, the wedding ceremony, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
+[fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
+[berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
+[blessing]: https://en-wiki.metin2.gameforge.com/index.php/Blessing
 [emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
 [party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe
+[dragon]: https://en-wiki.metin2.gameforge.com/index.php/Dragon_Scroll
 [leadership]: https://en-wiki.metin2.gameforge.com/index.php/Leadership
 [bonuses]: https://wiki.metin2sg.com/index.php/Bonuses
 [pierce]: https://de-wiki.metin2.gameforge.com/index.php/Chance_auf_durchbohrenden_Treffer
@@ -374,6 +370,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [book]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Book
 [books-sg]: https://wiki.metin2sg.com/index.php/Books
 [combo]: https://en-wiki.metin2.gameforge.com/index.php/Combo
+[combo-de]: https://de-wiki.metin2.gameforge.com/index.php/Combo
 [fuehrung]: https://de-wiki.metin2.gameforge.com/index.php/F%C3%BChrung
 [soul]: https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone
 [aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword
@@ -392,3 +389,5 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests
 [marriage]: https://de-wiki.metin2.gameforge.com/index.php/Heirat
 [ring]: https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring
+[marriage-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Le_Mariage
+[item-shop]: https://en-wiki.metin2.gameforge.com/index.php/Item-Shop

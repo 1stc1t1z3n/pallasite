@@ -11,6 +11,10 @@ public static partial class Texts
             "Por agora não há noivados.",
             "There are no engagements for now.");
 
+        public static readonly Text OnlyMarried = new("marriage.only-married",
+            "Só quem é casado pode usar este item.",
+            "Only a married character can wear this item.");
+
         public static readonly Text Hello = new("marriage.hello",
             "Queres noivar? Os dois têm de estar aqui, com o anel de noivado.",
             "Do you want to get engaged? Both of you must be here, with the engagement ring.");
@@ -102,6 +106,10 @@ public static partial class Texts
         public static readonly Text GuardianHello = new("marriage.guardian-hello",
             "Queres desfazer o par? Só é possível {0} horas depois do noivado.",
             "Do you want to end the pair? It is only possible {0} hours after the engagement.");
+
+        public static readonly Text LovePoints = new("marriage.love-points",
+            "Pontos de amor: {0}.",
+            "Love points: {0}.");
 
         public static readonly Text ChoiceTogether = new("marriage.choice-together", "Separar os dois, com os dois aqui", "End it together, both here");
 

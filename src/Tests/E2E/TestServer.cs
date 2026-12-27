@@ -134,6 +134,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
     public const uint CampfireNpc = 20_950;
 
+    /// <summary>The Alchemist (docs/design/alchemist.md), his fragment, and two swords of level 50 and 34</summary>
+    public const uint Alchemist = 27610, Fragment = 27600, Sword50 = 27601, Sword34 = 27602, Sword55 = 27603;
+
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
@@ -209,6 +212,9 @@ public sealed class TestServer : IAsyncLifetime
         "34\tStealth\t2\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\t\tEUNHYUNG\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
         // 63 (enchanted blade) and 79 (dark protection) as the table words them: the steal of life, and the share the spirit takes
         "63\tEnchantedBlade\t3\t1\t40\t0\tHIT_HP_RECOVER\t20\t0\t60\t0\t0\t20\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        // 3 (berserk: speed, as its row does) and 64 (fear: a flag and no point), both on their user
+        "3\tBerserk\t1\t1\t40\t0\tATT_SPEED\t50*k\t0\t60\t0\t0\t50*k\t0\tSELF_ONLY\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0\n" +
+        "64\tFear\t3\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\tSELF_ONLY\tTERROR\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0\n" +
         "79\tDarkProtection\t3\t1\t40\t0\tMANASHIELD\t40\t0\t60\t0\t0\t40\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
 
     private const string MobDropItems = "Group\tDog\n{\n\tMob\t101\n\tType\tdrop\n\t1\t99999\t3\t0.0001\n}\n";
@@ -263,6 +269,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
+    /// <summary>The text of <c>refine_scrolls.txt</c>; null: the server has no such file</summary>
+    public string? RefineScrolls { get; init; }
+
     /// <summary>Applied to the game options, e.g. the chat limits back on</summary>
     internal static readonly (uint Second, uint First)[] ShippedKinds = [(171, 101), (172, 102), (173, 103), (174, 104), (175, 105), (176, 106), (177, 107), (179, 109)];
 
@@ -313,6 +322,7 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
+        if (RefineScrolls is not null) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_scrolls.txt"), RefineScrolls);
         if (Dungeons.Count > 0)
         {
             Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
@@ -800,8 +810,20 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
+        private static readonly ItemData FragmentProto = new() { Id = Fragment, Name = "Energy Fragment", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
+        private static readonly ItemData Sword50Proto = LevelSword(Sword50, 50);
+        private static readonly ItemData Sword34Proto = LevelSword(Sword34, 34);
+        private static readonly ItemData Sword55Proto = LevelSword(Sword55, 55);
+
+        private static ItemData LevelSword(uint id, uint level) => new()
+        {
+            Id = id, Name = $"Sword of {level}", Size = 1, Type = (byte)EItemType.WEAPON, WearFlags = (uint)EWearFlags.WEAPON, Values = new int[6],
+            Limits = [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = level }],
+        };
+
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
+            Fragment => FragmentProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,

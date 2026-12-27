@@ -156,7 +156,7 @@ by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 
   cap (see Risks).
 - Each step is an integer and truncates as in C, over the value already accumulated.
 - PvP without elements, as in the original (PvP bonuses are still class and human).
-- Only the marriage bonuses at the start of the original's attack bonus are left out, because there is no marriage yet.
+- The attack of a lovers' item is added at the start of the attack bonus, against monsters only ([marriage.md](marriage.md)).
 
 ### What already exists in Pallasite
 - `EApplyType` goes up to 91 (`ANTI_PENETRATE_PCT`): **92 to 99 are missing**.
@@ -596,6 +596,9 @@ Exchange quest (NPC 9005), `item_proto` (80020).
 **M.** Owner: `gameplay-engineer`. Depends on trades (Phase 2 item 1) for the trade part.
 
 ## 7. Energy system
+
+The Alchemist and the exchange of old pieces have their own page: [alchemist.md](alchemist.md). The public pages give the crystal two hours
+of play that only run online, not the 30 minutes below: to be settled in F2-13.
 
 ### For the player
 Old items (level 35+) are handed to the alchemist in exchange for energy fragments; 30 fragments
