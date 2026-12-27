@@ -501,12 +501,14 @@ Starting gear can be sold to a shop and given away unless its item flags say oth
 
 Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
 
+**Updating a server:** the classic clock is now on by default, and the dynamic respawn is ignored while it is (one warning at start). A server that wants a group back only when all of it is dead, or uses `Dynamic`, sets `Game:Respawn:Classic` to `false`.
+
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Dynamic`|`bool`|`false`|`false`|`true`|monsters come back sooner when few of the map's stand. Off: the times of the spawn point files, to the millisecond|
 |`MinFactor`|`double`|`0.3333`|`false`|`0.5`|the lowest share of a spawn point's time a monster takes to come back. 0.1 to 1 (nothing under a tenth: the rate would be ten times as fast)|
-|`Classic`|`bool`|`false`|`false`|`true`|the classic respawn: each place with a time fires every `time` seconds of its data, counted from its own start, and fills what is missing. A group is missing once the body of the leader it came with is gone, whatever is left of its followers. The dynamic respawn is ignored then (one warning at start). A dungeon's copies keep their own rules|
-|`MaxLeaderlessGroups`|`int`|`2`|`false`|`0`|with `Classic`: a place does not fill while the monsters left there without a leader number this many of its largest groups or more. `0`: no limit, but a place never keeps more than 10 of its largest groups without a leader (`RespawnOptions.LeaderlessCeiling`)|
+|`Classic`|`bool`|`true`|`false`|`false`|the classic respawn: each place with a time fires every `time` seconds of its data, counted from its own start, and fills what is missing. A group is missing once the body of the leader it came with is gone, whatever is left of its followers. The dynamic respawn is ignored then (one warning at start). A dungeon's copies keep their own rules. Off: a group comes back when all of it is dead|
+|`MaxLeaderlessGroups`|`int`|`0`|`false`|`2`|with `Classic`: a place does not fill while the monsters left there without a leader number this many of its largest groups or more. `0`: no such limit. As a technical protection a place never keeps more than 10 of its largest groups without a leader (`RespawnOptions.LeaderlessCeiling`)|
 |`SpreadClocks`|`bool`|`false`|`false`|`true`|with `Classic`. Off: every place's clock starts within 16 s of the start of the map, so the places fire in step. On: the first turn of each place is a random moment of its own time, so the map fills evenly|
 |`DynamicMaps`|`object`|`{}`|`false`|`{ "metin2_map_a1": { "Enabled": false } }`|by map name: `Enabled` switches it on or off for that map, `MinFactor` gives it another floor. A value that is left out follows the general one|
 
@@ -550,7 +552,8 @@ Section: `Game:Quests`
 |`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
 |`Game:Quests:Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|The most yang one reward of a quest from a file (`content/quests/<id>.quest.json`) may give. A file over a limit is off, with a line in the log that names the field and the limit; the shipped quest of the same id runs in its place|
 |`Game:Quests:Limits:MaxItemCount`|`int`|`200`|`false`|`200`|The most of one item in one reward (or one `drops` entry) of a quest from a file. 200 is one full stack of ammunition, so a reward of one stack is possible and never more|
-|`Game:Quests:Limits:MaxDropPercent`|`int`|`25`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
+|`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
+|`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `deliver`) of its step asks for|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
 |`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give as an amount|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|

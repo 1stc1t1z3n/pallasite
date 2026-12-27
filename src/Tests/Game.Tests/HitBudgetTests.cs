@@ -171,10 +171,11 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
     /// refused; the same pace without the skill runs dry
     /// </summary>
     [Theory]
-    [InlineData(2, false)]
-    [InlineData(1, false)]
-    [InlineData(0, true)]
-    public async Task TheLongerChain_IsPaidAtItsOwnPace_OnlyWithTheComboAsync(int level, bool runsDry)
+    [InlineData(2, true, false)]
+    [InlineData(1, true, false)]
+    [InlineData(0, false, true)]
+    [InlineData(2, false, true)] // learnt but switched off
+    public async Task TheLongerChain_IsPaidAtItsOwnPace_OnlyWithTheComboAsync(int level, bool on, bool runsDry)
     {
         var kind = new Kind("ninja dagger", EPlayerClassGendered.NINJA_FEMALE, DAGGER, level == 1 ? [732, 636, 636, 300, 300] : [732, 636, 636, 300, 300, 667], [], [1, 1, 1, 1, 1, 1]);
         using var world = World(mobs: 1);
@@ -185,6 +186,7 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
             await skills.LoadAsync(); // the entries of the passive skills
             skills.SetLevel(ESkill.COMBO, (ESkillLevel)level);
             ((int)skills.GetSkillLevel(ESkill.COMBO)).Should().Be(level);
+            if (on) player.SetCombo(true);
         }
 
         // level 2 with daggers: ending on 8 (400) is the faster of the two
@@ -192,6 +194,57 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
         var (_, dry) = Play(world, player, kind, horse: false, bunch: 0, shortChain: false, 300_000, speedFactor: 1, targets: 1, jitter: true);
 
         (dry > 0).Should().Be(runsDry, $"dry {dry} times in a minute");
+    }
+
+    /// <summary>The Combo switched off just after a blow of the longer chain: the rest of that chain is not refused</summary>
+    [Fact]
+    public async Task TheLongerChain_SwitchedOffInTheMiddle_TheRestIsNotRefusedAsync()
+    {
+        int[] chain = [732, 636, 636, 300, 300, 667];
+        var kind = new Kind("ninja dagger", EPlayerClassGendered.NINJA_FEMALE, DAGGER, chain, [], [1, 1, 1, 1, 1, 1]);
+        using var world = World(mobs: 1);
+        var player = await ReadyWithComboAsync(world, kind);
+
+        for (var i = 0; i < 60 * chain.Length + 4; i++) Blow(i); // a minute and more of it, up to the fourth blow of a chain
+        player.SetCombo(false);
+        for (var i = 4; i < chain.Length; i++) Blow(i);
+
+        player.HitBudgetDryInLastMinute.Should().Be(0);
+
+        void Blow(int i)
+        {
+            player.OpenSwing();
+            world.Tick(chain[i % chain.Length] * 100.0 / player.AttackSpeed);
+        }
+    }
+
+    /// <summary>The time gone by before a switch is paid at the pace that was in force in it, not at the new one</summary>
+    [Fact]
+    public async Task ASwitch_PaysTheTimeBeforeItAtTheOldPaceAsync()
+    {
+        var kind = new Kind("ninja dagger", EPlayerClassGendered.NINJA_FEMALE, DAGGER, [732, 636, 636, 300, 300, 667], [], [1, 1, 1, 1, 1, 1]);
+        using var world = World(mobs: 1);
+        var player = await ReadyWithComboAsync(world, kind);
+        var onMs = player.HonestBlowMs();
+        for (var i = 0; i < PlayerEntity.HitBudgetSize; i++) player.OpenSwing(); // empty
+
+        world.Tick(3.6 * onMs / PlayerEntity.HitBudgetMargin); // 3.6 swings at the longer chain's pace, 2.7 at the other
+        player.SetCombo(false);
+        (player.HonestBlowMs() > onMs).Should().BeTrue();
+        for (var i = 0; i < 3; i++) player.OpenSwing();
+
+        player.HitBudgetDryInLastMinute.Should().Be(0);
+    }
+
+    private static async Task<PlayerEntity> ReadyWithComboAsync(TickWorld world, Kind kind)
+    {
+        var player = Ready(world, kind, horse: false);
+        var skills = (PlayerSkills)player.Skills;
+        await skills.LoadAsync();
+        skills.SetLevel(ESkill.COMBO, (ESkillLevel)2);
+        player.SetCombo(true);
+        player.FillHitBudget();
+        return player;
     }
 
     /// <summary>The counter for the staff: it counts what ran dry in the last minute and forgets it after</summary>

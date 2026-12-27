@@ -334,10 +334,27 @@ public class Map : IMap, IMovementTerrain
     /// <summary>The tick of this map's entities, for the debug checks (<see cref="SimulationThread.AssertTick"/>)</summary>
     internal SimulationThread? Simulation { get; }
 
+    /// <summary>What the entity gauge of each name reads: the last map of that name</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Map> Counted = new();
+
+    // one gauge for each name: a gauge is never removed, and one that reads its own map would keep it, with its world, for ever
+    private static void CountEntities(Map map)
+    {
+        var name = map.Name;
+        if (Counted.TryAdd(name, map))
+        {
+            GameServer.Meter.CreateObservableGauge($"Map:{name}:EntityCount", () => Counted[name].Entities.Count);
+        }
+        else
+        {
+            Counted[name] = map;
+        }
+    }
+
     public async Task InitializeAsync()
     {
-        // here and not in the constructor: only the maps of the world run this, and a gauge is never removed
-        GameServer.Meter.CreateObservableGauge($"Map:{Name}:EntityCount", () => Entities.Count);
+        // here and not in the constructor: only the maps of the world run this
+        CountEntities(this);
         _logger.LogDebug("Load map {Name} at {Position} (size {Width}x{Height})", Name, Position, Width, Height);
 
         var channel = _serviceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
@@ -1367,7 +1384,10 @@ public class Map : IMap, IMovementTerrain
     /// <param name="amount">Only used for gold as we have a higher limit here</param>
     /// <param name="ownerName"></param>
     public void AddGroundItem(ItemInstance item, int x, int y, uint amount = 0, string? ownerName = null,
-        TimeSpan? lifetime = null)
+        TimeSpan? lifetime = null) => Lay(item, x, y, amount, ownerName, lifetime);
+
+    /// <summary>As <see cref="AddGroundItem"/>, and gives what was laid down</summary>
+    internal GroundItem Lay(ItemInstance item, int x, int y, uint amount = 0, string? ownerName = null, TimeSpan? lifetime = null)
     {
         if (_ownershipTime == TimeSpan.Zero) ownerName = null; // Game:Drops:OwnershipSeconds = 0: no ownership
 
@@ -1391,7 +1411,7 @@ public class Map : IMap, IMovementTerrain
 
             // nobody picked it up: what was on the ground (made by a monster or dropped by a player) is gone from the supply
             if (groundItem.Item.ItemId == 1) EconomyMeter.Yang(MoveReason.GroundExpired, -(long)groundItem.Amount);
-            else EconomyMeter.Items(MoveReason.GroundExpired, -(long)groundItem.Item.Count);
+            else if (!groundItem.Item.IsKey) EconomyMeter.Items(MoveReason.GroundExpired, -(long)groundItem.Item.Count); // a key was never part of the supply
             DespawnEntity(groundItem);
             return TimeSpan.Zero;
         }, lifetime ?? GroundItem.Lifetime);
@@ -1406,6 +1426,8 @@ public class Map : IMap, IMovementTerrain
         }
 
         SpawnEntity(groundItem);
+
+        return groundItem;
     }
 
     /// <summary>

@@ -169,6 +169,8 @@ public partial class World : IWorld
         _serviceProvider.GetService<Biologist.BiologistService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>());
         _serviceProvider.GetService<Horse.HorseTestsService>()?.Validate(this);
         _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
+        var keepers = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
+        _serviceProvider.GetService<Alchemist.AlchemistService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>(), keepers.IsDefault ? [] : keepers);
         var nameItem = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.NameItem ?? 0;
         if (nameItem != 0 && _itemManager.GetItem(nameItem) is null)
             _logger.LogWarning("Game:Horse:NameItem {Item} is not an item of the table: nobody can name a horse", nameItem);
@@ -295,6 +297,8 @@ public partial class World : IWorld
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
+        // the keys of a dungeon: with nobody holding one this is the whole of it
+        SweepKeys();
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
         if (_copies.Count > 0) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
     }
@@ -324,6 +328,15 @@ public partial class World : IWorld
     internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
 
     private readonly List<Map> _copies = new(); // tick thread only
+
+    /// <summary>With nobody holding a key this is one test</summary>
+    internal void SweepKeys()
+    {
+        for (var i = KeyHolders.Count - 1; i >= 0; i--) KeyHolders[i].SweepKeys();
+    }
+
+    /// <summary>Who holds a key of a dungeon now: the world's and not a copy's, so that the sweep needs no living copy. Tick thread only</summary>
+    internal List<PlayerEntity> KeyHolders { get; } = [];
     private int _copyNumber;
     private DungeonOptions? _dungeons;
 
@@ -766,6 +779,7 @@ public partial class World : IWorld
             entity.RidesThroughWarp = entity.WarpTo is not null && entity.MountVnum != 0;
             entity.GetOffHorse(); // before the save: the bars are written as they are now; a warp gets him on again where he arrives
             entity.LeftTheGame = true; // before any await: SpawnEntity checks it
+            entity.LetKeysFall(); // before the save
             entity.CancelTrade(TradeEnd.Left); // not at the end: the save below can take a while, and the trade must not finish meanwhile
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save

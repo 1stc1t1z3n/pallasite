@@ -25,11 +25,11 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 Breaking for code that calls it (the class is public in `Pallasite.Game.Quest`, outside `CorePluginAPI`). `InternalQuest.AskAsync(lines, params string[] options)` returned `byte?`, the index of the chosen option. It is now `Task<QuestionAnswer?> AskAsync(IEnumerable<string> lines, string yes, string no, string? never = null)`. The new enum `QuestionAnswer` is `Yes`, `No` or `Never`. The server shows `yes`, then `never` if given, then `no`: the plain no is the last option, which is the one the client answers on Esc. The result is still null if `CloseAsk` cancelled the question. A caller that compared the index with 0 compares with `QuestionAnswer.Yes`.
 
-## Planned, not built: the bag can hold the key of a dungeon
+## The bag can hold the key of a dungeon: `ItemInstance.IsKey`
 
 With the key items of [dungeon-pieces.md](../design/dungeon-pieces.md) (P2), `IPlayerEntity.Inventory.Items` can list an item that is no item of the player: a key that lives
-in memory while a dungeon runs and has no row. `ItemInstance` will carry a mark for it. A plugin that counts the bag by item number, or takes from it, must pass over an item
-with the mark. Nothing breaks at compile time. The name of the mark comes here with the PR that builds it.
+in memory while a dungeon runs and has no row. It has `ItemInstance.IsKey` set. A plugin that counts the bag by item number, or takes from it, must pass over such an item.
+Nothing breaks at compile time, and the server writes no row for one.
 
 ## Items lost at death: `MoveReason.DroppedAtDeath`, `EAntiFlags.PK_DROP`, `EItemType.QUEST`
 
@@ -689,3 +689,7 @@ Breaking (behaviour): the core now handles `GuildUseSkill` (0x50/9) and `GuildCh
 ## Mining
 
 Not breaking: `MoveReason.Mined` (39) and `MoveReason.Smelted` (40) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.
+
+## The Alchemist
+
+Not breaking: `MoveReason.Dismantled` (43) is new (a piece destroyed and the fragments made, in one operation). A plugin that switches on every `MoveReason` value needs a case for it.

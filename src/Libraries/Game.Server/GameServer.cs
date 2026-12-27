@@ -21,6 +21,17 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 {
     public static readonly Meter Meter = new Meter("Pallasite:Game");
 
+    /// <summary>The server the gauges read: the one running (a test that builds several reads the latest)</summary>
+    private static GameServer? _live;
+
+    // once for the process: a gauge is never removed, and one that reads an instance would keep it, with its world, for ever
+    static GameServer()
+    {
+        Meter.CreateObservableGauge("Connections", () => _live?.Connections.Length ?? 0);
+        Meter.CreateObservableGauge("Events", () => _live?._events.Count ?? 0, description: "Currently queued events");
+        EconomyMeter.Register(Meter);
+    }
+
     /// <summary>Time spent in the fixed updates of one tick, without the sleep (Tools/Pallasite.LoadTest)</summary>
     private readonly Histogram<double> _tickDuration =
         Meter.CreateHistogram<double>("TickDuration", "ms", "Time spent in the fixed updates of one tick");
@@ -68,8 +79,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         _managementQueue = managementQueue;
         _targetElapsedTime = TimeSpan.FromSeconds(1) /
                              (serviceProvider.GetService<IOptions<GameOptions>>()?.Value ?? new GameOptions()).TickRate;
-        Meter.CreateObservableGauge("Connections", () => Connections.Length);
-        EconomyMeter.Register(Meter);
+        _live = this;
         EconomyMeter.SetOnlineYang(() =>
         {
             long sum = 0; // read from the scrape thread: a number that is a moment old is enough for a gauge
@@ -80,7 +90,6 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
             return sum;
         });
-        Meter.CreateObservableGauge("Events", () => _events.Count, description: "Currently queued events");
     }
 
     private ServerTimestamp? _onlinePublishedAt;
@@ -130,6 +139,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         // what the quests from files need from the realm (its items, monsters, texts, teleporters and dungeons are read by now): a fault stops the start
         (Scope.ServiceProvider.GetService<IQuestManager>() as Quest.QuestManager)?.ValidateDefinitions();
+        Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.CheckKeyItems(Dungeons.KeyItems.Taken(Scope.ServiceProvider));
         Scope.ServiceProvider.GetService<Quest.QuestBinding>()?.Set(); // the market's end job looks at the bound items from now on
 
         await _world.InitAsync();

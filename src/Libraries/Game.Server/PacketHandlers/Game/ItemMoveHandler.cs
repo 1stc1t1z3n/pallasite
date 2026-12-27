@@ -38,6 +38,8 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
             return;
         }
 
+        if (player is PlayerEntity holder && holder.IsKey(item)) return; // a key of a dungeon stays in its cell
+
         if (player is PlayerEntity worn && !worn.CanUnequip(item))
         {
             return; // the weapon stays on under a weapon costume (F2-05)

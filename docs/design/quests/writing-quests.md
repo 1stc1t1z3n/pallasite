@@ -1,6 +1,6 @@
 # Writing a quest
 
-A quest is one text file, `<id>.quest`, in `data/quests/` of the realm. This page has every word there is today and three examples. The reasons, and the words still to come, are in [quest-language.md](quest-language.md).
+A quest is one text file, `<id>.quest`, in `data/quests/` of the realm. This page has every word there is today and four examples. The reasons, and the words still to come, are in [quest-language.md](quest-language.md).
 
 After a change, check it, tidy it and read what it became:
 
@@ -16,7 +16,8 @@ The check says the line, the column and what to do. A quest with a fault stops t
 
 - One thing on each line. Blocks go between `{` and `}`. A line that is too long goes on after its `|`.
 - Words and names are in small letters: `old_captain`. After `//` comes a note that the server does not read. Begin the file with one that says what the quest does.
-- Every text is written twice, Portuguese then English: `"Olá." | "Hello."`. A line of a talk has room for 50 letters, an option 30, a line of the panel 32, a title 28.
+- Every text is written twice, Portuguese then English: `"Olá." | "Hello."`. An option has room for 30 letters, a line of the panel 32, a title 28, a letter 200.
+- **What somebody says is one text, as long as he talks** (600 letters at most). The server breaks it into lines and pages. Write who speaks once and the whole text after it, one line of the file for each language: an editor can show long lines wrapped (`Alt+Z` in VS Code). `{p}` begins a new line, for a list. The old way, one line of the file for each line of the talk, still works, and `--format-quests data/quests --join` makes one text of the lines that one person says in a row.
 - Numbers of people, monsters and items stand only at the top of the file, each with a name. Below it, use the names.
 
 ## The words
@@ -24,38 +25,47 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | Where | Write | What it does |
 |---|---|---|
 | Top | `quest wolf_hunt "..." \| "..."` | The id, which is the name of the file, and the title |
-| | `npc captain = 20355`, `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
+| | `npc captain = 20355`, `npc guardian = 11000, 11002, 11004` (another one in each kingdom), `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
+| | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class |
 | | `saved tries number 0 to 9`, `saved warned yes or no`, `saved way one of force = 1, bait = 2` | What the quest remembers of the player. Do not change the numbers later |
-| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away |
+| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away. **Leave `full` and `busy` out** when the server's own lines will do ("Não tens espaço para o que te quero dar.", "Acaba o que estás a fazer e fala comigo de novo."): a realm changes those once for all its quests, in `quests/realm.json`: `{ "full": { "pt": "...", "en": "..." }, "busy": { ... } }` |
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)` |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
 | | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no |
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
+| | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, all at once or not. What is needed is taken, then the person says his `on talk` |
+| | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
+| | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on |
+| | `goal worn: wear helmet "..." \| "..."` | Put on. What he wears already counts |
 | | `goal talk captain "..." \| "..."` | Go and talk to somebody |
 | | `goal point: raise skill "..." \| "..."` | Put a point in a skill of his path |
 | | `goal signs: count 3 "..." \| "..."` | Counted by the script: `add 1 to signs` |
 | | `back to captain "..." \| "..."` | Where to go once the goals are done |
 | | `letter "..." \| "..."` | What a click on the quest page says |
 | | `on talk captain { }`, `on done { }`, `on path chosen { }` | What happens then |
-| In an event | `captain: "..." \| "..."` | He says a line. Six lines are a page; `page` begins the next |
-| | `tell "..." \| "..."` | A line that nobody says |
+| In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
+| | `tell "..." \| "..."` | A text that nobody says |
 | | `choose { option "..." \| "..." { } }` | Two to five answers. `option ... if tries < 3 {` hides one. The last is what closing the window answers, so it changes nothing |
 | | `again` | In an option: asks the same question again |
 | | `if way is bait { } else if tries >= 2 { } else { }` | With `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=` |
 | | `set way to bait`, `add 1 to tries` | Changes what is remembered |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
-| | `finish { }` | Pays and ends the quest: `experience 3000`, `yang 3000`, `item 5 potion` |
-| | `pay helmet { }` | Pays in the middle, once ever. It may also `set`, `add` and `go` |
+| | `finish { }` | Pays and ends the quest: `experience 3000`, `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`) |
+| | `pay helmet { }` | Pays in the middle, once ever. It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, or do the `go` after the words |
 | | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
+| | `has helmet`, `has 3 claw` | In his bag or on him |
+| | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
 | | `{tries}`, `{wait}` | A saved number, a named text |
-| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|` |
+| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name |
+
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 
@@ -80,8 +90,8 @@ start {
     from captain
     level 5
     offer {
-        captain: "Os lobos chegam cada vez mais perto." | "The wolves come closer every day."
-        captain: "Abate {count:wolves} e volta a falar comigo." | "Slay {count:wolves} and talk to me again."
+        captain: "Os lobos chegam cada vez mais perto da aldeia. Abate {count:wolves} e volta a falar comigo." |
+            "The wolves come closer to the village every day. Slay {count:wolves} and talk to me again."
     }
 }
 
@@ -128,8 +138,7 @@ start {
     from captain
     level 5 otherwise "Volta quando tiveres nível 5." | "Come back when you are level 5."
     offer {
-        captain: "O moinho perdeu 3 ovelhas esta semana." | "The mill lost 3 sheep this week."
-        captain: "São lobos. Alguém tem de lá ir." | "It is wolves. Somebody has to go."
+        captain: "O moinho perdeu 3 ovelhas esta semana. São lobos. Alguém tem de lá ir." | "The mill lost 3 sheep this week. It is wolves. Somebody has to go."
     }
     accept "Eu vou." | "I will go."
     on accept {
@@ -240,8 +249,7 @@ start {
     level 5 to 30
     after first_hunt
     offer {
-        guard: "Ninguém passa nesta estrada sem ser mordido." | "Nobody walks this road without a bite."
-        guard: "Trata dos cães e dos lobos." | "Take care of the dogs and the wolves."
+        guard: "Ninguém passa nesta estrada sem ser mordido. Trata dos cães e dos lobos." | "Nobody walks this road without a bite. Take care of the dogs and the wolves."
     }
     refused "Então vai pelo rio." | "Then go by the river."
 }
@@ -292,6 +300,55 @@ step news {
                 captain: "Vai, eu não saio daqui." | "Go, I am not going anywhere."
             }
         }
+    }
+}
+```
+
+## 4. Things that fall and are brought
+
+The claws fall only for whoever has the quest. He may bring them in several goes.
+
+```quest
+// The Smith needs 5 claws for a new blade. They fall from two kinds of wolves.
+quest smith_claws "As Garras do Ferreiro" | "The Smith's Claws"
+
+npc smith = 20016
+monster wolf = 103, 104
+item claw = 30028
+item sword = 20
+item dagger = 1001
+item bow = 2010
+item fan = 7010
+
+counter "Garras" | "Claws"
+
+start {
+    from smith
+    level 6
+    offer {
+        smith: "Preciso de {count:claws} garras de lobo para uma lâmina nova. Quando as tiveres, arrasta-as do inventário para cima de mim. Não precisas de as trazer todas de uma vez." |
+            "I need {count:claws} wolf claws for a new blade. When you have them, drag them from your bag onto me. You need not bring them all at once."
+    }
+}
+
+step gather {
+    goal claws: bring 5 claw to smith "Garras de Lobo" | "Wolf Claws"
+    drop claw from wolf 20% up to 5
+    letter "Leva as garras ao Ferreiro." | "Bring the claws to the Smith."
+
+    on talk smith {
+        if not done {
+            smith: "Faltam {left:claws}." | "{left:claws} to go."
+            stop
+        }
+        finish {
+            yang 5000
+            item 1 sword for warrior, sura
+            item 1 dagger for ninja path none, a
+            item 1 bow for ninja path b
+            item 1 fan for shaman
+        }
+        smith: "Chegam. Escolhi-te uma arma à medida." | "That is enough. I chose a weapon that suits you."
     }
 }
 ```

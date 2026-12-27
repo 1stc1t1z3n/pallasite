@@ -109,6 +109,7 @@ The short name in the Source column is a link to the page.
 | Chance of a book | 35 %, certain with the bonus item | no public source | `S/Skills/PlayerSkills.cs:953` | `CommandTests.LearnSkillByBook_ReadsAboveSixtyFive_AndAlwaysCostsTheExperience` | CONFIRMED |
 | Leadership books | one book a grade (to M1, M1 to G1, G1 to P); good reads for a level: 1 up to 20, then 1 to 10 (55) and 11 to 20 (155); a failed read keeps the count | [leadership], [fuehrung] | as skill books (wait and its scroll, chance and its scroll, experience, the book used up); refused before anything is spent: no skill path, last level, wrong grade, transformed; `S/Skills/PlayerSkills.cs` | `E2E/SupportBookTests` | PROVEN |
 | Combo books | two levels, from player level 30 and 50, any of the three books, one good read a level | [combo] | chance from the item table (the book's first value, percent; 35 if none); the server counts swings by time, and takes the faster of the first three blows and the chain of the level (our choice of the chains to measure); `S/World/Entities/ComboSpeeds.cs` | `E2E/SupportBookTests`, `HitBudgetTests` | PROVEN |
+| Combo switch | using the skill switches the longer chain on and off; off again after a map change or a new login | [combo-de] | the page tells the activation and how long it lasts; that a second use switches it off, with no cost and no wait, is our choice; the client is told by the command `combo 1` / `combo 0`; a jump inside a map keeps it; a second switch within 0.3 s is dropped, with no word (ours); `S/Skills/PlayerSkills.cs` | `E2E/ComboSwitchTests`, `HitBudgetTests` | PROVEN |
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
@@ -168,6 +169,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
+| A scroll that raises the smith's chance | the Dragon Scroll: 10 % more than the smith, a failure takes one grade and does not destroy; the Blacksmith's Handbook more, no number | [dragon] | the kind `table N` of `refine_scrolls.txt` (the step's chance plus N points, at most 100; the server ships no scrolls file); `S/PlayerUtils/ItemRefinement.cs` | `RefineTablesTests`, `E2E/ItemTests` | TESTED |
 | A scroll that keeps the level on failure | the magic stone: on a failure the item is neither destroyed nor lowered | [magic-stone] | the kind `stone` of `refine_scrolls.txt`: the table's chance, the item stays, the stone, materials and yang are spent; its own movement reason (`UpgradeKept`); `S/PlayerUtils/RefineTables.cs`, `S/PlayerUtils/ItemRefinement.cs` | `CP` `AMagicStoneKeepsTheItem`, `ItemRefinementTests.Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce`, `E2E/ItemTests.Refine_WithAMagicStone_AFailureKeepsTheItemAsync` | PROVEN |
 | Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
@@ -205,7 +207,7 @@ The short name in the Source column is a link to the page.
 | Poison keeps a chase alive | the poison of the target counts as a hit | no public source | each tick of poison is damage dealt by the target, so the 15 s without a hit start over; `S/World/Entities/Entity.Status.cs`, `S/World/AI/SimpleBehaviour.cs` (`Hurt`) | `AggressiveMonsterTests.APoisonedMonster_IsNotGivenUpOn_WhileTheTargetsPoisonRuns` | CONFIRMED |
 | Stolen life and aggression | the life a steal takes on top is not part of the hit | no public source | the weight of a hit is its damage; the steal is not added; `S/World/Entities/Entity.cs` | `MonsterAggroTests.TheLifeStolenOnTopOfAHit_IsNotCountedForTheAggression` | CONFIRMED |
 | After giving up | walks back to where it was last hit; when the target was too far it stays; followers more than 10 m away go to the leader | no public source | `S/World/AI/SimpleBehaviour.cs` | `AggressiveMonsterTests.ItWalksBackToWhereItWasLastHit_NotToWhereItWasBorn`, `.ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs` | CONFIRMED |
-| Respawn | each place has its own clock that fills what is missing, every `time` seconds from its own start (within 16 s of the map's start, or spread by a setting); a group is missing once the body of the leader it came with is gone; a place does not fill while its leaderless monsters number 2 of its largest groups or more | no public source | built behind `Game:Respawn:Classic` (off): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`; with it off, a group comes back when all of it is dead | `ClassicRespawnTests` | BUILT, OFF |
+| Respawn | each place has its own clock that fills what is missing: full at the start, the first turn after its `time` plus 0 to 16 s, then every `time` seconds, not counted from the kill; a group is missing once the body of the leader it came with is gone, whatever the rest does; no limit on the groups left over | no public source | the same, on by default (`Game:Respawn:Classic`): `S/World/Map.cs` (`StartClassicClocks`, `ClassicTurn`), `S/World/MonsterGroup.cs`. As a technical protection a place keeps at most 10 of its largest groups without a leader. Off: a group comes back when all of it is dead | `ClassicRespawnTests` | CONFIRMED |
 | How long a body stays | not on a public page | no public source | 5 s: the server's own choice; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `GameOptions` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | CONFIRMED |
@@ -359,6 +361,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
 [party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe
+[dragon]: https://en-wiki.metin2.gameforge.com/index.php/Dragon_Scroll
 [leadership]: https://en-wiki.metin2.gameforge.com/index.php/Leadership
 [bonuses]: https://wiki.metin2sg.com/index.php/Bonuses
 [pierce]: https://de-wiki.metin2.gameforge.com/index.php/Chance_auf_durchbohrenden_Treffer
@@ -368,6 +371,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [book]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Book
 [books-sg]: https://wiki.metin2sg.com/index.php/Books
 [combo]: https://en-wiki.metin2.gameforge.com/index.php/Combo
+[combo-de]: https://de-wiki.metin2.gameforge.com/index.php/Combo
 [fuehrung]: https://de-wiki.metin2.gameforge.com/index.php/F%C3%BChrung
 [soul]: https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone
 [aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword

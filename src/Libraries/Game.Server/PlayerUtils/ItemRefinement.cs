@@ -50,10 +50,11 @@ internal static class Refine
         return plus >= 0 && int.TryParse(proto.Name.AsSpan(plus + 1), out var level) && level >= 0 ? level : 0;
     }
 
-    /// <summary>The real chance in %: the table's, or the scroll's own (fixed, or by level 0 to 8)</summary>
+    /// <summary>The real chance in %: the table's, the table's plus the scroll's points, or the scroll's own (fixed, or by level 0 to 8)</summary>
     public static int Chance(RefineScroll? scroll, int tableChance, int level) => scroll?.Kind switch
     {
         RefineScrollKind.Fixed => scroll.Chances[0],
+        RefineScrollKind.Table => Math.Min(100, tableChance + scroll.Chances[0]),
         RefineScrollKind.Levels => scroll.Chances[Math.Clamp(level, 0, scroll.Chances.Length - 1)],
         _ => tableChance,
     };
@@ -63,12 +64,12 @@ internal static class Refine
         scroll is not { Kind: RefineScrollKind.Fixed } || level >= scroll.MinLevel && level <= scroll.MaxLevel;
 
     /// <summary>What the client is told, to warn the player: 0 blacksmith, 2 the item may go down, 3 may be destroyed, 5 no warning (it cannot fail, or fails with no loss)</summary>
-    public static byte ClientType(RefineScroll? scroll) => scroll?.Kind switch
+    public static byte ClientType(RefineScroll? scroll, int chance) => scroll?.Kind switch
     {
         null => NORMAL,
         RefineScrollKind.Destroy => 3,
         RefineScrollKind.Stone => 5, // the client has no text for "stays as it was": the one with no warning is the true one
-        RefineScrollKind.Fixed when scroll.Chances[0] == 100 => 5,
+        RefineScrollKind.Fixed or RefineScrollKind.Table when chance >= 100 => 5,
         _ => 2,
     };
 
@@ -323,8 +324,8 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return Texts.Upgrade.ScrollWrongLevel;
         }
 
-        offer = new Offer(item, scroll, npc, Refine.ClientType(rule), (byte)item.Position, proto.UpgradeId, row,
-            Refine.Chance(rule, row.Probability, level));
+        var chance = Refine.Chance(rule, row.Probability, level);
+        offer = new Offer(item, scroll, npc, Refine.ClientType(rule, chance), (byte)item.Position, proto.UpgradeId, row, chance);
         return null;
     }
 
@@ -343,7 +344,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         foreach (var (vnum, count) in row.Materials)
         {
             var left = count;
-            foreach (var stack in stacks.Where(x => x.ItemId == vnum))
+            foreach (var stack in stacks.OfNumber(vnum))
             {
                 var free = stack.Count - taken.GetValueOrDefault(stack);
                 var use = (byte)Math.Min(left, free);

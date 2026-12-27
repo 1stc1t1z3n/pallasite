@@ -23,6 +23,9 @@ public sealed class GameEventManager
         /// <summary>The button of the choice when an NPC has several events, in the player's language; <see cref="Name"/> when there is none</summary>
         public Text? Label { get; set; }
 
+        /// <summary>An event of a quest of this player: what it says goes on in the window of the menu. Another one (a shop) finds the menu closed</summary>
+        public bool OfAQuest { get; init; }
+
         public readonly string LabelFor(IPlayerEntity player) => Label?.Format(player.Language) ?? Name;
     }
 
@@ -32,6 +35,9 @@ public sealed class GameEventManager
         public uint NpcId { get; set; }
         public Func<IPlayerEntity, ItemInstance, byte, Task> Callback { get; set; }
         public Func<IPlayerEntity, ItemInstance, byte, bool>? Condition { get; set; }
+
+        /// <summary>As <see cref="NpcClickEvent.OfAQuest"/></summary>
+        public bool OfAQuest { get; init; }
     }
 
     // Copy-on-write arrays: lock-free reads from any connection thread, atomic registration.
@@ -86,7 +92,7 @@ public sealed class GameEventManager
                 return;
             }
 
-            if (events[selected].Callback.Target is not Quest.Quest)
+            if (!events[selected].OfAQuest)
             {
                 internalQuest.EndQuest();
             }
@@ -160,7 +166,7 @@ public sealed class GameEventManager
                 return;
             }
 
-            if (events[selected].Callback.Target is not Quest.Quest)
+            if (!events[selected].OfAQuest)
             {
                 internalQuest.EndQuest();
             }
