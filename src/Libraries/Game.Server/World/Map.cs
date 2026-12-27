@@ -414,8 +414,17 @@ public class Map : IMap, IMovementTerrain
         _populating = true;
         foreach (var spawnPoint in _spawnPoints)
         {
-            var monsterGroup = new MonsterGroup { SpawnPoint = spawnPoint };
-            SpawnGroup(monsterGroup);
+            if (spawnPoint.MaxAmount <= 1)
+            {
+                SpawnGroup(new MonsterGroup { SpawnPoint = spawnPoint });
+                continue;
+            }
+
+            var line = spawnPoint.Line = new MonsterGroup[spawnPoint.MaxAmount];
+            for (var i = 0; i < line.Length; i++)
+            {
+                SpawnGroup(line[i] = new MonsterGroup { SpawnPoint = spawnPoint });
+            }
         }
 
         _populating = false;
@@ -1078,29 +1087,57 @@ public class Map : IMap, IMovementTerrain
 
     /// <summary>
     /// A turn of a place's clock. What is missing is a group whose leader's body is gone (or no group at all): it joins the leaderless ones of
-    /// the place, and a new one comes unless the leaderless monsters number the limit of the place's largest groups or more
+    /// the place, and all that is missing comes back, unless the leaderless monsters number the limit of the place's largest groups or more
     /// </summary>
     private void ClassicTurn(SpawnPoint spawnPoint, int largest)
     {
         if (_emptied) return;
-        var current = spawnPoint.CurrentGroup;
-        if (current is not null && current.Monsters.Count > 0 && !current.LeaderGone) return; // nothing is missing
-        var leaderless = spawnPoint.Leaderless;
-        if (current is { Monsters.Count: > 0 } && (leaderless is null || !leaderless.Contains(current)))
+        if (spawnPoint.Line is not { } line)
         {
-            (spawnPoint.Leaderless ??= []).Add(current);
-            leaderless = spawnPoint.Leaderless;
+            var current = spawnPoint.CurrentGroup;
+            if (current is not null)
+            {
+                if (Stands(current)) return; // nothing is missing
+                KeepLeaderless(spawnPoint, current);
+            }
+
+            if (!LeaderlessFull(spawnPoint, largest)) SpawnGroup(new MonsterGroup { SpawnPoint = spawnPoint });
+            return;
         }
 
+        // every group that lost its leader counts against the limit before any comes back
+        var missing = false;
+        foreach (var group in line)
+        {
+            if (Stands(group)) continue;
+            KeepLeaderless(spawnPoint, group);
+            missing = true;
+        }
+
+        if (!missing || LeaderlessFull(spawnPoint, largest)) return;
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (!Stands(line[i])) SpawnGroup(line[i] = new MonsterGroup { SpawnPoint = spawnPoint });
+        }
+    }
+
+    private static bool Stands(MonsterGroup group) => group.Monsters.Count > 0 && !group.LeaderGone;
+
+    private static void KeepLeaderless(SpawnPoint spawnPoint, MonsterGroup group)
+    {
+        if (group.Monsters.Count > 0 && spawnPoint.Leaderless?.Contains(group) != true) (spawnPoint.Leaderless ??= []).Add(group);
+    }
+
+    private bool LeaderlessFull(SpawnPoint spawnPoint, int largest)
+    {
         var left = 0;
-        if (leaderless is not null)
+        if (spawnPoint.Leaderless is { } leaderless)
         {
             leaderless.RemoveAll(g => g.Monsters.Count == 0);
             foreach (var g in leaderless) left += g.Monsters.Count;
         }
 
-        if (left >= (_maxLeaderless > 0 ? Math.Min(_maxLeaderless, RespawnOptions.LeaderlessCeiling) : RespawnOptions.LeaderlessCeiling) * largest) return;
-        SpawnGroup(new MonsterGroup { SpawnPoint = spawnPoint });
+        return left >= (_maxLeaderless > 0 ? Math.Min(_maxLeaderless, RespawnOptions.LeaderlessCeiling) : RespawnOptions.LeaderlessCeiling) * largest;
     }
 
     private void SpawnGroup(MonsterGroup groupInstance)

@@ -23,8 +23,16 @@ public class SpawnPoint
     public uint Monster { get; set; }
     public MonsterGroup? CurrentGroup { get; set; }
 
+    /// <summary>The groups of a place whose <see cref="MaxAmount"/> is above 1, one for each (null: the place has one, <see cref="CurrentGroup"/>)</summary>
+    internal MonsterGroup[]? Line { get; set; }
+
     /// <summary>The classic respawn: groups of this place that lost their leader and still have monsters (null: none)</summary>
     internal List<MonsterGroup>? Leaderless { get; set; }
     public short Chance { get; set; }
-    public short MaxAmount { get; set; }
+
+    /// <summary>The count of the spawn line: how many of it (a monster, a group, a group of a collection) are alive at the same time</summary>
+    public short MaxAmount { get; set; } = 1;
+
+    /// <summary>The highest count a line of a file keeps; a higher one is cut to it at the load</summary>
+    public const short MostAtOnce = 100;
 }
