@@ -114,7 +114,7 @@ public class AccountManagerTests : IClassFixture<RedisFixture>, IClassFixture<Da
         var accountRepositoryMock = Substitute.For<IAccountRepository>();
         accountRepositoryMock.FindByNameAsync("testificate").Returns(new AccountData());
         var accountManager = new AccountManager(accountRepositoryMock, _passwordHasher);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<AccountNameTakenException>(() =>
             accountManager.CreateAsync("testificate", "testificate", "some@gmail.com", "1234567"));
     }
 }
