@@ -96,7 +96,7 @@ The short name in the Source column is a link to the page.
 | Monsters short of life, and the death blow | some monsters turn berserk, hard-skinned or much faster when short of life, and some have a blow four times as strong | no public source | under the table's share of life (with flag and value): damage multiplier doubled, hits on it halved, attack speed 250; death blow by the table's chance then one in four, never on a warrior; our choice; `docs/design/monster-states.md` | `MonsterStatesTests`, `E2E/MonsterStatesTests` | TESTED |
 | A monster that stands again as another (resurrection number) | the other appears at once; the first gives experience and the quest kill, no yang or items | no public source | as described, for a death by a player; `S/World/Entities/MonsterEntity.Rebirth.cs` | `MonsterRebirthTests`, `DungeonPhaseTests`, `E2E/MonsterRebirthTests` | TESTED |
 | A reviver brings a companion back | once, full life; the second death gives nothing | no public source | body lies 2 or 3 s, each living reviver draws; `S/World/Entities/MonsterEntity.Rebirth.cs` | `MonsterRebirthTests`, `E2E/MonsterRebirthTests` | TESTED |
-| A monster's curse | some monsters have a chance to curse | no public source | the value of the table is read and does nothing | - | MISSING |
+| A monster's curse | the public page on status changes lists slow, poison, bleeding, stun and burning, and no curse | [status-effects] | no effect, no public page describes one; the value of the table is read and does nothing | - | UNKNOWN |
 | Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
 | Two arrows of a double shot | each a hit of its own | - | share one hit (owner's decision); `S/World/Entities/Entity.cs:881` | `SkillHitsInTimeTests` | DIFFERENT ON PURPOSE |
 | No cap on combat bonuses | - | - | no cap; `docs/plan/BACKLOG.md` "Decisions" (owner) | `AttackBonusTests` | DIFFERENT ON PURPOSE |
@@ -350,7 +350,8 @@ The short name in the Source column is a link to the page.
 | Marriage: the hall's music, night and snow | set at the Wedding Planner | [marriage] [marriage-fr] | either of the two, free (no public source for both); the march needs `Game:Marriage:WeddingMusic`, empty by default; `E2E/MarriageWeddingTests` | TESTED |
 | Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
 | Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only; `E2E/MarriageLoveTests` | TESTED |
-| Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
+| Kingdom war | - | - | none (CG-13) | MISSING |
+| Quiz event (OX) | staff leads it; players stand on O or X, a wrong answer puts one out, those left get a prize | [quiz], [quizde] | the same, off until `Game:Quiz:Enabled`; question times have no public source; `docs/design/quiz-event.md` | `E2E/QuizTests` | CONFIRMED |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 | Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
@@ -361,13 +362,11 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
-| 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
-| 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
-| 4 | Mining's guild smelter and change of kind, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild land, Lycan, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
-| 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
-| 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
+| 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
+| 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
+| 3 | Mining's guild smelter and change of kind, the special items of features we lack | MISSING | M | A table or E2E each |
+| 4 | Belt, guild land, Lycan, kingdom war, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 5 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
 [berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
@@ -417,6 +416,8 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [item-shop]: https://en-wiki.metin2.gameforge.com/index.php/Item-Shop
 [goldkey]: https://en-wiki.metin2.gameforge.com/index.php/Gold_Key
 [silverkey]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Key
+[quiz]: https://en-wiki.metin2.gameforge.com/index.php/OX-Competition
+[quizde]: https://de-wiki.metin2.gameforge.com/index.php/OX
 [goldchest]: https://en-wiki.metin2.gameforge.com/index.php/Gold_Treasure_Chest
 [silverchest]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Treasure_Chest
 [goldkeyde]: https://de-wiki.metin2.gameforge.com/index.php/Goldener_Schl%C3%BCssel

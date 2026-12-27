@@ -25,8 +25,8 @@ namespace Game.Tests;
 
 /// <summary>
 /// Rules of the classic game whose number is known, compared with what the server does by default (docs/qa/classic-parity.md).
-/// Every expected value here comes from the page named above it, or, where it says "no public source", from the
-/// project's own check; never from our code.
+/// Each expected value is that of the page named above it; where it says "no public source", as the parity page does, no
+/// page gives the number and the test only pins what the server does.
 /// A change that breaks one of these changes the game: it needs the owner.
 /// </summary>
 public class ClassicParityTests
@@ -133,6 +133,7 @@ public class ClassicParityTests
             .Sum(level => (long)(uint)reads.Invoke(null, [(ESkillLevel)level])!).Should().Be(55);
     }
 
+    // no public source: +5 % once, after 60 minutes together
     [Fact]
     public void PartyTimeBonus()
     {
