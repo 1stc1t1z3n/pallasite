@@ -187,6 +187,7 @@ internal static partial class QuestDefinitionReader
             if (o.Int("format", 1, 1, true) is null) { /* reported */ }
             var id = o.Str("id", true);
             if (id is not null && (!QuestId().IsMatch(id) || Pallasite.API.Core.Models.QuestState.IsServerOwn(id))) Error("/id", "bad_value", "The id is lower case letters, digits and _, up to 32, and does not begin with _ (those belong to the server).");
+            if (id == QuestTexts.Realm) Error("/id", "bad_value", "'realm' is the texts file of the whole realm, not a quest.");
             var expected = fileName.EndsWith(".quest.json", StringComparison.Ordinal) ? fileName[..^".quest.json".Length] : fileName;
             if (id is not null && id != expected) Error("/id", "bad_value", $"The id '{id}' must be the name of the file ('{expected}').");
             var enabled = o.Flag("enabled", true);

@@ -1,0 +1,62 @@
+// The Smith casts a new clapper for the bell. He needs 5 claws, which fall from two kinds of wolves
+// for whoever has the quest, and pays with the first weapon of the player's class.
+quest sino_04 "O Badalo Rachado" | "The Cracked Clapper"
+
+npc smith = 20016
+monster alpha = 103
+monster blue_wolf = 104
+item claw = 30028
+item sword = 20
+item dagger = 1001
+item bow = 2010
+item arrow = 8000
+item fan = 7010
+
+counter "Garras de Lobo" | "Wolf Claws"
+full @smith.full "Arranja espaço no inventário e volta." | "Make room in your bag and come back."
+busy @smith.busy "Estou ocupado. Volta a falar comigo." | "I am busy. Talk to me again."
+
+start {
+    from smith
+    level 6
+    after sino_03
+    offer {
+        smith: @smith.1 "O badalo do sino está aqui, partido ao meio." | "The bell's clapper is here, broken in half."
+        smith: @smith.2 "Posso fundir outro, mas o bronze precisa" | "I can cast another, but the bronze needs"
+        smith: @smith.3 "de garras de lobo na liga. É o costume:" | "wolf claws in the alloy. It is the custom:"
+        smith: @smith.4 "o lobo foge do som da sua própria espécie." | "the wolf flees the sound of its own kind."
+        smith: @smith.5 "Traz-me *5* {item:claw|Garras de Lobo}." | "Bring me *5* {item:claw|Wolf Claws}."
+        smith: @smith.6 "Os {monster:alpha|Lobos Alfa} e os {monster:blue_wolf|Lobos Azuis} têm-nas." | "The {monster:alpha|Alpha} and the {monster:blue_wolf|Blue Wolves} carry them."
+        page
+        smith: @smith.7 "Quando as tiveres, arrasta-as do inventário" | "When you have them, drag them from the bag"
+        smith: @smith.8 "para cima de mim. Não precisas de as trazer" | "onto me. You need not bring them"
+        smith: @smith.9 "todas de uma vez." | "all at once."
+    }
+}
+
+step gather {
+    goal claws: bring 5 claw to smith "Garras de Lobo" | "Wolf Claws"
+    drop claw from alpha, blue_wolf 20% up to 5
+    letter "Leva Garras de Lobo ao Ferreiro." | "Bring Wolf Claws to the Smith."
+
+    on talk smith {
+        if not done {
+            smith: @smith.left "Faltam {left:claws}. Não te demores." | "{left:claws} to go. Do not be long."
+            stop
+        }
+        finish {
+            experience 8000
+            yang 5000
+            item 1 sword for warrior, sura
+            item 1 dagger for ninja path none, a
+            item 1 bow for ninja path b
+            item 200 arrow for ninja path b
+            item 1 fan for shaman
+        }
+        smith: @smith.rewarded.1 "Chegam. Mas há outra coisa que me rói." | "That is enough. But something else gnaws at me."
+        smith: @smith.rewarded.2 "Enquanto aquela pedra estiver nos campos," | "While that stone stands in the fields,"
+        smith: @smith.rewarded.3 "o metal sai baço e quebradiço." | "the metal comes out dull and brittle."
+        smith: @smith.rewarded.4 "Sinto-o no malho. Fala com o Capitão:" | "I feel it in the hammer. Talk to the Captain:"
+        smith: @smith.rewarded.5 "isto já não é trabalho para um só." | "this is no longer work for one."
+    }
+}

@@ -348,6 +348,18 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             {
                 var phase = dungeon.PhaseList[i];
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                if (phase.GoOn is { } goOn)
+                {
+                    foreach (var npc in phase.Smiths?.DrawnFrom?.Select(s => s.Npc) ?? [goOn.Npc])
+                    {
+                        if (monsters is not null && monsters.GetMonster(npc) is not { Type: EEntityType.NPC })
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has the npc {npc} on its rest, which is no NPC of mob_proto");
+                    }
+
+                    CheckGround(map, Corner(map, goOn.X, goOn.Y), dungeon, $"phases[{i}].goOn");
+                    continue;
+                }
+
                 CheckKeys(loaded as World.World, map, dungeon, phase, i);
                 if (loaded is World.World real)
                 {
@@ -477,7 +489,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         if (player is not PlayerEntity entity) return false;
         if (npc is not MonsterEntity { Proto.Type: EEntityType.NPC }) return false; // a monster of the same vnum is no guard
-        if (!_byNpc.TryGetValue(npc.EntityClass, out var dungeon)) return false;
+        // the NPC of a rest phase inside the copy, else the guard of a dungeon
+        var resting = entity.Map is Map { Rules: DungeonRun run } && ReferenceEquals(run.GoOnNpc, npc) ? run : null;
+        DungeonFile? dungeon = null;
+        if (resting is null && !_byNpc.TryGetValue(npc.EntityClass, out dungeon)) return false;
         if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange)
         {
             entity.SendText(Texts.Dungeons.GuardFar);
@@ -486,7 +501,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         _ = RunOnTheTickAsync(() =>
         {
-            Talk(entity, dungeon);
+            if (resting is not null) resting.TalkGoOn(entity);
+            else Talk(entity, dungeon!);
             return Task.CompletedTask;
         });
         return true;

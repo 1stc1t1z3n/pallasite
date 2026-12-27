@@ -1,6 +1,6 @@
 namespace E2E;
 
-/// <summary>What the tests know of M1 (<c>sino_01</c>), which is a file (content/quests/sino_01.quest.json) and has no class</summary>
+/// <summary>What the tests know of M1 (<c>sino_01</c>), which is a file (content/quests/sino_01.quest, a script) and has no class</summary>
 internal static class Newcomer
 {
     public const string Id = "sino_01";

@@ -42,8 +42,8 @@ public sealed class QuestChainTests
     private static string ContentRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
-        return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.quest"))) dir = dir.Parent;
+        return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.quest"), "content", "quests");
     }
 
 #pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts

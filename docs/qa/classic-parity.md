@@ -109,6 +109,7 @@ The short name in the Source column is a link to the page.
 | Chance of a book | 35 %, certain with the bonus item | no public source | `S/Skills/PlayerSkills.cs:953` | `CommandTests.LearnSkillByBook_ReadsAboveSixtyFive_AndAlwaysCostsTheExperience` | CONFIRMED |
 | Leadership books | one book a grade (to M1, M1 to G1, G1 to P); good reads for a level: 1 up to 20, then 1 to 10 (55) and 11 to 20 (155); a failed read keeps the count | [leadership], [fuehrung] | as skill books (wait and its scroll, chance and its scroll, experience, the book used up); refused before anything is spent: no skill path, last level, wrong grade, transformed; `S/Skills/PlayerSkills.cs` | `E2E/SupportBookTests` | PROVEN |
 | Combo books | two levels, from player level 30 and 50, any of the three books, one good read a level | [combo] | chance from the item table (the book's first value, percent; 35 if none); the server counts swings by time, and takes the faster of the first three blows and the chain of the level (our choice of the chains to measure); `S/World/Entities/ComboSpeeds.cs` | `E2E/SupportBookTests`, `HitBudgetTests` | PROVEN |
+| Combo switch | using the skill switches the longer chain on and off; off again after a map change or a new login | [combo-de] | the page tells the activation and how long it lasts; that a second use switches it off, with no cost and no wait, is our choice; the client is told by the command `combo 1` / `combo 0`; a jump inside a map keeps it; a second switch within 0.3 s is dropped, with no word (ours); `S/Skills/PlayerSkills.cs` | `E2E/ComboSwitchTests`, `HitBudgetTests` | PROVEN |
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
@@ -369,6 +370,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [book]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Book
 [books-sg]: https://wiki.metin2sg.com/index.php/Books
 [combo]: https://en-wiki.metin2.gameforge.com/index.php/Combo
+[combo-de]: https://de-wiki.metin2.gameforge.com/index.php/Combo
 [fuehrung]: https://de-wiki.metin2.gameforge.com/index.php/F%C3%BChrung
 [soul]: https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone
 [aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword
