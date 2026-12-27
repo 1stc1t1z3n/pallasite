@@ -30,17 +30,25 @@ internal sealed class GameMarkNames(IItemManager? items, IMonsterManager? monste
 internal static class QuestWindow
 {
     /// <summary>The texts of a page's lines in one body, a paragraph between the lines; a text with marks keeps them, any other is plain</summary>
-    public static byte[] BodyOf(QuestTexts texts, string quest, IReadOnlyList<string> keys, Language language, IMarkNames names, object?[]? args = null)
+    public static byte[] BodyOf(QuestTexts texts, string quest, IReadOnlyList<string> keys, Language language, IMarkNames names, object?[]? args = null, IReadOnlyList<object?[]>? argsOf = null)
     {
         args ??= [];
         var cleaned = new object?[args.Length];
         for (var i = 0; i < args.Length; i++) cleaned[i] = QuestTexts.Arg(args[i], language);
         var pieces = new List<MarkPiece>();
-        foreach (var key in keys)
+        for (var k = 0; k < keys.Count; k++)
         {
+            var key = keys[k];
             if (pieces.Count > 0) pieces.Add(new MarkPiece(PieceKind.Paragraph));
-            if (texts.Pieces(quest, key, language) is { } rich) pieces.AddRange(rich);
-            else pieces.Add(new MarkPiece(PieceKind.Text, texts.Say(quest, key, language, args)));
+            var own = argsOf?[k];
+            if (texts.Pieces(quest, key, language) is not { } rich) pieces.Add(new MarkPiece(PieceKind.Text, texts.Say(quest, key, language, own ?? args)));
+            else if (own is null) pieces.AddRange(rich);
+            else
+            {
+                // the lines of a script each have their own {0}: it becomes a piece of plain text here
+                var words = own.Select(a => QuestTexts.Arg(a, language)).ToArray();
+                pieces.AddRange(rich.Select(p => p.Kind == PieceKind.Arg ? new MarkPiece(PieceKind.Text, QuestMarks.RenderPlain([p], names, words)) : p));
+            }
         }
 
         return QuestMarks.RenderBody(pieces, names, cleaned);

@@ -54,6 +54,8 @@ Section: `Game:Skills`
 |---|---|---|---|---|---|
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
+|`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
+|`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
@@ -262,8 +264,8 @@ Section: `Game:Battle`
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
-|`BerserkDamageTakenPercent`|`int`|`20`|`false`|`0`|percent more damage a player takes from direct hits while Berserk is on (the number is the server's own choice; `docs/design/berserk-fear.md`). From 0 to 1000, 0 is off. Read at login|
-|`FearPercent`|`int`|`30`|`false`|`0`|Fear, at skill power factor 1: percent less damage of the hits on its holder, and percent of the plain hits and shots that miss him. From 0 to 80, 0 is off. Read at login|
+|`BerserkDamageTakenPercent`|`int`|`25`|`false`|`0`|percent more damage a player takes from plain hits and arrows while Berserk is on, at skill power factor 1 (`docs/design/berserk-fear.md`). From 0 to 200, 0 is off. Read at login|
+|`FearPercent`|`int`|`30`|`false`|`0`|Fear, at skill power factor 1: percent less damage of plain hits and arrows on its holder, and percent of the arrows that miss him, to at most 90 after the factor. From 0 to 80, 0 is off. Read at login|
 |`KillRecoverPercent`|`int`|`10`|`false`|`5`|the life and spirit recovery bonuses of a kill: when one fires, this percent of the maximum comes back. Our own choice. Cannot be negative|
 |`HitSpRecover`|`int`|`5`|`false`|`10`|the spirit recovery bonus when hit: the SP that comes back when it fires. Our own choice. Cannot be negative|
 |`ReflectPercent`|`int`|`100`|`false`|`50`|the reflect bonuses (melee and curse): when one fires, this percent of the damage of the hit goes back to the attacker. Our own choice. Cannot be negative|
@@ -464,6 +466,7 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`MaxLivePerAddress`|`int`|`10`|`false`|`10`|dungeon copies all the accounts of one address may have open at once; staff are not counted. 0 (no limit) to 500|
 |`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/instances.md`). 0 to 100|
+|`MaxMonstersAtOnce`|`int`|`60`|`false`|`60`|monsters that one step of a dungeon phase may put at once, groups counted. 1 to 300: raise it only after measuring the server's tick with that number|
 |`PhaseActs`|`int`|`5`|`false`|`5`|the acts a character must have in a phase besides that share (a blow that did damage, a blow taken from a monster, a healing that gave life back). Two casts on members are enough alone. 0 to 100|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
 |`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|

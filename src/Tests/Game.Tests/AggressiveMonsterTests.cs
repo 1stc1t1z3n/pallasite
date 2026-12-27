@@ -1,4 +1,7 @@
 ﻿using AwesomeAssertions;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
@@ -101,6 +104,25 @@ public class AggressiveMonsterTests
         player.Move(mob.PositionX + SIGHT - 10, mob.PositionY);
         world.Tick(10);
         mob.Target.Should().Be(player);
+    }
+
+    [Theory]
+    [InlineData(10, 10, 0u, false)] // his level
+    [InlineData(11, 10, 0u, true)] // above his
+    [InlineData(10, 10, 1u << 5, true)] // immune to terror
+    public void WithFearOn_ItStartsOnHimOnlyWhenAboveHisLevelOrImmune(byte monsterLevel, int playerLevel, uint immune, bool attacks)
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Proto.Level = monsterLevel;
+        mob.Proto.ImmuneFlag = immune;
+        player.SetPoint(EPoint.LEVEL, (uint)playerLevel);
+        player.AddAffect((uint)ESkill.FEAR, EApplyType.NONE, 0, (uint)EAffectFlags.TERROR, 600, 0, evenIfZero: true);
+
+        player.Move(mob.PositionX + 300, mob.PositionY);
+        Run(world, 3000);
+
+        (mob.Target == player).Should().Be(attacks);
     }
 
     [Fact]

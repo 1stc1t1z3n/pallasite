@@ -1,0 +1,125 @@
+using Pallasite.Game.Content;
+
+namespace Pallasite.Game.Quest.Scripts;
+
+/// <summary>What only the whole script shows: steps nobody enters or leaves, people sent to and silent, events that are too long</summary>
+internal sealed partial class ScriptCompiler
+{
+    /// <summary>The most things one event does on its longest way, everything it goes on to included. While it runs the same number is a fuse (<see cref="ScriptRun"/>)</summary>
+    public const int MaxWay = 200;
+
+    /// <summary>The steps one event may enter (<c>go</c>, then <c>on done</c>, then <c>go</c>...)</summary>
+    public const int MaxEntered = 4;
+
+    private static IEnumerable<Act> All(IEnumerable<Act> acts)
+    {
+        foreach (var act in acts)
+        {
+            yield return act;
+            var inner = act switch
+            {
+                IfAct i => i.Then.Concat(i.Else),
+                ChooseAct c => c.Options.SelectMany(o => o.Then),
+                PayAct p => p.Otherwise ?? [],
+                OpenPathAct o => o.Otherwise,
+                SetPathAct s => s.Otherwise ?? [],
+                _ => [],
+            };
+            foreach (var a in All(inner)) yield return a;
+        }
+    }
+
+    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []));
+
+    private static IEnumerable<int> Goes(IEnumerable<Act> acts) => acts.Select(a => a switch { GoAct g => g.Step, PayAct p => p.Go, _ => -1 }).Where(s => s >= 0);
+
+    private void Whole(ScriptDefinition s)
+    {
+        // what is saved under an old name moves to the new one: from a name that is still used it would be taken away, and a payment paid again
+        foreach (var (at, name, ofStep) in _olds)
+        {
+            var still = ofStep ? _stepAt.ContainsKey(name) ? "step" : null : _marks.ContainsKey(name) ? "payment" : _goals.ContainsKey(name) ? "goal" : _saved.ContainsKey(name) ? "variable" : null;
+            if (still is not null) Fault(at, ContentCodes.DuplicateName, $"'{at.Text}' is still a {still} of this quest, so it is not an old name.");
+        }
+
+        foreach (var (at, step, person) in _talksOn)
+        {
+            if (!_steps[step].Talks.ContainsKey(person)) Fault(at, "no_talk", $"the step '{at.Text}' has no 'on talk {person}', so there is nothing to go on with.");
+        }
+
+        foreach (var step in _steps)
+        {
+            var at = _stepAt[step.Name];
+            if (step.BackName is { } back && !step.Talks.ContainsKey(back)) Fault(at, "dead_end", $"the player is sent back to '{back}', but the step '{step.Name}' has no 'on talk {back}'.");
+            foreach (var npc in step.Goals.Where(g => g.Kind == GoalKind.Talk).Select(g => _npcs.First(n => n.Value == g.Npc).Key))
+                if (!step.Talks.ContainsKey(npc)) Fault(at, "dead_end", $"the player is told to talk to '{npc}', but the step '{step.Name}' has no 'on talk {npc}'.");
+        }
+
+        if (_failed) return; // what is below follows from the script being right
+
+        var first = s.Accepted is null ? [0] : Goes(All(s.Accepted)).ToArray();
+        var next = _steps.Select(x => Goes(EventsOf(x)).ToHashSet()).ToArray();
+        var entered = new HashSet<int>(first);
+        var open = new Queue<int>(first);
+        while (open.TryDequeue(out var i)) foreach (var n in next[i]) if (entered.Add(n)) open.Enqueue(n);
+        var ending = _steps.Where(x => EventsOf(x).Any(a => a is PayAct { Mark: null })).Select(x => x.Index).ToHashSet();
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var step in _steps) if (!ending.Contains(step.Index) && next[step.Index].Overlaps(ending)) grew |= ending.Add(step.Index);
+        }
+
+        foreach (var step in _steps)
+        {
+            var at = _stepAt[step.Name];
+            if (!entered.Contains(step.Index)) Fault(at, "never_reached", $"no player ever enters the step '{step.Name}'. Add a 'go {step.Name}' where he should.");
+            else if (!ending.Contains(step.Index))
+                Fault(at, "dead_end", next[step.Index].Count == 0 ? $"a player who enters the step '{step.Name}' can never leave it. Add a 'go' or a 'finish'." : $"from the step '{step.Name}' the quest can never end. Some way must lead to a 'finish'.");
+        }
+
+        var ways = new Dictionary<(int, string, int), int>();
+        foreach (var step in _steps)
+        {
+            foreach (var (person, _) in step.Talks) TooFar(Way(step.Index, person, 0, ways), step, $"on talk {person}");
+            if (step.Done is not null) TooFar(Way(step.Index, "", 0, ways), step, "on done");
+            if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
+        }
+
+        var flags = _saved.Count + _goals.Count + _marks.Count;
+        if (flags > API.Core.Models.QuestState.MaxFlagsPerQuest) Fault(1, 1, ContentCodes.OverLimit, $"the quest saves {flags} names; {API.Core.Models.QuestState.MaxFlagsPerQuest} is the most.");
+    }
+
+    private void TooFar(int way, ScriptStep step, string what)
+    {
+        if (way > MaxWay) Fault(_stepAt[step.Name], ContentCodes.OverLimit, $"'{what}' of the step '{step.Name}' does {way} things on its longest way; {MaxWay} is the most.");
+    }
+
+    /// <summary>The longest way through the event of a person ("" is <c>on done</c>) of a step, with the steps it goes on to</summary>
+    private int Way(int step, string person, int entered, Dictionary<(int, string, int), int> known)
+    {
+        if (entered > MaxEntered) return 0;
+        if (known.TryGetValue((step, person, entered), out var way)) return way;
+        var acts = person.Length == 0 ? _steps[step].Done : _steps[step].Talks.GetValueOrDefault(person);
+        return known[(step, person, entered)] = acts is null ? 0 : Way(acts, person.Length == 0 ? null : person, entered, known);
+    }
+
+    private int Way(Act[] acts, string? person, int entered, Dictionary<(int, string, int), int> known)
+    {
+        var sum = 0;
+        foreach (var act in acts)
+        {
+            sum += 1 + act switch
+            {
+                IfAct i => Math.Max(Way(i.Then, person, entered, known), Way(i.Else, person, entered, known)),
+                ChooseAct c => c.Options.Length == 0 ? 0 : c.Options.Max(o => Way(o.Then, person, entered, known)),
+                OpenPathAct o => Way(o.Otherwise, person, entered, known),
+                SetPathAct s => Way(s.Otherwise ?? [], person, entered, known),
+                PayAct p => p.Sets.Length + Math.Max(Way(p.Otherwise ?? [], person, entered, known), p.Go < 0 ? 0 : Way(p.Go, "", entered + 1, known)),
+                GoAct g => (g.Talk && person is not null ? Way(g.Step, person, entered + 1, known) : 0) + Way(g.Step, "", entered + 1, known),
+                _ => 0,
+            };
+        }
+
+        return sum;
+    }
+}

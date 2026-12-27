@@ -801,6 +801,7 @@ public class SimpleBehaviour : IBehaviour
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
         if (entity is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true }) return false; // just up on the spot (S1-145), or hidden: not noticed
+        if (entity is PlayerEntity fearful && fearful.Frightens(_proto)) return false; // Fear (docs/design/berserk-fear.md)
 
         var sight = SightOf(_proto);
         if (sight == 0) return false;

@@ -46,6 +46,91 @@ public sealed class QuestFilesStartTests : IDisposable
         stop.Message.Should().Contain("quests/q_one.quest.json").And.Contain("unknown_field").And.Contain("over_limit", "every fault comes at once");
     }
 
+    private const string Script = """
+        // The same quest as a script.
+        quest q_one "Uma" | "One"
+
+        npc boss = 20355
+        monster dog = 106
+
+        start {
+            from boss
+            offer {
+                boss: @a "Vai." | "Go."
+            }
+        }
+
+        step run {
+            goal w: kill 5 dog "Cães" | "Dogs"
+            back to boss "Volta" | "Back"
+
+            on talk boss {
+                if done {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+        }
+        """;
+
+    [Fact]
+    public async Task AScript_StartsAlone_AndNotBesideAJsonFileOfTheSameQuest()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script, TestContext.Current.CancellationToken);
+        await LoadAsync(Good); // the realm's replaces the shipped one, whichever kind each is
+
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest"), Script, TestContext.Current.CancellationToken);
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good));
+        stop.Message.Should().Contain("The id 'q_one' is in another file of the same folder.");
+    }
+
+    [Fact]
+    public async Task AFaultyScript_StopsTheStart_AndSaysWhere()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script.Replace("5 dog", "5 dgo", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good));
+        stop.Message.Should().Contain("quests/q_one.quest, line 15, column 20: unknown_name: there is no monster called 'dgo' in this quest. Did you mean 'dog'?");
+    }
+
+    private sealed class Recorder : Microsoft.Extensions.Logging.ILogger<QuestManager>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning) Warnings.Add(formatter(state, exception));
+        }
+    }
+
+    /// <summary>The realm took a step out of its script: whoever was in it is offered the quest from the start, and what was paid stays paid</summary>
+    [Fact]
+    public async Task APlayerInAStepTheScriptNoLongerHas_IsOfferedTheQuestAgain_AndKeepsWhatWasPaid()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script.Replace("        if done {", "        pay toll was gate {\n yang 1\n}\n        if done {", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_root);
+        var log = new Recorder();
+        var manager = new QuestManager(new ServiceCollection().AddSingleton<IFileProvider>(files).BuildServiceProvider(), log);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        for (var i = 0; i < 2; i++) // two players: one line in the log
+        {
+            var player = NSubstitute.Substitute.For<Pallasite.API.Game.World.IPlayerEntity>();
+            NSubstitute.SubstituteExtensions.Returns(player.Quests, new Dictionary<string, Pallasite.API.IQuest>());
+            NSubstitute.SubstituteExtensions.Returns(player.Player, new Pallasite.API.Core.Models.PlayerData { Level = 5 });
+
+            manager.InitializePlayer(player, [new Pallasite.API.Core.Models.QuestStateData("q_one", "gone", [new("w", 3), new("tries", 2), new("paid_gate", 1)])]);
+
+            var quest = (Quest)player.Quests["file:q_one"];
+            quest.State.Name.Should().BeEmpty();
+            quest.State.Flags.Should().Equal(new Dictionary<string, int> { ["paid_toll"] = 1 });
+            quest.NpcClickEvents.Single().Condition!(player).Should().BeTrue("the person offers it again");
+        }
+
+        log.Warnings.Should().ContainSingle().Which.Should().Contain("q_one").And.Contain("'gone'");
+    }
+
     [Fact]
     public async Task AFileWithEnabledFalse_MustBeRightToo()
     {

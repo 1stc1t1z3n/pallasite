@@ -54,22 +54,24 @@ public sealed class StanceSkillTests(TestServer server) : IClassFixture<TestServ
     }
 
     [Fact]
-    public async Task Berserk_ItsUserTakesMoreAsync()
+    public async Task Berserk_ItsUserTakesMoreFromPlainHitsAndArrowsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (bot, player, dog) = await CasterAsync("Furia", EPlayerClassGendered.WARRIOR_MALE, ESkill.BERSERKER_FURY, ESkillLevel.NORMAL17, ct);
+        var (bot, player, dog) = await CasterAsync("Furia", EPlayerClassGendered.WARRIOR_MALE, ESkill.BERSERKER_FURY, ESkillLevel.GRAND_MASTER_G1, ct);
         await using var _ = bot;
         (await HitsAsync(player, dog, 1)).Should().Equal(100);
 
         await CastAsync(bot, player, ESkill.BERSERKER_FURY, ct);
 
         (await HitsAsync(player, dog, 1)).Should().Equal(120);
-        (await HitsAsync(player, dog, 1, EDamageType.MAGIC)).Should().Equal(120);
+        (await HitsAsync(player, dog, 1, EDamageType.NORMAL_RANGE)).Should().Equal(120);
+        (await HitsAsync(player, dog, 1, EDamageType.MELEE)).Should().Equal(100);
+        (await HitsAsync(player, dog, 1, EDamageType.MAGIC)).Should().Equal(100);
         (await HitsAsync(player, dog, 1, EDamageType.POISON)).Should().Equal(100);
     }
 
     [Fact]
-    public async Task Fear_ItsHolderIsMissedAndHitForLessAsync()
+    public async Task Fear_ArrowsMissItsHolder_AndPlainHitsDoLessAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var (bot, player, dog) = await CasterAsync("Medo", EPlayerClassGendered.SURA_MALE, ESkill.FEAR, ESkillLevel.PERFECT_MASTER_P, ct);
@@ -78,14 +80,14 @@ public sealed class StanceSkillTests(TestServer server) : IClassFixture<TestServ
 
         await CastAsync(bot, player, ESkill.FEAR, ct);
 
-        var plain = await HitsAsync(player, dog, 200);
-        plain.Distinct().Should().BeEquivalentTo([0L, 63L], "37 % of the plain hits miss and the rest are 37 % weaker");
-        (await HitsAsync(player, dog, 50, EDamageType.MELEE)).Should().AllBeEquivalentTo(63L, "a skill does not miss");
+        (await HitsAsync(player, dog, 100)).Should().AllBeEquivalentTo(63L, "a blow from near does not miss");
+        (await HitsAsync(player, dog, 200, EDamageType.NORMAL_RANGE)).Distinct().Should().BeEquivalentTo([0L, 63L], "37 % of the arrows miss");
+        (await HitsAsync(player, dog, 20, EDamageType.MELEE)).Should().AllBeEquivalentTo(100L, "skills are not touched");
 
-        dog.Bolting = true; // a monster's bolt is its plain hit, dealt as magic
-        var bolts = await HitsAsync(player, dog, 200, EDamageType.MAGIC);
+        dog.Bolting = true; // a monster's magic shot
+        var bolts = await HitsAsync(player, dog, 50, EDamageType.MAGIC);
         dog.Bolting = false;
-        bolts.Distinct().Should().BeEquivalentTo([0L, 63L]);
+        bolts.Should().AllBeEquivalentTo(100L);
     }
 
     [Fact]

@@ -41,6 +41,19 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     public ILogger? Log { get; init; }
 
+    public int MostAtOnce { get; init; } = DungeonFile.MaxMonstersAtOnce;
+
+    /// <summary>A line of <c>spawn</c> that comes back: its living, and since when and for how long it waits (0: it waits for nothing)</summary>
+    private struct Line
+    {
+        public int Alive;
+        public ServerTimestamp Since;
+        public int Wait;
+    }
+
+    private Line[] _lines = []; // by the index of the spawn line; empty when no line of the phase comes back
+    private ServerTimestamp _now = start, _lastLinesLook = start;
+
     /// <summary>The share of a phase's monster life, in percent, that one character must have dealt, taken or healed to have taken part in the phase (<c>Game:Dungeons:PhaseWorkPercent</c>)</summary>
     public int WorkPercent { get; init; } = 1;
 
@@ -103,6 +116,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
+        if (monster.Line > 0 && --_lines[monster.Line - 1].Alive == 0)
+            (_lines[monster.Line - 1].Since, _lines[monster.Line - 1].Wait) = (_now, File.PhaseList[Phase].Spawn![monster.Line - 1].BackAfterSeconds!.Value);
         if (_first.Remove(monster) && _true is { } real && real.Monster != monster) _falseFell = true; // only noted: Step says it
         Untrack(monster);
         if (!_summoned.Remove(monster)) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
@@ -123,7 +138,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
-    public bool MayCall(int count) => _alive.Count + count <= DungeonFile.MaxMonstersAtOnce;
+    public bool MayCall(int count) => _alive.Count + count <= MostAtOnce;
 
     public void Called(MonsterEntity monster)
     {
@@ -140,6 +155,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// </summary>
     public bool Step(TickContext ctx)
     {
+        _now = ctx.Timestamp;
         if (Broken is not null) return End();
         Call();
         LetFalseOnesGo();
@@ -323,6 +339,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                     Announce(phase.TrueOne!.SayFalse);
                 }
 
+                if (_lines.Length > 0 && ctx.ElapsedSince(_lastLinesLook) >= TimeSpan.FromSeconds(1)) ComeBack(phase, ctx);
+
                 if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
                     if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
@@ -408,6 +426,19 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         Log?.LogInformation("Dungeon {Id}: copy {Number}, phase {Phase}: the true one was at place {Place} ({X}, {Y})", File.Id, Copy.Number, Phase + 1, real.Place + 1, at.X, at.Y);
     }
 
+    /// <summary>Once a second: a line whose time is over is put again where it was. No free ground: it waits 5 seconds more</summary>
+    private void ComeBack(DungeonPhase phase, TickContext ctx)
+    {
+        _lastLinesLook = ctx.Timestamp;
+        for (var n = 0; n < _lines.Length; n++)
+        {
+            if (_lines[n].Wait == 0 || ctx.ElapsedSince(_lines[n].Since) < TimeSpan.FromSeconds(_lines[n].Wait)) continue;
+            PutLine(phase.Spawn![n], n, first: false, ofSpawn: true);
+            if (_lines[n].Alive > 0) _lines[n].Wait = 0;
+            else (_lines[n].Since, _lines[n].Wait) = (ctx.Timestamp, 5);
+        }
+    }
+
     private int _party = 1; // the members in the copy when this floor began (at least 1)
 
     /// <summary>The party is counted by its places: who has the right to be in the copy counts, offline, on the way or dead; who left for good has none</summary>
@@ -450,7 +481,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         }
 
         var start = phase.AtStart();
+        _lines = start.Any(s => s.BackAfterSeconds is not null) ? new Line[start.Count] : [];
         Put(start, first: true);
+        for (var n = 0; n < _lines.Length; n++)
+        {
+            if (start[n].BackAfterSeconds is not null && _lines[n].Alive == 0) (_lines[n].Since, _lines[n].Wait) = (ctx.Timestamp, 5); // no free ground yet
+        }
+
         if (_places.Count > 0) DrawTrueOne(phase.TrueOne!); // after they are all put: the order of the making says nothing
         if (start.Count > 0 && _alive.Count == 0)
         {
@@ -516,31 +553,41 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _calls.Clear();
     }
 
+    /// <summary>The spawns of the start of a phase (<paramref name="first"/>), or of a wave</summary>
     private void Put(IReadOnlyList<PhaseSpawn> list, bool first)
     {
-        for (var n = 0; n < list.Count; n++)
+        for (var n = 0; n < list.Count; n++) PutLine(list[n], n, first, ofSpawn: first);
+    }
+
+    /// <param name="ofSpawn">A line of spawn (or a place of the true one), at the start or coming back: ordinary monsters. Else a wave</param>
+    private void PutLine(PhaseSpawn s, int n, bool first, bool ofSpawn)
+    {
+        for (var i = 0; i < s.Count; i++)
         {
-            var s = list[n];
-            for (var i = 0; i < s.Count; i++)
+            // no free ground: one less
+            var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
+            foreach (var monster in put)
             {
-                // no free ground: one less
-                var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
-                foreach (var monster in put)
+                if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
+                Track(monster);
+                if (first)
                 {
-                    if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
-                    Track(monster);
-                    if (first)
-                    {
-                        _first.Add(monster);
-                        if (Phase >= 0 && File.PhaseList[Phase].TrueOne is not null) _places.Add((monster, n));
-                    }
-                    else if (Phase >= 0)
-                    {
-                        (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
-                        monster.Called = true; // a wave comes by the clock, with drops or not: a quest does not count it
-                    }
-                    if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
+                    _first.Add(monster);
+                    if (Phase >= 0 && File.PhaseList[Phase].TrueOne is not null) _places.Add((monster, n));
                 }
+
+                if (!ofSpawn && Phase >= 0)
+                {
+                    (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
+                    monster.Called = true; // a wave comes by the clock, with drops or not: a quest does not count it
+                }
+                else if (ofSpawn && s.BackAfterSeconds is not null)
+                {
+                    monster.Line = n + 1;
+                    _lines[n].Alive++;
+                }
+
+                if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
             }
         }
     }

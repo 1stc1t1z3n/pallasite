@@ -107,11 +107,13 @@ The short name in the Source column is a link to the page.
 | A book costs | 20,000 experience | [book] | `GameOptions` | CP `SkillBooks_CostAndWait` | PROVEN |
 | Wait between books | 18 to 30 hours (another page: about 24) | [books-sg] | `GameOptions` | CP `SkillBooks_CostAndWait` | PROVEN |
 | Chance of a book | 35 %, certain with the bonus item | no public source | `S/Skills/PlayerSkills.cs:953` | `CommandTests.LearnSkillByBook_ReadsAboveSixtyFive_AndAlwaysCostsTheExperience` | CONFIRMED |
+| Leadership books | one book a grade (to M1, M1 to G1, G1 to P); good reads for a level: 1 up to 20, then 1 to 10 (55) and 11 to 20 (155); a failed read keeps the count | [leadership], [fuehrung] | as skill books (wait and its scroll, chance and its scroll, experience, the book used up); refused before anything is spent: no skill path, last level, wrong grade, transformed; `S/Skills/PlayerSkills.cs` | `E2E/SupportBookTests` | PROVEN |
+| Combo books | two levels, from player level 30 and 50, any of the three books, one good read a level | [combo] | chance from the item table (the book's first value, percent; 35 if none); the server counts swings by time, and takes the faster of the first three blows and the chain of the level (our choice of the chains to measure); `S/World/Entities/ComboSpeeds.cs` | `E2E/SupportBookTests`, `HitBudgetTests` | PROVEN |
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
-| Fear | opponents' attack and aim down, 15, 24 and 37 % at M1, G1 and P, when its holder is hit | [fear] | the same, times the skill power factor; `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
-| Berserk: damage received | raised, no number | [berserk] | 20 % more; `Game:Battle:BerserkDamageTakenPercent` | `E2E/StanceSkillTests` | TESTED |
+| Fear | plain hits and arrows on the holder do 2, 15, 24 and 37 % less at level 1, M1, G1 and P, and arrows miss by as much; skills are not touched; aggressive monsters of his level or lower leave him alone | [fear] | the same, times the skill power factor (1 % at level 1); `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `AggressiveMonsterTests`, `E2E/StanceSkillTests` | PROVEN |
+| Berserk: damage received | plain hits and arrows on the user do about 1, 10, 20 and 30 % more at level 1, M1, G1 and P | [berserk] | 25 % times the skill power factor: 1, 12, 20 and 31 %; `Game:Battle:BerserkDamageTakenPercent` | `StanceRulesTests.BerserkBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
 | Blessing | less physical damage taken | [blessing] | the row's `RESIST_NORMAL`, on plain hits and shots, once | `E2E/StanceSkillTests` | TESTED |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
@@ -336,14 +338,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 39 |
+| PROVEN | 42 |
 | CONFIRMED | 77 |
-| TESTED | 52 |
+| TESTED | 51 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 12 |
 | UNKNOWN | 10 |
-| All | 220 |
+| All | 222 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -359,8 +361,8 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
-[fear]: https://en-wiki.metin2.gameforge.com/index.php/Fear
-[berserk]: https://en-wiki.metin2.gameforge.com/index.php/Berserk
+[fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
+[berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
 [blessing]: https://en-wiki.metin2.gameforge.com/index.php/Blessing
 [emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
@@ -376,6 +378,8 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [master]: https://metin2-us.fandom.com/wiki/Skill_book
 [book]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Book
 [books-sg]: https://wiki.metin2sg.com/index.php/Books
+[combo]: https://en-wiki.metin2.gameforge.com/index.php/Combo
+[fuehrung]: https://de-wiki.metin2.gameforge.com/index.php/F%C3%BChrung
 [soul]: https://en-wiki.metin2.gameforge.com/index.php/Soul_Stone
 [aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword
 [potion]: https://en-wiki.metin2.gameforge.com/index.php/Red_Potion(S)
