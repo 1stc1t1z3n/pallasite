@@ -3531,6 +3531,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 break;
             case EPoint.SUB_SKILL:
                 break; // worked out from the level and the skills (SupportPointsLeft): learning a skill is what spends one
+            case EPoint.HORSE_SKILL:
+                SetRidingPoints(RidingPoints + value);
+                break;
             case EPoint.PLAY_TIME:
                 Player.PlayTime += (uint)value;
                 break;
@@ -3781,7 +3784,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             case EPoint.SUB_SKILL:
                 return Skills is PlayerSkills support ? support.SupportPointsLeft() : 0; // worked out, not kept: see SupportPointsLeft
             case EPoint.HORSE_SKILL:
-                return 0;
+                return (uint)RidingPoints;
             case EPoint.ATTACK_BONUS: // his own attack, with the form's percent on top
                 return (uint)FormAttackPercent;
             default:

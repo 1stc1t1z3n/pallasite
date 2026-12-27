@@ -825,6 +825,14 @@ public sealed class HorseStateTests : IDisposable
         new Pallasite.Game.Extensions.HorseOptions { FirstTestMinutes = 1_000_000 }.IsValid.Should().BeFalse("minutes times 60 overflows");
         new Pallasite.Game.Extensions.HorseOptions { FirstPrice = int.MaxValue }.IsValid.Should().BeFalse();
         new Pallasite.Game.Extensions.HorseOptions().IsValid.Should().BeTrue();
+        new Pallasite.Game.Extensions.HorseOptions { ManualWaitMinHours = 30, ManualWaitMaxHours = 18 }.IsValid.Should().BeFalse("the wait pair is in order");
+        new Pallasite.Game.Extensions.HorseOptions { ManualWaitMinHours = -1 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { ManualWaitMaxHours = 100_000 }.IsValid.Should().BeFalse("hours times 3600 overflows");
+        new Pallasite.Game.Extensions.HorseOptions { ManualChance = 101 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { ManualChance = -1 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { ManualMinLevel = 0 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { ManualMinLevel = 121 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { ManualMaxPoints = 0 }.IsValid.Should().BeFalse();
         new Pallasite.Game.Extensions.HorseOptions { FirstTestKills = 0 }.IsValid.Should().BeFalse();
         new Pallasite.Game.Extensions.HorseOptions { FirstTestMinutes = 0 }.IsValid.Should().BeFalse();
         new Pallasite.Game.Extensions.HorseOptions { FirstPrice = -1 }.IsValid.Should().BeFalse();

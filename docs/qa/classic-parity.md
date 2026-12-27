@@ -282,12 +282,15 @@ The short name in the Source column is a link to the page.
 | First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `GameOptions` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
 | Highest horse level | 40 today | [horse] | 30; `docs/design/horse.md` section 4; `S/HorseRules.cs:13` | `HorseRulesTests` | DIFFERENT ON PURPOSE |
 | First horse: medal and seal wait | 1 medal at the start, then a wait of 8 to 16 hours | no public source | no medal, seal after 24 hours (`Game:Horse:SealHours`); `docs/design/horse.md` | `E2E/HorseFirstTests` | DIFFERENT ON PURPOSE |
-| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | CONFIRMED |
-| Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | CONFIRMED |
+| Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | TESTED |
+| Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | TESTED |
 | Horse levels 22 to 30 | no test is known | no public source | not built; a proposal is in `docs/design/horse.md` | - | UNKNOWN |
-| The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | CONFIRMED |
+| The horse's name | Horse Sugar, 2 to 12 plain characters, 30 days, another sugar renames | no public source | the same; the click offers the menu only with sugar in the bag, otherwise it mounts | `E2E/HorseNameTests` | TESTED |
 | The horse's name: the menu without sugar | the click always opens the menu and says which item is missing | no public source | the click mounts | `E2E/HorseNameTests` | DIFFERENT ON PURPOSE |
-| Riding skills | from horse level 11 and up | [horse] | none | - | MISSING |
+| Horse Riding Manual | from rider level 50, 50 % gives 1 riding point, always used up, a wait of 18 to 30 hours only after a success, refused with 20 unspent points or when every riding skill is at the top, the book that skips a wait works, no experience, no horse needed | no public source | the same, the numbers are options (`Game:Horse:Manual*`, our choice as default); the manual, the point, the wait and the used-up book are written in one unit | `E2E/RidingSkillsTests` | TESTED |
+| Riding skills: learning | one point raises one skill by 1 from level 0, from 17 a step may jump to M1 and M1 is the end, a skill path must be chosen, a reset of the class skills does not touch them | no public source | the same; Horseback Slash, Horse Stump, Power Wave, and Arrow Storm for the ninja | `E2E/RidingSkillsTests` | TESTED |
+| Riding skills: the manual's refusal for the full class | refused when the class's three skills add up to 60 | no public source | refused when every riding skill the class can learn is at M1: for the ninja that is four skills, 80 | - | DIFFERENT ON PURPOSE |
+| Riding skills: use and strength | only on a military horse, and then the only skills that work; strength, SP and waits not known | no public source | the horse is checked; the strength is the skill table's: a row with no numbers is learnt but refuses its use with a text (no default that pretends to be classic) | `E2E/RidingSkillsTests` | UNKNOWN |
 
 ## 16. The rest that is missing
 
@@ -319,13 +322,13 @@ The short name in the Source column is a link to the page.
 | State | Rows |
 |---|---:|
 | PROVEN | 36 |
-| CONFIRMED | 80 |
-| TESTED | 41 |
-| DIFFERENT ON PURPOSE | 27 |
+| CONFIRMED | 77 |
+| TESTED | 46 |
+| DIFFERENT ON PURPOSE | 28 |
 | WRONG | 0 |
-| MISSING | 10 |
-| UNKNOWN | 8 |
-| All | 202 |
+| MISSING | 9 |
+| UNKNOWN | 9 |
+| All | 205 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 

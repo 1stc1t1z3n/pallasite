@@ -26,7 +26,7 @@ The name: a pallasite is a rare stony-iron meteorite with gems inside, a nod to 
 
 Also built: storage, private shops, a friends list, guild wars, fishing, mining, the first horse and the engine for dungeons.
 
-Not there yet: offline shops, pets, the mount costume, riding skills, belts, marriage, the classic dungeons (no ready-made dungeon ships), and most quest content. The
+Not there yet: offline shops, pets, the mount costume, belts, marriage, the classic dungeons (no ready-made dungeon ships), and most quest content. The
 [backlog](docs/plan/BACKLOG.md) and the [parity list](docs/qa/classic-parity.md) have the full picture.
 
 Most of this is proven with headless bots. Not every system has been tried with the graphical client yet; the backlog

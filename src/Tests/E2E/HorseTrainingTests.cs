@@ -43,6 +43,8 @@ public sealed class HorseTrainingTests
 
         public Task SetFlagAsync(string flag, int value) => server.OnTheTickAsync(() => Quest.State.SetFlag(flag, value));
 
+        public Task<T> WaitForAsync<T>(Func<T, bool> match) where T : class => bot.WaitForAsync(match, Timeout, ct);
+
         public bool Has(uint item) => p.Inventory.Items.ToArray().Any(i => i.ItemId == item);
 
         public int Flag(string flag) => Quest.State.GetFlag(flag);
@@ -247,8 +249,10 @@ public sealed class HorseTrainingTests
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.MountAsync();
         var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
+        var arrow = s.WaitForAsync<TargetUpdate>(t => t.X == x0 + 2000 && t.Y == y0); // an arrow to the place, with the packets the quests already use
         await s.ClickAsync(0);
         await started;
+        await arrow;
 
         await server.OnTheTickAsync(() => s.P.PushTo(x0 + 2000, y0)); // a monster's blow, a sync: into the circle
         await s.GoToAsync(x0 + 2010, y0); // his own step inside it
