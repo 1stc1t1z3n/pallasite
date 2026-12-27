@@ -49,5 +49,7 @@ public class MarriageOptionsTests
         new MarriageOptions { WeddingMap = "a_map", PlannerNpc = 1 }.IsValid.Should().BeTrue();
         new MarriageOptions { WeddingMap = "a_map", PlannerNpc = 1, PlannerSpot = new MapSpot { X = -1 } }.IsValid.Should().BeFalse();
         new MarriageOptions { MaxWeddings = 0 }.IsValid.Should().BeFalse();
+        new MarriageOptions { EmptyHallSeconds = 0 }.IsValid.Should().BeFalse("a hall would close before anybody is in");
+        new MarriageOptions { EmptyHallPauseSeconds = -1 }.IsValid.Should().BeFalse();
     }
 }

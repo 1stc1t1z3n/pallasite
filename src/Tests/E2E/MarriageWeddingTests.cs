@@ -2,10 +2,12 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
@@ -19,7 +21,7 @@ namespace E2E;
 /// <summary>CG-10, part M8: the wedding, with bots, on a copy of a map of the test set (docs/design/marriage.md, section 2)</summary>
 public sealed class MarriageWeddingTests
 {
-    private const uint OldLady = 9101, Planner = 9102, Ring = TestServer.StrengthFood, Wedding = TestServer.UselessItem;
+    private const uint OldLady = 9101, Planner = 9102, Guardian = 9103, Ring = TestServer.StrengthFood, Wedding = TestServer.UselessItem;
     private const uint Money = 5_000, Fee = 1_000;
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
@@ -32,11 +34,11 @@ public sealed class MarriageWeddingTests
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(Clock clock, int halls = 5)
+    private static async Task<TestServer> StartAsync(Clock clock, int halls = 5, Action<GameOptions>? more = null)
     {
         var server = new TestServer
         {
-            Npcs = [OldLady, Planner],
+            Npcs = [OldLady, Planner, Guardian],
             ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
             GameSettings = o =>
             {
@@ -53,6 +55,7 @@ public sealed class MarriageWeddingTests
                 o.Marriage.PlannerSpot = new MapSpot { X = 601, Y = 602 };
                 o.Marriage.PlannerNpc = Planner;
                 o.Marriage.MaxWeddings = halls;
+                more?.Invoke(o);
             }
         };
         await server.InitializeAsync();
@@ -194,6 +197,175 @@ public sealed class MarriageWeddingTests
         (await OwedAsync(server)).Should().Be(0);
     }
 
+    /// <summary>Back to the Old Lady and into the hall that is still open</summary>
+    private static async Task GoBackAsync(TestServer server, HeadlessClient bot, string name, MonsterEntity oldLady, CancellationToken ct)
+    {
+        await bot.SendAsync(new ClickNpc { Vid = oldLady.Vid }, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.EngagedHello), StringComparison.Ordinal), Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+    }
+
+    private static async Task MarryAsync(Couple c, uint planner, CancellationToken ct)
+    {
+        await c.A.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.A.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.PlannerHello), StringComparison.Ordinal), Timeout, ct);
+        await c.A.AnswerQuestAsync(0, ct);
+        await c.A.WaitForAsync<QuestScript>(s => s.Source.EndsWith("[INPUT]", StringComparison.Ordinal), Timeout, ct);
+        await c.A.SendAsync(new QuestInputString { Message = c.NameB }, ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.MarryQuestion, c.NameA), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(0, ct);
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.Married, c.NameB), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task WhoDiesInTheHall_AndRestartsInTown_LeavesIt_AndMayGoBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), more: o => o.Restart.TownSeconds = 0);
+        await using var c = await CoupleAsync(server, "Morre1", "Morre2", ct);
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var hall = c.PA.SpawnedOn;
+
+        // nobody is hurt at a wedding, not even one of another kingdom
+        var pvp = server.Services.GetRequiredService<PvpManager>();
+        await server.OnTheTickAsync(() =>
+        {
+            c.PB.Empire = EEmpire.JINNO;
+            pvp.CanAttack(c.PA, c.PB).Should().BeFalse();
+            c.PB.Empire = c.PA.Empire;
+        });
+
+        await server.OnTheTickAsync(() => c.PA.Die());
+        await c.A.ChatAsync("/restart_town", ct);
+        await server.FollowWarpAsync("morre1", c.A, "Morre1", ct);
+        c.PA.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "the town of a hall is where he came from");
+        c.PA.Dead.Should().BeFalse();
+        c.PB.SpawnedOn.Should().BeSameAs(hall, "the wedding goes on");
+        await server.OnTheTickAsync(() =>
+        {
+            var empire = c.PB.Empire;
+            c.PB.Empire = EEmpire.JINNO;
+            pvp.CanAttack(c.PA, c.PB).Should().BeTrue("outside the hall the kingdoms fight as always");
+            c.PB.Empire = empire;
+        });
+
+        await GoBackAsync(server, c.A, "Morre1", c.Npc, ct);
+        c.PA.SpawnedOn.Should().BeSameAs(hall);
+    }
+
+    [Fact]
+    public async Task WhoLeavesInTheFiveSeconds_GoingInOrGoingOut_IsNotTrappedNorLeftBehindAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock());
+        await using var c = await CoupleAsync(server, "Sai1", "Sai2", ct);
+        var town = server.World.GetMapByName(TestServer.MapName);
+        await c.EngageAsync(ct);
+        await c.B.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.ToWedding), Timeout, ct);
+        await c.B.DisposeAsync(); // before he is taken in
+        await server.WaitForTheSessionToEndAsync("sai2", ct);
+        await server.FollowWarpAsync("sai1", c.A, "Sai1", ct);
+        ((Map)c.PA.SpawnedOn!).IsCopy.Should().BeTrue("the other one goes in all the same");
+
+        var (b2, _) = await server.EnterGameAsync("sai2", "Sai2", ct);
+        await using var _b2 = b2;
+        c.PB.SpawnedOn.Should().BeSameAs(town);
+        await GoBackAsync(server, b2, "Sai2", c.Npc, ct);
+        c.PB.SpawnedOn.Should().BeSameAs(c.PA.SpawnedOn);
+
+        // married, ended, and one leaves before he is sent out
+        var back = new Couple(server, c.A, b2, "Sai1", "Sai2", c.Npc);
+        var planner = await PlannerOfAsync(server, c.PA);
+        await MarryAsync(back, planner, ct);
+        await c.A.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.A.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);
+        await c.A.AnswerQuestAsync(0, ct);
+        await b2.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.WeddingEnds), Timeout, ct);
+        await b2.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("sai2", ct);
+        await server.FollowWarpAsync("sai1", c.A, "Sai1", ct);
+        c.PA.SpawnedOn.Should().BeSameAs(town);
+        var (b3, _) = await server.EnterGameAsync("sai2", "Sai2", ct);
+        await using var _b3 = b3;
+        c.PB.SpawnedOn.Should().BeSameAs(town, "nobody is saved inside a hall");
+        (await RowsAsync(server)).Should().ContainSingle().Which.State.Should().Be(MarriageState.Married);
+    }
+
+    [Fact]
+    public async Task AHallNobodyComesTo_Closes_ThePairStaysEngaged_AndWaitsBeforeTheNextAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock, halls: 1);
+        await using var c = await CoupleAsync(server, "Vazio1", "Vazio2", ct);
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            c.PA.LeaveCopy();
+            c.PB.LeaveCopy();
+        });
+        await c.ArriveAsync(ct); // out again
+        var service = server.Services.GetRequiredService<MarriageService>();
+        await UntilAsync(server, () => service.WeddingOf(c.PA.Marriage!.RowId) is { EmptySince: not null }, "the empty hall noticed", ct);
+        clock.Advance(TimeSpan.FromSeconds(121));
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.HallEmpty), Timeout, ct);
+        await UntilAsync(server, () => c.PA.Marriage is { CeremonyUntil: null }, "the row's time taken away", ct);
+        var row = (await RowsAsync(server)).Should().ContainSingle().Subject;
+        (row.State, row.CeremonyUntil).Should().Be((MarriageState.Engaged, null));
+        (await OwedAsync(server)).Should().Be(0, "nothing is refunded");
+
+        async Task AskForTheHallAsync()
+        {
+            await c.A.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+            await c.A.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.EngagedHello), StringComparison.Ordinal), Timeout, ct);
+            await c.A.AnswerQuestAsync(0, ct);
+        }
+
+        await AskForTheHallAsync();
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.HallPause), Timeout, ct);
+        clock.Advance(TimeSpan.FromSeconds(301));
+        await AskForTheHallAsync();
+        await c.ArriveAsync(ct);
+        ((Map)c.PA.SpawnedOn!).IsCopy.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ADivorceWhileTheHallIsOpen_ClosesIt_AndOwesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), more: o =>
+        {
+            o.Marriage.GuardianNpcs = [Guardian];
+            o.Marriage.DivorceAfterHours = 0;
+            o.Marriage.DivorceAloneYang = 100;
+        });
+        await using var c = await CoupleAsync(server, "Fim1", "Fim2", ct);
+        await c.EngageAsync(ct);
+        await c.B.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.ToWedding), Timeout, ct);
+        await c.B.DisposeAsync(); // he stays outside, the other goes in
+        await server.WaitForTheSessionToEndAsync("fim2", ct);
+        await server.FollowWarpAsync("fim1", c.A, "Fim1", ct);
+
+        var (b2, _) = await server.EnterGameAsync("fim2", "Fim2", ct);
+        await using var _b2 = b2;
+        var guardian = server.SpawnMonster(Guardian, TestServer.StartX + 300, TestServer.StartY);
+        await UntilAsync(server, () => c.PB.Map?.GetEntity(guardian.Vid) is not null, "the guardian on the map", ct);
+        await b2.SendAsync(new ClickNpc { Vid = guardian.Vid }, ct);
+        await b2.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.GuardianHello, 0), StringComparison.Ordinal), Timeout, ct);
+        await b2.AnswerQuestAsync(1, ct);
+        await b2.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ConfirmAlone, 100), StringComparison.Ordinal), Timeout, ct);
+        await b2.AnswerQuestAsync(0, ct);
+
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.DivorcedYou, "Fim2"), Timeout, ct);
+        await server.FollowWarpAsync("fim1", c.A, "Fim1", ct);
+        c.PA.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "the hall closed");
+        (await RowsAsync(server)).Should().BeEmpty();
+        (await OwedAsync(server)).Should().Be(0, "a divorce is not a lost wedding");
+    }
+
     [Fact]
     public async Task TheHourEndsWithoutAWedding_WithOneGone_BothGetBackWhatTheyPaid_OnceAsync()
     {
@@ -212,12 +384,12 @@ public sealed class MarriageWeddingTests
         await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.WeddingLost), Timeout, ct);
         await server.FollowWarpAsync("hora1", c.A, "Hora1", ct);
         c.PA.SpawnedOn.Should().BeSameAs(town, "nobody is left in the hall");
-        await UntilAsync(server, () => c.PA.Inventory.Items.Any(i => i.ItemId == Ring) && c.PA.Player.Gold == Money, "the ring and the yang back", ct);
+        await UntilAsync(server, () => c.PA.Inventory.Items.Any(i => i.ItemId == Ring) && c.PA.Inventory.Items.All(i => i.ItemId != Wedding) && c.PA.Player.Gold == Money, "the ring and the yang back", ct);
         (await RowsAsync(server)).Should().BeEmpty();
 
         var (b2, _) = await server.EnterGameAsync("hora2", "Hora2", ct);
         await using var _b2 = b2;
-        await UntilAsync(server, () => c.PB.Inventory.Items.Any(i => i.ItemId == Ring), "his ring back at login", ct);
+        await UntilAsync(server, () => c.PB.Inventory.Items.Any(i => i.ItemId == Ring) && c.PB.Inventory.Items.All(i => i.ItemId != Wedding), "his ring back at login", ct);
         c.PB.SpawnedOn.Should().BeSameAs(town);
         (await StateOfAsync(server, c.PA)).Should().Be((1, 0, Money));
         (await StateOfAsync(server, c.PB)).Should().Be((1, 0, Money), "he paid no yang");
@@ -239,7 +411,7 @@ public sealed class MarriageWeddingTests
         {
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
             var seeded = Marriage.Engage(pa.Player.Id, pb.Player.Id, DateTime.UtcNow);
-            (seeded.CeremonyUntil, seeded.AskerId, seeded.PaidYang) = (DateTime.UtcNow.AddHours(1), pa.Player.Id, Fee);
+            (seeded.CeremonyUntil, seeded.AskerId, seeded.PaidYang) = (DateTime.UtcNow.AddMinutes(-1), pa.Player.Id, Fee); // its hour is over
             db.Marriages.Add(seeded);
             await db.SaveChangesAsync(ct);
         }

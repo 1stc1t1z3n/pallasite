@@ -39,7 +39,10 @@ public enum PairChangeKind : byte
     Annul = 5,
 
     /// <summary>One owed row is paid and goes</summary>
-    Claim = 6
+    Claim = 6,
+
+    /// <summary>A hall that stood empty: the engaged row loses its ceremony time, and nothing else</summary>
+    Vacate = 7
 }
 
 /// <summary>

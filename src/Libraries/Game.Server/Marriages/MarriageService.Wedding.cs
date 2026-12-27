@@ -34,6 +34,9 @@ internal sealed partial class MarriageService
         public DateTime Until { get; } = until;
         public MonsterEntity? Planner { get; set; }
 
+        /// <summary>Since when nobody is in the hall nor on the way; null while somebody is</summary>
+        public DateTime? EmptySince { get; set; }
+
         /// <summary>The wedding was ended at the Planner: everybody goes then</summary>
         public DateTime? CloseAt { get; set; }
 
@@ -42,6 +45,12 @@ internal sealed partial class MarriageService
     }
 
     private readonly Dictionary<long, Wedding> _weddings = [];
+
+    /// <summary>Pairs whose hall stood empty: their row still has to lose its time (no refund), by the next of the two who is seen</summary>
+    private readonly HashSet<uint> _vacated = [];
+
+    /// <summary>Until when a pair that left its hall empty may not open another</summary>
+    private readonly Dictionary<uint, DateTime> _paused = [];
 
     internal Wedding? WeddingOf(uint rowId) => _weddings.GetValueOrDefault(rowId);
 
@@ -88,7 +97,8 @@ internal sealed partial class MarriageService
 
         if (view.CeremonyUntil is not null)
         {
-            await SettleAsync(asker); // its copy is gone: the engagement is annulled and what is owed is paid
+            await SettleAsync(asker); // no hall here: annulled once its time is over, or freed if it stood empty
+            if (asker.Marriage?.CeremonyUntil is not null) asker.SendText(Texts.Marriage.StillBooked);
             return;
         }
 
@@ -120,6 +130,18 @@ internal sealed partial class MarriageService
         ArgumentNullException.ThrowIfNull(partner);
         if (asker.Marriage is not { State: MarriageState.Engaged, CeremonyUntil: null } view || partner.Marriage?.RowId != view.RowId ||
             _weddings.ContainsKey(view.RowId) || WeddingSite is not { } site || world is not World.World real) return;
+        if (_paused.TryGetValue(view.RowId, out var pausedUntil))
+        {
+            if (Now < pausedUntil)
+            {
+                asker.SendText(Texts.Marriage.HallPause);
+                partner.SendText(Texts.Marriage.HallPause);
+                return;
+            }
+
+            _paused.Remove(view.RowId);
+        }
+
         if (real.MakeCopy(site.Name, weddingCap: Options.MaxWeddings) is not { } copy)
         {
             asker.SendText(Texts.Marriage.NoHall);
@@ -204,7 +226,10 @@ internal sealed partial class MarriageService
                 Depart(wedding, id);
             }
 
+            if (wedding.Copy.PlayerCount > 0 || wedding.Leaving.Count > 0) wedding.EmptySince = null;
+            else wedding.EmptySince ??= now;
             if (wedding.Copy.Closing || now >= wedding.Until || wedding.CloseAt <= now) End(wedding);
+            else if (now - wedding.EmptySince >= TimeSpan.FromSeconds(Options.EmptyHallSeconds)) Vacate(wedding);
         }
 
         _weddingScratch.Clear();
@@ -235,6 +260,45 @@ internal sealed partial class MarriageService
         }
     }
 
+    /// <summary>A hall nobody is in closes: an engaged pair stays engaged and may open another after a pause; nothing is owed</summary>
+    private void Vacate(Wedding wedding)
+    {
+        wedding.Copy.Closing = true;
+        _weddings.Remove(wedding.RowId);
+        var seen = false;
+        foreach (var id in new[] { wedding.First, wedding.Second })
+        {
+            if (world.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false, Marriage: { State: MarriageState.Engaged } view } player || view.RowId != wedding.RowId) continue;
+            player.SendText(Texts.Marriage.HallEmpty);
+            if (seen) continue;
+            seen = true;
+            _vacated.Add(wedding.RowId);
+            _paused[wedding.RowId] = Now.AddSeconds(Options.EmptyHallPauseSeconds);
+            _ = SettleAsync(player);
+        }
+
+        if (seen) return;
+        // neither is here: a married pair has nothing left to do, which the next look sees by its state
+        _vacated.Add(wedding.RowId);
+        _paused[wedding.RowId] = Now.AddSeconds(Options.EmptyHallPauseSeconds);
+    }
+
+    private async Task VacateAsync(PlayerEntity player, MarriageView view)
+    {
+        var outcome = await PlayerEntity.PairUnitAsync(player, default, null, default, PairChangeKind.Vacate, Now, view.PartnerId);
+        if (outcome == PlayerEntity.PairOutcome.Refused)
+        {
+            await EnterAsync(player);
+            return;
+        }
+
+        if (outcome != PlayerEntity.PairOutcome.Done) return;
+        _vacated.Remove(view.RowId);
+        view.CeremonyUntil = null;
+        if (OnlinePartnerOf(view.PartnerId)?.Marriage is { } theirs && theirs.RowId == view.RowId) theirs.CeremonyUntil = null;
+        NotePairChanged();
+    }
+
     /// <summary>One of the two ended the wedding at the Planner: everybody goes in a few seconds. False: it is ending already</summary>
     public bool TryEndByPlanner(Wedding wedding)
     {
@@ -260,11 +324,12 @@ internal sealed partial class MarriageService
         ArgumentNullException.ThrowIfNull(player);
         try
         {
-            // the copy lives on the process that holds the wedding map: another one only trusts the time of the row
-            if (player.Marriage is { State: MarriageState.Engaged, CeremonyUntil: { } until } view && !_weddings.ContainsKey(view.RowId) &&
-                (until <= Now || WeddingSite is not null))
+            // another process with the wedding map may hold the hall of a row we hold none for: a row is annulled only once its time is over (the
+            // process that ends a hall early says so in its own view)
+            if (player.Marriage is { State: MarriageState.Engaged, CeremonyUntil: { } until } view && !_weddings.ContainsKey(view.RowId))
             {
-                await AnnulAsync(player, view);
+                if (_vacated.Contains(view.RowId)) await VacateAsync(player, view);
+                else if (until <= Now) await AnnulAsync(player, view);
             }
 
             await ClaimAsync(player);
@@ -308,6 +373,7 @@ internal sealed partial class MarriageService
             owed = await scope.ServiceProvider.GetRequiredService<GameDbContext>().MarriageRefunds.AsNoTracking().Where(x => x.PlayerId == id).ToListAsync();
         }
 
+        var waits = false;
         foreach (var row in owed)
         {
             if (player.LeftTheGame) return;
@@ -316,13 +382,20 @@ internal sealed partial class MarriageService
             {
                 // only for a character with no pair, whose Wedding Ring is in the bag: otherwise the row waits
                 if (player.Marriage is not null || player.RingOf(Options.WeddingRing) is not { } wedding ||
-                    services.GetRequiredService<IItemManager>().GetItem(Options.EngagementRing) is not { } proto) continue;
+                    services.GetRequiredService<IItemManager>().GetItem(Options.EngagementRing) is not { } proto)
+                {
+                    waits = true;
+                    continue;
+                }
+
                 part = part with { Items = [services.GetRequiredService<IItemManager>().CreateItem(proto, 1)], Spend = wedding };
             }
 
             var outcome = await PlayerEntity.PairUnitAsync(player, part, null, default, PairChangeKind.Claim, Now, id, row.Id);
             if (outcome == PlayerEntity.PairOutcome.Done) player.SendText(row.Ring ? Texts.Marriage.RingBack : Texts.Marriage.YangBack);
-            else if (outcome == PlayerEntity.PairOutcome.NoSpace) player.SendText(Texts.Marriage.NoRoomForRefund);
+            else if (outcome is PlayerEntity.PairOutcome.NoSpace or PlayerEntity.PairOutcome.Unavailable) waits = true; // a full bag, too much yang, busy
         }
+
+        if (waits && !player.LeftTheGame) player.SendText(Texts.Marriage.NoRoomForRefund);
     }
 }

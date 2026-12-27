@@ -179,6 +179,7 @@ public sealed partial class WriteBehindQueue
             PairChangeKind.Divorce => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token),
             PairChangeKind.Ceremony => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged && x.CeremonyUntil == null, token),
             PairChangeKind.Annul => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged && x.CeremonyUntil != null, token),
+            PairChangeKind.Vacate => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged && x.CeremonyUntil != null, token),
             PairChangeKind.Claim => await db.MarriageRefunds.AnyAsync(x => x.Id == (uint)pair.Value && x.PlayerId == low, token),
             _ => false,
         };
@@ -205,6 +206,9 @@ public sealed partial class WriteBehindQueue
                 break;
             case PairChangeKind.Ceremony:
                 await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteUpdateAsync(s => s.SetProperty(x => x.CeremonyUntil, now), token);
+                break;
+            case PairChangeKind.Vacate:
+                await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteUpdateAsync(s => s.SetProperty(x => x.CeremonyUntil, (DateTime?)null), token);
                 break;
             case PairChangeKind.Annul:
                 if (pair.Value != 0)

@@ -70,8 +70,20 @@ public static partial class Texts
             "The yang of the engagement was given back.");
 
         public static readonly Text NoRoomForRefund = new("marriage.no-room-for-refund",
-            "Liberta espaço na mochila e fala com a Old Lady para receberes o que te é devido.",
-            "Make room in your bag and talk to the Old Lady to get what is owed to you.");
+            "Há algo por te devolver: fala com a Old Lady quando tiveres espaço e o anel de casamento na mochila.",
+            "Something is still owed to you: talk to the Old Lady when you have room and the Wedding Ring in your bag.");
+
+        public static readonly Text HallEmpty = new("marriage.hall-empty",
+            "O salão ficou vazio e fechou. O noivado mantém-se.",
+            "The hall stood empty and closed. You are still engaged.");
+
+        public static readonly Text HallPause = new("marriage.hall-pause",
+            "Esperem uns minutos antes de abrir outro salão.",
+            "Wait a few minutes before opening another hall.");
+
+        public static readonly Text StillBooked = new("marriage.still-booked",
+            "O vosso casamento ainda está marcado. Voltem quando a hora acabar.",
+            "Your wedding is still booked. Come back when its hour is over.");
         public static readonly Text OnlyMarried = new("marriage.only-married",
             "Só quem é casado pode usar este item.",
             "Only a married character can wear this item.");

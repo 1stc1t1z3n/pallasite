@@ -584,6 +584,8 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:PlannerSpot`|`{X, Y}`|`0, 0`|`false`|`{"X": 601, "Y": 602}`|where the Wedding Planner stands|
 |`Game:Marriage:PlannerNpc`|`uint`|`0`|`false`|`0`|vnum of the Wedding Planner, put in each hall; needed with a wedding map|
 |`Game:Marriage:MaxWeddings`|`int`|`5`|`false`|`5`|our choice: the most weddings open at once; 1 to 100|
+|`Game:Marriage:EmptyHallSeconds`|`int`|`120`|`false`|`120`|our choice: a hall nobody is in for this long closes and the pair stays engaged; 10 to 86400|
+|`Game:Marriage:EmptyHallPauseSeconds`|`int`|`300`|`false`|`300`|our choice: how long a pair whose hall stood empty waits before it opens another; 0 to 86400|
 |`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
 |`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|
 |`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
