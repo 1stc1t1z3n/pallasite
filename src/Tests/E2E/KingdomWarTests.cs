@@ -33,7 +33,11 @@ public partial class KingdomWarTests
         {
             Npcs = [Administrator, KingdomWarFileTests.Seal],
             KingdomWar = KingdomWarFileTests.Json(listed: regen is null),
-            DataFiles = regen is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [$"maps/{KingdomWarFileTests.Access}/regen.txt"] = regen },
+            DataFiles = regen is null ? new Dictionary<string, string>() : new Dictionary<string, string>
+            {
+                ["group.txt"] = "Group\tPack\n{\n\tVnum\t900\n\tLeader\tDog\t101\n\t1\tDog\t101\n\t2\tDog\t101\n}\n",
+                [$"maps/{KingdomWarFileTests.Access}/regen.txt"] = regen,
+            },
             MoreMaps = KingdomWarFileTests.WarMaps,
             ReplaceServices = services =>
             {

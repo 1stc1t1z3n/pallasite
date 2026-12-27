@@ -45,10 +45,17 @@ internal sealed partial class KingdomWarService
         }
 
         if (Current is not { } run) return;
+        if (run.Pending.Count > 0 && !OpenNext(world, run))
+        {
+            logger.LogError("Kingdom war {War}: a ground could not be opened, the war is ended", run.Id);
+            Stop();
+            return;
+        }
+
         GivePlacesBack(world, run);
         var late = Time.GetElapsedTime(run.OpenedAt) >= TimeSpan.FromMinutes(Options.AccessMinutes);
         var budget = Quiz.QuizService.MovedPerTick;
-        var allOut = true;
+        var allOut = run.Pending.Count == 0;
         foreach (var ground in run.Grounds.Values)
         {
             ground.KeepTheKey(world);

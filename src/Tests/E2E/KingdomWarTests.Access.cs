@@ -186,19 +186,29 @@ public partial class KingdomWarTests
     }
 
     [Fact]
-    public async Task AGroundWithNoMonstersListed_HasItsMapsRegenAsync()
+    public async Task AGroundWithNoMonstersListed_HasItsMapsRegen_OneGroundATickAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(regen: $"m\t100\t100\t2\t2\t0\t0\t5s\t100\t1\t{TestServer.WildDog}\nm\t200\t200\t2\t2\t0\t0\t5s\t100\t1\t{TestServer.WildDog}\n");
-        await server.OnTheTickAsync(() => War(server).Open().Should().BeNull());
-        await server.WaitOnTheTickAsync(() => War(server).Current!.Grounds.Values.All(g => g.Copy.Entities.OfType<MonsterEntity>().Count() == 4),
-            "two of the regen file, the boss and the seal on each ground", ct);
+        // three groups of a leader and two on one line, and a line with a time of 0, which never appears
+        await using var server = await StartAsync(regen: $"g\t100\t100\t2\t2\t0\t0\t5s\t100\t3\t900\nm\t200\t200\t2\t2\t0\t0\t0s\t100\t5\t{TestServer.WildDog}\n");
+        await using var early = await EnterAsync(server, "Guerreiro1", ct, kingdom: EEmpire.CHUNJO);
+        await server.OnTheTickAsync(() =>
+        {
+            War(server).Open().Should().BeNull();
+            War(server).Current!.Grounds.Keys.Should().Equal(EEmpire.SHINSOO);
+            War(server).Enter(Of(server, "Guerreiro1"));
+            War(server).Current!.Fighters.Should().BeEmpty("his ground is not open yet");
+        });
+        await SaidAsync(early, Pt(Texts.KingdomWar.StillOpening), ct);
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Grounds.Count == 3 &&
+            War(server).Current!.Grounds.Values.All(g => g.Copy.Entities.OfType<MonsterEntity>().Count() == 11),
+            "three groups of three of the regen file, the boss and the seal on each ground", ct);
 
         // and they come back, as on a map of the world
         await server.OnTheTickAsync(() =>
         {
             var copy = War(server).Current!.Grounds[EEmpire.SHINSOO].Copy;
-            copy.SpawnPoints.Should().HaveCount(2);
+            copy.SpawnPoints.Should().ContainSingle();
             copy.UsesClassicClock(copy.SpawnPoints[0]).Should().Be(server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Respawn.Classic);
         });
     }

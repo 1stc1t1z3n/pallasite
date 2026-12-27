@@ -68,6 +68,9 @@ public static partial class Texts
         public static readonly Text KingdomOut = new("kingdom-war.kingdom-out",
             "O teu reino está fora desta guerra.",
             "Your kingdom is out of this war.");
+        public static readonly Text StillOpening = new("kingdom-war.still-opening",
+            "O terreno do teu reino ainda está a abrir. Espera um momento.",
+            "Your kingdom's ground is still opening. Wait a moment.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");

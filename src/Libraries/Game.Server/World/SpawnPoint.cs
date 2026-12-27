@@ -32,7 +32,7 @@ public class SpawnPoint
     internal SpawnPoint Fresh()
     {
         var point = (SpawnPoint)MemberwiseClone();
-        (point.CurrentGroup, point.Leaderless, point.NoGround, point.NextNoGroundLog) = (null, null, false, default);
+        (point.CurrentGroup, point.Line, point.Leaderless, point.NoGround, point.NextNoGroundLog) = (null, null, null, false, default);
         return point;
     }
 

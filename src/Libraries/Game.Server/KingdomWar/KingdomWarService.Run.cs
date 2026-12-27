@@ -14,13 +14,16 @@ namespace Pallasite.Game.KingdomWar;
 // A war, led by staff: open, the kingdoms sign up, close, stop. One state, read and changed only on the tick
 internal sealed partial class KingdomWarService
 {
-    internal sealed class Run(Dictionary<EEmpire, KingdomGround> grounds, Map land, long openedAt)
+    internal sealed class Run(Map land, long openedAt)
     {
         /// <summary>The war, as the log names it</summary>
         public Guid Id { get; } = Guid.NewGuid();
 
-        /// <summary>Each kingdom's copy of its access ground</summary>
-        public Dictionary<EEmpire, KingdomGround> Grounds { get; } = grounds;
+        /// <summary>Each kingdom's copy of its access ground, once it is open</summary>
+        public Dictionary<EEmpire, KingdomGround> Grounds { get; } = [];
+
+        /// <summary>The grounds still to open, one each tick, in the order of the kingdoms: a ground full of monsters costs a tick tens of milliseconds</summary>
+        public Queue<(EEmpire Kingdom, AccessGround File)> Pending { get; } = [];
 
         /// <summary>The copy of the Holy Land</summary>
         public Map Land { get; } = land;
@@ -84,36 +87,43 @@ internal sealed partial class KingdomWarService
         if (Current is not null) return Texts.KingdomWar.AlreadyOpen;
         if (services.GetRequiredService<IWorld>() is not World.World world) return Texts.KingdomWar.NoGround;
         if (world.Copies.Any(c => c.ForWar)) return Texts.KingdomWar.StillClosing;
-        var copies = new List<Map>();
-        var grounds = new Dictionary<EEmpire, KingdomGround>();
-        foreach (var (kingdom, access) in Kingdoms(file))
-        {
-            if (Copy(access.Map!) is not { } copy) return GiveUp();
-            var ground = new KingdomGround(kingdom, copy, access, this, Options);
-            copy.Rules = ground;
-            if (world.GetMapByName(access.Map!) is not Map original || !ground.Fill(original)) return GiveUp();
-            grounds[kingdom] = ground;
-        }
-
-        if (Copy(file.HolyLand!.Map!) is not { } land) return GiveUp();
+        if (Copy(world, file.HolyLand!.Map!) is not { } land) return Texts.KingdomWar.NoGround;
         land.Rules = new WarGroundRules(Options);
-        _run = new Run(grounds, land, Time.GetTimestamp());
-        Tell(Texts.KingdomWar.Opened);
-        return null;
-
-        Map? Copy(string map)
+        var run = new Run(land, Time.GetTimestamp());
+        foreach (var ground in Kingdoms(file)) run.Pending.Enqueue(ground);
+        if (!OpenNext(world, run))
         {
-            if (world.MakeCopy(map, war: true) is not { } copy) return null;
-            copy.IdleLimit = TimeSpan.FromHours(6); // an empty ground waits for its kingdom: the war ends by itself or by staff
-            copies.Add(copy);
-            return copy;
-        }
-
-        Text GiveUp()
-        {
-            foreach (var made in copies) made.Closing = true;
+            land.Closing = true;
             return Texts.KingdomWar.NoGround;
         }
+
+        _run = run;
+        Tell(Texts.KingdomWar.Opened);
+        return null;
+    }
+
+    private static Map? Copy(World.World world, string map)
+    {
+        if (world.MakeCopy(map, war: true) is not { } copy) return null;
+        copy.IdleLimit = TimeSpan.FromHours(6); // an empty ground waits for its kingdom: the war ends by itself or by staff
+        return copy;
+    }
+
+    /// <summary>Opens the next access ground; false when it could not be opened</summary>
+    private bool OpenNext(World.World world, Run run)
+    {
+        var (kingdom, access) = run.Pending.Dequeue();
+        if (world.GetMapByName(access.Map!) is not Map original || Copy(world, access.Map!) is not { } copy) return false;
+        var ground = new KingdomGround(kingdom, copy, access, this, Options);
+        copy.Rules = ground;
+        if (!ground.Fill(original))
+        {
+            copy.Closing = true;
+            return false;
+        }
+
+        run.Grounds[kingdom] = ground;
+        return true;
     }
 
     /// <summary>No more sign-ups. Who signed up may still come back</summary>
@@ -147,9 +157,15 @@ internal sealed partial class KingdomWarService
         }
 
         if (player.InWar) return;
-        if (player.Groups.Count > 0 || !run.Grounds.TryGetValue(player.Empire, out var ground))
+        if (player.Groups.Count > 0 || player.Empire == EEmpire.NEUTRAL)
         {
             player.SendText(Texts.KingdomWar.NotForStaff);
+            return;
+        }
+
+        if (!run.Grounds.TryGetValue(player.Empire, out var ground))
+        {
+            player.SendText(Texts.KingdomWar.StillOpening);
             return;
         }
 
@@ -261,7 +277,7 @@ internal sealed partial class KingdomWarService
     {
         var world = services.GetRequiredService<IWorld>();
         return run.Fighters.Values.Count(f => f.Kingdom == kingdom && world.GetPlayerByPid(f.Character)?.Map is { } map &&
-            (map == run.Land || map == run.Grounds[kingdom].Copy));
+            (map == run.Land || map == run.Grounds.GetValueOrDefault(kingdom)?.Copy));
     }
 
     private static IEnumerable<(EEmpire, AccessGround)> Kingdoms(KingdomWarFile file) =>
