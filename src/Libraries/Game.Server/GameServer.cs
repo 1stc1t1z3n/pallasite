@@ -139,7 +139,10 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         // what the quests from files need from the realm (its items, monsters, texts, teleporters and dungeons are read by now): a fault stops the start
         (Scope.ServiceProvider.GetService<IQuestManager>() as Quest.QuestManager)?.ValidateDefinitions();
-        Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.CheckKeyItems(Dungeons.KeyItems.Taken(Scope.ServiceProvider));
+        var takenItems = Dungeons.KeyItems.Taken(Scope.ServiceProvider);
+        Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.CheckKeyItems(takenItems);
+        Scope.ServiceProvider.GetService<KingdomWar.KingdomWarService>()?.CheckKeyItem(takenItems,
+            Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.AllKeys);
         Scope.ServiceProvider.GetService<Quest.QuestBinding>()?.Set(); // the market's end job looks at the bound items from now on
 
         await _world.InitAsync();

@@ -201,6 +201,7 @@ public partial class PlayerEntity
         bool inside = false, bool afterPlayerFight = false, bool deadToo = false)
     {
         if ((Dead && !deadToo) || !SessionGoesOn) return (null, 0); // dead, leaving, warping, or its session ends
+        if (InWar) return (Texts.KingdomWar.NotHere, 0);
         // YangBusy: a yang unit whose outcome is not known. To the author of Reason.YangBusy (WhyNot, part B): its text goes here too
         if (PendingTrades != 0 || RewardPending || MarketBusy || YangBusy || TravelPaying) return (Texts.Travel.Busy, 0);
         if (Map is null || !NoWindowOpen || Trade is not null) return (Texts.Travel.CloseWindow, 0);

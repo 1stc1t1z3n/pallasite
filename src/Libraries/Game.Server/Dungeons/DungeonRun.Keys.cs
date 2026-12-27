@@ -1,4 +1,5 @@
 using Pallasite.API.Core.Models;
+using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Dungeons;
@@ -7,7 +8,7 @@ namespace Pallasite.Game.Dungeons;
 /// The keys and the objects of a phase (docs/design/dungeon-pieces.md, P2). A key is a cell of a bag in memory and never a row. The keys of a phase end
 /// with it: on the ground and in the bags.
 /// </summary>
-internal sealed partial class DungeonRun
+internal sealed partial class DungeonRun : IKeyKeeper
 {
     /// <summary>At most so many keys lie on one copy by falling: the next one waits for room</summary>
     internal const int MostKeysOnGround = 20;
@@ -24,7 +25,7 @@ internal sealed partial class DungeonRun
     private DungeonPhase? Fighting => Now == Stage.Fighting && !_lost && !Copy.Closing ? File.PhaseList[Phase] : null;
 
     /// <summary>Whether this character may still hold a key of this copy: inside it, in the phase that runs. Dead or in a form, he keeps them</summary>
-    internal bool Holds(PlayerEntity player) =>
+    public bool Holds(PlayerEntity player) =>
         Fighting is not null && player.SpawnedOn == Copy && player.WarpTo is null && !player.IsGone;
 
     /// <summary>Whether he may do something with one now</summary>
@@ -75,14 +76,14 @@ internal sealed partial class DungeonRun
         }
     }
 
-    internal void Lay(ItemInstance key, int x, int y)
+    public void Lay(ItemInstance key, int x, int y)
     {
         var down = Copy.Lay(key, x, y);
         down.KeyOf = this;
         _keysDown.Add(down);
     }
 
-    internal void PickKey(PlayerEntity player, GroundItem down)
+    public void PickKey(PlayerEntity player, GroundItem down)
     {
         if (!Open(player) || down.Map != Copy) return;
         var key = down.Item;
@@ -108,7 +109,7 @@ internal sealed partial class DungeonRun
     }
 
     /// <summary>Dropped by hand: for another member to pick up</summary>
-    internal void DropKey(PlayerEntity player, ItemInstance key)
+    public void DropKey(PlayerEntity player, ItemInstance key)
     {
         if (!Open(player)) return;
         player.RemoveKey(key);
@@ -116,7 +117,7 @@ internal sealed partial class DungeonRun
     }
 
     /// <summary>Dragged onto an object (the caller saw that it is within reach)</summary>
-    internal void GiveKey(PlayerEntity player, MonsterEntity target, ItemInstance key)
+    public void GiveKey(PlayerEntity player, MonsterEntity target, ItemInstance key)
     {
         if (!Open(player)) return;
         var n = _objects.FindIndex(o => o.Npc == target);
@@ -144,7 +145,7 @@ internal sealed partial class DungeonRun
     }
 
     /// <summary>Used with a right click: a chest opens (the drawn one has the next item in it), or the item that ends the phase is used</summary>
-    internal void UseKey(PlayerEntity player, ItemInstance key)
+    public void UseKey(PlayerEntity player, ItemInstance key)
     {
         if (!Open(player)) return;
         var phase = Fighting!;

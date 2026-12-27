@@ -918,7 +918,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? run.Get(set.Flag) + value : set.FromNow ? Now + value : value, set.Min, set.Max);
     }
 
-    private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>This moment as it is saved: seconds since the start of 2026 by the clock of the server (an int holds them to 2094). The quests of the server's own classes save theirs in the same way</summary>
     internal int Now => Player is PlayerEntity p ? (int)(p.UtcNow - Epoch).TotalSeconds : 0;

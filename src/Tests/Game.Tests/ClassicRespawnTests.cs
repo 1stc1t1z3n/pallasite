@@ -4,6 +4,8 @@ using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Pallasite.Game.Extensions;
 using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Services;
 using Pallasite.Game.World;
@@ -70,6 +72,76 @@ public class ClassicRespawnTests
         Seconds(world, 40);
 
         Alive(world).Should().Be(7, "a whole new group, and the three followers of the old one");
+    }
+
+    // The count of a spawn line (no public source): so many of it alive at the same time
+
+    private static TickWorld Line(short count, Dictionary<string, string?> settings, bool group = true, Func<Coordinates, EMapAttributes>? ground = null) =>
+        new(1, 0, settings: settings, groups: Groups(), respawnTime: 60, spawnGroup: group ? GROUP : 0, amount: count, dice: new Random(7), ground: ground);
+
+    private static List<MonsterGroup> Standing(TickWorld world) =>
+        [.. world.Monsters.Where(m => !m.Dead).Select(m => m.Group!).Distinct().Where(g => !g.LeaderGone)];
+
+    [Fact]
+    public void ALineOfThreeGroups_PlacesThemAll_AndATurnBringsBackAllThatAreMissingAtOnce()
+    {
+        using var world = Line(3, On(limit: 0));
+        Alive(world).Should().Be(12);
+
+        foreach (var group in Standing(world).Take(2)) KillLeader(world, group);
+        Seconds(world, 40); // the bodies are gone, the clock has not fired
+        Alive(world).Should().Be(10);
+        Seconds(world, 40);
+
+        Alive(world).Should().Be(18, "two whole groups at one turn, and the six followers left");
+        Standing(world).Should().HaveCount(3);
+        Seconds(world, 200);
+        Alive(world).Should().Be(18, "nothing is missing: the line never fills beyond its number");
+    }
+
+    [Fact]
+    public void TheLimitOfTheLeaderless_HoldsForTheWholeLine()
+    {
+        using var world = Line(3, On(limit: 2)); // 2 groups of 4: the 3 followers of 3 groups are over it
+
+        foreach (var group in Standing(world)) KillLeader(world, group);
+        Seconds(world, 300);
+
+        Alive(world).Should().Be(9);
+    }
+
+    [Fact]
+    public void WithoutTheClassicClock_EachOfTheLineComesBackByItsOwnTimer()
+    {
+        using var world = Line(3, Off, group: false);
+        Alive(world).Should().Be(3);
+
+        world.Monsters[0].Die();
+        Seconds(world, 30);
+        world.Monsters.First(m => !m.Dead).Die();
+        Seconds(world, 40);
+        Alive(world).Should().Be(2, "the first is back, the second has its own time to serve");
+        Seconds(world, 30);
+
+        Alive(world).Should().Be(3);
+    }
+
+    [Fact]
+    public void OneOfTheLineThatFindsNoGround_WaitsForTheNextTurn()
+    {
+        var blocked = false;
+        using var world = Line(3, On(), group: false, ground: _ => blocked ? EMapAttributes.BLOCK : EMapAttributes.NONE);
+        blocked = true;
+        world.Monsters[0].Die();
+        Seconds(world, 80);
+        Alive(world).Should().Be(2);
+
+        blocked = false;
+        Seconds(world, 30);
+        Alive(world).Should().Be(2, "not before the next turn");
+        Seconds(world, 40);
+
+        Alive(world).Should().Be(3);
     }
 
     [Fact]

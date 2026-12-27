@@ -81,6 +81,13 @@ public sealed class QuestScriptTests
         return (quest, report.Faults.Count == 0 ? [] : report.ToText().Split('\n'));
     }
 
+    /// <summary>The server keeps rows of its own among the quest states, such as the wait of a player who logged out dead</summary>
+    [Theory]
+    [InlineData("quest hunt", "quest _dead_logout", "_dead_logout.quest", "does not begin with '_'.")]
+    [InlineData("saved tries", "saved _until", "hunt.quest", "belong to the server.")]
+    public void ANameOfTheServersOwn_IsRefused(string from, string to, string file, string why) =>
+        Compile(Good.Replace(from, to, StringComparison.Ordinal), file).Faults.Should().Contain(f => f.EndsWith(why, StringComparison.Ordinal));
+
     [Fact]
     public void AGoodScript_IsReadWhole()
     {

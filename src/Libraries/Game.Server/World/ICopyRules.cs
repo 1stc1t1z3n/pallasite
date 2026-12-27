@@ -10,6 +10,9 @@ internal interface ICopyRules
     /// <summary>Of a hundred: what a kill on this map gives of the experience it would give</summary>
     int ExperiencePercentOf(Entities.MonsterEntity monster);
 
+    /// <summary>Whether a character with a place may still come in at a login; false ends its place, and it logs in where it came from</summary>
+    bool Admits(Entities.PlayerEntity player) => true;
+
     /// <summary>Monsters of this vnum leave nothing on the ground here (the experience is as usual)</summary>
     bool NoDrops(Entities.MonsterEntity monster);
 

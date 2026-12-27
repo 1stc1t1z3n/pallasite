@@ -735,3 +735,56 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 The server does not start with a negative `RetentionDays` or `Pause`, or with `BatchSize` or `Interval` at 0. At the start the log says for how long the lines are kept.
 
 The totals of consumables and of yang picked up (one line per player and minute) are always on; their window is not a setting.
+
+## The kingdom war
+
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds and open their gates to the Holy Land; the fights there and the end come later.
+Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`false`|off: the server has no kingdom war|
+|`MinLevel`, `MaxLevel`|`int`|`50`, `99`|who may sign up|
+|`Places`|`int`|`66`|characters of one kingdom, at most 300|
+|`AwayMinutes`|`int`|`10`|who is away from the grounds this long loses his place to the next one; his account stays bound to him|
+|`GateSeconds`|`int`|`10`|from the key on the seal to the move|
+|`RoundPoints`|`int`|`250`|end rounds one and two|
+|`MonsterPoints`|`int`|`1`|a monster in round two|
+|`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|
+|`SameVictimSeconds`|`int`|`300`|the same killer and victim count again after this|
+|`AccessMinutes`, `RoundOneMinutes`, `RoundTwoMinutes`, `BossMinutes`|`int`|`15`, `20`, `20`, `10`|time limits|
+|`Falls`|`int`|`3`|falls on the Holy Land that put a character out|
+|`ProtectSeconds`, `StandUpFull`|`int`, `bool`|`5`, `true`|standing up again|
+|`ExpBonus`, `DropBonus`, `BonusHours`|`int`|`50`, `20`, `12`|the winners' bonus; each percent at most 200|
+
+Other limits: `RoundPoints` 1 to 10000, `Falls` 1 to 20. The file is at most 1 MB. Its maps are in `Game:Maps:Closed`, are no map a kingdom starts on and
+no dungeon's; the Holy Land's map is not an access ground's. Everything that stands somewhere stands on ground that can be walked, and `keyItem` is no dungeon's key.
+
+An access ground with no `monsters` takes its map's own regen files (`regen.txt`, `stone.txt`, `boss.txt`, `npc.txt`), with their counts and times,
+as a map of the world does; the start refuses a map with none. The boss and the seal are always those of `kingdom-war.json`.
+
+`kingdom-war.json` (places are meters from the corner of the map; `count` is 1 if left out):
+
+```text
+{
+  "npc": <Battle Administrator>,
+  "keyItem": <an item of one cell that nothing else gives>,
+  "access": {
+    "shinsoo": {
+      "map": "<map>",
+      "entry": { "x": , "y": },
+      "monsters": [ { "monster": , "x": , "y": , "count": } ],
+      "boss": { "monster": , "x": , "y": },
+      "seal": { "npc": , "x": , "y": }
+    },
+    "chunjo": { ... }, "jinno": { ... }
+  },
+  "holyLand": {
+    "map": "<map>",
+    "start": { "shinsoo": { "x": , "y": }, "chunjo": { ... }, "jinno": { ... } },
+    "monsters": [ { "monster": , "x": , "y": , "count": } ],
+    "respawnSeconds": ,
+    "boss": { "monster": , "x": , "y": }
+  }
+}
+```
