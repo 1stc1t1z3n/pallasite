@@ -149,7 +149,7 @@ A tool or a person writes these files, so everything that gives is limited by op
 | `MaxDropsPerStep` | `drops` entries on one step (one entry lists 20 monsters at most) | 4 |
 | `ItemsNeverGiven`, `NpcsNeverUsed` | lists the realm may **add to, never shrink**: the engine has a built-in minimum (money and bank items, items flagged not for quests; NPCs with a duty of the system such as portals, guild, bank), and the option adds to it. Shops may talk | built-in / built-in |
 
-Every limit is an `error`. The limits of a daily quest count one round of that quest; nothing counts all the daily quests of a realm together. A notice is said once a minute at most, for each quest and map.
+Every limit is an `error`. The limits of a daily quest count one round of that quest; two things are not looked at: a fixed amount of experience in a daily quest is held by `MaxExperience` only, and what several daily quests give together is not added up. A notice is said once a minute at most, for each quest and map.
 
 - **Paid once, always.** Each step that pays has a saved flag `paid_<step id>` (and the quest `paid_quest`), checked and set in the same write unit that pays: no loop, order, change of file or time limit can pay twice. **A step already left counts as paid**: a player who is in a step after it (today's players of the first chain, for instance in `hunting`) is read as having its mark, so a file that adds a payment to an earlier step never pays him again.
 - **`drops`** are limited as above, give only to the player who has the step, only from monsters in the step's list, and never an item of `ItemsNeverGiven`; the item of a drop must stack or the step's `max` is at most one stack.

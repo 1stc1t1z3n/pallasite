@@ -3,6 +3,7 @@ using System.Text;
 using AwesomeAssertions;
 using NSubstitute;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Content;
 using Pallasite.Game.Extensions;
@@ -241,7 +242,8 @@ public sealed class QuestScriptTests
     [InlineData("add 2 to bells", "add 11 to bells", "what is added to a number of the server goes from 1 to 10.")]
     [InlineData("add 2 to bells", "set bells to 2", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
     [InlineData("captain: \"Queres já", "add 1 to bells\n        captain: \"Queres já", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
-    [InlineData("Abate lobos.", "Abate {monster:wolf}.", "'wolf' is another monster for each level. Say which with 'if level <= 12 { ... }' and a text for each.")]
+    [InlineData("Abate lobos.", "Abate {monster:wolf|Lobos}.", "'wolf' is another monster for each level. Write your words at the end of each line of its 'by level', and {monster:wolf} here.")]
+    [InlineData("above: 101", "above: 101 \"Cães\" | \"Dogs\"", "either every line has words for its monsters, or none has.")]
     public void WhatARoundCannotDo_IsSaid(string from, string to, string fault)
     {
         var round = Round("hunt");
@@ -276,6 +278,62 @@ public sealed class QuestScriptTests
         Compile(Good.Replace("saved tries", "saved " + name, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith($"'{name}' is a word of the language. Choose another name.", StringComparison.Ordinal));
         Compile(Good.Replace("goal wolves:", $"goal {name}:", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith($"'{name}' is a word of the language. Choose another name.", StringComparison.Ordinal));
         Compile(Good.Replace("number 0 to 9", "number 0 to 9 was " + name, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith($"'{name}' is a name the server saves for itself, so it is not an old name.");
+    }
+
+    /// <summary>The names of the monsters of a round: the game's own, or the words of the script. By the level before it begins, by what was saved while it runs</summary>
+    [Theory]
+    [InlineData(false, "", 0, 12, "Faltam 10: 102n ou 103n.")]
+    [InlineData(false, "field", 102, 50, "Faltam 10: 102n ou 103n.")]
+    [InlineData(false, "field", 101, 5, "Faltam 10: 101n.")]
+    [InlineData(false, "rest", 102, 50, "Faltam 10: 101n.")]
+    [InlineData(true, "field", 102, 50, "Faltam 10: Lobos.")]
+    public void TheMonstersOfTheRound_AreNamed(bool words, string state, int kind, int level, string expected)
+    {
+        var round = Round("hunt").Replace("Faltam {left:wolves}.", "Faltam {left:wolves}: {monster:wolf}.", StringComparison.Ordinal).Replace("{left:wolves} left.", "{left:wolves} {monster:wolf} left.", StringComparison.Ordinal);
+        if (words) round = round.Replace("102, 103\n", "102, 103 \"Lobos\" | \"Wolves\"\n", StringComparison.Ordinal).Replace("above: 101\n", "above: 101 \"Cães\" | \"Dogs\"\n", StringComparison.Ordinal);
+        Saying(round, level, state, kind).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(0, "Faltam 10 na aldeia.")]
+    [InlineData(1, "Faltam 10 em Yongan.")]
+    [InlineData(3, "Faltam 10 em Pyungmoo.")]
+    public void ATextByKingdom_IsTheOneOfThePlayer(int empire, string expected) =>
+        Saying(ByKingdom, 5, "field", 0, (EEmpire)empire).Should().Be(expected);
+
+    [Fact]
+    public void ATextByKingdom_HasEveryCase() =>
+        Compile(ByKingdom.Replace("    else \"na aldeia\" | \"the village\"\n", "", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'where' has nothing for else. Every kingdom must be there.", StringComparison.Ordinal));
+
+    /// <summary>A text given to a piece may be as long as the place where the piece shows it: a talk here, an option there</summary>
+    [Fact]
+    public void ATextGivenToAPiece_IsHeldToThePlaceThatShowsIt()
+    {
+        var longer = new string('a', 31);
+        var given = Good.Replace("captain: wait", $"say(\"{longer}\" | \"{longer}\")", StringComparison.Ordinal);
+
+        Compile(given + "\npiece say(what) {\n    captain: \"{what}\" | \"{what}\"\n}\n").Faults.Should().BeEmpty();
+        Compile(given + "\npiece say(what) {\n    choose {\n        option \"{what}\" | \"{what}\" {\n        }\n        option \"Não.\" | \"No.\" {\n        }\n    }\n}\n").Faults.Should().Contain(f => f.Contains("An option has room for 30", StringComparison.Ordinal));
+    }
+
+    private static readonly string ByKingdom = Good.Replace("text wait =", "text where = by kingdom {\n    shinsoo \"em Yongan\" | \"Yongan\"\n    chunjo \"em Joan\" | \"Joan\"\n    jinno \"em Pyungmoo\" | \"Pyungmoo\"\n    else \"na aldeia\" | \"the village\"\n}\ntext wait =", StringComparison.Ordinal)
+        .Replace("Faltam {left:wolves}.", "Faltam {left:wolves} {where}.", StringComparison.Ordinal).Replace("{left:wolves} left.", "{left:wolves} left in {where}.", StringComparison.Ordinal);
+
+    /// <summary>What the first line of the talk of <see cref="Good"/> says in Portuguese</summary>
+    private static string Saying(string script, int level, string state, int kind, EEmpire empire = EEmpire.SHINSOO)
+    {
+        var (quest, faults) = Compile(script);
+        faults.Should().BeEmpty();
+        var player = Substitute.For<IPlayerEntity>();
+        player.Player.Returns(new PlayerData { Level = (byte)level, Empire = empire });
+        var names = Substitute.For<IMarkNames>();
+        names.NameOf(MarkKind.Monster, Arg.Any<string>()).Returns(c => c.ArgAt<string>(1) + "n");
+        var texts = new QuestTexts(Microsoft.Extensions.Logging.Abstractions.NullLogger<QuestTexts>.Instance, new Microsoft.Extensions.FileProviders.NullFileProvider(), Microsoft.Extensions.Options.Options.Create(new GameOptions())) { Names = names };
+        texts.Load([], []);
+        texts.AddScript(quest!.Id, quest.Script!.Texts);
+        var running = new ScriptQuest(new QuestState("hunt"), player, quest!.Script!) { Files = texts };
+        if (state.Length > 0) running.State.TryTransition("", state, ("kind", kind));
+        return running.Read(((SayAct)((IfAct)quest.Script!.Steps[0].Talks["captain"][0]).Then[0]).Text, null);
     }
 
     /// <summary>A number of the server belongs to one quest: another that writes it is a fault, unless both say that it is shared</summary>

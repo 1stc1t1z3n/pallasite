@@ -119,6 +119,12 @@ public sealed class DailyPatrolQuestTests
         (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(called);
         await bot.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.QuestOf(DailyPatrol.Id).State.GetFlag("kind") == kind), "the monster of the round is chosen", ct);
+
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.LEVEL, 20)); // the names stay the ones of the round
+        await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        var page = await bot.ReadQuestAsync(Timeout, ct);
+        while (page.Text.Length == 0) page = await bot.ReadQuestAsync(Timeout, ct); // the end of the dialog before
+        page.Text.Should().Contain(called).And.Contain("faltam: 30");
     }
 
     /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>

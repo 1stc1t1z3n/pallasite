@@ -42,7 +42,7 @@ internal sealed partial class ScriptCompiler
         var at = w.Peek;
         var text = Text(w, TextUse.Step, key);
         w.End();
-        if (text.Args.Length > 0 || text.ByClass is not null) throw new ScriptFault(at, ContentCodes.BadValue, "a line of the panel cannot hold a variable: the panel shows the count itself.");
+        if (text.Args.Length > 0 || text.ByClass is not null || text.ByKingdom is not null) throw new ScriptFault(at, ContentCodes.BadValue, "a line of the panel cannot hold a variable: the panel shows the count itself.");
         if (!text.Key.EndsWith(".step", StringComparison.Ordinal)) throw new ScriptFault(at, "bad_name", "the key of a line of the panel ends in '.step'.");
         return text.Key;
     }
@@ -63,7 +63,7 @@ internal sealed partial class ScriptCompiler
         return _texts["title"];
     }
 
-    /// <summary><c>text wait = "..." | "..."</c>, <c>text first = by class { warrior "..." | "..." }</c></summary>
+    /// <summary><c>text wait = "..." | "..."</c>, <c>text first = by class { warrior "..." | "..." }</c>, <c>text village = by kingdom { shinsoo "..." | "..." else ... }</c></summary>
     private void NamedText(Words w, Node node)
     {
         var name = NewName(w, "the text");
@@ -76,8 +76,10 @@ internal sealed partial class ScriptCompiler
             return;
         }
 
-        var each = ByClass(w, node, name, (words, of) => Text(words, TextUse.Talk, $"{name.Text}.{of}"));
-        _named[name.Text] = (new ScriptText(name.Text, [], each), name);
+        ScriptText One(Words words, string of) => Text(words, TextUse.Talk, $"{name.Text}.{of}");
+        _named[name.Text] = (w.Take("kingdom")
+            ? new ScriptText(name.Text, []) { ByKingdom = Each(w, node, name, One, KingdomCases, "kingdom") }
+            : new ScriptText(name.Text, [], ByClass(w, node, name, One)), name);
     }
 
     /// <summary>A text where one is wanted: <c>"pt" | "en"</c>, with its key before it or not, a key alone, or the name of a text</summary>
@@ -140,7 +142,7 @@ internal sealed partial class ScriptCompiler
     private void Room(ScriptText text, TextUse use, Token pt, Token? en = null)
     {
         var (max, what, _) = RoomOf(use);
-        foreach (var one in text.ByClass ?? [text])
+        foreach (var one in text.All)
         {
             var (p, e) = _length.GetValueOrDefault(one.Key);
             if (p > max) Fault(pt, "text_too_long", $"the Portuguese text is {p} letters long. {what} has room for {max}.");
@@ -163,12 +165,16 @@ internal sealed partial class ScriptCompiler
         {
             // a number counts as 3 letters, another text as what it is
             if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var i && i < args.Length && args[i].Text is { } inner)
-                length += (inner.ByClass ?? [inner]).Max(t => side == 0 ? _length.GetValueOrDefault(t.Key).Pt : _length.GetValueOrDefault(t.Key).En) - 3;
+                length += Longest(inner) - 3;
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var l && l < args.Length && args[l].Levels is { } levels)
+                length += levels.Max(e => e.Words is { } words ? Longest(words) : e.Monsters.Length * (24 + 4)) - 3; // 24 letters for a name, 4 for " or "
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && args[n].Item is not null)
                 length += 21; // the name of an item counts as 24 letters, as in QuestMarks.ShownLength
         }
 
         return length;
+
+        int Longest(ScriptText text) => text.All.Max(t => side == 0 ? _length.GetValueOrDefault(t.Key).Pt : _length.GetValueOrDefault(t.Key).En);
     }
 
     private sealed class NoNames : IMarkNames
@@ -230,7 +236,10 @@ internal sealed partial class ScriptCompiler
                     Place(body, new ScriptArg(null, null) { Item = each });
                     break;
                 case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")[0]}{words}}}"); break;
-                case "monster" when _byLevel.ContainsKey(name): throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another monster for each level. Say which with 'if level <= 12 {{ ... }}' and a text for each.");
+                case "monster" when _byLevel.TryGetValue(name, out var levels):
+                    if (words.Length > 0) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another monster for each level. Write your words at the end of each line of its 'by level', and {{monster:{name}}} here.");
+                    Place(body, new ScriptArg(null, null) { Levels = levels });
+                    break;
                 case "monster": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{monster:{Known(_monsters, word, "monster")[0]}{words}}}"); break;
                 case "npc":
                     var person = Known(_npcs, word, "person")[0];
@@ -277,7 +286,7 @@ internal sealed partial class ScriptCompiler
             if (given is [{ Kind: TokenKind.Number } number]) return int.TryParse(number.Text, out var n) ? new ScriptArg((_, _) => n, null) : throw new ScriptFault(at, ContentCodes.OverLimit, "this number is too big.");
             if (given is [{ Kind: TokenKind.Word } word]) return ArgOf(word, word.Text, null);
             var words = new Words(given);
-            var text = Text(words, TextUse.Option);
+            var text = Text(words, TextUse.Talk); // how long it may be is a question for the place that shows it
             words.End();
             return new ScriptArg(null, text);
         }

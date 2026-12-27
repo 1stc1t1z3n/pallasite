@@ -86,7 +86,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | `place` | `place mill = "old_mill"` | A place by its name in the realm's options (`Game:Quests:Places`: map, x, y, radius, whether a quest may move a player there). A script never holds a coordinate |
 | `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server. `shared` at the end when another script adds to it too: without it in both, the server does not start |
 | `text` | `text wait = "..." \| "..."` | A text used more than once |
-| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `above`). Today `by level` stands in a `monster` only. Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
+| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each case. An `item` has `by class`, a `text` has `by class` or `by kingdom` (with `else` for who has none), a `monster` has `by level` (`to 12`, `to 15`, `above`), and `{monster:prey}` in a text names the ones of the round. Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
 | `saved` | `saved tries number 0 to 9` | A variable that is kept (3.3) |
 | `counter`, `full`, `busy` | `busy "..." \| "..."` | The counter of the quest page; what is said with a full bag, and when the player cannot do it now. Without them, the server's own lines |
 | `piece`, `use` | `use "common"` | Reusable pieces (3.7) |

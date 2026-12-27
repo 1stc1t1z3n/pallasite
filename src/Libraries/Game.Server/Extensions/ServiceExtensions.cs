@@ -65,6 +65,8 @@ public static class ServiceExtensions
             .Validate(o => o.Death.Items.IsValid, DeathItemsOptions.Error)
             .Validate(o => o.Mining.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Mining is not valid")
             .Validate(o => o.Special.Problem() is not { } problem ? true : throw new OptionsValidationException("Game", typeof(GameOptions), [problem]), "Game:Special is not valid") // the text says which entry
+            .Validate(o => o.Quests.Limits is { MaxExperiencePercent: >= 0 and <= 100, MaxExperiencePercentDaily: >= 0 and <= 100 },
+                "Game:Quests:Limits:MaxExperiencePercent and MaxExperiencePercentDaily go from 0 to 100")
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,

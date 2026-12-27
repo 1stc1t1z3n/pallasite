@@ -39,7 +39,7 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, Token> _names = new(StringComparer.Ordinal); // every name of the script but the steps', with the place it was given
     private readonly Dictionary<string, uint[]> _npcs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, uint[]> _monsters = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (int Max, uint[] Monsters)[]> _byLevel = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScriptLevel[]> _byLevel = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptServerNumber> _server = new(StringComparer.Ordinal);
     private readonly Dictionary<string, uint[]> _items = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptVariable> _saved = new(StringComparer.Ordinal);
@@ -341,7 +341,7 @@ internal sealed partial class ScriptCompiler
         if (what == "monster" && w.Take("by"))
         {
             _monsters[name.Text] = [1]; // kept, as above
-            _byLevel[name.Text] = [(0, [1])];
+            _byLevel[name.Text] = [new ScriptLevel(0, [1], null)];
             _byLevel[name.Text] = ByLevel(w, node, name);
             _monsters[name.Text] = [.. _byLevel[name.Text].SelectMany(e => e.Monsters).Distinct()];
             foreach (var n in _monsters[name.Text]) _places.TryAdd($"/monsters/{n}", ScriptReader.Place(name.Line, name.Column));
@@ -366,14 +366,14 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    /// <summary>The block of <c>by level</c>: <c>to 12: 105, 109</c>, <c>to 15: 106</c>, <c>above: 107</c>. The levels rise and the last line takes all the others</summary>
-    private (int, uint[])[] ByLevel(Words w, Node node, Token name)
+    /// <summary>The block of <c>by level</c>: <c>to 12: 105, 109</c>, <c>to 15: 106</c>, <c>above: 107</c>, each with the words for its monsters or not. The levels rise and the last line takes all the others</summary>
+    private ScriptLevel[] ByLevel(Words w, Node node, Token name)
     {
         var what = w.Next("'level'");
         if (!what.Is("level")) throw new ScriptFault(what, "syntax", "'level' should stand here: by level {");
         w.End();
         if (_byLevel.Count > 1) throw new ScriptFault(name, ContentCodes.DuplicateName, "a quest has one 'by level': the server remembers one choice for the player.");
-        var entries = new List<(int Max, uint[] Monsters)>();
+        var entries = new List<ScriptLevel>();
         var above = false;
         foreach (var line in Block(node))
         {
@@ -392,9 +392,11 @@ internal sealed partial class ScriptCompiler
             words.Need(":");
             var monsters = new List<uint>();
             do monsters.Add(TableNumber(words)); while (words.Take(","));
+            var called = words.Peek is null ? null : Text(words, TextUse.Talk, $"{name.Text}.{(above ? "above" : $"to{max}")}");
             words.End();
+            if (called is not null && entries.Count > 0 && entries[^1].Words is null || called is null && entries.Exists(e => e.Words is not null)) throw new ScriptFault(first, ContentCodes.MissingField, "either every line has words for its monsters, or none has.");
             if (entries.Exists(e => e.Monsters[0] == monsters[0])) throw new ScriptFault(first, ContentCodes.DuplicateName, $"another line begins with {monsters[0]} too. The first number of each line is what the server remembers, so it must be another one.");
-            entries.Add((max, [.. monsters]));
+            entries.Add(new ScriptLevel(max, [.. monsters], called));
         }
 
         if (!above) throw new ScriptFault(name, ContentCodes.MissingField, $"'{name.Text}' has nothing for the highest levels. End it with 'above: 107', so that no level is left out.");
@@ -443,19 +445,24 @@ internal sealed partial class ScriptCompiler
     {
         var what = w.Next("'class'");
         if (!what.Is("class")) throw new ScriptFault(what, "syntax", "'class' should stand here: by class {");
+        return Each(w, node, name, read, ClassNames, "class");
+    }
+
+    private static T[] Each<T>(Words w, Node node, Token name, Func<Words, string, T> read, string[] cases, string kind)
+    {
         w.End();
         var each = new Dictionary<string, T>(StringComparer.Ordinal);
         foreach (var line in Block(node))
         {
             var words = new Words(line.Head);
-            var of = words.Of(TokenKind.Word, "a class");
-            if (!ClassNames.Contains(of.Text)) throw Unknown(of, ClassNames, $"there is no class '{of.Text}'. There are {string.Join(", ", ClassNames)}.");
+            var of = words.Of(TokenKind.Word, $"a {kind}");
+            if (!cases.Contains(of.Text)) throw Unknown(of, cases, $"there is no {kind} '{of.Text}'. There are {string.Join(", ", cases)}.");
             if (!each.TryAdd(of.Text, read(words, of.Text))) throw new ScriptFault(of, ContentCodes.DuplicateName, $"'{of.Text}' is there twice.");
             words.End();
         }
 
-        if (ClassNames.FirstOrDefault(c => !each.ContainsKey(c)) is { } missing) throw new ScriptFault(name, ContentCodes.MissingField, $"'{name.Text}' has nothing for {missing}. Every class must be there.");
-        return [.. ClassNames.Select(c => each[c])];
+        if (cases.FirstOrDefault(c => !each.ContainsKey(c)) is { } missing) throw new ScriptFault(name, ContentCodes.MissingField, $"'{name.Text}' has nothing for {missing}. Every {kind} must be there.");
+        return [.. cases.Select(c => each[c])];
     }
 
     /// <summary>An item that is the same one for everybody</summary>
@@ -727,6 +734,7 @@ internal sealed partial class ScriptCompiler
 
     private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "offer", "accept", "refuse", "refused", "on"];
     internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
+    private static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 
     private void Start(Node start, StartParts into)
     {
