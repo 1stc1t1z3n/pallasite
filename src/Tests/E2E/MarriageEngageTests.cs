@@ -24,10 +24,20 @@ public sealed class MarriageEngageTests
     private const uint OldLady = 101, Ring = TestServer.StrengthFood, Wedding = TestServer.UselessItem;
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
-    private static async Task<TestServer> StartAsync()
+    private sealed class Clock : TimeProvider
+    {
+        public static readonly DateTimeOffset Moment = new(2030, 3, 1, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Moment;
+    }
+
+    private static async Task<TestServer> StartAsync(TimeProvider? clock = null, int pause = 0)
     {
         var server = new TestServer
         {
+            ReplaceServices = s =>
+            {
+                if (clock is not null) s.AddSingleton(clock);
+            },
             GameSettings = o =>
             {
                 o.Marriage.Enabled = true;
@@ -36,6 +46,7 @@ public sealed class MarriageEngageTests
                 o.Marriage.OldLadyNpcs = [OldLady];
                 o.Marriage.MinLevel = 1;
                 o.Marriage.EngageYang = 1_000;
+                o.Marriage.AskPauseSeconds = pause; // the tests that ask the same one again at once ask for no pause
             }
         };
         await server.InitializeAsync();
@@ -224,5 +235,41 @@ public sealed class MarriageEngageTests
         options.AnswerSeconds = 30;
         await c.AskAsync(ct, typed: "Ninguem");
         await c.A.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.NoSuchPlayer, "Ninguem"), StringComparison.Ordinal), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task TheEngagement_IsDatedByTheClockOfTheService_NotByTheMachineAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock());
+        var c = await CoupleAsync(server, "Tempo1", "Tempo2", ct);
+        await using var _a = c.A;
+        await using var _b = c.B;
+
+        await c.AskAsync(ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.Question, "Tempo1"), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(0, ct);
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.Engaged, "Tempo2"), Timeout, ct);
+
+        (await RowsAsync(server)).Should().ContainSingle().Which.EngagedAt.Should().Be(Clock.Moment.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task ASecondQuestionToTheSamePlayer_WithinThePause_IsNotAsked_AndTheAskerIsToldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(pause: 60);
+        var c = await CoupleAsync(server, "Pausa1", "Pausa2", ct);
+        await using var _a = c.A;
+        await using var _b = c.B;
+
+        await c.AskAsync(ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.Question, "Pausa1"), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(1, ct); // no
+
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.PartnerSaidNo, "Pausa2"), Timeout, ct);
+        await c.AskAsync(ct);
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.AskedJustNow, "Pausa2"), Timeout, ct);
+        (await RowsAsync(server)).Should().BeEmpty();
     }
 }

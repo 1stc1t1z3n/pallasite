@@ -99,6 +99,7 @@ public static class ServiceExtensions
             .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
+            .Validate(o => o.Marriage.IsValid, Marriages.MarriageOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             // a fee nobody can hold could never be paid, and the charge works it out as an int
             .Validate(o => o.Guild.CreateFee < YangLimit.Max, $"Game:Guild:CreateFee must be below {YangLimit.Max} (the most yang a character holds)")

@@ -43,6 +43,10 @@ public static partial class Texts
             "{0} não aceitou.",
             "{0} did not accept.");
 
+        public static readonly Text AskedJustNow = new("marriage.asked-just-now",
+            "{0} acabou de ser chamado. Espera um pouco.",
+            "{0} was just asked. Wait a moment.");
+
         public static readonly Text ServedAlready = new("marriage.served-already",
             "Só atendo um par de cada vez. Volta daqui a pouco.",
             "I serve one couple at a time. Come back in a moment.");

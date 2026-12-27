@@ -60,6 +60,24 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
     }
 
     [Fact]
+    public async Task WhenThePartnersCharacterIsDeleted_TheOnlineOneLosesTheViewAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await server.EnterGameAsync("viuva1", "Viuva1", ct);
+        await using var _ = ana;
+        await server.OnTheTickAsync(() => Pl("Viuva1").Marriage = new MarriageView(1, 4_000_000, "Gone", MarriageState.Engaged, DateTime.UtcNow, 0));
+
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<MarriageService>().PartnerDeleted(4_000_000));
+
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var gone = false;
+            await server.OnTheTickAsync(() => gone = Pl("Viuva1").Marriage is null);
+            return gone;
+        }, "the pair is gone", ct);
+    }
+
+    [Fact]
     public async Task ACharacterWithNoPair_HasNoView_AndALeftCharacterLosesItAsync()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -91,6 +91,13 @@ public class MarriageQuest : Quest
                 return;
             }
 
+            if (!service.TryNoteAsk(partner.Player.Id))
+            {
+                Done(true);
+                asker.SendText(Texts.Marriage.AskedJustNow, partner.Player.Name);
+                return;
+            }
+
             Say(Texts.Marriage.Waiting, partner.Player.Name);
             Done(true);
             var yes = await service.AskAsync(partner, Texts.Marriage.Question.Format(partner.Language, asker.Player.Name), Texts.Marriage.Yes.Format(partner.Language),
@@ -109,10 +116,11 @@ public class MarriageQuest : Quest
                 return;
             }
 
-            var outcome = await PlayerEntity.EngageAsync(asker, partner, _options, DateTime.UtcNow);
-            if (outcome == PlayerEntity.PairOutcome.Done)
+            var outcome = await PlayerEntity.EngageAsync(asker, partner, _options, service.Now);
+            if (outcome == PlayerEntity.PairOutcome.Done) service.NotePairChanged();
+            if (outcome is not PlayerEntity.PairOutcome.Unknown)
             {
-                await service.EnterAsync(asker); // the row is written: each has his view of the pair
+                await service.EnterAsync(asker); // the row is written, or refused because the table moved: each reads his pair again
                 await service.EnterAsync(partner);
             }
 
@@ -155,7 +163,7 @@ public class MarriageQuest : Quest
             }
 
             Done(true);
-            var handed = await asker.HandInRingAsync(_options, DateTime.UtcNow);
+            var handed = await asker.HandInRingAsync(_options, service.Now);
             if (handed == PlayerEntity.PairOutcome.Done) asker.SendText(Texts.Marriage.RingTaken);
             else if (handed != PlayerEntity.PairOutcome.Unknown) asker.SendText(Texts.Marriage.NotDone);
             return;
@@ -187,7 +195,7 @@ public class MarriageQuest : Quest
 
         try
         {
-            var now = DateTime.UtcNow;
+            var now = service.Now;
             var row = view.ToRow(asker.Player.Id);
             if (choice == 0)
             {
@@ -222,6 +230,7 @@ public class MarriageQuest : Quest
             var outcome = await asker.DivorceAloneAsync(_options, now);
             if (outcome == PlayerEntity.PairOutcome.Done)
             {
+                service.NotePairChanged();
                 asker.Marriage = null;
                 asker.SendText(Texts.Marriage.Divorced);
                 if (service.OnlinePartnerOf(partnerId) is { } other && other.Marriage?.PartnerId == asker.Player.Id)
@@ -233,6 +242,7 @@ public class MarriageQuest : Quest
             else if (outcome != PlayerEntity.PairOutcome.Unknown)
             {
                 asker.SendText(Texts.Marriage.NotDone);
+                await service.EnterAsync(asker); // refused because his row is gone (or moved): his pair is read again
             }
         }
         finally
@@ -243,7 +253,7 @@ public class MarriageQuest : Quest
 
     private async Task DivorceTogetherAsync(MarriageService service, PlayerEntity asker, PlayerEntity partner, Marriage row, uint npcVid)
     {
-        var now = DateTime.UtcNow;
+        var now = service.Now;
         var first = MarriageRules.DivorceTogether(row, asker.AsSpouse(_options, npcVid, ownDialog: true), partner.AsSpouse(_options, npcVid, ownDialog: false), now, _options);
         if (!first.Allowed)
         {
@@ -275,6 +285,7 @@ public class MarriageQuest : Quest
         var outcome = await PlayerEntity.DivorceTogetherAsync(asker, partner, _options, now);
         if (outcome == PlayerEntity.PairOutcome.Done)
         {
+            service.NotePairChanged();
             asker.Marriage = null;
             partner.Marriage = null;
             asker.SendText(Texts.Marriage.Divorced);
@@ -284,6 +295,8 @@ public class MarriageQuest : Quest
         {
             asker.SendText(Texts.Marriage.NotDone);
             partner.SendText(Texts.Marriage.NotDone);
+            await service.EnterAsync(asker); // refused because the row is gone (or moved): both read their pair again
+            await service.EnterAsync(partner);
         }
     }
 

@@ -5172,11 +5172,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         var existing = _activeAffects.Find(a => a.Type == type && a.ApplyOn == applyOn);
         if (existing is null || existing.Value < value) return false;
-        var left = existing.Duration <= 0 ? int.MaxValue
-            : existing.SpCost > 0 ? existing.SecondsLeft
-            : _events.Remaining(existing.ExpiryEventId) is { } time ? (int)Math.Ceiling(time.TotalSeconds) : 0;
+        var left = SecondsLeftOf(existing);
         return seconds > 0 ? left >= seconds : existing.Duration <= 0;
     }
+
+    private int SecondsLeftOf(ActiveAffect existing) => existing.Duration <= 0 ? int.MaxValue
+        : existing.SpCost > 0 ? existing.SecondsLeft
+        : _events.Remaining(existing.ExpiryEventId) is { } time ? (int)Math.Ceiling(time.TotalSeconds) : 0;
+
+    /// <summary>The seconds an affect of this type has left (a very large number when it has no end), or null when he has none</summary>
+    internal int? AffectSecondsLeft(uint type, EApplyType applyOn) =>
+        _activeAffects.Find(a => a.Type == type && a.ApplyOn == applyOn) is { } existing ? SecondsLeftOf(existing) : null;
 
     /// <summary>Add or replace an affect. Duration &lt;= 0 means infinite (no EventSystem event).
     /// For passive skill bonuses use isPassive=true so they are batch-cleared on re-apply.</summary>

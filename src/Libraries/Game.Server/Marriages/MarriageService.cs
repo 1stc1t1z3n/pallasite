@@ -34,8 +34,28 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
 
     public bool IsServing(uint npcVid) => _serving.ContainsKey(npcVid);
 
+    /// <summary>When each character was last asked at an Old Lady: only the tick reads and writes it</summary>
+    private readonly Dictionary<uint, DateTime> _askedAt = [];
+
+    /// <summary>A question may go to this character now, and it is noted as asked. False: he was asked less than <see cref="MarriageOptions.AskPauseSeconds"/> ago</summary>
+    public bool TryNoteAsk(uint characterId)
+    {
+        var (now, pause) = (Now, TimeSpan.FromSeconds(Options.AskPauseSeconds));
+        if (_askedAt.Count > 256) // only those still inside the pause matter
+        {
+            foreach (var old in _askedAt.Where(x => now - x.Value >= pause).Select(x => x.Key).ToList()) _askedAt.Remove(old);
+        }
+
+        if (_askedAt.TryGetValue(characterId, out var last) && now - last < pause) return false;
+        _askedAt[characterId] = now;
+        return true;
+    }
+
     /// <summary>The player of this name in the game on this process, or none (a player of another process is not here: nothing is spent for him)</summary>
     public PlayerEntity? Find(string name) => string.IsNullOrWhiteSpace(name) ? null : world.GetPlayer(name.Trim()) as PlayerEntity;
+
+    /// <summary>The clock of every step of a pair: the service's, so a test can move it</summary>
+    internal DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>
     /// Asks the partner, in his own dialog, with the time of <see cref="MarriageOptions.AnswerSeconds"/>. True only for a yes; his window is closed
@@ -79,18 +99,13 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         try
         {
             var id = player.Player.Id;
-            MarriageView? view;
-            await using (var scope = scopes.CreateAsyncScope())
+            // a pair that changed (a divorce, an engagement) while he was being read: the read may be from before it, so it is read again (a few times at most)
+            var seen = _changes;
+            var view = await ReadAsync(id);
+            for (var again = 0; again < 3 && seen != _changes; again++)
             {
-                var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-                var row = await db.Marriages.AsNoTracking().Where(x => x.LowPlayerId == id || x.HighPlayerId == id).FirstOrDefaultAsync();
-                view = null;
-                if (row is not null)
-                {
-                    var partnerId = row.PartnerOf(id);
-                    var name = await db.Players.AsNoTracking().Where(x => x.Id == partnerId).Select(x => x.Name).FirstOrDefaultAsync() ?? "";
-                    view = new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits);
-                }
+                seen = _changes;
+                view = await ReadAsync(id);
             }
 
             // back on the tick: a player who left meanwhile must not keep the view (nothing would drop it)
@@ -99,6 +114,37 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogError(e, "The pair of player {PlayerId} could not be read", player.Player.Id);
+        }
+    }
+
+    private async Task<MarriageView?> ReadAsync(uint id)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var row = await db.Marriages.AsNoTracking().Where(x => x.LowPlayerId == id || x.HighPlayerId == id).FirstOrDefaultAsync();
+        if (row is null) return null;
+        var partnerId = row.PartnerOf(id);
+        var name = await db.Players.AsNoTracking().Where(x => x.Id == partnerId).Select(x => x.Name).FirstOrDefaultAsync() ?? "";
+        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits);
+    }
+
+    /// <summary>Counts the pairs that were made or ended on this process (on the tick): a read that began before one may be from before it</summary>
+    private int _changes;
+
+    /// <summary>A pair was made or ended: the reads that are under way read again</summary>
+    public void NotePairChanged() => _changes++;
+
+    /// <summary>A character was deleted (his row went with him): the ones online who had him as their partner lose the pair, on the tick</summary>
+    public void PartnerDeleted(uint deletedId)
+    {
+        foreach (var other in world.GetPlayers())
+        {
+            if (other is not PlayerEntity { Marriage: { } view } online || view.PartnerId != deletedId) continue;
+            events.EnqueueEvent(() =>
+            {
+                if (online.Marriage?.PartnerId == deletedId) online.Marriage = null;
+                return TimeSpan.Zero;
+            }, TimeSpan.FromMilliseconds(50));
         }
     }
 

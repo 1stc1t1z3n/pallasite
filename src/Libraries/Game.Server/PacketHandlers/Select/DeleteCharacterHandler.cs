@@ -1,4 +1,5 @@
 using Pallasite.API.Game.Types;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Packets;
@@ -12,9 +13,11 @@ public class DeleteCharacterHandler : IGamePacketHandler<DeleteCharacter>
     private readonly ILogger<DeleteCharacterHandler> _logger;
     private readonly IPlayerManager _playerManager;
     private readonly IDeleteCodeChecker _codes;
+    private readonly IServiceProvider? _services;
 
-    public DeleteCharacterHandler(ILogger<DeleteCharacterHandler> logger, IPlayerManager playerManager, IDeleteCodeChecker codes)
+    public DeleteCharacterHandler(ILogger<DeleteCharacterHandler> logger, IPlayerManager playerManager, IDeleteCodeChecker codes, IServiceProvider? services = null)
     {
+        _services = services;
         _logger = logger;
         _playerManager = playerManager;
         _codes = codes;
@@ -72,6 +75,7 @@ public class DeleteCharacterHandler : IGamePacketHandler<DeleteCharacter>
             return;
         }
 
+        _services?.GetService<Marriages.MarriageService>()?.PartnerDeleted(player.Id); // the row went with him: his partner, if online, loses the pair
         ctx.Connection.Send(new DeleteCharacterSuccess { Slot = ctx.Packet.Slot });
     }
 }
