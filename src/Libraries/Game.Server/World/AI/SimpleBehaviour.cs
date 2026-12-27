@@ -416,6 +416,14 @@ public class SimpleBehaviour : IBehaviour
         }
     }
 
+    /// <summary>Called from afar (the Bravery Cape): only one with nothing to do comes; a fight, a flight or a coward's way stays as it is</summary>
+    internal void Lure(IEntity player)
+    {
+        if (IsCoward || Target is not null || _fleeTarget is not null || _weights.Count > 0) return;
+        _returning = false;
+        Aggro(player);
+    }
+
     /// <summary>
     /// A target taken by sight, with no hit before: the time and the place the two rules of Update (15 s without a
     /// hit with the target out of reach, 5000 from where the last one was) count from
