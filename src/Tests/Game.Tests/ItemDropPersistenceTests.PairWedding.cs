@@ -11,6 +11,7 @@ using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Xunit;
@@ -90,6 +91,53 @@ public partial class ItemDropPersistenceTests
         await service.SettleAsync(p.A);
 
         await RefundedInFullAsync(p);
+    }
+
+    [Theory]
+    [InlineData("annulment first")]
+    [InlineData("deletion first")]
+    [InlineData("at once")]
+    public async Task AnAnnulmentAndADeletionOfTheOther_OweTheOneWhoStaysOnceAsync(string order)
+    {
+        using var p = await WeddingOverAsync();
+        using var scope = _services.CreateScope();
+        // on another core, where the deleted one is not in the game
+        using var elsewhere = new WriteBehindQueue(_services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WriteBehindQueue>.Instance);
+        var repository = new DbPlayerRepository(scope.ServiceProvider.GetRequiredService<GameDbContext>(), elsewhere);
+        Task AnnulAsync() => PlayerEntity.PairUnitAsync(p.A, default, null, default, PairChangeKind.Annul, PairNow, OTHER_PLAYER, 1); // refused when the row is gone
+        async Task DeleteAsync() => (await repository.DeletePlayerAsync(p.B.Player)).Should().BeTrue();
+
+        if (order == "annulment first")
+        {
+            await AnnulAsync();
+            await Queue.FlushAsync();
+            await DeleteAsync();
+        }
+        else if (order == "deletion first")
+        {
+            await DeleteAsync();
+            await AnnulAsync();
+        }
+        else await Task.WhenAll(AnnulAsync(), DeleteAsync());
+
+        (await PairRowsAsync()).Should().BeEmpty();
+        (await OwedRowsAsync()).Select(x => (x.PlayerId, x.Ring, x.Yang)).Should()
+            .BeEquivalentTo([(PLAYER_ID, true, 0L), (PLAYER_ID, false, (long)FEE)]);
+    }
+
+    [Fact]
+    public async Task TwoThatReadTheSameRowBeforeEitherRemovedIt_NoteWhatIsOwedOnceAsync()
+    {
+        using var p = await WeddingOverAsync();
+        await Queue.FlushAsync();
+        _db.ChangeTracker.Clear();
+        var seen = await _db.Marriages.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken); // as both paths read it
+
+        await MarriageRefund.RemoveAndOweAsync(_db, seen, [PLAYER_ID], fromDeletion: false, TestContext.Current.CancellationToken);
+        await MarriageRefund.RemoveAndOweAsync(_db, seen, [PLAYER_ID], fromDeletion: true, TestContext.Current.CancellationToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        (await OwedRowsAsync()).Should().HaveCount(2, "the ring and the yang, once");
     }
 
     [Fact]
