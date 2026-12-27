@@ -146,6 +146,9 @@ public sealed partial class MonsterEntity : Entity
     /// <summary>Its death is no kill: nothing that counts or rewards a kill hears of it (a false one of a dungeon that goes away when hurt)</summary>
     internal bool NoKill { get; set; }
 
+    /// <summary>The spawn line of a dungeon phase it belongs to, from 1, when that line comes back (0: none)</summary>
+    internal int Line { get; set; }
+
     internal int? HelpPercent { get; set; }
 
     /// <summary>

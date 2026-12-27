@@ -9,6 +9,9 @@ Files in this folder:
 - `chain-01-the-village-bell.md`: first original quest chain, levels 1 to 20.
 - `items-for-the-producer.md`: the items proposed for the BACKLOG (engine and quests).
 - `persistent-state.md`: the quest state (QM-03): API, limits, saving and all-or-nothing reward.
+- `quests-from-files.md`: the quests from JSON files that run today (ADR-010).
+- `quest-language.md`: the written language for quests (ADR-011), with three examples.
+- `writing-quests.md`: one page to write or change a quest script, with three commented examples that run.
 
 ## 1. The engine we have
 
