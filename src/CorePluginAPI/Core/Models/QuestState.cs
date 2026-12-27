@@ -37,7 +37,7 @@ public sealed class QuestState
 {
     public const int MaxNameLength = 32;
     public const int MaxFlagsPerQuest = 64;
-    public const int MaxFlagsPerPlayer = 256;
+    public const int MaxFlagsPerPlayer = 1024;
 
     private readonly Dictionary<string, int> _flags = new(StringComparer.Ordinal);
     private readonly QuestFlagBudget _budget;
