@@ -22,10 +22,10 @@ internal sealed partial class KingdomWarService
 
     private static readonly TimeSpan ScoreEvery = TimeSpan.FromSeconds(5);
 
-    /// <summary>A kill on the Holy Land, counted to the killer's kingdom. A fall by anything but a fighter of another kingdom counts for nobody</summary>
+    /// <summary>A kill on the Holy Land, counted to the killer's kingdom. A fall by anything but a fighter of another kingdom, or of one whose kingdom is out, counts for nobody</summary>
     private void Count(Run run, Fighter victim, PlayerEntity fallen)
     {
-        if (run.Round is not (RoundOne or RoundTwo) || Scorer(run, fallen.Slayer) is not { } scorer || scorer.Kingdom == victim.Kingdom) return;
+        if (run.Round is not (RoundOne or RoundTwo) || run.Grounds[victim.Kingdom].Out || Scorer(run, fallen.Slayer) is not { } scorer || scorer.Kingdom == victim.Kingdom) return;
 
         var pair = (scorer.Character, victim.Character);
         if (run.Counted.TryGetValue(pair, out var last) && Time.GetElapsedTime(last) < TimeSpan.FromSeconds(Options.SameVictimSeconds)) return;

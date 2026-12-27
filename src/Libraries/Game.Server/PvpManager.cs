@@ -488,7 +488,7 @@ public sealed class PvpManager
         if (attacker is World.Entities.PlayerEntity striker && victim is World.Entities.PlayerEntity struck && (striker.InWar || struck.InWar))
         {
             return striker.Map is World.Map { Rules: KingdomWar.HolyLandRules { Fighting: true } } ground && struck.Map == ground &&
-                attacker.Empire != victim.Empire && !struck.ReviveProtected && !striker.HitsNothing;
+                attacker.Empire != victim.Empire && !struck.ReviveProtected && !striker.HitsNothing && !struck.HitsNothing;
         }
 
         if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
