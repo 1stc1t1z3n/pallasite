@@ -6,15 +6,14 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The shortcut bar takes only what exists: an item of a cell of the bag, a known skill, an emotion</summary>
+/// <summary>The shortcut bar takes only what exists: an item of a cell of the bag, a known skill, an emotion number</summary>
 public partial class ItemDropPersistenceTests
 {
     public static TheoryData<byte, byte, bool> Shortcuts() => new()
     {
         { 1, 0, true }, { 1, 179, true }, { 1, 180, false }, { 1, 255, false }, // the bag has 180 cells
-        { 2, 1, true }, { 2, 121, true }, { 2, 0, false }, { 2, 250, false },
-        { 3, 1, true }, { 3, 18, true }, { 3, 51, true }, { 3, 53, true },
-        { 3, 0, false }, { 3, 19, false }, { 3, 50, false }, { 3, 54, false },
+        { 2, 1, true }, { 2, 121, true }, { 2, 0, false }, { 2, 250, false }, { 2, 255, false }, // 255 is the end of the list, no skill
+        { 3, 1, true }, { 3, 19, true }, { 3, 54, true }, { 3, 255, true }, { 3, 0, false }, // the server never acts on an emotion's number
         { 0, 1, false }, { 4, 1, false }, { 8, 1, false },
     };
 

@@ -102,12 +102,12 @@ public class QuickSlotBar : IQuickSlotBar
 
     private const byte SkillType = 2, EmotionType = 3;
 
-    /// <summary>Whether there is such a thing to point at: a cell of the bag, a known skill, an emotion (the emotions' numbers)</summary>
+    /// <summary>Whether there is such a thing to point at: a cell of the bag, a known skill, any emotion number</summary>
     private bool Exists(byte type, byte position) => type switch
     {
         ItemType => position < Player.Inventory.Size,
-        SkillType => position != 0 && ((ESkill)position).IsDefined(),
-        EmotionType => position is >= 1 and <= 18 or >= 51 and <= 53,
+        SkillType => position != 0 && (ESkill)position != ESkill.SKILL_MAX && ((ESkill)position).IsDefined(),
+        EmotionType => position != 0, // the client's own list: the server never acts on the number
         _ => false,
     };
 
