@@ -81,6 +81,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         }
 
         _logger.LogDebug("Use item {Window},{Position}", ctx.Packet.Window, ctx.Packet.Position);
+        if (player is PlayerEntity quizzed && quizzed.RefuseInQuiz()) return;
 
         var item = player.GetItem(ctx.Packet.Window, ctx.Packet.Position);
         if (item is null)

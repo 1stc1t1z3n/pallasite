@@ -33,6 +33,8 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task<SortResult> SortBagAsync()
     {
+        if (RefuseInQuiz()) return default;
+
         if (WhyNot(Activity.Sort) is not null || Bag.Sealed || Bag.AnyBusy || Bag.ItemList.Any(IsHeld))
         {
             this.SendText(Texts.BagSort.Busy);

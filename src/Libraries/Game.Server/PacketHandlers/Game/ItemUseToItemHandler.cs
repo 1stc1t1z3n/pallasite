@@ -43,6 +43,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             player.SendText(Texts.Items.CloseShopFirst); // a shop is open: no items are used
             return;
         }
+        if (player.RefuseInQuiz()) return;
         if (player.InRound)
         {
             player.SendText(Texts.Match.NoUse); // nothing from the bag in a match (docs/design/arenas.md, section 3)
