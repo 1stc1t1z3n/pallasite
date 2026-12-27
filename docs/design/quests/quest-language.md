@@ -288,7 +288,8 @@ anything counts or is paid, and a payment that was already asked for is finished
 
 **What he gathered stays his, and only his.** The classic feasts took nothing out of a bag when they ended, so nothing is taken here either: what is left counts next year, up to what the goal asks.
 That is fair only while it is his own work. So in a quest of a period that may be begun in the next one too (`each time`, `daily`, or with `and 3 days after`) the item of a `bring` or `hand` goal must be one that
-nobody can give away: a drop of the quest itself, which the server binds, or an item that the realm's table does not let be given. Another one is a fault of the check: somebody could buy a year's feast in January.
+is bound to its owner: a drop of the quest itself, which the server binds, or an item that the realm's table does not let be given, laid on the ground, sold, stored or put in a private shop, the same five as for a quest's drop. Another one is a fault of the check: somebody could buy a year's feast in January.
+A bound item that a shop sells, or that a drop table, a chest or a craft names, is a warning: he can gather it himself before the period. What falls only in the period of the quest (`Game:Periods:Drops`) is not.
 A `drop ... during` is never `tradeable`. A quest that `repeats` is free of this rule: it only changes thing for thing, as the exchanges of the classic feasts did, and there an item that everybody finds and trades is what is meant.
 
 **Hunts** (3.5.1) take `during` too, in their `start`, for the whole row: a hunt that was chosen is finished as above, and the next one does not come once the period is over.
@@ -316,12 +317,13 @@ script only has the `bring`. One item cannot be both: the check already refuses 
 
 - a period that the options do not have, with the names they have: it stops the start. So a period of last year stays in the options with its old dates: the quest rests, and is no fault;
 - `each time` without `during`, or together with `once`, `daily` or `repeats`, or in a quest of hunts;
-- an item of a goal that can be given away, as above, and a `drop ... during` that is `tradeable`;
+- an item of a goal that is not bound to its owner, as above, and a `drop ... during` that is `tradeable`;
+- an item of a goal that can be had all year, as above: a warning. The shops are known only at the start of the server, so `--check-quests` does not say it of what is only sold;
 - a step that needs a `drop ... during` to be done, in a quest that has no `after`: a warning, because at the end somebody stays in it for good.
 
 No shipped quest names a period, because no period is configured by default and an unknown one stops the start. The example is for the guide.
 
-**What it takes.** The start and the end of each period are read once, at the start of the server. A kill looks its period up by name and compares two numbers with the clock, only for a drop that has `during`, and allocates nothing. One time more is saved
+**What it takes.** The start and the end of each period are read once, at the start of the server. A kill looks its period up by name (one read of a dictionary) and compares two numbers with the clock, only for a drop that has `during`, of a monster it falls from, for who is in its step. It allocates nothing. One time more is saved
 (`round_at`), and only by `each time`. In `--play-quest` a period is on until `period feast over`; `period feast on` begins the next one, so a second year can be tried. `--all-ways` goes through all of it: the period, its end, the end of the days of grace and the next period.
 
 ### 3.11 Proposal: missions from a book
@@ -461,7 +463,7 @@ the next book at once; closing the window goes on; a last kill with a full bag, 
 
 **The hot path.** Monsters asked for are compiled to one table: a kill first asks one bit (does any quest of his listen to kills), then the table. A kill that no quest asks for allocates nothing, and neither does an event that
 only decides. A kill that **counts** costs what it costs today: the copy of the quest's few flags for the save queue. That is not zero, and this page does not claim it. PR 3 measures it, and if it shows, the copy is made once a tick.
-Names are resolved to indexes when the file is compiled; nothing looks up a word while the game runs.
+Names are resolved to indexes when the file is compiled. A period is the one word that is looked up while the game runs (3.10).
 
 **Rewards.**
 
