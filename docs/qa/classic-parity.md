@@ -233,6 +233,7 @@ The short name in the Source column is a link to the page.
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
 | Time online outside safe zones | 1 point in 2 minutes; 6 a minute while negative | [rank] | `S/AlignmentRules.cs:62` | CP `AlignmentByTimeOnline`, `AlignmentTests` | PROVEN |
+| Zen Bean | 500 rank points back while the rank is negative, never past zero | [zen], [rank] | item `Game:ZenBeanItem` (70102); with no negative rank it is kept | `E2E/AlignmentTests` | PROVEN |
 | Murder of one's own kingdom | 2,000, shared by the group | [rank], [party] | `S/AlignmentRules.cs:14` | CP `AlignmentOfAMurder`, `AlignmentTests` | PROVEN |
 | Alignment from monsters | at most 10 levels below; +0.2, or +0.7 while negative (a wiki says 9 and more for higher ones) | no public source | `S/AlignmentRules.cs:29` | `AlignmentTests.MonsterKill_ByTheLevelDifferenceAndTheAlignment` | CONFIRMED |
 | Who gets it | the biggest damager, one character, not his party | no public source | `S/World/Entities/Entity.cs` (`Damage`, `aligned`), `S/World/Entities/MonsterEntity.cs` (`DropOwner`) | `ClassicRewardTests.TheAlignmentOfAKill_IsTheBiggestDamagersAlone_NotTheKillers`, `.TheAlignment_IsNotSharedWithTheBiggestsParty` | CONFIRMED |
@@ -338,14 +339,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 42 |
+| PROVEN | 43 |
 | CONFIRMED | 77 |
 | TESTED | 51 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 12 |
 | UNKNOWN | 10 |
-| All | 222 |
+| All | 223 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -384,6 +385,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [aura]: https://en-wiki.metin2.gameforge.com/index.php/Aura_of_the_Sword
 [potion]: https://en-wiki.metin2.gameforge.com/index.php/Red_Potion(S)
 [rank]: https://en-wiki.metin2.gameforge.com/index.php/Rank
+[zen]: https://en-wiki.metin2.gameforge.com/index.php/Zen_Bean
 [upgrade]: https://en-wiki.metin2.gameforge.com/index.php/Upgrade_Items
 [metin]: https://en-wiki.metin2.gameforge.com/index.php/Metin:List
 [guild]: https://en-wiki.metin2.gameforge.com/index.php/Guilds
