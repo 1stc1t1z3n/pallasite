@@ -61,6 +61,44 @@ public sealed class QuickBarTests(TestServer server) : IClassFixture<TestServer>
         Answers(again).Should().Equal($"{LastPlace} holds 3:7");
     }
 
+    [Fact]
+    public async Task AShortcutPutOnAnotherPage_LeavesItsOldPlaceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("mudar", "Mudar", ct);
+        await using var _ = bot;
+        await AddAsync(bot, 1, Emotion, 9, ct);
+        await bot.SyncAsync(ct);
+        var before = Answers(bot).Count;
+
+        await AddAsync(bot, 25, Emotion, 9, ct);
+        await AddAsync(bot, 25, Emotion, 9, ct); // on its own place again: nothing to take off
+        await bot.SyncAsync(ct);
+
+        Answers(bot).Skip(before).Should().Equal("1 is empty", "25 holds 3:9", "25 holds 3:9");
+    }
+
+    [Fact]
+    public async Task ARefusedAdd_TakesNothingOffAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("recusar", "Recusar", ct);
+        await using var _ = bot;
+        await AddAsync(bot, 1, Emotion, 11, ct);
+        await bot.SyncAsync(ct);
+        var before = Answers(bot).Count;
+
+        await AddAsync(bot, NoSuchPlace, Emotion, 11, ct);
+        await bot.SyncAsync(ct);
+
+        Answers(bot).Skip(before).Should().Equal("32 is empty");
+        var player = server.Player("Recusar");
+        (await server.ReadAsync(() => player.QuickSlotBar.Slots[1])).Should().NotBeNull();
+    }
+
+    private static Task AddAsync(HeadlessClient bot, byte place, byte type, byte value, CancellationToken ct) =>
+        bot.SendAsync(new QuickBarAdd { Position = place, Slot = new QuickSlot { Type = type, Position = value } }, ct);
+
     private static List<string> Answers(HeadlessClient bot) => bot.PacketLog.Where(e => !e.Sent).Select(e => e.Packet switch
     {
         QuickBarAddOut add => $"{add.Position} holds {add.Slot.Type}:{add.Slot.Position}",

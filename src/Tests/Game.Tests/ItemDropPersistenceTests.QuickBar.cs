@@ -65,6 +65,19 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task QuickBar_TwoItemsThatChangeCells_KeepBothShortcuts()
+    {
+        await _player.QuickSlotBar.LoadAsync();
+        _player.QuickSlotBar.Add(0, new QuickSlotData { Type = 1, Position = 3 });
+        _player.QuickSlotBar.Add(1, new QuickSlotData { Type = 1, Position = 4 });
+
+        ((QuickSlotBar)_player.QuickSlotBar).Follow(cell => (ushort)(cell == 3 ? 4 : 3));
+
+        _player.QuickSlotBar.Slots[0].Should().BeEquivalentTo(new QuickSlotData { Type = 1, Position = 4 });
+        _player.QuickSlotBar.Slots[1].Should().BeEquivalentTo(new QuickSlotData { Type = 1, Position = 3 });
+    }
+
+    [Fact]
     public async Task QuickBar_ASavedShortcutToNothing_IsDroppedAtTheLoad()
     {
         var ct = TestContext.Current.CancellationToken;

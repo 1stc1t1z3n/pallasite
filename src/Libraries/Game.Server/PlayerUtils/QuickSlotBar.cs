@@ -87,7 +87,17 @@ public class QuickSlotBar : IQuickSlotBar
     public void Add(byte position, QuickSlotData slot)
     {
         ArgumentNullException.ThrowIfNull(slot);
-        if (position < Places && Exists(slot.Type, (byte)slot.Position)) _slots[position] = slot;
+        if (position < Places && Exists(slot.Type, (byte)slot.Position))
+        {
+            // a thing is on the bar once: it leaves its other places first. Only for one that is taken: a refusal changes nothing
+            for (byte i = 0; i < Places; i++)
+            {
+                if (i != position && _slots[i] is { } other && other.Type == slot.Type && other.Position == slot.Position) Remove(i);
+            }
+
+            _slots[position] = slot;
+        }
+
         SendPlace(position);
     }
 
@@ -142,7 +152,9 @@ public class QuickSlotBar : IQuickSlotBar
             if (_slots[i] is not { Type: ItemType } slot) continue;
             var cell = cellOf((ushort)slot.Position);
             if (cell == slot.Position) continue;
-            Add((byte)i, new QuickSlotData { Type = slot.Type, Position = (byte)cell });
+            // not an Add: two items that change cells would take each other off the bar on the way
+            _slots[i] = new QuickSlotData { Type = slot.Type, Position = (byte)cell };
+            SendPlace((byte)i);
         }
     }
 
