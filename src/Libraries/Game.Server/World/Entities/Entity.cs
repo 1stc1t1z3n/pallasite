@@ -1117,7 +1117,7 @@ public abstract partial class Entity : IEntity
     /// S2-37: the effect of a critical or a penetration on this victim, to it (a player) and to the players in view.
     /// One packet object for all of them, as the attack broadcast.
     /// </summary>
-    private void SendSpecialEffect(ESpecialEffect effect)
+    private protected void SendSpecialEffect(ESpecialEffect effect)
     {
         var packet = new SpecialEffect { Effect = effect, Vid = Vid };
         (this as PlayerEntity)?.Connection.Send(packet);

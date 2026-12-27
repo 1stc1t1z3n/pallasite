@@ -30,9 +30,9 @@ public sealed class MarriageLoveTests
         {
             o.Special.Kinds =
             [
-                new SpecialKind { Name = "feather", Items = [TestServer.FishingBook], Effect = "LoveFeather" },
+                new SpecialKind { Name = "feather", Items = [TestServer.FishingBook, TestServer.TimedFeather], Effect = "LoveFeather" },
                 new SpecialKind { Name = "bracelet", Items = [TestServer.ExperienceRing], Effect = "LoversExperience" },
-                new SpecialKind { Name = "necklace", Items = [TestServer.HalvingCharm], Effect = "LoversAttack" },
+                new SpecialKind { Name = "necklace", Items = [TestServer.HalvingCharm, TestServer.LoveAmulet], Effect = "LoversAttack" },
                 new SpecialKind { Name = "harmony", Items = [TestServer.FasterRankRing], Effect = "LoversGuard" },
                 new SpecialKind { Name = "earrings", Items = [TestServer.ExperienceMedal], Effect = "LoversCritical" },
             ];
@@ -261,6 +261,35 @@ public sealed class MarriageLoveTests
 
         await a.WaitForAsync<Warp>(_ => true, HeadlessClient.DefaultTimeout, ct);
         (await SavedRowAsync(server, ct)).FightUnits.Should().Be(88);
+    }
+
+    [Fact]
+    public async Task TheAmuletIsShownToAllInSightWhenPutOn_AndTheFeatherTimeHasItsIconAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = Server();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("pena1", "Pena1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("pena2", "Pena2", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)server.Player("Pena1"), (PlayerEntity)server.Player("Pena2"));
+        await RowAsync(server, pa, pb, MarriageState.Married, 10, ct);
+
+        await WearAsync(server, a, pa, TestServer.LoveAmulet, ct);
+        await a.WaitForAsync<SpecialEffect>(e => e.Effect == ESpecialEffect.LOVERS_AMULET && e.Vid == pa.Vid, HeadlessClient.DefaultTimeout, ct);
+        await b.WaitForAsync<SpecialEffect>(e => e.Effect == ESpecialEffect.LOVERS_AMULET && e.Vid == pa.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await server.GiveItemAsync(pb, TestServer.TimedFeather);
+        var bag = await b.WaitForAsync<SetItem>(i => i.ItemId == TestServer.TimedFeather, HeadlessClient.DefaultTimeout, ct);
+        await b.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        var icon = await b.WaitForAsync<AffectAdd>(x => x.Type == 505, HeadlessClient.DefaultTimeout, ct);
+        (icon.PointApplyOn, icon.ApplyValue).Should().Be(((byte)0, 0), "it only shows");
+        icon.Duration.Should().BeInRange(29 * 60, 30 * 60);
+
+        var worn = await b.WaitForAsync<SetItem>(i => i.ItemId == TestServer.TimedFeather && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+        await b.SendAsync(new ItemUse { Window = worn.Window, Position = worn.Position }, ct);
+        await b.WaitForAsync<AffectRemove>(x => x.Type == 505, HeadlessClient.DefaultTimeout, ct);
     }
 
     [Fact]

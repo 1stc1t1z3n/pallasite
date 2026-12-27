@@ -384,6 +384,7 @@ public class OriginalPacketSizeTests
     [Theory]
     [InlineData(ESpecialEffect.CRITICAL, 5)]
     [InlineData(ESpecialEffect.PENETRATE, 6)]
+    [InlineData(ESpecialEffect.LOVERS_AMULET, 24)]
     public void SpecialEffect_Is6(ESpecialEffect effect, byte number)
     {
         var bytes = Serialize(new SpecialEffect { Effect = effect, Vid = 0xA0000001 }, 6, header: 0x72, sequence: false);

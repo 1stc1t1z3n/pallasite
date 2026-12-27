@@ -200,8 +200,15 @@ A married character is told, once a second and only what changed:
 | partner near or far | chat command `lover_near`, `lover_far` | each change; **near** is on the same map, as for the items (our choice) |
 | the marriage ended | chat command `lover_divorce` | once |
 
+Two more things are shown, married or not:
+
+| What | How | When |
+|---|---|---|
+| the amulet of the lovers' items (71145) | special effect 24 (`SpecialEffect`, GC 114), to the wearer and all in sight | once, when it is put on; not at login. Only if the operator has 71145 among the lovers' items |
+| the time in which love grows faster (the feather) | affect 505 (`AffectAdd`, `AffectRemove`), seconds left, no bonus | when a feather goes on and at each entry into the game while it is worn; it goes when the feather does |
+
 The client draws the heart and its grade from the points, and puts the partner under "Family" in the friend list itself. The name box and the yes or no
-are the NPC dialog. Not sent yet: the feather's effect on the figure, the ring's status, and the wedding map's music, night and snow.
+are the NPC dialog. Not sent yet: the wedding map's music, night and snow.
 
 ## 6. Our choices
 
