@@ -111,11 +111,11 @@ public sealed class AlchemistTests
         if (fragments > 0) await SaysAsync(s, Texts.Dismantle.Got, ct, fragments);
         else await SaysAsync(s, Texts.Dismantle.Failed, ct);
 
-        Count(s.Player, TestServer.Sword50).Should().Be(0);
-        Count(s.Player, TestServer.Fragment).Should().Be(fragments);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword50))).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(fragments);
         var again = await RelogAsync(s, ct);
-        Count(again, TestServer.Sword50).Should().Be(0);
-        Count(again, TestServer.Fragment).Should().Be(fragments);
+        (await s.Server.ReadAsync(() => Count(again, TestServer.Sword50))).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(again, TestServer.Fragment))).Should().Be(fragments);
     }
 
     [Theory]
@@ -132,8 +132,8 @@ public sealed class AlchemistTests
         if (answer is { } a) await AnswerAsync(s, a, ct);
         else player = await RelogAsync(s, ct);
 
-        Count(player, TestServer.Sword50).Should().Be(1);
-        Count(player, TestServer.Fragment).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(player, TestServer.Sword50))).Should().Be(1);
+        (await s.Server.ReadAsync(() => Count(player, TestServer.Fragment))).Should().Be(0);
         s.Draws.Should().BeEmpty();
     }
 
@@ -162,9 +162,9 @@ public sealed class AlchemistTests
         await SaysAsync(s, Texts.Digging.Busy, ct);
 
         s.Draws.Should().BeEmpty();
-        Count(s.Player, TestServer.Fragment).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(0);
         if (what == "worn") s.Player.Inventory.EquipmentWindow.Weapon.Should().BeSameAs(sword, "nothing was destroyed");
-        else Count(s.Player, TestServer.Sword50).Should().Be(what == "dropped" ? 0 : 1, "nothing was destroyed");
+        else (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword50))).Should().Be(what == "dropped" ? 0 : 1, "nothing was destroyed");
     }
 
     [Fact]
@@ -185,9 +185,9 @@ public sealed class AlchemistTests
         await SaysAsync(s, Texts.Dismantle.Got, ct, 4);
 
         s.Draws.Should().HaveCount(1);
-        Count(s.Player, TestServer.Sword50).Should().Be(0, "the piece asked about");
-        Count(s.Player, TestServer.Sword55).Should().Be(1);
-        Count(s.Player, TestServer.Fragment).Should().Be(4);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword50))).Should().Be(0, "the piece asked about");
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword55))).Should().Be(1);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(4);
     }
 
     [Theory]
@@ -231,8 +231,8 @@ public sealed class AlchemistTests
         };
         await SaysAsync(s, line, ct, args);
 
-        Count(s.Player, id).Should().BeGreaterThanOrEqualTo(piece.Count);
-        Count(s.Player, TestServer.Fragment).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(s.Player, id))).Should().BeGreaterThanOrEqualTo(piece.Count);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(0);
         s.Draws.Should().BeEmpty();
         s.Player.CurrentQuest.Should().BeNull("he asked nothing");
     }
@@ -249,7 +249,7 @@ public sealed class AlchemistTests
 
         s.Bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is QuestScript);
         s.Player.CurrentQuest.Should().BeNull();
-        Count(s.Player, TestServer.Sword50).Should().Be(1);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword50))).Should().Be(1);
     }
 
     [Theory]
@@ -325,7 +325,7 @@ public sealed class AlchemistTests
         await SaysAsync(s, Texts.Refusal.Dead, ct);
 
         s.Draws.Should().BeEmpty();
-        Count(s.Player, TestServer.Sword50).Should().Be(1);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Sword50))).Should().Be(1);
     }
 
     [Fact]

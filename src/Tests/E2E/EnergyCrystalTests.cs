@@ -111,17 +111,17 @@ public sealed class EnergyCrystalTests
         await MakeAsync(s, ct);
         await SaysAsync(s, Texts.Crystal.Made, ct, 10);
 
-        Count(s.Player, TestServer.Fragment).Should().Be(35, "20 of one pile and 10 of the other");
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(35, "20 of one pile and 10 of the other");
         s.Player.GetPoint(EPoint.GOLD).Should().Be(4000);
-        Crystals(s.Player).Should().ContainSingle().Which.Sockets.Should().Equal((int)EApplyType.ENERGY, 10, 7200);
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().ContainSingle().Which.Sockets.Should().Equal((int)EApplyType.ENERGY, 10, 7200);
 
         await RelogAsync(s, ct);
         await MakeAsync(s, ct);
         await SaysAsync(s, Texts.Crystal.Failed, ct);
 
-        Count(s.Player, TestServer.Fragment).Should().Be(5);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(5);
         s.Player.GetPoint(EPoint.GOLD).Should().Be(3000);
-        Crystals(s.Player).Should().ContainSingle();
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().ContainSingle();
     }
 
     [Fact]
@@ -138,9 +138,9 @@ public sealed class EnergyCrystalTests
         await SaysAsync(s, Texts.Crystal.Made, ct, 10);
         await s.Bot.SyncAsync(ct);
 
-        Count(s.Player, TestServer.Fragment).Should().Be(30);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(30);
         s.Player.GetPoint(EPoint.GOLD).Should().Be(4000);
-        Crystals(s.Player).Should().ContainSingle();
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().ContainSingle();
     }
 
     [Theory]
@@ -160,9 +160,9 @@ public sealed class EnergyCrystalTests
         if (what == "low level") await SaysAsync(s, Texts.Dismantle.TooLow, ct, 35);
         else await SaysAsync(s, Texts.Crystal.NotEnough, ct, 30, 1000);
 
-        Count(s.Player, TestServer.Fragment).Should().Be(fragments);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Fragment))).Should().Be(fragments);
         s.Player.GetPoint(EPoint.GOLD).Should().Be(gold);
-        Crystals(s.Player).Should().BeEmpty();
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().BeEmpty();
     }
 
     [Fact]
@@ -190,11 +190,11 @@ public sealed class EnergyCrystalTests
 
         (added.PointApplyOn, added.ApplyValue, added.Duration).Should().Be((Point, 10, 7200));
         s.Player.GetBonus(EApplyType.STR).Should().Be(111, "10 % of 5 + 5");
-        Count(s.Player, TestServer.Crystal).Should().Be(1, "one of the pile");
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Crystal))).Should().Be(1, "one of the pile");
 
         await UseAsync(s, crystal, ct);
         await SaysAsync(s, Texts.Items.EffectAlreadyActive, ct);
-        Count(s.Player, TestServer.Crystal).Should().Be(1);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Crystal))).Should().Be(1);
 
         // one piece off counts at once: 10 % of 5 is nothing
         var worn = s.Player.Inventory.EquipmentWindow.Body!;
@@ -239,7 +239,7 @@ public sealed class EnergyCrystalTests
         await UseAsync(s, crystal, ct);
         await SaysAsync(s, Texts.Items.NoEffectYet, ct);
 
-        Crystals(s.Player).Should().ContainSingle();
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().ContainSingle();
         s.Player.HasAffect(Affect).Should().BeFalse();
     }
 
@@ -315,20 +315,20 @@ public sealed class EnergyCrystalTests
         await s.Bot.SendAsync(new ItemPickup { Vid = ground.Vid }, ct);
         await s.Bot.WaitForAsync<GroundItemRemove>(g => g.Vid == ground.Vid, Wait, ct);
         await s.Bot.SyncAsync(ct);
-        Crystals(s.Player).Select(i => ((int)i.Count, i.Sockets[1])).Should().Equal((3, 5), (1, 7));
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Select(i => ((int)i.Count, i.Sockets[1])).Should().Equal((3, 5), (1, 7));
 
         // dragged onto another strength: nothing
         await MoveAsync(s, other, (ushort)pile.Position, 1, ct);
-        Crystals(s.Player).Should().HaveCount(2);
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().HaveCount(2);
 
         // split, then dragged back
         await MoveAsync(s, pile, 40, 1, ct);
-        Crystals(s.Player).Select(i => ((int)i.Count, i.Sockets[1])).Should().Equal((2, 5), (1, 7), (1, 5));
-        await MoveAsync(s, Crystals(s.Player)[2], (ushort)pile.Position, 1, ct);
-        Crystals(s.Player).Select(i => ((int)i.Count, i.Sockets[1])).Should().Equal((3, 5), (1, 7));
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Select(i => ((int)i.Count, i.Sockets[1])).Should().Equal((2, 5), (1, 7), (1, 5));
+        await MoveAsync(s, (await s.Server.ReadAsync(() => Crystals(s.Player)))[2], (ushort)pile.Position, 1, ct);
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Select(i => ((int)i.Count, i.Sockets[1])).Should().Equal((3, 5), (1, 7));
 
         await RelogAsync(s, ct);
-        Crystals(s.Player).Select(i => ((int)i.Count, i.Sockets[0], i.Sockets[1], i.Sockets[2]))
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Select(i => ((int)i.Count, i.Sockets[0], i.Sockets[1], i.Sockets[2]))
             .Should().Equal((3, (int)EApplyType.ENERGY, 5, 7200), (1, (int)EApplyType.ENERGY, 7, 7200));
     }
 
@@ -366,8 +366,8 @@ public sealed class EnergyCrystalTests
         await s.Bot.SyncAsync(ct);
 
         stored.Sockets.Should().Equal((int)EApplyType.ENERGY, 5, 7200);
-        Crystals(s.Player).Should().ContainSingle().Which.Sockets.Should().Equal((int)EApplyType.ENERGY, 5, 7200);
-        Count(s.Player, TestServer.Crystal).Should().Be(3);
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Should().ContainSingle().Which.Sockets.Should().Equal((int)EApplyType.ENERGY, 5, 7200);
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Crystal))).Should().Be(3);
     }
 
     [Fact]
@@ -394,9 +394,9 @@ public sealed class EnergyCrystalTests
         await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Wait, ct);
         await b.SyncAsync(ct);
 
-        Count(s.Player, TestServer.Crystal).Should().Be(0);
-        Count(other, TestServer.Crystal).Should().Be(5);
-        Crystals(other).Should().AllSatisfy(i => i.Sockets.Should().Equal((int)EApplyType.ENERGY, 5, 7200));
+        (await s.Server.ReadAsync(() => Count(s.Player, TestServer.Crystal))).Should().Be(0);
+        (await s.Server.ReadAsync(() => Count(other, TestServer.Crystal))).Should().Be(5);
+        (await s.Server.ReadAsync(() => Crystals(other))).Should().AllSatisfy(i => i.Sockets.Should().Equal((int)EApplyType.ENERGY, 5, 7200));
     }
 
     [Fact]
@@ -413,6 +413,6 @@ public sealed class EnergyCrystalTests
         await s.Server.OnTheTickAsync(() => sorting = s.Player.SortBagAsync());
         await sorting!;
 
-        Crystals(s.Player).Select(i => ((int)i.Count, i.Sockets[1])).Should().BeEquivalentTo([(2, 5), (1, 7)]);
+        (await s.Server.ReadAsync(() => Crystals(s.Player))).Select(i => ((int)i.Count, i.Sockets[1])).Should().BeEquivalentTo([(2, 5), (1, 7)]);
     }
 }

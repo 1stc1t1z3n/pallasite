@@ -50,7 +50,7 @@ public sealed class FishingExtrasTests
         await using var __ = bot;
         await UseAsync(server, bot, player, TestServer.FishingMarble, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.HasAffect(FishingService.MarbleAffect)), "the Marble is on", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.Items.All(i => i.ItemId != TestServer.FishingMarble)), "the Marble is used up", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != TestServer.FishingMarble), "the Marble is used up", ct);
         await FishingTests.UseBaitAsync(bot, bait, rod, ct);
         await FishingTests.WaitForBaitAsync(player, 10, ct);
 
@@ -121,8 +121,8 @@ public sealed class FishingExtrasTests
 
         var fish = await server.GiveItemAsync(player, TestServer.Perch, i => i.Count = 5);
         await bot.SendAsync(new ItemGive { TargetVid = fire.Vid, Window = fish.Window, Position = (ushort)fish.Position, Count = 5 }, ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.Items.Any(i => i.ItemId == TestServer.GrilledPerch && i.Count == 5)), "the whole stack is grilled", ct);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.Items.All(i => i.ItemId != TestServer.Perch)), "the raw fish is gone", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.Any(i => i.ItemId == TestServer.GrilledPerch && i.Count == 5), "the whole stack is grilled", ct);
+        await server.WaitOnTheTickAsync(() => player.Inventory.Items.All(i => i.ItemId != TestServer.Perch), "the raw fish is gone", ct);
     }
 
     [Fact]
@@ -153,6 +153,6 @@ public sealed class FishingExtrasTests
 
         await bot.DisposeAsync();
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Campfire is null && !map.Entities.Contains(fire)), "the fire left with him", ct);
+        await server.WaitOnTheTickAsync(() => player.Campfire is null && !map.Entities.Contains(fire), "the fire left with him", ct);
     }
 }

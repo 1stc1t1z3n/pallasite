@@ -507,7 +507,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         offer = await bot.WaitForAsync<RefineInformation>(o => o.SourceVnum == TestServer.RefineSword + 1, HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
         await bot.WaitForAsync<ChatOutcoming>(c => c.Message == "RefineSuceeded", HeadlessClient.DefaultTimeout, ct);
-        (sword.ItemId, Total(player, TestServer.RefineStone), material.Count).Should().Be((TestServer.RefineSword + 2, 0u, (byte)1));
+        (sword.ItemId, (await server.ReadAsync(() => Total(player, TestServer.RefineStone))), material.Count).Should().Be((TestServer.RefineSword + 2, 0u, (byte)1));
     }
 
     /// <summary>
@@ -551,7 +551,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
 
         await RefineAsync(70, "RefineSuceeded");
         player.GetItem(window, cell)!.ItemId.Should().Be(TestServer.RefineSword + 1);
-        Total(player, TestServer.RefineStone).Should().Be(0u);
+        (await server.ReadAsync(() => Total(player, TestServer.RefineStone))).Should().Be(0u);
     }
 
     private static uint Total(PlayerEntity player, uint vnum) =>

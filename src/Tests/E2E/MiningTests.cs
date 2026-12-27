@@ -323,12 +323,12 @@ public sealed class MiningTests
         var (server, bot, player, smith) = await SmithAsync(0, null, roll: true, null, ct);
         await using var _ = server;
         await using var __ = bot;
-        var old = InBag(player, 0);
+        var old = (await server.ReadAsync(() => InBag(player, 0)));
         await server.OnTheTickAsync(() => old.Sockets[MiningService.PointsSocket] = (int)MiningRules.PointsToFull[0]);
         await GiveAsync(bot, smith, old, ct);
         await SaysAsync(bot, Texts.Digging.UpgradeOk, ct, 1);
 
-        InBag(player, 1).Sockets[MiningService.PointsSocket].Should().Be(0);
+        (await server.ReadAsync(() => InBag(player, 1))).Sockets[MiningService.PointsSocket].Should().Be(0);
         player.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, old), "the old pickaxe is gone");
     }
 
@@ -340,7 +340,7 @@ public sealed class MiningTests
         await using (server)
         await using (bot)
         {
-            var old = InBag(player, 1);
+            var old = (await server.ReadAsync(() => InBag(player, 1)));
             await server.OnTheTickAsync(() => old.Sockets[MiningService.PointsSocket] = (int)MiningRules.PointsToFull[1]);
             await GiveAsync(bot, smith, old, ct);
             await SaysAsync(bot, Texts.Digging.UpgradeFailed, ct, 1, 1200);
@@ -353,12 +353,12 @@ public sealed class MiningTests
         await using (server2)
         await using (bot2)
         {
-            var old = InBag(player2, 1);
+            var old = (await server2.ReadAsync(() => InBag(player2, 1)));
             await server2.OnTheTickAsync(() => old.Sockets[MiningService.PointsSocket] = (int)MiningRules.PointsToFull[1]);
             await GiveAsync(bot2, smith2, old, ct);
             await SaysAsync(bot2, Texts.Digging.UpgradeFailedDown, ct, 0);
 
-            InBag(player2, 0).Sockets[MiningService.PointsSocket].Should().Be(0);
+            (await server2.ReadAsync(() => InBag(player2, 0))).Sockets[MiningService.PointsSocket].Should().Be(0);
             player2.Inventory.Items.Should().NotContain(i => ReferenceEquals(i, old));
         }
     }
@@ -370,7 +370,7 @@ public sealed class MiningTests
         var (server, bot, player, smith) = await SmithAsync(0, null, roll: true, null, ct);
         await using var _ = server;
         await using var __ = bot;
-        var old = InBag(player, 0);
+        var old = (await server.ReadAsync(() => InBag(player, 0)));
         await GiveAsync(bot, smith, old, ct);
         await SaysAsync(bot, Texts.Digging.UpgradeNotFull, ct, 0, 6000);
 
