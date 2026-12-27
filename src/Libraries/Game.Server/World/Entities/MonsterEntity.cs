@@ -62,7 +62,9 @@ public sealed partial class MonsterEntity : Entity
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
     internal TimeSpan AttackInterval =>
-        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
+        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, GodSpeed ? MONSTER_SPEED_LIMIT : _attackSpeed,
+            // with no floor the pace is the motion's own, which the speed scales
+            GodSpeed && _attackSpeed > 0 ? _attackInterval * ((double)_attackSpeed / MONSTER_SPEED_LIMIT) : _attackInterval, _motionSeconds);
 
     /// <summary>
     /// The one function of the time between two blows, for the server and for the wiki export: the default with <c>MobAttackSpeed</c> off, the motion's
@@ -228,6 +230,7 @@ public sealed partial class MonsterEntity : Entity
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
+        (_hasStates, _hasDeathBlow) = StatesOf(Proto);
         _map = map;
         _dropProvider = dropProvider;
         _logger = logger;

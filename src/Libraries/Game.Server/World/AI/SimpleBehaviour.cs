@@ -27,6 +27,7 @@ public class SimpleBehaviour : IBehaviour
     private readonly Random _random;
     private MonsterData? _proto;
     private IEntity? _entity;
+    private MonsterEntity? _monster; // the same one, cast once
     private TimeSpan _nextMovementIn;
     private ServerTimestamp? _asleepSince;
 
@@ -64,7 +65,7 @@ public class SimpleBehaviour : IBehaviour
             }
 
             _target = value;
-            (_entity as MonsterEntity)?.Wake();
+            _monster?.Wake();
         }
     }
 
@@ -125,13 +126,14 @@ public class SimpleBehaviour : IBehaviour
     {
         ArgumentNullException.ThrowIfNull(entity);
         _entity = entity;
+        _monster = entity as MonsterEntity;
 
         _proto = _monsterManager.GetMonster(_entity.EntityClass);
 
         _spawnX = entity.PositionX;
         _spawnY = entity.PositionY;
-        IsAggressive = entity is MonsterEntity mob && mob.Proto.AiFlag.HasAnyFlags(EAiFlags.AGGRESSIVE);
-        IsCoward = entity is MonsterEntity cowardMob && cowardMob.Proto.AiFlag.HasAnyFlags(EAiFlags.COWARD);
+        IsAggressive = _monster?.Proto.AiFlag.HasAnyFlags(EAiFlags.AGGRESSIVE) == true;
+        IsCoward = _monster?.Proto.AiFlag.HasAnyFlags(EAiFlags.COWARD) == true;
         _lastAttackTime = null;
         _lastChangeAttackPositionTime = null;
     }
@@ -193,7 +195,7 @@ public class SimpleBehaviour : IBehaviour
         directionX /= directionLength;
         directionY /= directionLength;
 
-        if (_entity is MonsterEntity { Rank: < EMonsterLevel.BOSS } &&
+        if (_monster is { Rank: < EMonsterLevel.BOSS } &&
             ShouldChangeAttackPosition(directionLength, ctx))
         {
             if (TryChangeAttackPosition(target, directionLength, minDistance, ctx.Timestamp))
@@ -349,7 +351,7 @@ public class SimpleBehaviour : IBehaviour
             }
 
             // a skill (docs/design/monster-skills.md): while it runs the monster stands; else it is tried at an attack's moment
-            if (Target is not null && _entity is MonsterEntity { Skills: { } skills } && SkillHolds(skills, Target, ctx)) { }
+            if (Target is not null && _monster is { Skills: { } skills } && SkillHolds(skills, Target, ctx)) { }
             // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
             // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             else if (Target is not null)
@@ -370,6 +372,8 @@ public class SimpleBehaviour : IBehaviour
                     // Check if we can potentially attack or not; the step may give the monster to one in reach
                     var outOfReach = HitRange < _entity.DistanceTo(Target);
                     if (outOfReach && Chase(ctx)) outOfReach = HitRange < _entity.DistanceTo(Target);
+                    // in reach and about to hit: what its life has come to begins (before a skill or the hit)
+                    if (!outOfReach && _nextBlowAt <= ctx.TotalElapsed) _monster?.EnterStates();
                     if (outOfReach)
                     {
                         MoveTo(Target, ctx);
@@ -380,7 +384,7 @@ public class SimpleBehaviour : IBehaviour
                         if (_nextBlowAt <= now)
                         {
                             Attack(Target, ctx);
-                            var interval = (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
+                            var interval = _monster?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
                             // a late tick keeps the pace; a stall longer than a whole interval gives one hit, not a burst
                             _nextBlowAt += interval;
                             if (_nextBlowAt <= now) _nextBlowAt = now + interval;
@@ -515,7 +519,7 @@ public class SimpleBehaviour : IBehaviour
 
     private bool ShouldChangeAttackPosition(double currentDistance, TickContext ctx)
     {
-        if (_entity is not MonsterEntity mob)
+        if (_monster is not { } mob)
         {
             return true;
         }
@@ -572,18 +576,19 @@ public class SimpleBehaviour : IBehaviour
         {
             if (_nextBlowAt > ctx.TotalElapsed || _triedFor == _nextBlowAt || HitRange * SkillReach < _entity!.DistanceTo(target)) return false;
             _triedFor = _nextBlowAt;
+            _monster!.EnterStates(); // an attack's moment: what its life has come to begins before the skill
             if (!skills.TryStart(ctx)) return false;
             _entity!.Stop();
         }
 
         // the next attack waits a whole interval after the skill's last hit
-        _nextBlowAt = ctx.TotalElapsed + ((MonsterEntity)_entity!).AttackInterval;
+        _nextBlowAt = ctx.TotalElapsed + _monster!.AttackInterval;
         return true;
     }
 
     private void Attack(IEntity victim, TickContext ctx)
     {
-        if (_entity is not MonsterEntity monster)
+        if (_monster is not { } monster)
         {
             return;
         }
@@ -615,7 +620,7 @@ public class SimpleBehaviour : IBehaviour
     /// <summary>The leader of this monster's group when it is a follower (the first of the group that is alive), else null</summary>
     private MonsterEntity? FollowedLeader()
     {
-        if (_entity is not MonsterEntity { Group: { } group } self) return null;
+        if (_monster is not { Group: { } group } self) return null;
         foreach (var member in group.Monsters)
         {
             if (member.Dead) continue;
@@ -694,6 +699,7 @@ public class SimpleBehaviour : IBehaviour
     {
         _weights.Clear();
         (_peak, _peakVid) = (0, 0);
+        _monster?.EndStates();
     }
 
     /// <summary>The weight of <paramref name="vid"/> in this fight, for the tests</summary>
