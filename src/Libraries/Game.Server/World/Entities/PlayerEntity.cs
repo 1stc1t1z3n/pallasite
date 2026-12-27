@@ -5186,8 +5186,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                     // Equipment
                     if (Inventory.EquipmentWindow.GetItem(position) is null)
                     {
-                        Inventory.SetEquipment(item, position);
-                        await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
+                        if (_itemManager.GetWearSlot(item.ItemId) == EquipmentSlot.HAIR)
+                        {
+                            await PutOnHairStyleAsync(item, position);
+                        }
+                        else
+                        {
+                            Inventory.SetEquipment(item, position);
+                            await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
+                        }
+
                         this.SendCharacterUpdate();
                         this.SendPoints();
                         RaiseQuestEvent(new(QuestEventKind.Equip, item.ItemId));
