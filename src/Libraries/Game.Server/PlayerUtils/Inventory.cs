@@ -492,21 +492,24 @@ public class Inventory : IInventory
 
     /// <summary>
     /// Stackable by the proto and with nothing of its own: a socket or a bonus (also a timed item's clock, which sits in
-    /// a socket) makes it a single item that never joins another
+    /// a socket) makes it a single item that never joins another. The one exception is a <see cref="EItemType.BLEND"/>
+    /// (the energy crystal): its fields say what it is, and equal ones stack (<see cref="SameKind"/>)
     /// </summary>
     internal bool CanStack(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
         return item.Count > 0 && _itemManager.GetItem(item.ItemId) is { } proto && (proto.Flags & StackableFlag) != 0 &&
-               Array.TrueForAll(item.Sockets, s => s == 0) && Array.TrueForAll(item.Attributes, a => a.Type == 0);
+               (proto.IsType(EItemType.BLEND) || Array.TrueForAll(item.Sockets, s => s == 0)) &&
+               Array.TrueForAll(item.Attributes, a => a.Type == 0);
     }
 
     /// <summary>Two different stacks of the same item, both plain</summary>
     internal bool CanJoin(ItemInstance a, ItemInstance b) =>
         !ReferenceEquals(a, b) && SameKind(a, b) && CanStack(a) && CanStack(b);
 
-    /// <summary>The one rule of which stacks may join: the same item and the same mark. <see cref="CanJoin"/>, <see cref="PlanJoins"/> and the bag sort all follow it</summary>
-    internal static bool SameKind(ItemInstance a, ItemInstance b) => a.ItemId == b.ItemId && a.Bound == b.Bound;
+    /// <summary>The one rule of which stacks may join: the same item, mark and fields. <see cref="CanJoin"/>, <see cref="PlanJoins"/> and the bag sort all follow it</summary>
+    internal static bool SameKind(ItemInstance a, ItemInstance b) =>
+        a.ItemId == b.ItemId && a.Bound == b.Bound && a.Sockets.AsSpan().SequenceEqual(b.Sockets);
 
     /// <summary>
     /// How an item would fill the stacks of its kind, in slot order (the original's order): each stack and what it takes,

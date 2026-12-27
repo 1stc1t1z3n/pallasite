@@ -135,7 +135,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint CampfireNpc = 20_950;
 
     /// <summary>The Alchemist (docs/design/alchemist.md), his fragment, and two swords of level 50 and 34</summary>
-    public const uint Alchemist = 27610, Fragment = 27600, Sword50 = 27601, Sword34 = 27602, Sword55 = 27603;
+    public const uint Alchemist = 27610, Fragment = 27600, Sword50 = 27601, Sword34 = 27602, Sword55 = 27603, Crystal = 27604;
 
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
@@ -797,6 +797,7 @@ public sealed class TestServer : IAsyncLifetime
         };
 
         private static readonly ItemData FragmentProto = new() { Id = Fragment, Name = "Energy Fragment", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
+        private static readonly ItemData CrystalProto = new() { Id = Crystal, Name = "Energy Crystal", Size = 1, Type = (byte)EItemType.BLEND, Flags = 1 << 2 };
         private static readonly ItemData Sword50Proto = LevelSword(Sword50, 50);
         private static readonly ItemData Sword34Proto = LevelSword(Sword34, 34);
         private static readonly ItemData Sword55Proto = LevelSword(Sword55, 55);
@@ -809,7 +810,7 @@ public sealed class TestServer : IAsyncLifetime
 
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
-            Fragment => FragmentProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
+            Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
