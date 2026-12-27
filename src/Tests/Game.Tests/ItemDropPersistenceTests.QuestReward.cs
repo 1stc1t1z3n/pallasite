@@ -35,6 +35,8 @@ public partial class ItemDropPersistenceTests
 
         public Task<QuestRewardResult> CompleteStepAsync(string from, string to, QuestReward? reward) =>
             CompleteAsync(from, to, reward);
+
+        public Task<bool> TakeInStepAsync(string flag, ItemInstance item, int take) => TakeInAsync(flag, item, take);
     }
 
     /// <summary>A reward quest wired as the quest manager wires it: every change of its state is queued for the player</summary>
@@ -497,78 +499,51 @@ public partial class ItemDropPersistenceTests
         (_player.Player.Gold, part.Count, quest.State.GetFlag("given")).Should().Be((1_000u, (byte)5, 0));
     }
 
-    // ---- the hand-over of a quest file itself: the counter goes back only when the unit is known not to be written
+    // ---- the hand-over of a quest itself: the counter goes back only when the unit is known not to be written
 
-    /// <summary>A quest file whose step wants five of <see cref="VNUM"/>, two of them delivered before, and a stack of three to hand over</summary>
-    private async Task<(Func<Task> HandOver, QuestState State, ItemInstance Item)> FileHandOverAsync()
+    /// <summary>Two of <see cref="VNUM"/> were handed over before, and he has a stack of three to hand over</summary>
+    private async Task<(Func<Task> HandOver, QuestState State, ItemInstance Item)> TakeInAsync()
     {
-        var report = new ContentReport();
-        var definition = QuestDefinitionReader.Read("reward_test.quest.json", System.Text.Encoding.UTF8.GetBytes($$"""
-            { "format": 1, "id": "{{REWARD_ID}}", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 1 } },
-              "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": {{VNUM}}, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" } }],
-              "reward": { "items": [{ "item": {{VNUM}} }], "full": "f", "busy": "b" } }
-            """), report);
-        definition.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
-        var state = new QuestState(REWARD_ID);
-        state.Changed += changed => _player.SaveQuestState(changed.ToData());
-        state.SetName("gather");
-        state.SetFlag("claws", 2);
+        var quest = NewRewardQuest("gather");
+        quest.State.SetFlag("claws", 2);
         var item = await GiveStackAsync(3);
         await Queue.FlushAsync();
-        var quest = new FileQuest(state, _player, definition!);
-        return (() => quest.HandOverAsync(definition!.Steps[0], definition.Steps[0], item), state, item);
+        return (() => quest.TakeInStepAsync("claws", item, 3), quest.State, item);
     }
 
-    /// <summary>A part of the missing experience, in a script and in a file: never above <c>Game:Quests:Limits:MaxExperience</c>, and nothing at the last level, whatever its row of the table says</summary>
+    /// <summary>A part of the missing experience, in a script: never above <c>Game:Quests:Limits:MaxExperience</c>, and nothing at the last level, whatever its row of the table says</summary>
     [Theory]
-    [InlineData(true, 100_000u, false, 5_000u)]
-    [InlineData(true, 100_000_000u, false, 1_000_000u)]
-    [InlineData(true, 100_000u, true, 0u)]
-    [InlineData(false, 100_000u, false, 5_000u)]
-    [InlineData(false, 100_000_000u, false, 1_000_000u)]
-    [InlineData(false, 100_000u, true, 0u)]
-    public void APartOfTheMissingExperience_IsHeldToTheLimit_AndIsNothingAtTheLastLevel(bool script, uint needed, bool last, uint paid)
+    [InlineData(100_000u, false, 5_000u)]
+    [InlineData(100_000_000u, false, 1_000_000u)]
+    [InlineData(100_000u, true, 0u)]
+    public void APartOfTheMissingExperience_IsHeldToTheLimit_AndIsNothingAtTheLastLevel(uint needed, bool last, uint paid)
     {
         var table = _services.GetRequiredService<IExperienceManager>();
         table.GetNeededExperience(Arg.Any<byte>()).Returns(needed);
         table.MaxLevel.Returns((byte)(last ? _player.Player.Level : _player.Player.Level + 1));
         var report = new ContentReport();
 
-        QuestReward? reward;
-        if (script)
-        {
-            var quest = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("reward_test.quest", System.Text.Encoding.UTF8.GetBytes("""
-                // A part of the experience.
-                quest reward_test "Uma" | "One"
-                npc smith = 20016
-                start {
-                    from smith
-                    offer {
-                        smith: "Vai." | "Go."
+        var quest = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("reward_test.quest", System.Text.Encoding.UTF8.GetBytes("""
+            // A part of the experience.
+            quest reward_test "Uma" | "One"
+            npc smith = 20016
+            start {
+                from smith
+                offer {
+                    smith: "Vai." | "Go."
+                }
+            }
+            step gather {
+                goal talk smith "Falar" | "Talk"
+                on talk smith {
+                    finish {
+                        experience 5% of missing
                     }
                 }
-                step gather {
-                    goal talk smith "Falar" | "Talk"
-                    on talk smith {
-                        finish {
-                            experience 5% of missing
-                        }
-                    }
-                }
-                """.ReplaceLineEndings("\n")), report);
-            quest.Should().NotBeNull(report.ToText());
-            reward = new Pallasite.Game.Quest.Scripts.ScriptQuest(new QuestState(REWARD_ID), _player, quest!.Script!).RewardOf(quest.Script!.Pays[0]);
-        }
-        else
-        {
-            var definition = QuestDefinitionReader.Read("reward_test.quest.json", System.Text.Encoding.UTF8.GetBytes($$"""
-                { "format": 1, "id": "{{REWARD_ID}}", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 1 } },
-                  "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": {{VNUM}}, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" } }],
-                  "reward": { "xp": { "percentOfMissing": 5 }, "full": "f", "busy": "b" } }
-                """), report);
-            definition.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
-            reward = new FileQuest(new QuestState(REWARD_ID), _player, definition!).RewardOf(definition!.Reward);
-        }
+            }
+            """.ReplaceLineEndings("\n")), report);
+        quest.Should().NotBeNull(report.ToText());
+        var reward = new Pallasite.Game.Quest.Scripts.ScriptQuest(new QuestState(REWARD_ID), _player, quest!.Script).RewardOf(quest.Script.Pays[0]);
 
         reward!.Experience.Should().Be(paid);
     }
@@ -576,9 +551,9 @@ public partial class ItemDropPersistenceTests
     private async Task<int> SavedClawsAsync() => (await SavedQuestsAsync()).Single().Flags.Single(f => f.Key == "claws").Value;
 
     [Fact]
-    public async Task FileHandOver_DatabaseRefuses_TheCounterAndTheStackAreAsTheyWereAsync()
+    public async Task TakeIn_DatabaseRefuses_TheCounterAndTheStackAreAsTheyWereAsync()
     {
-        var (handOver, state, item) = await FileHandOverAsync();
+        var (handOver, state, item) = await TakeInAsync();
         await FailOnAsync(FAIL_DELETE);
 
         await handOver.Should().ThrowAsync<DeadLetterException>();
@@ -591,9 +566,9 @@ public partial class ItemDropPersistenceTests
 
     /// <summary>What a quest takes at a hand-in is written with its reason: a line with none is counted as a mistake ("movements with no reason")</summary>
     [Fact]
-    public async Task FileHandOver_IsWrittenAsTakenByAQuestAsync()
+    public async Task TakeIn_IsWrittenAsTakenByAQuestAsync()
     {
-        var (handOver, _, item) = await FileHandOverAsync();
+        var (handOver, _, item) = await TakeInAsync();
         await ClearLogAsync();
 
         await handOver();
@@ -604,9 +579,9 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public async Task FileHandOver_UnknownOutcome_PutsNothingBackAsync()
+    public async Task TakeIn_UnknownOutcome_PutsNothingBackAsync()
     {
-        var (handOver, state, _) = await FileHandOverAsync();
+        var (handOver, state, _) = await TakeInAsync();
         LoseTheNextCommit();
 
         await handOver.Should().ThrowAsync<WriteOutcomeUnknownException>();
@@ -616,9 +591,9 @@ public partial class ItemDropPersistenceTests
 
     /// <summary>The unit is written and only the cache entry of the item fails: the item is gone, so the credit stays, in memory and in the database</summary>
     [Fact]
-    public async Task FileHandOver_TheCacheFailsAfterTheCommit_TheCreditStaysAsync()
+    public async Task TakeIn_TheCacheFailsAfterTheCommit_TheCreditStaysAsync()
     {
-        var (handOver, state, _) = await FileHandOverAsync();
+        var (handOver, state, _) = await TakeInAsync();
         _serverCache.FailDel = key => key.StartsWith("item:", StringComparison.Ordinal);
 
         await handOver.Should().ThrowAsync<Exception>();

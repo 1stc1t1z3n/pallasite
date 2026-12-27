@@ -16,7 +16,7 @@ namespace Pallasite.Game.Quest;
 internal sealed partial class QuestManager : IQuestManager, ILoadable
 {
     /// <param name="Id">The stable id the state is saved under; null: the state is not saved</param>
-    /// <param name="Definition">A quest from a file runs this (<see cref="FileQuest"/>) instead of a class</param>
+    /// <param name="Definition">A script runs this (<see cref="Scripts.ScriptQuest"/>) instead of a class</param>
     private sealed record Registered(Type? Type, string? Id, string[] Aliases, QuestDefinition? Definition = null);
 
     private readonly IServiceProvider _serviceProvider;
@@ -83,10 +83,8 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             Quest quest;
             try
             {
-                quest = registered.Definition is { } definition
-                    ? definition.Script is { } script
-                        ? new Scripts.ScriptQuest(state, player, script) { Complain = what => _logger.LogError("Quest {Id}, {What}", script.Id, what) }
-                        : new FileQuest(state, player, definition)
+                quest = registered.Definition?.Script is { } script
+                    ? new Scripts.ScriptQuest(state, player, script) { Complain = what => _logger.LogError("Quest {Id}, {What}", script.Id, what) }
                     : (Quest)ActivatorUtilities.CreateInstance(_serviceProvider, registered.Type!, state, player);
             }
             catch (Exception e)
@@ -229,15 +227,15 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
                     id, player, left);
             }
 
-            if (registered.Definition?.Script is { } script) Rename(state, script);
+            var script = registered.Definition?.Script;
+            if (script is not null) Rename(state, script);
 
-            // a state the definition does not know (a step the realm's file dropped): logged once per quest and name. A script begins again for him; with a file he is left as he is
-            if (registered.Definition is { } known && state.Name is not ("" or "done" or "rest") && known.StepNamed(state.Name) is null)
+            // a state the script does not know (a step the realm's file dropped): logged once per quest and name, and the quest begins again for him
+            if (script is not null && state.Name is not ("" or "done" or "rest") && script.StepNamed(state.Name) is null)
             {
                 if (_unknown.TryAdd($"{id}/{state.Name}", true))
-                    _logger.LogWarning("Quest {Id} of {Player}: the saved state '{State}' is not a step of {Source}; {Then}", id, player, state.Name, known.Source,
-                        known.Script is null ? "the quest does nothing for him until the file knows it again" : "it is offered to him again from the start, and what was paid to him is not paid again. If the step has a new name, write 'step new_name was old_name' in the script");
-                if (known.Script is { } dropped) BeginAgain(state, dropped);
+                    _logger.LogWarning("Quest {Id} of {Player}: the saved state '{State}' is not a step of {Source}; it is offered to him again from the start, and what was paid to him is not paid again. If the step has a new name, write 'step new_name was old_name' in the script", id, player, state.Name, registered.Definition!.Source);
+                BeginAgain(state, script);
             }
         }
 

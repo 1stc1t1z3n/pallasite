@@ -1742,7 +1742,7 @@ public class QuestOptions
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
 
-    /// <summary>What a quest from a file may give (<c>Game:Quests:Limits</c>): a file over a limit is off, with a line that names the field and the limit</summary>
+    /// <summary>What a quest may give (<c>Game:Quests:Limits</c>): a script over a limit stops the start, with its line and the limit</summary>
     public QuestLimits Limits { get; set; } = new();
 
     /// <summary>The time of day the daily quests open again (<c>Game:Quests:DailyResetTime</c>), as hours and minutes in <see cref="DailyResetZone"/></summary>
@@ -1805,7 +1805,7 @@ public class QuestPlace
     public int Radius { get; set; } = 600;
 }
 
-/// <summary>The most a quest from a file may give; a missing option is the safe default, to give more the realm raises it on purpose</summary>
+/// <summary>The most a quest may give; a missing option is the safe default, to give more the realm raises it on purpose</summary>
 public class QuestLimits
 {
     /// <summary>Yang of one reward</summary>

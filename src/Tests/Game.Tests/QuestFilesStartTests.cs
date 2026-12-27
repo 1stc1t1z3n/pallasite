@@ -18,36 +18,33 @@ public sealed class QuestFilesStartTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    private const string Good = """
-        { "format": 1, "id": "q_one", "npcs": { "boss": 20355 }, "start": { "npc": "boss", "pages": [["a"]] },
-          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" } }] }
-        """;
-
     private async Task LoadAsync(string shipped, string? realm = null)
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest.json"), shipped, TestContext.Current.CancellationToken);
-        if (realm is not null) await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest.json"), realm, TestContext.Current.CancellationToken);
+        await WriteAsync("shipped/q_one.quest", shipped);
+        if (realm is not null) await WriteAsync("q_one.quest", realm);
         using var files = new PhysicalFileProvider(_root);
         var services = new ServiceCollection().AddSingleton<IFileProvider>(files).BuildServiceProvider();
         await new QuestManager(services, NullLogger<QuestManager>.Instance).LoadAsync(TestContext.Current.CancellationToken);
     }
 
+    private Task WriteAsync(string name, string content) => File.WriteAllTextAsync(Path.Combine(_root, "quests", name), content, TestContext.Current.CancellationToken);
+
     [Fact]
     public async Task AGoodFile_Starts()
     {
-        await LoadAsync(Good);
+        await LoadAsync(Script);
     }
 
     [Fact]
     public async Task AFaultyRealmFile_StopsTheStart_TheShippedOneDoesNotRunInItsPlace()
     {
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good, Good.Replace("\"count\": 5", "\"count\": 5000, \"nonsense\": 1")));
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script, Script.Replace("from boss", "from bos", StringComparison.Ordinal).Replace("5 dog", "5 dgo", StringComparison.Ordinal)));
 
-        stop.Message.Should().Contain("quests/q_one.quest.json").And.Contain("unknown_field").And.Contain("over_limit", "every fault comes at once");
+        stop.Message.Should().Contain("quests/q_one.quest, line 8").And.Contain("quests/q_one.quest, line 15", "every fault comes at once");
     }
 
     private const string Script = """
-        // The same quest as a script.
+        // A hunt and a prize.
         quest q_one "Uma" | "One"
 
         npc boss = 20355
@@ -74,22 +71,35 @@ public sealed class QuestFilesStartTests : IDisposable
         }
         """;
 
+    /// <summary>A quest in JSON, the form before the scripts, never goes missing without a word: the start stops, names every such file at once and says what to do, whatever the file holds</summary>
     [Fact]
-    public async Task AScript_StartsAlone_AndNotBesideAJsonFileOfTheSameQuest()
+    public async Task AQuestInJson_StopsTheStart_NamedWithThePageThatSaysHowToWriteIt()
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script, TestContext.Current.CancellationToken);
-        await LoadAsync(Good); // the realm's replaces the shipped one, whichever kind each is
+        await WriteAsync("q_old.quest.json", """{ "format": 1, "id": "q_old" }""");
+        await WriteAsync("q_off.quest.json", """{ "enabled": false }""");
+        await WriteAsync("shipped/q_left.quest.json", "not even JSON");
 
-        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest"), Script, TestContext.Current.CancellationToken);
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good));
-        stop.Message.Should().Contain("The id 'q_one' is in another file of the same folder.");
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script));
+
+        const string how = "a quest in JSON is no longer read. Write it as a script (docs/docs/Guides/writing-quests.md, 'From a quest in JSON', says how, and players keep what they saved), then take this file away.";
+        stop.Message.Should().Contain($"quests/q_old.quest.json: old_quest_file: {how}").And.Contain($"quests/q_off.quest.json: old_quest_file: {how}")
+            .And.Contain("quests/shipped/q_left.quest.json: old_quest_file: a quest in JSON is no longer read. The server ships none, so this file is left over from an older version: take it away.");
+    }
+
+    /// <summary>The page that the fault names has the part it names</summary>
+    [Fact]
+    public void ThePageThatTheFaultNames_HasThatPart()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "docs", "Guides", "writing-quests.md"))) dir = dir.Parent;
+        File.ReadAllLines(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "writing-quests.md")).Should().Contain("## From a quest in JSON");
     }
 
     [Fact]
     public async Task AFaultyScript_StopsTheStart_AndSaysWhere()
     {
         await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script.Replace("5 dog", "5 dgo", StringComparison.Ordinal), TestContext.Current.CancellationToken);
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good));
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script));
         stop.Message.Should().Contain("quests/q_one.quest, line 15, column 20: unknown_name: there is no monster called 'dgo' in this quest. Did you mean 'dog'?");
     }
 
@@ -234,13 +244,6 @@ public sealed class QuestFilesStartTests : IDisposable
         (state.GetFlag("low"), state.GetFlag("low_end"), state.GetFlag("high"), state.GetFlag("high_end")).Should().Be(old == "gone" ? (0, 0, 0, 0) : (3, 900, 3, 900));
     }
 
-    [Fact]
-    public async Task AFileWithEnabledFalse_MustBeRightToo()
-    {
-        await LoadAsync(Good, Good.Replace("\"id\": \"q_one\",", "\"id\": \"q_one\", \"enabled\": false,"));
-        await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good, "{ \"enabled\": false }"));
-    }
-
     private sealed class Items(params Pallasite.API.Core.Models.ItemData[] all) : Pallasite.API.IItemManager
     {
         public Pallasite.API.Core.Models.ItemData? GetItem(uint id) => all.FirstOrDefault(x => x.Id == id);
@@ -257,7 +260,7 @@ public sealed class QuestFilesStartTests : IDisposable
 
     private async Task<QuestManager> StartAsync(Items items, Shops shops, bool shipped = true, uint chestItem = 0)
     {
-        await File.WriteAllTextAsync(shipped ? Path.Combine(_root, "quests", "shipped", "q_one.quest.json") : Path.Combine(_root, "quests", "q_one.quest.json"), Good.Replace("\"turnIn\"", "\"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }], \"turnIn\""), TestContext.Current.CancellationToken);
+        await WriteAsync(shipped ? "shipped/q_one.quest" : "q_one.quest", Script.Replace("monster dog = 106", "monster dog = 106\nitem claw = 30028", StringComparison.Ordinal).Replace("    back to boss", "    drop claw from dog 20% up to 5\n    back to boss", StringComparison.Ordinal));
         using var files = new PhysicalFileProvider(_root);
         var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items).AddSingleton<Pallasite.API.INpcShopProvider>(shops).AddSingleton(Chest(files, items, chestItem)).BuildServiceProvider();
         var manager = new QuestManager(services, NullLogger<QuestManager>.Instance);
@@ -322,8 +325,8 @@ public sealed class QuestFilesStartTests : IDisposable
 
     private async Task<QuestManager> StartWithEmptyTablesAsync(string? realm)
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest.json"), Good, TestContext.Current.CancellationToken);
-        if (realm is not null) await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_two.quest.json"), realm, TestContext.Current.CancellationToken);
+        await WriteAsync("shipped/q_one.quest", Script);
+        if (realm is not null) await WriteAsync("q_two.quest", realm);
         using var files = new PhysicalFileProvider(_root);
         var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(new Items())
             .AddSingleton<Pallasite.API.IMonsterManager>(new NoMonsters()).BuildServiceProvider();
@@ -344,15 +347,15 @@ public sealed class QuestFilesStartTests : IDisposable
     [Fact]
     public async Task ARealmsOwnFileThatNamesAPersonTheTablesLack_StopsTheStart()
     {
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartWithEmptyTablesAsync(Good.Replace("q_one", "q_two")));
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartWithEmptyTablesAsync(Script.Replace("q_one", "q_two", StringComparison.Ordinal)));
 
-        stop.Message.Should().Contain("quests/q_two.quest.json").And.Contain("unknown_npc");
+        stop.Message.Should().Contain("quests/q_two.quest").And.Contain("unknown_npc");
     }
 
     [Fact]
     public async Task AQuestThatComesAfterOneLeftOut_IsLeftOutToo()
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_two.quest.json"), Good.Replace("q_one", "q_two").Replace("\"npc\": \"boss\", \"pages\"", "\"npc\": \"boss\", \"after\": [\"q_one\"], \"pages\""), TestContext.Current.CancellationToken);
+        await WriteAsync("shipped/q_two.quest", Script.Replace("q_one", "q_two", StringComparison.Ordinal).Replace("from boss", "from boss\n    after q_one", StringComparison.Ordinal));
 
         var manager = await StartWithEmptyTablesAsync(null);
 

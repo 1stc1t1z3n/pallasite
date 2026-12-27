@@ -25,8 +25,7 @@ public sealed class QuestStepsTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_06.quest"] = File.ReadAllText(Path.Combine(root, "sino_06.quest")),
-                ["shipped/sino_05.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Cães", "en": "Dogs" } }""",
-                ["shipped/sino_05.quest.json"] = """{ "format": 1, "id": "sino_05", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "stub", "kind": "kill", "monsters": [101], "count": 1, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "captain", "text": "back" } }] }""",
+                ["shipped/sino_05.quest"] = Newcomer.Stub("sino_05", CaptainsTrial.Captain, step: "stub"),
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };

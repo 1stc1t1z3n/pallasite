@@ -91,7 +91,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         var read = new List<(string, string)>();
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return read;
-        foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.Ordinal) && !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
+        foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.Ordinal) && !f.Name.EndsWith(Files.QuestDefinition.OldSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             try
             {
