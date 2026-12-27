@@ -50,10 +50,11 @@ internal static class Refine
         return plus >= 0 && int.TryParse(proto.Name.AsSpan(plus + 1), out var level) && level >= 0 ? level : 0;
     }
 
-    /// <summary>The real chance in %: the table's, or the scroll's own (fixed, or by level 0 to 8)</summary>
+    /// <summary>The real chance in %: the table's, the table's plus the scroll's points, or the scroll's own (fixed, or by level 0 to 8)</summary>
     public static int Chance(RefineScroll? scroll, int tableChance, int level) => scroll?.Kind switch
     {
         RefineScrollKind.Fixed => scroll.Chances[0],
+        RefineScrollKind.Table => Math.Min(100, tableChance + scroll.Chances[0]),
         RefineScrollKind.Levels => scroll.Chances[Math.Clamp(level, 0, scroll.Chances.Length - 1)],
         _ => tableChance,
     };
@@ -68,7 +69,7 @@ internal static class Refine
         null => NORMAL,
         RefineScrollKind.Destroy => 3,
         RefineScrollKind.Stone => 5, // the client has no text for "stays as it was": the one with no warning is the true one
-        RefineScrollKind.Fixed when scroll.Chances[0] == 100 => 5,
+        RefineScrollKind.Fixed or RefineScrollKind.Table when scroll.Chances[0] == 100 => 5,
         _ => 2,
     };
 

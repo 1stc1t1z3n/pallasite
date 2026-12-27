@@ -510,6 +510,50 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
         (sword.ItemId, Total(player, TestServer.RefineStone), material.Count).Should().Be((TestServer.RefineSword + 2, 0u, (byte)1));
     }
 
+    /// <summary>
+    /// A scroll that adds 10 points to the step's 60: the window shows 70, the draw of 71 fails and takes one level off, the draw of 70
+    /// works; the number shown is the number rolled
+    /// </summary>
+    [Fact]
+    public async Task Refine_WithATableScroll_ShowsAndRollsTheSameChance_AFailureGoesOneLevelDownAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("tabela", "Tabela", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Tabela");
+        server.Services.GetRequiredService<RefineTables>().Scrolls = new Dictionary<uint, RefineScroll>
+        {
+            [TestServer.RefineStone] = new(RefineScrollKind.Table, [10]),
+        };
+        var sword = await server.GiveItemAsync(player, TestServer.RefineSword + 1);
+        await server.GiveItemAsync(player, TestServer.RefineMaterial, s => s.Count = 5);
+        var scroll = await server.GiveItemAsync(player, TestServer.RefineStone, s => s.Count = 2);
+        await server.OnTheTickAsync(() => player.AddPoint(EPoint.GOLD, 30_000));
+        var (cell, window) = ((ushort)sword.Position, sword.Window);
+
+        async Task RefineAsync(int roll, string answer)
+        {
+            player.RollInclusive = (_, _) => roll;
+            var use = new ItemUseToItem
+            {
+                SourceWindow = scroll.Window, SourcePosition = (ushort)scroll.Position, TargetWindow = window, TargetPosition = cell,
+            };
+            var source = player.GetItem(window, cell)!.ItemId;
+            await bot.SendAsync(use, ct);
+            var offer = await bot.WaitForAsync<RefineInformation>(o => o.SourceVnum == source, HeadlessClient.DefaultTimeout, ct);
+            (offer.Type, offer.Probability).Should().Be((2, 70));
+            await bot.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+            await bot.WaitForAsync<ChatOutcoming>(c => c.Message == answer, HeadlessClient.DefaultTimeout, ct);
+        }
+
+        await RefineAsync(71, "RefineFailed");
+        player.GetItem(window, cell)!.ItemId.Should().Be(TestServer.RefineSword, "one level down");
+
+        await RefineAsync(70, "RefineSuceeded");
+        player.GetItem(window, cell)!.ItemId.Should().Be(TestServer.RefineSword + 1);
+        Total(player, TestServer.RefineStone).Should().Be(0u);
+    }
+
     private static uint Total(PlayerEntity player, uint vnum) =>
         (uint)player.Inventory.Items.Where(x => x.ItemId == vnum).Sum(x => x.Count);
 
