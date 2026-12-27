@@ -22,10 +22,11 @@ namespace Game.Tests;
 /// QM-03: the quest states through the write-behind queue (ADR-003) on a real database; every theory runs on SQLite,
 /// MySQL and PostgreSQL (the last two need Docker: they are skipped without it, and run in the CI)
 /// </summary>
-public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetime
+public class QuestStatePersistenceTests(TestDatabases databases, ITestOutputHelper output) : IAsyncLifetime
 {
     private const uint VNUM = 27001;
     private readonly WriteFailures _writeFailures = new();
+    private readonly RowsRead _rowsRead = new();
     private ServiceProvider _services = null!;
     private WriteBehindQueue _queue = null!;
     private AsyncServiceScope _scope;
@@ -48,6 +49,7 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
                 opts.Provider = provider;
             })
             .AddSingleton<IInterceptor>(_writeFailures)
+            .AddSingleton<IInterceptor>(_rowsRead)
             .BuildServiceProvider();
         _queue = _services.GetRequiredService<WriteBehindQueue>();
         _scope = _services.CreateAsyncScope();
@@ -81,6 +83,73 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
         await _queue.FlushAsync();
         return [.. (await _repository.GetAsync(player)).OrderBy(x => x.QuestId, StringComparer.Ordinal)
             .Select(x => x with { Flags = [.. x.Flags.OrderBy(f => f.Key, StringComparer.Ordinal)] })];
+    }
+
+    private sealed class RowsRead : DbCommandInterceptor
+    {
+        private int _rows;
+
+        public int Rows { get => Volatile.Read(ref _rows); set => Volatile.Write(ref _rows, value); }
+
+        public override InterceptionResult DataReaderDisposing(System.Data.Common.DbCommand command, DataReaderDisposingEventData eventData, InterceptionResult result)
+        {
+            Interlocked.Add(ref _rows, eventData.ReadCount);
+            return result;
+        }
+    }
+
+    /// <summary>A counted kill saves one quest: what the player's other quests hold is not read for it, however much a long life has left there</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Save_OfOneQuest_ReadsOnlyItsOwnRowsAsync(DatabaseProvider provider)
+    {
+        var most = 0;
+        foreach (var (player, names) in new[] { (_players[0], 256), (_players[1], QuestState.MaxFlagsPerPlayer) })
+        {
+            var quests = names / 4; // four names each
+            for (var q = 0; q < quests; q++) _queue.SaveQuestState(player, Data($"q{q}", "done", ("a", 1), ("b", 2), ("c", 3), ("d", 4)), null);
+            await _queue.FlushAsync();
+            for (var i = 0; i < 20; i++) await OneAsync(100 + i); // the first ones compile the queries
+
+            _rowsRead.Rows = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < 50; i++) await OneAsync(i + 1);
+            var save = clock.Elapsed.TotalMilliseconds / 50;
+            var rows = _rowsRead.Rows / 50;
+
+            clock.Restart();
+            for (var i = 0; i < 50; i++) (await _repository.GetAsync(player)).Should().HaveCount(quests);
+            output.WriteLine($"{names} names: a save reads {rows} rows and takes {save:F2} ms; the load at entry takes {clock.Elapsed.TotalMilliseconds / 50:F2} ms");
+            most = Math.Max(most, rows);
+
+            async Task OneAsync(int a)
+            {
+                _queue.SaveQuestState(player, Data("q0", "done", ("a", a), ("b", 2), ("c", 3), ("d", 4)), null);
+                await _queue.FlushAsync();
+            }
+        }
+
+        most.Should().BeLessThanOrEqualTo(10, "the quest has one row and four names");
+    }
+
+    /// <summary>Two quests of one player saved one after the other, a name that goes, and a quest that begins again with the mark of what it paid: each write is of its own quest</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Save_OneAfterTheOther_EndsAsTheLastOfEachAsync(DatabaseProvider provider)
+    {
+        _queue.SaveQuestState(_players[0], Data("a", "hunt", ("kills", 1), ("way", 2), ("paid_x", 1)), null);
+        _queue.SaveQuestState(_players[0], Data("b", "hunt", ("kills", 7)), null);
+        _queue.SaveQuestState(_players[1], Data("a", "hunt", ("kills", 5)), null);
+        await _queue.FlushAsync();
+        _queue.SaveQuestState(_players[0], Data("a", "hunt", ("kills", 2), ("paid_x", 1)), null); // a name goes
+        await _queue.FlushAsync();
+        _queue.SaveQuestState(_players[0], Data("b", "back", ("kills", 8)), null);
+        _queue.SaveQuestState(_players[0], Data("a", "first", ("paid_x", 1)), null); // begun again
+        await _queue.FlushAsync();
+        _queue.SaveQuestState(_players[0], Data("a", "first", ("kills", 1), ("paid_x", 1)), null);
+
+        (await SavedAsync(_players[0])).Should().BeEquivalentTo([Data("a", "first", ("kills", 1), ("paid_x", 1)), Data("b", "back", ("kills", 8))], o => o.WithStrictOrdering());
+        (await SavedAsync(_players[1])).Should().BeEquivalentTo([Data("a", "hunt", ("kills", 5))]);
     }
 
     [Theory]
@@ -144,6 +213,30 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
 
         (await SavedAsync(_players[0])).Should().BeEquivalentTo([Data("new_name", "mid", ("n", 2))]);
         (await SavedAsync(_players[1])).Should().BeEquivalentTo([Data("old_name", "mid")], "another player is untouched");
+    }
+
+    /// <summary>One batch with a write of the old id and one of the quest that took its place: the new one is what is left, whichever came first</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Save_OfAnIdThatTheSameBatchReplaces_IsSkippedInEitherOrderAsync(DatabaseProvider provider)
+    {
+        var old = Data("old_name", "late", ("n", 9), ("paid_x", 1));
+        var renamed = Data("new_name", "mid", ("n", 2), ("paid_x", 1)) with { Replaces = ["old_name"] };
+        foreach (var (player, saved) in new[] { (_players[0], true), (_players[1], true), (_players[2], false) })
+        {
+            if (saved) _queue.SaveQuestState(player, Data("old_name", "mid", ("n", 1), ("paid_x", 1)), null);
+        }
+
+        await _queue.FlushAsync();
+        foreach (var (player, both) in new[] { (_players[0], new[] { old, renamed }), (_players[1], [renamed, old]), (_players[2], [renamed, old]) })
+        {
+            using (_queue.BeginUnit()) // one batch for certain
+            {
+                foreach (var one in both) _queue.SaveQuestState(player, one, null);
+            }
+
+            (await SavedAsync(player)).Should().BeEquivalentTo([Data("new_name", "mid", ("n", 2), ("paid_x", 1))]);
+        }
     }
 
     /// <summary>The step, the item and the yang of a reward are one unit: the database refuses the item, none is written</summary>
