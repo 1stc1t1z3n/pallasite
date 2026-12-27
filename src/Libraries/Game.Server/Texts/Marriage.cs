@@ -73,6 +73,18 @@ public static partial class Texts
             "Há algo por te devolver: fala com a Old Lady quando tiveres espaço e o anel de casamento na mochila.",
             "Something is still owed to you: talk to the Old Lady when you have room and the Wedding Ring in your bag.");
 
+        public static readonly Text ChoiceAttend = new("marriage.choice-attend", "Assistir a um casamento", "Attend a wedding");
+
+        public static readonly Text HallFull = new("marriage.hall-full", "O salão está cheio.", "The hall is full.");
+
+        public static readonly Text NoRoomForGift = new("marriage.no-room-for-gift",
+            "Não tens espaço para a lembrança do casamento.",
+            "You have no room for the wedding gift.");
+
+        public static readonly Text OnlyWatching = new("marriage.only-watching",
+            "Ainda só podes assistir.",
+            "You may only watch for now.");
+
         public static readonly Text HallEmpty = new("marriage.hall-empty",
             "O salão ficou vazio e fechou. O noivado mantém-se.",
             "The hall stood empty and closed. You are still engaged.");

@@ -16,6 +16,18 @@ public class MarriageOptions
     /// <summary>The NPC of the Wedding Planner, put in each copy (needed with a wedding map)</summary>
     public uint PlannerNpc { get; set; }
 
+    /// <summary>Our choice: the most guests in one hall (0: none); the public pages name no limit</summary>
+    public int MaxGuests { get; set; } = 50;
+
+    /// <summary>Below this level a guest only watches: no emotions and no gift</summary>
+    public int GuestLevel { get; set; } = 10;
+
+    /// <summary>What a guest who saw the vows gets when the wedding ends (0: nothing); by default the middle red potion</summary>
+    public uint GuestGift { get; set; } = 27002;
+
+    /// <summary>How many of <see cref="GuestGift"/></summary>
+    public int GuestGiftCount { get; set; } = 5;
+
     /// <summary>Our choice: a hall nobody is in for these seconds closes; the pair stays engaged</summary>
     public int EmptyHallSeconds { get; set; } = 120;
 
@@ -123,11 +135,11 @@ public class MarriageOptions
     /// <summary>What the lovers' items give at each step of the love points</summary>
     public LoverTiers Tiers { get; set; } = new();
 
-    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LovePartnerActiveSeconds from 0 to 3600, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, LoveExperienceFactor from 1 to 1000000000, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600, CeremonySeconds from 60 to 86400 MaxWeddings from 1 to 100, EmptyHallSeconds from 10 to 86400 and EmptyHallPauseSeconds from 0 to 86400; with a WeddingMap, PlannerNpc is set and the three points are not negative";
+    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LovePartnerActiveSeconds from 0 to 3600, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, LoveExperienceFactor from 1 to 1000000000, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600, CeremonySeconds from 60 to 86400 MaxWeddings from 1 to 100, EmptyHallSeconds from 10 to 86400 EmptyHallPauseSeconds from 0 to 86400, MaxGuests from 0 to 200, GuestLevel from 0 to 250 and GuestGiftCount from 0 to 200; with a WeddingMap, PlannerNpc is set and the three points are not negative";
 
     internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang is >= 0 and <= uint.MaxValue && DivorceTogetherYang is >= 0 and <= uint.MaxValue && DivorceAloneYang is >= 0 and <= uint.MaxValue &&
                              DivorceAfterHours >= 0 && RangeMeters >= 1 && RingMpPercent is >= 0 and <= 100 && AnswerSeconds is >= 5 and <= 600 && AskPauseSeconds is >= 0 and <= 600 && CeremonySeconds is >= 60 and <= 86400 &&
-                             LovePointsPerDay is >= 0 and <= 50 && LoveExperienceFactor is >= 1 and <= 1_000_000_000 && LoveFightPointsPerDay is >= 0 and <= 50 && LovePartnerActiveSeconds is >= 0 and <= 3600 && MaxWeddings is >= 1 and <= 100 && EmptyHallSeconds is >= 10 and <= 86400 && EmptyHallPauseSeconds is >= 0 and <= 86400 &&
+                             LovePointsPerDay is >= 0 and <= 50 && LoveExperienceFactor is >= 1 and <= 1_000_000_000 && LoveFightPointsPerDay is >= 0 and <= 50 && LovePartnerActiveSeconds is >= 0 and <= 3600 && MaxWeddings is >= 1 and <= 100 && EmptyHallSeconds is >= 10 and <= 86400 && EmptyHallPauseSeconds is >= 0 and <= 86400 && MaxGuests is >= 0 and <= 200 && GuestLevel is >= 0 and <= 250 && GuestGiftCount is >= 0 and <= 200 &&
                              (string.IsNullOrEmpty(WeddingMap) || (PlannerNpc != 0 && WeddingEntryFirst.IsValid && WeddingEntrySecond.IsValid && PlannerSpot.IsValid)) && LoveCap is >= 0 and <= 40 && LoveFeatherCap is >= 0 and <= 40 &&
                              Tiers is { IsValid: true };
 

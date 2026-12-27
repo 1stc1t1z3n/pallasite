@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
@@ -36,6 +37,9 @@ internal sealed partial class MarriageService
 
         /// <summary>The vows were said in this hall</summary>
         public bool Married { get; set; }
+
+        /// <summary>The guests who were in the hall at the vows: each gets the gift once, when the wedding ends</summary>
+        public List<uint> Witnesses { get; } = [];
 
         /// <summary>Since when nobody is in the hall nor on the way; null while somebody is</summary>
         public DateTime? EmptySince { get; set; }
@@ -181,6 +185,73 @@ internal sealed partial class MarriageService
         Schedule(wedding, partner);
     }
 
+    /// <summary>The weddings a guest may go to, as the Old Lady lists them: those with both of the two in the game</summary>
+    internal List<(Wedding Wedding, string Couple)> OpenWeddings(PlayerEntity asker)
+    {
+        var list = new List<(Wedding, string)>();
+        foreach (var wedding in _weddings.Values)
+        {
+            if (wedding.First == asker.Player.Id || wedding.Second == asker.Player.Id || wedding.Copy.Closing || wedding.CloseAt is not null) continue;
+            if (world.GetPlayerByPid(wedding.First) is { } first && world.GetPlayerByPid(wedding.Second) is { } second) list.Add((wedding, $"{first.Name} & {second.Name}"));
+        }
+
+        return list;
+    }
+
+    /// <summary>A guest goes to a wedding: anybody who is not engaged, with no invitation, price, level or kingdom asked. On the tick</summary>
+    internal void Attend(PlayerEntity guest, Wedding wedding)
+    {
+        if (guest.Marriage is { State: MarriageState.Engaged }) return;
+        var id = guest.Player.Id;
+        if (_weddings.GetValueOrDefault(wedding.RowId) != wedding || guest.Map == wedding.Copy || wedding.Leaving.ContainsKey(id)) return;
+        if (wedding.Copy.PlayerCount + wedding.Leaving.Count >= Options.MaxGuests + 2)
+        {
+            guest.SendText(Texts.Marriage.HallFull);
+            return;
+        }
+
+        wedding.Leaving[id] = Now + DepartAfter;
+        guest.SendText(Texts.Marriage.ToWedding);
+    }
+
+    /// <summary>The vows were said: who is inside now is owed the gift at the end</summary>
+    internal void SayVows(Wedding wedding)
+    {
+        wedding.Married = true;
+        foreach (var player in world.GetPlayers())
+        {
+            if (player is PlayerEntity guest && guest.Map == wedding.Copy && guest.Player.Id != wedding.First && guest.Player.Id != wedding.Second)
+                wedding.Witnesses.Add(guest.Player.Id);
+        }
+    }
+
+    /// <summary>Gives the gift to each witness still in the hall, from the level asked; the list is emptied, so once</summary>
+    private void GiveGuestGifts(Wedding wedding)
+    {
+        foreach (var id in wedding.Witnesses)
+        {
+            if (world.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false } guest || guest.Map != wedding.Copy ||
+                guest.GetPoint(EPoint.LEVEL) < Options.GuestLevel || Options.GuestGift == 0 || Options.GuestGiftCount == 0) continue;
+            _ = GiveGiftAsync(guest);
+        }
+
+        wedding.Witnesses.Clear();
+    }
+
+    private async Task GiveGiftAsync(PlayerEntity guest)
+    {
+        try
+        {
+            var items = services.GetRequiredService<IItemManager>();
+            if (items.GetItem(Options.GuestGift) is not { } proto) return;
+            if (!await PlayerEntity.GiveAsync(guest, items.CreateItem(proto, (byte)Options.GuestGiftCount))) guest.SendText(Texts.Marriage.NoRoomForGift);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "The guest gift of player {PlayerId} could not be given", guest.Player.Id);
+        }
+    }
+
     private void SpawnPlanner(Wedding wedding)
     {
         var (x, y) = At(wedding.Copy, Options.PlannerSpot);
@@ -202,7 +273,8 @@ internal sealed partial class MarriageService
     private void Depart(Wedding wedding, uint id)
     {
         if (world is not World.World real || wedding.Copy.Closing || real.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false } player) return;
-        if (player.Marriage?.RowId != wedding.RowId || player.Dead || player.CopyPlace is not null || player.CurrentQuest is not null ||
+        var couple = id == wedding.First || id == wedding.Second;
+        if ((couple ? player.Marriage?.RowId != wedding.RowId : player.Marriage is { State: MarriageState.Engaged }) || player.Dead || player.CopyPlace is not null || player.CurrentQuest is not null ||
             player.WhyNotTravel(afterFight: true) is not null)
         {
             player.SendText(Texts.Marriage.NotReady, player.Player.Name);
@@ -254,6 +326,7 @@ internal sealed partial class MarriageService
     /// <summary>The copy closes (the world sends everybody in it to where he came from); a pair that did not marry is annulled</summary>
     private void End(Wedding wedding)
     {
+        GiveGuestGifts(wedding);
         wedding.Copy.Closing = true;
         _weddings.Remove(wedding.RowId);
         // one unit for the pair, from whichever of the two is here; with neither here, the next one seen does it
@@ -318,6 +391,7 @@ internal sealed partial class MarriageService
     public void CloseWedding(uint rowId)
     {
         if (!_weddings.Remove(rowId, out var wedding)) return;
+        GiveGuestGifts(wedding);
         wedding.Copy.Closing = true;
     }
 

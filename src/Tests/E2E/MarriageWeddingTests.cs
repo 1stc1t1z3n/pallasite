@@ -224,6 +224,52 @@ public sealed class MarriageWeddingTests
     }
 
     [Fact]
+    public async Task GuestsComeFromTheList_TheYoungOneOnlyWatches_AndWhoSawTheVowsGetsThePotionsOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock());
+        await using var c = await CoupleAsync(server, "Festa1", "Festa2", ct);
+        var town = server.World.GetMapByName(TestServer.MapName);
+        var (grown, _) = await server.EnterGameAsync("conviva1", "Conviva1", ct);
+        await using var _grown = grown;
+        var (young, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
+        await using var _young = young;
+        await server.OnTheTickAsync(() =>
+        {
+            ((PlayerEntity)server.Player("Conviva1")).Player.Level = 30;
+            ((PlayerEntity)server.Player("Conviva2")).Player.Level = 5;
+        });
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var planner = await PlannerOfAsync(server, c.PA);
+
+        foreach (var (bot, name) in new[] { (grown, "Conviva1"), (young, "Conviva2") })
+        {
+            await bot.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
+            await bot.AnswerQuestAsync(2, ct);
+            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("Festa1 & Festa2", StringComparison.Ordinal), Timeout, ct);
+            await bot.AnswerQuestAsync(0, ct);
+            await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+            server.Player(name).Map.Should().BeSameAs(c.PA.Map);
+        }
+
+        await young.ChatAsync("/clap", ct);
+        await young.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.OnlyWatching), Timeout, ct);
+
+        await MarryAsync(c, planner, ct);
+        await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(0, ct);
+        await Task.WhenAll(c.ArriveAsync(ct), server.FollowWarpAsync("conviva1", grown, "Conviva1", ct), server.FollowWarpAsync("conviva2", young, "Conviva2", ct));
+        server.Player("Conviva1").Map.Should().BeSameAs(town);
+
+        int Potions(string name) => ((PlayerEntity)server.Player(name)).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
+        await UntilAsync(server, () => Potions("Conviva1") == 5, "the gift kept through the warp", ct);
+        await server.OnTheTickAsync(() => (Potions("Conviva2"), Potions("Festa1")).Should().Be((0, 0)));
+    }
+
+    [Fact]
     public async Task WhoDiesInTheHall_AndRestartsInTown_LeavesIt_AndMayGoBackAsync()
     {
         var ct = TestContext.Current.CancellationToken;
