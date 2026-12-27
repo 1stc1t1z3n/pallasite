@@ -117,6 +117,55 @@ public sealed class FishingTests
         player.Fishing.Should().BeNull();
     }
 
+    private static Task<ChatOutcoming> SaidAsync(HeadlessClient bot, Pallasite.API.Text text, CancellationToken ct, params object[] args) =>
+        bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Pallasite.API.Language.Pt, args), Wait, ct);
+
+    private static Task DoubleClickAsync(HeadlessClient bot, ItemInstance item, CancellationToken ct) =>
+        bot.SendAsync(new ItemUse { Window = item.Window, Position = (ushort)item.Position }, ct);
+
+    [Fact]
+    public async Task ADoubleClickOnABait_PutsItOnTheWornRod_AndSaysSoWithNoRodAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, rod, bait) = await StartAsync(File("always"), ct: ct);
+        await using var _ = server;
+        await using var __ = bot;
+
+        var put = SaidAsync(bot, Pallasite.Game.Texts.Angling.BaitOn, ct, 10);
+        await DoubleClickAsync(bot, bait, ct);
+        await put;
+        await server.OnTheTickAsync(() =>
+        {
+            rod.Sockets[FishingService.BaitSocket].Should().Be(10);
+            bait.Count.Should().Be(2);
+        });
+
+        await DoubleClickAsync(bot, rod, ct); // takes it off
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Inventory.EquipmentWindow.Weapon is null), "the rod is off", ct);
+        var needsRod = SaidAsync(bot, Pallasite.Game.Texts.Angling.BaitNeedsRod, ct);
+        await DoubleClickAsync(bot, bait, ct);
+        await needsRod;
+        bait.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ADoubleClickOnABaitInAMatchRound_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, _, bait) = await StartAsync(File("always"), ct: ct);
+        await using var __ = server;
+        await using var ___ = bot;
+        var registry = server.Services.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>();
+        var match = new Pallasite.Game.Matches.Match(1, [player.Player.Id], [uint.MaxValue]) { State = Pallasite.Game.Matches.MatchState.Round };
+        await server.OnTheTickAsync(() => registry.Add(match));
+
+        var refused = SaidAsync(bot, Pallasite.Game.Texts.Match.NoUse, ct);
+        await DoubleClickAsync(bot, bait, ct);
+        await refused;
+        bait.Count.Should().Be(3);
+        await server.OnTheTickAsync(() => registry.Remove(match));
+    }
+
     [Fact]
     public async Task APullBeforeTheBite_StopsAndKeepsTheBaitAsync()
     {

@@ -593,7 +593,7 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:PlannerSpot`|`{X, Y}`|`0, 0`|`false`|`{"X": 601, "Y": 602}`|where the Wedding Planner stands|
 |`Game:Marriage:PlannerNpc`|`uint`|`0`|`false`|`0`|vnum of the Wedding Planner, put in each hall; needed with a wedding map|
 |`Game:Marriage:MaxWeddings`|`int`|`5`|`false`|`5`|our choice: the most weddings open at once; 1 to 100|
-|`Game:Marriage:WeddingMusic`|`string`|empty|`false`|`wedding.mp3`|the client's file of the wedding march, no spaces; empty: the Planner offers no music|
+|`Game:Marriage:WeddingMusic`|`string`|empty|`false`|`wedding.mp3`|the client's file of the wedding march, at most 64 letters, digits, `_`, `-` or `.`; empty: the Planner offers no music|
 |`Game:Marriage:MaxGuests`|`int`|`50`|`false`|`50`|our choice: the most guests in one wedding hall; 0 to 200|
 |`Game:Marriage:GuestLevel`|`int`|`10`|`false`|`10`|below it a guest only watches: no emotions, no gift; 0 to 250; no public source|
 |`Game:Marriage:GuestGift`|`uint`|`27002`|`false`|`27002`|the item a guest who saw the vows gets at the end; 0 for none; no public source|
