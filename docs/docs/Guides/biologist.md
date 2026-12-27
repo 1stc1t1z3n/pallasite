@@ -9,6 +9,7 @@ What a player does: he drags a piece onto the Biologist, who takes it, says if i
 | The chance, 60 %, and with the elixir, 90 % | `examine`, once for all levels |
 | The wait, 24 hours | `examine`, twice: after a good piece and after a spoiled one. For another wait at one level, or none, give it a piece of its own: with no wait, leave the two `set ready_at` lines out |
 | How many pieces, from which monsters, how often they fall | the `goal` and the `drop` of `level_30` |
+| Whether players may trade the pieces and the stones | `tradeable` at the end of each `drop`, as in the classic game. Without the word they are bound to who finds them |
 | The box and the bonus | the `pay` or `finish` of `level_30_stone` |
 | A choice of bonuses | one `option` for each, as in `level_40_stone`, each with a payment of its own name |
 
@@ -141,7 +142,7 @@ start {
 
 step level_30 was open when step is 1 and part is 0 {
     goal got_30 was got: hand 3 sample_30 to biologist "Levar {item:sample_30}" | "Bring {item:sample_30}"
-    drop sample_30 from dog 5% up to 3
+    drop sample_30 from dog 5% up to 3 tradeable
     note "Voltar daqui a {left:ready_at}" | "Back in {left:ready_at}" if now < ready_at
 
     on hand sample_30 to biologist {
@@ -160,7 +161,7 @@ step level_30 was open when step is 1 and part is 0 {
 
 step level_30_stone was open when step is 1 and part is 1 {
     goal stone_30_in: hand 1 soul_30 to biologist "Levar {item:soul_30}" | "Bring {item:soul_30}"
-    drop soul_30 from dog 1% up to 1
+    drop soul_30 from dog 1% up to 1 tradeable
 
     on hand soul_30 to biologist {
         pay stone_30 was paid when step > 1 {
@@ -193,7 +194,7 @@ step before_40 was open when step is 2 and part is 0 and got is 0 and wait is 0 
 
 step level_40 was open when step is 2 and part is 0 {
     goal got_40 was got: hand 5 sample_40 to biologist "Levar {item:sample_40}" | "Bring {item:sample_40}"
-    drop sample_40 from wolf 5% up to 5
+    drop sample_40 from wolf 5% up to 5 tradeable
     note "Voltar daqui a {left:ready_at}" | "Back in {left:ready_at}" if now < ready_at
 
     on hand sample_40 to biologist {
@@ -212,7 +213,7 @@ step level_40 was open when step is 2 and part is 0 {
 
 step level_40_stone was open when step is 2 and part is 1 {
     goal stone_40_in: hand 1 soul_40 to biologist "Levar {item:soul_40}" | "Bring {item:soul_40}"
-    drop soul_40 from wolf 1% up to 1
+    drop soul_40 from wolf 1% up to 1 tradeable
 
     on hand soul_40 to biologist {
         biologist: "Escolhe o bónus permanente. Fica contigo para sempre." | "Choose your lasting bonus. It stays with you for good."

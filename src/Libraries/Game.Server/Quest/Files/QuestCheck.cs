@@ -136,6 +136,7 @@ public static class QuestCheck
 
         LastingBonuses(definitions, limits, report);
         UseClashes(definitions, report);
+        DropClashes(definitions, report);
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
         DataNames(definitions, new GameMarkNames(items, monsters), report);
@@ -252,6 +253,20 @@ public static class QuestCheck
         foreach (var d in definitions)
             foreach (var use in d.Script.Uses)
                 if (!owner.TryAdd(use.Item, d.Id)) report.Error(d.Source, d.PlaceOf($"/takes/{use.Item}"), ContentCodes.BadValue, $"'{d.Id}' and '{owner[use.Item]}' both have an 'on use' for item {use.Item}. Only one quest can say what it does.");
+    }
+
+    /// <summary>An item is bound to its owner for every quest, or for none: two drops of it say the same</summary>
+    internal static void DropClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
+    {
+        var first = new Dictionary<uint, (string Quest, bool Tradeable)>();
+        foreach (var d in definitions)
+            for (var s = 0; s < d.Script.Steps.Length; s++)
+                for (var i = 0; i < d.Script.Steps[s].Drops.Count; i++)
+                {
+                    var drop = d.Script.Steps[s].Drops[i];
+                    if (first.TryAdd(drop.Item, (d.Id, drop.Tradeable)) || first[drop.Item] is var other && other.Tradeable == drop.Tradeable) continue;
+                    report.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), ContentCodes.BadValue, $"Item {drop.Item} is 'tradeable' in one drop and not in another ('{other.Quest}' and '{d.Id}'). It is bound to its owner for every quest or for none: write the word in both, or in neither.");
+                }
     }
 
     /// <summary>What only the whole folder shows: an <c>after</c> that names a quest that is not there, a circle of <c>after</c>, two quests that begin on one person with the same levels</summary>

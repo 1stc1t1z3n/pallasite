@@ -18,6 +18,8 @@ internal static class QuestDefinitionChecks
 
     public const uint QuestPropertyMask = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP | EAntiFlags.DROP);
 
+    internal static string WhyNotOrdinary(bool tradeable) => tradeable ? "What a quest drops is an item that only quests use." : "A quest's drop is bound to its owner, so this would bind it for everybody.";
+
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
     public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null)
@@ -94,11 +96,19 @@ internal static class QuestDefinitionChecks
                 if (items is not null)
                 {
                     if (items.GetItem(drop.Item) is not { } proto) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
-                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. A quest's drop is bound to its owner, so this would bind it for everybody.");
+                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. {WhyNotOrdinary(drop.Tradeable)}");
+                    else if (drop.Tradeable) Tradeable(proto, $"{at}/drops/{i}/item");
                     else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, d.PlaceOf($"{at}/drops/{i}/item"), ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
                 }
                 if (monsters is not null) foreach (var monster in drop.Monsters) if (monsters.GetMonster(monster) is null) Fault($"{at}/drops/{i}/monsters", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
             }
+        }
+
+        // it falls without an end for who gives it away, so a price at a shop's person would be yang without an end
+        void Tradeable(API.Core.Models.ItemData proto, string pointer)
+        {
+            if ((proto.AntiFlags & (uint)EAntiFlags.GIVE) != 0) report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"The drop of item {proto.Id} is 'tradeable', and the items' table of this realm does not let anybody give it away.");
+            if ((proto.AntiFlags & (uint)EAntiFlags.SELL) == 0 && World.Shop.SellPrice(proto, 1) is > 0 and var price) report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"The drop of item {proto.Id} is 'tradeable' and every shop pays {price} yang for it: whoever sells it finds another, as often as he likes.");
         }
 
         foreach (var place in places is null ? [] : d.Script.AllPlaces)

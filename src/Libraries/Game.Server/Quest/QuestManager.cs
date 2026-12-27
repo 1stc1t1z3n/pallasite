@@ -122,7 +122,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             var strict = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.RefuseBadTexts == true;
             var items = _serviceProvider.GetService<IItemManager>();
             var problems = 0;
-            foreach (var drop in quest.Drops)
+            foreach (var drop in quest.Drops.Where(d => !d.Tradeable))
             {
                 var proto = items?.GetItem(drop.Item);
                 if (items is null) break;

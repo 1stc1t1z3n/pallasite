@@ -5,6 +5,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
@@ -1112,6 +1113,58 @@ public sealed class QuestScriptTests
             if (player.QuestOf("first_hunt").State.Name.Length == 0) player.QuestOf("first_hunt").State.SetName("done"); // the Captain has one quest to speak of
         });
         return new Scene(server, bot, player, captain, guard, ct);
+    }
+
+    /// <summary>A tradeable drop falls only for the one with the quest, goes to somebody else like any item, and falls again when his bag has none</summary>
+    [Fact]
+    public async Task ATradeableDrop_IsGivenAway_AndFallsAgainAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            ClawAntiFlags = 0, // as in the table of a realm where it may be given away
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("item claw = 30028", "monster dog = 101\nitem claw = 30028", StringComparison.Ordinal).Replace("step gather {\n", "step gather {\n    drop claw from dog 100% up to 1 tradeable\n", StringComparison.Ordinal) },
+            GameSettings = o => (o.Quests.RefuseBadTexts, o.Portals.FightSeconds) = (true, 0), // nobody trades just after a fight
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        var (other, _) = await server.EnterGameAsync("vizinho", "Vizinho", ct);
+        await using var __ = other;
+        var neighbour = (PlayerEntity)server.Player("Vizinho");
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetName("gather"));
+        var dog = server.SpawnMonster(Dog, s.Player.PositionX, s.Player.PositionY + 80);
+        var none = await server.ReadAsync(() => (neighbour.RollQuestDrops(dog)?.Count ?? 0, s.Player.RollQuestDrops(dog)?.Count ?? 0));
+        none.Should().Be((0, 1), "of one dog, only the quest of the other asks for it");
+        await server.OnTheTickAsync(() => dog.Damage(neighbour, EDamageType.NORMAL, int.MaxValue));
+        await other.SyncAsync(ct);
+        other.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out var _).Should().BeFalse("the neighbour killed it");
+
+        await s.KillAsync(Dog, 1);
+        var onGround = await s.Bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, Timeout, ct);
+        await s.Bot.SendAsync(new ItemPickup { Vid = onGround.Vid }, ct);
+        var claw = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+        await s.KillAsync(Dog, 1);
+        await s.Bot.SyncAsync(ct);
+        s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out var _).Should().BeFalse("he has one in his bag");
+
+        await s.Bot.WaitForAsync<SpawnCharacter>(c => c.Vid == neighbour.Vid, Timeout, ct);
+        await other.WaitForAsync<SpawnCharacter>(c => c.Vid == s.Player.Vid, Timeout, ct);
+        await s.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = neighbour.Vid }, ct);
+        await s.Bot.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start, Timeout, ct);
+        await s.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = claw.Window, Cell = claw.Position }, ct);
+        await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemAdd && r.Arg1 == TestServer.QuestClaw, Timeout, ct);
+        await s.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+        await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Accept && r.Arg1 == 1, Timeout, ct);
+        await other.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+        await other.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+        (await server.ReadAsync(() => (s.Player.Inventory.Items.Count(i => i.ItemId == TestServer.QuestClaw), neighbour.Inventory.Items.Count(i => i.ItemId == TestServer.QuestClaw)))).Should().Be((0, 1));
+
+        await s.KillAsync(Dog, 1);
+        await s.Bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, Timeout, ct);
     }
 
     [Fact]

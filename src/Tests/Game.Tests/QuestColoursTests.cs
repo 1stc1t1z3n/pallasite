@@ -34,7 +34,7 @@ public sealed class QuestColoursTests
         [
             .. ScriptCompiler.Reserved.Except(["party_size", "wears", "near"]), // kept for later: not of today's language
             .. ScriptCompiler.StartWords, .. ScriptCompiler.StepWords, .. ScriptCompiler.EventWords, .. ScriptCompiler.ActWords, .. ScriptCompiler.PayWords, .. ScriptCompiler.Facts,
-            .. ScriptCompiler.ClassNames, .. ScriptCompiler.KingdomNames, .. ScriptCompiler.PathNames,
+            .. ScriptCompiler.ClassNames, .. ScriptCompiler.KingdomNames, .. ScriptCompiler.PathNames, "tradeable",
         ];
 
         words.Distinct().Where(w => colours.Count(c => c.Match(w).Value == w) != 1).Should().BeEmpty();

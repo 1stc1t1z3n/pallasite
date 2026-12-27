@@ -290,7 +290,7 @@ internal sealed class QuestPlay : IDisposable
             }
         }
 
-        foreach (var kind in fell.GroupBy(d => d.ItemId)) _say($"[drop] {QuestPlayTool.NameOf(Script, kind.Key)} {kind.Sum(d => d.Count)}");
+        foreach (var kind in fell.GroupBy(d => d.ItemId)) _say($"[drop] {QuestPlayTool.NameOf(Script, kind.Key)} {kind.Sum(d => d.Count)}{(Script.Steps.Any(s => s.Drops.Any(d => d.Item == kind.Key && d.Tradeable)) ? ", which he may trade" : "")}");
         if (left) _say("[drop] his bag is full: what did not fit stays on the ground");
         return null;
     }

@@ -1269,6 +1269,32 @@ public sealed class QuestScriptTests
         Compile(script.Replace("    sura 12\n", "", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'weapon' has nothing for sura. Every class must be there.", StringComparison.Ordinal));
     }
 
+    /// <summary>A drop is bound to its owner unless its line says otherwise, and the item is one or the other for every quest</summary>
+    [Fact]
+    public void ATradeableDrop_IsReadToldAndFormatted_AndEveryDropOfTheItemSaysIt()
+    {
+        string Of(string word) => Good.Replace("goal wolves: kill 10 wolf", $"drop claw from wolf 1% up to 1{word}\n    goal wolves: kill 10 wolf", StringComparison.Ordinal).Replace("item potion = 27001", "item potion = 27001\nitem claw = 30028", StringComparison.Ordinal);
+        string[] Clashes(params string[] words)
+        {
+            var report = new ContentReport();
+            QuestCheck.DropClashes(words.Select(w => Compile(Of(w)).Quest!), report);
+            return [.. report.Faults.Select(f => f.Message)];
+        }
+
+        var (quest, faults) = Compile(Of(" tradeable"));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Steps[0].Drops.Should().ContainSingle(d => d.Tradeable && d.Max == 1);
+        Compile(Of("")).Quest!.Script!.Steps[0].Drops.Should().ContainSingle(d => !d.Tradeable);
+        ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("wolf (103), can be traded");
+        ScriptTools.Format(Of(" tradeable").Replace("up to 1 tradeable", "up  to 1   tradeable", StringComparison.Ordinal)).Should().Contain("1% up to 1 tradeable\n");
+        Compile(Of(" tradable")).Faults.Should().NotBeEmpty();
+        Clashes("", "").Should().BeEmpty();
+        Clashes(" tradeable", " tradeable").Should().BeEmpty();
+        Clashes(" tradeable", "").Should().ContainSingle().Which.Should().Contain("for every quest or for none");
+        Clashes("", " tradeable").Should().ContainSingle();
+    }
+
     [Fact]
     public void TheOldLinesOfOnePerson_AreJoinedIntoOneText()
     {

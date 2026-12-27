@@ -452,7 +452,7 @@ public sealed class QuestPlayTests : IDisposable
     [Fact]
     public async Task WhatFalls_IsTold_AndABagMayHaveSomePlacesLeftAsync()
     {
-        var file = Write("scout.quest", Scout.Replace("    back to guard \"Voltar\"", "    drop claw from dog 100% up to 2\n    back to guard \"Voltar\"", StringComparison.Ordinal));
+        var file = Write("scout.quest", Scout.Replace("    back to guard \"Voltar\"", "    drop claw from dog 100% up to 2 tradeable\n    back to guard \"Voltar\"", StringComparison.Ordinal));
         var commands = Write("commands.txt", """
             talk guard
             0
@@ -465,7 +465,7 @@ public sealed class QuestPlayTests : IDisposable
             expect stays on the ground
             bag full 1
             kill dog 2
-            expect [drop] claw 2
+            expect [drop] claw 2, which he may trade
             expect [bag] claw +2
             """);
 
