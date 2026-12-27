@@ -25,7 +25,7 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 Not breaking: `MoveReason.Brewed` (45, what a brew takes and gives) is new.
 
-## Quest texts: new keys in `sino_01`, `sino_02`, `sino_05` and `sino_06`
+## Quest texts: new keys in `sino_01`, `sino_02`, `sino_05`, `sino_06`, `sino_07` and `sino_d1`
 
 Nothing breaks for a plugin. A realm that replaces lines of these quests in its own `quests/<id>.json` has to change the keys, because each talk is now one text that wraps by
 itself where it was several lines cut by hand.
@@ -47,9 +47,15 @@ itself where it was several lines cut by hand.
 | `sino_06` | `trial.1` to `trial.6` | `trial.hello` |
 | | `trial.7` to `trial.9` | `trial.wolves` |
 | | `trial.rewarded.1` to `.4` | `trial.rewarded` |
+| `sino_07` | `smith.1` to `smith.5` | `smith.hello` |
+| | `captain.1`, `captain.2` | `captain.fits` |
+| | `captain.3` to `captain.6` | `captain.heard` |
+| `sino_d1` | `patrol.1`, `patrol.2` | `patrol.hello` |
+| | `round.step` | `kills.step` |
 
-These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full`, `armor.busy`, `captain.full`, `captain.busy`, `trial.full` and `trial.busy` (the server's own words are used;
-`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`.
+These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full`, `armor.busy`, `captain.full`, `captain.busy`, `trial.full`, `trial.busy`, `patrol.full` and `patrol.busy` (the server's own words are used;
+`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`. In `sino_07` and `sino_d1` the names of the villages (`village.0` to `.3`) and
+of the monsters (`mob.105` to `.107`), `captain.back` and `patrol.back` have no key of their own.
 
 ## Questions to the player: `InternalQuest.AskAsync` has a plain no, and returns `QuestionAnswer?`
 

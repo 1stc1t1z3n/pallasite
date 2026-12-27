@@ -114,7 +114,7 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 | `xp` | `{ "amount": n }` or `{ "percentOfMissing": p }` (D1: part of what the next level still needs) |
 | `yang` | number |
 | `items` | `{ "item", "count", "classes": [], "paths": [] }`; an item with `classes` (and, for a class that has two ways, `paths`) is paid only to a player of that class and path: M4's weapon is paid by class and path, and the player does not pick. `choose: true` on the list: the player picks one of the items that fit him (the window shows the rest as not for him) |
-| `serverFlag` | `{ "name": "sino_tocado_{empire}", "add": 1 }` (the name must begin with one of `FlagPrefixes`); `{empire}` is his kingdom |
+| `serverFlag` | `"sino_tocado_{empire}"`: a number of the server that goes up by 1 (lower case letters, digits and `_`, 32 at most); `{empire}` is his kingdom |
 | `notice` | `{ "text": key, "scope": "map", "perMinute": 1 }`: a line to the players of the map, merged to one per minute |
 | `pages`, `full`, `busy` | what is said when it is paid (`pages` is a list of pages exactly as `start.pages`), when the bag has no room, and when the reward cannot be written now |
 
@@ -141,16 +141,15 @@ A tool or a person writes these files, so everything that gives is limited by op
 
 | Option `Game:Quests:Limits:` | Guards | Default |
 |---|---|---|
-| `MaxYang`, `MaxYangDaily` | yang of one reward (once, daily) | 100,000 / 20,000 |
-| `MaxExperiencePercent` | experience of one reward, as a percent of what the player's level needs (once / daily) | 50 / 10 |
+| `MaxYang`, `MaxYangDaily` | yang of one reward; of one round of a daily quest, all its payments together | 100,000 / 20,000 |
+| `MaxExperience` | experience of one reward: an amount above it is an error, a part of what the player misses is paid up to it. At the last level such a part is 0 | 1,000,000 |
+| `MaxExperiencePercent`, `MaxExperiencePercentDaily` | the part of the missing experience in one reward; in one round of a daily quest, all its payments together | 50 / 10 |
 | `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining. 200 because a stack of ammunition (arrows) holds 200, and a reward of one full stack must be possible; it also stops a file from giving many stacks of anything | 200 |
 | `MaxItemsPerReward`, `MaxDropPercent`, `MaxDropPercentWithoutBring` | items of a reward, `drops` percent, the same when no hand-over of the step asks for the item | 6 / 100 / 25 |
-| `MaxDailyYangTotal`, `MaxDailyExperiencePercentTotal` | what **all** the `daily` quests together may give in a day: only a `warning` of the check of the whole folder (there is no total per player and day in the first format) | 50,000 / 25 |
-| `MaxDropsPerStep`, `MaxDropMonsters` | `drops` entries on one step, monsters in one entry | 4 / 20 |
+| `MaxDropsPerStep` | `drops` entries on one step (one entry lists 20 monsters at most) | 4 |
 | `ItemsNeverGiven`, `NpcsNeverUsed` | lists the realm may **add to, never shrink**: the engine has a built-in minimum (money and bank items, items flagged not for quests; NPCs with a duty of the system such as portals, guild, bank), and the option adds to it. Shops may talk | built-in / built-in |
-| `FlagPrefixes` | the names of server flags a quest may change | `quest_`, `sino_tocado_` |
 
-The limits of each reward and each quest stay hard (an `error`); only the sum over the daily quests is a warning. A `daily` quest that gives an item that does not stack is a `warning`. The pace of a notice is the server's (`Game:Quests:NoticePerMinute`), not the file's.
+Every limit is an `error`. The limits of a daily quest count one round of that quest; nothing counts all the daily quests of a realm together. A notice is said once a minute at most, for each quest and map.
 
 - **Paid once, always.** Each step that pays has a saved flag `paid_<step id>` (and the quest `paid_quest`), checked and set in the same write unit that pays: no loop, order, change of file or time limit can pay twice. **A step already left counts as paid**: a player who is in a step after it (today's players of the first chain, for instance in `hunting`) is read as having its mark, so a file that adds a payment to an earlier step never pays him again.
 - **`drops`** are limited as above, give only to the player who has the step, only from monsters in the step's list, and never an item of `ItemsNeverGiven`; the item of a drop must stack or the step's `max` is at most one stack.

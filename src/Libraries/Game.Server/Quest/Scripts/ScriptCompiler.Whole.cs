@@ -38,6 +38,7 @@ internal sealed partial class ScriptCompiler
         // what is saved under an old name moves to the new one: from a name that is still used it would be taken away, and a payment paid again
         foreach (var (at, name, ofStep) in _olds)
         {
+            if (!ofStep && name is ("kind" or "day")) Fault(at, "bad_name", $"'{name}' is a name the server saves for itself, so it is not an old name.");
             var still = ofStep ? _stepAt.ContainsKey(name) ? "step" : null : _marks.ContainsKey(name) ? "payment" : _goals.ContainsKey(name) ? "goal" : _saved.ContainsKey(name) ? "variable" : null;
             if (still is not null) Fault(at, ContentCodes.DuplicateName, $"'{at.Text}' is still a {still} of this quest, so it is not an old name.");
         }
@@ -87,7 +88,7 @@ internal sealed partial class ScriptCompiler
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }
 
-        var flags = _saved.Count + _goals.Count + _marks.Count;
+        var flags = _saved.Count + _goals.Count + _marks.Count + (s.Rest is null ? 0 : 1) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done, the monsters of the round
         if (flags > API.Core.Models.QuestState.MaxFlagsPerQuest) Fault(1, 1, ContentCodes.OverLimit, $"the quest saves {flags} names; {API.Core.Models.QuestState.MaxFlagsPerQuest} is the most.");
     }
 
