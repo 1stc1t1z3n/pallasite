@@ -70,7 +70,7 @@ Each says why it has no off switch.
 - Duels, private shops and trade are refused on the grounds. *Why: none of them may stand in the way of a fight or hide a fighter in it.*
 - **Every round has a time limit:** access 15 min, round one 20 min, round two 20 min (no public source), boss 10 min (wiki). *Why: every war ends.*
   At the end of the access time a kingdom whose gate is shut is out. At the end of round one the kingdom with the fewest points goes out; of round two the one
-  with the most wins. Between equal scores, the one that reached it first is ahead (with no points at all, the one with more fighters left, then the order
+  with the most wins. Between equal scores, the one that reached it first is ahead (with no points at all, the one with more fighters present, then the order
   Shinsoo, Chunjo, Jinno; no public source); a round two with 0 to 0 has no winner.
 - Points count, and players of the Holy Land can hit each other, only once every gate has opened or the access time is over. *Why: nobody loses a round
   before he can be in it.*
@@ -78,7 +78,8 @@ Each says why it has no off switch.
 ## 3. Few, uneven, many
 
 - **A kingdom with nobody** signed up is left out. With two kingdoms there is no round one. With one the war is called off: no bonus.
-- **A kingdom that empties** during a round (all fallen three times or gone) is out at once; the round, or the war, goes on with what is left.
+- **A kingdom that empties** during a round (all fallen three times or gone) is out at once. Somebody away with a place kept for him (`AwayMinutes`) still
+  keeps his kingdom in, but counts for no tie-break, which looks at who is present. the round, or the war, goes on with what is left.
 - **A place is given back** (our choice): who is away from the grounds for 10 minutes (`AwayMinutes`) loses his place to the next one. His account stays
   bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who had reached the Holy Land comes back there,
   though his kingdom's gate is open. Who stands idle on a ground keeps his place

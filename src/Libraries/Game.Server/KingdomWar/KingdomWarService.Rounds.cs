@@ -38,6 +38,14 @@ internal sealed partial class KingdomWarService
         (score.Points, score.ReachedAt) = (score.Points + KingdomWarScore.Of(Options.Points, victim.Level), now);
         run.Scores[scorer.Kingdom] = score;
         run.ScoreChanged = true;
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            // the points are the one result that cannot be taken back: staff can see where each came from
+            logger.LogInformation("Kingdom war {War}: round {Round}, {Killer} (account {KillerAccount}, {KillerKingdom}) killed {Victim} (account {VictimAccount}, {VictimKingdom}, level {Level}): {Points} points, {Total} in all",
+                run.Id, run.Round, scorer.Character, fallen.Slayer.Player.AccountId, scorer.Kingdom, victim.Character, fallen.Player.AccountId, victim.Kingdom, victim.Level,
+                KingdomWarScore.Of(Options.Points, victim.Level), score.Points);
+        }
+
         if (run.Round == 1 && score.Points >= Options.RoundPoints) EndRoundOne(run);
     }
 
@@ -101,20 +109,29 @@ internal sealed partial class KingdomWarService
         {
             if (ground.Out) continue;
             var score = run.Scores.GetValueOrDefault(ground.Kingdom);
-            var of = (ground.Kingdom, score.Points, score.ReachedAt, Standing(world, run, ground.Kingdom));
+            var of = (ground.Kingdom, score.Points, score.ReachedAt, Present(world, run, ground.Kingdom));
             if (behind is not { } worst || KingdomWarScore.Behind(of, worst)) behind = of;
         }
 
         if (behind is not { } loser) return;
         TellScore(world, run);
+        LogTotals(run);
+        run.Round = 0; // told: StartRound has nothing left to log
         run.Grounds[loser.Kingdom].Out = true;
         Tell(Texts.KingdomWar.RoundLost, Name(loser.Kingdom));
         logger.LogInformation("Kingdom war {War}: {Kingdom} goes out of round one with {Points} points", run.Id, loser.Kingdom, loser.Points);
         StartRound(run, 2);
     }
 
+    private void LogTotals(Run run)
+    {
+        if (run.Round > 0 && logger.IsEnabled(LogLevel.Information))
+            logger.LogInformation("Kingdom war {War}: round {Round} ends: {Score}", run.Id, run.Round, ScoreLine(run));
+    }
+
     private void StartRound(Run run, int round)
     {
+        LogTotals(run); // a round one that ended because a kingdom emptied
         run.Round = round;
         run.RoundStartedAt = Time.GetTimestamp();
         run.Scores.Clear();
@@ -134,6 +151,18 @@ internal sealed partial class KingdomWarService
         }
 
         return standing;
+    }
+
+    /// <summary>The fighters of a kingdom in a copy of the war now: a place kept for one who is away does not count here</summary>
+    private static int Present(World.World world, Run run, EEmpire kingdom)
+    {
+        var present = 0;
+        foreach (var fighter in run.Fighters.Values)
+        {
+            if (fighter.Kingdom == kingdom && world.GetPlayerByPid(fighter.Character) is PlayerEntity { LeftTheGame: false, Map: World.Map map } && run.Maps.Contains(map)) present++;
+        }
+
+        return present;
     }
 
     /// <summary>The score of the kingdoms still in, to those who fight</summary>

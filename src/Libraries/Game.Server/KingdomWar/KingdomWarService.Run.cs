@@ -181,6 +181,7 @@ internal sealed partial class KingdomWarService
     internal Text? Stop()
     {
         if (Current is not { } run) return Texts.KingdomWar.NotOpen;
+        LogTotals(run);
         foreach (var map in run.Maps) ((WarGroundRules)map.Rules!).Ended = true; // nobody logs in there again
         _ending.Add(run);
         _run = null;
