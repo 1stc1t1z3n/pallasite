@@ -1,7 +1,7 @@
 # The quiz event (OX) (CG-13, the quiz only)
 
 State: **built: the operator's files (section 3), open, enter, close the entry, the refusals in the hall, question, judging, skip, the prize and both
-ends. Not built: the restart scenario, the options of section 1 and the automatic run.** Kingdom war is not part of this page. The rules are the
+ends. Not built: the options of section 1 and the automatic run.** Kingdom war is not part of this page. The rules are the
 public pages'; what they do not say is marked "no public source", what we chose is marked "our choice". Off until `Game:Quiz:Enabled`.
 
 Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index.php/OX-Competition),
@@ -32,8 +32,9 @@ tool). Questions are drawn at random, none repeats in one event, and the list is
 **The prize is checked:** the item exists, the count fits one stack (and `MaxPrizeCount`, if set), only after a judged question and with none running.
 `prize` shows the item, the count, the winners and the total, and gives nothing; `confirm` gives it, and shows it again instead if the winners have changed.
 Only the staff member who was shown the offer confirms it; another's `prize` replaces it, and the first is told. Who is in the hall and still in gets it,
-once for each event and account, through a reward unit, and it is written down. The paid accounts are kept by the run; one whose write has an unknown outcome
-counts as paid. Once also across a restart, because no run can be taken up again after one. Who has no room gets nothing then, and another `prize` reaches only who has not had it.
+once for each event and account, through a reward unit, and it is written down. Who has no room hears it and gets nothing then; the same prize waits, and another
+`confirm` reaches only who has not had it. The paid accounts are kept by the run; one whose write has an unknown outcome counts as paid. Once also across a
+restart, because no run can be taken up again after one.
 
 **One character for each account** in the event, on by default (our choice). Staff who lead it never take part and never win (our choice: any staff account
 only watches). Who is out, because he left or lost his connection and came back after the entry closed, stays out of the event. The hall takes `Places`
