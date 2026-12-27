@@ -123,6 +123,14 @@ internal static class ScriptTools
         !(before.Is("(") || now.Is(":") || now.Is(",") || now.Is(")") || now.Is("%") ||
           now.Is("(") && before.Kind == TokenKind.Word && before.Text is not ("and" or "or" or "not" or "if"));
 
+    /// <summary>What a payment takes from the player, or null</summary>
+    private static string? Taken(PayAct pay, bool pt, Func<uint, string> called)
+    {
+        var parts = pay.Takes.Select(t => $"{t.Count} {string.Join("/", t.Items.Distinct().Select(called))}").ToList();
+        if (pay.Cost > 0) parts.Add($"{pay.Cost} yang");
+        return parts.Count == 0 ? null : $"{(pt ? "leva-lhe" : "takes")} {string.Join(", ", parts)}";
+    }
+
     /// <summary>Who gives it, to whom, each step with its goals, and what it pays</summary>
     public static string Describe(ScriptDefinition s, bool pt, IMarkNames names)
     {
@@ -156,7 +164,7 @@ internal static class ScriptTools
             if (p.Reward.PercentOfMissing > 0) parts.Add(pt ? $"{p.Reward.PercentOfMissing}% da experiência que falta" : $"{p.Reward.PercentOfMissing}% of the missing experience");
             if (p.Reward.Yang > 0) parts.Add($"{p.Reward.Yang} yang");
             parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}{Whose(i)}"));
-            return parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts);
+            return (parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts)) + (Taken(p, pt, n => Called(n, MarkKind.Item)) is { } taken ? $" ({taken})" : "");
         }
 
         into.Append(c, $"{(pt ? s.Title.Pt : s.Title.En)} ({s.Id})\n");
@@ -238,6 +246,7 @@ internal static class ScriptTools
 
                         break;
                     case PayAct pay:
+                        if (Taken(pay, pt, n => named.NameOf(MarkKind.Item, n.ToString(CultureInfo.InvariantCulture)) ?? "") is { } taken) Line(deep, $"({taken})");
                         if (pay.Notice is { } notice) Line(deep, $"{(pt ? "aviso no mapa" : "notice on the map")}: {Said(notice)}");
                         Otherwise(pay.Otherwise, deep);
                         break;

@@ -433,6 +433,70 @@ public partial class ItemDropPersistenceTests
         quest.State.GetFlag("claws").Should().Be(3);
     }
 
+    /// <summary>What a script takes: two stacks and yang, for a prize in yang. All of it in one unit</summary>
+    private Task<PlayerEntity.Granted> TakeAsync(RewardQuest quest, uint cost, params (ItemInstance, byte)[] takes) =>
+        _player.GrantAsync(new PlayerEntity.Grant([], Gold: 30, InUnit: () => quest.State.AddFlag("given", 1), Takes: takes, Cost: cost));
+
+    [Fact]
+    public async Task Take_StacksAndYang_GoInOneUnitWithTheStateAsync()
+    {
+        var quest = NewRewardQuest();
+        var (whole, part) = (await GiveStackAsync(2), await GiveStackAsync(5));
+        _player.Player.Gold = 1_000;
+        await Queue.FlushAsync();
+
+        (await TakeAsync(quest, 400, (whole, 2), (part, 1))).Done.Should().BeTrue();
+
+        (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(4);
+        (await DbGoldAsync()).Should().Be(630);
+        (await SavedQuestsAsync()).Should().ContainSingle().Which.Flags.Should().ContainKey("given");
+        _player.Inventory.Items.Should().ContainSingle().Which.Should().BeSameAs(part);
+    }
+
+    [Fact]
+    public async Task Take_DatabaseRefuses_EverythingIsBackAsync()
+    {
+        var quest = NewRewardQuest();
+        var (whole, part) = (await GiveStackAsync(2), await GiveStackAsync(5));
+        _player.Player.Gold = 1_000;
+        await Queue.FlushAsync();
+        await FailOnAsync("UPDATE Items");
+
+        await FluentActions.Awaiting(() => TakeAsync(quest, 400, (whole, 2), (part, 1))).Should().ThrowAsync<DeadLetterException>();
+
+        (whole.Count, part.Count, _player.Player.Gold).Should().Be(((byte)2, (byte)5, 1_000u));
+        _player.Inventory.Items.Should().HaveCount(2);
+    }
+
+    /// <summary>It stops before the yang moved: what was never taken is not given back, and what was never given is not taken</summary>
+    [Fact]
+    public async Task Take_FailsBeforeTheYangMoves_TheYangIsWhatItWasAsync()
+    {
+        var part = await GiveStackAsync(5);
+        _player.Player.Gold = 1_000;
+
+        await FluentActions.Awaiting(() => _player.GrantAsync(new PlayerEntity.Grant([], Gold: 30, InUnit: () => throw new InvalidOperationException(), Takes: [(part, 1)], Cost: 400)))
+            .Should().ThrowAsync<InvalidOperationException>();
+
+        (_player.Player.Gold, part.Count).Should().Be((1_000u, (byte)5));
+    }
+
+    [Theory]
+    [InlineData(1_001u, 1, false)] // the yang
+    [InlineData(400u, 6, false)] // more than the stack holds
+    [InlineData(400u, 0, false)]
+    [InlineData(400u, 1, true)] // the same stack twice
+    public async Task Take_OfWhatHeHasNot_ChangesNothingAsync(uint cost, byte take, bool twice)
+    {
+        var quest = NewRewardQuest();
+        var part = await GiveStackAsync(5);
+        _player.Player.Gold = 1_000;
+
+        (await (twice ? TakeAsync(quest, cost, (part, take), (part, take)) : TakeAsync(quest, cost, (part, take)))).Done.Should().BeFalse();
+
+        (_player.Player.Gold, part.Count, quest.State.GetFlag("given")).Should().Be((1_000u, (byte)5, 0));
+    }
+
     // ---- the hand-over of a quest file itself: the counter goes back only when the unit is known not to be written
 
     /// <summary>A quest file whose step wants five of <see cref="VNUM"/>, two of them delivered before, and a stack of three to hand over</summary>

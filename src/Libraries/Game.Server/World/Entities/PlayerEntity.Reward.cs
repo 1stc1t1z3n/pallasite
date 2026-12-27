@@ -23,8 +23,10 @@ public partial class PlayerEntity
     /// at all, so an Undo restores values saved before it ran and never reverses steps. An Undo that throws is logged and the refusal goes on
     /// </param>
     /// <param name="SpendCount">How many of <paramref name="Spend"/> go (at most its stack): all of the item when it is its whole stack</param>
+    /// <param name="Takes">Other stacks of the bag that go, each once, with how many of each</param>
+    /// <param name="Cost">Yang that goes: refused as unavailable when he has less</param>
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
-        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null);
+        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null, IReadOnlyList<(ItemInstance Item, byte Count)>? Takes = null, uint Cost = 0);
 
     /// <summary>Why a grant was not made (nothing was touched), or that it was</summary>
     internal enum GrantOutcome { Granted, NoSpace, Unavailable, TooMuchYang }
@@ -90,20 +92,22 @@ public partial class PlayerEntity
     internal async Task<Granted> GrantAsync(Grant grant)
     {
         var bag = Bag;
-        var spend = grant.Spend;
-        if (!CanReceiveReward || RewardPending || YangBusy ||
-            (spend is not null && (IsHeld(spend) || spend.Window != WindowType.INVENTORY || spend.Position >= bag.Size ||
-                                   !ReferenceEquals(bag.GetItem((ushort)spend.Position), spend) || spend.Count == 0 || grant.SpendCount == 0 || grant.SpendCount > spend.Count)))
+        var spent = new List<(ItemInstance Item, byte Take, byte Had)>(); // how many each had, read before anything is staged
+        if (grant.Spend is { } only) spent.Add((only, grant.SpendCount, only.Count));
+        foreach (var (item, count) in grant.Takes ?? []) spent.Add((item, count, item.Count));
+        if (!CanReceiveReward || RewardPending || YangBusy || Player.Gold < grant.Cost || !spent.TrueForAll(CanGo) || spent.Select(s => s.Item).Distinct().Count() != spent.Count)
         {
             return new Granted(GrantOutcome.Unavailable, false);
         }
 
-        if (grant.Gold > 0 && YangLimit.RefusesAdding(Player.Gold, grant.Gold)) return new Granted(GrantOutcome.TooMuchYang, false);
+        bool CanGo((ItemInstance Item, byte Take, byte Had) s) => !IsHeld(s.Item) && s.Item.Window == WindowType.INVENTORY && s.Item.Position < bag.Size &&
+                                                                  ReferenceEquals(bag.GetItem((ushort)s.Item.Position), s.Item) && s.Take > 0 && s.Take <= s.Had;
 
-        // the spent item is held and its count read before anything is staged: a prize of its own kind must not join its stack, or a
-        // refusal would put back a count that included it
-        var spendCount = spend?.Count ?? 0;
-        if (spend is not null) bag.Mark(spend);
+        if (grant.Gold > 0 && YangLimit.Refuses(Player.Gold, (long)Player.Gold - grant.Cost + grant.Gold)) return new Granted(GrantOutcome.TooMuchYang, false);
+
+        // what is spent is held before anything is staged: a prize of its own kind must not join its stack, or a refusal would put back a count that
+        // included it
+        foreach (var s in spent) bag.Mark(s.Item);
         Action? undo;
         List<ItemInstance> placed;
         List<(ItemInstance Stack, byte Add)> joins;
@@ -113,13 +117,13 @@ public partial class PlayerEntity
         }
         catch
         {
-            if (spend is not null) bag.Unmark(spend); // an exception between the hold and the try below never leaves it held
+            foreach (var s in spent) bag.Unmark(s.Item); // an exception between the hold and the try below never leaves it held
             throw;
         }
 
         if (undo is null)
         {
-            if (spend is not null) bag.Unmark(spend);
+            foreach (var s in spent) bag.Unmark(s.Item);
             return new Granted(GrantOutcome.NoSpace, false);
         }
 
@@ -129,7 +133,7 @@ public partial class PlayerEntity
         foreach (var item in placed) bag.Mark(item);
         foreach (var stack in stacks) bag.Mark(stack);
         RewardPending = true;
-        var committing = false;
+        var (committing, paid) = (false, false);
         try
         {
             using var unit = BeginCommitUnit();
@@ -142,19 +146,20 @@ public partial class PlayerEntity
                 }
 
                 grant.InUnit?.Invoke();
-                if (spend is not null)
+                foreach (var (item, take, had) in spent)
                 {
-                    if (spendCount == grant.SpendCount) QueueItemDelete(spend);
+                    if (had == take) QueueItemDelete(item);
                     else
                     {
-                        spend.Count -= grant.SpendCount;
-                        QueueItem(spend);
+                        item.Count -= take;
+                        QueueItem(item);
                     }
                 }
 
                 foreach (var stack in stacks) QueueItem(stack);
                 foreach (var item in placed) QueueItem(item);
-                Player.Gold += grant.Gold;
+                Player.Gold = Player.Gold - grant.Cost + grant.Gold;
+                paid = true;
                 SavePlayerSnapshot();
                 committing = true;
                 await unit.CommitAsync();
@@ -164,10 +169,10 @@ public partial class PlayerEntity
                 if (WriteWasNotDone(e, committing, unit, "grant"))
                 {
                     undo();
-                    if (spend is not null) spend.Count = spendCount;
+                    foreach (var (item, _, had) in spent) item.Count = had;
                     // only what this grant added: the yang and the experience may have changed while the write was awaited (a flow
                     // behind it is refused with it and takes back its own)
-                    Player.Gold -= Math.Min(Player.Gold, grant.Gold);
+                    if (paid) Player.Gold = (uint)Math.Clamp((long)Player.Gold + grant.Cost - grant.Gold, 0, uint.MaxValue);
                     // read again here, in case the credit itself threw after adding some; after the commit was asked for it is the one measured
                     var added = committing ? experienceAdded : Player.Experience > experienceBefore ? Player.Experience - experienceBefore : 0;
                     if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience -= Math.Min(Player.Experience, added);
@@ -189,25 +194,25 @@ public partial class PlayerEntity
         }
         finally
         {
-            if (spend is not null) bag.Unmark(spend);
+            foreach (var s in spent) bag.Unmark(s.Item);
             foreach (var item in placed) bag.Unmark(item);
             foreach (var stack in stacks) bag.Unmark(stack);
             RewardPending = false;
         }
 
-        if (spend is not null)
+        foreach (var (item, take, had) in spent) // out of the bag first, all of them: the cache below is waited for, and what is gone must not be used meanwhile
         {
-            if (spendCount == grant.SpendCount)
+            if (had != take)
             {
-                RemoveItem(spend);
-                this.SendRemoveItem(spend.Window, (ushort)spend.Position);
-                await spend.DestroyAsync(_cacheManager);
+                this.SendItem(item);
+                continue;
             }
-            else
-            {
-                this.SendItem(spend);
-            }
+
+            RemoveItem(item);
+            this.SendRemoveItem(item.Window, (ushort)item.Position);
         }
+
+        foreach (var (item, take, had) in spent) if (had == take) await item.DestroyAsync(_cacheManager);
 
         if (!CanReceiveReward) return new Granted(GrantOutcome.Granted, false); // left meanwhile: the database has it, the client is gone
         foreach (var stack in stacks) this.SendItem(stack);

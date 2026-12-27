@@ -124,7 +124,7 @@ internal static class ScriptReader
                     i += i + 1 < line.Length && line[i + 1] == '=' ? 2 : 1;
                     tokens.Add(Make(TokenKind.Mark));
                 }
-                else if (c is '{' or '}' or '(' or ')' or '|' or ':' or ',' or '=' or '%')
+                else if (c is '{' or '}' or '(' or ')' or '|' or ':' or ',' or '=' or '%' or '+')
                 {
                     i++;
                     tokens.Add(Make(TokenKind.Mark));

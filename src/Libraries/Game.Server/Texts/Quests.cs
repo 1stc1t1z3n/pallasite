@@ -43,6 +43,10 @@ public static partial class Texts
             "Acaba o que estás a fazer e fala comigo de novo.",
             "Finish what you are doing and talk to me again.");
 
+        public static readonly Text Missing = new("quests.missing",
+            "Não tens contigo o que é preciso.",
+            "You do not have what is needed with you.");
+
         public static readonly Text Close = new("quests.close",
             "Fechar",
             "Close");
