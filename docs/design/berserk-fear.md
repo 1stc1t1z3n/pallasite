@@ -11,7 +11,7 @@ What a skill's row in the operator's table already gives stays there; the server
 | Blessing | defence against plain hits and shots (`RESIST_NORMAL`) | nothing: adding it here would count it twice |
 
 - A direct hit is a plain hit, a shot or a skill's hit (also a magic one), from a player or a monster. Poison and fire are not.
-- A skill's hit does not miss; only its damage is lowered. A hit that misses is shown as a dodge.
+- A skill's hit does not miss; only its damage is lowered. A monster's bolt is its plain hit, although it is dealt as magic damage, so it does miss. A hit that misses is shown as a dodge.
 - Order: after the critical, the piercing hit, the steal and the bonuses of the plain or skill hit, together with the other percent steps, and before the
   mana shield and the cut of a foreign map. So the steal takes its share of the hit itself, and the spirit takes its share of what really arrives.
   A reflected hit is taken from the damage before these steps, as before.

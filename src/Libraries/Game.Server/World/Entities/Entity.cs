@@ -916,7 +916,7 @@ public abstract partial class Entity : IEntity
 
         // Fear (docs/design/berserk-fear.md): the one who holds it is missed by plain hits and shots, and takes less from every direct hit
         var fear = (normal || skill) && this is PlayerEntity fearful ? fearful.FearPercentNow() : 0;
-        if (normal && fear > 0 && Random.Next(1, 101) <= fear)
+        if (fear > 0 && (normal || attacker is MonsterEntity { Bolting: true }) && Random.Next(1, 101) <= fear)
         {
             SendDamageInfo(attacker as PlayerEntity, 0, EDamageFlags.DODGE);
             return 0;
