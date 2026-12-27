@@ -227,6 +227,12 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy of the arena: it counts against <c>Game:Dungeons:MaxArenaCopies</c> and not against the dungeons' <c>MaxCopies</c></summary>
     internal bool ForArena { get; set; }
 
+    /// <summary>A copy that takes horses (a dungeon whose file does not refuse them). A copy of the arena or of a wedding never does</summary>
+    internal bool Horses { get; set; }
+
+    /// <summary>A horse may be ridden and called here: on every map of the world, and in a copy that takes them</summary>
+    internal bool TakesHorses => !IsCopy || Horses;
+
     /// <summary>A copy of a wedding (it counts in its own cap)</summary>
     internal bool ForWedding { get; set; }
 

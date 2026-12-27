@@ -1029,7 +1029,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
         if (IsPolymorphed) return Texts.Polymorph.NotNow;
         // inside a copy, not for the place he keeps for a return while he is in a village
-        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (Map is Pallasite.Game.World.Map { TakesHorses: false } || InMatch) return Texts.Horse.NotHere;
         if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
         var (health, stamina) = hired ? (3, 3) : HorseBars;
         if (health == 0) return Texts.Horse.Dead;
@@ -1226,7 +1226,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (IsPolymorphed) return Texts.Polymorph.NotNow;
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (Dead || Map is null || MountVnum != 0) return Texts.Horse.CannotMount;
-        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (Map is Pallasite.Game.World.Map { TakesHorses: false } || InMatch) return Texts.Horse.NotHere;
         if (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0) return Texts.Horse.Dead;
         if (CalledHorse is not null) return Texts.Horse.Here;
         if (HitClock < _callAgainAt) return Texts.Horse.CallWait;
@@ -3125,7 +3125,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         if (CalledHorse is { } called)
         {
             // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
-            if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            if (called.Map != Map || Map is Pallasite.Game.World.Map { TakesHorses: false } || InMatch) DismissHorse();
             else if (HitClock >= _horseDiesAt)
             {
                 var starved = HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0;
@@ -4259,8 +4259,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal bool CanKeepTrade => Map is not null && CanReceiveReward && !YangBusy;
 
     /// <summary>Alive, not leaving, this session the live one and the queue taking writes: what a quest reward needs</summary>
-    internal bool CanReceiveReward =>
-        !Dead && !LeftTheGame && WarpTo is null && !_handedOver && !_exiting && !_deadLettered &&
+    internal bool CanReceiveReward => !Dead && SessionGoesOn;
+
+    /// <summary>Dead or alive: not leaving, this session the live one and the queue taking writes</summary>
+    private bool SessionGoesOn =>
+        !LeftTheGame && WarpTo is null && !_handedOver && !_exiting && !_deadLettered &&
         !ConnectionClosed && (_writeBehind is null || _writeBehind.Accepting && _writeBehind.IsCurrent(_session));
 
     /// <summary>A quest reward waits for the database: no other is given meanwhile</summary>
@@ -4300,8 +4303,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
 
     /// <summary>The old list of a trade, kept for the dungeon entry until it asks <see cref="WhyNot"/> and for the parity test: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
-    internal bool CanStartTrade =>
-        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
+    internal bool CanStartTrade => CanKeepTrade && NoWindowOpen;
+
+    private bool NoWindowOpen => Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
 
     /// <summary>Trades done in memory whose write the database has not decided yet: nothing the trade gave is spent meanwhile</summary>
     internal int PendingTrades { get; set; }
