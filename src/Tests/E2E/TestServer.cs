@@ -369,6 +369,23 @@ public sealed class TestServer : IAsyncLifetime
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(_dataDir, proto));
         }
 
+        await StartHostAsync();
+        StartupTime = stopwatch.Elapsed;
+    }
+
+    /// <summary>Stops the server and starts it again on the same data folder and database. Bots of before are gone with it</summary>
+    public async Task RestartAsync()
+    {
+        await StopHostAsync();
+        _host!.Dispose();
+        _host = null;
+        _sessions.Clear();
+        _stopped = false;
+        await StartHostAsync();
+    }
+
+    private async Task StartHostAsync()
+    {
         using var cts = new CancellationTokenSource(StartTimeout);
         for (var attempt = 1; ; attempt++)
         {
@@ -398,8 +415,6 @@ public sealed class TestServer : IAsyncLifetime
         // (SimulationThread.RunAsync runs work inline while no tick runs) and race the tick that starts meanwhile
         var simulation = _host!.Services.GetRequiredService<SimulationThread>();
         while (!simulation.IsRunning) await Task.Delay(5, cts.Token);
-
-        StartupTime = stopwatch.Elapsed;
     }
 
     /// <summary>

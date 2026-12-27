@@ -16,6 +16,9 @@ public sealed partial class QuizService
 {
     private const int WarnSeconds = 15, JudgeSeconds = 25, MoveSeconds = 30;
 
+    // the walk to the stands is shared out over ticks: each one is shown again to everybody near, too much for one tick with a full hall
+    private const int MovedPerTick = 20;
+
     /// <summary>The question that is being asked. A skip or the end drops it, so it can never judge anything afterwards</summary>
     internal sealed class Asked(QuizQuestion question, long at)
     {
@@ -25,7 +28,7 @@ public sealed partial class QuizService
         public bool Warned { get; set; }
         public bool Judged { get; set; }
 
-        /// <summary>Who was in the hall on the wrong ground at the judging</summary>
+        /// <summary>Who was in the hall on the wrong ground at the judging and still waits to be moved to the stands</summary>
         public List<uint> Wrong { get; } = [];
     }
 
@@ -81,7 +84,7 @@ public sealed partial class QuizService
         if (asked.Judged && seconds >= MoveSeconds)
         {
             MoveToTheStands(run, asked.Wrong);
-            run.Asking = null;
+            if (asked.Wrong.Count == 0) run.Asking = null; // until the last one stands outside, no new question
         }
     }
 
@@ -115,9 +118,12 @@ public sealed partial class QuizService
     private void MoveToTheStands(Run run, List<uint> wrong)
     {
         var world = services.GetRequiredService<IWorld>();
-        foreach (var id in wrong)
+        for (var moved = 0; moved < MovedPerTick && wrong.Count > 0; moved++)
         {
-            if (world.GetPlayerByPid(id) is not PlayerEntity player || player.Map != run.Hall) continue;
+            var id = wrong[^1];
+            wrong.RemoveAt(wrong.Count - 1);
+            // gone, on his way out or dead while he waited: left where he is
+            if (world.GetPlayerByPid(id) is not PlayerEntity { Dead: false, WarpTo: null } player || player.Map != run.Hall) continue;
             var stands = Options.Stands[RandomNumberGenerator.GetInt32(Options.Stands.Count)];
             var (x, y) = DungeonManager.Corner(run.Hall, stands.X, stands.Y);
             player.PlaceAt(x + RandomNumberGenerator.GetInt32(stands.Width * 100), y + RandomNumberGenerator.GetInt32(stands.Height * 100));

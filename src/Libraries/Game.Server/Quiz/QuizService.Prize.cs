@@ -96,9 +96,16 @@ public sealed partial class QuizService
             prize.Vnum, winners.Count);
         // each grant takes its place in the bag and marks the account at once, on this tick; only the writes are waited for
         var given = await Task.WhenAll(winners.Select(w => PayAsync(run, w.Key, w.Value, prize)));
-        var done = given.Count(x => x);
+        var missed = winners.Keys.Where((_, i) => !given[i]).ToList();
+        var done = winners.Count - missed.Count;
         logger.LogInformation("Quiz {Event}: the prize reached {Done} of {Winners} players", run.Id, done, winners.Count);
-        staff.SendText(Texts.Quiz.Given, done, winners.Count - done);
+        staff.SendText(Texts.Quiz.Given, done, missed.Count);
+        // the same prize waits for who did not get it, unless the run moved on while it was being written
+        if (missed.Count > 0 && Current == run && run is { Pending: null, Asking: null, EndingAt: null })
+        {
+            run.Pending = prize with { Winners = missed };
+            staff.SendText(Texts.Quiz.ConfirmAgain);
+        }
     }
 
     private Text? WhyNoPrize()
