@@ -326,20 +326,21 @@ The short name in the Source column is a link to the page.
 | Marriage: the lovers' items | six items that work for the two | [marriage] | none (M6) | MISSING |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
-| Special items of features we lack | fugitive's cape (shown rank 0 in fights), emotion mask, language ring, orc stubbornness | no public source | none: the emotion, language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
+| Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
+| Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
 
 ## Count by state
 
 | State | Rows |
 |---|---:|
-| PROVEN | 37 |
+| PROVEN | 38 |
 | CONFIRMED | 77 |
 | TESTED | 50 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
 | MISSING | 12 |
 | UNKNOWN | 10 |
-| All | 216 |
+| All | 217 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -355,6 +356,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
+[emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience

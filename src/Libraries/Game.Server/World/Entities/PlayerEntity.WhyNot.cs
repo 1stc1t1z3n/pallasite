@@ -47,6 +47,9 @@ internal enum Activity
 
     /// <summary>Starting a dig, and every tick of a dig: nothing else may be open, and not in the saddle</summary>
     Dig,
+
+    /// <summary>An emotion for two (kiss, slap): the list of the trade, the saddle and a duel too</summary>
+    Emote,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
@@ -142,8 +145,8 @@ public partial class PlayerEntity
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (InMatch) return new Refusal(Reason.Match);
-        if (Hidden && what is Activity.Trade or Activity.OpenShop) return new Refusal(Reason.Hidden);
-        if (MountVnum != 0 && what is Activity.Trade or Activity.OpenShop or Activity.Storage or Activity.Visit or Activity.Fish or Activity.Dig) return new Refusal(Reason.Mounted);
+        if (Hidden && what is Activity.Trade or Activity.OpenShop or Activity.Emote) return new Refusal(Reason.Hidden);
+        if (MountVnum != 0 && what is Activity.Trade or Activity.OpenShop or Activity.Storage or Activity.Visit or Activity.Fish or Activity.Dig or Activity.Emote) return new Refusal(Reason.Mounted);
         if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);
         if (what is Activity.OpenShop)
@@ -162,7 +165,8 @@ public partial class PlayerEntity
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
         // last for a trade: a player who is in one already is told that, not the fight
-        if (what is Activity.Trade && SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
+        if (what is Activity.Emote && InDuel) return new Refusal(Reason.Duel);
+        if (what is Activity.Trade or Activity.Emote && SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
         if (what is Activity.Arena or Activity.Marry)
         {
             // what a match asks, and the others do not all ask (a place in a copy is asked by the arena service, which sees the places)
