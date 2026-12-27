@@ -28,6 +28,12 @@ internal static class DungeonCheck
             if (file.Name is null)
                 report.Warn(name, "/name", ContentCodes.MissingField, $"name is missing: players will read \"{file.NameIn(Pallasite.API.Language.En)}\", made from the id; give the name in pt and en");
 
+            for (var i = 0; i < file.PhaseList.Count; i++)
+            {
+                if (file.PhaseList[i].Smiths is { Materials: false, Yang: false })
+                    report.Warn(name, $"/phases/{i}/smiths", ContentCodes.BadValue, $"phases[{i}]: with materials and yang both off the smith raises a piece for nothing");
+            }
+
             if (good.FirstOrDefault(g => g.File.Id == file.Id) is { File: not null } sameId)
             {
                 report.Error(name, "/id", ContentCodes.DuplicateId, $"the id {file.Id} is in {sameId.Name} already: this file is left out");

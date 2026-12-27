@@ -82,9 +82,155 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
             if (monsters.GetMonster(npc) is null) throw new FatalLoadException($"alchemist.json: the NPC {npc} is not a monster of the table");
         }
 
+        if (File.Crystal is { } crystal)
+        {
+            if (items.GetItem(crystal.Item) is not { } proto || !proto.IsType(EItemType.BLEND) || (proto.Flags & Inventory.StackableFlag) == 0)
+                throw new FatalLoadException($"alchemist.json: crystal.item {crystal.Item} is not an item of the type BLEND that stacks");
+        }
+
         foreach (var (npc, item, yang) in AlchemistRules.CheapFragments(File, shops, items.GetItem))
         {
             logger.LogWarning("alchemist.json: the keeper {Npc} sells the item {Item}, which the Alchemist takes: a fragment would cost {Yang} yang", npc, item, yang);
+        }
+    }
+
+    /// <summary>The affect of a running crystal, as the client knows it</summary>
+    internal const uint CrystalAffect = 531;
+
+    /// <summary>His own hands free and the level, for everything he does; false and a line to him otherwise</summary>
+    private bool MayDeal(PlayerEntity p)
+    {
+        // Activity.Sort: both mean "his own bag, nobody else in it"; if sorting is ever loosened, the Alchemist needs an activity of his own
+        if (p.WhyNot(Activity.Sort) is { } why)
+        {
+            if (why.Text is { } text) p.SendText(text);
+            return false;
+        }
+
+        return p.GetPoint(EPoint.LEVEL) >= File.PlayerLevel || Refuse(p, Texts.Dismantle.TooLow, File.PlayerLevel);
+    }
+
+    private static bool Near(PlayerEntity p, uint npc, IMap map) =>
+        ReferenceEquals(p.Map, map) && p.NearbyEntities.Any(e => e is MonsterEntity && e.EntityClass == npc && ReferenceEquals(e.Map, map) &&
+                                                                 p.DistanceTo(e) <= ItemGiveHandler.GIVE_MAX_DISTANCE);
+
+    private int Roll() => Roller?.Invoke(0, 100) ?? RandomNumberGenerator.GetInt32(0, 100);
+
+    /// <summary>
+    /// He said yes to a crystal: everything is looked at again, then the fragments and the yang go and, on the first try or by chance,
+    /// the crystal comes, with the mark of the first try, in one write unit. A refusal costs nothing
+    /// </summary>
+    /// <param name="tried">whether this character has tried before</param>
+    internal async Task MakeCrystalAsync(PlayerEntity p, uint npc, IMap map, bool tried, Action mark, Action unmark)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (File.Crystal is not { } crystal) return;
+        if (!Near(p, npc, map))
+        {
+            p.SendText(Texts.Digging.Busy);
+            return;
+        }
+
+        if (!MayDeal(p)) return;
+
+        var spend = new List<(ItemInstance Stack, byte Count)>();
+        var left = crystal.Fragments;
+        var bound = false;
+        foreach (var stack in p.Inventory.Items.OfNumber(File.Fragment).Where(i => i.Window == WindowType.INVENTORY && i.Position < p.Bag.Size && !p.IsHeld(i))
+                     .OrderBy(i => i.Position))
+        {
+            if (left == 0) break;
+            var take = (byte)Math.Min(left, stack.Count);
+            spend.Add((stack, take));
+            bound |= stack.Bound;
+            left -= take;
+        }
+
+        if (left > 0 || p.Player.Gold < crystal.Yang)
+        {
+            p.SendText(Texts.Crystal.NotEnough, crystal.Fragments, crystal.Yang);
+            return;
+        }
+
+        // room for whatever strength comes, asked before the roll: a full bag costs nothing and re-rolls nothing
+        var proto = items.GetItem(crystal.Item)!;
+        foreach (var strength in crystal.Strengths)
+        {
+            var any = items.CreateItem(proto, 1);
+            any.Sockets = AlchemistRules.CrystalFields(strength.Percent, crystal.Seconds);
+            any.Bound = bound;
+            if (p.HasRoomFor(any)) continue;
+            p.SendText(Texts.Crystal.NoRoom);
+            return;
+        }
+
+        ItemInstance? made = null;
+        if (!tried || Roll() < crystal.Chance)
+        {
+            made = items.CreateItem(proto, 1);
+            made.Sockets = AlchemistRules.CrystalFields(AlchemistRules.Strength(crystal, Roll()), crystal.Seconds);
+            made.Bound = bound;
+        }
+
+        var percent = made?.Sockets[1] ?? 0;
+        PlayerEntity.Granted granted;
+        using (var move = MoveScope.BeginWithLines(MoveReason.Crystal))
+        {
+            try
+            {
+                granted = await p.PayForCrystalAsync(spend, (uint)crystal.Yang, made, mark, unmark);
+            }
+            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+            {
+                p.SendText(Texts.Digging.NotSaved);
+                throw;
+            }
+        }
+
+        if (p.LeftTheGame) return;
+
+        if (!granted.Done) p.SendText(Texts.Digging.Busy);
+        else if (made is null) p.SendText(Texts.Crystal.Failed);
+        else p.SendText(Texts.Crystal.Made, percent);
+    }
+
+    /// <summary>
+    /// A crystal used from the bag: one of its pile goes and its share runs for its time, both in one write. Refused and kept: the level,
+    /// fields that are not a crystal's, or one that runs already
+    /// </summary>
+    internal async Task UseCrystalAsync(PlayerEntity p, ItemInstance item)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(item);
+        if (File.Crystal is not { } crystal || p.Dead || p.CrystalInUse || item.Window != WindowType.INVENTORY) return;
+        if (p.GetPoint(EPoint.LEVEL) < File.PlayerLevel)
+        {
+            p.SendText(Texts.Dismantle.TooLow, File.PlayerLevel);
+            return;
+        }
+
+        var (kind, percent, seconds) = (item.Sockets[0], item.Sockets[1], Math.Min(item.Sockets[2], crystal.Seconds));
+        if (kind != (int)EApplyType.ENERGY || seconds <= 0 || !crystal.Strengths.Exists(s => s.Percent == percent))
+        {
+            p.SendText(Texts.Items.NoEffectYet);
+            return;
+        }
+
+        if (p.HasAffect(CrystalAffect))
+        {
+            p.SendText(Texts.Items.EffectAlreadyActive);
+            return;
+        }
+
+        p.CrystalInUse = true;
+        try
+        {
+            await p.UseOneAsync(item, [.. p.AffectsToSave(), new AffectData(CrystalAffect, (byte)EApplyType.ENERGY, percent, 0, seconds, 0)]);
+            if (!p.LeftTheGame) p.AddAffect(CrystalAffect, EApplyType.ENERGY, percent, 0, seconds, 0);
+        }
+        finally
+        {
+            p.CrystalInUse = false;
         }
     }
 
@@ -93,14 +239,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(piece);
-        // Activity.Sort: both mean "his own bag, nobody else in it"; if sorting is ever loosened, the Alchemist needs an activity of his own
-        if (p.WhyNot(Activity.Sort) is { } why)
-        {
-            if (why.Text is { } text) p.SendText(text);
-            return false;
-        }
-
-        if (p.GetPoint(EPoint.LEVEL) < File.PlayerLevel) return Refuse(p, Texts.Dismantle.TooLow, File.PlayerLevel);
+        if (!MayDeal(p)) return false;
 
         // in his bag: not worn, not dropped, not given away, not held
         if (piece.PlayerId != p.Player.Id || piece.Window != WindowType.INVENTORY || piece.Position >= p.Bag.Size ||
@@ -135,8 +274,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
     internal async Task DismantleAsync(PlayerEntity p, uint npc, IMap map, AskedPiece asked)
     {
         ArgumentNullException.ThrowIfNull(p);
-        var near = ReferenceEquals(p.Map, map) && p.NearbyEntities.Any(e => e is MonsterEntity && e.EntityClass == npc && ReferenceEquals(e.Map, map) &&
-                                                                           p.DistanceTo(e) <= ItemGiveHandler.GIVE_MAX_DISTANCE);
+        var near = Near(p, npc, map);
         var piece = p.Inventory.Items.FirstOrDefault(i => i.Id == asked.Id);
         if (!near || piece is null || !asked.IsStill(piece))
         {
@@ -151,7 +289,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
     internal async Task ExchangeAsync(PlayerEntity p, ItemInstance piece)
     {
         var band = AlchemistRules.BandOf(File, AlchemistRules.LevelOf(items.GetItem(piece.ItemId)!))!;
-        var amount = AlchemistRules.Amount(File, band, Roller?.Invoke(0, 100) ?? RandomNumberGenerator.GetInt32(0, 100));
+        var amount = AlchemistRules.Amount(File, band, Roll());
         ItemInstance[] made = amount > 0 ? [items.CreateItem(items.GetItem(File.Fragment)!, (byte)amount)] : [];
         PlayerEntity.Granted granted;
         using (var move = MoveScope.BeginWithLines(MoveReason.Dismantled))

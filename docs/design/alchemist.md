@@ -1,6 +1,6 @@
 # The Alchemist: old equipment into Energy Fragments
 
-Status: **built** (AL-1; the Energy Crystal is not). Owner of the code: `gameplay-engineer`. Section 7 of [client-systems.md](client-systems.md) has the energy bar and the crystal's effect (F2-13); this page is the person, and what he does with old pieces.
+Status: **built** (AL-1, the old pieces; AL-2, the Energy Crystal, section 7). Owner of the code: `gameplay-engineer`. Section 7 of [client-systems.md](client-systems.md) has the energy bar; this page is the person, what he does with old pieces, and the crystal.
 
 Every number says where it is from:
 
@@ -44,14 +44,14 @@ He is not the guild's Alchemist, who smelts ore (en `Alchemist (Guilds)`; ours i
 
 ## 2. What we build
 
-Only the exchange of old pieces. The crystal comes with F2-13, because without its effect it would be an item that does nothing.
+The exchange of old pieces, in this section; the crystal and its effect in section 7.
 
 1. The player drags one piece onto the Alchemist (`ItemGive`, CG 83, exists).
 2. **He asks** (our choice: the piece cannot be brought back). One page: the name of the piece with its +, that it is destroyed, that it may give nothing. "Desfazer" and "Agora não"; Esc is "Agora não".
 3. The server checks everything again, rolls once, and in one write the piece goes and the fragments come.
 4. He says the result: how many, or that nothing was left.
 
-A click on him goes on opening his shop, if the realm gives him one.
+A click on him opens his talk about the crystal (section 7); his shop, if the realm gives him one, is then a line of the same menu. Without a crystal in the file, the click opens the shop as before.
 
 ### The amounts (our choice)
 
@@ -164,3 +164,52 @@ No packet changes, so no byte test.
 30 %) and the shares of the five strengths have no public page.
 
 **Open**, for whoever may read the original's behaviour: the true tables by level, and whether he asks before he destroys. Neither stops AL-1.
+
+## 7. The Energy Crystal (AL-2)
+
+### Rules
+
+| Subject | Rule | Source |
+|---|---|---|
+| Price | 30 fragments, from any piles of the bag, and 1,000 yang | de `Energiekristall`, en `Energy System` |
+| The first try of a character | Always works. It is remembered with him | de `Energiekristall`, en `Energy System` |
+| Later tries | 30 %. A failure takes the fragments and the yang | the loss: hu, nl, pl (section 1). The 30 %: **our choice** |
+| Strength | 1, 3, 5, 7 or 10 % | de `Energiekristall` |
+| How often each | 5, 10, 45, 25 and 15 of 100 | **our choice** |
+| Time | 2 hours, in the game only | en `Energy System`, de `Energiekristall` |
+| Level | 35, to make and to use | en `Energy System` |
+| Piles | Crystals of one strength and time stack, to 200; other strengths never | de `Energiekristall` |
+| A second one while one runs | Refused with a text, and not used up | **our choice** (no page says) |
+| The pieces that count | Body, head, shoes, bracelet, weapon, necklace, earrings, shield | **our choice** |
+| What counts of them | The bonuses 1 to 5. Not the 6th and 7th, the item's own values, stones or costumes | **our choice** |
+| The sum | The share is of the sum of each kind over the pieces, the fraction cut towards zero: 5 and 5 at 10 % give +1, one 5 alone gives 0 | **our choice** |
+| Worn changes | Count at once. At the end all of it is taken away. The limits of the game's bonuses (the speeds, the soft cap of the critical and piercing hits) apply after the share; a bonus with no limit (the strong-against ones) has none with the crystal either | **our choice** |
+| What the item carries | Three fields, set when it is made: the kind of bonus (energy, 82), the strength in percent, the time in seconds | **our choice** |
+
+The client gets the ordinary `AffectAdd` (affect 531, point 128) and `AffectRemove`; no new packet. The time left is saved with the other affects and goes on after a logout or a death.
+
+### What the server checks and writes
+
+- **Making:** on the answer, the person (map and reach), nothing else going on, the level, the fragments, the yang, and room for a crystal of any strength, all before the roll. Then one write unit: the fragments, the yang, the mark of the first try and the crystal. A refused write changes none of them.
+- **Using:** the level, the three fields (a strength the file does not list does nothing and the item stays; the time is at most the file's), no crystal running. One write: one crystal of the pile and the affect.
+- **The effect:** worked out when it starts, ends, or what is worn changes. Never on a hit.
+- **Piles:** an item of the type `BLEND` stacks with one that has the same three fields. Every other item with fields stays alone.
+
+### Texts
+
+| Key | PT-PT | EN |
+|---|---|---|
+| `label` | Cristal de energia | Energy crystal |
+| `offer` | Por {0} fragmentos de energia e {1} yang faço-te um cristal. | For {0} energy fragments and {1} yang I will make you a crystal. |
+| `first_sure` | O primeiro sai sempre bem. | The first one always comes out right. |
+| `may_fail` | Pode falhar, e então perdes os fragmentos e o yang. | It may fail, and then the fragments and the yang are lost. |
+| `yes` | Fazer o cristal | Make the crystal |
+| `made` | Aqui tens: um cristal de {0}%. | Here you are: a crystal of {0}%. |
+| `failed` | O cristal desfez-se. Perderam-se os fragmentos e o yang. | The crystal broke apart. The fragments and the yang are lost. |
+| `not_enough` | Precisas de {0} fragmentos de energia e {1} yang. | You need {0} energy fragments and {1} yang. |
+| `no_room` | Não tens espaço para o cristal. | You have no room for the crystal. |
+
+### Tests
+
+`AlchemistRulesTests` (the share, cut towards zero and of a negative sum; the strengths; the file's faults), `ItemDropPersistenceTests` (a refused making), `EnergyCrystalTests` (headless: the first try and a failure across a relog; refusals; the effect, a piece taken off, a relog and the end; forged fields; piles on pickup, drag, split, sort, storage and trade).
+
