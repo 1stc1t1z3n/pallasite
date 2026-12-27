@@ -223,6 +223,87 @@ duration   = number ( "second" | "minute" | "hour" | "day" ) [ "s" ]
 The arguments of each first word are those of the tables above. Whoever writes a quest does not need
 this page: [writing-quests.md](../../docs/Guides/writing-quests.md) has a first quest line by line, the words in one table and three more examples, and a test compiles them (PR 1).
 
+### 3.10 Proposal: quests of a season
+
+**Not built.** It waits for the named periods of the realm's options (`Game:Periods:Dates`: a name with a start and an end). A script names a period and never holds a date, as it never
+holds a coordinate: the same script serves every year, and the operator changes the dates.
+
+```
+quest night_lanterns "As Lanternas da Vila" | "The Village Lanterns"
+
+npc guard = 20354
+monster wolf = 102
+item wax = 30028          // stands for an item that only quests use
+item potion = 27001
+period feast = "halloween"
+
+start {
+    from guard
+    level 10
+    during feast and 3 days after
+    each time
+    offer {
+        guard: "As lanternas estão quase sem cera. Trazes-me {count:wax} pedaços? Os lobos roubaram-na." | "The lanterns are almost out of wax. Will you bring me {count:wax} pieces? The wolves stole it."
+    }
+}
+
+step gather {
+    goal wax: bring 5 wax to guard "Cera para o Guarda" | "Wax for the Guard"
+    drop wax from wolf 20% up to 5 during feast
+
+    on talk guard {
+        if done {
+            finish {
+                yang 5000
+                item 5 potion
+            }
+            guard: "Esta noite ninguém anda às escuras." | "Nobody walks in the dark tonight."
+        } else if feast is on {
+            guard: "Ainda faltam {left:wax}." | "There are {left:wax} to go."
+        } else {
+            guard: "A festa acabou e os lobos já não têm cera. Se tens a que falta, ainda a aceito." | "The feast is over and the wolves have no more wax. If you have what is missing, I still take it."
+        }
+    }
+}
+```
+
+| Word | Meaning |
+|---|---|
+| `period feast = "halloween"` | At the top: a name for a period of the options, as `place` is one for a place. In capitals or not, as there |
+| `during feast` | In `start`: offered only while the period is on. The arrow, the talk and the line of a quest that comes `by itself` are there from its start and gone at its end (looked at once a second, as today). Accepting asks again, so a page left open over the end begins nothing. `otherwise "..." \| "..."` after it is what the person says outside, as after `level` |
+| `during feast and 3 days after` | The same, and whoever is still in the middle three days after the end is out of it. Also in `hours` |
+| `each time "..." \| "..."` | In the place of `once`: once in each period, so again next year. The text, which may be left out, is what he reads until then. `daily` with `during` is instead a quest of each day of the feast |
+| `drop wax from wolf 20% up to 5 during feast` | Falls only while the period is on, whatever the step still allows |
+| `if feast is on`, `{left:feast}` | A condition as any other, and how long the period still lasts |
+
+**Who is in the middle at the end keeps his quest.** The period closes the door, not the room: what he did counts, he may hand in what he holds and he is paid. Nobody loses an evening's work to a
+clock he was not shown. That alone leaves someone with 3 pieces of wax in a quest that he cannot end, with a line in his quest page all year. So a quest may close with `and 3 days after`: then he is
+as if he had not begun (`go start`), and reads one line of the server that says so. It is the time of a `limit`, for the whole quest: it goes on while he is away, it is looked at when he comes back and before
+anything counts or is paid, and a payment that was already asked for is finished. Nothing is taken from his bag; what is left counts next year, up to what the goal asks. What a `pay` on
+the way gave stays given.
+
+**Hunts** (3.5.1) take `during` too, in their `start`, for the whole row: a hunt that was chosen is finished as above, and the next one does not come once the period is over.
+
+**Once in each period** saves the moment he accepted (`round_at`). The round is an old one when the period, as the options have it now, began after that moment. Only then is a finished quest
+offered again, and only then are the payments on the way open again: who gives up and accepts once more in the same period is not paid them twice. So moving the *end* opens nothing, a restart opens
+nothing, and next year's dates open it. Moving the *start* to after somebody accepted does open it for him: the page of the options has to say that. Who is still in the middle of last year's round goes on with it. The limits
+are those of a `daily` quest: none gets looser because a period is short.
+
+**A drop for the quest or for everybody.** `drop ... during` falls only for who is in the step and is bound to him. An item that everybody may find, trade and bring is a drop of the period itself (`Game:Periods:Drops`), and the
+script only has the `bring`. One item cannot be both: the check already refuses a quest drop that the realm drops too, and the drops of the periods are among those.
+
+**What the check says.** At the start and in `--check-quests` with the realm's options, as for places:
+
+- a period that the options do not have, with the names they have. A period of last year stays in the options with its old dates: the quest rests, and is no fault;
+- `each time` without `during`, or together with `once`, `daily` or `repeats`;
+- a step that needs a `drop ... during` to be done, in a quest that has no `after`: a warning, because at the end somebody stays in it for good.
+
+No shipped quest names a period, because no period is configured by default and an unknown one stops the start. The example is for the guide.
+
+**What it takes.** The script holds the start and the end of its period from the start of the server, and compares them with the clock: two numbers for a kill, no allocation, nothing asked of the options on the tick. One time more is saved
+(`round_at`), and only by `each time`. The dry run gets `period feast on` and `period feast over`. Tests: offered, gone and offered again with a clock that is moved; the page open over the end; who is in the middle at the end, after three days, online and away; the last kill and the end in one tick; a drop
+on each side of the end; a second year; giving up and accepting again in one period; an unknown name. Size M; with a review by the `security-engineer`, because it opens a prize again.
+
 ## 4. Safety
 
 **What a script can reach.** Only the words above. It has no files, no network, no database, no reflection, no command, no other player, no packet. There is nothing to close because nothing is open.
@@ -740,6 +821,7 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | 9* | `finish`/`pay` that also take yang (`cost`), `read` (the closed list of the realm's files that a script may take numbers from), `input`, `was ... when`. The horse's first test and the Soul Stone move | M | Their E2E tests, unchanged |
 | 10* | `ride` and `hunt` goals in the saddle, `on dismount`, `on placed`, `on logout`. The horse's training moves | L | Its E2E tests, unchanged |
 | 11* | The Biologist moves; `BiologistQuest`, `BiologistFile` and `biologist.json` go | L | Its E2E tests, unchanged; every state a player can be saved in plays on, bonuses included |
+| 12* | **Proposed** (3.10): `period`, `during`, `each time`, `drop ... during`, `is on`. After the named periods of the options are in `main` | M | The tests that 3.10 names |
 
 ## 11. Every quest moves
 
