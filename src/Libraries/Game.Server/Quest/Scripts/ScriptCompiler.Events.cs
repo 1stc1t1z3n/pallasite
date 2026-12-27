@@ -474,14 +474,19 @@ internal sealed partial class ScriptCompiler
                         else experience = amount;
                         break;
                     case "item":
-                        var count = w.Number("how many", 1, 255);
+                        var count = w.Peek?.Kind == TokenKind.Word ? 1 : w.Number("how many", 1, 255);
                         var item = w.Next("the name of the item");
                         var numbers = Known(_items, item, "item");
                         var whom = w.Peek;
                         var (classes, paths) = For(w);
                         if (numbers.Length == 1) items.Add(new ItemDef(numbers[0], (byte)count, classes, paths));
                         else if (classes.Length > 0) throw new ScriptFault(whom, ContentCodes.BadValue, $"'{item.Text}' is already another item for each class: leave 'for' out.");
-                        else items.AddRange(numbers.Select((n, i) => new ItemDef(n, (byte)count, [ClassNames[i]], [])));
+                        else
+                        {
+                            foreach (var of in numbers.Select((n, i) => (Item: n, Class: i / PathNames.Length, Path: PathNames[i % PathNames.Length])).GroupBy(x => (x.Class, x.Item)))
+                                items.Add(new ItemDef(of.Key.Item, (byte)count, [ClassNames[of.Key.Class]], of.Count() == PathNames.Length ? [] : [.. of.Select(x => x.Path)]));
+                        }
+
                         break;
                     case "set" or "add":
                         sets.Add(Set(word, w));

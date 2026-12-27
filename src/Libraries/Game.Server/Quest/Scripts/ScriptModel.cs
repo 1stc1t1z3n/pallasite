@@ -11,7 +11,7 @@ internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? By
 /// <summary>What stands in a place of a text: a number, or another text</summary>
 internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
 {
-    /// <summary>The name of an item that is another one for each class</summary>
+    /// <summary>The name of an item that is another one for each class and path: four times <c>none, a, b</c></summary>
     public uint[]? Item { get; init; }
 }
 
@@ -50,8 +50,8 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
 internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring }
 
 /// <param name="Flag">The saved name that counts it, or null for a talk</param>
-/// <param name="Npc">Whom to talk to, or whom to bring the <paramref name="Item"/> to</param>
-internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint Npc, string TextKey, uint Item = 0);
+/// <param name="Npcs">Whom to talk to (one person, who may have several numbers), or whom to bring the <paramref name="Item"/> to</param>
+internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint[] Npcs, string TextKey, uint Item = 0);
 
 internal sealed class ScriptStep
 {
@@ -62,7 +62,6 @@ internal sealed class ScriptStep
     /// <summary>What falls for this player only, while he is in the step</summary>
     public List<DropDef> Drops { get; } = [];
 
-    public uint BackNpc { get; set; }
     public string? BackKey { get; set; }
     public string? BackName { get; set; }
 
@@ -86,7 +85,6 @@ internal sealed class ScriptDefinition
     public required TextPair Title { get; init; }
     public required IReadOnlyDictionary<string, uint[]> Names { get; init; }
     public required string From { get; init; }
-    public required uint FromNpc { get; init; }
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }

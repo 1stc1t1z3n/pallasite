@@ -12,7 +12,7 @@ internal sealed class GameMarkNames(IItemManager? items, IMonsterManager? monste
         var name = kind switch
         {
             MarkKind.Item => items?.GetItem(vnum)?.TranslatedName,
-            MarkKind.Monster => monsters?.GetMonster(vnum)?.TranslatedName,
+            MarkKind.Monster or MarkKind.Npc => monsters?.GetMonster(vnum)?.TranslatedName,
             _ => null,
         };
         return string.IsNullOrEmpty(name) ? null : name;

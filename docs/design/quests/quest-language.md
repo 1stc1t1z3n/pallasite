@@ -81,12 +81,12 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | Word | Example | Meaning |
 |---|---|---|
 | `quest` | `quest sino_03 "..." \| "..."` | The id (the name of the file) and the title. First line |
-| `npc`, `monster`, `item` | `monster prey = 105, 109` | A name for a number of the tables. A monster may be several kinds |
+| `npc`, `monster`, `item` | `monster prey = 105, 109` | A name for a number of the tables. A monster may be several kinds, and a person have several numbers (another guardian in each kingdom) |
 | `boss` | `boss old_grey = 107` | A monster that this quest puts in the world itself (3.6). An ordinary 107 is not `old_grey` |
 | `place` | `place mill = "old_mill"` | A place by its name in the realm's options (`Game:Quests:Places`: map, x, y, radius, whether a quest may move a player there). A script never holds a coordinate |
 | `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server |
 | `text` | `text wait = "..." \| "..."` | A text used more than once |
-| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `else`). Every case must be there |
+| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `else`). Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
 | `saved` | `saved tries number 0 to 9` | A variable that is kept (3.3) |
 | `counter`, `full`, `busy` | `busy "..." \| "..."` | The counter of the quest page; what is said with a full bag, and when the player cannot do it now. Without them, the server's own lines |
 | `piece`, `use` | `use "common"` | Reusable pieces (3.7) |

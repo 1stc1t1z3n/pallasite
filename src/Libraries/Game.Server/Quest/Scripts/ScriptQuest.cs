@@ -47,12 +47,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     public override void Init()
     {
         foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Append(script.From).Distinct(StringComparer.Ordinal))
-            RegisterNpcClickEvent(name, script.Names[name][0], (_, vid) => TalkAsync(name, vid), _ => Answers(name));
+            foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name));
 
         var goals = script.Steps.SelectMany(s => s.Goals).ToArray();
         if (goals.Any(g => g.Kind == GoalKind.Kill)) RegisterEvent(QuestEventKind.Kill, KilledAsync, e => !e.Called && Asks(e.Id) is not null);
-        foreach (var (name, npc) in script.Steps.SelectMany(s => s.Talks.Keys).Distinct(StringComparer.Ordinal).Select(n => (n, script.Names[n][0])))
-            if (goals.Any(g => g.Kind == GoalKind.Bring && g.Npc == npc)) RegisterNpcGiveEvent(name, npc, (_, item, _) => HandOverAsync(name, npc, item), (_, item, _) => Wants(npc, item.ItemId) is not null);
+        foreach (var (name, npc) in script.Steps.SelectMany(s => s.Talks.Keys).Distinct(StringComparer.Ordinal).SelectMany(n => script.Names[n].Select(v => (n, v))))
+            if (goals.Any(g => g.Kind == GoalKind.Bring && Array.IndexOf(g.Npcs, npc) >= 0)) RegisterNpcGiveEvent(name, npc, (_, item, _) => HandOverAsync(name, npc, item), (_, item, _) => Wants(npc, item.ItemId) is not null);
         foreach (var step in script.Steps)
             foreach (var drop in step.Drops)
                 foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
@@ -84,7 +84,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private ScriptGoal? Wants(uint npc, uint item)
     {
         foreach (var goal in Step?.Goals ?? [])
-            if (goal.Kind == GoalKind.Bring && goal.Npc == npc && goal.Item == item && State.GetFlag(goal.Flag!) < goal.Count) return goal;
+            if (goal.Kind == GoalKind.Bring && Array.IndexOf(goal.Npcs, npc) >= 0 && goal.Item == item && State.GetFlag(goal.Flag!) < goal.Count) return goal;
         return null;
     }
 
@@ -170,17 +170,27 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         get
         {
-            if (State.Name.Length == 0) return Player.Player.Level >= script.MinLevel && Answers(script.From) ? script.FromNpc : null;
+            if (State.Name.Length == 0) return Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
             if (Step is not { } step) return null;
             foreach (var goal in step.Goals)
             {
-                if (goal.Kind == GoalKind.Talk) return goal.Npc;
+                if (goal.Kind == GoalKind.Talk) return Here(goal.Npcs);
                 // a point needs a path: without one, whoever talks in this step is the way to it
-                if (goal.Kind == GoalKind.RaiseSkill && Player.Player.SkillGroup == 0 && step.Talks.Count > 0) return script.Names[step.Talks.Keys.First()][0];
+                if (goal.Kind == GoalKind.RaiseSkill && Player.Player.SkillGroup == 0 && step.Talks.Count > 0) return Here(step.Talks.Keys.First());
             }
 
-            return step.BackKey is not null && AllReached(this, null, step) ? step.BackNpc : null;
+            return step.BackKey is not null && AllReached(this, null, step) ? Here(step.BackName!) : null;
         }
+    }
+
+    private uint Here(string person) => Here(script.Names[person]);
+
+    /// <summary>Of a person with several numbers (another one in each kingdom), the one who stands on the player's map</summary>
+    private uint Here(uint[] npcs)
+    {
+        if (npcs.Length > 1 && (Player as PlayerEntity)?.Map is World.Map map)
+            foreach (var npc in npcs) if (map.PersonOf(npc) is not null) return npc;
+        return npcs[0];
     }
 
     // ---- what a condition asks
@@ -317,7 +327,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private async Task BusyAsync(ScriptRun run)
     {
         if (script.Busy is { } busy) await SayAsync(run, busy);
-        else Tell(run, Texts.Quests.Busy);
+        else Tell(run, Files?.Find(QuestTexts.Realm, "busy") ?? Texts.Quests.Busy);
     }
 
     /// <summary>A line of the server's own, where the script has none</summary>
@@ -333,7 +343,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         if (text.Args.Length == 0) return [];
         var args = new object?[text.Args.Length];
-        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, run), { Item: { } each } => NameOf(each[ClassIndex]), var a => Read(a.Text!, run) };
+        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, run), { Item: { } each } => NameOf(each[ClassIndex * ScriptCompiler.PathNames.Length + (Player.Player.SkillGroup is var path and (ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B) ? (int)path : 0)]), var a => Read(a.Text!, run) };
         return args;
     }
 
@@ -531,7 +541,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             run.Pending.Clear();
             if (result != QuestRewardResult.NoSpace) await BusyAsync(run);
             else if (script.Full is { } full) await SayAsync(run, full);
-            else Tell(run, Texts.Quests.Full);
+            else Tell(run, Files?.Find(QuestTexts.Realm, "full") ?? Texts.Quests.Full);
         }
 
         return Flow.End;

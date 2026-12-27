@@ -85,7 +85,7 @@ public sealed class QuestScriptTests
         quest!.Id.Should().Be("hunt");
         quest.KillIds.Should().Equal(102u, 103u);
         var script = quest.Script!;
-        (script.FromNpc, script.MinLevel).Should().Be((20355u, 5));
+        (script.Names[script.From][0], script.MinLevel).Should().Be((20355u, 5));
         var step = script.Steps.Should().ContainSingle().Subject;
         step.Goals.Should().ContainSingle(g => g.Flag == "wolves" && g.Count == 10 && g.TextKey == "wolves.step");
         script.Pays.Should().ContainSingle().Which.Reward.Items.Should().ContainSingle(i => i.Item == 27001 && i.Count == 2);
@@ -122,6 +122,9 @@ public sealed class QuestScriptTests
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
+    [InlineData("npc smith = 20016", "npc smith = 20.016", "hunt.quest, line 5, column 15: a number has no dots: write 35000, not 35.000.")]
+    [InlineData("npc smith", "npc áhyu", "hunt.quest, line 5, column 5: names and words have no accents: 'á' cannot stand here. They have the letters a to z, digits and '_'.")]
+    [InlineData("item potion = 27001", "item potion = by class {\n    warrior 1, path c 2\n}", "hunt.quest, line 8, column 21: there is no path 'c'. There are none, a, b. Did you mean 'a'?")]
     [InlineData("npc smith", "npc Smith", "hunt.quest, line 5, column 5: names and words are written in small letters.")]
     public void AWrongLine_IsSaidInPlainWords_WithItsPlace(string from, string to, string fault)
     {
@@ -183,6 +186,51 @@ public sealed class QuestScriptTests
     {
         var at = Good.IndexOf("}\n\nstep", StringComparison.Ordinal);
         Compile(Good[..at] + Good[(at + 1)..]).Faults.Should().Equal("hunt.quest, line 22, column 1: a '}' is missing before this line: the block of line 14 is still open.");
+    }
+
+    /// <summary>A forgotten '}' of an option or an event is the only fault, and it names the block that has none, not the one around it</summary>
+    [Theory]
+    [InlineData("                captain: \"Toma.\" | \"Here.\"\n            }\n", "                captain: \"Toma.\" | \"Here.\"\n", "hunt.quest, line 39, column 13: a '}' is missing before this line: the block of line 33 is still open.")]
+    [InlineData("            stop\n        }\n", "            stop\n", "hunt.quest, line 27, column 21: this '{' is never closed. A '}' is missing.")]
+    [InlineData("                captain: wait\n            }\n", "                captain: wait\n", "hunt.quest, line 40, column 41: this '{' is never closed. A '}' is missing.")]
+    [InlineData("            stop\n        }\n", "            stop\n        }\n        }\n", "hunt.quest, line 46, column 1: there is no block to close here.")]
+    public void ABraceTooFewOrTooMany_IsOneFault(string from, string to, string fault)
+    {
+        Good.Should().Contain(from);
+        Compile(Good.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Equal(fault);
+    }
+
+    [Fact]
+    public void AMarkInOneLanguageOnly_IsAWarning()
+    {
+        var (quest, faults) = Compile(Good.Replace("\"Abate lobos.\" | \"Slay wolves.\"", "\"Abate {monster:wolf|lobos} *já*.\" | \"Slay them.\"", StringComparison.Ordinal));
+
+        quest.Should().NotBeNull();
+        faults.Should().HaveCount(2).And.OnlyContain(f => f.Contains("(warning) the English text does not have", StringComparison.Ordinal)).And.Contain(f => f.Contains("{monster:wolf}", StringComparison.Ordinal)).And.Contain(f => f.Contains("*strong*", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APersonOfSeveralNumbers_AnItemOfAPath_AndACountOfOne_AreRead()
+    {
+        var (quest, faults) = Compile(Good.Replace("npc captain = 20355", "npc captain = 11000, 11002, 11004", StringComparison.Ordinal)
+            .Replace("item potion = 27001", "item potion = by class {\n    warrior 20\n    ninja 1003, path b 2003\n    sura 20, path a 21, path b 22\n    shaman 7010\n}", StringComparison.Ordinal)
+            .Replace("item 2 potion", "item potion", StringComparison.Ordinal).Replace("Abate lobos.", "Abate lobos, diz o {npc:captain}.", StringComparison.Ordinal).Replace("Slay wolves.", "Slay wolves, says {npc:captain}.", StringComparison.Ordinal));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Names["captain"].Should().Equal(11000u, 11002u, 11004u);
+        quest.Npcs.Values.Should().Equal([11000u, 11002u, 11004u, 20016u], "the checks of the realm look at every number");
+        quest.Script.Texts.Values.Should().Contain(t => t.Pt == "Abate lobos, diz o {npc:11000}.", "with no word of its own a person has the game's name");
+        quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, i.Count, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should().Equal(
+            (20u, 1, "warrior", ""), (1003u, 1, "ninja", "none,a"), (2003u, 1, "ninja", "b"), (20u, 1, "sura", "none"), (21u, 1, "sura", "a"), (22u, 1, "sura", "b"), (7010u, 1, "shaman", ""));
+    }
+
+    [Fact]
+    public void ThePageForWriters_ListsEveryReservedWord()
+    {
+        var page = File.ReadAllText(Path.Combine(Repository(), "docs", "design", "quests", "writing-quests.md")).ReplaceLineEndings("\n");
+        var listed = page.Split("**Words that cannot be a name**: ")[1].Split('\n')[0].Split('`').Where((_, i) => i % 2 == 1);
+
+        listed.Should().BeEquivalentTo(ScriptCompiler.Reserved);
     }
 
     [Fact]
@@ -426,7 +474,7 @@ public sealed class QuestScriptTests
 
         faults.Should().BeEmpty();
         var step = quest!.Script!.Steps[0];
-        step.Goals.Should().ContainSingle(g => g.Kind == GoalKind.Bring && g.Item == 30028 && g.Count == 5 && g.Npc == 20355);
+        step.Goals.Should().ContainSingle(g => g.Kind == GoalKind.Bring && g.Item == 30028 && g.Count == 5 && g.Npcs[0] == 20355);
         step.Drops.Should().ContainSingle().Which.Should().BeEquivalentTo(new DropDef([102, 103], 30028, 20, 5));
         quest.Steps[0].Drops.Should().HaveCount(1, "the server binds what a quest drops, and checks it");
         quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should()
@@ -445,6 +493,9 @@ public sealed class QuestScriptTests
         joined.Should().Be("step s {\n    on talk a {\n        a: \"Um *dois três* {item:x} quatro.\" | \"One *two three* {item:x} four.\"\n        page\n        a: \"Cinco.\" | \"Five.\"\n        // a note\n        a: \"Seis.\" | \"Six.\"\n        a: @seven \"Sete.\" | \"Seven.\"\n        tell \"Oito, nove.\" | \"Eight, nine.\"\n    }\n}\n");
         ScriptTools.Join(joined!).Should().Be(joined);
         ScriptTools.Join("step s {\n").Should().BeNull();
+
+        var (pt, en) = ($"\"{new string('x', 80)}\"", $"\"{new string('y', 80)}\"");
+        ScriptTools.Join($"step s {{\n    on talk a {{\n        a: @k {pt} | {en}\n    }}\n}}\n").Should().Contain($"a: @k {pt} |\n            {en}\n", "a long line is broken after its '|', joined or not");
     }
 
     // ---- the hot path

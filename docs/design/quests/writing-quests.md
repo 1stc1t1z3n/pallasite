@@ -25,11 +25,11 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | Where | Write | What it does |
 |---|---|---|
 | Top | `quest wolf_hunt "..." \| "..."` | The id, which is the name of the file, and the title |
-| | `npc captain = 20355`, `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
-| | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there |
+| | `npc captain = 20355`, `npc guardian = 11000, 11002, 11004` (another one in each kingdom), `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
+| | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class |
 | | `saved tries number 0 to 9`, `saved warned yes or no`, `saved way one of force = 1, bait = 2` | What the quest remembers of the player. Do not change the numbers later |
-| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away |
+| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away. **Leave `full` and `busy` out** when the server's own lines will do ("Não tens espaço para o que te quero dar.", "Acaba o que estás a fazer e fala comigo de novo."): a realm changes those once for all its quests, in `quests/realm.json`: `{ "full": { "pt": "...", "en": "..." }, "busy": { ... } }` |
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)` |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
@@ -51,15 +51,17 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | | `if way is bait { } else if tries >= 2 { } else { }` | With `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=` |
 | | `set way to bait`, `add 1 to tries` | Changes what is remembered |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
-| | `finish { }` | Pays and ends the quest: `experience 3000`, `yang 3000`, `item 5 potion`, `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`) |
-| | `pay helmet { }` | Pays in the middle, once ever. It may also `set`, `add` and `go` |
+| | `finish { }` | Pays and ends the quest: `experience 3000`, `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`) |
+| | `pay helmet { }` | Pays in the middle, once ever. It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, or do the `go` after the words |
 | | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
 | | `{tries}`, `{wait}` | A saved number, a named text |
-| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|` |
+| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name |
+
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

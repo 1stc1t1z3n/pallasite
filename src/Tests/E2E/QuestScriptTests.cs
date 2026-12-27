@@ -31,9 +31,9 @@ public sealed class QuestScriptTests
         return page.Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)]).Single(s => s.Contains($"\nquest {id} ", StringComparison.Ordinal));
     }
 
-    private static TestServer NewServer() => new()
+    private static TestServer NewServer(string? realm = null) => new()
     {
-        QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road"), ["long_tale.quest"] = Tale.ReplaceLineEndings("\n") },
+        QuestTexts = new Dictionary<string, string>(realm is null ? [] : [KeyValuePair.Create("realm.json", realm)]) { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road"), ["long_tale.quest"] = Tale.ReplaceLineEndings("\n") },
         ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")),
         GameSettings = o => o.Quests.RefuseBadTexts = true,
         Npcs = [Newcomer.Captain, Newcomer.Guard],
@@ -216,12 +216,15 @@ public sealed class QuestScriptTests
         s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(5);
     }
 
-    [Fact]
-    public async Task APlayerWhoWalksAway_ChangesNothingWithHisAnswerAsync()
+    /// <summary>Without a <c>busy</c> of its own a script says the realm's (<c>quests/realm.json</c>), and without that the server's</summary>
+    [Theory]
+    [InlineData(null, "Acaba o que estás a fazer")]
+    [InlineData("""{ "busy": { "pt": "Volta mais tarde, viajante.", "en": "Come back later, traveller." } }""", "Volta mais tarde, viajante.")]
+    public async Task APlayerWhoWalksAway_ChangesNothingWithHisAnswerAsync(string? realm, string said)
     {
         const string Id = "mill_sheep";
         var ct = TestContext.Current.CancellationToken;
-        await using var server = NewServer();
+        await using var server = NewServer(realm);
         await server.InitializeAsync();
         var s = await EnterAsync(server, ct, level: 5);
         await using var _ = s.Bot;
@@ -232,7 +235,7 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + 4_000, s.Player.PositionY));
         await s.Bot.AnswerQuestAsync(0, ct);
 
-        (await s.ReadAsync()).Text.Should().Contain("Acaba o que estás a fazer");
+        (await s.ReadAsync()).Text.Should().Contain(said);
         s.Of(Id).State.Name.Should().Be("plan");
         s.Of(Id).State.GetFlag("way").Should().Be(0);
     }

@@ -63,6 +63,10 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
 
     private static readonly NoNames Nobody = new();
     private HashSet<string> _quests = [];
+
+    /// <summary><c>quests/realm.json</c>: the realm's own <c>full</c> and <c>busy</c>, for every script that has none. No quest may have this id</summary>
+    internal const string Realm = "realm";
+
     private int _missingLogged, _longLogged;
 
     /// <summary>

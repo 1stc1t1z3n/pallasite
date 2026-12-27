@@ -24,7 +24,7 @@ internal sealed partial class ScriptCompiler
         "pick", "let", "forget", "chance", "has", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
     };
 
-    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
         "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "has", "wears", "near", "chance", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "open", "on", "by",
@@ -37,7 +37,7 @@ internal sealed partial class ScriptCompiler
     private readonly ContentReport _report;
     private readonly HashSet<(int, int, string)> _said = [];
     private readonly Dictionary<string, Token> _names = new(StringComparer.Ordinal); // every name of the script but the steps', with the place it was given
-    private readonly Dictionary<string, uint> _npcs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, uint[]> _npcs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, uint[]> _monsters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, uint[]> _items = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptVariable> _saved = new(StringComparer.Ordinal);
@@ -210,7 +210,12 @@ internal sealed partial class ScriptCompiler
         }
 
         if (top[0].Kind != TokenKind.Comment) Fault(top[0], "no_comment", "begin the file with a comment (//) that says in plain words what the quest does.", warning: true);
-        var tree = ScriptReader.Tree(lines, (at, message) => Fault(at, "syntax", message));
+        var whole = _unread.Count == 0; // a line that could not be read may hold the brace
+        var tree = ScriptReader.Tree(lines, (at, message) =>
+        {
+            if (whole) Fault(at, "syntax", message);
+        }, out var broken);
+        if (broken) return null; // what follows from a missing '}' would hide it
         if (tree.Count == 0) return null;
 
         string? id = null;
@@ -233,6 +238,7 @@ internal sealed partial class ScriptCompiler
                         var name = w.Of(TokenKind.Word, "the id of the quest");
                         id = name.Text;
                         if (id.Length > 32 || id[0] == '_') throw new ScriptFault(name, "bad_name", "the id of a quest has up to 32 letters and does not begin with '_'.");
+                        if (id == QuestTexts.Realm) throw new ScriptFault(name, "bad_name", "'realm' is the texts file of the whole realm, not a quest.");
                         if (Path.GetFileName(_file) is var own && own != id + Suffix) throw new ScriptFault(name, "bad_name", $"the quest '{id}' must be in a file called '{id}{Suffix}'.");
                         title = TitleOf(w);
                         NoBlock(node);
@@ -293,10 +299,10 @@ internal sealed partial class ScriptCompiler
         if (_tooLong || begin.From is null) return null;
         var script = new ScriptDefinition
         {
-            Id = id, Title = title, From = begin.From, FromNpc = _npcs.GetValueOrDefault(begin.From), MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
+            Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
-            Names = _npcs.Select(n => KeyValuePair.Create(n.Key, new[] { n.Value })).Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
+            Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
         foreach (var piece in _pieces.Where(p => !_called.Contains(p.Key))) Fault(piece.Value.Node.Head[0], "never_used", $"no line uses the piece '{piece.Key}', so nothing in it was checked.", warning: true);
         Whole(script);
@@ -319,16 +325,20 @@ internal sealed partial class ScriptCompiler
         if (what == "item" && w.Take("by"))
         {
             _items[name.Text] = [1]; // kept even when a class has a fault, so that nothing follows from it
-            _items[name.Text] = ByClass(w, node, name, (words, _) => TableNumber(words));
+            _items[name.Text] = [.. ByClass(w, node, name, (words, _) => EachPath(words)).SelectMany(each => each)];
             return;
         }
 
         var numbers = new List<uint>();
-        do numbers.Add(TableNumber(w)); while (what == "monster" && w.Take(","));
+        do numbers.Add(TableNumber(w)); while (what != "item" && w.Take(","));
         w.End();
         NoBlock(node);
         _places[$"/{what}/{name.Text}"] = ScriptReader.Place(name.Line, name.Column);
-        if (what == "npc") _npcs[name.Text] = numbers[0];
+        if (what == "npc")
+        {
+            _npcs[name.Text] = [.. numbers.Distinct()];
+            _places[$"/npcs/{name.Text}"] = ScriptReader.Place(name.Line, name.Column);
+        }
         else if (what == "item") _items[name.Text] = [numbers[0]];
         else
         {
@@ -341,6 +351,22 @@ internal sealed partial class ScriptCompiler
     {
         var t = w.Of(TokenKind.Number, "the number of the realm's tables");
         return uint.TryParse(t.Text, out var n) && n > 0 ? n : throw new ScriptFault(t, ContentCodes.BadValue, "this is not a number of the realm's tables.");
+    }
+
+    /// <summary><c>1003, path b 2003</c>: one number for the class, and another for who is on a path (<see cref="PathNames"/>: none, a, b)</summary>
+    private static uint[] EachPath(Words w)
+    {
+        var all = TableNumber(w);
+        uint[] each = [all, all, all];
+        while (w.Take(","))
+        {
+            w.Need("path");
+            var path = w.Of(TokenKind.Word, "a path");
+            if (Array.IndexOf(PathNames, path.Text) is var i && i < 0) throw Unknown(path, PathNames, $"there is no path '{path.Text}'. There are {string.Join(", ", PathNames)}.");
+            each[i] = TableNumber(w);
+        }
+
+        return each;
     }
 
     /// <summary>The block of <c>by class</c>: one line for each class, all of them there</summary>
@@ -483,7 +509,7 @@ internal sealed partial class ScriptCompiler
                     case "back":
                         w.Need("to");
                         var npc = w.Next("the name of the person");
-                        step.BackNpc = Known(_npcs, npc, "person");
+                        Known(_npcs, npc, "person");
                         step.BackName = npc.Text;
                         if (step.BackKey is not null) throw new ScriptFault(first, ContentCodes.DuplicateName, "a step has one 'back to'.");
                         step.BackKey = StepText(w, step.Name + ".back.step");
@@ -547,7 +573,7 @@ internal sealed partial class ScriptCompiler
         catch (ScriptFault)
         {
             // the goal is there all the same, so that the lines that name it are not faults too
-            var stub = new ScriptGoal(GoalKind.Count, name.Text, 1, [], 0, "");
+            var stub = new ScriptGoal(GoalKind.Count, name.Text, 1, [], [], "");
             step.Goals.Add(stub);
             _goals[name.Text] = (step, stub);
             throw;
@@ -564,7 +590,7 @@ internal sealed partial class ScriptCompiler
             case "kill":
                 var count = w.Number("how many", 1, 10_000);
                 var monster = w.Next("the name of the monster");
-                goal = new ScriptGoal(GoalKind.Kill, name.Text, count, Known(_monsters, monster, "monster"), 0, "");
+                goal = new ScriptGoal(GoalKind.Kill, name.Text, count, Known(_monsters, monster, "monster"), [], "");
                 break;
             case "bring":
                 var brought = w.Number("how many", 1, 10_000);
@@ -574,11 +600,11 @@ internal sealed partial class ScriptCompiler
                 break;
             case "raise":
                 w.Need("skill");
-                goal = new ScriptGoal(GoalKind.RaiseSkill, name.Text, 1, [], 0, "");
+                goal = new ScriptGoal(GoalKind.RaiseSkill, name.Text, 1, [], [], "");
                 break;
             case "count":
                 var most = w.Number("how many", 1, 10_000);
-                goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], 0, "");
+                goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], [], "");
                 break;
             default:
                 throw Unknown(kind, ["kill", "bring", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'bring', 'raise skill', 'count' and 'talk'.");
@@ -682,7 +708,7 @@ internal sealed partial class ScriptCompiler
     private QuestDefinition Definition(ScriptDefinition s, string hash) => new()
     {
         Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
-        Npcs = _npcs,
+        Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(i == 0 ? n.Key : $"{n.Key}/{i}", vnum))).ToDictionary(StringComparer.Ordinal),
         Start = new StartDef([s.From], s.MinLevel, s.MaxLevel, null, s.After, []),
         // what is brought and what falls is there for the checks of the realm's items; the rest of a step is the script's own
         Steps = [.. s.Steps.Select(x => new StepDef

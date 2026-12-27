@@ -51,9 +51,9 @@ internal sealed partial class ScriptCompiler
         {
             var at = _stepAt[step.Name];
             if (step.BackName is { } back && !step.Talks.ContainsKey(back)) Fault(at, "dead_end", $"the player is sent back to '{back}', but the step '{step.Name}' has no 'on talk {back}'.");
-            foreach (var npc in step.Goals.Where(g => g.Kind == GoalKind.Talk).Select(g => _npcs.First(n => n.Value == g.Npc).Key))
+            foreach (var npc in step.Goals.Where(g => g.Kind == GoalKind.Talk).Select(g => _npcs.First(n => ReferenceEquals(n.Value, g.Npcs)).Key))
                 if (!step.Talks.ContainsKey(npc)) Fault(at, "dead_end", $"the player is told to talk to '{npc}', but the step '{step.Name}' has no 'on talk {npc}'.");
-            foreach (var npc in step.Goals.Where(g => g.Kind == GoalKind.Bring).Select(g => _npcs.First(n => n.Value == g.Npc).Key).Distinct())
+            foreach (var npc in step.Goals.Where(g => g.Kind == GoalKind.Bring).Select(g => _npcs.First(n => ReferenceEquals(n.Value, g.Npcs)).Key).Distinct())
                 if (!step.Talks.ContainsKey(npc)) Fault(at, "dead_end", $"things are brought to '{npc}', but the step '{step.Name}' has no 'on talk {npc}': that is also what he says when he takes them.");
         }
 

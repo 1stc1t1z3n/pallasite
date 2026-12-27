@@ -1745,8 +1745,8 @@ public class QuestLimits
     /// <summary>Items in one reward</summary>
     public int MaxItemsPerReward { get; set; } = 6;
 
-    /// <summary>The chance, in percent, of one quest drop</summary>
-    public int MaxDropPercent { get; set; } = 25;
+    /// <summary>The highest chance, in percent, of one quest drop. 100: a boss of which one stands on a map gives its piece at every kill. Each drop has its own end (<c>max</c>, <c>up to</c>)</summary>
+    public int MaxDropPercent { get; set; } = 100;
 
     /// <summary>Drops on one step</summary>
     public int MaxDropsPerStep { get; set; } = 4;

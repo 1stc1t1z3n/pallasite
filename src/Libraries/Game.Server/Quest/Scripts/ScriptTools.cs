@@ -21,7 +21,7 @@ internal static class ScriptTools
     {
         var good = true;
         var lines = ScriptReader.Lines(text, (_, _, _) => good = false);
-        ScriptReader.Tree(lines, (_, _) => good = false);
+        ScriptReader.Tree(lines, (_, _) => good = false, out _);
         if (!good) return null;
         var into = new StringBuilder(text.Length);
         var depth = 0;
@@ -66,6 +66,9 @@ internal static class ScriptTools
         }
     }
 
+    /// <summary>Where <see cref="Join"/> breaks a line after its <c>|</c></summary>
+    private const int MaxLine = 140;
+
     /// <summary>
     /// The script with the lines that one person says one after the other made one text, which wraps itself. Lines with a name (<c>@key</c>), with a note or an empty
     /// line between them stay apart. Null when the script cannot be read
@@ -96,7 +99,8 @@ internal static class ScriptTools
             }
 
             Close();
-            into.AddRange(from[at..(i + 1)]);
+            if (at == i && from[i].Length > MaxLine && words is [.., { Kind: TokenKind.Text }, { Text: "|" }, { Kind: TokenKind.Text } last]) into.AddRange([from[i][..(last.Column - 1)], last.Raw]);
+            else into.AddRange(from[at..(i + 1)]);
         }
 
         Close();
@@ -106,7 +110,7 @@ internal static class ScriptTools
         {
             if (open is not { } o) return;
             var one = $"{o.Who}{(o.Who == "tell" ? "" : ":")} {o.Pt} |";
-            if (one.Length + o.En.Length < 140) into.Add($"{one} {o.En}");
+            if (one.Length + o.En.Length + 8 <= MaxLine) into.Add($"{one} {o.En}");
             else into.AddRange([one, o.En]);
             open = null;
         }
@@ -132,8 +136,8 @@ internal static class ScriptTools
             return g.Kind switch
             {
                 GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {string.Join(pt ? " ou " : " or ", g.Monsters.Select(m => Called(m, MarkKind.Monster)))}",
-                GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npc, MarkKind.Npc)}",
-                GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npc, MarkKind.Npc)}",
+                GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
+                GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.RaiseSkill => pt ? "pôr um ponto numa habilidade" : "put a point in a skill",
                 _ => $"{shown}: {g.Count}",
             };
@@ -151,7 +155,7 @@ internal static class ScriptTools
         }
 
         into.Append(c, $"{(pt ? s.Title.Pt : s.Title.En)} ({s.Id})\n");
-        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {Called(s.FromNpc, MarkKind.Npc)}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
+        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {Called(s.Names[s.From][0], MarkKind.Npc)}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
@@ -160,7 +164,7 @@ internal static class ScriptTools
         foreach (var step in s.Steps)
         {
             into.Append(c, $"  {step.Name}: {string.Join("; ", step.Goals.Select(Goal))}");
-            if (step.BackName is not null) into.Append(c, $". {(pt ? "Depois voltar a" : "Then back to")} {Called(step.BackNpc, MarkKind.Npc)}");
+            if (step.BackName is not null) into.Append(c, $". {(pt ? "Depois voltar a" : "Then back to")} {Called(s.Names[step.BackName][0], MarkKind.Npc)}");
             into.Append('\n');
             foreach (var d in step.Drops)
                 into.Append(c, $"    {Called(d.Item, MarkKind.Item)}: {d.Percent}% {(pt ? "de" : "from")} {string.Join(pt ? " ou " : " or ", d.Monsters.Select(m => Called(m, MarkKind.Monster)))}\n");
