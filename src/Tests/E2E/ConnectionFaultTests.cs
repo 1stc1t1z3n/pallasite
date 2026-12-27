@@ -1,3 +1,4 @@
+using System.Net;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite;
@@ -8,6 +9,7 @@ using Pallasite.API.PluginTypes;
 using Pallasite.Game;
 using Pallasite.Game.Features;
 using Pallasite.Networking;
+using Pallasite.Core.Networking;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -79,6 +81,28 @@ public sealed class ConnectionFaultTests(ConnectionFaultServer fixture) : IClass
         await bot.SyncAsync(ct);
 
         Lines(connection).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task WithTheBrakeOn_TheConnectionStays_AndTheServerNamesThePacketOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fixture = new ConnectionFaultServer(); // its own: the brake stays on
+        await using var _ = fixture;
+        await fixture.InitializeAsync();
+        var server = fixture.Server;
+        var (bot, _) = await server.EnterGameAsync("travado", "Travado", ct);
+        await using var __ = bot;
+        var connection = ((PlayerEntity)server.Player("Travado")).Connection.Id.ToString();
+        // every bot has one address: the others that put the brake on are told to it
+        var brake = ((ServerBase<GameConnection>)server.Services.GetRequiredService<IGameServer>()).FaultBrake;
+        for (var i = 1; i <= 11; i++) brake.Over(IPAddress.Parse($"10.0.0.{i}"));
+
+        await SendAsync(bot, new ChangeNameRequest { Index = 1, Name = "x" }, ConnectionFaultServer.Limit + 1, ct);
+        await bot.SyncAsync(ct);
+
+        server.Logs.Count(l => l.Contains("the brake is on (ChangeNameRequest)") && l.Contains(connection)).Should().Be(1);
+        server.Logs.Should().NotContain(l => l.Contains(Closed) && l.Contains("Closing connection " + connection));
     }
 
     private int Lines(string connection) => _server.Logs.Count(l => l.Contains(Closed) && l.Contains(connection));

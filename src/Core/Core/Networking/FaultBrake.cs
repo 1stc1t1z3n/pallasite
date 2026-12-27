@@ -1,0 +1,62 @@
+using System.Diagnostics.Metrics;
+using System.Net;
+
+namespace Pallasite.Core.Networking;
+
+internal enum FaultVerdict
+{
+    Close,
+
+    /// <summary>The brake comes on with this one: the one error is written, nobody is closed</summary>
+    Trip,
+
+    /// <summary>The brake is on: nobody is closed</summary>
+    Braked
+}
+
+/// <summary>
+/// The brake of <see cref="PacketLimitOptions.FaultsPerWindow"/> for one server: a fault of ours that makes a common handler
+/// fail for everybody must not close every player. Connections over the limit from more than
+/// <see cref="PacketLimitOptions.FaultBrakeAddresses"/> addresses in one window put the brake on, and it stays until a whole
+/// window passes with none over the limit. Addresses, so that one client with many connections does not put it on.
+/// Only a connection over its limit comes here, from any thread: a small set under a lock.
+/// </summary>
+internal sealed class FaultBrake(int maxAddresses, TimeSpan window, TimeProvider time)
+{
+    // the name of the game's meter, which the service already exports; the auth server's closes are counted on it too
+    private static readonly Meter Meter = new("Pallasite:Game");
+
+    internal static readonly Counter<long> Closes = Meter.CreateCounter<long>("FaultCloses",
+        description: "Connections closed for their failed or refused packets");
+
+    private readonly Lock _lock = new();
+    private readonly HashSet<(ulong Prefix, bool V6)> _addresses = []; // never more than maxAddresses + 1
+    private long _since;
+    private long _last;
+    private bool _on;
+
+    /// <summary>A connection from <paramref name="address"/> is over its limit: what to do with it</summary>
+    public FaultVerdict Over(IPAddress address)
+    {
+        if (maxAddresses <= 0) return FaultVerdict.Close;
+
+        lock (_lock)
+        {
+            var now = time.GetTimestamp();
+            if (time.GetElapsedTime(_last, now) >= window || (!_on && time.GetElapsedTime(_since, now) >= window))
+            {
+                _addresses.Clear();
+                _on = false;
+            }
+
+            _last = now;
+            if (_on) return FaultVerdict.Braked;
+            if (_addresses.Count == 0) _since = now;
+            _addresses.Add(ConnectionLimiter.KeyOf(address));
+            if (_addresses.Count <= maxAddresses) return FaultVerdict.Close;
+
+            _on = true;
+            return FaultVerdict.Trip;
+        }
+    }
+}

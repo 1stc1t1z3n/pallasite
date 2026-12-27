@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
@@ -279,6 +280,29 @@ public class PacketRateLimiterTests
         await TestServerWait.UntilAsync(() => test.Connection.Handled == 50, "50 Pongs handled");
         test.Connection.Dropped.Should().BeEmpty();
         test.Connection.Closing.IsCompleted.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task Connection_CountsItsFaults_OnlyWithTheLimitsOnAsync(bool enabled, int closes)
+    {
+        var options = new HostingOptions { PacketLimits = new PacketLimitOptions { Enabled = enabled, FaultsPerWindow = 1 } };
+        var counted = 0L;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "FaultCloses") l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref counted, value));
+        listener.Start();
+        await using var test = await LimitedConnection.StartAsync(options);
+
+        for (var i = 0; i < 50; i++) test.Connection.CountFault(typeof(Pong));
+
+        if (enabled) await test.Connection.Closing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        test.Connection.IsClosed.Should().Be(enabled);
+        counted.Should().Be(closes);
     }
 
     private static class TestServerWait

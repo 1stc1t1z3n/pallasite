@@ -2054,7 +2054,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             {
                 _logger.LogError(e, "Queued {Item} of {Name} failed", item.Packet?.GetType().Name ?? "placement",
                     Name);
-                if (item.Packet is not null) (Connection as Pallasite.Core.Networking.Connection)?.CountFault();
+                if (item.Packet is not null) (Connection as Pallasite.Core.Networking.Connection)?.CountFault(item.Packet.GetType());
             }
         }
 

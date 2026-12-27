@@ -59,6 +59,9 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     private long _lastPongCheck;
     private readonly PacketLimitOptions _packetLimits;
     private PacketRateLimiter? _limiter; // null: nothing is limited
+
+    /// <summary>The server's, set before the connection starts</summary>
+    internal FaultBrake? FaultBrake { get; set; }
     private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -299,14 +302,32 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     /// <summary>
     /// A packet of this connection failed or was refused after it was read. Too many in the window
     /// (<see cref="PacketLimitOptions.FaultsPerWindow"/>) close the connection, as any close: what was in the game is saved.
+    /// Not while the server's brake is on (<see cref="PacketLimitOptions.FaultBrakeAddresses"/>).
     /// </summary>
-    public void CountFault()
+    /// <param name="packet">The type of the packet that failed, for the log</param>
+    public void CountFault(Type packet)
     {
+        ArgumentNullException.ThrowIfNull(packet);
         if (_limiter?.Fault() != true) return;
-        _logger.LogWarning("Closing connection {Id} from {RemoteIp}: over {Limit} failed or refused packets in {Seconds} s",
-            Id, RemoteIpAddress, _packetLimits.FaultsPerWindow, _packetLimits.FaultWindowSeconds);
-        // Close starts the logout: never on the caller, which can be the tick
-        ThreadPool.UnsafeQueueUserWorkItem(static c => c.Close(false), this, preferLocal: false);
+        switch (FaultBrake?.Over(RemoteIpAddress) ?? FaultVerdict.Close)
+        {
+            case FaultVerdict.Trip:
+                _logger.LogError("Failed or refused packets would close connections from more than {Addresses} addresses in {Seconds} s: " +
+                                 "none is closed for them until a window passes with none over the limit. The packet: {Packet}",
+                    _packetLimits.FaultBrakeAddresses, _packetLimits.FaultWindowSeconds, packet.Name);
+                break;
+            case FaultVerdict.Braked:
+                _logger.LogWarning("Connection {Id} is over {Limit} failed or refused packets, not closed: the brake is on ({Packet})",
+                    Id, _packetLimits.FaultsPerWindow, packet.Name);
+                break;
+            default:
+                _logger.LogWarning("Closing connection {Id} from {RemoteIp}: over {Limit} failed or refused packets in {Seconds} s",
+                    Id, RemoteIpAddress, _packetLimits.FaultsPerWindow, _packetLimits.FaultWindowSeconds);
+                Pallasite.Core.Networking.FaultBrake.Closes.Add(1);
+                // Close starts the logout: never on the caller, which can be the tick
+                ThreadPool.UnsafeQueueUserWorkItem(static c => c.Close(false), this, preferLocal: false);
+                break;
+        }
     }
 
     /// <summary>S2-35: a packet over the limits was dropped (on the read loop, before any handler)</summary>

@@ -43,6 +43,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
     private long _handlerErrorLastLog;
     private readonly ConnectionLimiter _perIp;
     private readonly CipherNegotiator? _cipher;
+    internal FaultBrake FaultBrake { get; }
     private long _overLimitCount;
     private long _overLimitLastLog;
 
@@ -63,6 +64,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
         IServiceProvider serviceProvider, ServerClock clock, string mode)
     {
         ArgumentNullException.ThrowIfNull(packetManager);
+        ArgumentNullException.ThrowIfNull(clock);
         _logger = logger;
         _serviceProvider = serviceProvider;
         _serverMode = mode;
@@ -84,6 +86,8 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
         _perIp = new ConnectionLimiter(hostingOptions.MaxConnectionsPerIp);
         _cipher = CipherNegotiator.Create(hostingOptions, mode, logger); // fails the start if its key is not usable
         _ = hostingOptions.PacketLimits.HeaderLimits(); // S2-35: a bad header key fails the start, not each connection
+        FaultBrake = new FaultBrake(hostingOptions.PacketLimits.FaultBrakeAddresses,
+            TimeSpan.FromSeconds(hostingOptions.PacketLimits.FaultWindowSeconds), clock.TimeProvider);
         _knownMode = mode is HostingOptions.MODE_GAME or HostingOptions.MODE_AUTH;
         _routes = packetManager.Packets
             .Where(x => x.PacketHandlerType is not null)
@@ -158,7 +162,11 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
 
             // cannot inject tcp client here
             var connection = ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider, client, this);
-            if (_cipher is not null && connection is Connection core) core.Negotiator = _cipher;
+            if (connection is Connection core)
+            {
+                core.FaultBrake = FaultBrake;
+                if (_cipher is not null) core.Negotiator = _cipher;
+            }
             Connections.TryAdd(connection.Id, connection);
 
             await connection.StartAsync(_stoppingToken.Token);
@@ -225,7 +233,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
                     route.HandlerType.Name, connection.Id, count);
             }
 
-            (connection as Connection)?.CountFault();
+            (connection as Connection)?.CountFault(packet.GetType());
         }
     }
 
@@ -251,7 +259,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
         }
         else
         {
-            (connection as Connection)?.CountFault();
+            (connection as Connection)?.CountFault(packetType);
         }
     }
 
