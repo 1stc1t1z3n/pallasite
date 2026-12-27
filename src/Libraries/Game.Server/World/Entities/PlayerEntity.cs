@@ -713,7 +713,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the sash's look (F2-04)
         var equipment = Inventory.EquipmentWindow;
         Player.BodyPart = (equipment.Costume ?? equipment.Body)?.ItemId ?? Player.Shape; // without one, the shape chosen at the create
-        Player.HairPart = equipment.Hair is { } hair ? (uint)(_itemManager.GetItem(hair.ItemId)?.Values.ElementAtOrDefault(3) ?? 0) : 0;
+        Player.HairPart = equipment.Hair is { } hair ? (uint)(_itemManager.GetItem(hair.ItemId)?.Values.ElementAtOrDefault(3) ?? 0) : HairColor;
         Player.SashPart = PlayerExtensions.SashPart(equipment.Sash);
     }
 
@@ -1991,7 +1991,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Stop();
         _movement.Reset(x, y);
         if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
-        if (notify && MountVnum != 0 && !LeftTheGame) RaiseQuestEvent(new(QuestEventKind.Placed));
+        if (notify && !LeftTheGame) RaiseQuestEvent(new(QuestEventKind.Placed));
     }
 
     /// <summary>
@@ -5190,8 +5190,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                     // Equipment
                     if (Inventory.EquipmentWindow.GetItem(position) is null)
                     {
-                        Inventory.SetEquipment(item, position);
-                        await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
+                        if (_itemManager.GetWearSlot(item.ItemId) == EquipmentSlot.HAIR)
+                        {
+                            await PutOnHairStyleAsync(item, position);
+                        }
+                        else
+                        {
+                            Inventory.SetEquipment(item, position);
+                            await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
+                        }
+
                         this.SendCharacterUpdate();
                         this.SendPoints();
                         RaiseQuestEvent(new(QuestEventKind.Equip, item.ItemId));

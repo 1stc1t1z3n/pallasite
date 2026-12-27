@@ -131,6 +131,8 @@ internal static class ScriptTools
         return parts.Count == 0 ? null : $"{(pt ? "leva-lhe" : "takes")} {string.Join(", ", parts)}";
     }
 
+    private static string Rides(ScriptGoal goal, bool pt) => !goal.Mounted ? "" : pt ? ", a cavalo" : ", in the saddle";
+
     /// <summary>Who gives it, to whom, each step with its goals, and what it pays</summary>
     public static string Describe(ScriptDefinition s, bool pt, IMarkNames names)
     {
@@ -144,8 +146,9 @@ internal static class ScriptTools
             var shown = s.Texts.TryGetValue(g.TextKey, out var t) ? One(pt ? t.Pt : t.En) : g.TextKey;
             return g.Kind switch
             {
-                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {(g.Levels.Length == 0 ? Any(g.Monsters) : string.Join(", ", g.Levels.Select(l => $"{Any(l.Monsters)} {(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até ao nível {l.Max}" : $"to level {l.Max}")}")))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}{(!g.Alone ? "" : pt ? " sozinho" : " alone")}",
+                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {(g.Levels.Length == 0 ? Any(g.Monsters) : string.Join(", ", g.Levels.Select(l => $"{Any(l.Monsters)} {(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até ao nível {l.Max}" : $"to level {l.Max}")}")))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}{(!g.Alone ? "" : pt ? " sozinho" : " alone")}{Rides(g, pt)}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
+                GoalKind.Arrive => $"{(pt ? "chegar a" : "arrive at")} {string.Join(", ", g.Places)}{(!g.InOrder ? "" : pt ? ", por esta ordem" : ", in this order")}{Rides(g, pt)}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
                 GoalKind.Wear => $"{(pt ? "vestir" : "wear")} {string.Join(pt ? " ou " : " or ", g.Worn.Distinct().Select(i => Called(i, MarkKind.Item)))}",
@@ -306,6 +309,7 @@ internal static class ScriptTools
             foreach (var (person, acts) in step.Talks) Event($"on talk {person}", acts);
             if (step.Limit is { } limit) Event($"limit, {ScriptQuest.Lasting(limit.Seconds)}", limit.Then);
             foreach (var (goal, acts) in step.Counted) Event($"on counted {goal}", acts);
+            foreach (var (what, acts) in step.Broken) Event($"on {what}", acts);
             Event("on done", step.Done);
             Event("on path chosen", step.PathChosen);
         }

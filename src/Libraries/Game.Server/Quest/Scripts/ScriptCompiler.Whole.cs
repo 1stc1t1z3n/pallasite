@@ -29,7 +29,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []).Concat(step.Limit?.Then ?? []).Concat(step.Counted.Values.SelectMany(a => a)));
+    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []).Concat(step.Limit?.Then ?? []).Concat(step.Counted.Values.SelectMany(a => a)).Concat(step.Broken.Values.SelectMany(a => a)));
 
     private static IEnumerable<int> Goes(IEnumerable<Act> acts) => acts.Select(a => a switch { GoAct g => g.Step, PayAct p => p.Go, _ => -1 }).Where(s => s >= 0);
 
@@ -86,6 +86,7 @@ internal sealed partial class ScriptCompiler
             foreach (var (person, _) in step.Talks) TooFar(Way(step.Index, person, 0, ways), step, $"on talk {person}");
             if (step.Done is not null) TooFar(Way(step.Index, "", 0, ways), step, "on done");
             foreach (var (goal, said) in step.Counted) TooFar(Way(said, null, 0, ways), step, $"on counted {goal}");
+            foreach (var (what, acts) in step.Broken) TooFar(Way(acts, null, 0, ways), step, $"on {what}");
             if (step.Limit is { } limit) TooFar(Way(limit.Then, null, 0, ways), step, "limit");
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }

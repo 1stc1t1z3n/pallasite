@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -60,12 +62,22 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         foreach (var step in script.Steps)
             foreach (var drop in step.Drops)
                 foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
+        if (script.Places.Length > 0) RegisterPlaces();
         if (goals.Any(g => g.Kind == GoalKind.RaiseSkill)) RegisterEvent(QuestEventKind.SkillUp, _ => RaisedAsync(), _ => Step?.Goals.Exists(g => g.Kind == GoalKind.RaiseSkill) == true);
         if (goals.Any(g => g.Kind == GoalKind.Duel)) RegisterEvent(QuestEventKind.DuelEnd, FoughtAsync, e => e.Other is not null && Step?.Goals.Exists(g => g.Kind == GoalKind.Duel) == true);
         if (goals.Any(g => g.Kind == GoalKind.Buy)) RegisterEvent(QuestEventKind.ShopBuy, BoughtAsync, e => Step?.Goals.Exists(g => g.Kind == GoalKind.Buy && g.Item == e.Id) == true);
         if (goals.Any(g => g.Kind == GoalKind.Wear)) RegisterEvent(QuestEventKind.Equip, _ => SettleAsync(), e => Step?.Goals.Exists(g => g.Kind == GoalKind.Wear && Mine(g.Worn) == e.Id) == true);
         if (script.Steps.Any(s => s.PathChosen is not null)) RegisterEvent(QuestEventKind.SkillGroup, _ => EventAsync(Step!.PathChosen!), _ => !_choosing && Step?.PathChosen is not null);
-        if (script.Steps.Any(s => s.Done is not null || s.Limit is not null)) RegisterEvent(QuestEventKind.Login, _ => BackAsync()); // the server stopped between the last goal and the step after it
+        if (script.Steps.Any(s => s.Broken.Count > 0))
+        {
+            // a map change is neither getting off nor leaving: he arrives in the saddle. It puts him somewhere else, so 'on placed' hears it
+            RegisterEvent(QuestEventKind.Dismount, _ => BrokenAsync("dismount"), _ => !Warps);
+            RegisterEvent(QuestEventKind.Placed, _ => BrokenAsync("placed"));
+            RegisterEvent(QuestEventKind.Logout, _ => BrokenAsync(Warps ? "placed" : "logout"));
+            _stopped = Player is PlayerEntity { ArrivedByWarp: false };
+        }
+
+        if (script.Steps.Any(s => s.Done is not null || s.Limit is not null || s.Broken.Count > 0)) RegisterEvent(QuestEventKind.Login, _ => BackAsync()); // the server stopped between the last goal and the step after it
     }
 
     // ---- the time of a step
@@ -73,8 +85,23 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>The step's time ended with something left to do. What was done in time stays done, whenever he comes to say so</summary>
     private bool TooLate => Step is { Limit: { } limit } step && State.GetFlag(limit.Flag) is > 0 and var end && Now > end && !(step.Counts && AllReached(this, null, step));
 
+    /// <summary>He came in by a login. A step with an <c>on logout</c> that he is still in then was not left as it says: the server stopped, or his warp never ended</summary>
+    private bool _stopped;
+
+    private bool Warps => Player is PlayerEntity { WarpTo: not null };
+
+    internal bool Rides => Player is PlayerEntity { MountVnum: not 0 };
+
+    private Task BrokenAsync(string what) => Step?.Broken.GetValueOrDefault(what) is { } acts ? EventAsync(acts) : Task.CompletedTask;
+
     private Task BackAsync()
     {
+        if (_stopped)
+        {
+            _stopped = false;
+            if (Step?.Broken.ContainsKey("logout") == true) return BrokenAsync("logout"); // it goes to another step, and settles there
+        }
+
         if (Step?.Limit is { } limit && State.GetFlag(limit.Flag) == 0) State.SetFlag(limit.Flag, Now + limit.Seconds); // the step had no limit when he began it
         ArmLimit();
         return SettleAsync();
@@ -101,7 +128,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return null;
     }
 
-    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (e.Own || !goal.Alone) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
+    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (e.Own || !goal.Alone) && (Rides || !goal.Mounted) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
 
     private Task KilledAsync(QuestEventArgs e)
     {
@@ -131,6 +158,66 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var count = p.NearPartyMembers(victim, _near ??= new PlayerEntity?[PartyData.MaxMembers]);
         Array.Clear(_near); // it keeps nobody who left
         return count;
+    }
+
+    // ---- places
+
+    private Dictionary<string, QuestPlace>? _spots; // the realm's, as they were when he came
+    private string?[]? _arrows; // the place each arrow of the quest was last sent for
+
+    private void RegisterPlaces()
+    {
+        _spots = (Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Quests.Places;
+        uint id = 0;
+        foreach (var step in script.Steps)
+        {
+            foreach (var goal in step.Goals)
+            {
+                for (var i = 0; i < goal.Places.Length; i++)
+                {
+                    if (_spots?.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
+                    var which = i;
+                    RegisterArrival(++id, at.Map, at.X, at.Y, at.Radius, () => ArrivedAsync(goal, which), () => ReferenceEquals(Step, step) && Lacks(goal, which) && (Rides || !goal.Mounted), notByPush: goal.Mounted);
+                }
+            }
+        }
+    }
+
+    /// <summary>He still has to come to this place, and may do it now</summary>
+    private bool Lacks(ScriptGoal goal, int which) => State.GetFlag(goal.Flag!) is var saved && (goal.InOrder ? saved == which : (saved & 1 << which) == 0);
+
+    private Task ArrivedAsync(ScriptGoal goal, int which)
+    {
+        if (TooLate) return SettleAsync();
+        var says = Step!.Counted.GetValueOrDefault(goal.Flag!);
+        State.SetFlag(goal.Flag!, State.GetFlag(goal.Flag!) is var saved && goal.InOrder ? saved + 1 : saved | 1 << which);
+        return says is null ? SettleAsync() : SayAndSettleAsync([says]);
+    }
+
+    /// <summary>An arrow on each place he may go to now; of places in order, on the next one. What is shown right already is not sent again</summary>
+    private protected override void SendPlaceArrows(IMap map)
+    {
+        if (_spots is null) return;
+        _arrows ??= new string?[ScriptCompiler.MaxPlaces];
+        var slot = 0;
+        if (Step is { } step)
+        {
+            foreach (var goal in step.Goals)
+            {
+                for (var i = 0; i < goal.Places.Length; i++)
+                {
+                    var place = goal.Places[i];
+                    if (!Lacks(goal, i) || _spots.GetValueOrDefault(place) is not { } at || at.Map != map.Name) HideArrow(++slot);
+                    else if (!Shows(++slot) || _arrows[slot - 1] != place)
+                    {
+                        _arrows[slot - 1] = place;
+                        ShowArrow(slot, Say(goal.TextKey), at.X, at.Y);
+                    }
+                }
+            }
+        }
+
+        while (slot < ScriptCompiler.MaxPlaces) HideArrow(++slot);
     }
 
     /// <summary>A duel that ended in a death counts, whoever won</summary>
@@ -189,7 +276,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return SettleAsync();
     }
 
-    internal static bool IsReached(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Kind == GoalKind.Talk || (run?.Get(goal.Flag!) ?? quest.State.GetFlag(goal.Flag!)) >= goal.Count;
+    internal static bool IsReached(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Kind == GoalKind.Talk || DoneOf(quest, run, goal) >= goal.Count;
+
+    /// <summary>How much of the goal is done: what is saved, or changed in this event, for it</summary>
+    internal static int DoneOf(ScriptQuest quest, ScriptRun? run, ScriptGoal goal) => goal.Done(run?.Get(goal.Flag!) ?? quest.State.GetFlag(goal.Flag!));
 
     internal static bool AllReached(ScriptQuest quest, ScriptRun? run, ScriptStep step)
     {
@@ -222,8 +312,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             var shown = new List<QuestStep>(step.Goals.Count + 1);
             foreach (var goal in step.Goals)
             {
-                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
-                shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, State.GetFlag(goal.Flag) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
+                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.Arrive => QuestStepKind.Place, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
+                shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, DoneOf(this, null, goal) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
             }
 
             if (step.BackKey is { } back && AllReached(this, null, step)) shown.Add(new QuestStep(QuestStepKind.Person, back, 0, 1));
@@ -724,6 +814,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var kept = run.Pending.ToArray();
         var back = pay.GivesBack is { } taken ? Math.Max(0, State.GetFlag(taken)) : 0; // before the payment puts it at 0
         foreach (var set in pay.Sets) Set(run, set);
+        // what is kept already is not forgotten; more than a character may hold could never go back to him, so it is not taken
+        var keeps = pay.KeepsIn is { } into ? (long)Math.Max(0, State.GetFlag(into)) + pay.Cost : 0;
+        if (keeps > 0 && !YangLimit.Refuses(0, keeps)) run.Pending[pay.KeepsIn!] = (int)keeps;
         if (pay.Go >= 0)
         {
             ClearGoals(run, pay.Go);
@@ -737,12 +830,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var takes = new List<(ItemInstance Item, byte Count)>();
         var hasAll = paidBefore || Gather(pay, takes); // chosen and taken in one step, with nothing waited for between them
         var result = !hasAll ? QuestRewardResult.Unavailable
+            : YangLimit.Refuses(0, keeps) ? QuestRewardResult.TooMuchGold
             : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back), pay.Adds.Length == 0 && pay.Horse == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost);
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();
             run.At = to;
-            run.GivenBack = back;
+            if (pay.GivesBack is { } name) run.GivenBack = (name, back);
             if (pay.Finishes) run.Shows = QuestPageState.Ready;
             if (pay.Notice is { } notice && !paidBefore) Ring(notice, run);
             if (pay.Go < 0) return Flow.On;

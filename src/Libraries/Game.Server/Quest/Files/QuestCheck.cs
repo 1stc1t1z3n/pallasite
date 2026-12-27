@@ -51,7 +51,7 @@ public static class QuestCheck
         var early = new ContentReport();
         var (monsters, items, ordinary) = data is null ? (null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
-        var limits = LimitsOf(config, early);
+        var options = OptionsOf(config, early);
         var maps = data is null ? null : await MapsAsync(data, token);
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
@@ -59,7 +59,7 @@ public static class QuestCheck
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, limits, all, shipped, ordinary, maps);
+            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal) || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -73,7 +73,8 @@ public static class QuestCheck
           --text    a line for each fault, for a person, in the place of the JSON.
           --data    the server's data folder (item_proto, mob_proto, the drop tables, chests and refine recipes): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
           --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
-          --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used; without it the built-in defaults are.
+          --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used, and whose Game:Quests:Places the places of the scripts;
+                    without it the limits are the built-in defaults and no place is looked for.
           What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
         --format-quests <folder|file> [--verify]
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
@@ -87,23 +88,23 @@ public static class QuestCheck
         return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
     }
 
-    private static QuestLimits LimitsOf(string? config, ContentReport report)
+    private static QuestOptions OptionsOf(string? config, ContentReport report)
     {
-        var limits = new QuestLimits();
-        if (config is null) return limits;
+        var options = new QuestOptions();
+        if (config is null) return options;
         try
         {
-            new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build().GetSection("Game:Quests:Limits").Bind(limits);
+            new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build().GetSection("Game:Quests").Bind(options);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
         {
             report.Error(Path.GetFileName(config), "", ContentCodes.FileUnreadable, $"The config file cannot be read: {e.Message}");
         }
 
-        return limits;
+        return options;
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinitionReader.IsQuest(f.Name)))
@@ -115,7 +116,7 @@ public static class QuestCheck
 
         var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Where(d => d.Script is not null).Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places);
         if (maps is not null)
         {
             foreach (var d in definitions)

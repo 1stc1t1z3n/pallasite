@@ -40,7 +40,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private static bool NothingYet(ItemData proto) =>
         (proto.IsType(EItemType.USE) && !UseOnAnItem.Contains(proto.Subtype)) || proto.Type is TYPE_TREASURE_BOX or TYPE_GIFTBOX;
     private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
+    private const uint SKILL_SCROLL = 71003, SKILL_SCROLL_BOUND = 39009; // the Skill Reset Document
     private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
+
+    private const uint BLEACH = 70201, LAST_DYE = 70206; // the bleach, then the five dyes: the number gives the colour
 
     private static bool IsBraveryCape(uint vnum) => vnum is 70038 or 39006 or 70057 or 76007; // the cape and its kin
 
@@ -266,6 +269,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await manualReader.ReadRidingManualAsync(item);
         }
+        else if (itemProto.Id is SKILL_SCROLL or SKILL_SCROLL_BOUND && player is PlayerEntity forgetful)
+        {
+            forgetful.AskSkillReset(item);
+        }
         else if (itemProto.Id == _zenBean && player is PlayerEntity eater)
         {
             await eater.EatZenBeanAsync(item);
@@ -433,6 +440,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // the bundle: the client opens its shop window, and its request is checked again; the item goes when the shop opens
             if (PrivateShop.WhyNotStart(seller, _shops) is { } refused) refused(seller);
             else seller.SendChatCommand("OpenPrivateShop");
+        }
+        else if (itemProto.Id is >= BLEACH and <= LAST_DYE && player is PlayerEntity dyer)
+        {
+            await dyer.DyeHairAsync(item, (int)(itemProto.Id - BLEACH));
         }
         else if (IsBraveryCape(itemProto.Id) && player is PlayerEntity brave)
         {
