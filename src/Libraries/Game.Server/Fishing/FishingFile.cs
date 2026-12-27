@@ -146,6 +146,10 @@ internal sealed class FishingFile
         return file.Check(out error);
     }
 
+    /// <summary>Every item number the file names</summary>
+    internal IEnumerable<uint> Items() =>
+        Rods.Concat(Baits.Select(b => b.Item)).Concat(Fish.Select(f => f.Item)).Concat(Marbles.Select(m => m.Item)).Concat(Grill.SelectMany(g => new[] { g.From, g.To })).Append(CampfireItem);
+
     internal FishKind? FishById(string id) => Fish.FirstOrDefault(f => f.Id == id);
 
     internal int RodNumber(uint item) => Rods.IndexOf(item) + 1;

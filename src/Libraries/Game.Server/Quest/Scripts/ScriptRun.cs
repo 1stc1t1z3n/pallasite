@@ -14,7 +14,7 @@ internal sealed class ScriptRun(ScriptQuest quest, string? person)
 
     public Dictionary<string, int> Pending { get; } = new(StringComparer.Ordinal);
 
-    public List<(string Key, object?[] Args)> Page { get; } = [];
+    public List<WrappedLine> Page { get; } = [];
 
     public int Pages { get; set; }
 
