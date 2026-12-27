@@ -46,6 +46,46 @@ public partial class ItemDropPersistenceTests
         return quest;
     }
 
+    [Quest("renamed_now", Aliases = ["renamed_before"])]
+    public sealed class RenamedQuest(QuestState state, IPlayerEntity player) : Pallasite.Game.Quest.Quest(state, player)
+    {
+        public override void Init()
+        {
+        }
+    }
+
+    /// <summary>
+    /// The first save of a quest with a new id takes the row of the old one away. The database refuses that save: the session ends, the old row stays whole, and the
+    /// next session finds it, with the mark of what was paid, and moves it. Every save of the quest names the old ids, not only the first
+    /// </summary>
+    [Fact]
+    public async Task ARenamedQuest_WhoseFirstSaveIsRefused_IsMovedByTheNextSessionAsync()
+    {
+        var quests = new QuestManager(_services, Microsoft.Extensions.Logging.Abstractions.NullLogger<QuestManager>.Instance);
+        quests.RegisterQuest(typeof(RenamedQuest));
+        var before = new QuestStateData("renamed_before", "mid", [new("paid_x", 1)]);
+        Queue.SaveQuestState(PLAYER_ID, before, null);
+        await Queue.FlushAsync();
+
+        using var first = EntityOfSelection(await SelectAsync());
+        _writeFailures.On("INSERT", "PlayerQuests");
+        quests.InitializePlayer(first, await SavedQuestsAsync());
+        await Queue.FlushAsync();
+        _writeFailures.Stop();
+        first.Quests.Values.OfType<RenamedQuest>().Single().State.SetName("late"); // the session is over: dropped
+        (await SavedQuestsAsync()).Should().BeEquivalentTo([before], "the refused save changed nothing");
+
+        using var second = EntityOfSelection(await SelectAsync());
+        quests.InitializePlayer(second, await SavedQuestsAsync());
+        var state = second.Quests.Values.OfType<RenamedQuest>().Single().State;
+        state.GetFlag("paid_x").Should().Be(1);
+        Queue.SaveQuestState(PLAYER_ID, before, null); // an older core saves the old id once more
+        await Queue.FlushAsync();
+        state.SetName("late");
+
+        (await SavedQuestsAsync()).Should().BeEquivalentTo([new QuestStateData("renamed_now", "late", [new("paid_x", 1)])]);
+    }
+
     private static QuestReward Reward(uint gold, int items = 1) => new(gold, 0,
         [.. Enumerable.Range(0, items).Select(_ => new QuestRewardItem(VNUM))]);
 
