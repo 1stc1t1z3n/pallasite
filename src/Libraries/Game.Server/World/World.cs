@@ -760,7 +760,8 @@ public partial class World : IWorld
             Quest.QuestTimers.CancelAll(entity); // a timer of his never fires for a player who is gone
 
             entity.DismissHorse();
-            entity.GetOffHorse(); // before the save: the bars are written as they are now, and a warp arrives on foot
+            entity.RidesThroughWarp = entity.WarpTo is not null && entity.MountVnum != 0;
+            entity.GetOffHorse(); // before the save: the bars are written as they are now; a warp gets him on again where he arrives
             entity.LeftTheGame = true; // before any await: SpawnEntity checks it
             entity.CancelTrade(TradeEnd.Left); // not at the end: the save below can take a while, and the trade must not finish meanwhile
         }
