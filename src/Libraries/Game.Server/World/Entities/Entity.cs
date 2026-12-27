@@ -500,7 +500,7 @@ public abstract partial class Entity : IEntity
     /// <summary>The defence of <paramref name="victim"/> against a plain hit, a shot or a bolt, with what a lovers' item adds against a monster</summary>
     private static int DefenceOf(IEntity victim, IEntity attacker) =>
         (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) / 100) +
-        (victim is PlayerEntity lover && attacker is MonsterEntity ? lover.Lovers.Defence : 0);
+        (victim is PlayerEntity { Marriage: not null } lover && attacker is MonsterEntity ? lover.Lovers.Defence : 0);
 
     private void RangeAttack(IEntity victim)
     {
@@ -669,7 +669,7 @@ public abstract partial class Entity : IEntity
     {
         long value = attack;
         var target = victim as Entity;
-        if (this is PlayerEntity lover && target?.MonsterRace is not null) value += lover.Lovers.Attack;
+        if (this is PlayerEntity { Marriage: not null } lover && target?.MonsterRace is not null) value += lover.Lovers.Attack;
         if (MonsterRace is not null && target?.Job is not null)
         {
             value = value * GetMobDamageRate() / 100;
@@ -935,9 +935,9 @@ public abstract partial class Entity : IEntity
         var rolls = monsterAttacker is null ? normal || skill : monsterStrikes;
         var capped = skill && !monsterStrikes;
 
-        // the lovers' items work against monsters only
-        var lovers = attacker is PlayerEntity lover && this is MonsterEntity ? lover.Lovers : default;
-        var criticalPercentage = rolls ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) + lovers.Critical : 0;
+        // the lovers' items work against monsters only; a hit of one with no pair reads nothing of them
+        var lover = attacker is PlayerEntity { Marriage: not null } paired && this is MonsterEntity ? paired : null;
+        var criticalPercentage = rolls ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) + (lover?.Lovers.Critical ?? 0) : 0;
         if (criticalPercentage > 0)
         {
             // Normal hits use the raw percentage, like the original; a skill's the soft cap
@@ -953,7 +953,7 @@ public abstract partial class Entity : IEntity
             }
         }
 
-        var penetratePercentage = rolls ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)lovers.Pierce : 0;
+        var penetratePercentage = rolls ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)(lover?.Lovers.Pierce ?? 0) : 0;
         if (penetratePercentage > 0)
         {
             // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
@@ -990,7 +990,7 @@ public abstract partial class Entity : IEntity
             damage = (int)(damage * (100 - Math.Min(99, (long)GetPoint(EPoint.SKILL_DEFEND_BONUS))) / 100);
         }
 
-        if (this is PlayerEntity guarded && attacker is MonsterEntity && guarded.Lovers.Guard > 0) damage = (int)((long)damage * (100 - guarded.Lovers.Guard) / 100);
+        if (this is PlayerEntity { Marriage: not null } guarded && attacker is MonsterEntity && guarded.Lovers.Guard > 0) damage = (int)((long)damage * (100 - guarded.Lovers.Guard) / 100);
 
         // a hit from a skill can leave less than nothing (the defence of a melee skill): no healing from it
         damage = Math.Max(0, damage);
