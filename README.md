@@ -24,9 +24,9 @@ The name: a pallasite is a rare stony-iron meteorite with gems inside, a nod to 
 - **Operation:** GM commands with a log, account sanctions (suspend, ban, mute), OpenTelemetry metrics, and MySQL,
   PostgreSQL or SQLite as the database.
 
-Also built: storage, private shops, a friends list, guild wars, fishing, mining, the first horse and the engine for dungeons.
+Also built: storage, private shops, a friends list, guild wars, fishing, mining, the first horse, engagement, divorce and the Wedding Ring (no ceremony yet) and the engine for dungeons.
 
-Not there yet: offline shops, pets, the mount costume, belts, marriage, the classic dungeons (no ready-made dungeon ships), and most quest content. The
+Not there yet: offline shops, pets, the mount costume, belts, the wedding ceremony and love points, the classic dungeons (no ready-made dungeon ships), and most quest content. The
 [backlog](docs/plan/BACKLOG.md) and the [parity list](docs/qa/classic-parity.md) have the full picture.
 
 Most of this is proven with headless bots. Not every system has been tried with the graphical client yet; the backlog

@@ -528,6 +528,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Makes the unit it is queued in change a pair (docs/design/marriage.md), conditionally: in the transaction of the batch, before anything of the unit is
+    /// written, an <see cref="PairChangeKind.Engage"/> needs neither character to be in a row, a <see cref="PairChangeKind.Marry"/> needs the row of the pair to be
+    /// engaged and a <see cref="PairChangeKind.Divorce"/> needs the row of the pair to be there. If not, the whole unit is refused with a
+    /// <see cref="StorageConflictException"/> and nothing of it is written (the yang, the rings). Characters are given in any order.
+    /// </summary>
+    public void ChangePair(uint playerId, PairChangeKind kind, uint first, uint second, DateTime now, PlayerSession? session)
+    {
+        if (first == second) throw new ArgumentException("A pair is two characters", nameof(second));
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), null, null, null, new PairChange(kind, Math.Min(first, second), Math.Max(first, second), now))));
+    }
+
+    /// <summary>
     /// Adds <paramref name="add"/> points of spirit to the guild, in the unit it is queued in (with the charge of the yang): the check is the
     /// update, in the batch's own transaction, so it runs only while the guild's spirit plus <paramref name="add"/> still fits in the maximum of its
     /// level (a spirit never saved is full). If it does not fit (another member filled it first, or the guild is gone) the unit is refused
@@ -1724,10 +1737,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
-        SpiritFill? Fill = null);
+        SpiritFill? Fill = null, PairChange? Pair = null);
 
     /// <summary>The spirit a member adds to his guild (<see cref="FillGuildSpirit"/>)</summary>
     private sealed record SpiritFill(uint GuildId, int Add);
+
+    /// <summary>A change of a pair (<see cref="ChangePair"/>)</summary>
+    private sealed record PairChange(PairChangeKind Kind, uint Low, uint High, DateTime Now);
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
@@ -1768,11 +1784,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly List<GuildFoundingOp> Foundings = new();
         public bool HasExpectations;
         public bool HasSpiritFill;
+        public bool HasPair;
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
+                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill && !HasPair; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1796,6 +1813,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             MarketSeq.Clear();
             HasExpectations = false;
             HasSpiritFill = false;
+            HasPair = false;
             Foundings.Clear();
             Sessions.Clear();
         }
@@ -1844,6 +1862,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 Sessions.Add(KeyOf(expect.Session, expect.PlayerId));
                 HasExpectations = true;
                 if (expect.Fill is not null) HasSpiritFill = true;
+                if (expect.Pair is not null) HasPair = true;
             }
             else if (op.Row is MarketInsertOp mInsert)
             {

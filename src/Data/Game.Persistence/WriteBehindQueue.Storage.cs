@@ -1,3 +1,4 @@
+using Pallasite.Game.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -27,6 +28,7 @@ public sealed partial class WriteBehindQueue
     private readonly HashSet<Guid> _claimedStorage = new();
     private readonly HashSet<Guid> _claimedBag = new();
     private readonly HashSet<(Guid, uint)> _claimedCells = new();
+    private readonly HashSet<uint> _claimedPeople = new();
 
     private static void CollectExpects(in Op op, List<StorageExpectOp> into)
     {
@@ -56,6 +58,7 @@ public sealed partial class WriteBehindQueue
         _claimedStorage.Clear();
         _claimedBag.Clear();
         _claimedCells.Clear();
+        _claimedPeople.Clear();
         _kept.Clear();
         foreach (var op in ops)
         {
@@ -91,6 +94,7 @@ public sealed partial class WriteBehindQueue
             if (e.Take is { } take && !await MarketTakeHoldsAsync(db, take, token)) return MarketRefused();
 
             if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
+            if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
 
             foreach (var row in e.InStorage)
             {
@@ -144,6 +148,12 @@ public sealed partial class WriteBehindQueue
             }
         }
 
+        // every condition of every part of the unit held: only now does a change of a pair happen (a unit refused above never touched the table)
+        foreach (var e in expects)
+        {
+            if (e.Pair is { } pair) await ApplyPairAsync(db, pair, token);
+        }
+
         foreach (var e in expects)
         {
             foreach (var row in e.InStorage) _claimedStorage.Add(row.Id);
@@ -152,6 +162,46 @@ public sealed partial class WriteBehindQueue
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// What a change of a pair expects, checked in the transaction of the batch: nobody of the two is in a row for an engagement, the row is the engaged pair
+    /// for a wedding, the row of the pair is there for a divorce. A character that another unit of the batch changes is refused to the next one.
+    /// </summary>
+    private async Task<bool> PairHoldsAsync(GameDbContext db, PairChange pair, CancellationToken token)
+    {
+        if (_claimedPeople.Contains(pair.Low) || _claimedPeople.Contains(pair.High)) return false;
+        var (low, high) = (pair.Low, pair.High);
+        return pair.Kind switch
+        {
+            PairChangeKind.Engage => !await db.Marriages.AnyAsync(x => x.LowPlayerId == low || x.HighPlayerId == low || x.LowPlayerId == high || x.HighPlayerId == high, token),
+            PairChangeKind.Marry => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged, token),
+            PairChangeKind.Divorce => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token),
+            _ => false,
+        };
+    }
+
+    private async Task ApplyPairAsync(GameDbContext db, PairChange pair, CancellationToken token)
+    {
+        var (low, high, now) = (pair.Low, pair.High, pair.Now);
+        switch (pair.Kind)
+        {
+            case PairChangeKind.Engage:
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                db.Marriages.Add(Marriage.Engage(low, high, now));
+#pragma warning restore VSTHRD103
+                break;
+            case PairChangeKind.Marry:
+                await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.State, MarriageState.Married).SetProperty(x => x.MarriedAt, now).SetProperty(x => x.CeremonyUntil, (DateTime?)null), token);
+                break;
+            case PairChangeKind.Divorce:
+                await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteDeleteAsync(token);
+                break;
+        }
+
+        _claimedPeople.Add(low);
+        _claimedPeople.Add(high);
     }
 
     /// <summary>The fill is the update: a guild whose spirit has room for it gets it, in the transaction of the batch (the next unit sees it)</summary>

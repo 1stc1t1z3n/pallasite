@@ -1,0 +1,141 @@
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.Core.Event;
+using Pallasite.Game.Extensions;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Marriages;
+
+/// <summary>
+/// The pairs of the characters in the game (docs/design/marriage.md, part M2). A player who enters gets his <see cref="MarriageView"/> (read off the tick,
+/// set on it); one who leaves loses it. The partner is found by character id in the world of this process, never by a stored player object.
+/// </summary>
+internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceScopeFactory scopes, IWorld world, TimeProvider time,
+    IOptions<GameOptions> gameOptions, EventSystem events)
+{
+    /// <summary>The Old Ladies that are serving a couple now (by the vid of the NPC), with the asker's character id. Only the tick reads and writes it</summary>
+    private readonly Dictionary<uint, uint> _serving = [];
+
+    public MarriageOptions Options => gameOptions.Value.Marriage;
+
+    /// <summary>A couple takes the NPC (false: she serves another)</summary>
+    public bool TryServe(uint npcVid, uint askerId) => _serving.TryAdd(npcVid, askerId);
+
+    /// <summary>The couple is done with the NPC (only its own asker frees her)</summary>
+    public void Release(uint npcVid, uint askerId)
+    {
+        if (_serving.TryGetValue(npcVid, out var by) && by == askerId) _serving.Remove(npcVid);
+    }
+
+    public bool IsServing(uint npcVid) => _serving.ContainsKey(npcVid);
+
+    /// <summary>The player of this name in the game on this process, or none (a player of another process is not here: nothing is spent for him)</summary>
+    public PlayerEntity? Find(string name) => string.IsNullOrWhiteSpace(name) ? null : world.GetPlayer(name.Trim()) as PlayerEntity;
+
+    /// <summary>
+    /// Asks the partner, in his own dialog, with the time of <see cref="MarriageOptions.AnswerSeconds"/>. True only for a yes; his window is closed
+    /// whatever the end. A partner who leaves, dies or is gone is a no
+    /// </summary>
+    public async Task<bool> AskAsync(PlayerEntity partner, string question, string yes, string no)
+    {
+        ArgumentNullException.ThrowIfNull(partner);
+        if (partner.GetQuestInstance<Quest.InternalQuest>() is not { } quest) return false;
+        long timer = 0;
+        timer = events.EnqueueEvent(() =>
+        {
+            if (timer == 0) return TimeSpan.Zero;
+            timer = 0;
+            quest.CloseAsk(); // time is up: the same as no answer
+            return TimeSpan.Zero;
+        }, TimeSpan.FromSeconds(Options.AnswerSeconds));
+        try
+        {
+            var answer = await quest.AskAsync([question], yes, no);
+            if (answer is 0) quest.EndQuest(); // the question is a dialog: it must not count against the last look
+            return answer is 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (timer != 0) events.CancelEvent(timer);
+            timer = 0;
+            quest.CloseAsk();
+        }
+    }
+
+    /// <summary>Reads the row of the player and sets his view on the tick. Never throws; a player who left meanwhile gets nothing</summary>
+    public async Task EnterAsync(IPlayerEntity entered)
+    {
+        ArgumentNullException.ThrowIfNull(entered);
+        if (entered is not PlayerEntity player) return;
+        try
+        {
+            var id = player.Player.Id;
+            MarriageView? view;
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+                var row = await db.Marriages.AsNoTracking().Where(x => x.LowPlayerId == id || x.HighPlayerId == id).FirstOrDefaultAsync();
+                view = null;
+                if (row is not null)
+                {
+                    var partnerId = row.PartnerOf(id);
+                    var name = await db.Players.AsNoTracking().Where(x => x.Id == partnerId).Select(x => x.Name).FirstOrDefaultAsync() ?? "";
+                    view = new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits);
+                }
+            }
+
+            // back on the tick: a player who left meanwhile must not keep the view (nothing would drop it)
+            if (!player.LeftTheGame) player.Marriage = view;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "The pair of player {PlayerId} could not be read", player.Player.Id);
+        }
+    }
+
+    /// <summary>He leaves the game: his view goes</summary>
+    public static void Leave(IPlayerEntity left)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        if (left is PlayerEntity player) player.Marriage = null;
+    }
+
+    /// <summary>The partner of the player when he is in the game on this process; null otherwise</summary>
+    public PlayerEntity? OnlinePartnerOf(PlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return player.Marriage is { } view ? world.GetPlayerByPid(view.PartnerId) as PlayerEntity : null;
+    }
+
+    /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
+    public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) as PlayerEntity;
+
+    /// <summary>Both on the same map: what the partner's items and the fighting points ask</summary>
+    public bool PartnerIsOnTheSameMap(PlayerEntity player) =>
+        OnlinePartnerOf(player) is { Map: { } map, LeftTheGame: false } partner && ReferenceEquals(map, player.Map);
+
+    /// <summary>The love points of the player now; 0 when he has no pair</summary>
+    public int PointsOf(PlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return player.Marriage?.Points(time.GetUtcNow().UtcDateTime) ?? 0;
+    }
+
+    /// <summary>Whether any character of the account is engaged or married: the one question the change of kingdom asks (there is no such change yet)</summary>
+    public async Task<bool> AccountIsPairedAsync(Guid accountId, CancellationToken token = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var ids = db.Players.Where(x => x.AccountId == accountId).Select(x => x.Id);
+        return await db.Marriages.AnyAsync(x => ids.Contains(x.LowPlayerId) || ids.Contains(x.HighPlayerId), token);
+    }
+}

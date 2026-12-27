@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226182708_AddGuildSkills";
+    public override string LastMigrationId => "20261226214634_AddMarriages";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -860,6 +860,44 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("MarketTakes");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Marriage", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("CeremonyUntil")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("EngagedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("FightUnits")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("HighPlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("LowPlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("MarriedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte>("State")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HighPlayerId")
+                    .IsUnique();
+
+                b.HasIndex("LowPlayerId")
+                    .IsUnique();
+
+                b.ToTable("Marriages");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
             {
                 b.Property<Guid>("Id")
@@ -1584,6 +1622,25 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Marriage", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "HighPlayer")
+                    .WithMany()
+                    .HasForeignKey("HighPlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "LowPlayer")
+                    .WithMany()
+                    .HasForeignKey("LowPlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("HighPlayer");
+
+                b.Navigation("LowPlayer");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

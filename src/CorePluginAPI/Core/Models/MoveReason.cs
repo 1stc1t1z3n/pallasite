@@ -116,6 +116,9 @@ public enum MoveReason : short
 
     /// <summary>From a player to the ground at his death, for his negative rank (docs/design/pvp-modes.md): all the items of a death in one operation</summary>
     DroppedAtDeath = 41,
+
+    /// <summary>The yang and the rings of an engagement or a divorce (docs/design/marriage.md): the yang leaves the game, the rings are made and used up here</summary>
+    Marriage = 42,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

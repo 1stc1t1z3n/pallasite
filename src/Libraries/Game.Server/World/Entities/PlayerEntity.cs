@@ -1288,6 +1288,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>In a match of an arena (any state of it)</summary>
     internal bool InMatch => _pvp.InMatch(this);
 
+    /// <summary>The pair of this character (docs/design/marriage.md); null when he has none. Set when he enters, dropped when he leaves</summary>
+    internal Marriages.MarriageView? Marriage { get; set; }
+
     /// <summary>In a match from the waiting to the end of the last round</summary>
     internal bool InRound => _pvp.InRound(this);
 

@@ -1,0 +1,30 @@
+using Pallasite.Game.Persistence.Entities;
+
+namespace Pallasite.Game.Marriages;
+
+/// <summary>
+/// The pair of an online character, as the tick sees it (docs/design/marriage.md): built when he enters the game, dropped when he leaves. It holds no
+/// player object, only ids and numbers, so a partner who leaves leaves nothing behind. The row in the database is the owner; this is its copy.
+/// </summary>
+public sealed class MarriageView(uint rowId, uint partnerId, string partnerName, MarriageState state, DateTime engagedAt, long fightUnits)
+{
+    public uint RowId { get; } = rowId;
+    public uint PartnerId { get; } = partnerId;
+    public string PartnerName { get; } = partnerName;
+    public MarriageState State { get; set; } = state;
+    public DateTime EngagedAt { get; } = engagedAt;
+    public long FightUnits { get; set; } = fightUnits;
+
+    /// <summary>The row as the rules read it (the ids in order, the state and the day of the engagement)</summary>
+    public Marriage ToRow(uint selfId)
+    {
+        var row = Marriage.Engage(selfId, PartnerId, EngagedAt);
+        row.Id = RowId;
+        row.State = State;
+        row.FightUnits = FightUnits;
+        return row;
+    }
+
+    /// <summary>The love points now; the feather is a question of M5</summary>
+    public int Points(DateTime now, bool feather = false) => MarriageRules.LovePoints(EngagedAt, FightUnits, now, feather);
+}
