@@ -235,6 +235,7 @@ internal sealed partial class ScriptCompiler
         if (!tree[0].Head[0].Is("quest")) Fault(tree[0].Head[0], "syntax", "the first line is the quest: quest its_name \"título\" | \"title\".");
         Node? start = null;
         var steps = new List<Node>();
+        var several = new List<Node>();
         var late = new List<Node>();
         foreach (var node in tree)
         {
@@ -285,14 +286,18 @@ internal sealed partial class ScriptCompiler
                     case "step":
                         steps.Add(node);
                         break;
+                    case "steps":
+                        several.Add(node);
+                        break;
                     default:
-                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps and pieces.");
+                        throw Unknown(first, ["quest", "npc", "monster", "item", "place", "saved", "server", "text", "counter", "full", "busy", "piece", "start", "step", "steps"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps and pieces.");
                 }
             });
         }
 
         ScriptText? full = null, busy = null;
         foreach (var node in steps) Try(() => StepHead(node));
+        foreach (var node in several) Try(() => Several(node));
         foreach (var step in _steps) StepGoals(step, _bodies[step.Name]);
         foreach (var node in late)
         {
@@ -618,7 +623,7 @@ internal sealed partial class ScriptCompiler
         if (_stepAt.TryGetValue(name.Text, out var first)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the step '{name.Text}' is already on line {first.Line}.");
         if (w.Take("was")) StepWas(w, name.Text);
         w.End();
-        _bodies[name.Text] = Block(node);
+        _bodies[name.Text] = [.. Block(node)]; // its own list: 'steps' adds to it
         _stepAt[name.Text] = name;
         _places[$"/steps/{_steps.Count}"] = ScriptReader.Place(name.Line, name.Column);
         _steps.Add(new ScriptStep { Name = name.Text, Index = _steps.Count });
@@ -626,6 +631,32 @@ internal sealed partial class ScriptCompiler
 
     /// <summary>The server saves something under this name, now</summary>
     private bool IsSaved(string name) => _saved.ContainsKey(name) || _goals.ContainsKey(name) || _marks.ContainsKey(name) || name is "kind" or "day";
+
+    /// <summary><c>steps ride_2, ride_6 { on done { } }</c>: the same events for each of them. A step that has one of its own of the same kind is a fault, as if it were there twice</summary>
+    private void Several(Node node)
+    {
+        var w = new Words(node.Head);
+        w.Need("steps");
+        var names = new List<string>();
+        do
+        {
+            var name = w.Of(TokenKind.Word, "the name of a step");
+            if (!_bodies.ContainsKey(name.Text)) throw Unknown(name, _bodies.Keys, $"there is no step called '{name.Text}' in this quest.");
+            if (names.Contains(name.Text)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"'{name.Text}' is there twice.");
+            names.Add(name.Text);
+        }
+        while (w.Take(","));
+        w.End();
+        var body = Block(node);
+        foreach (var line in body)
+        {
+            Try(() =>
+            {
+                if (!line.Head[0].Is("on")) throw new ScriptFault(line.Head[0], ContentCodes.BadValue, "'steps' holds only 'on ...' blocks. Goals, drops and the rest are each step's own.");
+                foreach (var name in names) _bodies[name].Add(line);
+            });
+        }
+    }
 
     private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
 

@@ -1134,6 +1134,35 @@ public sealed class QuestScriptTests
         Compile(Handed.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
     }
 
+    /// <summary>The same events for several steps, and no silent choice between two of one kind</summary>
+    [Theory]
+    [InlineData("steps field, two", "on logout {\n stop\n }", "'on logout'", true)] // each step is told what the event lacks
+    [InlineData("steps field, two", "on level {\n }", "'on level'", true)]
+    [InlineData("steps field, two", "on talk captain {\n captain: wait\n }", "the step 'field' has an 'on talk captain' already.", false)]
+    [InlineData("steps field, tow", "on done {\n }", "there is no step called 'tow' in this quest. Did you mean 'two'?", false)]
+    [InlineData("steps two, two", "on done {\n }", "'two' is there twice.", false)]
+    [InlineData("steps two", "letter \"a\" | \"b\"", "'steps' holds only 'on ...' blocks. Goals, drops and the rest are each step's own.", false)]
+    public void EventsOfSeveralSteps_StandOnce(string head, string line, string fault, bool part)
+    {
+        var faults = Compile(Good + Tail + $"\n{head} {{\n{line}\n}}\n").Faults;
+
+        if (part) faults.Should().NotBeEmpty();
+        else faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EventsOfSeveralSteps_AreEachStepsOwn()
+    {
+        var script = (Good + Tail).Replace("                captain: \"Toma.\" | \"Here.\"\n", "", StringComparison.Ordinal).Replace("finish {\n                    experience 100\n                    item 2 potion\n                }", "go two", StringComparison.Ordinal)
+            + "\nsteps field, two {\n    on path chosen {\n        tell \"Bem.\" | \"Well.\"\n    }\n}\n";
+
+        var (quest, faults) = Compile(script);
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Steps.Should().HaveCount(2).And.OnlyContain(s => s.PathChosen != null);
+        Compile(ScriptTools.Format(script)).Faults.Should().BeEmpty();
+    }
+
     /// <summary>A payment that stands for one told by other numbers: they are asked once, and may not be still names of the quest</summary>
     [Theory]
     [InlineData("pay y was paid when part > 1 and c2 is 1", "")]

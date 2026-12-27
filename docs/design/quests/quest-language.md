@@ -148,6 +148,7 @@ step hunt was wolves_hunt { ... }
 | `drop claw from tiger, boar 20% up to 5` | Falls only for this player, in this step, while he holds fewer. The item is bound to him |
 | `limit 10 minutes "Tempo" \| "Time" { ... }` | A time limit with its clock in the quest page. Saved as a moment: a relog does not stop it. The block runs when it ends |
 | `on <event> { }` | `talk npc`, `hand item to npc` (dragged onto the person; nothing is taken but what the event takes), `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
+| `steps hunt, road { on done { } }` | The same events for several steps. Only `on` blocks, and a step's own one of the same kind is a fault, never a silent choice |
 
 Several goals are done side by side in any order. Entering a step puts its goals at 0, in the same write as the step. `on done` runs once all goals are done, and again
 at the next login if the server stopped before the quest moved on.

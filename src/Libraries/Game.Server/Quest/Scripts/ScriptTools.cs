@@ -47,7 +47,7 @@ internal static class ScriptTools
             into.Append('\n');
             if (words > 0)
             {
-                if (depth == 0) step = line[0].Is("step");
+                if (depth == 0) step = line[0].Is("step") || line[0].Is("steps");
                 var end = line[words - 1];
                 if (end.Is("{")) depth++;
                 goesOn = end.Is("|") || end.Is(",");
