@@ -660,9 +660,9 @@ step gather {
 }
 ```
 
-- **Before and after the feast** the Guard says nothing of it, and there is no arrow over him. Both come within a second of its start and go at its end. To have him say something, write `during feast and 3 days after otherwise "..." | "..."`.
+- **Before and after the feast** the Guard says nothing of it to whoever has not begun, and there is no arrow over him for them. Both come within a second of its start and go at its end. Who is in the quest talks to him as before, and who has done it reads the line of `each time`. To have him say something to those who have not begun, write `during feast and 3 days after otherwise "..." | "..."`.
 - **Who has begun when the feast ends** keeps the quest for three more days. He may hand in what he has, and is paid. After that he is as if he had not begun, and reads "O tempo desta missão acabou". Without `and 3 days after` he would stay in it all year, with a line in his quest page.
-- **What he gathered stays in his bag** and counts next year. So it has to be his own work: ask for an item that the quest itself drops, or for one that the items' table lets nobody give away. The check refuses another one, except in a quest that `repeats`, which only exchanges one thing for another.
+- **What he gathered stays in his bag** and counts next year. So it has to be his own work: ask for an item that the quest itself drops, or for one that the items' table lets nobody give away, lay on the ground, sell, store or put in a private shop. The check refuses another one, and warns of one that a shop, a drop table, a chest or a craft of the realm gives all year. A quest that `repeats` is free of both: it only exchanges one thing for another.
 - **Once in each feast.** A restart opens nothing, and neither does another end date. A start date that is put later than the moment somebody accepted opens the quest again for him, with its prize.
 - **A name that the options do not have stops the start of the server**, so leave last year's dates there. The quest rests until you write new ones.
 - An item that every player may find during the feast is not a `drop` of a quest: write it in the options, in `Game:Periods:Drops`.

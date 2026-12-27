@@ -24,8 +24,9 @@ internal static class QuestDefinitionChecks
     internal static string WhyNotOrdinary(bool tradeable) => tradeable ? "What a quest drops is an item that only quests use." : "A quest's drop is bound to its owner, so this would bind it for everybody.";
 
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
+    /// <param name="sold">What the shops of the realm sell, when they are known</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? sold = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, d.PlaceOf(pointer), code, message);
         var neverItems = limits.ItemsNeverGiven;
@@ -77,8 +78,15 @@ internal static class QuestDefinitionChecks
                 if (items is null) continue;
                 if (items.GetItem(part.Item) is not { } asked) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
                 // what is left after a feast counts at the next one, so it must be his own: what this quest drops is bound at the start, another item is what the table says
-                else if (d.Script is { During: not null, Repeats: false } && (d.Script.Rounds || d.Script.Grace is not null) && (asked.AntiFlags & PlayerUtils.WayOut.Trade) == 0 && !d.Script.Steps.Any(x => x.Drops.Any(o => o.Item == part.Item && !o.Tradeable)))
-                    Fault(at, "tradeable_goal", $"Item {part.Item} can be given away, and this quest comes back with its period: what is left of one could be gathered or bought for the next. Ask for an item that the items' table of this realm does not let anybody give, or for one that the quest itself drops.");
+                else if (d.Script is { During: not null, Repeats: false } && (d.Script.Rounds || d.Script.Grace is not null) && !d.Script.Steps.Any(x => x.Drops.Any(o => o.Item == part.Item && !o.Tradeable)))
+                {
+                    var open = (EAntiFlags)(QuestPropertyMask & ~asked.AntiFlags);
+                    if (open != 0)
+                        Fault(at, "tradeable_goal", $"Item {part.Item} is not bound (its flags lack {open}), so some could be kept or bought for the next period. Ask for one that the quest drops, or bind it in the items' table.");
+                    // ponytail: what falls in this period is not looked for all year too, because 'ordinary' already holds both. Keep the two apart if a realm mixes them
+                    else if (sold?.Contains(part.Item) == true || ordinary?.Contains(part.Item) == true && periods?.Drops.Any(x => x.Item == part.Item && x.Period.Equals(d.Script.During, StringComparison.OrdinalIgnoreCase)) != true)
+                        report.Warn(d.Source, d.PlaceOf(at), "all_year_goal", $"Item {part.Item} can be had all year (a shop, a drop table, a chest or a craft), so before the period too. Ask for one that only the quest or its period drops.");
+                }
             }
 
             // what it asks to buy or to wear

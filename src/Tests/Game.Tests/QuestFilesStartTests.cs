@@ -325,6 +325,55 @@ public sealed class QuestFilesStartTests : IDisposable
         stop.Message.Should().Contain("sold by a shop");
     }
 
+    /// <summary>The shops are known here and not to <c>--check-quests</c>: what a quest of a season asks for and a shop sells can be bought before it</summary>
+    [Theory]
+    [InlineData(30028u, 1)]
+    [InlineData(27002u, 0)]
+    public async Task AGoalOfASeasonThatAShopSells_IsSaidInTheLog(uint sold, int warnings)
+    {
+        await WriteAsync("feast.quest", """
+            // Wax for the feast.
+            quest feast "Festa" | "Feast"
+
+            npc guard = 20354
+            item wax = 30028
+            period feast = "halloween"
+
+            start {
+                from guard
+                during feast and 3 days after
+                each time
+                offer {
+                    guard: "Trazes-me cera?" | "Will you bring me wax?"
+                }
+            }
+
+            step gather {
+                goal lumps: bring 2 wax to guard "Cera" | "Wax"
+
+                on talk guard {
+                    if done {
+                        finish {
+                            yang 100
+                        }
+                    }
+                }
+            }
+            """.ReplaceLineEndings("\n"));
+        using var files = new PhysicalFileProvider(_root);
+        var options = new Pallasite.Game.Extensions.GameOptions();
+        options.Periods.Dates["halloween"] = new Pallasite.Game.Periods.PeriodDates { Start = "2027-10-25 00:00", End = "2027-11-02 00:00" };
+        var log = new ListLogger<QuestManager>();
+        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(new Items(Item(30028, QuestDefinitionChecks.QuestPropertyMask)))
+            .AddSingleton<Pallasite.API.INpcShopProvider>(new Shops(sold)).AddSingleton(Microsoft.Extensions.Options.Options.Create(options)).BuildServiceProvider();
+        var manager = new QuestManager(services, log);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        manager.ValidateDefinitions();
+
+        log.Messages.Count(l => l.Contains("can be had all year", StringComparison.Ordinal)).Should().Be(warnings);
+    }
+
     [Fact]
     public void EveryWayAnItemLeavesItsOwner_AsksOnlyFlagsThatTheServerBindsToAQuestsDrop()
     {

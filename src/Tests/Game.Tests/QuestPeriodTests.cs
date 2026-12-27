@@ -2,6 +2,7 @@ using System.Text;
 using AwesomeAssertions;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.Game.Content;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Periods;
@@ -315,6 +316,31 @@ public sealed class QuestPeriodTests : IDisposable
         play.State.GetFlag("paid_candle").Should().Be(0, "the next one is another round");
     }
 
+    /// <summary>He gave up before the script said <c>each time</c>: he may begin again, and what he was paid on the way is not paid again before the next period</summary>
+    [Fact]
+    public async Task WhoGaveUpBeforeItSaidEachTime_BeginsAgainAndIsNotPaidTwiceAsync()
+    {
+        using var play = (await QuestPlay.StartAsync(Write("feast_wax.quest", Feast), new QuestPlayOptions(), 0, _ => { }, TestContext.Current.CancellationToken))!;
+        play.ComeIn([new QuestStateData("feast_wax", "", [new("paid_candle", 1)])]);
+        play.Shown("round_at", play.State.GetFlag("round_at")).Should().Be("in this period");
+
+        long Accept()
+        {
+            var before = play.Holds.Yang;
+            play.Talk("guard").Should().BeNull();
+            play.Answer(0).Should().BeNull();
+            play.State.Name.Should().Be("gather");
+            play.Talk("guard").Should().BeNull();
+            return play.Holds.Yang - before;
+        }
+
+        Accept().Should().Be(0, "he was paid in the period that is on");
+        play.Answer(0).Should().BeNull();
+        play.Season("feast", "over").Should().BeNull();
+        play.Season("feast", "on").Should().BeNull();
+        Accept().Should().Be(10, "another period");
+    }
+
     /// <summary>A step that the script does not have any more begins the quest again, and he keeps the period he was paid in</summary>
     [Fact]
     public async Task AStepThatIsGone_DoesNotOpenThePaymentAsync()
@@ -431,13 +457,51 @@ public sealed class QuestPeriodTests : IDisposable
         return periods;
     }
 
-    private static IEnumerable<string> Errors(string script, PeriodsOptions? periods = null, uint anti = 0)
+    private static IEnumerable<string> Errors(string script, PeriodsOptions? periods = null, uint anti = 0) =>
+        Faults(script, periods, anti).Where(f => f.Severity == ContentFault.Error).Select(f => f.Message);
+
+    private static IReadOnlyList<ContentFault> Faults(string script, PeriodsOptions? periods = null, uint anti = 0, uint[]? ordinary = null, uint[]? sold = null)
     {
         var report = Read(script, out var quest);
         quest.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
         var items = new Items(new ItemData { Id = 30028, AntiFlags = anti, Type = 3 });
-        QuestDefinitionChecks.Check(quest!, null, null, items, new QuestLimits { MaxDropPercent = 100 }, new HashSet<uint>(), report, periods: periods);
-        return report.Faults.Where(f => f.Severity == ContentFault.Error).Select(f => f.Message);
+        QuestDefinitionChecks.Check(quest!, null, null, items, new QuestLimits { MaxDropPercent = 100 }, new HashSet<uint>(), report, ordinary: ordinary?.ToHashSet(), periods: periods, sold: sold?.ToHashSet());
+        return [.. report.Faults];
+    }
+
+    private const uint Bound = QuestDefinitionChecks.QuestPropertyMask;
+
+    private static string WithoutItsDrop
+    {
+        get
+        {
+            var script = Feast.Replace("    drop wax from wolf 100% up to 2 during feast\n", "", StringComparison.Ordinal);
+            script.Should().NotContain("drop wax");
+            return script;
+        }
+    }
+
+    /// <summary>It only changes thing for thing</summary>
+    private static string Exchange => WithoutItsDrop.Replace("pay candle {\n            yang 10\n        }\n", "", StringComparison.Ordinal).Replace("yang 100\n", "take 1 wax\n", StringComparison.Ordinal).Replace(Mode, "repeats", StringComparison.Ordinal);
+
+    /// <summary>What an ordinary drop, a chest or a shop hands out can be gathered before the feast: a warning. What only the period drops cannot</summary>
+    [Fact]
+    public void AGoalItemThatIsThereAllYear_IsAWarning_WhereTheQuestComesBack()
+    {
+        string[] Warned(string script, PeriodsOptions? periods = null, uint[]? ordinary = null, uint[]? sold = null) =>
+            [.. Faults(script, periods, Bound, ordinary, sold).Where(f => f.Code == "all_year_goal").Select(f => f.Severity)];
+
+        Warned(WithoutItsDrop).Should().BeEmpty();
+        Warned(WithoutItsDrop, ordinary: [30028]).Should().Equal(ContentFault.Warning);
+        Warned(WithoutItsDrop, sold: [30028]).Should().Equal(ContentFault.Warning);
+        Warned(Exchange, ordinary: [30028], sold: [30028]).Should().BeEmpty("it changes thing for thing");
+
+        var periods = Periods();
+        periods.Dates["easter"] = new PeriodDates { Start = "2027-03-25 00:00", End = "2027-04-02 00:00" };
+        periods.Drops.Add(new PeriodDrop { Period = "halloween", Item = 30028, Chance = 1 });
+        Warned(WithoutItsDrop, periods, ordinary: [30028]).Should().BeEmpty("it falls in this period, whatever the case of the name");
+        periods.Drops[0].Period = "easter";
+        Warned(WithoutItsDrop, periods, ordinary: [30028]).Should().Equal(ContentFault.Warning);
     }
 
     [Fact]
@@ -451,18 +515,17 @@ public sealed class QuestPeriodTests : IDisposable
 
     /// <summary>Point 3: what is left counts at the next feast, so it is his own work</summary>
     [Fact]
-    public void AnItemThatCanBeGivenAway_IsNotAskedFor_WhereTheQuestComesBack()
+    public void AnItemThatIsNotBound_IsNotAskedFor_WhereTheQuestComesBack()
     {
-        var give = (uint)Pallasite.API.Game.Types.Monsters.EAntiFlags.GIVE;
-        var bought = Feast.Replace("    drop wax from wolf 100% up to 2 during feast\n", "", StringComparison.Ordinal);
-        bought.Should().NotContain("drop wax");
-        var unpaid = bought.Replace("pay candle {\n            yang 10\n        }\n", "", StringComparison.Ordinal).Replace("yang 100\n", "take 1 wax\n", StringComparison.Ordinal);
+        var bought = WithoutItsDrop;
         Errors(Feast).Should().BeEmpty("the server binds what the quest itself drops");
-        Errors(bought, anti: give).Should().BeEmpty("the table of the realm binds it");
-        Errors(bought).Should().ContainSingle().Which.Should().Contain("can be given away");
+        Errors(bought, anti: Bound).Should().BeEmpty("the table of the realm binds it");
+        Errors(bought).Should().ContainSingle().Which.Should().Contain("is not bound (its flags lack DROP, SELL, GIVE, MYSHOP, SAFEBOX)").And.EndWith("table.");
+        foreach (var way in new[] { EAntiFlags.GIVE, EAntiFlags.DROP, EAntiFlags.SELL, EAntiFlags.SAFEBOX, EAntiFlags.MYSHOP })
+            Errors(bought, anti: Bound & ~(uint)way).Should().ContainSingle("every way out is closed, as for what a quest drops").Which.Should().Contain($"lack {way})");
         Errors(bought.Replace(Mode, "once", StringComparison.Ordinal)).Should().ContainSingle("he may begin again at the next one");
         Errors(bought.Replace(Mode, "once", StringComparison.Ordinal).Replace(" and 3 days after", "", StringComparison.Ordinal)).Should().BeEmpty("it is done once, for good");
-        Errors(unpaid.Replace(Mode, "repeats", StringComparison.Ordinal)).Should().BeEmpty("it changes thing for thing, as the exchanges of the classic feasts");
+        Errors(Exchange).Should().BeEmpty("it changes thing for thing, as the exchanges of the classic feasts");
     }
 
     /// <summary>Point 4: the limits of a daily quest, and in a period shorter than a day the part of them that it is of a day</summary>
