@@ -126,6 +126,13 @@ public sealed class SupportBookTests
         await server.OnTheTickAsync(() => player.Player.Level = 60);
         const uint SunZi = TestServer.LeadershipBook, WuZi = SunZi + 1, WeiLiaoZi = SunZi + 2;
 
+        // no skill path chosen yet: refused, the book and the experience kept
+        await server.OnTheTickAsync(() => player.Player.SkillGroup = ESkillGroup.UNKNOWN);
+        var untouched = player.Player.Experience;
+        (await ReadAsync(server, bot, player, SunZi, Texts.Skills.CannotLearn, ct)).Should().BeFalse();
+        player.Player.Experience.Should().Be(untouched);
+        await server.OnTheTickAsync(() => player.Player.SkillGroup = ESkillGroup.BRANCH_A);
+
         (await ReadAsync(server, bot, player, WuZi, Texts.Skills.WrongBookGrade, ct)).Should().BeFalse();
         (await ReadAsync(server, bot, player, SunZi, Texts.Skills.Learned, ct)).Should().BeTrue();
         Level(player, ESkill.LEADERSHIP).Should().Be(1);
