@@ -8,6 +8,8 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Marriages;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -96,7 +98,7 @@ public sealed class EmotionTests(TestServer server) : IClassFixture<TestServer>
 
         await SayAsync(a, "/slap", ct);
         await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
-        await b.AnswerQuestAsync(2, ct); // refuse everybody
+        await b.AnswerQuestAsync(1, ct); // refuse everybody
         await ReadsAsync(a, Texts.Emotes.SaidNo.Format(Language.Pt, "Estalo2"), ct);
 
         await Task.Delay(Pace, ct);
@@ -109,6 +111,28 @@ public sealed class EmotionTests(TestServer server) : IClassFixture<TestServer>
         await Task.Delay(Pace, ct);
         await SayAsync(a, "/slap", ct);
         await SeesAsync(b, $"slap {pa.Vid} {pb.Vid}", ct);
+    }
+
+    [Fact]
+    public async Task AMarriedPairOfOneSex_MayKiss_AndTheLastOptionOnlyRefusesThisOneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Casal1", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Casal2", ct);
+        await using var __ = b;
+        await BesideAsync(pa, pb);
+        await server.OnTheTickAsync(() =>
+        {
+            pa.Marriage = new MarriageView(1, pb.Player.Id, "Casal2", MarriageState.Married, DateTime.UtcNow, 0);
+            pb.Marriage = new MarriageView(1, pa.Player.Id, "Casal1", MarriageState.Married, DateTime.UtcNow, 0);
+        });
+
+        await SayAsync(a, "/french_kiss", ct);
+        await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await b.AnswerQuestAsync(2, ct); // the last one, which the client also sends for Esc
+        await ReadsAsync(a, Texts.Emotes.SaidNo.Format(Language.Pt, "Casal2"), ct);
+        pb.RefusesEmotes.Should().BeFalse();
     }
 
     [Fact]

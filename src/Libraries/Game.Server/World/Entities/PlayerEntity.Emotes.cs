@@ -4,6 +4,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -18,7 +19,7 @@ public partial class PlayerEntity
     private HashSet<uint>? _emoteAllowed; // player ids this player takes emotions from without being asked (/emotion_allow), for the session
     private Dictionary<uint, TimeSpan>? _emoteAskAgainAt; // asker: player id -> HitClock before which he is not asked again
 
-    /// <summary>Takes no emotion for two from anybody (<c>/emotion_block</c>, or the third answer of the question), for the session</summary>
+    /// <summary>Takes no emotion for two from anybody (<c>/emotion_block</c>, or the second answer of the question), for the session</summary>
     internal bool RefusesEmotes { get; set; }
 
     internal void Emote(string command, bool forTwo, bool otherSex)
@@ -77,7 +78,9 @@ public partial class PlayerEntity
     private bool MayEmoteWith(PlayerEntity other, bool otherSex)
     {
         if (!MayEmote()) return false;
-        if (otherSex && Player.PlayerClass.GetGender() == other.Player.PlayerClass.GetGender()) this.SendText(Texts.Emotes.SameSex);
+        // a married pair of one sex may kiss too: the server lets any two marry (docs/design/marriage.md)
+        var married = Marriage is { State: MarriageState.Married } pair && pair.PartnerId == other.Player.Id;
+        if (otherSex && !married && Player.PlayerClass.GetGender() == other.Player.PlayerClass.GetGender()) this.SendText(Texts.Emotes.SameSex);
         else if (WhyNot(Activity.Emote) is { } mine)
         {
             if (mine.Text is { } why) this.SendText(why);
@@ -128,7 +131,8 @@ public partial class PlayerEntity
                 _ => Texts.Emotes.AskSlap,
             };
             var answer = await quest.AskAsync([question.Format(language, asker.Name)],
-                Texts.Emotes.Yes.Format(language), Texts.Emotes.No.Format(language), Texts.Emotes.NoMore.Format(language));
+                // the plain "no" is last: the client answers Esc with the last option
+                Texts.Emotes.Yes.Format(language), Texts.Emotes.NoMore.Format(language), Texts.Emotes.No.Format(language));
             if (answer is 0)
             {
                 quest.EndQuest(); // the question is a dialog: it must not count against its own answer
@@ -136,7 +140,7 @@ public partial class PlayerEntity
                 return;
             }
 
-            if (answer is 2)
+            if (answer is 1)
             {
                 RefusesEmotes = true;
                 this.SendText(Texts.Emotes.BlockOn);
