@@ -104,10 +104,11 @@ public sealed partial class DungeonPhaseTests
         var (run, copy, player) = KeyFloor(seals: false, until: """{ "kills": [1000, 1000] }""");
         var first = run.AliveMonsters.First();
         first.Proto.ResurrectionId = 42;
+        var before = run.AliveMonsters.ToList();
         first.Damage(player, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1_000_000);
         _tick.Tick();
         first.Proto.ResurrectionId = 0;
-        var next = run.AliveMonsters.Should().ContainSingle(m => m.PositionX == first.PositionX && m.PositionY == first.PositionY).Which;
+        var next = run.AliveMonsters.Except(before).Should().ContainSingle().Which;
         next.Damage(player, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1_000_000);
         var revived = run.AliveMonsters.First();
         revived.NoKill = true;

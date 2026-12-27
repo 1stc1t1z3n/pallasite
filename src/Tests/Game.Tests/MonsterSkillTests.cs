@@ -252,6 +252,27 @@ public class MonsterSkillTests
     }
 
     [Fact]
+    public async Task ABossInTheMiddleOfASkill_CallsNoHelperAsync()
+    {
+        var (world, boss, caster, root) = await SetUpAsync(players: 1);
+        using var _1 = world;
+        boss.Proto.SummonId = 43;
+        var player = world.Players[0];
+        Advance(world, caster, 0.25);
+        caster.Casting.Should().BeTrue();
+
+        world.Tick(2000, ctx => boss.TryCallHelper(ctx, player));
+        var during = world.Monsters.Count;
+        Advance(world, caster, 3);
+        caster.Casting.Should().BeFalse();
+        world.Tick(2000, ctx => boss.TryCallHelper(ctx, player));
+        world.Tick();
+
+        (during, world.Monsters.Count).Should().Be((1, 2));
+        root.Delete(true);
+    }
+
+    [Fact]
     public async Task AStunnedOrDeadBoss_DoesNotLandTheBlowAsync()
     {
         var (world, boss, caster, root) = await SetUpAsync(players: 1);

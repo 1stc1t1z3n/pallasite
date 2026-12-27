@@ -25,7 +25,7 @@ public partial class MonsterEntity
     /// <summary>One thought of a fight: maybe one helper joins the group and goes for <paramref name="target"/></summary>
     internal void TryCallHelper(TickContext ctx, IEntity target)
     {
-        if (IsHelper || IsStunned || Skills is { Casting: true } || ctx.TotalElapsed < _thinkAt || _map is not Map map) return;
+        if (IsHelper || Skills is { Casting: true } || ctx.TotalElapsed < _thinkAt || _map is not Map map) return;
         _thinkAt = ctx.TotalElapsed + ThinkEvery;
         if (Random.Next(1, 101) > CallChance || _calls >= _effects.Battle.MonsterHelpersPerFight) return;
         if (map.Rules is { } rules && !rules.MayCall(1)) return;

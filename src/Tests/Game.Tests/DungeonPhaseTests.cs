@@ -990,13 +990,13 @@ public sealed partial class DungeonPhaseTests : IDisposable
     {
         var (run, copy) = Make(File("""
             "timeLimitSeconds": 600,
-            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "group": 7, "x": 500, "y": 500, "backAfterSeconds": 5 } ], "until": { "kills": [100, 100] } } ]
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "group": 7, "x": 500, "y": 500, "backAfterSeconds": 5 } ], "until": { "kills": [100, 100] }, "limitSeconds": 600 } ]
             """));
         var player = Player(copy);
         Step(run);
         _tick.Tick();
         var all = run.AliveMonsters.ToList();
-        var first = all.Single(m => m.Group!.Leader == m);
+        var first = all[0];
         (first.Proto.AiFlag, first.Proto.RevivePoint) = (Pallasite.API.Game.Types.Monsters.EAiFlags.REVIVE, 100); // one row for all four
         first.Damage(player, EDamageType.NORMAL, 1_000_000);
         for (var i = 0; i < 9; i++) _tick.ServerTick(500);

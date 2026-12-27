@@ -1,4 +1,11 @@
 using AwesomeAssertions;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Services;
+using Pallasite.Game.Extensions;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.World.AI;
@@ -58,6 +65,83 @@ public class MonsterHelperTests
         Helpers(world)[0].Damage(world.Players[0], EDamageType.NORMAL, 1_000_000);
         Think(world, 6);
         Helpers(world).Should().HaveCount(2, "four calls is the limit of this fight");
+    }
+
+    [Fact]
+    public void AStunnedCaller_CallsNobody_UntilTheStunEnds()
+    {
+        var (world, caller) = Fight();
+        using var _ = world;
+
+        caller.StartStun(TimeSpan.FromSeconds(3));
+        Think(world, 2);
+        Helpers(world).Should().BeEmpty();
+
+        Think(world, 3);
+        Helpers(world).Should().NotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHelper_DoesNotStandAgain_NorCallItsOwn(bool byNumber)
+    {
+        var (world, caller) = Fight(new() { ["Game:Battle:MonsterHelpersPerFight"] = "1" });
+        using var _ = world;
+        Think(world, 2);
+        var helper = Helpers(world).Single();
+        // the row of the helper's kind: it would stand again and call
+        (helper.Proto.ResurrectionId, helper.Proto.SummonId) = (byNumber ? caller.Proto.Id : 0, caller.Proto.Id);
+        (helper.Proto.AiFlag, helper.Proto.RevivePoint) = (byNumber ? 0 : EAiFlags.REVIVE, 100);
+        var before = world.Monsters.Count;
+
+        Think(world, 4);
+        world.Monsters.Count.Should().Be(before, "a helper calls nobody");
+        helper.Damage(world.Players[0], EDamageType.NORMAL, 1_000_000);
+        Think(world, 4);
+
+        world.Monsters.Where(m => !m.Dead).Should().Equal([caller], "nothing stands up where the helper fell");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACallerThatStandsUpAgain_LosesItsHelpers_AndGoesOnWithItsCount(bool byNumber)
+    {
+        // a group of four, so that somebody is left to revive it; the limit of the fight is two
+        var world = new TickWorld(1, 1, dice: new Lowest(), groups: Groups(), spawnGroup: 7,
+            settings: new Dictionary<string, string?> { ["Game:Battle:MonsterHelpersPerFight"] = "2" });
+        using var _ = world;
+        var caller = world.Monsters.Single(m => m.Group!.Leader == m);
+        var row = caller.Proto; // one row for the four
+        row.SummonId = Kind;
+        world.Players[0].Health = int.MaxValue;
+        foreach (var mate in world.Monsters.Where(m => m != caller)) mate.StartStun(TimeSpan.FromMinutes(5)); // only the leader calls
+        caller.Damage(world.Players[0], EDamageType.NORMAL, 1);
+        Think(world, 4);
+        Helpers(world).Should().HaveCount(2);
+        row.SummonId = 0; // the others call nobody
+        (row.ResurrectionId, row.AiFlag, row.RevivePoint) = (byNumber ? row.Id : 0, byNumber ? 0 : EAiFlags.REVIVE, 100);
+        var before = world.Monsters.ToList();
+
+        caller.Damage(world.Players[0], EDamageType.NORMAL, 10_000_000);
+        Think(world, 5);
+
+        Helpers(world).Should().BeEmpty("they leave with the death");
+        var again = world.Monsters.Where(m => !m.Dead).Except(before).Should().ContainSingle().Which;
+        row.SummonId = Kind;
+        again.Damage(world.Players[0], EDamageType.NORMAL, 1);
+        Think(world, 4);
+        Helpers(world).Should().BeEmpty("the two of this fight were called");
+    }
+
+    private static ISpawnGroupProvider Groups()
+    {
+        var provider = Substitute.For<ISpawnGroupProvider>();
+        provider.GetSpawnGroupsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroup>>(
+            [new SpawnGroup { Id = 7, Leader = 42, Members = [new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }] }]));
+        provider.GetSpawnGroupCollectionsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroupCollection>>([]));
+        return provider;
     }
 
     [Fact]
