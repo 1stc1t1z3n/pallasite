@@ -62,7 +62,7 @@ public partial class PlayerEntity
         var lost = new List<ItemInstance>();
         var won = DrawLost(Bag.ItemList.ToList(), band.BagPercent, band.BagItems, lost);
         won |= DrawLost(worn, band.WornPercent, band.WornItems, lost);
-        var guards = rules.GuardItemsInUse;
+        var guards = rules.GuardItemsInUse(_special.ClassicItems);
         if (won && worn.Find(i => guards.Contains(i.ItemId)) is { } guard) lost = [guard];
         lost.RemoveAll(i => held.Contains(i) || !MayFall(i));
         if (lost.Count == 0) return;

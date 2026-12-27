@@ -80,6 +80,17 @@ public sealed class SpecialEffectsTests
     }
 
     [Fact]
+    public void WithTheClassicItemsOff_AnEmptyListHasNoKind_AndAListStillCounts()
+    {
+        var off = new SpecialItemsOptions { ClassicItems = false };
+        off.Problem().Should().BeNull();
+        off.InUse.Should().BeEmpty();
+        off.Find(70050).Should().BeNull();
+        off.Kinds = [Kind("coin", "YangChance", 0, 71004)];
+        off.Find(71004)!.Value.Effect.Should().Be(SpecialItemEffect.YangChance);
+    }
+
+    [Fact]
     public void AListOfTheOperator_ReplacesTheOriginalOnes()
     {
         var options = Kinds(Kind("coin", "YangChance", 0, 71004));

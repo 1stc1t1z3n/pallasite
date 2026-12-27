@@ -1442,7 +1442,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 #pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
         var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100, level) : 0;
 #pragma warning restore CA5394
-        if (lost > 0 && settings.Halves(HasUniqueItemEquipped)) lost /= 2; // after the cap; the text and the loss are this number
+        if (lost > 0 && settings.Halves(HasUniqueItemEquipped, _special.ClassicItems)) lost /= 2; // after the cap; the text and the loss are this number
         if (lost == 0)
         {
             if (tell) this.SendText(Texts.Combat.DeathNothingLost);

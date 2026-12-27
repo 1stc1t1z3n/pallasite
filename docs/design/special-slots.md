@@ -19,7 +19,7 @@ State: built. The rules come from the classic game; where a number is ours it sa
   (`Game:Special:Kinds`, a name from a closed list and a percent where it has one). One place, `PlayerEntity.WornSpecialGains`, adds up what the two worn items
   give; it runs when the equipment changes, never on a kill or a hit.
 
-With no list, these work:
+With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list means none):
 
 | Item | Effect | From |
 |---|---|---|

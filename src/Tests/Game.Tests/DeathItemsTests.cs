@@ -68,8 +68,10 @@ public sealed class DeathItemsTests
         new DeathItemsOptions().IsValid.Should().BeTrue();
         new DeathItemsOptions { MinLevel = 0 }.IsValid.Should().BeFalse();
         new DeathItemsOptions { GuardItems = [0] }.IsValid.Should().BeFalse();
-        new DeathItemsOptions().GuardItemsInUse.Should().Equal(70049u);
-        new DeathItemsOptions { GuardItems = [12345] }.GuardItemsInUse.Should().Equal(12345u);
+        new DeathItemsOptions().GuardItemsInUse().Should().Equal(70049u);
+        new DeathItemsOptions { GuardItems = [12345] }.GuardItemsInUse().Should().Equal(12345u);
+        new DeathItemsOptions().GuardItemsInUse(classic: false).Should().BeEmpty("the switch is off and the list empty");
+        new DeathItemsOptions { GuardItems = [12345] }.GuardItemsInUse(classic: false).Should().Equal(12345u);
         new DeathItemsOptions { Bands = [new(0, 20, 5, 5, 1)] }.IsValid.Should().BeFalse("a rank that is not negative loses nothing");
         new DeathItemsOptions { Bands = [new(-1, 101, 5, 5, 1)] }.IsValid.Should().BeFalse();
         new DeathItemsOptions { Bands = [new(-1, double.NaN, 5, 5, 1)] }.IsValid.Should().BeFalse();
