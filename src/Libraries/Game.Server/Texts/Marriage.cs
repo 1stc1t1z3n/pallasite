@@ -103,6 +103,10 @@ public static partial class Texts
             "Queres desfazer o par? Só é possível {0} horas depois do noivado.",
             "Do you want to end the pair? It is only possible {0} hours after the engagement.");
 
+        public static readonly Text LovePoints = new("marriage.love-points",
+            "Pontos de amor: {0}.",
+            "Love points: {0}.");
+
         public static readonly Text ChoiceTogether = new("marriage.choice-together", "Separar os dois, com os dois aqui", "End it together, both here");
 
         public static readonly Text ChoiceAlone = new("marriage.choice-alone", "Separar só eu", "End it alone");

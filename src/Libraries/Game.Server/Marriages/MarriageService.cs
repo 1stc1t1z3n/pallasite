@@ -125,7 +125,7 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         if (row is null) return null;
         var partnerId = row.PartnerOf(id);
         var name = await db.Players.AsNoTracking().Where(x => x.Id == partnerId).Select(x => x.Name).FirstOrDefaultAsync() ?? "";
-        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits);
+        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits) { FightDay = row.FightDay, FightDayUnits = row.FightDayUnits };
     }
 
     /// <summary>Counts the pairs that were made or ended on this process (on the tick): a read that began before one may be from before it</summary>
@@ -173,7 +173,51 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     public int PointsOf(PlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return player.Marriage?.Points(time.GetUtcNow().UtcDateTime) ?? 0;
+        return player.Marriage?.Points(Now, FeatherCounts(player, OnlinePartnerOf(player)), Options) ?? 0;
+    }
+
+    /// <summary>The Feather of Lovers counts while both are in the game and one of the two wears it</summary>
+    private static bool FeatherCounts(PlayerEntity player, PlayerEntity? partner) =>
+        partner is { LeftTheGame: false } && (((IHasSpecialGains)player).SpecialGains.LoveFeather || ((IHasSpecialGains)partner).SpecialGains.LoveFeather);
+
+    /// <summary>
+    /// What the lovers' items give this player now: only when married. His own worn items always count; the partner's while both are on the same map. On the tick
+    /// </summary>
+    internal LoverBonus BonusOf(PlayerEntity player)
+    {
+        if (player.Marriage is not { State: MarriageState.Married } view) return default;
+        var partner = OnlinePartnerOf(player);
+        var worn = ((IHasSpecialGains)player).SpecialGains.LoverItems;
+        if (partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map)) worn |= ((IHasSpecialGains)partner).SpecialGains.LoverItems;
+        return worn == 0 ? default : Options.Tiers.At(worn, MarriageRules.Step(view.Points(Now, FeatherCounts(player, partner), Options)));
+    }
+
+    /// <summary>
+    /// One of a pair gained monster experience: when the two are on the same map the pair gains love points from it, within the daily limit, and the row is
+    /// queued to be saved. Both views are set, so whichever stays in the game holds the newest numbers. On the tick
+    /// </summary>
+    internal void Fought(PlayerEntity player, long experience, int level)
+    {
+        if (experience <= 0 || player.Marriage is not { } view || !PartnerIsOnTheSameMap(player)) return;
+        var other = OnlinePartnerOf(player)!.Marriage is { } theirs && theirs.RowId == view.RowId ? theirs : null;
+        var (units, day, dayUnits) = (view.FightUnits, view.FightDay, view.FightDayUnits);
+        if (other is not null)
+        {
+            // one of the two may have been read before the last save of the other landed: the larger numbers are the true ones
+            units = Math.Max(units, other.FightUnits);
+            if (other.FightDay > day) (day, dayUnits) = (other.FightDay, other.FightDayUnits);
+            else if (other.FightDay == day) dayUnits = Math.Max(dayUnits, other.FightDayUnits);
+        }
+
+        var next = MarriageRules.Fight(units, day, dayUnits, experience, level, FeatherCounts(player, OnlinePartnerOf(player)),
+            DateOnly.FromDateTime(Now).DayNumber, Options.LoveFightPointsPerDay);
+        var gained = next.Units != units;
+        foreach (var v in new[] { view, other })
+        {
+            if (v is not null) (v.FightUnits, v.FightDay, v.FightDayUnits) = next;
+        }
+
+        if (gained) player.WriteBehind?.SavePairPoints(view.RowId, next.Units, next.Day, next.DayUnits);
     }
 
     /// <summary>Whether any character of the account is engaged or married: the one question the change of kingdom asks (there is no such change yet)</summary>

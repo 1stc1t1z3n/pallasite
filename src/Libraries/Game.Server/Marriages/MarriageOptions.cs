@@ -68,10 +68,27 @@ public class MarriageOptions
     /// <summary>The outfits: each of the two wears one of them. Empty: no outfit is asked</summary>
     public IReadOnlyList<uint> Outfits { get; set; } = [];
 
-    internal const string Error = "Game:Marriage: MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600 and CeremonySeconds from 60 to 86400";
+    /// <summary>Love points a day since the engagement (twice with the Feather of Lovers)</summary>
+    public int LovePointsPerDay { get; set; } = 1;
+
+    /// <summary>The most the days, and the most the fighting, each add to the love points</summary>
+    public int LoveCap { get; set; } = 30;
+
+    /// <summary>The same two limits while the Feather of Lovers counts</summary>
+    public int LoveFeatherCap { get; set; } = 40;
+
+    /// <summary>Our choice: the most love points fighting adds on one day, UTC (0: no limit)</summary>
+    public int LoveFightPointsPerDay { get; set; } = 10;
+
+    /// <summary>What the lovers' items give at each step of the love points</summary>
+    public LoverTiers Tiers { get; set; } = new();
+
+    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600 and CeremonySeconds from 60 to 86400";
 
     internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang is >= 0 and <= uint.MaxValue && DivorceTogetherYang is >= 0 and <= uint.MaxValue && DivorceAloneYang is >= 0 and <= uint.MaxValue &&
-                             DivorceAfterHours >= 0 && RangeMeters >= 1 && RingMpPercent is >= 0 and <= 100 && AnswerSeconds is >= 5 and <= 600 && AskPauseSeconds is >= 0 and <= 600 && CeremonySeconds is >= 60 and <= 86400;
+                             DivorceAfterHours >= 0 && RangeMeters >= 1 && RingMpPercent is >= 0 and <= 100 && AnswerSeconds is >= 5 and <= 600 && AskPauseSeconds is >= 0 and <= 600 && CeremonySeconds is >= 60 and <= 86400 &&
+                             LovePointsPerDay is >= 0 and <= 50 && LoveFightPointsPerDay is >= 0 and <= 50 && LoveCap is >= 0 and <= 40 && LoveFeatherCap is >= 0 and <= 40 &&
+                             Tiers is { IsValid: true };
 
     /// <summary>The rings are set, so a pair can be engaged and divorced</summary>
     internal bool IsOpen => Enabled && EngagementRing != 0 && WeddingRing != 0;

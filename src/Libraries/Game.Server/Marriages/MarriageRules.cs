@@ -134,34 +134,49 @@ public static class MarriageRules
     /// <summary>The least and the most the number shows</summary>
     public const int MinPoints = 50, MaxPoints = 100;
 
-    /// <summary>The points the day count and the fighting each add at most, without and with the Feather of Lovers</summary>
-    public static int CapWithout => 30;
-
-    public static int CapWith => 40;
+    /// <summary>The units of fighting that make one point</summary>
+    public const long UnitsPerPoint = 1_000_000;
 
     /// <summary>
-    /// The love points now: 50 + days since the engagement (1 a day, 2 with the feather) + the fighting (one point for each 1,000,000 units), each part up to
-    /// the cap (30, 40 with the feather), never above 100. The days come from the server's clock; a clock that went back gives 0 days.
+    /// The love points now: 50 + days since the engagement (<see cref="MarriageOptions.LovePointsPerDay"/> a day, twice with the Feather of Lovers) + the fighting
+    /// (one point for each <see cref="UnitsPerPoint"/>), each part up to the cap (<see cref="MarriageOptions.LoveCap"/>, <see cref="MarriageOptions.LoveFeatherCap"/>
+    /// with the feather), never above 100. The days come from the server's clock; a clock that went back gives 0 days.
     /// </summary>
-    public static int LovePoints(DateTime engagedAt, long fightUnits, DateTime now, bool feather)
+    public static int LovePoints(DateTime engagedAt, long fightUnits, DateTime now, bool feather, MarriageOptions? options = null)
     {
+        options ??= Defaults;
         var days = Math.Max(0, (now - engagedAt).Days);
-        var cap = feather ? CapWith : CapWithout;
-        var fromDays = (int)Math.Min(cap, (long)days * (feather ? 2 : 1));
-        var fromFight = (int)Math.Min(cap, Math.Clamp(fightUnits, 0, Marriage.MaxFightUnits) / 1_000_000);
+        var cap = feather ? options.LoveFeatherCap : options.LoveCap;
+        var fromDays = (int)Math.Min(cap, (long)days * options.LovePointsPerDay * (feather ? 2 : 1));
+        var fromFight = (int)Math.Min(cap, Math.Clamp(fightUnits, 0, Marriage.MaxFightUnits) / UnitsPerPoint);
         return Math.Min(MaxPoints, MinPoints + fromDays + fromFight);
     }
 
+    private static readonly MarriageOptions Defaults = new();
+
     /// <summary>
-    /// The units after one gain of experience while both fight on the same map: 2000 x experience / level squared / 3 (x3 with the feather), added to
+    /// The units after one gain of experience while both are on the same map: 2000 x experience / level squared / 3 (twice with the feather), added to
     /// <paramref name="current"/> and cut to 0 to <see cref="Marriage.MaxFightUnits"/>. It cannot overflow: the experience is cut first.
     /// </summary>
     public static long AddFightUnits(long current, long experience, int level, bool feather)
     {
         if (experience <= 0 || level < 1) return Math.Clamp(current, 0, Marriage.MaxFightUnits);
-        var exp = Math.Min(experience, long.MaxValue / (2000 * 3));
-        var gain = 2000 * exp * (feather ? 3 : 1) / (3L * level * level);
+        var exp = Math.Min(experience, long.MaxValue / (2000 * 2));
+        var gain = 2000 * exp * (feather ? 2 : 1) / (3L * level * level);
         return (long)Math.Min((decimal)Marriage.MaxFightUnits, (decimal)Math.Clamp(current, 0, Marriage.MaxFightUnits) + gain);
+    }
+
+    /// <summary>
+    /// <see cref="AddFightUnits"/> with the daily limit: no more than <paramref name="pointsPerDay"/> points are gained on one day (0: no limit). A new day
+    /// starts the count again; a clock that went back does not
+    /// </summary>
+    public static (long Units, int Day, long DayUnits) Fight(long units, int day, long dayUnits, long experience, int level, bool feather, int today, int pointsPerDay)
+    {
+        if (today > day) (day, dayUnits) = (today, 0);
+        var before = Math.Clamp(units, 0, Marriage.MaxFightUnits);
+        var gain = AddFightUnits(before, experience, level, feather) - before;
+        if (pointsPerDay > 0) gain = Math.Min(gain, Math.Max(0, pointsPerDay * UnitsPerPoint - dayUnits));
+        return (before + gain, day, dayUnits + gain);
     }
 
     /// <summary>The step of the items' tables: 0 for 50 to 64, 1 for 65 to 79, 2 for 80 to 99, 3 for 100</summary>

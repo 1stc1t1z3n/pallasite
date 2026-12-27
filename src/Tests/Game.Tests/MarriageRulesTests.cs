@@ -190,7 +190,7 @@ public class MarriageRulesTests
     [Theory]
     [InlineData(0, 0, 100, false, 0)]
     [InlineData(0, 3_750_000, 50, false, 1_000_000)] // 2000 x 3,750,000 / 2500 / 3 = 1,000,000: level 50, one point
-    [InlineData(0, 3_750_000, 50, true, 3_000_000)]
+    [InlineData(0, 3_750_000, 50, true, 2_000_000)] // the feather: twice as fast
     [InlineData(500, -1, 50, false, 500)]
     [InlineData(500, 10, 0, false, 500)]
     public void TheFightingUnits_AreTwoThousandTimesTheExperienceOverTheLevelSquaredOverThree(long current, long experience, int level, bool feather, long expected)
@@ -206,6 +206,28 @@ public class MarriageRulesTests
         MarriageRules.AddFightUnits(long.MaxValue, 1, 1, false).Should().Be(Marriage.MaxFightUnits, "a bad stored value is cut first");
         MarriageRules.AddFightUnits(long.MinValue, 0, 1, false).Should().Be(0);
         MarriageRules.AddFightUnits(39_999_999, 3, 1, false).Should().Be(Marriage.MaxFightUnits);
+    }
+
+    // one day's gain of a level 50: 3,750,000 experience is 1,000,000 units
+    [Theory]
+    [InlineData(0, 100, 0, 101, 10, 1_000_000, 101, 1_000_000)] // a new day starts the count
+    [InlineData(5_000_000, 101, 9_500_000, 101, 10, 5_500_000, 101, 10_000_000)] // cut at the limit of the day
+    [InlineData(5_000_000, 101, 10_000_000, 101, 10, 5_000_000, 101, 10_000_000)] // the day is full
+    [InlineData(5_000_000, 101, 20_000_000, 101, 10, 5_000_000, 101, 20_000_000)] // a limit that was lowered takes nothing back
+    [InlineData(5_000_000, 101, 10_000_000, 100, 10, 5_000_000, 101, 10_000_000)] // a clock that went back gives no new day
+    [InlineData(5_000_000, 101, 10_000_000, 101, 0, 6_000_000, 101, 11_000_000)] // 0: no limit
+    public void TheFighting_IsCutAtTheDailyLimit(long units, int day, long dayUnits, int today, int limit, long expected, int expectedDay, long expectedDayUnits)
+    {
+        MarriageRules.Fight(units, day, dayUnits, 3_750_000, 50, false, today, limit).Should().Be((expected, expectedDay, expectedDayUnits));
+    }
+
+    [Fact]
+    public void TheNumbersOfTheLovePoints_AreOptions()
+    {
+        var options = new MarriageOptions { LovePointsPerDay = 3, LoveCap = 12, LoveFeatherCap = 20 };
+        MarriageRules.LovePoints(Now.AddDays(-2), 5_000_000, Now, false, options).Should().Be(50 + 6 + 5);
+        MarriageRules.LovePoints(Now.AddDays(-9), 40_000_000, Now, false, options).Should().Be(50 + 12 + 12);
+        MarriageRules.LovePoints(Now.AddDays(-9), 40_000_000, Now, true, options).Should().Be(50 + 20 + 20);
     }
 
     [Theory]

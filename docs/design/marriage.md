@@ -1,12 +1,12 @@
 # Marriage (CG-10)
 
-State: **M1 to M4 and M7 built** (the table, the rules, the view, the engagement, the divorce and the Wedding Ring). The ceremony (M8), love points (M5), the lovers' items (M6) and the client packets (M9) are not built. Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
+State: **M1 to M7 built** (the table, the rules, the view, the engagement, the divorce, love points, the lovers' items and the Wedding Ring). The ceremony (M8, plan in section 9) and the client packets (M9) are not built. Until the ceremony exists no pair becomes married, so the lovers' items give nothing yet. Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
 number or a rule is ours it says **our choice** and why. A rule with no public page says **no public source**.
 
 **In short**
 - Two characters ask at the Old Lady, get engaged, are taken to a private copy of a wedding map, and are married there by the Wedding Planner.
 - A pair is **one row** (`Marriages`). Everything that costs something (yang, rings) goes in **one write unit** with that row.
-- Love points are **computed** from the engagement day, the experience gained together and a feather worn right now. They are not counted up.
+- Love points are **computed** from the engagement day, the experience gained together (saved, with a daily limit) and a feather worn right now.
 - The six lovers' items are **effects of the special items** ([special-slots.md](special-slots.md)). The Wedding Ring takes one partner to the other.
 - The client needs a few packets and windows (section 5). Their numbers and bytes have **no public source** and come later (M9).
 
@@ -78,46 +78,60 @@ already in a pair unit is refused the same way, so the same two asked twice, or 
 
 ### Love points (shown 50 to 100)
 
-`points = min(100, 50 + min(DayCap, days * DayRate) + min(FightCap, floor(FightUnits / 1,000,000)))`
+`points = min(100, 50 + min(Cap, days * DayRate) + min(Cap, floor(FightUnits / 1,000,000)))`
+
+What the public pages say: the points start at 50 % and end at 100 % ([French wiki, Le Mariage](https://fr-wiki.metin2.gameforge.com/index.php/Le_Mariage)); they rise
+with time and faster when the two fight monsters together ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat)); with the Feather of Lovers they rise
+twice as fast ([English wiki, Item-Shop](https://en-wiki.metin2.gameforge.com/index.php/Item-Shop)). **Every other number here is our choice, no public source**: the
+rates, the caps, the daily limit, and that nothing but the feather's end lowers the number. Each is an option (`Game:Marriage`, names below).
 
 | | Without the Feather of Lovers | With it |
 |---|---|---|
-| `DayRate` (points a day) | 1 | 2 |
-| `DayCap` and `FightCap` | 30 and 30 | 40 and 40 |
-| fighting gain | x1 | x3 |
+| `DayRate` (points a day, `LovePointsPerDay`) | 1 | 2 |
+| `Cap`, for the days and for the fighting each (`LoveCap`, `LoveFeatherCap`) | 30 | 40 |
+| fighting gain | x1 | x2 |
 
 - **Days.** Whole days from `EngagedAt` to now by **the server's clock** (`TimeProvider`, UTC), never the client's. A clock that went back gives 0 days, never negative.
 - **Fighting.** Each time one of the two gains monster experience while **both are on the same map** (no party, no distance), the pair gains
   `2000 * experience / level^2 / 3` units (the level of the one who gained). 1,000,000 units are one point: at level 50, 3,750,000 experience.
-- **The sum cannot overflow.** The units are a `long` in `Marriages.FightUnits`. The experience is clamped to `long.MaxValue / 2000 / 3` before the
+- **Daily limit.** Fighting adds at most `LoveFightPointsPerDay` points (10) on one day of the server's clock (UTC); 0 turns the limit off. The day and what was
+  gained on it are saved with the row (`FightDay`, `FightDayUnits`), so a relog or a restart does not start the day again, and a clock that went back does not either.
+  With the default, 100 still needs at least 5 days with the feather.
+- **The sum cannot overflow.** The units are a `long` in `Marriages.FightUnits`. The experience is clamped to `long.MaxValue / 2000 / 2` before the
   multiplication, and the result of the add is clamped to `[0, 40,000,000]` (the largest cap) on **every** add. So whatever the experience, the stored
   value is valid at any moment, even if a write is lost.
 - **The feather** (one of the two wearing it is enough) counts only while **both are in the game on this process**. Nothing is stored for it: the number
   is worked out from what is true now. When it ends the days count at 1 again and the caps go back to 30, so the number **may fall**; nothing else
   lowers it (not a death, not an absence). 100 needs the days **and** the fighting: at least 20 days without the feather, at least 5 with it.
 - **Steps for the items:** 50 to 64, 65 to 79, 80 to 99, 100.
-- **One place.** `MarriageRules.LovePoints(row, now, withFeather)`, a pure function with a table test on every edge. A kill adds to the units in the tick;
-  the row is saved by the write-behind queue.
+- **One place.** `MarriageRules.LovePoints` and `MarriageRules.Fight`, pure functions with table tests on every edge. A kill adds to the units in the tick and sets
+  both partners' copies; the row is saved by the write-behind queue (`SavePairPoints`, the last value of a batch wins, the row named by its id).
+- **Seen.** The village guardian says the number. The client's readout is part of M9.
 
 ### The lovers' items
 
 Six special items worn in the special places ([special-slots.md](special-slots.md), PR 398's `Game:Special:Kinds`), each a new **effect** with a tier table.
 They work only for a **married** wearer, only **against monsters**, never in PvP.
 
+The public pages ([English wiki, Item-Shop](https://en-wiki.metin2.gameforge.com/index.php/Item-Shop)) say that one worn item serves both, that the effect depends on
+the love points, and the most each gives (the column of 100). **The lower steps are our choice, no public source.** The pages also say each item lasts 3 hours and the
+feather some days: that is the time of the item in the operator's data (the special places run it down already).
+
 | Item (the operator names the numbers) | Effect | 50 | 65 | 80 | 100 |
 |---|---|---|---|---|---|
 | Earrings of Harmony | `LoversPierce`: piercing hit chance % | 4 | 5 | 6 | 8 |
 | Earrings of Love | `LoversCritical`: critical hit chance % | 4 | 5 | 6 | 8 |
 | Love Bracelet | `LoversExperience`: experience % | 10 | 12 | 15 | 20 |
-| Harmony Bracelet | `LoversGuard`: damage taken from monsters, % less | 4 | 5 | 6 | 8 |
+| Harmony Bracelet | `LoversGuard`: damage taken from monsters, % less | 7 | 9 | 11 | 15 |
 | Necklace of Love | `LoversAttack`: attack | 20 | 25 | 30 | 40 |
 | Necklace of Harmony | `LoversDefence`: defence | 12 | 16 | 20 | 30 |
 
 - **One worn item serves both.** If either wears it, both have it. Two equal items do not add.
 - **The wearer** always has it, even with the partner offline. **The partner** has it while both are on the **same map** (our choice: the public pages say the same map and channel; the map is the clean rule).
-- The tier numbers are `Game:Marriage:Tiers` with the table as default. The Harmony Bracelet's top is 8 (one page says 15; no public source agrees).
-- Worked out when the equipment, the row or the partner's map changes (`MarriageView` feeds `SpecialGains`), never on a hit. The places that read them
-  are the existing ones: hit chances, `ScaleExperience`, damage from monsters, the attack and defence sums. This closes the marriage line of F2-20.
+- The tier numbers are `Game:Marriage:Tiers` with the table as default (names `Pierce`, `Critical`, `Experience`, `Guard`, `Attack`, `Defence`). Which items are
+  which is `Game:Special:Kinds`, as is the feather (`LoveFeather`).
+- Worked out once a second for each player with a pair, never on a hit: a change of the equipment, the pair or the partner's map counts within a second.
+  Read at the hit chances, `ScaleExperience`, the damage from monsters, the attack bonus and the defence. This closes the marriage line of F2-20.
 
 ### The Wedding Ring
 
@@ -146,8 +160,9 @@ Used from the bag, takes the user to the partner. It never wears out and has no 
 | `MarriedAt` | UTC datetime, null | |
 | `CeremonyUntil` | UTC datetime, null | set while the copy is open; rows with it set are deleted at the start |
 | `FightUnits` | long | clamped to `[0, 40,000,000]` |
+| `FightDay`, `FightDayUnits` | int, long | the day of the daily limit and what was gained on it |
 
-One migration, **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages`, covered by the migration test that exists. No old table changes.
+Migrations for **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages` and `AddMarriageFightDay`, covered by the migration test that exists. No old table changes.
 
 **What is deleted**
 - **A character:** the row goes with it (cascade). The partner finds no row at his next login and nothing else happens: the table keeps no trace of a deleted
@@ -210,3 +225,21 @@ M1 to M4 and M7 need no map and no client. M5 and M6 are right without the clien
 - The packets of section 5 (M9).
 - Whether the Wedding Ring's "same channel" needs more than the same process once there are several channels. Today there is one.
 - A refund that does not fit in a full bag: the pair unit is refused and retried at the next login of either (M8 decides how).
+
+## 9. The ceremony (M8): the plan
+
+Section 2 has the rules. In the order to build them, each step with its tests:
+
+1. **Options**: `Game:Marriage:WeddingMap` (empty: weddings are closed, as today), the two entry points, `PlannerNpcs`, `GuestGiftVnum` and count. Validation at start.
+2. **The copy**: one instance of the wedding map through the dungeons' machinery ([instances.md](instances.md)), owned by the pair's row id, with a timer of
+   `CeremonySeconds`. A player inside is saved at the exit.
+3. **Start**: after the engagement unit (and from the Old Lady while the hour runs) set `CeremonyUntil` on the row (a new `PairChangeKind`, so it is conditional like
+   the others), then place both after 5 s. A test for a full host (no free copy) and a partner who left in the 5 s.
+4. **The Planner**: a quest like `MarriageQuest`; the typed name, the partner's yes in 30 s, `MarriageRules.Marry` read again for both, then
+   `PairUnitAsync` with `PairChangeKind.Marry` (the unit exists and is tested). Both `MarriageView`s change state; the lovers' items start within a second.
+5. **The end**: the hour or the Planner; a pair not married is deleted with the refund of section 2 (a pair unit; a full bag is retried at the next login of either).
+6. **Restart**: at the start delete every engaged row with `CeremonyUntil` set, with the same refund owed.
+7. **Guests**: the Old Lady's list of weddings, watchers below level 10, the gift.
+8. **Music, night, snow**: with the packets of M9.
+
+E2E: engage, go, marry; leave, die and lose the connection; the hour ending; a restart; a guest.

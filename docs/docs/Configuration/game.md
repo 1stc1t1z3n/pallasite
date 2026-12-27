@@ -157,6 +157,8 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`RankByKill`|none|A negative rank gains 1.4 a kill instead of 0.7|
 |`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
+|`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
+|`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 
@@ -578,6 +580,11 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:RingRefusedMaps`|`string[]`|`[]`|`false`|`[]`|maps where the Wedding Ring cannot be used nor used to arrive; a copy of a map always refuses|
 |`Game:Marriage:RingLevelMaps`|`map: level`|`{}`|`false`|`{}`|maps that need that level to arrive at with the Wedding Ring|
 |`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
+|`Game:Marriage:LovePointsPerDay`|`int`|`1`|`false`|`1`|love points a day since the engagement, twice with the Feather of Lovers; 0 to 50|
+|`Game:Marriage:LoveCap`|`int`|`30`|`false`|`30`|the most the days, and the most the fighting, each add to the love points; 0 to 40|
+|`Game:Marriage:LoveFeatherCap`|`int`|`40`|`false`|`40`|the same two limits while the feather counts; 0 to 40|
+|`Game:Marriage:LoveFightPointsPerDay`|`int`|`10`|`false`|`10`|our choice: the most love points fighting adds on one day (UTC); 0: no limit|
+|`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
 ## Features
 
