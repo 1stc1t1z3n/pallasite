@@ -198,12 +198,12 @@ public partial class PlayerEntity
     /// NPC is no escape. A portal does not: one has to reach it on foot</param>
     /// <param name="inside">To another point of the same map, with no reconnection: it has a shorter wait</param>
     internal (Text? Text, int Argument)? WhyNotTravel(EEmpire onlyFor = EEmpire.NEUTRAL, byte minLevel = 0, bool afterFight = false,
-        bool inside = false, bool afterPlayerFight = false)
+        bool inside = false, bool afterPlayerFight = false, bool deadToo = false)
     {
-        if (!CanReceiveReward) return (null, 0); // dead, leaving, warping, or its session ends
+        if ((Dead && !deadToo) || !SessionGoesOn) return (null, 0); // dead, leaving, warping, or its session ends
         // YangBusy: a yang unit whose outcome is not known. To the author of Reason.YangBusy (WhyNot, part B): its text goes here too
         if (PendingTrades != 0 || RewardPending || MarketBusy || YangBusy || TravelPaying) return (Texts.Travel.Busy, 0);
-        if (!CanStartTrade || Trade is not null) return (Texts.Travel.CloseWindow, 0);
+        if (Map is null || !NoWindowOpen || Trade is not null) return (Texts.Travel.CloseWindow, 0);
         if (_pvp.IsDueling(this)) return (Texts.Travel.InADuel, 0);
         if (EnemyOfAWarInSight()) return (Texts.Travel.InAWar, 0);
         if (afterFight && SecondsLeft(_lastFight, _travel.FightSeconds) is > 0 and var fight) return (Texts.Travel.InAFight, fight);

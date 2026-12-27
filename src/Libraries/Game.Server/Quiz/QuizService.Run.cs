@@ -21,6 +21,11 @@ public sealed partial class QuizService
         public Dictionary<Guid, uint> Players { get; } = [];
 
         public bool EntryOpen { get; set; } = true;
+
+        public Asked? Asking { get; set; }
+
+        /// <summary>The questions already asked in this run, by their place in the file</summary>
+        public HashSet<int> Used { get; } = [];
     }
 
     private Run? _run;
@@ -121,7 +126,7 @@ public sealed partial class QuizService
     {
         foreach (var player in services.GetRequiredService<IWorld>().GetPlayers())
         {
-            player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = text.Format(player.Language) });
+            Notice(player, text.Format(player.Language));
         }
     }
 }

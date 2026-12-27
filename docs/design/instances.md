@@ -207,6 +207,7 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 - **A shared first floor** ([P12](dungeon-pieces.md)): `"sharedFloor": { "stone": 105, "x": 10, "y": 10, "everySeconds": 1000, "retrySeconds": 60, "afterSeconds": 6 }`. The guard's map is the floor, open to all; the dungeon puts the stone there on a clock of its own. The party of the last blow (those ready as at the guard, near the breaker, with no fresh fight with a player; alone, he alone) is told and goes up into a copy by the guard's own road, under the same limits of live copies; the stone is back early only when no copy was free, and the guard himself lets nobody in. Nothing is saved.
 - **A smith on a rest floor** ([P10](dungeon-pieces.md)): `"smiths": { "drawnFrom": [{ "npc": 102, "takes": "weapon" }], "triesEach": 1, "chancePlus": 10 }` beside a `goOn` without `npc`; one of the list is drawn and stands there. `takes` is `weapon`, `armor` (body, helmet, shield) or `jewel` (every other piece that is worn). A piece dragged onto him opens the ordinary upgrade ([item-upgrading.md](item-upgrading.md)) with `chancePlus` points on top of the table (never above 100); yang and materials are the table's unless `"yang": false` or `"materials": false`. A failure destroys the piece. `triesEach` tries (1 by default) for each character in the whole run (two smith floors share them), spent at the confirmation and given back only when the write is refused; a refusal spends none. A file with materials and yang both off is read with a warning: that smith raises for nothing. A click on him is the rest's own question, so he never blocks the way on.
 - **Rising where one fell:** `"riseOnTheSpot": true` on the dungeon (off by default): "restart here" stands the dead where they fell instead of at the start of the floor. Everything else is the ordinary restart in a copy: the wait, the life, the short protection, the death that counts.
+- **Horses:** a copy of a dungeon takes them, as the classic game does; `"noHorses": true` refuses them there ([horse.md](horse.md)).
 - **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
   `belowPercent` is compared with the life in whole percent, rounded down: at 50 % a threshold of 50 is not called, at 49 it is.
   percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
@@ -354,7 +355,7 @@ and the line.
 
 | Step | Where |
 |---|---|
-| the guard | a click on the NPC of `entry.npc` (before any quest) asks `DungeonManager`: a monster of the same vnum is no guard, and the player must be within 1000 units (as a shop; else "come closer"). Inside a copy the same click takes the player out, by the same rules |
+| the guard | a click on the NPC of `entry.npc` (before any quest) asks `DungeonManager`: a monster of the same vnum is no guard; only the NPC on the guard's map is (near `entry.guard`, when the file says where) or the one inside a copy of this dungeon, so the same vnum elsewhere has its own talk; and the player must be within 1000 units (as a shop; else "come closer"). Inside a copy the same click takes the player out, by the same rules |
 | the checks, in one step of the tick | the leader of the party (or alone), from the map of the entrance, between `minPlayers` and `maxPlayers`, each one in the level range, alive, within 3000 units, not busy (trade, shop, window, travelling), without a place; one copy per account every `Game:Dungeons:EntryEverySeconds`; a free copy (`MaxCopies`, `MaxWaitingPerOwner`) |
 | the owner of the copy | never 0: the id of the party, or minus the id of the character when it goes alone |
 | the way in | a place for each member (`World.Enter`), then a `Warp` to the entry coordinates: the road of every warp, the client connects again |
@@ -366,6 +367,7 @@ and the line.
 | copies of one account | at most `MaxLivePerAccount` open at once, counted by who opened them (a party leader or alone) |
 | a place that ends before the spawn | `PutAtTheEntryAsync` leaves the place on the player; if it is gone when `SpawnEntity` runs, the player is put at the exit of that place, not on the shared map at the entry |
 | `entry.map` | optional, the map where the guard stands and the party gathers (default: `map`, the map that is copied). A real dungeon has its guard on a map of the world and copies another |
+| `entry.guard` | optional `{ "x", "y" }` on that map: only the NPC within 1000 units of it takes the guard's click (default: any of that vnum on the map) |
 
 **Decided in DG-03b, for the next steps**
 - A character that logs in with a place goes to the entry (the position of a place), as the table above says, and not where it was inside.

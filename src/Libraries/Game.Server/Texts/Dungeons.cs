@@ -54,6 +54,15 @@ public static partial class Texts
         public static readonly Text StoneRising = new("dungeon.stone-rising",
             "O vosso grupo sobe dentro de {0} segundos.", "Your group goes up in {0} seconds.");
 
+        public static readonly Text StoneStandsAll = new("dungeon.stone-stands-all",
+            "Parte a pedra: sobe quem estiver no andar.", "Break the stone: everybody on the floor goes up.");
+
+        public static readonly Text StoneRisingAll = new("dungeon.stone-rising-all",
+            "A pedra caiu: quem estiver no andar sobe dentro de {0} segundos.", "The stone fell: who is on the floor goes up in {0} seconds.");
+
+        public static readonly Text StoneFull = new("dungeon.stone-full",
+            "A torre levou {0} jogadores e não cabem mais. Ficas neste andar.", "The tower took {0} players and holds no more. You stay on this floor.");
+
         public static readonly Text TooSoon = new("dungeon.too-soon",
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 

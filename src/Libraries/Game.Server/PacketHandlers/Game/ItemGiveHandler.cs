@@ -35,8 +35,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
-        // The original also refuses while the player cannot handle items (own shop, refine,
-        // cube, warping); none of those exist here yet. A dead player gives nothing.
+        if (player is PlayerEntity { OwnShop: not null }) return Task.CompletedTask; // a shop is open: nothing in the bag or on the body moves
         if (player is PlayerEntity { InMatch: true }) return Task.CompletedTask; // nothing changes hands in an arena match
         if (player is PlayerEntity quizzed && quizzed.RefuseInQuiz()) return Task.CompletedTask;
         if (player.Dead)

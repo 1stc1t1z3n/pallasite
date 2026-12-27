@@ -12,7 +12,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>Mounting and dismounting (horse piece 2a): the number the rider carries, the state of the client, what is refused, and on foot after a leave</summary>
-public sealed class HorseStateTests : IDisposable
+public sealed partial class HorseStateTests : IDisposable
 {
     private readonly TickWorld _tick = new(0, 0);
 

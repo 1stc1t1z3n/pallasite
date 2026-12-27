@@ -62,7 +62,11 @@ public sealed partial class MonsterEntity : Entity
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
     internal TimeSpan AttackInterval =>
-        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
+        GodSpeed
+            ? IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, MONSTER_SPEED_LIMIT,
+                // with no floor the pace is the motion's own, which the speed scales
+                _attackSpeed > 0 ? _attackInterval * ((double)_attackSpeed / MONSTER_SPEED_LIMIT) : _attackInterval, _motionSeconds)
+            : IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
 
     /// <summary>
     /// The one function of the time between two blows, for the server and for the wiki export: the default with <c>MobAttackSpeed</c> off, the motion's
@@ -183,6 +187,9 @@ public sealed partial class MonsterEntity : Entity
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
+    private readonly IMonsterManager _monsters;
+    private readonly IServiceProvider _serviceProvider;
+    private readonly IWorld _world;
 
     /// <summary>The map this monster was made for: it spawns there, whatever map the grid has at its coordinates (a copy has the same ones)</summary>
     internal IMap HomeMap => _map;
@@ -190,7 +197,20 @@ public sealed partial class MonsterEntity : Entity
     private readonly INpcTranslationManager? _npcTranslations;
 
     /// <summary>The skill this monster uses (docs/design/monster-skills.md), or null: the option is off, it is not in our table or its slot has none</summary>
-    internal Pallasite.Game.Skills.MonsterSkillCaster? Skills { get; set; }
+    internal Pallasite.Game.Skills.MonsterSkillCaster? Skills
+    {
+        get;
+        set
+        {
+            field = value;
+            SettleSpecial();
+        }
+    }
+
+    /// <summary>States, skills or a summon number. Settled when it is made: nearly every monster has none, and its behaviour asks nothing more</summary>
+    internal bool FightsSpecially { get; private set; }
+
+    internal void SettleSpecial() => FightsSpecially = _hasStates || Skills is not null || Proto.SummonId != 0;
 
     // ---- regeneration out of combat (docs/design/monster-regeneration.md)
     private readonly bool _regen, _regenStones;
@@ -228,6 +248,8 @@ public sealed partial class MonsterEntity : Entity
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
+        (_monsters, _serviceProvider, _world) = (monsterManager, serviceProvider, map.World);
+        (_hasStates, _hasDeathBlow) = StatesOf(Proto);
         _map = map;
         _dropProvider = dropProvider;
         _logger = logger;
@@ -310,6 +332,10 @@ public sealed partial class MonsterEntity : Entity
             if (!_diedAt.HasValue)
             {
                 _diedAt = ctx.Timestamp;
+            }
+            else if (_lie > TimeSpan.Zero && ctx.ElapsedSince(_diedAt.Value) >= _lie && TryBeRevived())
+            {
+                return;
             }
             else if (ctx.ElapsedSince(_diedAt.Value) >= TimeSpan.FromSeconds(5))
             {
@@ -395,16 +421,35 @@ public sealed partial class MonsterEntity : Entity
     private Pallasite.Game.Skills.MonsterSkillCaster? BuildSkills(IServiceProvider serviceProvider, uint id)
     {
         if (serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.MonsterSkills is not { Enabled: true } options ||
-            !options.Monsters.TryGetValue(id, out var row) || Proto.Skills.ElementAtOrDefault(row.Slot) is not { Id: > 0 } slot)
+            options.RowFor(id) is not { } first)
         {
             return null;
         }
 
         var skills = serviceProvider.GetService<ISkillManager>();
-        var data = slot.Id > byte.MaxValue ? skills?.GetMonsterSkill((int)slot.Id) : skills?.GetSkill((ESkill)slot.Id);
-        return data is null ? null : new Pallasite.Game.Skills.MonsterSkillCaster(this, data, slot.Level, row, options,
-            serviceProvider.GetService<IAnimationManager>()?.GetSpecialBlow(id, row.Slot));
+        var motions = serviceProvider.GetService<IAnimationManager>();
+        Pallasite.Game.Skills.MonsterSkillCaster? caster = null;
+        for (var row = first; row is not null; row = row.Second)
+        {
+            if (Proto.Skills.ElementAtOrDefault(row.Slot) is not { Id: > 0 } slot) continue;
+            var data = (slot.Id > byte.MaxValue ? skills?.GetMonsterSkill((int)slot.Id) : skills?.GetSkill((ESkill)slot.Id)) ?? StandIn(row, (int)slot.Id);
+            var motion = motions?.GetSpecialBlow(id, row.Slot);
+            if (caster is null) caster = new Pallasite.Game.Skills.MonsterSkillCaster(this, data, slot.Level, row, options, motion);
+            else caster.Add(data, slot.Level, row, motion);
+        }
+
+        return caster;
     }
+
+    // a skill the data has no row for: a melee blow of the row's percent of the monster's attack
+    private static SkillData StandIn(MonsterSkillRow row, int number) => row.Stand is { } made && made.Number == number
+        ? made
+        : row.Stand = new SkillData
+        {
+            Id = ESkill.UNKNOWN, Number = number, Name = "Monster skill", MaxLevel = 1, SplashRange = 300, SkillType = ESkillType.MELEE,
+            PointPoly = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-{row.DamagePercent}*atk/100"),
+            Flags = ESkillFlags.ATTACK | ESkillFlags.SPLASH | ESkillFlags.USE_MELEE_DAMAGE,
+        };
 
     internal override void OnHurt()
     {
@@ -811,6 +856,8 @@ public sealed partial class MonsterEntity : Entity
 
         Wake();
         base.Die();
+        BeforeTheBodyFalls(); // before the rules hear of the death: what stands in its place is counted first
+        DismissHelpers(); // a caller that dies keeps the count of its fight: what stands up in its place goes on with it
         if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
@@ -826,9 +873,11 @@ public sealed partial class MonsterEntity : Entity
     private void CalculateDrops()
     {
         // no drops if no killer
-        if (LastAttacker is null) return;
+        if (LastAttacker is null || NoKill) return;
         if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = KillOwner = DropOwner()!;
+        // experience and the quest kill are still given: the one that stands in its place carries the yang and the items
+        if (Resurrects) return;
 
         var drops = new List<ItemInstance>();
 

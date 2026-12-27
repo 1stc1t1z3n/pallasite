@@ -64,7 +64,7 @@ internal sealed partial class DungeonRun
     /// <summary>The kill of a monster of <c>from</c>, by whoever and whatever it carries: it counts, and at the number drawn a key falls</summary>
     private void CountForKeys(MonsterEntity monster)
     {
-        if (Fighting is not { Keys: { } keys }) return;
+        if (monster.NoKill || Fighting is not { Keys: { } keys }) return; // a revived one counts for nothing
         for (var k = 0; k < keys.Count; k++)
         {
             if (Array.IndexOf(keys[k].From!, monster.Proto.Id) < 0 || ++_keyKills[k] < _keyNeed[k]) continue;
