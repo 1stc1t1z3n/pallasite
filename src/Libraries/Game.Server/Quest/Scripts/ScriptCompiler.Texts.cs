@@ -122,8 +122,8 @@ internal sealed partial class ScriptCompiler
     {
         if (pt.Scope is not null) Spend(8 + (pt.Text.Length + en.Text.Length) / 4, pt); // a text in a piece may hold another, and that one another
         var args = new List<(string Name, ScriptArg Arg)>();
-        var (ptTemplate, ptNames, ptMarks) = Template(pt, args);
-        var (enTemplate, enNames, enMarks) = Template(en, args);
+        var (ptTemplate, ptNames, ptMarks, _) = Template(pt, args);
+        var (enTemplate, enNames, enMarks, enBare) = Template(en, args);
         foreach (var name in ptNames.Except(enNames)) throw new ScriptFault(en, ContentCodes.BadValue, $"the English text does not have '{{{name}}}', which the Portuguese one has.");
         foreach (var name in enNames.Except(ptNames)) throw new ScriptFault(pt, ContentCodes.BadValue, $"the Portuguese text does not have '{{{name}}}', which the English one has.");
         var text = new ScriptText(key, [.. args.Select(a => a.Arg)]);
@@ -137,7 +137,7 @@ internal sealed partial class ScriptCompiler
                 Fault(at, "plural", $"'{plural.Groups[1].Value}' stands before a name of the game, and those are for one. Write your own words: {{{plural.Groups[2].Value}|...}}.", warning: true);
         }
 
-        foreach (System.Text.RegularExpressions.Match bare in BareName().Matches(en.Text)) Bare(en, bare.Groups[1].Value, bare.Groups[2].Value);
+        foreach (var (kind, name) in enBare) Bare(en, kind, name);
         foreach (var mark in ptMarks.Except(enMarks)) Fault(en, "one_language", $"the English text does not have {mark}, which the Portuguese one has. Is it on purpose?", warning: true);
         foreach (var mark in enMarks.Except(ptMarks)) Fault(pt, "one_language", $"the Portuguese text does not have {mark}, which the English one has. Is it on purpose?", warning: true);
         _length[key] = (Shown(pt, ptTemplate, "Portuguese", text.Args, 0), Shown(en, enTemplate, "English", text.Args, 1));
@@ -158,9 +158,6 @@ internal sealed partial class ScriptCompiler
         var pointer = $"/bare/{kind}:{name}"; // said once in a quest, however often it stands there
         if (numbers.Length > 0 && _places.TryAdd(pointer, ScriptReader.Place(en.Line, en.Column))) _bare.Add(new ScriptBareName(of, numbers[0], $"{kind}:{name}", pointer, _byLevel.ContainsKey(name) && kind == "monster"));
     }
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"\{(monster|item|npc):([^}|]+)\}")]
-    private static partial System.Text.RegularExpressions.Regex BareName();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\p{L})(os|as|uns|umas|dos|das|nos|nas|aos|às|pelos|pelas|estes|estas|esses|essas|aqueles|aquelas|these|those|many|several)\s+\*?\{((?:monster|item|npc):[^}|]+)\}",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
@@ -220,12 +217,13 @@ internal sealed partial class ScriptCompiler
     /// The text as the server keeps it: the names of the script in its marks become numbers (<c>{item:claw}</c> is <c>{item:30028}</c>), and what changes becomes
     /// <c>{0}</c>, <c>{1}</c>... of <paramref name="args"/>
     /// </summary>
-    private (string Template, HashSet<string> Names, HashSet<string> Marks) Template(Token token, List<(string Name, ScriptArg Arg)> args)
+    private (string Template, HashSet<string> Names, HashSet<string> Marks, List<(string Kind, string Name)> Bare) Template(Token token, List<(string Name, ScriptArg Arg)> args)
     {
         var text = token.Text;
         var into = new System.Text.StringBuilder(text.Length);
         var names = new HashSet<string>(StringComparer.Ordinal);
         var marks = new HashSet<string>(StringComparer.Ordinal); // what is not a name of its own: items, monsters, persons, keys, counts, strong
+        var bare = new List<(string, string)>(); // the names of the game with no words of their own, known by then
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] != '{' || i + 1 < text.Length && text[i + 1] == '{')
@@ -292,9 +290,11 @@ internal sealed partial class ScriptCompiler
                     break;
                 default: throw new ScriptFault(at, "unknown_name", $"'{{{kind}:...}}' is not a mark. There are item, monster, npc, key, count and left.");
             }
+
+            if (bar < 0 && kind is ("item" or "monster" or "npc")) bare.Add((kind, name));
         }
 
-        return (into.ToString(), names, marks);
+        return (into.ToString(), names, marks, bare);
 
         // one language may need a word for 1 where the other does not, so it is not looked for in both
         void Choose(Token at, ScriptArg count, string words)

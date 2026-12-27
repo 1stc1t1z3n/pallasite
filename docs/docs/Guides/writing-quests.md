@@ -70,26 +70,41 @@ This is a whole quest and it runs as it is. From the top:
 ### Try it
 
 1. Copy it into a new text file `data/quests/first_hunt.quest` of your server. Any editor will do; save it as UTF-8, so that `ç` and `ã` stay right.
-2. Check it. The answer is empty when all is well. If not, it says the line, the column and what to do:
+2. Check it. Open a terminal in the folder of the server (on Windows: open the folder, type `cmd` in the address bar and press Enter) and type:
 
    ```
-   Pallasite.Game --check-quests data/quests --text --data data
+   .\Pallasite.Single.exe --check-quests data/quests --text --data data
    ```
+
+   `Pallasite.Single` is the program that starts your server. On Linux write `./Pallasite.Single`, and where the game server is a program of its own, `Pallasite.Game`. This starts nothing: it reads the files and answers. `--text` gives the answer in lines for a person, and `--data data` also looks at the game's own files, to say if a number is nobody's. The answer is empty when all is well. If not, it says the line, the column and what to do.
 
 3. Start the server again: quests are read at the start. A quest with a fault stops it, and it says all the faults at once.
 4. Talk to the Captain with a character of level 5 or more.
 
 Now change something small, such as the number of wolves or the prize, and check it again. Then look for what you need in the table of words.
 
-### Two more helpers
+### Where the numbers are
+
+The numbers are the ones of your own game data. For the people of the villages, look at the top of the quests that come with the server, in `data/quests/shipped`. For the rest use a list of your client or, with the source of the server at hand, the [export for a wiki](wiki-export.md), which writes every item and monster with its number and name.
+
+When you are not sure of a number, write it and let the server tell you whose it is:
 
 ```
-Pallasite.Game --format-quests data/quests
-Pallasite.Game --describe-quests data/quests --language pt
-Pallasite.Game --describe-quests data/quests/first_hunt.quest --texts --language pt --data data
+.\Pallasite.Single.exe --describe-quests data/quests/first_hunt.quest --texts --language pt --data data
 ```
 
-The first puts the spaces in order. The second says in a few lines what each quest asks and pays. The third is for reading a quest aloud: all its talks, letters and answers in one language, with the names of the game in them, and every number of each person. What changes while it is played stands between `<` and `>`.
+With `--data` it prints the name of the game next to each number, such as `captain = 20355 (...)`. If it is somebody else, try another number.
+
+### Three more helpers
+
+The same line is good for reading a quest aloud. `--texts` (with an s, not the `--text` of the check) prints all its talks, letters and answers in one language. What changes while it is played stands between `<` and `>`. Without `--texts` you get a few lines for each quest: who gives it, what it asks and what it pays.
+
+```
+.\Pallasite.Single.exe --format-quests data/quests --verify
+.\Pallasite.Single.exe --format-quests data/quests
+```
+
+The first only says which files have their spaces and empty lines out of order. The second puts them in order: **it writes over your files**, so keep a copy if you want the old form. The words stay the same, and a file with a fault is not touched.
 
 ## The rules
 
@@ -112,11 +127,11 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class. `text village = by kingdom { shinsoo "..." \| "..." ... else "..." \| "..." }`: one for each kingdom, and `else` for who has none |
 | | `saved tries number 0 to 9`, `saved warned yes or no`, `saved way one of force = 1, bait = 2` | What the quest remembers of the player. Do not change the numbers later |
-| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away. **Leave `full` and `busy` out** when the server's own lines will do ("Não tens espaço para o que te quero dar.", "Acaba o que estás a fazer e fala comigo de novo."): a realm changes those once for all its quests, in `quests/realm.json`: `{ "full": { "pt": "...", "en": "..." }, "busy": { ... } }` |
+| | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away. **Leave `full` and `busy` out** when the server's own lines will do ("Não tens espaço para o que te quero dar.", "Acaba o que estás a fazer e fala comigo de novo."): a realm changes those once for all its quests, in the file `realm.json` that stands below this table |
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)`. What is given to it may be a text, `greet("..." \| "...")`, as long as fits where the piece shows it |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
-| | `daily "..." \| "..."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again; what `saved` holds stays: set it where the round begins if it must not |
+| | `daily "Volta amanhã." \| "Come back tomorrow."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again. What `saved` holds stays from one day to the next. If he should choose anew every day, clear it when he accepts: `set way to none` in `on accept` |
 | | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no |
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
@@ -125,7 +140,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
 | | `goal worn: wear helmet "..." \| "..."` | Put on. The goal is met at once when he wears it already, also in a quest that can be done again |
-| | `goal duel: finish duel level 10 other account "..." \| "..."` | A duel fought until one dies, won or lost. The other player must have level 10 or more and be of another account; both may be left out. Two friends can arrange a duel, and a hunt with a party, at any time: a quest that can be done again should not pay much for either |
+| | `goal duel: finish duel level 10 other account "..." \| "..."` | A duel fought until one dies, won or lost. The other player must have level 10 or more and be of another account; both may be left out. A quest that can be done again should pay little for a duel or for a hunt with a party |
 | | `goal talk captain "..." \| "..."` | Go and talk to somebody |
 | | `goal point: raise skill "..." \| "..."` | Put a point in a skill of his path |
 | | `goal signs: count 3 "..." \| "..."` | Counted by the script: `add 1 to signs` |
@@ -148,15 +163,48 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
-| | `{left:wolves\|wolf\|wolves}` | One of two words: the first when the count is 1, the second for every other count, 0 too. It shows the word, not the number: `"{left:wolves\|Falta\|Faltam} {left:wolves} {left:wolves\|lobo\|lobos}." \| "{left:wolves} {left:wolves\|wolf\|wolves} to go."`. Also `{wolves\|...\|...}` and `{tries\|...\|...}` |
+| | `{left:wolves\|wolf\|wolves}` | One of two words: the first when the count is 1, the second for every other count, 0 too. It shows the word, not the number: there is an example below this table. Also `{wolves\|...\|...}` and `{tries\|...\|...}` |
 | | `{tries}`, `{wait}` | A saved number, a named text |
 | | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name, which is for one: the check warns about `os {monster:wolf}`. It is also the same name in every language, so an English text wants its own words; with `--data` the check says which name would show |
+
+**One or many.** A count can choose the word beside it, the first for 1 and the second for the rest:
+
+```
+captain: "{left:wolves|Falta|Faltam} {left:wolves} {left:wolves|lobo|lobos}." | "{left:wolves} {left:wolves|wolf|wolves} to go."
+```
+
+With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
+
+**The server's own two lines.** To change what every quest says with a full bag and when the player is busy, make the file `data/quests/realm.json`:
+
+```json
+{
+  "full": { "pt": "Não tens espaço para o que te quero dar.", "en": "You have no room for what I want to give you." },
+  "busy": { "pt": "Acaba o que estás a fazer e fala comigo de novo.", "en": "Finish what you are doing and talk to me again." }
+}
+```
 
 **Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 
-**To change a quest that players are in**: texts, prizes and counts may change freely. When a step or a saved name gets a new name, say the old one: `step hunt was wolves_hunt {`. The same for a payment: `pay helmet was old_helmet {`, or it is paid again to whoever had it (if the old one was `saved as old_mark`, write `was saved as old_mark`). An old name must not be used by anything else in the quest any more. If a step is taken out, whoever was in it is offered the quest again from the start. So put a changed script on every server of the realm at the same time: a server with an older file takes the players of a new step for lost ones.
+### To change a quest that players are in
+
+You may change texts, prizes and counts at any time. Names are different: the server keeps for each player the name of the step he is in, so when you change a name, say the old one after `was`. Before:
+
+```
+step wolves_hunt {
+```
+
+After:
+
+```
+step hunt was wolves_hunt {
+```
+
+Whoever was in `wolves_hunt` is now in `hunt` and loses nothing. It is the same for a saved name, `saved tries number 0 to 9 was attempts`, and for a payment, `pay helmet was old_helmet {`: without the `was`, a player who had the helmet already would get another one. When the old line of the payment ended in `saved as some_name {`, write that name: `pay helmet was saved as some_name {`. Do not use an old name for anything else in the same quest.
+
+If you take a step out, whoever was in it is offered the quest again from the start. The same happens on a server that still has the old file. If your realm has more than one game server, stop them all, put the new file on each and start them again.
 
 **A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
 

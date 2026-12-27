@@ -379,6 +379,21 @@ public sealed class QuestScriptTests
     public void AWrongChoiceOfWords_IsSaid(string words, string fault) =>
         Compile(Good.Replace("Faltam {left:wolves}.", words + " {left:wolves}.", StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().Contain(fault);
 
+    /// <summary><c>{{</c> is a brace that the player reads, so what follows it is no mark and names nothing</summary>
+    [Theory]
+    [InlineData("{{item:nothing}}", 0)]
+    [InlineData("{{monster:nothing}}", 0)]
+    [InlineData("{{npc:nothing}}", 0)]
+    [InlineData("{{npc:captain}}", 0)]
+    [InlineData("{npc:captain}", 1)]
+    public void AWrittenBrace_IsNoMark(string shown, int bare)
+    {
+        var (quest, faults) = Compile(Good.Replace("Faltam {left:wolves}.", "Faltam {left:wolves} " + shown + ".", StringComparison.Ordinal).Replace("{left:wolves} left.", "{left:wolves} left " + shown + ".", StringComparison.Ordinal));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.BareNames.Should().HaveCount(bare);
+    }
+
     /// <summary>"os Lobo": the game's names are for one</summary>
     [Theory]
     [InlineData("Abate os {monster:wolf}.", true)]
