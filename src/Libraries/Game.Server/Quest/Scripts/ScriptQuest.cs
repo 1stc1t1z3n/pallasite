@@ -540,7 +540,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         if (run.Page.Count == 0) return;
         run.Pages++;
         // the offer shows what the quest pays, when there is one answer to that
-        var prize = run.Shows == QuestPageState.Running ? null : script.Pays.Where(p => p.Mark is null).ToArray() is [var one] ? RewardOf(one) : null;
+        var prize = run.Shows == QuestPageState.Running ? null : script.Pays.Where(p => p.Finishes).ToArray() is [var one] ? RewardOf(one) : null;
         ShowPage(run.Shows, run.Pages, run.Pages + (more ? 1 : 0), [.. run.Page], prize, script.MinLevel);
         foreach (var line in run.Page) Text(Plain(line));
         run.Page.Clear();
@@ -679,24 +679,32 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         var kept = run.Pending.ToArray();
         foreach (var set in pay.Sets) Set(run, set);
-        if (pay.Go >= 0) ClearGoals(run, pay.Go);
-        if (pay.Mark is null && script.Rest is not null) run.Pending["day"] = (Player as PlayerEntity)?.QuestDay ?? 0;
-        var to = pay.Mark is null ? script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
+        if (pay.Go >= 0)
+        {
+            ClearGoals(run, pay.Go);
+            if (run.At is "" or "rest") BeginRound(run); // what is asked for accepting
+        }
+
+        if (pay.Finishes && script.Rest is not null) run.Pending["day"] = (Player as PlayerEntity)?.QuestDay ?? 0;
+        var to = pay.Finishes ? script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
         var paidBefore = pay.Mark is { } old && State.GetFlag(old) != 0;
         if (pay.Mark is { } mark) run.Pending[mark] = 1;
-        var result = await CompleteAsync(run.At, to, paidBefore ? null : RewardOf(pay), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run));
+        var takes = new List<(ItemInstance Item, byte Count)>();
+        var hasAll = paidBefore || Gather(pay, takes); // chosen and taken in one step, with nothing waited for between them
+        var result = !hasAll ? QuestRewardResult.Unavailable
+            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost);
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();
             run.At = to;
-            if (pay.Mark is null) run.Shows = QuestPageState.Ready;
+            if (pay.Finishes) run.Shows = QuestPageState.Ready;
             if (pay.Notice is { } notice && !paidBefore) Ring(notice, run);
             if (pay.Go < 0) return Flow.On;
             run.Entered++;
             return Flow.End;
         }
 
-        if (result == QuestRewardResult.Unavailable && !State.Fits(Flags(run))) Complain?.Invoke($"line {pay.Line}: nothing was paid, because what his quests remember has no room for one name more");
+        if (hasAll && result == QuestRewardResult.Unavailable && !State.Fits(Flags(run))) Complain?.Invoke($"line {pay.Line}: nothing was paid, because what his quests remember has no room for one name more");
         run.Pending.Clear();
         if (result == QuestRewardResult.WrongState) return Flow.End; // another answer was first: it has said what there is to say
         foreach (var (flag, value) in kept) run.Pending[flag] = value; // for what 'otherwise' asks; the refused payment itself left nothing
@@ -704,12 +712,35 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         else
         {
             run.Pending.Clear();
-            if (result != QuestRewardResult.NoSpace) await BusyAsync(run);
+            if (!hasAll) Tell(run, Texts.Quests.Missing);
+            else if (result != QuestRewardResult.NoSpace) await BusyAsync(run);
             else if (script.Full is { } full) await SayAsync(run, full);
             else Tell(run, Files?.Find(QuestTexts.Realm, "full") ?? Texts.Quests.Full);
         }
 
         return Flow.End;
+    }
+
+    /// <summary>The stacks that hold what the payment takes, the first of the bag first. What is held for something else is not his to give. False: he lacks some of it</summary>
+    private bool Gather(PayAct pay, List<(ItemInstance Item, byte Count)> takes)
+    {
+        if (Player.Player.Gold < pay.Cost) return false;
+        foreach (var (items, count) in pay.Takes)
+        {
+            var (wanted, left) = (Mine(items), count);
+            foreach (var stack in Player.Inventory.Items)
+            {
+                if (left == 0) break;
+                if (!IsFree(stack, wanted) || stack.Count == 0 || takes.Exists(t => t.Item == stack)) continue; // two names may be one item for his class
+                var take = (byte)Math.Min(stack.Count, left);
+                takes.Add((stack, take));
+                left -= take;
+            }
+
+            if (left > 0) return false;
+        }
+
+        return true;
     }
 
     /// <summary>In the unit of the payment: both are written, or neither</summary>

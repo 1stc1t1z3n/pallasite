@@ -85,10 +85,22 @@ internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(L
 
 /// <summary>
 /// <c>finish</c> (<paramref name="Mark"/> null) and <c>pay</c>: what is given and what is saved with it, in one write unit. <paramref name="Go"/> is the step a
-/// <c>pay</c> goes to, or -1
+/// <c>pay</c> goes to, or -1. <c>together</c> is the same with nothing given
 /// </summary>
 internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line)
 {
+    /// <summary>A <c>together</c>: nothing is given and the quest goes on</summary>
+    public bool Together { get; init; }
+
+    /// <summary>A <c>finish</c>: the quest, or the round, ends with it</summary>
+    public bool Finishes => Mark is null && !Together;
+
+    /// <summary>What is taken out of the bag in the same unit: the item (one number, or one for each class and path) and how many</summary>
+    public (uint[] Items, int Count)[] Takes { get; init; } = [];
+
+    /// <summary>The yang that is taken in the same unit</summary>
+    public uint Cost { get; init; }
+
     /// <summary>What is added to the numbers of the server, in the unit of the payment</summary>
     public (string Number, int By)[] Adds { get; init; } = [];
 
@@ -195,6 +207,9 @@ internal sealed class ScriptDefinition
     public required ScriptText? Busy { get; init; }
     public required ScriptStep[] Steps { get; init; }
     public required IReadOnlyList<PayAct> Pays { get; init; }
+
+    /// <summary>The number of every item the script takes out of a bag</summary>
+    public required uint[] Taken { get; init; }
 
     /// <summary>Every text of the script by its key; the texts file of a realm replaces the ones that have a name (<see cref="ScriptCompiler.IsPositionKey"/>)</summary>
     public required IReadOnlyDictionary<string, TextPair> Texts { get; init; }

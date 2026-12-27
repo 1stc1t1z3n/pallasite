@@ -102,7 +102,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "open"];
+    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open"];
 
     /// <summary>The statements of a block. A fault in one leaves it out and the others are read</summary>
     private Act[] Acts(List<Node> nodes, Context context)
@@ -117,7 +117,7 @@ internal sealed partial class ScriptCompiler
                 break;
             }
 
-            var finished = context.Finished || acts.Exists(a => a is PayAct { Mark: null });
+            var finished = context.Finished || acts.Exists(a => a is PayAct { Finishes: true });
             Try(() => Statement(node, context with { Finished = finished }, acts));
             if (acts.Count > 0 && acts[^1] is IfAct asks && (Ends(asks.Then) || Ends(asks.Else))) context = context with { Guards = [.. context.Guards, .. Ends(asks.Then) ? Otherwise(asks.Asks) : asks.Asks] };
             if (_acts > MaxActs && !_tooLong)
@@ -239,6 +239,10 @@ internal sealed partial class ScriptCompiler
                 break;
             case "finish":
                 if (c.Accept) throw new ScriptFault(first, ContentCodes.BadValue, "a quest cannot end where it begins: use 'go'.");
+                w.End();
+                into.Add(Paid(first, null, node, c));
+                break;
+            case "together":
                 w.End();
                 into.Add(Paid(first, null, node, c));
                 break;
@@ -492,7 +496,10 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    private static readonly string[] PayWords = ["experience", "yang", "item", "set", "add", "notice", "go"];
+    private static readonly string[] PayWords = ["experience", "yang", "item", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
+
+    /// <summary>The most of one item that one payment takes</summary>
+    private const int MaxTaken = 255;
 
     /// <summary>The most one payment adds to a number of the server</summary>
     private const int MaxServerAdd = 10;
@@ -505,7 +512,9 @@ internal sealed partial class ScriptCompiler
         var adds = new List<(string, int)>();
         var items = new List<ItemDef>();
         var sets = new List<SetAct>();
-        var go = -1;
+        var takes = new List<(uint[] Items, int Count)>();
+        var (go, cost) = (-1, 0u);
+        var together = first.Is("together");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Block(node))
         {
@@ -513,9 +522,19 @@ internal sealed partial class ScriptCompiler
             {
                 _acts++;
                 var w = new Words(Given(line.Head, c.Scope), line.Head[0]);
-                var word = w.Next("what is given");
+                var word = w.Next(together ? "what is taken" : "what is given");
+                if (together && !TogetherWords.Contains(word.Text)) throw Unknown(word, TogetherWords, $"'{word.Text}' cannot stand in 'together': it holds 'take' and, with it, 'set', 'add' and 'go'. Prizes are in 'pay' and 'finish'.");
                 switch (word.Text)
                 {
+                    case "take":
+                        NeedsTalk(word, c);
+                        var many = w.Number("how many", 1, int.MaxValue);
+                        var what = w.Next("the name of the item, or 'yang'");
+                        if (!seen.Add($"take {what.Text}")) throw new ScriptFault(what, ContentCodes.DuplicateName, $"'take ... {what.Text}' is there twice.");
+                        if (what.Is("yang")) cost = (uint)many;
+                        else if (many > MaxTaken) throw new ScriptFault(word, ContentCodes.OverLimit, $"{MaxTaken} of an item is the most that is taken at once.");
+                        else takes.Add((Known(_items, what, "item"), many));
+                        break;
                     case "experience" or "yang":
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
                         var amount = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
@@ -544,7 +563,7 @@ internal sealed partial class ScriptCompiler
                         }
 
                         break;
-                    case "add" when _server.TryGetValue(w.Third?.Text ?? "", out var number):
+                    case "add" when !together && _server.TryGetValue(w.Third?.Text ?? "", out var number):
                         var by = w.Number("what is added to a number of the server", 1, MaxServerAdd);
                         w.Need("to");
                         w.Next("the name of the number");
@@ -558,13 +577,13 @@ internal sealed partial class ScriptCompiler
                         sets.Add(Set(word, w));
                         break;
                     case "go":
-                        if (mark is null) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
+                        if (mark is null && !together) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
                         if (go >= 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'go' is there twice.");
                         (go, var talk) = Go(w, c);
-                        if (talk) throw new ScriptFault(word, ContentCodes.BadValue, "inside 'pay' write 'go' without 'and talk'.");
+                        if (talk) throw new ScriptFault(word, ContentCodes.BadValue, $"inside '{first.Text}' write 'go' without 'and talk'.");
                         break;
                     default:
-                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'set', 'add', 'notice' and 'go'.");
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
                 }
 
                 Closed(w, line);
@@ -581,9 +600,11 @@ internal sealed partial class ScriptCompiler
             if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
         }
 
-        if (!sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice };
-        if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
+        if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
+        if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost };
+        foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
+        if (!together && !_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
             _pays.Add(pay);

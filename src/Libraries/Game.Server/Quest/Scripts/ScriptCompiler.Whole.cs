@@ -65,7 +65,7 @@ internal sealed partial class ScriptCompiler
         var entered = new HashSet<int>(first);
         var open = new Queue<int>(first);
         while (open.TryDequeue(out var i)) foreach (var n in next[i]) if (entered.Add(n)) open.Enqueue(n);
-        var ending = _steps.Where(x => EventsOf(x).Any(a => a is PayAct { Mark: null })).Select(x => x.Index).ToHashSet();
+        var ending = _steps.Where(x => EventsOf(x).Any(a => a is PayAct { Finishes: true })).Select(x => x.Index).ToHashSet();
         for (var grew = true; grew;)
         {
             grew = false;

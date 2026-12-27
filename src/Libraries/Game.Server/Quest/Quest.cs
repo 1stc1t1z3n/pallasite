@@ -702,7 +702,12 @@ public abstract class Quest : IQuest
     /// </summary>
     // ponytail: the experience goes through AddPoint, which may show a level up to the client before the commit; the
     // session ends if the database refuses, so the next login has the old level.
-    protected async Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null, Action? alongside = null, (string Flag, int Value)[]? flags = null)
+    protected Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null, Action? alongside = null, (string Flag, int Value)[]? flags = null) =>
+        ExchangeAsync(from, to, reward, alongside, flags, null, 0);
+
+    /// <summary><see cref="CompleteAsync"/> that also takes: the stacks and the yang go in the same unit as the step and the reward, or nothing does</summary>
+    private protected async Task<QuestRewardResult> ExchangeAsync(string from, string to, QuestReward? reward, Action? alongside, (string Flag, int Value)[]? flags,
+        IReadOnlyList<(ItemInstance Item, byte Count)>? takes, uint cost)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -724,7 +729,7 @@ public abstract class Quest : IQuest
 
         if (flags is not null && !State.Fits(flags)) return QuestRewardResult.Unavailable; // asked before anything is given: inside the grant it would be too late
 
-        if (reward.Gold > 0 && YangLimit.RefusesAdding(player.Player.Gold, reward.Gold))
+        if (reward.Gold > 0 && YangLimit.Refuses(player.Player.Gold, (long)player.Player.Gold - cost + reward.Gold))
         {
             return QuestRewardResult.TooMuchGold;
         }
@@ -748,7 +753,7 @@ public abstract class Quest : IQuest
             if (flags is null) State.SetName(to);
             else State.TryTransition(from, to, flags);
             alongside?.Invoke(); // the flags of the step: in the same unit as the state
-        })); // State: queued by its own hook, it joins the unit
+        }, Takes: takes, Cost: cost)); // State: queued by its own hook, it joins the unit
         return granted.Outcome switch
         {
             PlayerEntity.GrantOutcome.NoSpace => QuestRewardResult.NoSpace,
