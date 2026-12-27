@@ -76,6 +76,7 @@ default path in development is `src/Executables/Game/data`
 * [shops.tsv](shops.md)
 * [fishing.json](fishing.md)
 * [mining.json](mining.md)
+* [biologist.json](biologist.md)
 * `group.txt`
 * `group_group.txt`
 * [`item_proto`](item_mob_proto.md)

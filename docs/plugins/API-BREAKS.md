@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The Biologist: nothing breaks
+
+`CorePluginAPI` is untouched. New in the server: the quest id `biologist` (a plugin quest with that id clashes), the file `biologist.json`, the `Texts.Biologist` set, and a third source of bonuses in `RecalculateEquipmentBonus` (the lasting bonuses of the steps done; a plugin that sets `_equipmentBonus` through the equipment is not affected).
+
 ## The client is shown what a bound item refuses: `IPlayerEntity.ItemManager`, `ItemExtensions.AntiFlagsOnTheWire`
 
 - `IPlayerEntity` has a new member, `IItemManager ItemManager { get; }`, which a plugin that implements it (a test double) adds.

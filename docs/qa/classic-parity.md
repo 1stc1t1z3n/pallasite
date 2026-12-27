@@ -306,7 +306,9 @@ The short name in the Source column is a link to the page.
 | Mining: smelting | at least 100 raw ore, 1 spirit stone and the price in yang give 1 refined ore, 60 % at the smelter of that ore and 30 % at another, a failure loses all | [mining] | `S/Mining/MiningService.cs`, `PlayerEntity.SmeltAsync` in one write unit; `MiningRulesTests`, `E2E/MiningTests` (success, failure, a missing stone, a missing yang) | TESTED |
 | Mining: the veins | veins live 7 to 15 minutes, a place makes one about each hour (59 to 62 minutes), within 100 m, kinds by weight | [mining] | the operator's `mining.json` (none by default), one timer for each place, a vein is a target no blow hurts; `docs/design/mining.md` | DIFFERENT ON PURPOSE |
 | Mining: the guide of the skill, the smelter on guild land, the change of the kind of a vein, the use of the ores | the Mining Guide teaches the skill; a guild smelter keeps a cut; ores go into the sockets of accessories | [mining] | none | MISSING |
-| Biologist | long quests from level 30 with lasting bonuses | [biologist] | none (CG-11) | MISSING |
+| Biologist: the steps | long quests from level 30: pieces from monsters, a wait between hand-ins, a chance that a piece is accepted, a lasting bonus | [biologist] | `S/Quest/BiologistQuest.cs` and the operator's `biologist.json` (none by default, no table ships); all in the quest's state | `BiologistRulesTests`, `E2E/BiologistTests` | TESTED |
+| Biologist: our numbers | the real chances and waits are the operator's | no public source | 60 % accepted, 90 % with the raising item, 22 h wait, drops 5 % and 1 %: suggestions in `S/Biologist/BiologistFile.cs` | `BiologistRulesTests` | UNKNOWN |
+| Biologist: where the bonus is given | not settled by a public page | no public source | at the Biologist, when the soul stone of the step is handed in (no second NPC); the bonus is kept in a transformation and counts as its own, with no limit | `E2E/BiologistTests` | DIFFERENT ON PURPOSE |
 | Marriage | - | - | none (CG-10) | MISSING |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
@@ -318,12 +320,12 @@ The short name in the Source column is a link to the page.
 |---|---:|
 | PROVEN | 36 |
 | CONFIRMED | 80 |
-| TESTED | 39 |
-| DIFFERENT ON PURPOSE | 26 |
+| TESTED | 40 |
+| DIFFERENT ON PURPOSE | 27 |
 | WRONG | 0 |
-| MISSING | 12 |
-| UNKNOWN | 7 |
-| All | 200 |
+| MISSING | 11 |
+| UNKNOWN | 8 |
+| All | 202 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -332,7 +334,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | # | What | State | Size | The test that would prove it |
 |---:|---|---|---|---|
 | 1 | No riding levels after the first horse | MISSING | L | E2E: a medal and a passed test raise the level |
-| 2 | Biologist quests (from level 30) | MISSING | L | E2E: one step takes its items, waits and gives the bonus |
+| 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining's guide, guild smelter, change of kind and use of ores, items lost with a negative rank, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild land, Lycan, marriage, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |

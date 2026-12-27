@@ -634,6 +634,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return life ? _maxHp : _maxSp;
     }
 
+    /// <summary>The lasting bonuses changed (a step of the Biologist was done): the sums again, the maxima and the points to the client</summary>
+    internal void RefreshLastingBonuses()
+    {
+        RecalculateEquipmentBonus();
+        RecalculateMaxHpSp();
+        this.SendPoints();
+    }
+
     /// <summary>Equipment bonus plus affect bonus for one apply type</summary>
     internal int GetBonus(EApplyType applyOn) => _equipmentBonus[(byte)applyOn] + GetAffectBonus(applyOn);
 
@@ -672,6 +680,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
 
         AddCostumeAttrBonus(_equipmentBonus[(byte)EApplyType.COSTUME_ATTR_BONUS]);
+        GetQuestInstance<Pallasite.Game.Quest.BiologistQuest>()?.AddBonuses(_equipmentBonus); // the lasting bonuses of the Biologist: from his quest's state, not from what is worn
 
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
@@ -913,6 +922,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         var saved = questStates is null ? null : await questStates.GetAsync(Player.Id);
         _questManager.InitializePlayer(this, saved);
+        RecalculateEquipmentBonus(); // the lasting bonuses come from the quests, which are there now
+        RecalculateMaxHpSp();
         // the block of duels is kept with the character (a row of the quest states no quest owns)
         if (saved is not null && saved.Any(s => s.QuestId == PvpManager.BlockRow && s.Flags.Any(f => f.Key == PvpManager.BlockFlag && f.Value > 0)))
         {
