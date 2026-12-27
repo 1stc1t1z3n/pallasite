@@ -164,7 +164,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, and `set ready_at to now` for this one. The clock is the server's and goes on while the player is away. `now + 12 to 24 hours` draws a whole number of hours each time |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
 | | `go start` | He gives up, or failed: the quest is as if he had not begun and is offered again. What `saved` holds and what was paid stay |
-| | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
+| | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `horse level next` (his horse goes up one level, with full bars; who has none, or one of level 30, is not paid), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
 | | `pay helmet { }` | Pays in the middle, once ever (in a `daily` quest, once a round). It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, and with `go hunt and talk` he reads it at once |
 | | `take 2 claw`, `take 500 yang` | Inside `finish`, `pay` or `together`, in a talk: takes it from the bag, together with what else stands there. If he lacks any of it, nothing is taken, nothing is given and the talk ends: he reads the `otherwise { }` that follows the block, or the server's own line. Say in the talk what will be taken before you take it |
 | | `together { }` | Takes something without giving a prize, as often as he comes: `take` and, with it, `set`, `add` and `go`. All of it happens or none |
@@ -172,7 +172,8 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
-| | `horse_level > 0` | The level of his horse, 0 when he has none |
+| | `horse_level > 0` | The level of his horse, 0 when he has none. `{horse_level}` in a text says it |
+| | `horse_health > 10`, `horse_stamina > 10` | How full its bars are, from 0 to 100; 0 when he has no horse, and 0 of health when it is dead |
 | | `mounted` | Yes while he is in the saddle |
 | | `has helmet`, `has 3 claw`, `has 500 yang` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
 | | `now < ready_at`, `now >= ready_at` | If a moment is still to come, or has come. One that was never set has come |
@@ -202,7 +203,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 }
 ```
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `mounted`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `horse_health`, `horse_stamina`, `mounted`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

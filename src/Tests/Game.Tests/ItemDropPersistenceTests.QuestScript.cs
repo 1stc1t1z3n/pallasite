@@ -64,10 +64,10 @@ public partial class ItemDropPersistenceTests
         }
         """;
 
-    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null, QuestFlagBudget? budget = null)
+    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null, QuestFlagBudget? budget = null, string text = PaysTwice)
     {
         var report = new ContentReport();
-        var script = ScriptCompiler.Read(REWARD_ID + ".quest", Encoding.UTF8.GetBytes(PaysTwice), report)?.Script;
+        var script = ScriptCompiler.Read(REWARD_ID + ".quest", Encoding.UTF8.GetBytes(text), report)?.Script;
         script.Should().NotBeNull(report.ToText());
         var state = new QuestState(REWARD_ID, budget);
         state.TryTransition("", saved?.State ?? "first", [.. (saved?.Flags ?? []).Select(f => (f.Key, f.Value))]);
@@ -142,6 +142,29 @@ public partial class ItemDropPersistenceTests
         (await SavedQuestsAsync()).Single().Flags.Should().Contain(new KeyValuePair<string, int>("paid_potion", 1));
         (await RowsAsync()).Should().ContainSingle();
         (await DbGoldAsync()).Should().Be(150);
+    }
+
+    /// <summary>His horse goes up with what is taken for it; a database that refuses it leaves the yang, the horse and the state as they were, in memory too</summary>
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(5, true)]
+    [InlineData(0, false)]
+    [InlineData(30, false)]
+    public async Task AScript_RaisesHisHorse_WithWhatItTakes_OrNothingAsync(byte level, bool refused)
+    {
+        var (talk, state) = NewScriptQuest(_player, new QuestStateData(REWARD_ID, "second", [new("visits", 3)]), text: PaysTwice.Replace("yang 500", "take 1000 yang\n                    horse level next\n                    set visits to 7", StringComparison.Ordinal));
+        _player.Player.Gold = 5000;
+        _player.GiveHorse(level);
+        var health = _player.Player.HorseHealth = Math.Max(0, _player.Player.HorseHealth - 1);
+        await Queue.FlushAsync();
+        if (refused) await FailOnAsync(FAIL_UPDATE.Replace("Items", "Players", StringComparison.Ordinal));
+
+        if (refused) await talk.Should().ThrowAsync<DeadLetterException>();
+        else await talk();
+
+        var raised = level == 5 && !refused;
+        (_player.Player.HorseLevel, _player.Player.HorseHealth, _player.Player.Gold, state.Name, state.GetFlag("visits")).Should()
+            .Be(raised ? ((byte)6, Pallasite.Game.HorseRules.MaxHealth(6), 4000u, "done", 7) : (level, health, 5000u, "second", 3));
     }
 
     /// <summary>The names all his quests save have a limit: a payment that would pass it is refused before anything is given</summary>

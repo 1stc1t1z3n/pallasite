@@ -93,6 +93,19 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     internal bool Rides => Player is PlayerEntity { MountVnum: not 0 };
 
+    /// <summary>The bars of his horse in percent, rounded up; 0 and 0 when he has none</summary>
+    internal (int Health, int Stamina) HorsePercent
+    {
+        get
+        {
+            if (Player is not PlayerEntity { Player.HorseLevel: > 0 and var level } p) return (0, 0);
+            var (health, stamina) = p.HorseBars;
+            return (Percent(health, HorseRules.MaxHealth(level)), Percent(stamina, HorseRules.Full));
+
+            static int Percent(int points, int full) => (points * 100 + full - 1) / full;
+        }
+    }
+
     private Task BrokenAsync(string what) => Step?.Broken.GetValueOrDefault(what) is { } acts ? EventAsync(acts) : Task.CompletedTask;
 
     private Task BackAsync()
@@ -845,9 +858,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         if (pay.Mark is { } mark) run.Pending[mark] = 1;
         var takes = new List<(ItemInstance Item, byte Count)>();
         var hasAll = paidBefore || Gather(pay, takes); // chosen and taken in one step, with nothing waited for between them
-        var result = !hasAll ? QuestRewardResult.Unavailable
+        var (had, horse) = (Player.Player.HorseLevel, paidBefore ? (byte)0 : pay.NextHorse ? (byte)(Player.Player.HorseLevel + 1) : pay.Horse);
+        if (horse <= had) horse = 0; // he keeps the better one
+        var noHorse = !paidBefore && pay.NextHorse && had is 0 or >= HorseRules.MaxLevel;
+        var result = !hasAll || noHorse ? QuestRewardResult.Unavailable
             : YangLimit.Refuses(0, keeps) ? QuestRewardResult.TooMuchGold
-            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back), pay.Adds.Length == 0 && pay.Horse == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost);
+            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();
@@ -904,7 +920,6 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>In the unit of the payment: both are written, or neither</summary>
     private void Add(PayAct pay)
     {
-        if (Player is PlayerEntity p && p.Player.HorseLevel < pay.Horse) p.GiveHorse(pay.Horse);
         foreach (var (number, by) in pay.Adds)
             AddServerFlag(number.Replace("{kingdom}", ((byte)Player.Player.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), by);
     }

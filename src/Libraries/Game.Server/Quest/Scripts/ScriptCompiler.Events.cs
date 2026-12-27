@@ -572,7 +572,7 @@ internal sealed partial class ScriptCompiler
         var takes = new List<(uint[] Items, int Count)>();
         var (go, cost) = (-1, 0u);
         var together = first.Is("together");
-        var (horse, talks) = ((byte)0, false);
+        var (horse, next1, talks) = ((byte)0, false, false);
         string? back = null, keptIn = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Block(node))
@@ -604,9 +604,10 @@ internal sealed partial class ScriptCompiler
                         else takes.Add((Known(_items, what, "item"), many));
                         break;
                     case "horse":
-                        if (horse > 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'horse' is there twice.");
+                        if (horse > 0 || next1) throw new ScriptFault(word, ContentCodes.DuplicateName, "'horse' is there twice.");
                         w.Need("level");
-                        horse = (byte)w.Number("the level of the horse", 1, HorseRules.MaxLevel);
+                        next1 = w.Take("next");
+                        if (!next1) horse = (byte)w.Number("the level of the horse", 1, HorseRules.MaxLevel);
                         break;
                     case "give":
                         w.Need("back");
@@ -665,7 +666,7 @@ internal sealed partial class ScriptCompiler
                         if (go == GoAct.Beginning) throw new ScriptFault(word, ContentCodes.BadValue, "'go start' stands in a line of its own, after the block.");
                         break;
                     default:
-                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
                 }
 
                 Closed(w, line);
@@ -684,9 +685,9 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, GivesBack = back, KeepsIn = keptIn, Talks = talks };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
-        if (!together && _paidAs.Add($"{pay.Line} {yang} {experience} {percent} {horse} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))}"))
+        if (!together && _paidAs.Add($"{pay.Line} {yang} {experience} {percent} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))}"))
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
             _pays.Add(pay);
@@ -705,7 +706,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "mounted"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "horse_health", "horse_stamina", "mounted"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -870,6 +871,8 @@ internal sealed partial class ScriptCompiler
             case "kingdom": return new Holds((q, _) => (int)q.Player.Player.Empire, Words: KingdomWords);
             case "skill_path": return new Holds((q, _) => (int)q.Player.Player.SkillGroup, Words: PathWords);
             case "horse_level": return new Holds((q, _) => q.Player.Player.HorseLevel);
+            case "horse_health": return new Holds((q, _) => q.HorsePercent.Health);
+            case "horse_stamina": return new Holds((q, _) => q.HorsePercent.Stamina);
             case "mounted": return new Holds((q, _) => q.Rides ? 1 : 0, YesNo: true);
             case "now": return new Holds((q, _) => q.Now, Time: true);
             case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);

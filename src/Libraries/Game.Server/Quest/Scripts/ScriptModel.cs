@@ -113,6 +113,9 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
     /// <summary>The horse he gets with it, by its level; who has as good a one keeps his. 0: none</summary>
     public byte Horse { get; init; }
 
+    /// <summary>His horse goes up one level. Who has none, or one of the highest level, is not paid</summary>
+    public bool NextHorse { get; init; }
+
     /// <summary>The saved yang (<see cref="ScriptVariable.Yang"/>) that <see cref="Cost"/> is added to in the same unit</summary>
     public string? KeepsIn { get; init; }
 

@@ -299,6 +299,10 @@ public sealed class QuestScriptTests
                     guard: "Ainda faltam {left:wait}." | "{left:wait} to go."
                     stop
                 }
+                if horse_health <= 10 or horse_stamina <= 10 {
+                    guard: "O teu cavalo está cansado." | "Your horse is tired."
+                    stop
+                }
                 guard: "Uma garra por uma poção?" | "A claw for a potion?"
             }
             on accept {
@@ -329,8 +333,9 @@ public sealed class QuestScriptTests
                 finish {
                     take 1 claw
                     item 1 potion
+                    horse level next
                 }
-                guard: "Volta sempre." | "Come again."
+                guard: "O teu cavalo tem nível {horse_level}." | "Your horse is level {horse_level}."
             }
         }
         """;
@@ -360,6 +365,16 @@ public sealed class QuestScriptTests
             await s.Bot.AnswerQuestAsync(0, ct);
         }
 
+        await s.TalkAsync(s.Guard, "O teu cavalo está cansado."); // he has none
+        await s.Bot.ContinueQuestAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            s.Player.GiveHorse(5);
+            s.Player.Player.HorseStamina = 300; // a tenth
+        });
+        await s.TalkAsync(s.Guard, "O teu cavalo está cansado.");
+        await s.Bot.ContinueQuestAsync(ct);
+        await server.OnTheTickAsync(() => s.Player.Player.HorseStamina = 301);
         await AcceptAsync();
         (await s.ReadAsync()).Text.Should().Contain("Não tens uma garra.");
         await s.Bot.ContinueQuestAsync(ct);
@@ -392,8 +407,9 @@ public sealed class QuestScriptTests
             await s.WaitAsync(Id, "dogs");
             s.Of(Id).State.GetFlag("dogs").Should().Be(0);
             await s.KillAsync(Dog, 1);
-            await s.TalkAsync(s.Guard, "Volta sempre.");
+            await s.TalkAsync(s.Guard, $"O teu cavalo tem nível {5 + round}.");
             await s.WaitAsync(Id, "");
+            (s.Player.Player.HorseLevel, s.Player.HorseBars.Stamina).Should().Be(((byte)(5 + round), 3000));
             (Many(TestServer.QuestClaw), Many(Newcomer.RedPotion)).Should().Be((2 - round, round));
         }
     }

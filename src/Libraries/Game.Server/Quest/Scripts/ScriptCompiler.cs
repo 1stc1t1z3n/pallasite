@@ -29,7 +29,7 @@ internal sealed partial class ScriptCompiler
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "mounted", "not", "and", "or", "is",
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
         "title", "counter", "letter", "start",
     };

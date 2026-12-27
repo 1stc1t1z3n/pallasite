@@ -134,7 +134,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'horse level next', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -475,6 +475,8 @@ public sealed class QuestScriptTests
     [InlineData("tell wait", "horse level 1\nhorse level 2", "twice")]
     [InlineData("if has 500 yang {\n    tell wait\n}", "yang 1", null)]
     [InlineData("if horse_level > 0 and has 2 potion {\n    tell wait\n}", "yang 1", null)]
+    [InlineData("if horse_health <= 10 or horse_stamina <= 10 {\n    tell \"Nível {horse_level}.\" | \"Level {horse_level}.\"\n}", "horse level next", null)]
+    [InlineData("", "horse level next\nhorse level 3", "'horse' is there twice")]
     public void YangThatWasTaken_GoesBack_AndAHorseIsGiven(string line, string prize, string? fault)
     {
         var script = Good.Replace("saved tries", "saved paid yang\nsaved tries", StringComparison.Ordinal).Replace("experience 100", prize, StringComparison.Ordinal);
@@ -605,6 +607,7 @@ public sealed class QuestScriptTests
     [InlineData("repeats", "take 1 bone\nyang 5", "a quest that 'repeats' gives no yang and no experience: he could do it all day long.")]
     [InlineData("repeats", "take 1 bone\nexperience 5% of missing", "gives no yang and no experience")]
     [InlineData("repeats", "item 2 potion", "gives something only for something")]
+    [InlineData("repeats", "horse level next", "gives something only for something")]
     [InlineData("repeats", "horse level 3", "gives something only for something")]
     [InlineData("repeats", "add 1 to bells", "gives something only for something")]
     [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"\n    repeats", "yang 5", "only one of them")]
