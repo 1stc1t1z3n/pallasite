@@ -492,7 +492,7 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
     /// <summary>Does the player have the Fishing Book: the one question, answered by the effect <c>FishingBook</c> of a worn special item (<c>Game:Special:Kinds</c>)</summary>
     internal static bool HasBook(PlayerEntity p) => ((IHasSpecialGains)p).SpecialGains.FishingBook;
 
-    /// <summary>An item used from the bag that fishing owns: a Marble or the campfire's item. True when it was one (the use ends there)</summary>
+    /// <summary>An item used from the bag that fishing owns: a Marble, the campfire's item or a bait. True when it was one (the use ends there)</summary>
     internal async Task<bool> TryUseAsync(PlayerEntity p, ItemInstance item)
     {
         if (_file.MarbleOf(item.ItemId) is { } marble)
@@ -517,6 +517,15 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
         if (_file.CampfireItem != 0 && item.ItemId == _file.CampfireItem)
         {
             await LightCampfireAsync(p, item);
+            return true;
+        }
+
+        // a double-click on a bait puts it on the rod in the hand, as dragging it there does
+        if (_file.BaitOf(item.ItemId) is not null)
+        {
+            if (p.Inventory.EquipmentWindow.Weapon is not { } rod) p.SendText(Texts.Angling.BaitNeedsRod);
+            else if (p.IsHeld(rod)) p.SendText(Texts.Items.ItemInUse);
+            else await UseBaitAsync(p, item, rod);
             return true;
         }
 
