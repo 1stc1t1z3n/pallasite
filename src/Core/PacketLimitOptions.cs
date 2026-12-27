@@ -9,7 +9,7 @@ namespace Pallasite;
 /// </summary>
 public class PacketLimitOptions
 {
-    /// <summary>false: nothing is limited (tests, load tests)</summary>
+    /// <summary>false: nothing is limited (tests, load tests), <see cref="FaultsPerWindow"/> and its brake included</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>All packets of one connection a second; more are dropped</summary>
@@ -58,6 +58,23 @@ public class PacketLimitOptions
     /// <summary>In game, dropped packets that close the connection, on the abuse counter of the corrections and the
     /// refused attacks (one point lost each 10 s); 0: dropped packets do not count</summary>
     public int DroppedToKick { get; set; } = 50;
+
+    /// <summary>
+    /// Packets of one connection that may fail (the handler throws) or be refused (out of their phase) in
+    /// <see cref="FaultWindowSeconds"/>; one more closes the connection. A packet over the limits above is not counted
+    /// here. 0: no limit, and none either with <see cref="Enabled"/> false
+    /// </summary>
+    public int FaultsPerWindow { get; set; } = 100;
+
+    /// <summary>The window of <see cref="FaultsPerWindow"/>, in seconds. 0: no limit</summary>
+    public int FaultWindowSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// The brake of <see cref="FaultsPerWindow"/> for the whole server: once connections from more than this many addresses
+    /// would be closed by it within <see cref="FaultWindowSeconds"/> (a fault of the server, that fails for everybody), one
+    /// error names the packet and nobody more is closed by it until two windows in a row pass with none over the limit. 0: no brake
+    /// </summary>
+    public int FaultBrakeAddresses { get; set; } = 10;
 
     /// <summary>The limit of each header (0: none); throws on a key that is not a byte</summary>
     public int[] HeaderLimits()
