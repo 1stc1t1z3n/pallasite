@@ -264,7 +264,7 @@ public class Map : IMap, IMovementTerrain
 
     /// <summary>
     /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
-    /// object), its own entities, view and queues. It reads no file, takes no spawn point, writes nothing to the cache and adds no
+    /// object), its own entities, view and queues. It reads no file, takes no spawn point by itself (<see cref="FillWithPersons"/>), writes nothing to the cache and adds no
     /// gauge. The town of a copy is empty.
     /// </summary>
     private Map(Map original, int number)
@@ -425,6 +425,19 @@ public class Map : IMap, IMovementTerrain
         ArgumentNullException.ThrowIfNull(original);
         _ownRegen = true;
         _spawnPoints.AddRange(original._spawnPoints.Select(p => p.Fresh()));
+        Populate();
+    }
+
+    /// <summary>
+    /// The persons of the map's own spawn files, with no monsters and no stones: what a hall (a wedding, the quiz) has. Nothing is read again.
+    /// Only on the tick
+    /// </summary>
+    internal void FillWithPersons(Map original)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        _spawnPoints.AddRange(original._spawnPoints
+            .Where(p => p.Type == ESpawnPointType.MONSTER && _monsterManager.GetMonster(p.Monster)?.Type == EEntityType.NPC)
+            .Select(p => p.Fresh()));
         Populate();
     }
 

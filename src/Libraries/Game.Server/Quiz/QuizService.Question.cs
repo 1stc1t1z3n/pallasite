@@ -124,10 +124,16 @@ public sealed partial class QuizService
             wrong.RemoveAt(wrong.Count - 1);
             // gone, on his way out or dead while he waited: left where he is
             if (world.GetPlayerByPid(id) is not PlayerEntity { Dead: false, WarpTo: null } player || player.Map != run.Hall) continue;
-            var stands = Options.Stands[RandomNumberGenerator.GetInt32(Options.Stands.Count)];
-            var (x, y) = DungeonManager.Corner(run.Hall, stands.X, stands.Y);
-            player.PlaceAt(x + RandomNumberGenerator.GetInt32(stands.Width * 100), y + RandomNumberGenerator.GetInt32(stands.Height * 100));
+            var (x, y) = InTheStands(run);
+            player.PlaceAt(x, y);
         }
+    }
+
+    private (int X, int Y) InTheStands(Run run)
+    {
+        var stands = Options.Stands[RandomNumberGenerator.GetInt32(Options.Stands.Count)];
+        var (x, y) = DungeonManager.Corner(run.Hall, stands.X, stands.Y);
+        return (x + RandomNumberGenerator.GetInt32(stands.Width * 100), y + RandomNumberGenerator.GetInt32(stands.Height * 100));
     }
 
     private void TellHall(Run run, Func<Language, string> line)

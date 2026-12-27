@@ -38,15 +38,29 @@ Order: how many players meet it, against how big it is.
 |---|---|---|---|---|
 | done | Experience Ring 70005 and 72001 to 72003, Thief's Gloves 72004 to 72006, Leader's Book 70003, Goddess Tear 70012, Lucy's Ring 70049 | the boxes of the Demon Tower and of the Biologist, the gold chest, fishing | [special-slots.md](special-slots.md) | small: the rules were built, the items were not listed |
 | 1 | Fireworks 50100 to 50105 | a merchant sells them | they light up the sky | medium: how the client is told to show them is to be found out |
-| 2 | White Flag 70008 | the gold chest | unseen for some seconds; monsters stop attacking and do not take it up again | medium |
-| 3 | Book of Forgetfulness 70037 | left out of the boxes until it works | one point off a learned skill; the book says which skill | medium |
-| 4 | Fugitive's Cape 70048 | left out of the boxes until it works | the shown rank becomes 0 | large: every rule of a fight that reads the rank |
+| done | White Flag 70008 | the gold chest | [visibility.md](visibility.md) | medium |
+| done | Book of Forgetfulness 70037 | the boxes of the data may now list it | below | medium |
+| 2 | Fugitive's Cape 70048 | left out of the boxes until it works | the shown rank becomes 0 | large: every rule of a fight that reads the rank |
 | - | Silk Bundle 72007 to 72009 | nowhere | opens a private shop | small; nothing gives it |
-| - | Horse Medal 50050 | a quest | handed to the Stable Boy | nothing to build; only its line says "no effect yet" |
+| done | Horse Medal 50050 | a quest | handed to the Stable Boy | its double-click says who takes it |
 | - | Duel manual 70031 (no type) | monster drops | no public page says what it does | none until one does |
 
 The clam 27987 and the live fish open once the realm has their groups in `special_item_group.txt`: that is data, not code. Refine scrolls, the bonus items, baits,
 potions, brews and boxes with a group work.
+
+### Fireworks: what is known
+
+The public wikis say that a firework sends a rocket into the sky (German wiki, "Feuerwerk": one rocket). None of them, and none of these documents, says how the client is told
+to show it: of the effects a `SpecialEffect` packet can carry, only those this server already sends are written down here, and none is a firework. Nothing is built until that is known.
+
+### The Book of Forgetfulness (built)
+
+| Rule | From |
+|---|---|
+| one point off the class skill the book names (socket 0), and the point is free again | public wikis, English and German |
+| not for a skill that is a Master or above | German wiki, "Buch des Vergessens" |
+| a skill not learned, not his, or one that points do not raise: refused, the book is kept | ours |
+| a book that is made with no skill gets one of the class skills, each as likely | ours |
 
 ## The scroll of return (built)
 

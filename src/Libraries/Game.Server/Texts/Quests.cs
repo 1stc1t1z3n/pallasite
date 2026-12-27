@@ -7,6 +7,17 @@ public static partial class Texts
     /// <summary>The fixed pages of the server's own quests (the soul stone, the sash NPC); quest files bring their own</summary>
     public static class Quests
     {
+        // the buttons of the server's own talks, seen when one person has several
+        public static readonly Text MarriageButton = new("quests.marriage-button", "Casamento", "Marriage");
+
+        public static readonly Text QuizButton = new("quests.quiz-button", "Concurso", "Quiz");
+
+        public static readonly Text GuildButton = new("quests.guild-button", "Guild", "Guild");
+
+        public static readonly Text SashButton = new("quests.sash-button", "Faixas", "Sashes");
+
+        public static readonly Text KingdomWarButton = new("quests.kingdom-war-button", "Guerra dos reinos", "Kingdom war");
+
         public static readonly Text Accept = new("quests.accept",
             "Aceitar",
             "Accept");

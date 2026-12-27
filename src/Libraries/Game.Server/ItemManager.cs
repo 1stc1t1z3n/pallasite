@@ -10,7 +10,10 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Types;
+
+#pragma warning disable CA5394 // the draw of a skill for a book is a game draw
 
 namespace Pallasite.Game;
 
@@ -127,6 +130,7 @@ internal sealed class ItemManager : IItemManager, ILoadable
         _byId = _items.DistinctBy(x => x.Id).ToFrozenDictionary(x => x.Id); // the first of a repeated id, as before
         WarnElementAppliesAboveCap(_logger, _items, _options.Value.Battle.ElementApplyCap);
         WarnShopItemMissing(_logger, _byId, _options.Value.PrivateShops.RequiredItem);
+        WarnGuardNeverFalls(_logger, _byId, _options.Value.Death.Items.GuardItemsInUse(_options.Value.Special.ClassicItems));
     }
 
     /// <summary>
@@ -157,6 +161,18 @@ internal sealed class ItemManager : IItemManager, ILoadable
         if (required != 0 && !byId.ContainsKey(required))
         {
             logger.LogWarning("Game:PrivateShops:RequiredItem {Vnum} is not in the item table: nobody can open a private shop (set 0 to ask for none)", required);
+        }
+    }
+
+    /// <summary>A guard item that a death never takes (its flags, or a quest item) would guard at every death for ever</summary>
+    internal static void WarnGuardNeverFalls(ILogger logger, IReadOnlyDictionary<uint, ItemData> byId, IReadOnlyList<uint> guards)
+    {
+        foreach (var vnum in guards)
+        {
+            if (byId.TryGetValue(vnum, out var item) && ((item.AntiFlags & WayOut.Death) != 0 || item.Type == (byte)EItemType.QUEST))
+            {
+                logger.LogWarning("Guard item {Vnum} (Game:Death:Items:GuardItems) never falls at a death: worn, it would guard at every death", vnum);
+            }
         }
     }
 
@@ -214,6 +230,8 @@ internal sealed class ItemManager : IItemManager, ILoadable
         {
             item.Sockets[2] = proto.Values[2] == 0 ? proto.Values[0] : (int)Math.Min(int.MaxValue, _time.GetUtcNow().ToUnixTimeSeconds() + proto.Values[0]);
         }
+        // a Book of Forgetfulness names a skill; one that is made with none gets one of the class skills (our choice)
+        if (proto.Type == (byte)EItemType.SKILLFORGET) item.Sockets[0] = (int)Skills.PlayerSkills.ClassSkills[Random.Shared.Next(Skills.PlayerSkills.ClassSkills.Length)];
         return item;
     }
 }

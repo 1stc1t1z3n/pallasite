@@ -32,6 +32,12 @@ and in which defeating monsters gives event items, and the chest event in which 
   server's item rate `Game:Rates:Item`, the player's bonuses, the daily event). So the server's drop rate **counts**, and `Chance` 100 is certain only
   where none of those lowers it. Who owns it, and which monsters give nothing, are also those of the common drops.
 - Two things differ from `common_drop_item.txt`: the level range is **of the monster** (there it is of the player), and there is no section per rank.
+- The level difference of a boss (ranks boss and king; a metin stone is not one) is read from the **bosses' table**, that of the others from the other
+  table. So mind a `Chance` near 100 on a wide level range: whoever hunts at or below a monster's level gets the item from nearly every kill, and
+  who is far above it, from few; and the two tables give different numbers for the same difference.
+- Which kills roll it: every rank and metin stones, a called monster that pays, and a monster with no experience in a copy of a map (on the field
+  `Game:Drops:NothingWithoutExperience` stops it, as it stops the other drops). Not the kills of a map whose rules give no drops, and not a called
+  monster that gives nothing.
 - The window that lists what a monster drops does not list period drops.
 - Every player online reads a notice, in their language, when a period begins and when it ends. Who logs in during one is not told.
 

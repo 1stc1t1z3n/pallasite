@@ -1,4 +1,6 @@
 ﻿using AwesomeAssertions;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -69,6 +71,30 @@ public sealed class SpecialEffectsTests
         // the book takes the place of the gloves
         await WearAsync(server, bot, player, TestServer.LeaderBook, ct);
         await server.OnTheTickAsync(() => (((IHasSpecialGains)player).SpecialGains.LeaderBook, ((IHasSpecialGains)player).SpecialGains.DropChance).Should().Be((30, false)));
+    }
+
+    /// <summary>The ring multiplies after the timed bonuses are cut to their limit (100 %): 80 % and 70 % count as 100 %, and the ring takes x2 to x3</summary>
+    [Fact]
+    public async Task TheClassicRing_WithTheTimedBonusesAtTheLimit_MultipliesWhatIsLeftOfThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("teto", "Teto", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Teto");
+        int plain = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            plain = player.ScaleExperience(1000);
+            player.AddAffect(901, EApplyType.MALL_EXP_BONUS, 80, 0, 600, 0);
+            player.AddAffect(902, EApplyType.MALL_EXP_BONUS, 70, 0, 600, 0);
+            player.ScaleExperience(1000).Should().Be(plain * 2, "150 % of timed bonuses, cut to 100 %");
+        });
+
+        await WearAsync(server, bot, player, TestServer.ClassicExperienceRing, ct);
+
+        await server.OnTheTickAsync(() => player.ScaleExperience(1000).Should().Be(plain * 3));
     }
 
     private static async Task WearAsync(TestServer server, HeadlessClient bot, PlayerEntity player, uint item, CancellationToken ct)

@@ -20,7 +20,13 @@ public class QuickSlotBar : IQuickSlotBar
     private readonly GameDbContext _db;
     public IPlayerEntity Player { get; }
     public ImmutableArray<QuickSlotData?> Slots => [.. _slots];
-    private readonly QuickSlotData?[] _slots = new QuickSlotData?[8];
+    private readonly QuickSlotData?[] _slots = new QuickSlotData?[Places];
+
+    /// <summary>
+    /// The classic bar: four pages the player turns (Shift+1 to Shift+4) of eight places (1 to 4 and F1 to F4). A place is
+    /// counted through the pages: page * 8 + place on the page.
+    /// </summary>
+    public const int Places = 4 * 8;
 
     public QuickSlotBar(PlayerEntity player, GameDbContext db, WriteBehindQueue? writeBehind = null,
         PlayerSession? session = null)
@@ -55,38 +61,52 @@ public class QuickSlotBar : IQuickSlotBar
     {
         for (var i = 0; i < _slots.Length; i++)
         {
-            var slot = _slots[i];
-            if (slot is null)
-            {
-                continue;
-            }
+            if (_slots[i] is not null) SendPlace((byte)i);
+        }
+    }
 
+    /// <summary>
+    /// What the server holds at this place: the shortcut, or that there is none. Also the answer to a change that is
+    /// refused, or the client would show one the server does not have until the next login.
+    /// </summary>
+    private void SendPlace(byte position)
+    {
+        if (position < _slots.Length && _slots[position] is { } slot)
+        {
             Player.Connection.Send(new QuickBarAddOut
             {
-                Position = (byte)i, Slot = new QuickSlot { Position = slot.Position, Type = slot.Type }
+                Position = position, Slot = new QuickSlot { Position = slot.Position, Type = slot.Type }
             });
+        }
+        else
+        {
+            Player.Connection.Send(new QuickBarRemoveOut { Position = position });
         }
     }
 
     public void Add(byte position, QuickSlotData slot)
     {
         ArgumentNullException.ThrowIfNull(slot);
-        if (position >= 8 || !Exists(slot.Type, (byte)slot.Position))
+        if (position < Places && Exists(slot.Type, (byte)slot.Position))
         {
-            return;
+            // a thing is on the bar once: it leaves its other places first. Only for one that is taken: a refusal changes nothing
+            for (byte i = 0; i < Places; i++)
+            {
+                if (i != position && _slots[i] is { } other && other.Type == slot.Type && other.Position == slot.Position) Remove(i);
+            }
+
+            _slots[position] = slot;
         }
 
-        _slots[position] = slot;
-        Player.Connection.Send(new QuickBarAddOut
-        {
-            Position = position, Slot = new QuickSlot { Position = slot.Position, Type = slot.Type }
-        });
+        SendPlace(position);
     }
 
     public void Swap(byte position1, byte position2)
     {
-        if (position1 >= 8 || position2 >= 8)
+        if (position1 >= Places || position2 >= Places)
         {
+            SendPlace(position1);
+            SendPlace(position2);
             return;
         }
 
@@ -122,7 +142,7 @@ public class QuickSlotBar : IQuickSlotBar
 
     /// <summary>
     /// The shortcuts to items of the bag follow them to another cell (the sort): <paramref name="cellOf"/> gives the new cell of the
-    /// item that was in a cell. One packet for each shortcut that changed (at most eight).
+    /// item that was in a cell. One packet for each shortcut that changed.
     /// </summary>
     internal void Follow(Func<ushort, ushort> cellOf)
     {
@@ -132,18 +152,15 @@ public class QuickSlotBar : IQuickSlotBar
             if (_slots[i] is not { Type: ItemType } slot) continue;
             var cell = cellOf((ushort)slot.Position);
             if (cell == slot.Position) continue;
-            Add((byte)i, new QuickSlotData { Type = slot.Type, Position = (byte)cell });
+            // not an Add: two items that change cells would take each other off the bar on the way
+            _slots[i] = new QuickSlotData { Type = slot.Type, Position = (byte)cell };
+            SendPlace((byte)i);
         }
     }
 
     public void Remove(byte position)
     {
-        if (position >= 8)
-        {
-            return;
-        }
-
-        _slots[position] = null;
-        Player.Connection.Send(new QuickBarRemoveOut { Position = position });
+        if (position < Places) _slots[position] = null;
+        SendPlace(position);
     }
 }

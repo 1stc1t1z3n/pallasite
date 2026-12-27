@@ -235,6 +235,8 @@ public sealed class DeathLossTests
         new DeathOptions().Halves(vnum => vnum == 70012).Should().BeTrue();
         new DeathOptions().Halves(vnum => vnum == 70049).Should().BeFalse();
         new DeathOptions { HalfLossItems = [72001] }.Halves(vnum => vnum == 70012).Should().BeFalse("a list replaces the classic one");
+        new DeathOptions().Halves(_ => true, classic: false).Should().BeFalse("the switch is off and the list empty");
+        new DeathOptions { HalfLossItems = [72001] }.Halves(vnum => vnum == 72001, classic: false).Should().BeTrue("a list counts either way");
     }
 
     /// <summary>The list is set and nothing is worn: the death takes the whole 3 % and tells it. (The unique slots do not exist in the equipment window yet, so no item can be worn there to halve it.)</summary>

@@ -79,6 +79,39 @@ public sealed class SpecialEffectsTests
         options.Find(1).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(true, false, 50100u, 7)]
+    [InlineData(true, false, 50105u, 12)]
+    [InlineData(true, false, 50106u, 13)]
+    [InlineData(true, false, 50107u, null)]
+    [InlineData(false, false, 50100u, null)]
+    [InlineData(false, true, 90000u, 8)]
+    [InlineData(true, true, 50100u, null)]
+    public void TheFireworks_AreTheClassicSeven_UnlessAListReplacesThem(bool classic, bool listed, uint item, int? kind)
+    {
+        var options = new SpecialItemsOptions { ClassicItems = classic, Fireworks = listed ? [new(90000, 8)] : [] };
+        options.Problem().Should().BeNull();
+        ((int?)options.FireworkOf(item)).Should().Be(kind);
+    }
+
+    [Theory]
+    [InlineData(0u, 7)]
+    [InlineData(5u, 6)]
+    [InlineData(5u, 14)]
+    public void AFirework_WithNoItemOrAKindTheClientHasNot_FailsTheStart(uint item, byte kind) =>
+        new SpecialItemsOptions { Fireworks = [new(item, kind)] }.Problem().Should().Contain("Game:Special:Fireworks");
+
+    [Fact]
+    public void WithTheClassicItemsOff_AnEmptyListHasNoKind_AndAListStillCounts()
+    {
+        var off = new SpecialItemsOptions { ClassicItems = false };
+        off.Problem().Should().BeNull();
+        off.InUse.Should().BeEmpty();
+        off.Find(70050).Should().BeNull();
+        off.Kinds = [Kind("coin", "YangChance", 0, 71004)];
+        off.Find(71004)!.Value.Effect.Should().Be(SpecialItemEffect.YangChance);
+    }
+
     [Fact]
     public void AListOfTheOperator_ReplacesTheOriginalOnes()
     {

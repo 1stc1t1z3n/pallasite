@@ -50,6 +50,11 @@ public class OutgoingPacketTests
         Assert.True(true);
     }
 
+    /// <summary>TPacketGCPhase (GC 253): the header and the phase; 0 ends a log out</summary>
+    [Fact]
+    public void GcPhase_Close() =>
+        _serializer.Serialize(new Pallasite.Core.Packets.GcPhase { Phase = EPhase.UNKNOWN }).Should().Equal(0xfd, 0);
+
     [Fact]
     public void SpawnCharacter()
     {

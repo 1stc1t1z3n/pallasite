@@ -15,7 +15,7 @@ public class SashQuest : Quest
     {
     }
 
-    public override void Init() => RegisterNpcClickEvent("Sash", SASH_NPC, TalkAsync);
+    public override void Init() => RegisterNpcClickEvent("Sash", SASH_NPC, TalkAsync, label: Texts.Quests.SashButton);
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)
     {

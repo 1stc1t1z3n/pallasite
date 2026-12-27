@@ -107,6 +107,9 @@ public sealed class TestServer : IAsyncLifetime
 
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
+    /// <summary>The red firework, not in the seed either</summary>
+    public const uint RedFirework = 50103;
+
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
     public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseMedal = 50050, HorseBook = 50052, MilitaryBook = 50053, RidingManual = 50060, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
 
@@ -194,6 +197,12 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Special items for the two special places: a charm in the operator's list of the items that halve the loss at a death, and the original's item of faster rank by kill</summary>
     public const uint HalvingCharm = 72001, FasterRankRing = 70051;
+
+    /// <summary>The Book of Forgetfulness and the Horse Medal, by their own numbers</summary>
+    public const uint ForgettingBook = 70037;
+
+    /// <summary>The White Flag, by its own number: 60 s between two, 10 s hidden</summary>
+    public const uint WhiteFlag = 70008;
 
     /// <summary>Classic items of the special places, by their own numbers</summary>
     public const uint ThiefGloves = 72004, LeaderBook = 70003, GoddessTear = 70012, LucyRing = 70049, ClassicExperienceRing = 70005;
@@ -562,6 +571,7 @@ public sealed class TestServer : IAsyncLifetime
             foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
             // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
             opts.NewCharacter.Enabled = false;
+            opts.Logout = new() { Seconds = 0, FightSeconds = 0 }; // bots and tests leave at once; LogoutWaitTests sets its own
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
@@ -694,6 +704,8 @@ public sealed class TestServer : IAsyncLifetime
             Id = 70038, Name = "Cape of Valor", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
             Values = [0, 0, 0, 0, 0, 0],
         };
+
+        private static readonly ItemData RedFireworkProto = Stackable(UseProto(RedFirework, 10));
 
         private static readonly ItemData SpeedPotionProto = new()
         {
@@ -962,9 +974,11 @@ public sealed class TestServer : IAsyncLifetime
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, GoldChest => GoldChestProto, SilverChest => SilverChestProto, GoldKey => GoldKeyProto, SilverKey => SilverKeyProto, BlankKey => BlankKeyProto, BlankChest => BlankChestProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
-            QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
+            QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto, RedFirework => RedFireworkProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
             ThiefGloves => SpecialProto(id), LeaderBook => SpecialProto(id), GoddessTear => SpecialProto(id), LucyRing => SpecialProto(id), ClassicExperienceRing => SpecialProto(id),
+            WhiteFlag => new() { Id = id, Name = "Flag", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Values = [60, 10, 0, 0, 0, 0] },
+            ForgettingBook => new() { Id = id, Name = "Forgetting", Size = 1, Type = (byte)EItemType.SKILLFORGET, Values = new int[6] },
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),

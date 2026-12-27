@@ -37,11 +37,12 @@ public sealed class MarriageWeddingTests
 
     private static string Pt(Text text, params object[] args) => text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(Clock clock, int halls = 5, Action<GameOptions>? more = null)
+    private static async Task<TestServer> StartAsync(Clock clock, int halls = 5, Action<GameOptions>? more = null, string? persons = null)
     {
         var server = new TestServer
         {
-            Npcs = [OldLady, Planner, Guardian],
+            Npcs = [OldLady, Planner, Guardian, HallGuard],
+            DataFiles = persons is null ? [] : new Dictionary<string, string> { [$"maps/{TestServer.MapName}/npc.txt"] = persons },
             ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
             GameSettings = o =>
             {
@@ -160,6 +161,23 @@ public sealed class MarriageWeddingTests
             return vid != 0 && player.Map?.GetEntity(vid) is not null;
         }, "the Planner beside the couple", ct: TestContext.Current.CancellationToken);
         return vid;
+    }
+
+    private const uint HallGuard = 9105;
+
+    /// <summary>The hall has the persons of the map's own spawn file beside the planner, and none of its monsters</summary>
+    [Fact]
+    public async Task TheHall_HasThePersonsOfTheMap_AndNoneOfItsMonstersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), persons: $"m\t620\t620\t0\t0\t0\t0\t5s\t100\t1\t{HallGuard}\nm\t750\t750\t0\t0\t0\t0\t5s\t100\t1\t101\n");
+        await using var c = await CoupleAsync(server, "Boda1", "Boda2", ct);
+
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+
+        await PlannerOfAsync(server, c.PA);
+        await server.OnTheTickAsync(() => ((Map)c.PA.SpawnedOn!).Entities.OfType<MonsterEntity>().Select(m => m.Proto.Id).Should().BeEquivalentTo([HallGuard, Planner]));
     }
 
     [Fact]
