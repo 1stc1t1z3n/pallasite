@@ -63,10 +63,15 @@ public sealed class TestDatabases : IAsyncDisposable
             {
                 // root and the postgres superuser: each test creates its own database
                 DatabaseProvider.MYSQL => (_mysql ??= await StartAsync(() => new MySqlBuilder(MYSQL_IMAGE)
-                    .WithUsername("root").WithPassword("metin2").WithCommand(LoopbackContainers.MysqlNoNativeAio)
+                    .WithUsername("root").WithPassword("metin2")
+                    // a run creates about 150 databases here and as many on PostgreSQL: their files are in memory, as
+                    // the disk of a CI machine stalled for seconds on them, long enough for a new connection to fail
+                    .WithTmpfsMount("/var/lib/mysql")
+                    .WithCommand(LoopbackContainers.MysqlNoNativeAio, "--skip-log-bin", "--connect-timeout=60")
                     .OnLoopbackOnly().Build())).GetConnectionString(),
                 DatabaseProvider.POSTGRESQL => (_postgres ??= await StartAsync(() => new PostgreSqlBuilder(POSTGRES_IMAGE)
                     .WithUsername("postgres").WithPassword("metin2")
+                    .WithTmpfsMount("/var/lib/postgresql")
                     // each test has its own database, so its own pool of connections that stay open for minutes
                     .WithCommand("-c", "max_connections=500").OnLoopbackOnly().Build())).GetConnectionString(),
                 _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null),
@@ -79,6 +84,8 @@ public sealed class TestDatabases : IAsyncDisposable
 
         var builder = new DbConnectionStringBuilder { ConnectionString = server };
         builder["Database"] = $"t{Guid.NewGuid():N}";
+        // a busy server is waited for (the drivers give up after 15 s)
+        builder[provider == DatabaseProvider.MYSQL ? "Connection Timeout" : "Timeout"] = 60;
         return builder.ConnectionString;
     }
 
