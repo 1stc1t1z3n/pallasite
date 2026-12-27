@@ -1,5 +1,9 @@
 using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.API.Packets.Storage;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Market;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
@@ -15,6 +19,9 @@ using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using System.Reflection;
+using Pallasite.Game.Mining;
 
 namespace E2E;
 
@@ -158,5 +165,95 @@ public class QuizTests
         await other.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Quiz.Hello), StringComparison.Ordinal), Timeout, ct);
         await other.AnswerQuestAsync(0, ct);
         await SaidAsync(other, Pt(Texts.Quiz.Full), ct);
+    }
+
+    [Fact]
+    public async Task InTheHall_NothingLeavesTheBagOrMoves_AndNobodyFishesOrDigsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var bot = await EnterAsync(server, "Sabio4", ct);
+        await using var other = await EnterAsync(server, "Sabio5", ct);
+        var keeper = await KeeperAsync(server, "Sabio4", ct);
+        var sword = await server.GiveItemAsync(Of(server, "Sabio4"), TestServer.Sword);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, "Sabio4", keeper, Texts.Quiz.Hello, ct);
+        await GoInAsync(server, other, "Sabio5", keeper, Texts.Quiz.Hello, ct);
+        var before = await BagAsync(server, "Sabio4");
+        var (window, cell) = (sword.Window, (ushort)sword.Position);
+        uint target = 0;
+        await server.OnTheTickAsync(() => target = Of(server, "Sabio5").Vid);
+        var vein = server.SpawnMonster(Keeper, TestServer.StartX, TestServer.StartY);
+
+        var tried = new (string Name, Func<Task> Try)[]
+        {
+            ("drop", () => bot.SendAsync(new ItemDrop { Window = window, Position = cell, Count = 1 }, ct)),
+            ("give", () => bot.SendAsync(new ItemGive { TargetVid = target, Window = window, Position = cell, Count = 1 }, ct)),
+            ("destroy", () => bot.SendAsync(new ItemDestroy { Window = window, Position = cell }, ct)),
+            ("move", () => bot.SendAsync(new ItemMove { FromWindow = window, FromPosition = cell, ToWindow = window, ToPosition = 30, Count = 1 }, ct)),
+            ("sort", () => bot.ChatAsync("/sort_bag", ct)),
+            ("storage", () => server.OnTheTickAsync(() => Of(server, "Sabio4").Storage.Open(Of(server, "Sabio4"), Of(server, "Sabio4")))),
+            ("private shop", () => bot.SendAsync(new MyShopBuild
+            {
+                Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = window, Position = cell, Price = 300 }]
+            }, ct)),
+            ("market sell", () => bot.ChatAsync($"/market_sell {cell} 100000 1", ct)),
+            ("market sales", () => bot.ChatAsync("/market_sales", ct)),
+            ("market withdraw", () => bot.ChatAsync("/market_withdraw 1", ct)),
+            ("fishing", () => bot.SendAsync(new FishingAction(), ct)),
+            ("mining", () => server.OnTheTickAsync(() => server.Services.GetRequiredService<MiningService>()
+                .Click(Of(server, "Sabio4"), vein))),
+        };
+        foreach (var (name, attempt) in tried)
+        {
+            await attempt();
+            var told = await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+            told.Should().NotBeNull(name);
+        }
+
+        // the storage was never opened, so nothing goes into it; the market's window is told that it failed
+        await bot.SendAsync(new SafeboxCheckin { StoragePosition = 1, Window = window, Position = cell }, ct);
+        var listed = await bot.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Sell, Cell = cell, Price = 100_000, Days = 1 }, ct);
+        listed.Ok.Should().Be(0);
+
+        (await BagAsync(server, "Sabio4")).Should().Equal(before);
+    }
+
+    [Fact]
+    public async Task AWayHomeThatFails_LeadsToTheStartOfTheKingdomAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var bot = await EnterAsync(server, "Sabio6", ct);
+        var keeper = await KeeperAsync(server, "Sabio6", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, "Sabio6", keeper, Texts.Quiz.Hello, ct);
+        // the way back leads to where no map is, so the warp there is refused
+        await server.OnTheTickAsync(() =>
+        {
+            var place = Of(server, "Sabio6").CopyPlace!;
+            place.GetType().GetField("<Exit>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(place, (1, 1));
+        });
+
+        await staff.ChatAsync("/quiz stop", ct);
+
+        await server.FollowWarpAsync("sabio6", bot, "Sabio6", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var player = Of(server, "Sabio6");
+            var home = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Empire[player.Empire];
+            (player.PositionX, player.PositionY).Should().Be(((int)home.X, (int)home.Y));
+        });
+    }
+
+    private static async Task<List<(uint, byte, long, WindowType)>> BagAsync(TestServer server, string name)
+    {
+        List<(uint, byte, long, WindowType)> bag = [];
+        await server.OnTheTickAsync(() => bag = Of(server, name).Inventory.Items.Select(i => (i.ItemId, i.Count, (long)i.Position, i.Window)).Order().ToList());
+        return bag;
     }
 }
