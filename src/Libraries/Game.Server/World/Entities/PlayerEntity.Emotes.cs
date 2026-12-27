@@ -1,0 +1,157 @@
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game.World.Entities;
+
+// The emotions (docs/design/emotions.md). The ones around see them; the ones for two need the other near, both free and his yes. On the tick
+public partial class PlayerEntity
+{
+    // our choices: the public pages give no number
+    internal const int EmoteRange = 300, EmoteAnswerSeconds = 15, EmoteAskAgainSeconds = 30, EmoteAllowedMost = 100;
+    private static readonly TimeSpan EmotePace = TimeSpan.FromSeconds(1);
+
+    private TimeSpan? _lastEmoteAt;
+    private HashSet<uint>? _emoteAllowed; // player ids this player takes emotions from without being asked (/emotion_allow), for the session
+    private Dictionary<uint, TimeSpan>? _emoteAskAgainAt; // asker: player id -> HitClock before which he is not asked again
+
+    /// <summary>Takes no emotion for two from anybody (<c>/emotion_block</c>, or the third answer of the question), for the session</summary>
+    internal bool RefusesEmotes { get; set; }
+
+    internal void Emote(string command, bool forTwo, bool otherSex)
+    {
+        if (!forTwo)
+        {
+            if (MayEmote() && TakeEmotePace()) PlayEmote(command, Target?.Vid ?? 0, null);
+            return;
+        }
+
+        if (Target is not PlayerEntity other || other == this || other.IsHiddenFrom(this))
+        {
+            this.SendText(Texts.Commands.EmoteNeedsTarget);
+            return;
+        }
+
+        if (!TakeEmotePace() || !MayEmoteWith(other, otherSex)) return;
+        if (other._emoteAllowed?.Contains(Player.Id) == true)
+        {
+            PlayEmote(command, other.Vid, other);
+            return;
+        }
+
+        if (_emoteAskAgainAt is not null && _emoteAskAgainAt.TryGetValue(other.Player.Id, out var again) && HitClock < again)
+        {
+            this.SendText(Texts.Emotes.Wait, (int)Math.Ceiling((again - HitClock).TotalSeconds));
+            return;
+        }
+
+        if (other.GetQuestInstance<Quest.InternalQuest>() is not { } quest) return; // nothing to ask with
+        (_emoteAskAgainAt ??= [])[other.Player.Id] = HitClock + TimeSpan.FromSeconds(EmoteAskAgainSeconds);
+        this.SendText(Texts.Emotes.Asked, other.Name);
+        _ = other.AskEmoteAsync(this, quest, command, otherSex);
+    }
+
+    /// <summary><c>/emotion_allow</c>: this player takes the emotions of the one with this vid without being asked</summary>
+    internal void AllowEmotesOf(uint vid)
+    {
+        if (NearbyEntities.FirstOrDefault(e => e.Vid == vid) is not PlayerEntity other || other.IsHiddenFrom(this)) return;
+        _emoteAllowed ??= [];
+        if (_emoteAllowed.Count >= EmoteAllowedMost || !_emoteAllowed.Add(other.Player.Id)) return; // told once
+        this.SendText(Texts.Emotes.YouAllow, other.Name);
+        other.SendText(Texts.Emotes.AllowsYou, Name);
+    }
+
+    /// <summary>Whether this player may show any emotion now; he is told why not</summary>
+    private bool MayEmote()
+    {
+        if (Dead) this.SendText(Texts.Refusal.Dead);
+        else if (IsPolymorphed) this.SendText(Texts.Polymorph.NotNow);
+        else if (_special.AsksEmotionMask && !_specialGains.EmotionMask) this.SendText(Texts.Emotes.NeedsMask);
+        else return !IsDisabled;
+        return false;
+    }
+
+    private bool MayEmoteWith(PlayerEntity other, bool otherSex)
+    {
+        if (!MayEmote()) return false;
+        if (otherSex && Player.PlayerClass.GetGender() == other.Player.PlayerClass.GetGender()) this.SendText(Texts.Emotes.SameSex);
+        else if (WhyNot(Activity.Emote) is { } mine)
+        {
+            if (mine.Text is { } why) this.SendText(why);
+        }
+        else if (other.RefusesEmotes) this.SendText(Texts.Emotes.Refuses, other.Name);
+        else if (!ReferenceEquals(Map, other.Map) || this.DistanceTo(other) > EmoteRange) this.SendText(Texts.Emotes.TooFar);
+        else if (other.IsPolymorphed || other.IsDisabled || other.WhyNot(Activity.Emote) is not null) this.SendText(Texts.Emotes.OtherBusy, other.Name);
+        else return true;
+        return false;
+    }
+
+    private bool TakeEmotePace()
+    {
+        if (_lastEmoteAt is { } last && HitClock - last < EmotePace) return false;
+        _lastEmoteAt = HitClock;
+        return true;
+    }
+
+    // the line the client runs, the same bytes for everybody who sees it: one packet for all
+    private void PlayEmote(string command, uint targetVid, PlayerEntity? other)
+    {
+        var packet = new ChatOutcoming { MessageType = ChatMessageType.COMMAND, Vid = 0, Empire = Empire, Message = $"{command} {Vid} {targetVid}" };
+        Connection.Send(packet);
+        foreach (var entity in NearbyEntities)
+        {
+            if (entity is PlayerEntity near && !IsHiddenFrom(near) && other?.IsHiddenFrom(near) != true) near.Connection.Send(packet);
+        }
+    }
+
+    // on the one who is asked
+    private async Task AskEmoteAsync(PlayerEntity asker, Quest.InternalQuest quest, string command, bool otherSex)
+    {
+        var language = ((IPlayerEntity)this).Language;
+        long timer = 0;
+        timer = _events.EnqueueEvent(() =>
+        {
+            if (timer == 0) return TimeSpan.Zero;
+            timer = 0;
+            quest.CloseAsk(); // the time is up: the same as no answer
+            return TimeSpan.Zero;
+        }, TimeSpan.FromSeconds(EmoteAnswerSeconds));
+        try
+        {
+            var question = command switch
+            {
+                "kiss" => Texts.Emotes.AskKiss,
+                "french_kiss" => Texts.Emotes.AskFrenchKiss,
+                _ => Texts.Emotes.AskSlap,
+            };
+            var answer = await quest.AskAsync([question.Format(language, asker.Name)],
+                Texts.Emotes.Yes.Format(language), Texts.Emotes.No.Format(language), Texts.Emotes.NoMore.Format(language));
+            if (answer is 0)
+            {
+                quest.EndQuest(); // the question is a dialog: it must not count against its own answer
+                if (asker.MayEmoteWith(this, otherSex)) asker.PlayEmote(command, Vid, this); // all looked at again: the answer took time
+                return;
+            }
+
+            if (answer is 2)
+            {
+                RefusesEmotes = true;
+                this.SendText(Texts.Emotes.BlockOn);
+            }
+
+            asker.SendText(Texts.Emotes.SaidNo, Name);
+        }
+        catch (OperationCanceledException)
+        {
+            // cancelled by a death, a warp or a logout
+        }
+        finally
+        {
+            if (timer != 0) _events.CancelEvent(timer);
+            timer = 0;
+        }
+    }
+}
