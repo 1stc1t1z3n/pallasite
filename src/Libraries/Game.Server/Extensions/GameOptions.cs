@@ -1,4 +1,5 @@
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Drops;
@@ -1416,18 +1417,16 @@ public class PrivateShopOptions
 
 
 /// <summary>
-/// The skills of the monsters (docs/design/monster-skills.md): off by default. The bosses it applies to are the keys of <see cref="Monsters"/>, one row
-/// each; which skill and at which level comes from the monster's own slots in the mob_proto and the rest of the skill from
-/// <c>skilltable.txt</c>, so nothing of a boss is fixed in the code. Read at start.
+/// The skills of the monsters (docs/design/monster-skills.md), on by default. A monster uses them when it has a row, one of <see cref="Monsters"/> or else of
+/// <see cref="ClassicRows"/>; which skill and at which level comes from its own slots in the mob_proto. Read at start.
 /// </summary>
 public class MonsterSkillsOptions
 {
-    /// <summary>Off: no monster uses a skill (nothing changes)</summary>
-    public bool Enabled { get; set; }
+    /// <summary>Off: no monster uses a skill</summary>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// Seconds from the blow's motion to the damage when a row has none and the motion file has no time: the warning
-    /// a player sees before an area hit
+    /// For a row without <see cref="MonsterSkillRow.Hits"/>: seconds from the motion to the damage when the motion file has no time
     /// </summary>
     public double FallbackWarningSeconds { get; set; } = 0.6;
 
@@ -1437,12 +1436,15 @@ public class MonsterSkillsOptions
     /// <summary>Cooldown in seconds when the skill's row has no formula for it</summary>
     public double FallbackCooldownSeconds { get; set; } = 4;
 
-    /// <summary>The monsters that use their skills, by the monster's id</summary>
+    /// <summary>The operator's rows, by the monster's id: each takes the place of the whole classic row of that monster</summary>
     public Dictionary<uint, MonsterSkillRow> Monsters { get; set; } = new();
+
+    internal MonsterSkillRow? RowFor(uint monster) => Monsters.GetValueOrDefault(monster) ?? Skills.ClassicRows.ByMonster.GetValueOrDefault(monster);
 
     public const string Error = "Game:MonsterSkills: FallbackWarningSeconds is 0.1 to 10, FallbackCooldownSeconds 1 to 600; in a row Slot is 0 to 4, " +
                                 "FirstUseMinSeconds is 0 to 60 and not above FirstUseMaxSeconds (up to 60), ChancePercent 0 to 100, WarningSeconds 0 to 10, " +
-                                "StunSeconds 0 to 10, PushUnits 0 to 1000; PushCooldownSeconds 0 to 60";
+                                "StunSeconds 0 to 10, PushUnits 0 to 1000, CooldownSeconds 0 to 600, DamagePercent 0 to 1000; in a hit DelaySeconds is 0 to 10, " +
+                                "Distance 0 to 2000, Radius 1 to 1000; a row has at most 10 Hits; a Second row has no Second; PushCooldownSeconds 0 to 60";
 
     /// <summary>The bounds of what the options say (the data of the skills is clamped to the same bounds where it is read)</summary>
     public bool IsValid => FallbackWarningSeconds is >= MinWarningSeconds and <= MaxWarningSeconds &&
@@ -1456,32 +1458,56 @@ public class MonsterSkillsOptions
         seconds is { } s && double.IsFinite(s) ? Math.Clamp(s, min, max) : fallback;
 }
 
-/// <summary>What our table says about one monster's skill that the data does not (see <see cref="MonsterSkillsOptions"/>)</summary>
+/// <summary>One monster's skill: what the data does not say (see <see cref="MonsterSkillsOptions"/>)</summary>
 public class MonsterSkillRow
 {
     /// <summary>The slot of the monster's 5 (0 to 4) that holds the skill</summary>
     public int Slot { get; set; }
 
-    /// <summary>The first use comes this many seconds (at random between the two) after the fight begins</summary>
-    public double FirstUseMinSeconds { get; set; } = 2;
+    /// <summary>Where and when the skill hits, counted from its start. Empty: once, around the monster, at the time of its motion file</summary>
+    public IReadOnlyList<MonsterSkillHit> Hits { get; set; } = [];
 
-    public double FirstUseMaxSeconds { get; set; } = 4;
+    /// <summary>Chance in percent at an attack that finds it ready</summary>
+    public int ChancePercent { get; set; } = 50;
 
-    /// <summary>Chance in percent each time it is ready and has a victim</summary>
-    public int ChancePercent { get; set; } = 100;
+    /// <summary>Seconds from a use to the next; 0: from the skill's row of <c>skilltable.txt</c>, else <see cref="MonsterSkillsOptions.FallbackCooldownSeconds"/></summary>
+    public double CooldownSeconds { get; set; }
 
-    /// <summary>Seconds between the motion and the damage; 0: from the motion file if it has it, else <see cref="MonsterSkillsOptions.FallbackWarningSeconds"/></summary>
+    /// <summary>For a skill that has no row in <c>skilltable.txt</c>: each hit is this percent of the monster's melee attack, less the defence</summary>
+    public int DamagePercent { get; set; } = 200;
+
+    /// <summary>Above 0: every hit waits this long more, so that the motion warns. Our addition, off by default</summary>
     public double WarningSeconds { get; set; }
 
-    /// <summary>Seconds the main target is stunned (the skill of a player stuns); 0: not at all, as a stun every few seconds takes the game out of the player's hands</summary>
+    /// <summary>Seconds the main target is stunned; 0: not at all</summary>
     public double StunSeconds { get; set; }
 
-    /// <summary>Units the blow throws each victim away from the boss (the server decides where it ends: not over a wall, not into a safe zone, not out of a copy); 0: not at all</summary>
+    /// <summary>Units a hit throws each victim away from the monster (the server decides where it ends: not over a wall, not into a safe zone, not out of a copy); 0: not at all</summary>
     public int PushUnits { get; set; }
 
-    public bool IsValid => Slot is >= 0 and <= 4 && FirstUseMinSeconds is >= 0 and <= 60 && FirstUseMaxSeconds is >= 0 and <= 60 &&
-                           FirstUseMinSeconds <= FirstUseMaxSeconds && ChancePercent is >= 0 and <= 100 &&
-                           WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10 && PushUnits is >= 0 and <= 1000;
+    /// <summary>The monster's other skill, tried after this one</summary>
+    public MonsterSkillRow? Second { get; init; }
+
+    internal SkillData? Stand; // for a skill without a row in the data, made once
+
+    public const int MaxHits = 10;
+
+    public bool IsValid => Slot is >= 0 and <= 4 && ChancePercent is >= 0 and <= 100 && CooldownSeconds is >= 0 and <= 600 && DamagePercent is >= 0 and <= 1000 &&
+                           WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10 && PushUnits is >= 0 and <= 1000 &&
+                           Hits is { Count: <= MaxHits } && Hits.All(h => h is { DelaySeconds: >= 0 and <= 10, Distance: >= 0 and <= 2000, Radius: > 0 and <= 1000 }) &&
+                           (Second is null || (Second.Second is null && Second.IsValid));
+}
+
+/// <summary>One hit of a monster's skill: a point straight ahead of the monster, fixed when the skill starts</summary>
+public class MonsterSkillHit
+{
+    public double DelaySeconds { get; set; }
+
+    /// <summary>Units from the monster towards its target; 0: around the monster itself</summary>
+    public int Distance { get; set; }
+
+    /// <summary>Everyone attackable within this many units of the point is hit</summary>
+    public int Radius { get; set; }
 }
 
 /// <summary>

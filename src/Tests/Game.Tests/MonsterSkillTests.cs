@@ -26,6 +26,8 @@ public class MonsterSkillTests
 
     private static readonly MonsterSkillsOptions Options = new();
 
+    private static MonsterSkillRow Always() => new() { ChancePercent = 100 };
+
 #pragma warning disable CA2000 // the provider lives as long as the world; the test deletes the folder
     private static async Task<(TickWorld World, MonsterEntity Boss, MonsterSkillCaster Caster, DirectoryInfo Root)> SetUpAsync(
         MonsterSkillRow? row = null, int players = 2)
@@ -40,7 +42,7 @@ public class MonsterSkillTests
         boss.Stop();
         boss.Proto.BattleType = EBattleType.SPECIAL; // the kind without a normal hit
         var skill = world.Get<ISkillManager>().GetMonsterSkill(900)!;
-        var caster = new MonsterSkillCaster(boss, skill, 27, row ?? new MonsterSkillRow(), Options, motionHit: null);
+        var caster = new MonsterSkillCaster(boss, skill, 27, row ?? Always(), Options, motionHit: null);
         boss.Skills = caster;
         foreach (var player in world.Players)
         {
@@ -101,10 +103,10 @@ public class MonsterSkillTests
     [Fact]
     public async Task TheCast_IsAnnouncedWithTheSlot_BeforeTheDamageAsync()
     {
-        var (world, _, caster, root) = await SetUpAsync(new MonsterSkillRow { Slot = 0 });
+        var (world, _, caster, root) = await SetUpAsync(new MonsterSkillRow { ChancePercent = 100, Slot = 0 });
         using var _1 = world;
 
-        Advance(world, caster, 2.25);
+        Advance(world, caster, 0.25);
 
         var packet = world.Connections[0].Packets!.OfType<CharacterMoveOut>().Should().ContainSingle(p => p.MovementType == CharacterMovementType.MOB_SKILL).Which;
         packet.Argument.Should().Be(0);
@@ -121,7 +123,7 @@ public class MonsterSkillTests
         var (left, stays, comes) = (world.Players[0], world.Players[1], world.Players[2]);
         comes.PositionX = boss.PositionX + 2000; // out of the radius at the cast
 
-        Advance(world, caster, 2.25); // cast
+        Advance(world, caster, 0.25); // cast
         left.PositionX = boss.PositionX + 2000; // gone before the blow
         comes.PositionX = boss.PositionX; // arrives before the blow
         Advance(world, caster, 0.7);
@@ -133,18 +135,101 @@ public class MonsterSkillTests
     }
 
     [Fact]
-    public async Task NoCast_WhileTheFirstUseWaits_AndNoneForSomebodyOutOfTheRadiusAsync()
+    public async Task ANewMonster_HasItsSkillReady_AndAHitFindsOnlyWhoIsAtItsPointAsync()
     {
-        var (world, boss, caster, root) = await SetUpAsync(players: 1);
+        var row = new MonsterSkillRow
+        {
+            ChancePercent = 100,
+            Hits = [new() { DelaySeconds = 0.5, Distance = 400, Radius = 150 }, new() { DelaySeconds = 1.5, Distance = 0, Radius = 150 }],
+        };
+        var (world, boss, caster, root) = await SetUpAsync(row, players: 3);
+        using var _1 = world;
+        var (ahead, near, aside) = (world.Players[0], world.Players[1], world.Players[2]);
+        (ahead.PositionX, ahead.PositionY) = (boss.PositionX + 400, boss.PositionY);
+        (near.PositionX, near.PositionY) = (boss.PositionX - 100, boss.PositionY);
+        (aside.PositionX, aside.PositionY) = (boss.PositionX, boss.PositionY + 400);
+        world.Tick(0);
+        boss.Target = ahead;
+
+        Advance(world, caster, 0.1);
+        caster.Casting.Should().BeTrue("ready at its first attack");
+        boss.Target = aside; // the points were fixed at the start: turning changes nothing
+        Advance(world, caster, 0.7);
+        ahead.Health.Should().BeLessThan(int.MaxValue);
+        (near.Health, aside.Health).Should().Be((int.MaxValue, int.MaxValue));
+        Advance(world, caster, 1.0);
+
+        near.Health.Should().BeLessThan(int.MaxValue, "the second hit is around the monster");
+        aside.Health.Should().Be(int.MaxValue);
+        root.Delete(true);
+    }
+
+    [Fact]
+    public async Task AStunAtTheMomentOfAHit_LosesThatHitOnlyAsync()
+    {
+        var row = new MonsterSkillRow
+        {
+            ChancePercent = 100,
+            Hits = [new() { DelaySeconds = 0.5, Radius = 300 }, new() { DelaySeconds = 2, Radius = 300 }],
+        };
+        var (world, boss, caster, root) = await SetUpAsync(row, players: 1);
         using var _1 = world;
         var player = world.Players[0];
-        player.PositionX = boss.PositionX + 2000;
 
-        Advance(world, caster, 6);
+        Advance(world, caster, 0.1);
+        boss.StartStun(TimeSpan.FromSeconds(1));
+        Advance(world, caster, 1.0);
+        player.Health.Should().Be(int.MaxValue);
+        boss.Wake(); // a use asked by hand does not wake it, as one from its own update would
+        for (var i = 0; i < 3; i++) world.ServerTick(500); // the stun ends, the second hit is due
 
-        caster.Casting.Should().BeFalse();
-        world.Connections[0].Packets!.OfType<CharacterMoveOut>().Should().BeEmpty();
+        player.Health.Should().BeLessThan(int.MaxValue);
         root.Delete(true);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 1)] // both ready, the first wins its draw
+    [InlineData(100, 1, 0)] // the first misses, the second wins
+    public async Task TwoSkills_AreTriedInTheirOrder_EachWithItsOwnCooldownAsync(int firstDraw, int slot, int then)
+    {
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow(), players: 1);
+        using var _1 = world;
+        caster.Add(world.Get<ISkillManager>().GetMonsterSkill(900)!, 27, new MonsterSkillRow { Slot = 1, CooldownSeconds = 30 }, null);
+        var draws = new Queue<int>([firstDraw, 1]);
+        boss.Random = new FixedRandom((min, max) => max == 101 && draws.Count > 0 ? draws.Dequeue() : min);
+        int Argument() => world.Connections[0].Packets!.OfType<CharacterMoveOut>().Last(p => p.MovementType == CharacterMovementType.MOB_SKILL).Argument;
+
+        Advance(world, caster, 0.1);
+        Argument().Should().Be(slot);
+        Advance(world, caster, 1.0); // its hit is over; the other one is still ready
+
+        Argument().Should().Be(then, "the one not used is ready, the other waits its cooldown");
+        (caster.CooldownOf(0), caster.CooldownOf(1)).Should().Be((TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30)));
+        root.Delete(true);
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public void ARow_HasAtMostTenHits(int hits, bool valid)
+    {
+        var row = new MonsterSkillRow { Hits = [.. Enumerable.Range(0, hits).Select(_ => new MonsterSkillHit { Radius = 100 })] };
+
+        new MonsterSkillsOptions { Monsters = { [1] = row } }.IsValid.Should().Be(valid);
+        MonsterSkillsOptions.Error.Should().Contain("at most 10 Hits");
+    }
+
+    [Fact]
+    public void TheClassicRows_AreValid_AndAnOperatorsRowTakesTheirPlace()
+    {
+        var options = new MonsterSkillsOptions();
+        options.Enabled.Should().BeTrue();
+        options.RowFor(1093)!.Should().Match<MonsterSkillRow>(r => r.IsValid && r.Hits.Count == 3 && r.Second!.Slot == 1 && r.ChancePercent == 50);
+        for (var id = 1u; id < 10_000; id++) (options.RowFor(id)?.IsValid ?? true).Should().BeTrue($"the row of {id}");
+        options.Monsters[1093] = new MonsterSkillRow { ChancePercent = 0 };
+
+        options.RowFor(1093).Should().BeSameAs(options.Monsters[1093]);
+        options.RowFor(101).Should().BeNull();
     }
 
     [Fact]
@@ -155,13 +240,13 @@ public class MonsterSkillTests
         var player = world.Players[0];
         int Casts() => world.Connections[0].Packets!.OfType<CharacterMoveOut>().Count(p => p.MovementType == CharacterMovementType.MOB_SKILL);
 
-        Advance(world, caster, 2.25);
+        Advance(world, caster, 0.25);
         Casts().Should().Be(1);
-        Advance(world, caster, 3.7); // 3.8 s after the first cast began
+        Advance(world, caster, 3.7); // 3.9 s after the first cast began
         Casts().Should().Be(1);
         Advance(world, caster, 0.4); // 4.2 s after
         Casts().Should().Be(2);
-        caster.Cooldown.Should().Be(TimeSpan.FromSeconds(4), "from the table's formula");
+        caster.CooldownOf(0).Should().Be(TimeSpan.FromSeconds(4), "from the table's formula");
         player.Health.Should().BeLessThan(int.MaxValue);
         root.Delete(true);
     }
@@ -171,7 +256,7 @@ public class MonsterSkillTests
     {
         var (world, boss, caster, root) = await SetUpAsync(players: 1);
         using var _1 = world;
-        Advance(world, caster, 2.25);
+        Advance(world, caster, 0.25);
         caster.Casting.Should().BeTrue();
 
         boss.StartStun(TimeSpan.FromSeconds(5));
@@ -216,27 +301,13 @@ public class MonsterSkillTests
     [InlineData(2, true)]
     public async Task TheStun_OfTheMainTarget_IsOurSettingAndOffByDefaultAsync(double seconds, bool stunned)
     {
-        var (world, _, caster, root) = await SetUpAsync(new MonsterSkillRow { StunSeconds = seconds }, players: 2);
+        var (world, _, caster, root) = await SetUpAsync(new MonsterSkillRow { ChancePercent = 100, StunSeconds = seconds }, players: 2);
         using var _1 = world;
 
         Advance(world, caster, 3.0);
 
         world.Players[0].IsStunned.Should().Be(stunned, "the first victim is the main one");
         world.Players[1].IsStunned.Should().BeFalse("only the main target");
-        root.Delete(true);
-    }
-
-    [Fact]
-    public async Task TheChance_RollsOnceASecond_AndAMissWaitsAsync()
-    {
-        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { ChancePercent = 50 }, players: 1);
-        using var _1 = world;
-        boss.Random = FixedRandom.Highest; // every chance misses
-
-        Advance(world, caster, 10);
-
-        caster.Casting.Should().BeFalse();
-        world.Connections[0].Packets!.OfType<CharacterMoveOut>().Should().BeEmpty();
         root.Delete(true);
     }
 
@@ -252,7 +323,7 @@ public class MonsterSkillTests
         boss.Random = FixedRandom.Lowest;
         boss.Proto.BattleType = EBattleType.SPECIAL;
         boss.Stop();
-        var caster = new MonsterSkillCaster(boss, world.Get<ISkillManager>().GetMonsterSkill(900)!, 27, new MonsterSkillRow(), Options, null);
+        var caster = new MonsterSkillCaster(boss, world.Get<ISkillManager>().GetMonsterSkill(900)!, 27, Always(), Options, null);
         boss.Skills = caster;
         var (a, b) = (world.Players[0], world.Players[1]);
         (a.Player.Id, b.Player.Id) = (1, 2);
@@ -287,8 +358,9 @@ public class MonsterSkillTests
                      new MonsterSkillRow { Slot = 5 }, new MonsterSkillRow { Slot = -1 }, new MonsterSkillRow { ChancePercent = 101 },
                      new MonsterSkillRow { ChancePercent = -1 }, new MonsterSkillRow { WarningSeconds = 11 },
                      new MonsterSkillRow { WarningSeconds = double.NaN }, new MonsterSkillRow { StunSeconds = 11 },
-                     new MonsterSkillRow { FirstUseMinSeconds = 5, FirstUseMaxSeconds = 1 }, new MonsterSkillRow { FirstUseMaxSeconds = 61 },
-                     new MonsterSkillRow { FirstUseMinSeconds = double.NaN }
+                     new MonsterSkillRow { CooldownSeconds = 601 }, new MonsterSkillRow { DamagePercent = -1 },
+                     new MonsterSkillRow { Hits = [new() { Radius = 0 }] }, new MonsterSkillRow { Hits = [new() { Radius = 100, DelaySeconds = 11 }] },
+                     new MonsterSkillRow { Second = new() { Second = new() } }
                  })
         {
             new MonsterSkillsOptions { Monsters = { [1] = row } }.IsValid.Should().BeFalse();
@@ -299,7 +371,7 @@ public class MonsterSkillTests
     {
         using var world = new TickWorld(mobs: 1, players: 0);
         var skill = new SkillData { Id = ESkill.UNKNOWN, Number = 900, Name = "Crush", MaxLevel = 1, PointPoly = "-5*k*atk", CooldownPoly = cooldownPoly, SplashRange = 300 };
-        return new MonsterSkillCaster((MonsterEntity)world.AnyMonster, skill, 27, row ?? new MonsterSkillRow(), Options, motionHit);
+        return new MonsterSkillCaster((MonsterEntity)world.AnyMonster, skill, 27, row ?? Always(), Options, motionHit);
     }
 
     [Theory]
@@ -310,18 +382,18 @@ public class MonsterSkillTests
     [InlineData("1/0", 4)] // infinity: the fallback, not an exception
     [InlineData("", 4)]
     public void TheCooldownOfTheData_StaysBetweenOneSecondAndTenMinutes(string poly, double seconds) =>
-        CasterOf(poly).Cooldown.Should().Be(TimeSpan.FromSeconds(seconds));
+        CasterOf(poly).CooldownOf(0).Should().Be(TimeSpan.FromSeconds(seconds));
 
     [Theory]
     [InlineData(3600, 10)]
     [InlineData(0.0001, 0.1)]
     [InlineData(0.9, 0.9)]
     public void TheWarningOfAMotionFile_StaysBetweenAHundredthAndTenSeconds(double seconds, double expected) =>
-        CasterOf("4", motionHit: TimeSpan.FromSeconds(seconds)).Warning.Should().Be(TimeSpan.FromSeconds(expected));
+        CasterOf("4", motionHit: TimeSpan.FromSeconds(seconds)).HitAfter(0, 0).Should().Be(TimeSpan.FromSeconds(expected));
 
     [Fact]
     public void TheWarningOfARow_ThatIsNotANumber_TakesTheFallback() =>
-        CasterOf("4", new MonsterSkillRow { WarningSeconds = double.NaN }).Warning.Should().Be(TimeSpan.FromSeconds(0.6));
+        CasterOf("4", new MonsterSkillRow { WarningSeconds = double.NaN }).HitAfter(0, 0).Should().Be(TimeSpan.FromSeconds(0.6));
 
     [Theory]
     [InlineData("NaN")]
@@ -331,22 +403,9 @@ public class MonsterSkillTests
         MotionEvents.FirstBlowSeconds(["Group Event00", "MotionEventType 4", $"StartingTime {value}"]).Should().BeNull();
 
     [Fact]
-    public async Task AFirstUseMinimumAboveTheMaximum_IsTheMaximumNotACrashAsync()
-    {
-        var (world, _, caster, root) = await SetUpAsync(new MonsterSkillRow { FirstUseMinSeconds = 5, FirstUseMaxSeconds = 1 });
-        using var _1 = world;
-
-        Advance(world, caster, 4.5);
-        caster.Casting.Should().BeFalse("the first use waits the 5 s of the minimum");
-        Advance(world, caster, 1.0);
-        caster.Casting.Should().BeTrue();
-        root.Delete(true);
-    }
-
-    [Fact]
     public async Task TheMainVictim_IsTheTargetOfTheBoss_IfItIsInTheRadiusAsync()
     {
-        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { StunSeconds = 3 });
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { ChancePercent = 100, StunSeconds = 3 });
         using var _1 = world;
         var (a, b) = (world.Players[0], world.Players[1]);
         boss.Target = b; // the second of the list nearby
@@ -360,7 +419,7 @@ public class MonsterSkillTests
     [Fact]
     public async Task TheMainVictim_WithoutATargetInTheRadius_IsTheNearestOneAsync()
     {
-        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { StunSeconds = 3 });
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { ChancePercent = 100, StunSeconds = 3 });
         using var _1 = world;
         var (a, b) = (world.Players[0], world.Players[1]);
         boss.Target = null;
@@ -377,7 +436,7 @@ public class MonsterSkillTests
     [Fact]
     public async Task TheBlow_PushesEachVictimAwayFromTheBoss_OnlyWithAPushInTheRowAsync()
     {
-        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { PushUnits = 200 });
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { ChancePercent = 100, PushUnits = 200 });
         using var _1 = world;
         var (a, b) = (world.Players[0], world.Players[1]);
         (a.PositionX, a.PositionY) = (boss.PositionX + 100, boss.PositionY);
@@ -394,7 +453,7 @@ public class MonsterSkillTests
     [Fact]
     public async Task ARowWithoutAPush_LeavesTheVictimsWhereTheyAreAsync()
     {
-        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow());
+        var (world, boss, caster, root) = await SetUpAsync(Always());
         using var _1 = world;
         var a = world.Players[0];
         (a.PositionX, a.PositionY) = (boss.PositionX + 100, boss.PositionY);

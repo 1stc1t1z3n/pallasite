@@ -28,7 +28,7 @@ The short name in the Source column is a link to the page.
   repository, so nothing here can prove them.
 - `S/` is `src/Libraries/Game.Server/`. `CP` is `src/Tests/Game.Tests/ClassicParityTests.cs`. Other test names are
   classes of `src/Tests/Game.Tests` unless they start with `E2E/`.
-- Off by default: monster regeneration, dynamic respawn, monster skills, and the PvP
+- Off by default: monster regeneration, dynamic respawn, and the PvP
   modes in code (the shipped configuration turns the modes on). All rates are x1.
 
 ## 1. Characters: stats, HP and SP, points
@@ -93,6 +93,7 @@ The short name in the Source column is a link to the page.
 | Monsters that call helpers (summon number) | a few monsters call others while they fight | no public source | while in a fight, 25 % to call one, under 3 of the kind in the group, within 3 m; a thought a second, a limit per fight, nothing after the first 3 and leaving with the caller are our choice; `S/World/Entities/MonsterEntity.Helpers.cs` | `MonsterHelperTests`, `E2E/MonsterHelperTests` | TESTED |
 | Hitting a monster with SP drain | each hit a player lands costs him SP | no public source | the table's value in SP for each hit, plain or skill, down to none; `S/World/Entities/MonsterEntity.HitEffects.cs` | `MonsterHitEffectsTests`, `E2E/MonsterHitEffectsTests` | TESTED |
 | SP drain by the monster's own plain hit | off by default; the drain is what hitting the monster costs | no public source | off: `Game:Battle:MonsterSpDrainPercent` 0; above 0 it takes that percent of the damage, with the chance of the table; our choice | `MonsterHitEffectsTests.SpiritDrain_TakesItsShareOfTheDamage` | TESTED |
+| Monsters short of life, and the death blow | some monsters turn berserk, hard-skinned or much faster when short of life, and some have a blow four times as strong | no public source | under the table's share of life (with flag and value): damage multiplier doubled, hits on it halved, attack speed 250; death blow by the table's chance then one in four, never on a warrior; our choice; `docs/design/monster-states.md` | `MonsterStatesTests`, `E2E/MonsterStatesTests` | TESTED |
 | A monster's curse | some monsters have a chance to curse | no public source | the value of the table is read and does nothing | - | MISSING |
 | Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
 | Two arrows of a double shot | each a hit of its own | - | share one hit (owner's decision); `S/World/Entities/Entity.cs:881` | `SkillHitsInTimeTests` | DIFFERENT ON PURPOSE |
@@ -213,7 +214,8 @@ The short name in the Source column is a link to the page.
 | How long a body stays | not on a public page | no public source | 5 s: the server's own choice; `S/World/Entities/MonsterEntity.cs:256` | - | UNKNOWN |
 | Pace of blows and reach | about 2 s at speed 100, reach 1.15 x the monster's | no public source | the classic pace as the owner set it; reach 1.15 x for magic only; `GameOptions` | `MobAttackSpeedTests`, `E2E/MonsterPaceTests` | DIFFERENT ON PURPOSE |
 | A player's melee reach | 3 m, or 1.15 x the reach of a melee monster | no public source | `S/World/Entities/PlayerEntity.cs:2112` | `AttackReachTests` | TESTED |
-| Monster skills | in the monster data | - | off by default; `GameOptions` | `MonsterSkillTests` | TESTED |
+| Monster skills: when one is used and where it hits | bosses have one or two skills, shown only by their motion | no public source | at an attack within the plain range +15 %, two slots in order, 50 % each, a cooldown each; hits at points ahead fixed at the start; on for the classic bosses; `S/Skills/MonsterSkillCaster.cs` | `MonsterSkillTests`, `E2E/MonsterSkillTests` | TESTED |
+| Monster skills: radius, cooldown, damage and push | not said | no public source | the numbers of `S/Skills/ClassicRows.cs`; our choice | `MonsterSkillTests.TheClassicRows_AreValid_AndAnOperatorsRowTakesTheirPlace` | TESTED |
 | Metin stone calls its groups | 10 waves: 1, 1, 2, 2, 2, 2, up to 3, 3, 3, 3 | [metin] | `S/World/AI/StoneBehaviour.cs:112` | CP `MetinStoneWaves` | PROVEN |
 | At which HP each wave | the first at the first real damage (99 %), then at 90, 80 ... 10 %; only the lowest of skipped steps. Checked once a second | no public source | `S/World/AI/StoneBehaviour.cs:90`: the same steps; differs only at exactly 90, 80 ... % (ours waits for the next point of life) and in that it looks at each hit, not once a second. Not changed | `MetinStoneTests` | TESTED |
 

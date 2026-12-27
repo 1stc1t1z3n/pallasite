@@ -62,7 +62,9 @@ public sealed partial class MonsterEntity : Entity
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
     internal TimeSpan AttackInterval =>
-        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
+        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, GodSpeed ? MONSTER_SPEED_LIMIT : _attackSpeed,
+            // with no floor the pace is the motion's own, which the speed scales
+            GodSpeed && _attackSpeed > 0 ? _attackInterval * ((double)_attackSpeed / MONSTER_SPEED_LIMIT) : _attackInterval, _motionSeconds);
 
     /// <summary>
     /// The one function of the time between two blows, for the server and for the wiki export: the default with <c>MobAttackSpeed</c> off, the motion's
@@ -232,6 +234,7 @@ public sealed partial class MonsterEntity : Entity
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
         (_monsters, _serviceProvider, _world) = (monsterManager, serviceProvider, map.World);
+        (_hasStates, _hasDeathBlow) = StatesOf(Proto);
         _map = map;
         _dropProvider = dropProvider;
         _logger = logger;
@@ -399,16 +402,35 @@ public sealed partial class MonsterEntity : Entity
     private Pallasite.Game.Skills.MonsterSkillCaster? BuildSkills(IServiceProvider serviceProvider, uint id)
     {
         if (serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.MonsterSkills is not { Enabled: true } options ||
-            !options.Monsters.TryGetValue(id, out var row) || Proto.Skills.ElementAtOrDefault(row.Slot) is not { Id: > 0 } slot)
+            options.RowFor(id) is not { } first)
         {
             return null;
         }
 
         var skills = serviceProvider.GetService<ISkillManager>();
-        var data = slot.Id > byte.MaxValue ? skills?.GetMonsterSkill((int)slot.Id) : skills?.GetSkill((ESkill)slot.Id);
-        return data is null ? null : new Pallasite.Game.Skills.MonsterSkillCaster(this, data, slot.Level, row, options,
-            serviceProvider.GetService<IAnimationManager>()?.GetSpecialBlow(id, row.Slot));
+        var motions = serviceProvider.GetService<IAnimationManager>();
+        Pallasite.Game.Skills.MonsterSkillCaster? caster = null;
+        for (var row = first; row is not null; row = row.Second)
+        {
+            if (Proto.Skills.ElementAtOrDefault(row.Slot) is not { Id: > 0 } slot) continue;
+            var data = (slot.Id > byte.MaxValue ? skills?.GetMonsterSkill((int)slot.Id) : skills?.GetSkill((ESkill)slot.Id)) ?? StandIn(row, (int)slot.Id);
+            var motion = motions?.GetSpecialBlow(id, row.Slot);
+            if (caster is null) caster = new Pallasite.Game.Skills.MonsterSkillCaster(this, data, slot.Level, row, options, motion);
+            else caster.Add(data, slot.Level, row, motion);
+        }
+
+        return caster;
     }
+
+    // a skill the data has no row for: a melee blow of the row's percent of the monster's attack
+    private static SkillData StandIn(MonsterSkillRow row, int number) => row.Stand is { } made && made.Number == number
+        ? made
+        : row.Stand = new SkillData
+        {
+            Id = ESkill.UNKNOWN, Number = number, Name = "Monster skill", MaxLevel = 1, SplashRange = 300, SkillType = ESkillType.MELEE,
+            PointPoly = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-{row.DamagePercent}*atk/100"),
+            Flags = ESkillFlags.ATTACK | ESkillFlags.SPLASH | ESkillFlags.USE_MELEE_DAMAGE,
+        };
 
     internal override void OnHurt()
     {
