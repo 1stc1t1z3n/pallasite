@@ -827,7 +827,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private bool HasTrailOfItsOwn(ItemInstance item) =>
         item.Sockets.Any(s => s != 0) || item.Attributes.Any(a => a.Type != 0) ||
-        (EItemType?)_itemManager.GetItem(item.ItemId)?.Type is EItemType.METIN or EItemType.SKILLBOOK or EItemType.POLYMORPH
+        (EItemType?)_itemManager.GetItem(item.ItemId)?.Type is EItemType.METIN or EItemType.SKILLBOOK or EItemType.SKILLFORGET or EItemType.POLYMORPH
             or EItemType.COSTUME or EItemType.WEAPON or EItemType.ARMOR;
 
     /// <summary>
@@ -967,6 +967,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var saved = questStates is null ? null : await questStates.GetAsync(Player.Id);
         _questManager.InitializePlayer(this, saved);
         NoteLoggedOutDead(saved);
+        NoteFlagWait(saved);
         RecalculateEquipmentBonus(); // the lasting bonuses come from the quests, which are there now
         RecalculateMaxHpSp();
         // the block of duels is kept with the character (a row of the quest states no quest owns)
@@ -1445,7 +1446,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 #pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
         var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100, level) : 0;
 #pragma warning restore CA5394
-        if (lost > 0 && settings.Halves(HasUniqueItemEquipped)) lost /= 2; // after the cap; the text and the loss are this number
+        if (lost > 0 && settings.Halves(HasUniqueItemEquipped, _special.ClassicItems)) lost /= 2; // after the cap; the text and the loss are this number
         if (lost == 0)
         {
             if (tell) this.SendText(Texts.Combat.DeathNothingLost);

@@ -117,6 +117,9 @@ public partial class PlayerSkills : IPlayerSkills
         ESkill.PENETRATION_RESISTANCE
     ];
 
+    /// <summary>Every class skill of the four classes</summary>
+    internal static readonly ESkill[] ClassSkills = [.. SkillList.Cast<ESkill>().Where(s => s != 0)];
+
     /// <summary>
     /// Whether any player can raise this skill: the ones of the classes and, of the passive ones, those that take points or have a
     /// book (<paramref name="hasBook"/>). Nothing in the server gives points for the horse skills yet.

@@ -547,11 +547,14 @@ public class DeathOptions
     /// <summary>The Goddess Tear (public wiki: a death by a monster takes half while it is worn)</summary>
     public static readonly IReadOnlyList<uint> ClassicHalfLossItems = [70012];
 
-    /// <summary>One of <see cref="HalfLossItems"/>, or of the classic list when that is empty, is worn, as <paramref name="isWorn"/> says</summary>
-    public bool Halves(Func<uint, bool> isWorn)
+    /// <summary>
+    /// One of <see cref="HalfLossItems"/> is worn, as <paramref name="isWorn"/> says; with that list empty, one of the classic list unless
+    /// <paramref name="classic"/> is off (<see cref="SpecialItemsOptions.ClassicItems"/>)
+    /// </summary>
+    public bool Halves(Func<uint, bool> isWorn, bool classic = true)
     {
         ArgumentNullException.ThrowIfNull(isWorn);
-        foreach (var vnum in HalfLossItems.Count > 0 ? HalfLossItems : ClassicHalfLossItems)
+        foreach (var vnum in HalfLossItems.Count > 0 || !classic ? HalfLossItems : ClassicHalfLossItems)
         {
             if (isWorn(vnum)) return true;
         }
@@ -604,8 +607,8 @@ public class DeathItemsOptions
     /// <summary>Lucy's Ring (public wiki: he loses the ring instead of the items)</summary>
     public static readonly IReadOnlyList<uint> ClassicGuardItems = [70049];
 
-    /// <summary>The list in use: the operator's, or the classic one</summary>
-    public IReadOnlyList<uint> GuardItemsInUse => GuardItems.Count > 0 ? GuardItems : ClassicGuardItems;
+    /// <summary>The list in use: the operator's, or the classic one unless <paramref name="classic"/> is off (<see cref="SpecialItemsOptions.ClassicItems"/>)</summary>
+    public IReadOnlyList<uint> GuardItemsInUse(bool classic = true) => GuardItems.Count > 0 || !classic ? GuardItems : ClassicGuardItems;
 
     /// <summary>The band of a rank, in the points the client shows: the lowest one it reaches. Null: nothing is lost</summary>
     public DeathItemsBand? BandAt(int points)
@@ -1887,6 +1890,14 @@ public class SpecialItemsOptions
     /// </summary>
     public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
 
+    /// <summary>
+    /// One switch for the three lists that are classic when empty: <see cref="Kinds"/>, <see cref="DeathOptions.HalfLossItems"/> and
+    /// <see cref="DeathItemsOptions.GuardItems"/>. False: an empty list means no item does it. A list of the operator counts either way
+    /// </summary>
+    public bool ClassicItems { get; set; } = true;
+
+    private static readonly IReadOnlyList<SpecialKind> NoKinds = [];
+
     /// <summary>Putting a special item on is refused for this long after his own last attack or skill (taking it off is not)</summary>
     public int PutOnAfterAttackMs { get; set; } = 1500;
 
@@ -1910,8 +1921,8 @@ public class SpecialItemsOptions
         new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
     ];
 
-    /// <summary>The kinds in use: the operator's, or the classic ones</summary>
-    public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : OriginalKinds;
+    /// <summary>The kinds in use: the operator's, or the classic ones unless <see cref="ClassicItems"/> is off</summary>
+    public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : ClassicItems ? OriginalKinds : NoKinds;
 
     /// <summary>The index of one list of kinds: one reference, read once, so a reader never sees a list with the index of another</summary>
     private sealed class KindIndex(IReadOnlyList<SpecialKind> from, Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> map)

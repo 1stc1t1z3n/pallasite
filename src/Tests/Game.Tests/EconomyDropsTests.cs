@@ -222,6 +222,22 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         result.dropRange.Should().Be(4_000_000, "the range of the roll does not change: the gloves double the chance only");
     }
 
+    /// <summary>The classic gloves on someone who also bought the status: the chance is doubled once, not four times</summary>
+    [Fact]
+    public void TheClassicGloves_WithABoughtStatus_DoubleOnce()
+    {
+        var drops = Drops(FixedRandom.Highest);
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+        var player = Substitute.For<IPlayerEntity, IHasSpecialGains>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetMobItemRate().Returns(100);
+        player.GetPremiumRemainSeconds(EPremiumType.ITEM).Returns(60);
+        var gloves = new SpecialItemsOptions().Find(72004)!.Value;
+        ((IHasSpecialGains)player).SpecialGains.Returns(default(SpecialGains).With(gloves.Effect, gloves.Percent));
+
+        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(200);
+    }
+
     /// <summary>
     /// The doubled delta reaches each list the same way: the monster's own list, the common drops and the special material (the chance times 2), the list with a kill counter
     /// (twice on its single roll) and the stones of a Metin (times 2); the list with a minimum player level has a fixed chance and does not read the delta

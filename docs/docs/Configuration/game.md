@@ -144,7 +144,8 @@ Section: `Game:Special`. The two special equipment places and what the items wor
 
 |Key|Type|Default|Required|Example|Description|
 |-|-|-|-|-|-|
-|`Kinds`|list|empty (the three of the original)|`false`|see below|The kinds of special items. Each has a `Name` (unique), the `Items` (item numbers, none in two kinds) and optionally an `Effect` and a `Percent`. Two worn items of one kind are refused, and so are two of the same item. Empty: the three kinds of the original (see below). Writing the list **replaces** them: copy the ones you still want|
+|`Kinds`|list|empty (the classic kinds)|`false`|see below|The kinds of special items. Each has a `Name` (unique), the `Items` (item numbers, none in two kinds) and optionally an `Effect` and a `Percent`. Two worn items of one kind are refused, and so are two of the same item. Empty: the three kinds of the original (see below). Writing the list **replaces** them: copy the ones you still want|
+|`ClassicItems`|`bool`|`true`|`false`|`false`|One switch for the three lists that are classic when empty: `Kinds`, `Game:Death:HalfLossItems` and `Game:Death:Items:GuardItems`. `false`: an empty list means that no item does it. A list of your own counts either way|
 |`PutOnAfterAttackMs`|`int`|`1500`|`false`|`1500`|Putting a special item on is refused for this long after the player's own attack or skill. 0 to 60000|
 |`WarnMinutes`|`int`|`5`|`false`|`5`|The player is told this many minutes before a worn item runs out. 0 to 1440 (0: no warning)|
 |`SaveMinutes`|`int`|`10`|`false`|`10`|How often the time left of a worn item is saved. It is also saved when the item is taken off and at a logout (not at a map change). 1 to 1440|

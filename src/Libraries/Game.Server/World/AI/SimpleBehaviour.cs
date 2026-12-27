@@ -694,7 +694,7 @@ public class SimpleBehaviour : IBehaviour
     };
 
     /// <summary>Removes the line of <paramref name="vid"/>; when it held the highest, the highest is of those left</summary>
-    private void Forget(uint vid)
+    internal void Forget(uint vid)
     {
         if (!_weights.Remove(vid) || vid != _peakVid) return;
         (_peak, _peakVid) = (0, 0);

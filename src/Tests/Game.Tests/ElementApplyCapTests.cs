@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.Game;
 
 namespace Game.Tests;
@@ -57,6 +58,24 @@ public class ElementApplyCapTests
         Id = id, Name = $"item {id}",
         Applies = [.. applies.Select(x => new ItemApplyData { Type = (byte)x.Type, Value = x.Value })],
     };
+
+    [Fact]
+    public void AGuardItemThatNeverFalls_IsWarnedAtTheStart()
+    {
+        var logger = new ListLogger<ItemManager>();
+        var table = new Dictionary<uint, ItemData>
+        {
+            [70049] = Proto(70049),
+            [1] = new() { Id = 1, AntiFlags = (uint)EAntiFlags.PK_DROP },
+            [2] = new() { Id = 2, Type = (byte)EItemType.QUEST },
+        };
+
+        ItemManager.WarnGuardNeverFalls(logger, table, [70049, 999]);
+        logger.Messages.Should().BeEmpty("one that falls, and one that is not in the table");
+
+        ItemManager.WarnGuardNeverFalls(logger, table, [1, 2]);
+        logger.Messages.Should().SatisfyRespectively(x => x.Should().Contain("Guard item 1 ").And.Contain("GuardItems"), x => x.Should().Contain("Guard item 2 "));
+    }
 
     [Fact]
     public void ARequiredShopItemThatIsNotInTheTable_IsWarnedAtTheStart()
