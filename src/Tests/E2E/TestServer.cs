@@ -138,6 +138,8 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The bundle that opens a private shop</summary>
     public const uint Bundle = 50200;
 
+    public const uint BraveryCape = 70038;
+
     public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
 
     /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>
@@ -1069,6 +1071,22 @@ public sealed class TestServer : IAsyncLifetime
             return Task.CompletedTask;
         });
     }
+
+    /// <summary>
+    /// What <paramref name="read"/> sees on the tick. A list of the world (bag, affects, party, entities nearby) walked from the test's thread
+    /// while the tick changes it throws "Collection was modified": walk it here, and take a copy out if it is needed outside
+    /// </summary>
+    public async Task<T> ReadAsync<T>(Func<T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var seen = default(T)!;
+        await OnTheTickAsync(() => { seen = read(); });
+        return seen;
+    }
+
+    /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
+    public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
+        WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
 
     /// <inheritdoc cref="OnTheTickAsync(Action)"/>
     public Task OnTheTickAsync(Func<Task> change) => Services.GetRequiredService<SimulationThread>().RunAsync(change);

@@ -71,6 +71,159 @@ public sealed partial class DungeonPhaseTests
         stone.Dead.Should().BeTrue();
     }
 
+    private static string WholeFloor(int most) => Shared.Replace("\"everySeconds\": 100", $"\"goes\": \"floor\", \"most\": {most}, \"everySeconds\": 100");
+
+    [Fact]
+    public void TheWholeFloor_GoesUp_InAPartyOrNot_AndEachWhoIsNotReadyStaysBelow()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, stranger, far, low) = (OnTheFloor(), OnTheFloor(), OnTheFloor(), OnTheFloor(1));
+        far.PositionX += DungeonManager.MemberRange + 100; // nobody has to be near anybody
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        ToldExactly(stranger, Said(stranger, Texts.Dungeons.StoneRisingAll, 6)).Should().BeTrue();
+        Turn(manager, 6_100);
+        Turn(manager);
+
+        _tick.World.Copies.Should().ContainSingle();
+        (breaker.WarpTo is not null, stranger.WarpTo is not null, far.WarpTo is not null, low.WarpTo is not null).Should().Be((true, true, true, false));
+        ToldExactly(low, Said(low, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeTrue("the one who stays reads why");
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeFalse("it is no matter of the breaker");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheDead_GoUpWithTheWholeFloor_AndPayTheDeathOnceAsync(bool warpRefused)
+    {
+        await ((Pallasite.API.ILoadable)_tick.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
+        _tick.Get<IOptions<GameOptions>>().Value.Death.OneIn = 1;
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, dead) = (OnTheFloor(), OnTheFloor(30));
+        dead.Player.Experience = 500_000;
+        var stone = Standing().Single();
+        dead.Damage(stone, EDamageType.NORMAL, 1_000_000);
+        dead.Dead.Should().BeTrue();
+
+        Break(stone, breaker);
+        Turn(manager);
+        dead.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000, "nothing is taken before he goes");
+        if (warpRefused) ((FakeServer)_tick.Get<IServerBase>()).Port = 0;
+        Turn(manager, 6_100);
+
+        (dead.WarpTo is null).Should().Be(warpRefused);
+        var paid = dead.GetPoint(EPoint.EXPERIENCE);
+        paid.Should().BeLessThan(500_000);
+        dead.SettleDeathLoss(tell: false); // the logout during the warp asks this way
+        dead.Respawn(town: false);
+        dead.GetPoint(EPoint.EXPERIENCE).Should().Be(paid);
+    }
+
+    /// <summary>He leaves in the seconds before the warp: not carried, and the logout charges the death, once</summary>
+    [Fact]
+    public async Task TheDead_WhoLeaveBeforeTheWarp_PayOnceAsync()
+    {
+        await ((Pallasite.API.ILoadable)_tick.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
+        _tick.Get<IOptions<GameOptions>>().Value.Death.OneIn = 1;
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, dead) = (OnTheFloor(), OnTheFloor(30));
+        dead.Player.Experience = 500_000;
+        var stone = Standing().Single();
+        dead.Damage(stone, EDamageType.NORMAL, 1_000_000);
+        Break(stone, breaker);
+        Turn(manager);
+
+        await dead.OnDespawnAsync();
+        dead.LeftTheGame = true;
+        var paid = dead.GetPoint(EPoint.EXPERIENCE);
+        Turn(manager, 6_100);
+
+        paid.Should().BeLessThan(500_000);
+        (dead.WarpTo is null, dead.GetPoint(EPoint.EXPERIENCE)).Should().Be((true, paid));
+        breaker.WarpTo.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void TheDead_InADuel_StayBelow()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, dead, rival) = (OnTheFloor(), OnTheFloor(), OnTheFloor());
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(dead, rival);
+        pvp.Request(rival, dead);
+        var stone = Standing().Single();
+        dead.Damage(stone, EDamageType.NORMAL, 1_000_000);
+        (dead.Dead, pvp.IsDueling(dead)).Should().Be((true, true), "setup");
+
+        Break(stone, breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, dead.WarpTo is not null, rival.WarpTo is not null).Should().Be((true, false, false));
+    }
+
+    [Fact]
+    public void StaffWhoOnlyWatches_IsNotTakenUp_StaffStandingThereIs()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, watching, open) = (OnTheFloor(), OnTheFloor(), OnTheFloor());
+        watching.Groups.Add(Guid.NewGuid());
+        open.Groups.Add(Guid.NewGuid());
+        watching.AddAffect(9_001, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, (uint)Pallasite.API.Game.Types.Skills.EAffectFlags.INVISIBILITY, 3600, 0, evenIfZero: true);
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, watching.WarpTo is not null, open.WarpTo is not null).Should().Be((true, false, true));
+    }
+
+    [Fact]
+    public void MoreThanTheCap_TheBreakerAndHisPartyGoFirst_ThenTheNearestToTheStone()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(3));
+        var (far, near, friend, breaker) = (OnTheFloor(), OnTheFloor(), OnTheFloor(), OnTheFloor());
+        Join(breaker, friend);
+        far.PositionX += 900;
+        near.PositionX += 100;
+        friend.PositionX += 2_000;
+        breaker.PositionX += 1_500;
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, friend.WarpTo is not null, near.WarpTo is not null, far.WarpTo is not null).Should().Be((true, true, true, false));
+        ToldExactly(far, Said(far, Texts.Dungeons.StoneFull, 3)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheWholeFloor_GoesUp_ThoughTheBreakerLeftTheGame()
+    {
+        var (manager, _) = SharedDungeon(WholeFloor(32));
+        var (breaker, stranger) = (OnTheFloor(), OnTheFloor());
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        breaker.LeftTheGame = true;
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, stranger.WarpTo is not null).Should().Be((false, true));
+    }
+
+    [Theory]
+    [InlineData("\"goes\": \"all\"", "party or floor")]
+    [InlineData("\"goes\": \"floor\"", "most is 1 to 32")]
+    [InlineData("\"goes\": \"floor\", \"most\": 33", "most is 1 to 32")]
+    [InlineData("\"most\": 8", "most is for goes floor")]
+    public void AWrongWordForWhoGoesUp_IsRefused(string fields, string why)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File(Shared.Replace("\"everySeconds\": 100", fields + ", \"everySeconds\": 100")));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
     [Fact]
     public void TheStone_Falls_AndTheGroupOfTheBreakerGoesUp_Once_SixSecondsLater()
     {

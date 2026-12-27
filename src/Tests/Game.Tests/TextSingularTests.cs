@@ -38,9 +38,9 @@ public class TextSingularTests
         Texts.Horse.TrainRideStarted.Format(Language.Pt, 1).Should().Contain("cavalga até 1 sítio sem");
         Texts.Horse.TrainRideStarted.Format(Language.En, 1).Should().Contain("ride to 1 place without");
         Texts.Horse.TrainRideStarted.Format(Language.Pt, 3).Should().Contain("até 3 sítios sem");
-        Texts.Horse.TestStarted.Format(Language.Pt, 1, 1).Should().Contain("1 abate em 1 minuto.");
-        Texts.Horse.SealWait.Format(Language.Pt, 1).Should().Contain("falta 1 hora.");
-        Texts.Horse.SealWait.Format(Language.En, 24).Should().Contain("24 hours left");
+        Texts.Horse.TrainBigStarted.Format(Language.Pt, 1, 1).Should().Contain("1 abate em 1 minuto.");
+        Texts.Horse.TrainWait.Format(Language.Pt, 1).Should().Contain("falta cerca de 1 hora.");
+        Texts.Horse.TrainWait.Format(Language.En, 24).Should().Contain("24 hours are left");
     }
 
     [Fact]

@@ -30,20 +30,20 @@ public sealed class StackTests(TestServer server) : IClassFixture<TestServer>
         await bot.SendAsync(new ItemPickup { Vid = ground.Vid }, ct);
         await bot.WaitForAsync<SetItem>(i => i.Position == stack.Position && i.Count == 50, HeadlessClient.DefaultTimeout, ct);
         await bot.WaitForAsync<GroundItemRemove>(g => g.Vid == ground.Vid, HeadlessClient.DefaultTimeout, ct);
-        Stacks(player).Should().Equal(50);
+        (await server.ReadAsync(() => Stacks(player))).Should().Equal(50);
 
         // 20 of them to a free slot: two stacks
         ushort free = 40;
         await bot.SendAsync(new ItemMove { FromWindow = WindowType.INVENTORY, FromPosition = stack.Position, ToWindow = WindowType.INVENTORY, ToPosition = free, Count = 20 }, ct);
         await bot.WaitForAsync<SetItem>(i => i.Position == free && i.Count == 20, HeadlessClient.DefaultTimeout, ct);
         await bot.WaitForAsync<SetItem>(i => i.Position == stack.Position && i.Count == 30, HeadlessClient.DefaultTimeout, ct);
-        Stacks(player).Should().Equal(30, 20);
+        (await server.ReadAsync(() => Stacks(player))).Should().Equal(30, 20);
 
         // and back over the first: one stack, the slot of the second is gone
         await bot.SendAsync(new ItemMove { FromWindow = WindowType.INVENTORY, FromPosition = free, ToWindow = WindowType.INVENTORY, ToPosition = stack.Position, Count = 20 }, ct);
         await bot.WaitForAsync<SetItem>(i => i.Position == stack.Position && i.Count == 50, HeadlessClient.DefaultTimeout, ct);
         await bot.WaitForAsync<SetItem>(i => i.Position == free && i.ItemId == 0, HeadlessClient.DefaultTimeout, ct);
-        Stacks(player).Should().Equal(50);
+        (await server.ReadAsync(() => Stacks(player))).Should().Equal(50);
 
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         using var scope = server.Services.CreateScope();

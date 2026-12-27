@@ -91,6 +91,10 @@ public static partial class Texts
             "Este item não se usa sozinho: nada foi gasto.",
             "This item has no use on its own: nothing was used up.");
 
+        public static readonly Text CapeNotHere = new("items.cape-not-here",
+            "Não podes usar a Capa de Bravura aqui.",
+            "You cannot use the Bravery Cape here.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");

@@ -42,6 +42,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
     private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
 
+    private static bool IsBraveryCape(uint vnum) => vnum is 70038 or 39006 or 70057 or 76007; // the cape and its kin
+
     private readonly IItemManager _itemManager;
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
@@ -446,6 +448,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // the bundle: the client opens its shop window, and its request is checked again; the item goes when the shop opens
             if (PrivateShop.WhyNotStart(seller, _shops) is { } refused) refused(seller);
             else seller.SendChatCommand("OpenPrivateShop");
+        }
+        else if (IsBraveryCape(itemProto.Id) && player is PlayerEntity brave)
+        {
+            await brave.UseBraveryCapeAsync(item);
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY &&
                  player is PlayerEntity potion)

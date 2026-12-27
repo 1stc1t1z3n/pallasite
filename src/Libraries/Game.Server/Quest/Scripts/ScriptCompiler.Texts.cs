@@ -349,6 +349,7 @@ internal sealed partial class ScriptCompiler
         {
             if (variable.Time) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is a moment. Say how long it is until then: {{left:{name}}}.");
             if (variable.Words is not null) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is not a number. Say it with 'if {name} ...' and a line for each.");
+            if (variable.Yang) return new ScriptArg((q, run) => run is { GivenBack: > 0 and var back } ? back : q.State.GetFlag(name), null);
             return new ScriptArg((q, run) => run?.Get(name) ?? q.State.GetFlag(name), null);
         }
 

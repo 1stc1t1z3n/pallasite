@@ -1,0 +1,123 @@
+using System.Security.Cryptography;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Quiz;
+
+// One question at a time, started by staff: shown, a warning, judged once by where each player stands, the wrong ones moved
+public sealed partial class QuizService
+{
+    private const int WarnSeconds = 15, JudgeSeconds = 25, MoveSeconds = 30;
+
+    /// <summary>The question that is being asked. A skip or the end drops it, so it can never judge anything afterwards</summary>
+    internal sealed class Asked(QuizQuestion question, DateTimeOffset at)
+    {
+        public QuizQuestion Question { get; } = question;
+        public DateTimeOffset At { get; } = at;
+        public bool Warned { get; set; }
+        public bool Judged { get; set; }
+
+        /// <summary>Who was in the hall on the wrong ground at the judging</summary>
+        public List<uint> Wrong { get; } = [];
+    }
+
+    /// <summary>Asks the next question, drawn among those not asked in this run; null when it did, otherwise why not</summary>
+    internal Text? Ask(PlayerEntity staff)
+    {
+        if (Current is not { } run) return Texts.Quiz.NotOpen;
+        if (run.EntryOpen) return Texts.Quiz.EntryStillOpen;
+        if (run.Asking is not null) return Texts.Quiz.QuestionRunning;
+        var left = Enumerable.Range(0, File.Questions.Count).Where(i => !run.Used.Contains(i)).ToArray();
+        if (left.Length == 0) return Texts.Quiz.NoMoreQuestions;
+        var index = left[RandomNumberGenerator.GetInt32(left.Length)];
+        run.Used.Add(index);
+        var question = File.Questions[index];
+        run.Asking = new Asked(question, time.GetUtcNow());
+
+        var text = new TextPair(question.Pt, question.En);
+        TellHall(run, language => text.For(language));
+        if (staff.Map != run.Hall) Notice(staff, text.For(staff.Language));
+        return null;
+    }
+
+    internal Text? Skip()
+    {
+        if (Current is not { } run) return Texts.Quiz.NotOpen;
+        if (run.Asking is not { Judged: false }) return Texts.Quiz.NoQuestion;
+        run.Asking = null;
+        TellHall(run, language => Texts.Quiz.Skipped.Format(language));
+        return null;
+    }
+
+    /// <summary>The clock of the question; on the tick</summary>
+    internal void Update()
+    {
+        if (Current is not { Asking: { } asked } run) return;
+        var seconds = (time.GetUtcNow() - asked.At).TotalSeconds;
+        if (!asked.Warned && seconds >= WarnSeconds)
+        {
+            asked.Warned = true;
+            if (seconds < JudgeSeconds) TellHall(run, language => Texts.Quiz.TenSeconds.Format(language));
+        }
+
+        if (!asked.Judged && seconds >= JudgeSeconds) Judge(run, asked);
+        if (asked.Judged && seconds >= MoveSeconds)
+        {
+            MoveToTheStands(run, asked.Wrong);
+            run.Asking = null;
+        }
+    }
+
+    private void Judge(Run run, Asked asked)
+    {
+        asked.Judged = true;
+        if (services.GetRequiredService<IWorld>() is not World.World world) return;
+        var right = asked.Question.Yes == true ? Options.AreaO : Options.AreaX;
+        var (cornerX, cornerY) = DungeonManager.Corner(run.Hall, 0, 0);
+        foreach (var (account, id) in run.Players.ToArray())
+        {
+            var player = world.GetPlayerByPid(id) as PlayerEntity;
+            if (player?.Map != run.Hall)
+            {
+                // gone: out, and his way back into the hall with him
+                run.Players.Remove(account);
+                if (world.PlaceOf(id)?.Map == run.Hall) world.RemovePlace(id);
+            }
+            else if (!right.Holds(player.PositionX - cornerX, player.PositionY - cornerY))
+            {
+                run.Players.Remove(account);
+                asked.Wrong.Add(id);
+            }
+        }
+    }
+
+    private void MoveToTheStands(Run run, List<uint> wrong)
+    {
+        var world = services.GetRequiredService<IWorld>();
+        foreach (var id in wrong)
+        {
+            if (world.GetPlayerByPid(id) is not PlayerEntity player || player.Map != run.Hall) continue;
+            var stands = Options.Stands[RandomNumberGenerator.GetInt32(Options.Stands.Count)];
+            var (x, y) = DungeonManager.Corner(run.Hall, stands.X, stands.Y);
+            player.PlaceAt(x + RandomNumberGenerator.GetInt32(stands.Width * 100), y + RandomNumberGenerator.GetInt32(stands.Height * 100));
+        }
+    }
+
+    private void TellHall(Run run, Func<Language, string> line)
+    {
+        foreach (var player in services.GetRequiredService<IWorld>().GetPlayers())
+        {
+            if (player.Map == run.Hall) Notice(player, line(player.Language));
+        }
+    }
+
+    private static void Notice(IPlayerEntity player, string message) =>
+        player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = message });
+}

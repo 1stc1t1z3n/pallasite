@@ -12,7 +12,8 @@ using Pallasite.Game.World;
 namespace Pallasite.Game.Quiz;
 
 /// <summary>The quiz event (docs/design/quiz-event.md). It reads and checks the operator's files at the start; the run is in the other part</summary>
-public sealed partial class QuizService(ILogger<QuizService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IServiceProvider services) : ILoadable
+public sealed partial class QuizService(ILogger<QuizService> logger, IOptions<GameOptions> gameOptions, IFileProvider files, IServiceProvider services,
+    TimeProvider time) : ILoadable
 {
     private QuizOptions Options => gameOptions.Value.Quiz;
 

@@ -255,15 +255,16 @@ Section: `Game:Battle`
 |`Aggro:LeaderShareDivisor`|`int`|`2`|`false`|`2`|A hit on a group's leader gives each other monster of the group its weight divided by this, which it does not pass on|
 |`Aggro:MemberShareDivisor`|`int`|`3`|`false`|`3`|The same for a hit on another monster of the group|
 |`Aggro:WanderRadius`|`int`|`1500`|`false`|`1500`|How far, in units (100 a cell), a monster with no target strolls from the place where it was put: its steps stay inside this circle, and one that stands outside walks back in (a monster led away by a fight goes home as before). 0 is no limit: each step starts from where it stands and in time it drifts away (0 to 100000). Read at start|
-|`MonsterSkills:Enabled`|`bool`|`false`|`false`|`true`|The monsters of `MonsterSkills:Monsters` use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
-|`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|Seconds between the motion of a skill and its blow when the row has none and the monster's motion file has no blow time|
+|`MonsterSkills:Enabled`|`bool`|`true`|`false`|`false`|The monsters with a row, the classic bosses and those of `MonsterSkills:Monsters`, use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
+|`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|For a row without `Hits`: seconds from the motion to the hit when the monster's motion file has no time|
 |`MonsterSkills:FallbackCooldownSeconds`|`double`|`4`|`false`|`4`|Cooldown when the skill's row in `skilltable.txt` has no formula for it|
 |`MonsterSkills:PushCooldownSeconds`|`double`|`1`|`false`|`1`|A player is pushed by a boss at most once in this many seconds (0 to 60)|
-|`MonsterSkills:Monsters:<id>`|`object`|none|`false`|`{"Slot":0,"FirstUseMinSeconds":2,"FirstUseMaxSeconds":4,"ChancePercent":100,"WarningSeconds":0,"StunSeconds":0,"PushUnits":0}`|One row for each monster that uses its skill, by the monster's id: the slot (0 to 4) of its skill in the mob_proto, the first use after the fight begins (seconds, at random between the two), the chance each time it is ready, the warning (0: from the motion file, else the fallback) the stun of the main target (0: none) and `PushUnits`, how far the blow throws every victim away from the boss (0: not at all, up to 1000; see the push in the design document). The skill, its level, radius, damage and cooldown come from the data|
+|`MonsterSkills:Monsters:<id>`|`object`|none|`false`|`{"Slot":0,"Hits":[{"DelaySeconds":0.9,"Distance":200,"Radius":250}],"ChancePercent":50,"CooldownSeconds":10}`|The row of one monster, by its id; it takes the place of the whole classic row. `Slot` (0 to 4) of the skill in the monster table; `Hits`, each with `DelaySeconds` (0 to 10), `Distance` ahead (0 to 2000, 100 a metre) and `Radius` (1 to 1000); `ChancePercent` at an attack that finds it ready (50; 0: never); `CooldownSeconds` (0: from `skilltable.txt`, else the fallback); `DamagePercent` of the melee attack for a skill the data has no row for (200); `WarningSeconds` added to every hit (0); `StunSeconds` of the main target (0); `PushUnits` (0); `Second`, a row for the monster's other skill|
 |`RefusedAttacksToKick`|`int`|`10`|`false`|`20`|normal hits refused as out of reach by more than `AttackAbuseMargin` that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it, and the counter loses a correction's worth every 10 s. Above `0`|
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`ManaBurnPercent`|`int`|`100`|`false`|`50`|the mana burn bonus: when it fires, this percent of the damage of the hit is taken from the SP of a player. Our own choice. Cannot be negative|
 |`MonsterEffectChancePercent`|`int`|`100`|`false`|`50`|percent of the monster table's chances (slow, poison, stun, critical, piercing, SP drain) a monster's plain hit has; at 100 the value of the table is the percent of the hits. Our own choice. 0: none. Between 0 and 1000|
+|`MonsterHelpersPerFight`|`int`|`10`|`false`|`10`|the most helpers a monster with a summon number calls in one fight; only the first 3 for each life of the caller give experience, yang and items; 0 calls none (our choice)|
 |`MonsterSpDrainPercent`|`int`|`0`|`false`|`100`|above 0, the plain hit of a monster with SP drain also takes this percent of its damage from the SP of the player. Our own addition, off by default. The other drain (each hit a player lands on such a monster costs him the table's value in SP) is always on. Cannot be negative|
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
@@ -393,6 +394,8 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 
 The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
 
+The test of the first horse is a quest, `quests/shipped/horse.quest`: the level, the monster, how many, the minutes, the price and the hours of the wait stand there and no longer here (`FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are not read, and the start says so when one is set). To change them, copy the file to `quests/horse.quest` and change the copy ([Writing a quest](../Guides/writing-quests.md)). A realm that gave the Stable Boy another number (`StableBoyVnum`) writes it there too. In `Game:Quests:Off`, `horse` is this test and `stable` is the ticket and the revival.
+
 |Name|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
 |`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
@@ -404,12 +407,6 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|
 |`TicketPrice`|`int`|`2000`|`false`|`Game:Horse:TicketPrice=2000`|yang for one ticket|
 |`TicketSeconds`|`int`|`600`|`false`|`Game:Horse:TicketSeconds=600`|seconds a ticket lasts from the hire|
-|`FirstLevel`|`int`|`25`|`false`|`Game:Horse:FirstLevel=25`|the character level from which the Stable Boy offers the test of the first horse|
-|`FirstTestMonster`|`uint`|`503`|`false`|`Game:Horse:FirstTestMonster=503`|the monster of the test (Savage Archer); only the player's own kills count, a party member's do not|
-|`FirstTestKills`|`int`|`20`|`false`|`Game:Horse:FirstTestKills=20`|kills of that monster the test asks for|
-|`FirstTestMinutes`|`int`|`30`|`false`|`Game:Horse:FirstTestMinutes=30`|minutes to do them in, counted from the start of the test (a saved time, a logout does not stop it)|
-|`FirstPrice`|`int`|`100000`|`false`|`Game:Horse:FirstPrice=100000`|yang taken when the test is passed and the seal is ordered; there is no medal|
-|`SealHours`|`int`|`24`|`false`|`Game:Horse:SealHours=24`|hours the Stable Boy needs to make the seal; ready or not, the seal waits for room in the bag|
 |`NameItem`|`uint`|`39034`|`false`|`Game:Horse:NameItem=39034`|the item that names the horse (Horse Sugar); a number that is not in the item table is logged at the start|
 |`NameDays`|`int`|`30`|`false`|`Game:Horse:NameDays=30`|real days a name lasts, 1 to 365; a new name costs another item and starts them again|
 |`MedalItem`|`uint`|`50050`|`false`|`Game:Horse:MedalItem=50050`|the Horse Medal the steps of the horse's levels look for and take (`horse_tests.json`)|

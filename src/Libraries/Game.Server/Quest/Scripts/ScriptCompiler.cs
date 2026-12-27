@@ -26,7 +26,7 @@ internal sealed partial class ScriptCompiler
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "not", "and", "or", "is",
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
         "title", "counter", "letter",
     };
@@ -475,11 +475,11 @@ internal sealed partial class ScriptCompiler
         return Known(_items, name, "item") is [var one] ? one : throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is another item for each class: it can be given or worn, not {what}.");
     }
 
-    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, <c>saved ready_at time</c>, each with <c>was old_name</c></summary>
+    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, <c>saved ready_at time</c>, <c>saved paid yang</c>, each with <c>was old_name</c></summary>
     private void Saved(Words w)
     {
         var name = NewName(w, "the saved variable");
-        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no', 'one of ...' or 'time')");
+        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no', 'one of ...', 'time' or 'yang')");
         switch (kind.Text)
         {
             case "number":
@@ -491,6 +491,9 @@ internal sealed partial class ScriptCompiler
                 break;
             case "time":
                 _saved[name.Text] = new ScriptVariable(name.Text, 0, int.MaxValue, null) { Time = true };
+                break;
+            case "yang":
+                _saved[name.Text] = new ScriptVariable(name.Text, 0, int.MaxValue, null) { Yang = true };
                 break;
             case "yes":
                 w.Need("or");
@@ -513,7 +516,7 @@ internal sealed partial class ScriptCompiler
                 _saved[name.Text] = new ScriptVariable(name.Text, 0, words.Values.Max(), words);
                 break;
             default:
-                throw Unknown(kind, ["number", "yes", "one", "time"], "a saved variable holds 'number 0 to 9', 'yes or no', 'one of first = 1, second = 2', or 'time'.");
+                throw Unknown(kind, ["number", "yes", "one", "time", "yang"], "a saved variable holds 'number 0 to 9', 'yes or no', 'one of first = 1, second = 2', 'time' or 'yang'.");
         }
 
         if (w.Take("was")) Was(w, name.Text, _flagWas);
@@ -687,7 +690,8 @@ internal sealed partial class ScriptCompiler
                 var count = w.Number("how many", 1, 10_000);
                 var monster = w.Next("the name of the monster");
                 goal = new ScriptGoal(GoalKind.Kill, name.Text, count, Known(_monsters, monster, "monster"), [], "") { Levels = _byLevel.GetValueOrDefault(monster.Text) ?? [] };
-                if (w.Take("with"))
+                if (w.Take("alone")) goal = goal with { Alone = true };
+                else if (w.Take("with"))
                 {
                     w.Need("party");
                     w.Need("of");

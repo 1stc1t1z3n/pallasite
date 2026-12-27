@@ -111,6 +111,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     public int Kills => _kills;
 
+    public int PhasesOver { get; private set; }
+
     public int DeathsOf(uint character) => _deaths.GetValueOrDefault(character);
 
     public int ExperiencePercentOf(MonsterEntity monster) => monster.HelpPercent ?? File.ExperiencePercent; // a mark on the monster: Die takes it out of the run's sets before the experience is given
@@ -125,7 +127,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             (_lines[monster.Line - 1].Since, _lines[monster.Line - 1].Wait) = (_now, File.PhaseList[Phase].Spawn![monster.Line - 1].BackAfterSeconds!.Value);
         if (_first.Remove(monster) && _true is { } real && real.Monster != monster) _falseFell = true; // only noted: Step says it
         Untrack(monster);
-        if (!_summoned.Remove(monster)) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
+        if (!_summoned.Remove(monster) && !monster.NoKill) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
     }
 
     /// <summary>
@@ -143,6 +145,29 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
+    public void Reborn(MonsterEntity dead, MonsterEntity next)
+    {
+        if (!_alive.Contains(dead)) return;
+        Track(next);
+        // next takes the place of dead in all the phase waits for: the first of the phase, the true one, a spawn line that comes back
+        if (_first.Contains(dead)) _first.Add(next);
+        if (_true is { } real && real.Monster == dead)
+        {
+            _true = (next, real.Place);
+            _first.Remove(dead); // or its death would read as a false one falling
+        }
+
+        if (dead.Line > 0)
+        {
+            next.Line = dead.Line;
+            _lines[dead.Line - 1].Alive++;
+        }
+
+        if (!_summoned.Contains(dead)) return;
+        _summoned.Add(next);
+        (next.NoLoot, next.HelpPercent) = (true, dead.HelpPercent);
+    }
+
     public bool MayCall(int count) => _alive.Count + count <= MostAtOnce;
 
     public void Called(MonsterEntity monster)
@@ -150,6 +175,9 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         Track(monster);
         _summoned.Add(monster);
         (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent);
+        if (monster.Line == 0) return;
+        _lines[monster.Line - 1].Alive++; // one revived takes back the place of the dead one on its spawn line: nothing comes back while it stands
+        (_lines[monster.Line - 1].Wait, _lines[monster.Line - 1].Held) = (0, 0);
     }
 
     public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
@@ -281,6 +309,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()
     {
+        PhasesOver++;
         var need = Math.Max(1, _life * WorkPercent / 100); // what a phase asks of one character: a small share of the life of its monsters
         foreach (var place in world.PlacesOn(Copy))
         {

@@ -304,10 +304,12 @@ public partial class World : IWorld
         // the keys of a dungeon: with nobody holding one this is the whole of it
         SweepKeys();
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
+        if (_copies.Count > 0) (_quiz ??= _serviceProvider.GetService<Quiz.QuizService>())?.Update();
         if (_copies.Count > 0) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
     }
 
     private Marriages.MarriageService? _weddings;
+    private Quiz.QuizService? _quiz;
 
     private DungeonManager? _dungeonManager;
     private bool _dungeonManagerLooked;

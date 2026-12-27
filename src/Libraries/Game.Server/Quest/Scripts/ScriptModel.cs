@@ -101,6 +101,15 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
     /// <summary>The yang that is taken in the same unit</summary>
     public uint Cost { get; init; }
 
+    /// <summary>The horse he gets with it, by its level; who has as good a one keeps his. 0: none</summary>
+    public byte Horse { get; init; }
+
+    /// <summary>The saved yang (<see cref="ScriptVariable.Yang"/>) that goes back to him in the same unit</summary>
+    public string? GivesBack { get; init; }
+
+    /// <summary>After its <c>go</c>, what the same person says in the step it went to</summary>
+    public bool Talks { get; init; }
+
     /// <summary>What is added to the numbers of the server, in the unit of the payment</summary>
     public (string Number, int By)[] Adds { get; init; } = [];
 
@@ -126,6 +135,9 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
     /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
     public int Party { get; init; }
 
+    /// <summary>For a hunt: only what he brought down himself counts, and not what his party did</summary>
+    public bool Alone { get; init; }
+
     /// <summary>For a duel: the lowest level of the other one, and whether he must be of another account</summary>
     public int OtherLevel { get; init; }
 
@@ -150,6 +162,9 @@ internal sealed class ScriptStep
     /// <summary>The time the step lasts, or null</summary>
     public ScriptLimit? Limit { get; set; }
 
+    /// <summary><c>on counted</c>, by the hunt that rose: it only says things</summary>
+    public Dictionary<string, Act[]> Counted { get; } = new(StringComparer.Ordinal);
+
     public Act[]? Done { get; set; }
     public Act[]? PathChosen { get; set; }
 
@@ -173,6 +188,9 @@ internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDi
 
     /// <summary>The end of a <c>limit</c>: the step sets it, and no event does</summary>
     public bool Limit { get; init; }
+
+    /// <summary>The yang that a <c>take ... into</c> took from him, for a <c>give back</c>: nothing else sets it, so what goes back was his</summary>
+    public bool Yang { get; init; }
 }
 
 /// <summary>A number of the whole server, or of a kingdom when its name ends in <c>{kingdom}</c> (<see cref="ServerFlags"/>)</summary>

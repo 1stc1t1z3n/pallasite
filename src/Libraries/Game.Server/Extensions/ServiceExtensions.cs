@@ -45,6 +45,13 @@ public static class ServiceExtensions
             {
                 if (section?[key] is not null) log?.LogWarning("Game:Special:{Key} is no longer read: write the item in Game:Special:Kinds with its Effect (docs/docs/Configuration/game.md)", key);
             }
+
+            // the numbers of the first horse's test stand in its script
+            var horse = provider.GetService<IConfiguration>()?.GetSection("Game:Horse");
+            foreach (var key in (string[])["FirstLevel", "FirstTestMonster", "FirstTestKills", "FirstTestMinutes", "FirstPrice", "SealHours"])
+            {
+                if (horse?[key] is not null) log?.LogWarning("Game:Horse:{Key} is no longer read: copy quests/shipped/horse.quest to quests/ and change the number there (docs/docs/Configuration/game.md)", key);
+            }
         });
         services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
@@ -84,7 +91,7 @@ public static class ServiceExtensions
                 "Game:Battle:MaxKnockbackUnits and MaxKnockbackMonsterUnits must be between 100 and 2500")
             .Validate(o => o.Battle.AttackAbuseMargin >= 0, "Game:Battle:AttackAbuseMargin cannot be negative")
             .Validate(o => o.Battle is { ManaBurnPercent: >= 0, KillRecoverPercent: >= 0, HitSpRecover: >= 0, ReflectPercent: >= 0 }, "Game:Battle:ManaBurnPercent, KillRecoverPercent, HitSpRecover and ReflectPercent cannot be negative")
-            .Validate(o => o.Battle is { MonsterEffectChancePercent: >= 0 and <= 1000, MonsterSpDrainPercent: >= 0 }, "Game:Battle:MonsterEffectChancePercent must be between 0 and 1000, MonsterSpDrainPercent cannot be negative")
+            .Validate(o => o.Battle is { MonsterEffectChancePercent: >= 0 and <= 1000, MonsterSpDrainPercent: >= 0, MonsterHelpersPerFight: >= 0 }, "Game:Battle:MonsterEffectChancePercent must be between 0 and 1000, MonsterSpDrainPercent and MonsterHelpersPerFight cannot be negative")
             .Validate(o => o.Battle is { MonsterStunRestSeconds: >= 0 and <= 60 }, "Game:Battle:MonsterStunRestSeconds must be between 0 and 60")
             .Validate(o => o.Battle.FastAttacksToKick >= 0, "Game:Battle:FastAttacksToKick cannot be negative")
             .Validate(o => o.Battle is { BerserkDamageTakenPercent: >= 0 and <= 200, FearPercent: >= 0 and <= 80 }, "Game:Battle:BerserkDamageTakenPercent is 0 to 200 and FearPercent 0 to 80")

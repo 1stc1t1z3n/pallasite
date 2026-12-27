@@ -345,6 +345,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
+            if (dungeon.Entry.Guard is { } spot) CheckGround(guardMap, Corner(guardMap, spot.X, spot.Y), dungeon, "entry.guard");
             if (dungeon.SharedFloor is { } shared)
             {
                 CheckGround(guardMap, Corner(guardMap, shared.X, shared.Y), dungeon, "sharedFloor");
@@ -439,11 +440,13 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         loaded.GetMapByName(name) as Map ??
         throw new FatalLoadException($"dungeons/{dungeon.Id}: {what} {name} is not a map of this process (the places live in its memory)");
 
-    /// <summary>Where, around a point, the member of this slot stands: one or two paces from the others (a pace is 100 units), on ground that can be walked. Slot 0 stands on the point</summary>
+    /// <summary>Where, around a point, the member of this slot stands: one to three paces from the others (a pace is 100 units), a place each for 33, on ground that can be walked. Slot 0 stands on the point</summary>
     private static readonly (int X, int Y)[] Around =
     [
         (0, 0), (100, 0), (-100, 0), (0, 100), (0, -100), (100, 100), (-100, 100), (100, -100), (-100, -100),
         (200, 0), (-200, 0), (0, 200), (0, -200), (200, 200), (-200, 200), (200, -200), (-200, -200),
+        (300, 0), (-300, 0), (0, 300), (0, -300), (300, 100), (-300, 100), (300, -100), (-300, -100),
+        (100, 300), (-100, 300), (100, -300), (-100, -300), (300, 300), (-300, 300), (300, -300), (-300, -300),
     ];
 
     private const EMapAttributes Walls = EMapAttributes.BLOCK | EMapAttributes.OBJECT;
@@ -501,7 +504,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         // the NPC of a rest phase inside the copy, else the guard of a dungeon
         var resting = entity.Map is Map { Rules: DungeonRun run } && ReferenceEquals(run.GoOnNpc, npc) ? run : null;
         DungeonFile? dungeon = null;
-        if (resting is null && !_byNpc.TryGetValue(npc.EntityClass, out dungeon)) return false;
+        if (resting is null && (!_byNpc.TryGetValue(npc.EntityClass, out dungeon) || !StandsAsGuard(dungeon, npc))) return false;
         if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange)
         {
             entity.SendText(Texts.Dungeons.GuardFar);
@@ -515,6 +518,20 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return Task.CompletedTask;
         });
         return true;
+    }
+
+    /// <summary>
+    /// Whether this NPC is the guard of the dungeon and not only one of the same vnum: on the guard's map (near <c>entry.guard</c>, when the file
+    /// says where), or inside a copy of this dungeon, where it is the way out. Elsewhere the click belongs to whoever else talks with that NPC
+    /// </summary>
+    private static bool StandsAsGuard(DungeonFile dungeon, IEntity npc)
+    {
+        if (npc.Map is not Map map) return false;
+        if (map.IsCopy) return map.Rules is DungeonRun run && run.File == dungeon;
+        if (!string.Equals(map.Name, dungeon.GuardMap, StringComparison.OrdinalIgnoreCase)) return false;
+        if (dungeon.Entry.Guard is not { } at) return true;
+        var (x, y) = Corner(map, at.X, at.Y);
+        return Math.Abs(npc.PositionX - x) <= GuardRange && Math.Abs(npc.PositionY - y) <= GuardRange;
     }
 
     private Task RunOnTheTickAsync(Func<Task> work) => simulation is null ? work() : simulation.RunAsync(work);
@@ -640,6 +657,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         copy.IdleLimit = TimeSpan.FromSeconds(options.Value.Dungeons.EmptySeconds);
+        copy.Horses = !dungeon.NoHorses; // before the places: a rider who takes one stays in the saddle
         var entry = Corner(copy, dungeon.Entry.X, dungeon.Entry.Y);
         var exitMap = (Map)real.GetMapByName(dungeon.Exit.Map)!;
         var exit = Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y);
@@ -676,6 +694,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             var slot = member.CopyPlace?.Slot ?? 0;
             var at = Spread(copy, entry, slot);
+            // one who goes up dead stands up there with the life of a restart (death does not travel), so this death is paid here, once
+            member.SettleDeathLoss();
             member.EnterCopy(at.X, at.Y);
             if (member.WarpTo is null)
             {
@@ -730,6 +750,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         var entry = dungeon.Entry;
         var level = member.GetPoint(EPoint.LEVEL);
+        var deadToo = fromStone && dungeon.SharedFloor!.WholeFloor; // the whole floor takes its dead up
         if (level < entry.MinLevel || level > entry.MaxLevel)
         {
             leader.SendText(Texts.Dungeons.Level, member.Name, entry.MinLevel, entry.MaxLevel);
@@ -739,7 +760,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.TooFar, member.Name);
         }
-        else if (member.Dead)
+        else if (member.Dead && !deadToo)
         {
             leader.SendText(Texts.Dungeons.Dead, member.Name);
         }
@@ -752,11 +773,11 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.AlreadyIn, member.Name);
         }
-        else if (member.WhyNot(Activity.Dungeon) is not null || member.WarpTo is not null)
+        else if (member.WhyNot(Activity.Dungeon, deadToo: deadToo) is not null || member.WarpTo is not null)
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
-        else if (member.WhyNotTravel(afterFight: !fromStone, afterPlayerFight: fromStone) is { } why)
+        else if (member.WhyNotTravel(afterFight: !fromStone, afterPlayerFight: fromStone, deadToo: deadToo) is { } why)
         {
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does

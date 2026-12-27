@@ -273,8 +273,9 @@ public sealed class QuestPageTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/horse.json"] = TextsOf("horse") },
-            GameSettings = o => { o.Quests.RefuseBadTexts = true; o.Horse.FirstTestMonster = TestServer.WildDog; },
+            QuestTexts = new Dictionary<string, string> { ["shipped/horse.quest"] = Newcomer.Shipped("horse.quest").Replace("savage_archer = 503", $"savage_archer = {TestServer.WildDog}", StringComparison.Ordinal) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [20349],
         };
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("cavalo", "Cavalo", ct);
