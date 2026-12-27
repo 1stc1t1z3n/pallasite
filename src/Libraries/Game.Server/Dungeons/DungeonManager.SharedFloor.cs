@@ -37,15 +37,22 @@ internal sealed partial class DungeonManager
             if (at.Stone is { Dead: true } fallen)
             {
                 at.Stone = null;
-                at.Breaker = fallen.LastAttacker; // the last blow: one, whoever else hit it
+                at.Breaker = fallen.Slayer; // the last blow: one, whoever else hit it; nobody's when no player gave it
                 at.Rises = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(rules.AfterSeconds));
+                if (at.Breaker is { } by && rules.AfterSeconds > 0)
+                {
+                    // told at once, so nobody near is taken by surprise; who joins the party before it goes up goes too
+                    foreach (var member in GroupOf(by)) member.SendText(Texts.Dungeons.StoneRising, rules.AfterSeconds);
+                }
             }
 
             if (at.Breaker is { } breaker && ctx.ElapsedSince(at.Rises) >= TimeSpan.Zero)
             {
                 at.Breaker = null;
-                if (!Rise(at.File, breaker, ctx.Timestamp)) at.Sooner = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(rules.RetrySeconds));
+                if (NoFreeCopyFor(at.File, breaker, ctx.Timestamp)) at.Sooner = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(rules.RetrySeconds));
             }
+
+            if (at.Breaker is not null) continue; // the turns wait while a group is on its way up (a second fall would take its place)
 
             var due = false;
             var every = TimeSpan.FromSeconds(rules.EverySeconds);
@@ -53,33 +60,46 @@ internal sealed partial class DungeonManager
             else if (ctx.ElapsedSince(next) >= TimeSpan.Zero) (due, at.Next) = (true, clock.Advance(next, every));
             if (at.Sooner is { } sooner && ctx.ElapsedSince(sooner) >= TimeSpan.Zero) (due, at.Sooner) = (true, null);
 
-            // one stands at most, and none while a group is on its way up (a second fall would take its place)
-            if (!due || at.Breaker is not null || at.Stone is { Map: not null }) continue;
+            if (!due || at.Stone is { Map: not null }) continue; // one stands at most
             if (world is World.World real && real.GetMapByName(at.File.GuardMap) is Map map) at.Stone = map.SpawnMonster(rules.Stone, rules.X, rules.Y);
         }
     }
 
-    /// <summary>
-    /// The group of the breaker goes up: those of his party who could enter at the guard (level, near him, alive, free), or he alone. False: nobody
-    /// went, and they were told. No question, and the limits of copies of an account or an address do not count here
-    /// </summary>
-    private bool Rise(DungeonFile dungeon, PlayerEntity breaker, ServerTimestamp now)
+    /// <summary>The breaker and who is online of his party, now</summary>
+    private List<PlayerEntity> GroupOf(PlayerEntity breaker)
     {
         var real = (World.World)world;
-        if (breaker.LeftTheGame || real.GetMapByName(dungeon.GuardMap) is not Map map) return false;
-
         var group = new List<PlayerEntity> { breaker };
         foreach (var other in breaker.Party?.Members ?? [])
         {
             if (other.Id != breaker.Player.Id && real.GetPlayerByPid(other.Id) is PlayerEntity { LeftTheGame: false } online) group.Add(online);
         }
 
+        return group;
+    }
+
+    /// <summary>
+    /// The group of the breaker goes up: those of his party who could enter at the guard (level, near him, alive, free, no fresh fight with a
+    /// player), or he alone. No question, and the breaker need not be of the level to open the way for the others. True only when there was no free
+    /// copy, which brings the stone back early; whatever else keeps them down, the stone keeps its time
+    /// </summary>
+    private bool NoFreeCopyFor(DungeonFile dungeon, PlayerEntity breaker, ServerTimestamp now)
+    {
+        var real = (World.World)world;
+        if (breaker.LeftTheGame || real.GetMapByName(dungeon.GuardMap) is not Map map) return false;
+
+        var group = GroupOf(breaker);
         var going = group.Where(m => m.MayEnter(dungeon.Map) && Ready(real, m, breaker, map, dungeon, fromStone: true)).Take(dungeon.Entry.MaxPlayers).ToList();
-        if (going.Count < dungeon.Entry.MinPlayers) breaker.SendText(Texts.Dungeons.Members, dungeon.Entry.MinPlayers, dungeon.Entry.MaxPlayers);
-        else if (Go(breaker, dungeon, going, now)) return true;
+        if (going.Count < dungeon.Entry.MinPlayers)
+        {
+            breaker.SendText(Texts.Dungeons.Members, dungeon.Entry.MinPlayers, dungeon.Entry.MaxPlayers);
+            return false;
+        }
+
+        if (TooManyRuns(breaker) || Go(breaker, dungeon, going, now)) return false;
 
         foreach (var member in group) member.SendText(Texts.Dungeons.StoneSooner, dungeon.SharedFloor!.RetrySeconds);
-        return false;
+        return true;
     }
 
     /// <summary>The guard of a shared floor lets nobody in: the stone is the way up</summary>

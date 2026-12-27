@@ -51,6 +51,9 @@ public static partial class Texts
         public static readonly Text StoneSooner = new("dungeon.stone-sooner",
             "A pedra volta dentro de {0} segundos.", "The stone is back in {0} seconds.");
 
+        public static readonly Text StoneRising = new("dungeon.stone-rising",
+            "O vosso grupo sobe dentro de {0} segundos.", "Your group goes up in {0} seconds.");
+
         public static readonly Text TooSoon = new("dungeon.too-soon",
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 

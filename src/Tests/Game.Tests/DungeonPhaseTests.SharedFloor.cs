@@ -51,6 +51,7 @@ public sealed partial class DungeonPhaseTests
     private PlayerEntity OnTheFloor(int level = 10)
     {
         var player = Player(Floor1, level, enter: false);
+        player.Health = 10_000; // a hit does not kill
         (player.PositionX, player.PositionY) = Corner(Floor1, 500, 500);
         return player;
     }
@@ -143,14 +144,68 @@ public sealed partial class DungeonPhaseTests
     }
 
     [Theory]
-    [InlineData("full")] // every copy is taken
-    [InlineData("alone")] // too few of the group
-    public void WhenNobodyCanGoUp_TheyAreTold_AndTheStoneIsBackSooner(string why)
+    [InlineData("breaker", false, true)] // another player hit the one who breaks it
+    [InlineData("member", true, false)]
+    [InlineData("dealt", true, false)] // a member who hit another player
+    [InlineData("monster", true, true)] // a monster holds nobody
+    public void AHitBetweenPlayers_HoldsThatOneBack(string who, bool breakerGoes, bool memberGoes)
     {
         var (manager, _) = SharedDungeon();
-        if (why == "full") _tick.Get<IOptions<GameOptions>>().Value.Dungeons.MaxCopies = 0;
-        else (manager, _) = (NewManager(DungeonFile.Parse("cave.json", File(Shared).Replace("\"minPlayers\": 1", "\"minPlayers\": 3"))), default(DungeonFile));
-        if (why != "full") { foreach (var old in Standing()) old.Die(); Turn(manager); }
+        var (breaker, member, stranger) = (OnTheFloor(30), OnTheFloor(30), OnTheFloor(30)); // above the level that is protected at home
+        stranger.Empire = Pallasite.API.Game.Types.EEmpire.JINNO; // players of another kingdom may hit and be hit
+        Join(breaker, member);
+        var stone = Standing().Single();
+        if (who == "breaker") breaker.Damage(stranger, EDamageType.NORMAL, 1).Should().NotBe(-1, "setup");
+        if (who == "member") member.Damage(stranger, EDamageType.NORMAL, 1);
+        if (who == "dealt") stranger.Damage(member, EDamageType.NORMAL, 1);
+        if (who == "monster") (breaker.Damage(stone, EDamageType.NORMAL, 1), member.Damage(stone, EDamageType.NORMAL, 1)).Should().NotBe((-1, -1));
+
+        Break(stone, breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        (breaker.WarpTo is not null, member.WarpTo is not null).Should().Be((breakerGoes, memberGoes));
+    }
+
+    [Fact]
+    public void WhenTheStoneFalls_TheGroupIsToldAtOnce_ThatItGoesUp()
+    {
+        var (manager, _) = SharedDungeon();
+        var (breaker, friend, stranger) = (OnTheFloor(), OnTheFloor(), OnTheFloor());
+        Join(breaker, friend);
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.StoneRising, 6)).Should().BeTrue();
+        ToldExactly(friend, Said(friend, Texts.Dungeons.StoneRising, 6)).Should().BeTrue();
+        ToldExactly(stranger, Said(stranger, Texts.Dungeons.StoneRising, 6)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("command")] // what /kill does
+    [InlineData("monster")]
+    public void AStone_BrokenByNoPlayer_TakesNobodyUp(string by)
+    {
+        var (manager, _) = SharedDungeon();
+        var player = OnTheFloor();
+        var stone = Standing().Single();
+        stone.Damage(player, EDamageType.NORMAL, 1); // a player had hit it before
+
+        if (by == "command") stone.Die();
+        else stone.Damage(Floor1.SpawnMonster(42, 500, 500)!, EDamageType.NORMAL, 1_000_000);
+        stone.Dead.Should().BeTrue();
+        Turn(manager);
+        Turn(manager, 6_100);
+
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void WhenNoCopyIsFree_TheyAreTold_AndTheStoneIsBackSooner()
+    {
+        var (manager, _) = SharedDungeon();
+        _tick.Get<IOptions<GameOptions>>().Value.Dungeons.MaxCopies = 0;
         var (breaker, friend) = (OnTheFloor(), OnTheFloor());
         Join(breaker, friend);
 
@@ -158,12 +213,70 @@ public sealed partial class DungeonPhaseTests
         Turn(manager);
         Turn(manager, 6_100);
 
-        _tick.World.Copies.Should().BeEmpty();
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.NoFreeCopy)).Should().BeTrue();
         ToldExactly(friend, Said(friend, Texts.Dungeons.StoneSooner, 20)).Should().BeTrue();
-        ToldExactly(breaker, why == "full" ? Said(breaker, Texts.Dungeons.NoFreeCopy) : Said(breaker, Texts.Dungeons.Members, 3, 4)).Should().BeTrue();
         Turn(manager, 18_000);
         Standing().Should().BeEmpty();
         Turn(manager, 3_000);
+        Standing().Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("few")]
+    [InlineData("left")] // the breaker left the game
+    [InlineData("level")] // nobody of the level
+    [InlineData("account")]
+    [InlineData("address")]
+    public void WhenNobodyGoesUp_ForAnotherReason_TheStoneKeepsItsTime(string why)
+    {
+        var (manager, _) = SharedDungeon();
+        var options = _tick.Get<IOptions<GameOptions>>().Value.Dungeons;
+        if (why == "few") manager = NewManager(DungeonFile.Parse("cave.json", File(Shared).Replace("\"minPlayers\": 1", "\"minPlayers\": 3")));
+        if (why == "account") options.MaxLivePerAccount = 0; // as one who has as many runs as he may
+        if (why == "address")
+        {
+            (options.MaxLivePerAccount, options.MaxLivePerAddress) = (10, 1);
+            manager = NewManager(DungeonFile.Parse("cave.json", File(Shared).Replace("\"everySeconds\": 100, \"retrySeconds\": 20", "\"everySeconds\": 10, \"retrySeconds\": 2")));
+            foreach (var old in Standing()) old.Die();
+            Turn(manager);
+            Break(Standing().Single(), OnTheFloor()); // one run from this address
+            Turn(manager);
+            Turn(manager, 6_100);
+            Turn(manager, 4_000);
+        }
+
+        if (why == "few") { foreach (var old in Standing()) old.Die(); Turn(manager); }
+        var copies = _tick.World.Copies.Count;
+        var breaker = OnTheFloor(why == "level" ? 1 : 10);
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        breaker.LeftTheGame = why == "left";
+        Turn(manager, 6_100);
+
+        _tick.World.Copies.Should().HaveCount(copies);
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.StoneSooner, why == "address" ? 2 : 20)).Should().BeFalse();
+        if (why is "account" or "address") ToldExactly(breaker, Said(breaker, Texts.Dungeons.TooManyOpen)).Should().BeTrue();
+        if (why == "address") return; // its clock is 10 s: the turns above already show it
+        Turn(manager, 25_000);
+        Standing().Should().BeEmpty("not the time of a full ceiling");
+        Turn(manager, 70_000);
+        Standing().Should().ContainSingle();
+    }
+
+    [Fact]
+    public void ATurnOfTheClock_WhileAGroupWaitsToGoUp_IsNotLost()
+    {
+        var (manager, _) = SharedDungeon();
+        var breaker = OnTheFloor();
+        Turn(manager, 97_000);
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        Turn(manager, 3_100); // the turn at 100 s, before the group goes up
+        Turn(manager, 3_100);
+
+        Turn(manager);
+
         Standing().Should().ContainSingle();
     }
 

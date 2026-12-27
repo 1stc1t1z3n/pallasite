@@ -592,19 +592,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         var account = leader.Connection.AccountId ?? Guid.Empty;
-        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
-        {
-            leader.SendText(Texts.Dungeons.TooManyOpen);
-            return false;
-        }
-
-        var address = AddressOf(leader.Connection.RemoteIpAddress);
-        var perAddress = options.Value.Dungeons.MaxLivePerAddress;
-        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
-        {
-            leader.SendText(Texts.Dungeons.TooManyOpen);
-            return false;
-        }
+        if (TooManyRuns(leader)) return false;
 
         var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
         if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
@@ -614,6 +602,27 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         return true;
+    }
+
+    /// <summary>The live copies of an account and of an address, at the guard and at a stone: true, and the leader is told, when he has as many as he may</summary>
+    private bool TooManyRuns(PlayerEntity leader)
+    {
+        var account = leader.Connection.AccountId ?? Guid.Empty;
+        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return true;
+        }
+
+        var address = AddressOf(leader.Connection.RemoteIpAddress);
+        var perAddress = options.Value.Dungeons.MaxLivePerAddress;
+        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
@@ -747,7 +756,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
-        else if (member.WhyNotTravel(afterFight: !fromStone) is { } why)
+        else if (member.WhyNotTravel(afterFight: !fromStone, afterPlayerFight: fromStone) is { } why)
         {
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
