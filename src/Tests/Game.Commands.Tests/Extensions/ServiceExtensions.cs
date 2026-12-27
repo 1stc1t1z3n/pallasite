@@ -15,6 +15,7 @@ public static class ServiceExtensions
             logging.AddSerilog(new LoggerConfiguration()
                 .WriteTo.Console()
                 .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Query", LogEventLevel.Warning)
+                .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
                 .CreateLogger());
         });
         return services;

@@ -33,6 +33,7 @@ public class AccountManagerTests : IClassFixture<RedisFixture>, IClassFixture<Da
                 .ClearProviders()
                 .AddSerilog(new LoggerConfiguration()
                     .WriteTo.Console()
+                    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", Serilog.Events.LogEventLevel.Warning)
                     .CreateLogger()))
             .AddAuthDatabase()
             .AddPallasiteCaching()
