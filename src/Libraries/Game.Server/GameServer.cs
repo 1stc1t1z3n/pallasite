@@ -22,7 +22,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     public static readonly Meter Meter = new Meter("Pallasite:Game");
 
     /// <summary>The server the gauges read: the one running (a test that builds several reads the latest)</summary>
-    private static GameServer? _live;
+    private static volatile GameServer? _live;
 
     // once for the process: a gauge is never removed, and one that reads an instance would keep it, with its world, for ever
     static GameServer()
@@ -146,6 +146,10 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         Scope.ServiceProvider.GetService<Quest.QuestBinding>()?.Set(); // the market's end job looks at the bound items from now on
 
         await _world.InitAsync();
+
+        // the periods of the configuration begin and end by themselves from here on; a drop of an unknown item stops the start
+        Scope.ServiceProvider.GetService<Periods.EventPeriods>()?.Start(_world,
+            Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>(), Scope.ServiceProvider.GetRequiredService<IItemManager>());
 
         // Register all default commands
         _commandManager.Register("Pallasite.Game.Commands", Assembly.GetExecutingAssembly());

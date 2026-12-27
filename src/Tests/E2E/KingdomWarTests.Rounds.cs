@@ -1,5 +1,8 @@
 using AwesomeAssertions;
+using Pallasite.API.Core.Timekeeping;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.Game;
 using Pallasite.Game.World.Entities;
@@ -69,7 +72,8 @@ public partial class KingdomWarTests
 
             // who is out hits nobody and nothing while he waits to be moved
             var monster = War(server).Current!.LandMonsters[0].Monster!; // on the map at the end of this tick
-            Of(server, Blue).Damage(Of(server, Red), EDamageType.NORMAL, 100).Should().BeGreaterThan(0, "the two left fight on");
+            Of(server, Yellow).Damage(Of(server, Red), EDamageType.NORMAL, 100).Should().BeGreaterThan(0, "the two left fight on");
+            Of(server, Blue).Damage(Of(server, Red), EDamageType.NORMAL, 100).Should().Be(-1, "who is out is no victim");
             Of(server, Red).Damage(Of(server, Blue), EDamageType.NORMAL, 100).Should().Be(-1);
             monster.Damage(Of(server, Blue), EDamageType.NORMAL, 100).Should().Be(-1);
             Of(server, Blue).CanHurt(monster).Should().BeFalse();
@@ -77,6 +81,98 @@ public partial class KingdomWarTests
         await SaidAsync(red, Pt(Texts.KingdomWar.RoundLost, "Jinno"), ct);
         await server.FollowWarpAsync("guerreiro3", blue, Blue, ct);
         await server.WaitOnTheTickAsync(() => Of(server, Blue).Map!.Name == TestServer.MapName, "moved away", ct);
+    }
+
+    [Fact]
+    public async Task WhoIsOutAndWaitsToBeMoved_CannotBeHit_AndHisFallCountsNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        var red = await EnterAsync(server, Red, ct);
+        var yellow = await EnterAsync(server, Yellow, ct, kingdom: EEmpire.CHUNJO);
+        var npc = await AdministratorAsync(server, Red, ct);
+        await GoInAsync(server, red, Red, npc, ct);
+        await GoInAsync(server, yellow, Yellow, npc, ct);
+        // more than one tick moves
+        var blue = new List<(HeadlessClient Bot, string Name)>();
+        for (var i = 0; i < Pallasite.Game.Quiz.QuizService.MovedPerTick + 2; i++)
+        {
+            var bot = await EnterAsync(server, "Azul" + i, ct, kingdom: EEmpire.JINNO);
+            await GoInAsync(server, bot, "Azul" + i, npc, ct);
+            blue.Add((bot, "Azul" + i));
+        }
+
+        await OnTheLandAsync(server, EEmpire.SHINSOO, ct, (red, Red));
+        await OnTheLandAsync(server, EEmpire.CHUNJO, ct, (yellow, Yellow));
+        await OnTheLandAsync(server, EEmpire.JINNO, ct, [.. blue]);
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 1, "round one", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var war = War(server);
+            var run = war.Current!;
+            Kill(server, Red, Yellow);
+            Kill(server, Yellow, Red);
+            war.EndRoundOne(run);
+            run.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
+            war.Update(); // one tick's move
+            run.Round.Should().Be(2);
+            var waiting = blue.Select(b => Of(server, b.Name)).Where(p => p.Map == run.Land && p.WarpTo is null).ToList();
+            waiting.Should().NotBeEmpty("a tick moves no more than that");
+
+            var victim = waiting[0];
+            victim.EndReviveProtection();
+            var pvp = server.Services.GetRequiredService<PvpManager>();
+            pvp.CanAttack(Of(server, Red), victim).Should().BeFalse("who is out is no victim");
+            pvp.CanAttack(victim, Of(server, Red)).Should().BeFalse();
+            victim.Damage(Of(server, Red), EDamageType.NORMAL, 1_000_000).Should().Be(-1);
+            victim.Dead.Should().BeFalse();
+            PointsOf(server, EEmpire.SHINSOO).Should().Be(0);
+        });
+
+        foreach (var (bot, _) in blue) await bot.DisposeAsync();
+        await red.DisposeAsync();
+        await yellow.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task WhoIsOut_LosesNothingToAMonster_AndAPoisonFromBeforeDoesNoMoreAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await ThreeOnTheLandAsync(server, ct);
+        await using var one = red;
+        await using var two = yellow;
+        await using var three = blue;
+
+        await server.OnTheTickAsync(() =>
+        {
+            var war = War(server);
+            var run = war.Current!;
+            var (striker, out_) = (Of(server, Red), Of(server, Blue));
+            out_.EndReviveProtection();
+            out_.SetPoint(EPoint.EXPERIENCE, 100);
+            out_.StartDamageOverTime(EDamageType.POISON, striker, 50, 10, TimeSpan.FromSeconds(1)).Should().BeTrue();
+            var poisonTick = new TickContext(server.Services.GetRequiredService<ServerClock>(), TimeSpan.FromSeconds(1), default);
+            var health = out_.Health;
+            out_.UpdateStatus(poisonTick);
+            out_.Health.Should().BeLessThan(health, "it works while he is in");
+            Kill(server, Red, Yellow);
+            Kill(server, Yellow, Red);
+            war.EndRoundOne(run);
+            run.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
+
+            health = out_.Health;
+            out_.UpdateStatus(poisonTick);
+            out_.Health.Should().Be(health, "a poison of before does nothing to one who is out");
+
+            out_.Damage(run.LandMonsters[0].Monster!, EDamageType.NORMAL, 1_000_000);
+            out_.Dead.Should().BeTrue("a monster still fells him");
+            out_.GetPoint(EPoint.EXPERIENCE).Should().Be(100);
+            run.Scores.Should().BeEmpty();
+        });
     }
 
     [Fact]
@@ -216,16 +312,22 @@ public partial class KingdomWarTests
             clock.Advance(TimeSpan.FromSeconds(1));
             Kill(server, Blue, Yellow); // as many as Chunjo, later (no third fall for anybody)
             (PointsOf(server, EEmpire.CHUNJO), PointsOf(server, EEmpire.JINNO)).Should().Be((1, 1));
-            clock.Advance(TimeSpan.FromMinutes(21));
         });
-        await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 2, "round two", ct);
+
+        // the round's end and the blow in one step of the tick: at the next one the kingdom that is out begins to be moved
         await server.OnTheTickAsync(() =>
         {
-            War(server).Current!.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
+            clock.Advance(TimeSpan.FromMinutes(21));
+            War(server).Update();
+            var run = War(server).Current!;
+            run.Round.Should().Be(2);
+            run.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
             // Jinno is out: a blow of one of its fighters who is not yet moved away counts for nobody
             Of(server, Yellow).Damage(Of(server, Blue), EDamageType.NORMAL, 1_000_000);
-            War(server).Current!.Scores.Should().BeEmpty();
+            run.Scores.Should().BeEmpty();
         });
+        await server.FollowWarpAsync("guerreiro3", blue, Blue, ct);
+        await server.WaitOnTheTickAsync(() => Of(server, Blue).Map!.Name == TestServer.MapName, "moved away, and home", ct);
         server.Logs.Should().ContainSingle(l => l.Contains("round 1 ends", StringComparison.Ordinal));
     }
 }

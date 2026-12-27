@@ -125,7 +125,7 @@ Section: `Game:Death`. The experience a death by a monster takes when the charac
 |`Bands`|list|empty (the classic bands)|`false`|`[{"From":10,"Percent":4}]`|the share of the experience the next level needs that a death takes, from each level on. Empty: the classic bands, 4 % from level 10, 3 % from 28, 2 % from 45, 1 % from 63. What you write replaces them (it does not add to them). `From` 1 to 250, `Percent` 0 to 100|
 |`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
 |`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
-|`HalfLossItems`|list of item numbers|empty|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. Each number from 1, up to 100 items|
+|`HalfLossItems`|list of item numbers|empty (then `[70012]`, the Goddess Tear)|`false`|`[72001]`|A worn item of this list (in one of the two special places) halves the experience a death takes, after the cap. It is not used up. A list replaces the classic one. Each number from 1, up to 100 items|
 
 #### Items lost with a negative rank
 
@@ -136,7 +136,7 @@ Section: `Game:Death:Items`. A death may leave items of a character with a negat
 |`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes items|
 |`MinLevel`|`int`|`50`|`false`|`50`|Nothing is lost below this level. 1 to 250|
 |`Bands`|list|empty (the four ranks of the public wiki)|`false`|`[{"AtOrBelow":-1,"BagPercent":12.5,"BagItems":3,"WornPercent":2,"WornItems":1}]`|From which rank points down (as the client shows them, -20000 to -1) which chances and limits count. `BagPercent` and `WornPercent` 0 to 100, decimals allowed; a roll that wins takes 1 to `BagItems` (0 to 200) or 1 to `WornItems` (0 to 30). Empty: from -1, 20 % and 5, 5 % and 1; from -4000, 40 % and 10, 10 % and 2; from -8000, 60 % and 20, 30 % and 3; from -12000, 80 % and 40, 40 % and 4. What you write replaces them|
-|`GuardItems`|list of item numbers|empty|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. Empty by default: no item protects, name the one of your item table that should. Each number from 1, up to 100 items|
+|`GuardItems`|list of item numbers|empty (then `[70049]`, Lucy's Ring)|`false`|`[12345]`|Items that protect the others: while one of these is worn, a roll that wins takes only that item, in place of everything else. A list replaces the classic one. Each number from 1, up to 100 items|
 
 ### Special
 
@@ -169,7 +169,7 @@ The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of th
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The original's three kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`) and `double-items` (70043, `DropChance`).
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50) and `leader-book` (70003, `LeaderBook`, 30). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 
@@ -636,6 +636,39 @@ Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main
 |`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters; an area holds its near edges, not its far ones|
 |`Stands:N`|as above|empty|with `Enabled`||where those who are out watch; O, X and the stands do not overlap|
 
+## Periods
+
+Section: `Game:Periods`
+
+Named periods with a start and an end, and the items every monster may also drop in them (see `docs/design/event-periods.md`). None by default. They begin and end while the server runs, and every player online reads a notice; changing the configuration needs a restart. A bad date or time zone, an end that is not after the start, a drop of a period or of an item that does not exist, or a chance or level range out of bounds stops the start with a line that says which.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Periods:TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the dates below|
+|`Game:Periods:Dates:<name>:Start`|`string`||`true`|`"2027-10-25 00:00"`|`yyyy-MM-dd HH:mm`; the period is on from this minute|
+|`Game:Periods:Dates:<name>:End`|`string`||`true`|`"2027-11-02 00:00"`|It is over at this minute|
+|`Game:Periods:Drops:N:Period`|`string`||`true`|`"halloween"`|The name of a period above (case does not matter)|
+|`Game:Periods:Drops:N:Item`|`uint`||`true`|`50011`|An item of `item_proto`|
+|`Game:Periods:Drops:N:Chance`|`decimal`||`true`|`0.5`, `100`|Percent, above 0 and up to 100, before the level difference, `Game:Rates:Item` and the bonuses, which count as for any common drop|
+|`Game:Periods:Drops:N:MinLevel`|`byte`|`1`|`false`|`10`|Lowest level **of the monster**|
+|`Game:Periods:Drops:N:MaxLevel`|`byte`|`255`|`false`|`60`|Highest level of the monster, included|
+
+```json
+{
+  "Game": {
+    "Periods": {
+      "TimeZone": "Europe/Lisbon",
+      "Dates": {
+        "halloween": { "Start": "2027-10-25 00:00", "End": "2027-11-02 00:00" }
+      },
+      "Drops": [
+        { "Period": "halloween", "Item": 50011, "Chance": 0.5, "MinLevel": 1, "MaxLevel": 75 }
+      ]
+    }
+  }
+}
+```
+
 ## Features
 
 Section: `Features`
@@ -661,6 +694,7 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 |`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
 |`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
 |`Schedule:N:Minutes`|`int`|`60`|`false`|`90`|How long it takes, `1` to `1440`|
+|`Schedule:N:Period`|`string`|empty|`false`|`"halloween"`|A [period](#periods): the entry counts only inside it, and ends with it. A name that no period has stops the start|
 
 ```json
 {

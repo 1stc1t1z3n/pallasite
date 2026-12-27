@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using Pallasite.Game.World;
+using Pallasite.Game.Dungeons;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -192,6 +194,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Special items for the two special places: a charm in the operator's list of the items that halve the loss at a death, and the original's item of faster rank by kill</summary>
     public const uint HalvingCharm = 72001, FasterRankRing = 70051;
+
+    /// <summary>Classic items of the special places, by their own numbers</summary>
+    public const uint ThiefGloves = 72004, LeaderBook = 70003, GoddessTear = 70012, LucyRing = 70049, ClassicExperienceRing = 70005;
 
     /// <summary>A ring of +50 % experience and a medal of +20 % (kinds written by the test: <c>Game:Special:Kinds</c>)</summary>
     public const uint ExperienceRing = 72101, ExperienceMedal = 72102, LoveAmulet = 71145, TimedFeather = 71199;
@@ -959,6 +964,7 @@ public sealed class TestServer : IAsyncLifetime
             PrizeBox => PrizeBoxProto, GoldChest => GoldChestProto, SilverChest => SilverChestProto, GoldKey => GoldKeyProto, SilverKey => SilverKeyProto, BlankKey => BlankKeyProto, BlankChest => BlankChestProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
+            ThiefGloves => SpecialProto(id), LeaderBook => SpecialProto(id), GoddessTear => SpecialProto(id), LucyRing => SpecialProto(id), ClassicExperienceRing => SpecialProto(id),
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
@@ -1144,6 +1150,13 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
     public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
         WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
+
+    /// <summary>The copy a player is in and its run, read on the tick: <c>RunOf</c> walks the list of the running dungeons</summary>
+    internal Task<(Map Copy, DungeonRun Run)> RunOfAsync(IPlayerEntity player) => ReadAsync(() =>
+    {
+        var copy = (Map)((PlayerEntity)player).SpawnedOn!;
+        return (copy, Services.GetRequiredService<DungeonManager>().RunOf(copy)!);
+    });
 
     /// <inheritdoc cref="OnTheTickAsync(Action)"/>
     public Task OnTheTickAsync(Func<Task> change) => Services.GetRequiredService<SimulationThread>().RunAsync(change);

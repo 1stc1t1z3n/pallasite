@@ -22,6 +22,7 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
     private readonly HashSet<string> _maps;
     private readonly IWorld _world;
     private readonly TimeProvider _time;
+    private readonly IEventPeriods _periods;
     private readonly ILogger<DailyEvent> _logger;
 
     private DateTimeOffset _stoppedUntil; // a GM stopped this one: the calendar waits for the next
@@ -30,12 +31,12 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
     private int _staffMinutes; // that /event has used in that day
 
     public DailyEvent(IOptions<DailyEventOptions> options, IGameTimers timers, IWorld world, TimeProvider time,
-        ILogger<DailyEvent> logger)
+        ILogger<DailyEvent> logger, IEventPeriods periods)
     {
         _options = options.Value;
         _zone = TimeZoneInfo.FindSystemTimeZoneById(_options.TimeZone);
         _maps = new HashSet<string>(_options.Maps, StringComparer.OrdinalIgnoreCase);
-        (_world, _time, _logger) = (world, time, logger);
+        (_world, _time, _logger, _periods) = (world, time, logger, periods);
         timers.Every(TimeSpan.FromSeconds(1), Check);
         foreach (var map in _maps)
         {
@@ -126,6 +127,12 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
                 var local = day.ToDateTime(time.Start);
                 var start = new DateTimeOffset(local, _zone.GetUtcOffset(local));
                 var end = start.AddMinutes(time.Minutes); // real minutes, also in the night the clocks change
+                if (time.Period is { } period)
+                {
+                    if (!_periods.TryGet(period, out var from, out var to) || now < from || now >= to) continue;
+                    if (to < end) end = to; // it ends with its period
+                }
+
                 if (now >= start && now < end) return end.ToUniversalTime();
             }
         }

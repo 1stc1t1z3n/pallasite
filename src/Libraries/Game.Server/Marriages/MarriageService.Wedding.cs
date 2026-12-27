@@ -227,6 +227,31 @@ internal sealed partial class MarriageService
         }
     }
 
+    /// <summary>How long a gift waits for a guest who is busy (our choice)</summary>
+    private static readonly TimeSpan GiftWaits = TimeSpan.FromSeconds(60);
+
+    /// <summary>The guests who were busy when their wedding ended, and until when each gift waits</summary>
+    private readonly List<(uint Guest, DateTime Until)> _gifts = [];
+
+    /// <summary>A gift waits: the world goes on calling <see cref="UpdateWeddings"/> with no hall open</summary>
+    internal bool GiftsWait => _gifts.Count > 0;
+
+    // as every reward: not in the middle of a warp, another reward, a sale or a trade's write
+    private static bool BusyForAGift(PlayerEntity guest) => !guest.CanReceiveReward || guest.RewardPending || guest.YangBusy;
+
+    private void GiveWaitingGifts()
+    {
+        for (var i = _gifts.Count - 1; i >= 0; i--)
+        {
+            var (id, until) = _gifts[i];
+            var guest = world.GetPlayerByPid(id) as PlayerEntity;
+            var here = guest is { LeftTheGame: false } && !BusyForAGift(guest);
+            if (!here && Now < until) continue;
+            _gifts.RemoveAt(i);
+            if (here) _ = GiveGiftAsync(guest!);
+        }
+    }
+
     /// <summary>Gives the gift to each witness still in the hall, from the level asked; the list is emptied, so once</summary>
     private void GiveGuestGifts(Wedding wedding)
     {
@@ -237,7 +262,13 @@ internal sealed partial class MarriageService
             if (given.Count >= Options.MaxGuests) break;
             if (world.GetPlayerByPid(id) is not PlayerEntity { LeftTheGame: false } guest || guest.Map != wedding.Copy ||
                 guest.GetPoint(EPoint.LEVEL) < Options.GuestLevel || Options.GuestGift == 0 || Options.GuestGiftCount == 0) continue;
-            if (given.Add(guest.Player.AccountId)) _ = GiveGiftAsync(guest);
+            if (!given.Add(guest.Player.AccountId)) continue;
+            if (!BusyForAGift(guest)) _ = GiveGiftAsync(guest);
+            else
+            {
+                guest.SendText(Texts.Marriage.BusyForGift);
+                _gifts.Add((id, Now + GiftWaits));
+            }
         }
 
         wedding.Witnesses.Clear();
@@ -249,13 +280,6 @@ internal sealed partial class MarriageService
         {
             var items = services.GetRequiredService<IItemManager>();
             if (items.GetItem(Options.GuestGift) is not { } proto) return;
-            // as every reward: not in the middle of a warp, another reward, a sale or a trade's write
-            if (!guest.CanReceiveReward || guest.RewardPending || guest.YangBusy)
-            {
-                guest.SendText(Texts.Marriage.BusyForGift);
-                return;
-            }
-
             using var move = MoveScope.Begin(MoveReason.WeddingGift);
             if (!await PlayerEntity.GiveAsync(guest, items.CreateItem(proto, (byte)Options.GuestGiftCount))) guest.SendText(Texts.Marriage.NoRoomForGift);
         }
@@ -302,9 +326,10 @@ internal sealed partial class MarriageService
 
     private readonly List<Wedding> _weddingScratch = [];
 
-    /// <summary>Every tick while a ceremony is open: who goes in, and which ceremonies end</summary>
+    /// <summary>Every tick while a ceremony is open or a gift waits: who goes in, which ceremonies end, and the waiting gifts</summary>
     internal void UpdateWeddings()
     {
+        if (_gifts.Count > 0) GiveWaitingGifts();
         if (_weddings.Count == 0) return;
         var now = Now;
         _weddingScratch.Clear();

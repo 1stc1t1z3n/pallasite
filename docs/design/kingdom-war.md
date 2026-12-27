@@ -29,7 +29,9 @@ Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.
 In round two **a monster counts 1** (our choice, `MonsterPoints`). Each round starts from 0: the
 [wiki page as revised in January 2023](https://de-wiki.metin2.gameforge.com/index.php?title=Reichsschlacht&oldid=266543) says so; those of 2009 to 2012 do not say.
 
-**The bonus**: +50 % experience for 12 hours (wiki of 2014) and +20 % drop (our choice), for every character of the kingdom, also one that logs in later or is made later.
+**The bonus**: +50 % experience for 12 hours (wiki of 2014) and +20 % drop (our choice). It is the whole kingdom's: every character of it has it, whether he fought or not, also one that logs in later or is made later. It ends at
+a fixed hour of the clock, `BonusHours` after the boss falls: the time runs while a player is away and while the server is stopped, and a change of the
+server's clock moves what is left by as much.
 50 % for 12 hours is what the wiki of 2014 gives the first place of its later form; no page of 2009 to 2012 gives a number. It is written once, when the last
 boss falls by the winner's blow, as a flag of the server with the time it ends, so a restart of the server changes nothing. A second win while it runs renews the time and
 never adds to the amount.
@@ -39,7 +41,7 @@ from the war make **+150 %**, before what worn items give and the server's rate.
 
 **After the boss** the war ends and everybody goes home 60 s later (our choice, `AfterBossSeconds`: time to pick up what it left). A war that staff stop or that
 a server's stop ends gives nobody a bonus. A kingdom that is out, and everybody of a war that is over, hits nobody and nothing on the war maps while he
-waits to be moved. A last boss that falls without a blow of the winner ends the war at once, with a line that says so and no bonus. Round two's monsters are those of the file's Holy Land, each back `respawnSeconds` after it dies.
+waits to be moved; no player hits him either, and his fall counts no points. A last boss that falls without a blow of the winner ends the war at once, with a line that says so and no bonus. Round two's monsters are those of the file's Holy Land, each back `respawnSeconds` after it dies.
 
 **Falls** (no public source; the seconds, the full life and the number of falls are settings): he stands up with full HP and SP, with the protection of the restart for 5 s, in which neither player nor
 monster can hurt him; his own blow or skill ends it. A fall on the war grounds costs no experience and no item. Scrolls of return and town do not work there,
