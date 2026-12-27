@@ -80,6 +80,8 @@ public enum EPoint
     NORMAL_HIT_DAMAGE_BONUS = 122,
     SKILL_DEFEND_BONUS = 123,
     NORMAL_HIT_DEFEND_BONUS = 124,
+    /// <summary>The share of the energy crystal that runs, in percent</summary>
+    ENERGY = 128,
     MAGIC_ATTACK_BONUS = 132,
     RESIST_ICE = 133,
     RESIST_EARTH = 134,

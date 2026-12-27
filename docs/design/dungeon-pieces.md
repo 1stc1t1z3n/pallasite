@@ -196,6 +196,7 @@ Today one prize can wait for room in the bag, and the state of the internal ques
 - One below it who clicks reads which level is needed. Nothing happens to him.
 - At `restSeconds`: with a member of that level inside, all go up by themselves. With none, the copy closes. That is said when the phase begins, so nobody waits for nothing.
 - A rest is no phase for the share of phases a prize asks for, and the close of a copy where nobody acts does not run in it. The clock of the run goes on.
+- With it, a field of the dungeon, `riseOnTheSpot` (off by default): the fallen stand up where they fell, not at the start of the floor.
 
 ### P7. The goal on the screen (later)
 
@@ -231,11 +232,11 @@ It needs no new saved data: the day's count of that prize is the proof. It gives
 ### P10. A smith inside
 
 ```jsonc
-"restSeconds": 600, "goOn": { "npc": "smith", "x": 10, "y": 10, "minLevel": 60 },
+"restSeconds": 600, "goOn": { "x": 10, "y": 10, "minLevel": 60 },
 "smiths": { "drawnFrom": [{ "npc": 102, "takes": "weapon" }, { "npc": 103, "takes": "armor" }, { "npc": 104, "takes": "jewel" }], "triesEach": 1, "chancePlus": 10 }
 ```
 
-One of the list is drawn when the phase begins, and stands at `goOn`'s place. **Dragging** a piece onto him opens the upgrade of [item-upgrading.md](item-upgrading.md), with the materials left out of the offer; a **click** is P6. The same window, checks, yang, risk and single write unit. `chancePlus` is in points on top of the table (0: as in town), never above 100.
+One of the list is drawn when the phase begins, and stands at `goOn`'s place, so `goOn` has no `npc` of its own. **Dragging** a piece onto him opens the upgrade of [item-upgrading.md](item-upgrading.md); a **click** is P6. The same window, checks, yang, materials, risk and single write unit; the realm may leave out the yang (`"yang": false`) or the materials (`"materials": false`). `chancePlus` is in points on top of the table (0: as in town), never above 100.
 
 | Rule | Why |
 |---|---|
