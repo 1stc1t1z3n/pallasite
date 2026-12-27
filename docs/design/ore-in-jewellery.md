@@ -15,7 +15,7 @@ with it through the bag, the storage, trade and the market, and no database chan
 
 ## Diamond and ore
 
-Both are used on a piece in the bag. A refusal keeps the item: not jewellery, the piece worn, three places already open (diamond), three ores, no free place or
+Both are used on a piece in the bag. A refusal keeps the item: not jewellery, the piece worn, a bound diamond or ore on a piece that can be traded, three places already open (diamond), three ores, no free place or
 the wrong ore (ore).
 
 - **Diamond**: opens a place half the time; it is lost either way and the piece is untouched otherwise. At most 3 places. The page says it can fail; 50 % is
@@ -35,9 +35,11 @@ is left out.
 with its full time. A new ore that goes in starts the clock again.
 
 It runs only while the piece is worn and the player is in the game. The time is taken off in memory and the piece is written when it is taken off, at logout and
-at a map change, and when an ore ends (**our choice**). A piece taken off is charged the started second whole.
+at a map change, and when an ore ends (**our choice**). A piece taken off is charged the started second whole. A crash gives back at most the time since the last write.
 
 An upgrade, and a failed one that only lowers, keep the three values. A destroyed piece takes them with it. Changing the added bonuses does not touch them.
+
+Socket values that no diamond or ore wrote (more places filled than open, more than 3, a time above that of the ore) read as none, with one warning.
 
 ## Data
 

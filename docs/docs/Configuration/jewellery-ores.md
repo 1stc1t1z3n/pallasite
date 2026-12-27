@@ -6,6 +6,7 @@ Rules: [docs/design/ore-in-jewellery.md](../../design/ore-in-jewellery.md). Ther
 
 In the data folder. One line for each ore: its item number, then the item numbers or ranges of the pieces it fits. `#` starts a comment. No file means no ore fits
 any piece; a mistake stops the start with the line. Read once at the start.
+A row that names what is not an ore or not jewellery, and a `MiningGuideId` that is not a free item of the data, are warned about at the start.
 
 An invented example (the numbers are not the game's items):
 

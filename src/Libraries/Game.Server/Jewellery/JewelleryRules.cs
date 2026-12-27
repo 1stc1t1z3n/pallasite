@@ -25,9 +25,17 @@ internal static class JewelleryRules
     internal static int Extra(int value, int filled) =>
         value <= 0 || filled <= 0 ? 0 : (int)Math.Max((long)value * filled switch { 1 => 10, 2 => 20, _ => 40 } / 100, Math.Min(filled, Places));
 
-    internal static int Filled(int[] sockets) => Math.Clamp(sockets[0], 0, Places);
-
-    internal static int Open(int[] sockets) => Math.Clamp(sockets[1], Filled(sockets), Places);
+    /// <summary>
+    /// The three socket values of a piece. False when the server's own writes could not have made them (more places filled than open, more than 3, a time
+    /// above that of the ore, or a time and no ore): they then read as none
+    /// </summary>
+    internal static bool Read(int[] sockets, out int filled, out int open, out int left)
+    {
+        (filled, open, left) = (sockets[0], sockets[1], sockets[2]);
+        if (filled >= 0 && open >= filled && open <= Places && (filled == 0 ? left == 0 : left > 0 && left <= Seconds(filled))) return true;
+        (filled, open, left) = (0, 0, 0);
+        return false;
+    }
 
     /// <summary><paramref name="seconds"/> of wearing: at the end of the time one ore goes and the next starts with its full time</summary>
     internal static (int Filled, int Left) Run(int filled, int left, long seconds)

@@ -2,6 +2,10 @@
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.Jewellery;
 
@@ -51,6 +55,57 @@ internal sealed class JewelleryOres(ILogger<JewelleryOres> logger, IFileProvider
         }
 
         Set(text);
+    }
+
+    /// <summary>What only the loaded item data can say about the table and the Mining Guide: a line for each thing that is wrong</summary>
+    internal List<string> Problems(IItemManager items, SkillsOptions skills)
+    {
+        var problems = new List<string>();
+        foreach (var (ore, from, to) in _rows)
+        {
+            if (items.GetItem(ore) is not { } gem || !gem.IsType(EItemType.USE) || gem.Subtype != JewelleryRules.UseOre)
+            {
+                problems.Add($"{FileName}: {ore} is not an ore of the item data (use subtype {JewelleryRules.UseOre})");
+            }
+
+            // ponytail: only the first thousand numbers of a range are looked at
+            var (found, wrong) = (false, false);
+            for (var piece = from; piece <= to && piece - from < 1000; piece++)
+            {
+                if (items.GetItem(piece) is not { } proto) continue;
+                found = true;
+                wrong |= !JewelleryRules.Takes(proto);
+            }
+
+            if (wrong || !found)
+            {
+                var range = from == to ? $"{from}" : $"{from}-{to}";
+                problems.Add($"{FileName}: {range} (ore {ore}) is not jewellery without a time limit");
+            }
+        }
+
+        var guide = skills.MiningGuideId;
+        if (guide != 0)
+        {
+            // free: an item the data gives no other job (books are of the plain use kind), and no other book's number
+            if (items.GetItem(guide) is not { } book)
+            {
+                problems.Add($"Game:Skills:MiningGuideId {guide} is not in the item data: there is no Mining Guide");
+            }
+            else if (!(book.IsType(EItemType.SKILLBOOK) || book.IsType(EItemType.USE) && book.Subtype == 0) ||
+                     guide - skills.LeadershipBookStartId < 3 || guide - skills.ComboBookStartId < 3 || guide == skills.GenericSkillBookId)
+            {
+                problems.Add($"Game:Skills:MiningGuideId {guide} is already something else");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>Said once at the start, after the item data is read</summary>
+    internal void Validate(IItemManager items, SkillsOptions skills)
+    {
+        foreach (var problem in Problems(items, skills)) logger.LogWarning("{Problem}", problem);
     }
 
     internal static bool TryParse(string text, out List<(uint Ore, uint From, uint To)> rows, out string? error)

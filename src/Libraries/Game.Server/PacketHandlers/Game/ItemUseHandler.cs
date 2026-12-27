@@ -284,7 +284,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     var experience = entity.Player.Experience;
                     skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
-                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0); // a Combo book carries its own, in percent
+                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0, // a Combo book carries its own, in percent
+                        guide: support is { Skill: ESkill.MINING });
                     spent = experience - entity.Player.Experience;
                     var delay = entity.Random.Next(_skillsOptions.SkillBookDelayMin,
                         _skillsOptions.SkillBookDelayMax + 1);

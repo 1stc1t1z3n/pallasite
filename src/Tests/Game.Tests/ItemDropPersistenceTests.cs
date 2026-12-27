@@ -171,7 +171,8 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                 Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 180 }, new ItemApplyData { Type = (byte)EApplyType.SKILL, Value = 100 }],
                 Limits = call.Arg<uint>() == TIMED_BRACELET ? [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 60 }] : [],
             },
-            var id => new ItemData { Id = id, Size = 1 },
+            99999 or >= 90000 and <= 90009 => null,
+            var id => new ItemData { Id = id, Size = 1, Type = (byte)(id is 50301 or 50600 ? EItemType.USE : EItemType.NONE) },
         });
         itemManager.CreateItem(Arg.Any<ItemData>(), Arg.Any<byte>())
             .Returns(call => new ItemInstance { ItemId = call.Arg<ItemData>().Id, Count = call.Arg<byte>() });

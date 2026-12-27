@@ -47,6 +47,10 @@ public static partial class Texts
             "O minério partiu-se.",
             "The ore broke.");
 
+        public static readonly Text Bound = new("jewellery.bound",
+            "Um item ligado a ti não serve numa peça que pode ser trocada.",
+            "A bound item cannot be used on a piece that can be traded.");
+
         public static readonly Text OreSpent = new("jewellery.ore-spent",
             "Um minério de {0} gastou-se.",
             "An ore in {0} is used up.");

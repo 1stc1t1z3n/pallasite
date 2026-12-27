@@ -1,7 +1,9 @@
-﻿using Pallasite.API.Core.Models;
+﻿using Microsoft.Extensions.Logging;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Jewellery;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -14,13 +16,29 @@ public partial class PlayerEntity
     private readonly ItemInstance?[] _oreWorn = new ItemInstance?[3];
     private readonly TimeSpan[] _oreSince = new TimeSpan[3];
 
+    private HashSet<Guid>? _oddSockets; // warned about once
+
+    /// <summary><see cref="JewelleryRules.Read"/>, with one warning for a piece whose values are not ours</summary>
+    private (int Filled, int Open, int Left) OresOf(ItemInstance item)
+    {
+        if (!JewelleryRules.Read(item.Sockets, out var filled, out var open, out var left) && (_oddSockets ??= []).Add(item.Id))
+        {
+            _logger.LogWarning("Item {Item} ({Id}) has sockets {Filled}, {Open}, {Left}, which no diamond or ore wrote: read as none", item.ItemId, item.Id,
+                item.Sockets[0], item.Sockets[1], item.Sockets[2]);
+        }
+
+        return (filled, open, left);
+    }
+
     /// <summary>A diamond (a place opens or not) or an ore (it goes in or breaks) on a piece; either is used up. A refusal keeps it</summary>
     internal async Task UseOnJewelleryAsync(ItemInstance used, byte use, ItemInstance piece, ItemData pieceProto, JewelleryOres? ores)
     {
-        var (filled, open) = (JewelleryRules.Filled(piece.Sockets), JewelleryRules.Open(piece.Sockets));
+        var (filled, open, left) = JewelleryRules.Takes(pieceProto) ? OresOf(piece) : default;
         var diamond = use == JewelleryRules.UseOpenPlace;
         var refusal = !JewelleryRules.Takes(pieceProto) ? Texts.Jewellery.NotJewellery
             : piece.Position >= Inventory.Size ? Texts.Jewellery.TakeOffFirst
+            // as with anything bound, it does not go into what can change hands: nothing in an upgrade says otherwise
+            : used.Bound && !piece.Bound && (pieceProto.AntiFlags & WayOut.Trade) == 0 ? Texts.Jewellery.Bound
             : diamond ? open >= JewelleryRules.Places ? Texts.Jewellery.AllPlacesOpen : null
             : filled >= JewelleryRules.Places ? Texts.Jewellery.Full
             : filled >= open ? Texts.Jewellery.NoOpenPlace
@@ -37,7 +55,7 @@ public partial class PlayerEntity
         if (success)
         {
             sockets = diamond
-                ? [filled, open + 1, sockets[2]]
+                ? [filled, open + 1, left]
                 : [filled + 1, open, JewelleryRules.Seconds(filled + 1)];
         }
 
@@ -51,7 +69,7 @@ public partial class PlayerEntity
     private void AddOreBonus(ItemInstance item, ItemData? proto)
     {
         if (!JewelleryRules.Takes(proto)) return;
-        var filled = JewelleryRules.Filled(item.Sockets);
+        var filled = OresOf(item).Filled;
         if (filled == 0) return;
         foreach (var apply in proto!.Applies)
         {
@@ -103,7 +121,7 @@ public partial class PlayerEntity
             if (_oreWorn[i] is not { } item || !ReferenceEquals(item, Inventory.EquipmentWindow.GetItem(JewellerySlots[i]))) continue;
             var seconds = (int)Math.Ceiling((HitClock - _oreSince[i]).TotalSeconds);
             _oreSince[i] = HitClock;
-            var had = JewelleryRules.Filled(item.Sockets);
+            var had = OresOf(item).Filled;
             RunOres(item, seconds);
             if (had > 0) QueueItem(item);
         }
@@ -112,13 +130,13 @@ public partial class PlayerEntity
     /// <summary>Takes <paramref name="seconds"/> off the ores of a piece; true when one of them ended</summary>
     private bool RunOres(ItemInstance item, int seconds)
     {
-        var sockets = item.Sockets;
-        var had = JewelleryRules.Filled(sockets);
-        if (had == 0 || seconds <= 0) return false;
         var proto = _itemManager.GetItem(item.ItemId);
-        if (!JewelleryRules.Takes(proto)) return false;
-        var (filled, left) = JewelleryRules.Run(had, sockets[2], seconds);
-        (sockets[0], sockets[1], sockets[2]) = (filled, JewelleryRules.Open(sockets), left);
+        if (seconds <= 0 || !JewelleryRules.Takes(proto)) return false;
+        var (had, open, time) = OresOf(item);
+        if (had == 0) return false;
+        var sockets = item.Sockets;
+        var (filled, left) = JewelleryRules.Run(had, time, seconds);
+        (sockets[0], sockets[1], sockets[2]) = (filled, open, left);
         if (filled == had) return false;
         this.SendText(Texts.Jewellery.OreSpent, NameOf(proto!));
         return true;

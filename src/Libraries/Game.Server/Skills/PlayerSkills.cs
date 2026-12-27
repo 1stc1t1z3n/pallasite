@@ -1042,10 +1042,11 @@ public partial class PlayerSkills : IPlayerSkills
     }
 
     /// <summary>The read itself, once <see cref="CanLearnSkillByBook"/> passed: the experience, the roll and the level</summary>
+    /// <param name="guide">the book is the Mining Guide: the experience is asked for and not taken, its own chances, one level a success</param>
     /// <param name="now">unix seconds; the time <see cref="AffectsUsedUpByRead"/> was given, so both agree</param>
     /// <param name="useUpAffects">false: the book affects it reads stay on, and the caller takes off
     /// <see cref="AffectsUsedUpByRead"/> once the book's use is committed (the read runs in its write unit)</param>
-    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0)
+    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0, bool guide = false)
     {
         // the book is used up with the read: only then do the affects go, as in the original's book read.
         // Still waiting without the affect (gone since the check): no read, the wait stays the server's.
@@ -1055,7 +1056,6 @@ public partial class PlayerSkills : IPlayerSkills
             _player.SendText(Texts.Skills.ScrollSkipsWait);
         }
 
-        var guide = skillId == ESkill.MINING; // the Mining Guide: the experience is asked for and not taken
         if (!_player.AtLastLevel && !guide) // nothing is taken at the last level, and no packet of 0 goes out
         {
             var experienceBefore = _player.GetPoint(EPoint.EXPERIENCE);

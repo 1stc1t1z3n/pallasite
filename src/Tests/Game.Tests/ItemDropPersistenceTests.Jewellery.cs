@@ -10,6 +10,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Jewellery;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.PlayerUtils;
@@ -21,6 +22,7 @@ namespace Game.Tests;
 public partial class ItemDropPersistenceTests
 {
     private const int Hour = 3600;
+    private const uint MINING_GUIDE = 50600, NO_SUCH_ITEM = 99999;
 
     private static JewelleryOres Ores(string table = "81002 81004-81005 81006")
     {
@@ -180,6 +182,99 @@ public partial class ItemDropPersistenceTests
 
         _player.GetBonus(EApplyType.MAX_HP).Should().Be(180);
         piece.Sockets.Should().Equal(end, 0, 0);
+    }
+
+    /// <summary>A bound diamond or ore must not end in a piece that can change hands (nothing lets a bound material into an upgrade's result either way)</summary>
+    [Theory]
+    [InlineData(DIAMOND, false, true)]
+    [InlineData(COPPER_ORE, false, true)]
+    [InlineData(COPPER_ORE, true, false)] // on a bound piece it stays with its owner
+    public async Task ABoundDiamondOrOre_IsNotUsedOnAPieceThatIsFreeToTradeAsync(uint vnum, bool boundPiece, bool refused)
+    {
+        Spawned();
+        var piece = await PieceAsync(open: 1);
+        piece.Bound = boundPiece;
+        var used = await GiveAsync(vnum);
+        used.Bound = true;
+        _player.RollInclusive = (min, _) => min;
+
+        await UseOnPieceAsync(used, piece);
+
+        _player.Inventory.Items.Contains(used).Should().Be(refused);
+        Said(Texts.Jewellery.Bound).Should().Be(refused);
+        if (refused) piece.Sockets.Should().Equal(0, 1, 0);
+    }
+
+    [Theory]
+    [InlineData(2, 1, 100)] // more places filled than open
+    [InlineData(4, 4, 100)]
+    [InlineData(0, 4, 0)]
+    [InlineData(-1, 1, 0)]
+    [InlineData(1, 1, 24 * Hour + 1)] // above the time of one ore
+    [InlineData(3, 3, 6 * Hour + 1)]
+    [InlineData(1, 1, 0)]
+    [InlineData(0, 1, 500)]
+    public async Task SocketsTheServerDidNotWrite_ReadAsNoneAsync(int filled, int open, int left)
+    {
+        var map = Spawned();
+        var piece = await PieceAsync(filled: filled, open: open, left: left);
+        var ore = await GiveAsync(COPPER_ORE);
+        _player.RollInclusive = (min, _) => min;
+
+        await UseOnPieceAsync(ore, piece);
+        Said(Texts.Jewellery.NoOpenPlace).Should().BeTrue("no place reads as open");
+        _player.Inventory.Items.Should().Contain(ore);
+        await UseAsync(piece);
+        Tick(map, TimeSpan.FromSeconds(10));
+
+        _player.GetBonus(EApplyType.MAX_HP).Should().Be(180);
+        piece.Sockets.Should().Equal(filled, open, left);
+    }
+
+    /// <summary>The time left is in the row when a piece is dragged off, and when another takes its place</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APieceDraggedOffOrSwapped_HasItsTimeWrittenAsync(bool swapped)
+    {
+        var map = Spawned();
+        var piece = await PieceAsync(filled: 1, open: 1, left: 1000);
+        var other = await PieceAsync(BRACELET_UP);
+        await UseAsync(piece);
+        var worn = piece.Position;
+        Tick(map, TimeSpan.Zero);
+        _time.Advance(TimeSpan.FromSeconds(100));
+
+        if (swapped)
+        {
+            await UseAsync(other);
+        }
+        else
+        {
+            var (window, position) = _player.ToClientItemPosition(WindowType.INVENTORY, worn);
+            await new ItemMoveHandler(NullLogger<ItemMoveHandler>.Instance).ExecuteAsync(new GamePacketContext<ItemMove>(
+                new ItemMove { FromWindow = window, FromPosition = position, ToWindow = WindowType.INVENTORY, ToPosition = 20 }, _connection), TestContext.Current.CancellationToken);
+        }
+
+        piece.Position.Should().NotBe(worn);
+        Sockets(await RowAsync(piece)).Should().Equal(1, 1, 900);
+    }
+
+    [Theory]
+    [InlineData(MINING_GUIDE, "81002 81004-81005", null)]
+    [InlineData(0, "81002 81004", null)]
+    [InlineData(MINING_GUIDE, "81001 81004", "81001")] // a diamond is no ore
+    [InlineData(MINING_GUIDE, "81002 19", "19")] // a weapon is no piece
+    [InlineData(MINING_GUIDE, "81002 81006", "81006")] // nor is a piece with a time limit
+    [InlineData(MINING_GUIDE, "81002 90000-90009", "90000-90009")] // nothing there
+    [InlineData(NO_SUCH_ITEM, "81002 81004", "MiningGuideId")]
+    [InlineData(50301, "81002 81004", "MiningGuideId")] // a Leadership book's number
+    [InlineData(81002, "81002 81004", "MiningGuideId")] // an ore's number
+    public void TheLoadSaysWhatIsWrong(uint guide, string table, string? said)
+    {
+        var problems = Ores(table).Problems(_itemManager, new SkillsOptions { MiningGuideId = guide });
+        if (said is null) problems.Should().BeEmpty();
+        else problems.Should().ContainSingle().Which.Should().Contain(said);
     }
 
     [Fact]
