@@ -201,7 +201,7 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(item);
-        if (File.Crystal is not { } crystal || p.Dead || p.CrystalInUse || item.Window != WindowType.INVENTORY) return;
+        if (File.Crystal is not { } crystal || p.Dead || item.Window != WindowType.INVENTORY) return;
         if (p.GetPoint(EPoint.LEVEL) < File.PlayerLevel)
         {
             p.SendText(Texts.Dismantle.TooLow, File.PlayerLevel);
@@ -221,16 +221,8 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
             return;
         }
 
-        p.CrystalInUse = true;
-        try
-        {
-            await p.UseOneAsync(item, [.. p.AffectsToSave(), new AffectData(CrystalAffect, (byte)EApplyType.ENERGY, percent, 0, seconds, 0)]);
-            if (!p.LeftTheGame) p.AddAffect(CrystalAffect, EApplyType.ENERGY, percent, 0, seconds, 0);
-        }
-        finally
-        {
-            p.CrystalInUse = false;
-        }
+        await p.UseForAffectAsync(item, [.. p.AffectsToSave(), new AffectData(CrystalAffect, (byte)EApplyType.ENERGY, percent, 0, seconds, 0)],
+            () => p.AddAffect(CrystalAffect, EApplyType.ENERGY, percent, 0, seconds, 0));
     }
 
     /// <summary>Every check of the server, before the question and again after the answer; false and a line to him otherwise</summary>

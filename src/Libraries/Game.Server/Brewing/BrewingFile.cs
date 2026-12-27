@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.PlayerUtils;
 
 #pragma warning disable CA1002 // plain lists: the file is read once, then only read
@@ -125,9 +126,10 @@ internal sealed class BrewingFile
                 return $"{at}: a dew needs 1 to 10 shares that add up to 100, and as many seconds, 1 to 86400";
             }
 
-            if (dew.Apply is < 1 or > 255 || dew.Strengths.Count != Shares.Count || dew.Strengths.Exists(x => x is < 1 or > 10000))
+            if (dew.Apply is < 1 or > 255 || !ItemEffects.DrinkIsBuilt((EApplyType)dew.Apply)) return $"{at}: the dew's apply {dew.Apply} cannot be drunk";
+            if (dew.Strengths.Count != Shares.Count || dew.Strengths.Exists(x => x is < 1 or > 10000))
             {
-                return $"{at}: a dew needs an apply and as many strengths as there are shares";
+                return $"{at}: a dew needs as many strengths as there are shares";
             }
         }
 

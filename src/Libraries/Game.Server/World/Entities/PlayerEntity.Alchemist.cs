@@ -3,14 +3,34 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
 public partial class PlayerEntity
 {
-    /// <summary>A crystal whose use is still being written: a second one waits its turn</summary>
-    internal bool CrystalInUse { get; set; }
+    /// <summary>An item whose use starts an affect is being written: one at a time</summary>
+    private bool _affectUseWriting;
+
+    /// <summary>
+    /// One of <paramref name="item"/> for an affect (a drink, a potion, the crystal): the item and the rows in one write, then
+    /// <paramref name="add"/> if he is still there. A second one used while the first is written is left as it is
+    /// </summary>
+    internal async Task UseForAffectAsync(ItemInstance item, AffectData[] affects, Action add)
+    {
+        if (_affectUseWriting) return;
+        _affectUseWriting = true;
+        try
+        {
+            await UseOneAsync(item, affects);
+            if (!LeftTheGame) add();
+        }
+        finally
+        {
+            _affectUseWriting = false;
+        }
+    }
 
     /// <summary>The stacks of an item in the bag that may be spent: not a dungeon key, not held, by cell</summary>
     internal IEnumerable<ItemInstance> Spendable(uint item) => Inventory.Items.OfNumber(item)

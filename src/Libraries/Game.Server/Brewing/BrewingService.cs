@@ -75,6 +75,15 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
                 throw new FatalLoadException($"brewing.json: the recipe '{recipe.Id}': {recipe.Item} is not an item of the type BLEND that stacks");
             }
 
+            // what is drunk has a bonus that can be drunk: a juice's or water's is in the item table, a dew's in its recipe
+            if (items.GetItem(recipe.Item) is { } drink &&
+                ((drink.IsType(EItemType.BLEND) && recipe.Dew is null) ||
+                 (drink.IsType(EItemType.USE) && drink.Subtype == ItemUseHandler.USE_ABILITY_UP &&
+                  (!ItemEffects.DrinkIsBuilt((EApplyType)drink.Values[0]) || drink.Values[1] <= 0 || drink.Values[2] <= 0))))
+            {
+                throw new FatalLoadException($"brewing.json: the recipe '{recipe.Id}': {recipe.Item} has no bonus that can be drunk (a BLEND item needs a dew)");
+            }
+
             foreach (var id in recipe.Ingredients.Select(i => i.Item).Append(recipe.Item))
             {
                 if (items.GetItem(id) is null) throw new FatalLoadException($"brewing.json: the recipe '{recipe.Id}': {id} is not an item of the table");
@@ -140,9 +149,13 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
         // room for the most that may come, asked before the draws: a full bag costs nothing and draws nothing again
         // a bound drink does not join an unbound pile: with a bound ingredient at hand, both kinds must fit
         var mayBeBound = recipe.Ingredients.Any(i => p.Spendable(i.Item).Any(s => s.Bound));
-        for (; brews > 0; brews--)
+        // by halves: what fits for so many fits for fewer
+        var fit = 0;
+        while (fit < brews)
         {
-            if (p.HasRoomFor(Most(recipe, brews, false)) && (!mayBeBound || p.HasRoomFor(Most(recipe, brews, true)))) break;
+            var half = (fit + brews + 1) / 2;
+            if (p.HasRoomFor(Most(recipe, half, false)) && (!mayBeBound || p.HasRoomFor(Most(recipe, half, true)))) fit = half;
+            else brews = half - 1;
         }
 
         if (brews == 0)
@@ -250,7 +263,8 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
     }
 
     /// <summary>A juice, a water or a dew: what a recipe of the realm makes</summary>
-    internal bool IsDrink(ItemData proto) => _drinks.Contains(proto.Id);
+    internal bool IsDrink(ItemData proto) => _drinks.Contains(proto.Id) && (proto.IsType(EItemType.BLEND) || (proto.IsType(EItemType.USE) &&
+        proto.Subtype is ItemUseHandler.USE_ABILITY_UP or Potions.USE_POTION or Potions.USE_POTION_NODELAY));
 
     /// <summary>Whether he has the level the item table asks for this drink; a line to him otherwise</summary>
     internal static bool OldEnough(PlayerEntity p, ItemData proto)
@@ -267,13 +281,16 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
     /// ordinary potions have affects of their own and work beside it. A dew carries bonus, strength and seconds in its three fields, a juice or a
     /// water takes them from the item table
     /// </summary>
-    internal static async Task DrinkLastingAsync(PlayerEntity p, ItemInstance item, ItemData proto)
+    internal async Task DrinkLastingAsync(PlayerEntity p, ItemInstance item, ItemData proto)
     {
         if (p.Dead) return;
         var (apply, value, seconds) = proto.IsType(EItemType.BLEND)
             ? ((EApplyType)item.Sockets[0], item.Sockets[1], item.Sockets[2])
             : ((EApplyType)proto.Values[0], proto.Values[2], proto.Values[1]);
-        if (!ItemEffects.DrinkIsBuilt(apply) || value <= 0 || seconds <= 0)
+        // a dew carries only what a recipe of its number can draw; its fields are not taken on trust
+        var drawable = !proto.IsType(EItemType.BLEND) || (File.Seconds.Contains(seconds) && File.Recipes.Exists(r =>
+            r.Item == proto.Id && r.Dew is { } dew && dew.Apply == (int)apply && dew.Strengths.Contains(value)));
+        if (!drawable || !ItemEffects.DrinkIsBuilt(apply) || value <= 0 || seconds <= 0)
         {
             p.SendText(Texts.Items.NoEffectYet);
             return;
@@ -286,7 +303,7 @@ public sealed class BrewingService(ILogger<BrewingService> logger, IFileProvider
             return;
         }
 
-        await p.UseOneAsync(item, [.. p.AffectsToSave(), new AffectData(affect, (byte)apply, value, 0, seconds, 0)]);
-        p.AddAffect(affect, apply, value, 0, seconds, 0);
+        await p.UseForAffectAsync(item, [.. p.AffectsToSave(), new AffectData(affect, (byte)apply, value, 0, seconds, 0)],
+            () => p.AddAffect(affect, apply, value, 0, seconds, 0));
     }
 }

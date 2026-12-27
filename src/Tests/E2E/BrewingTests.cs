@@ -204,4 +204,39 @@ public sealed class BrewingTests
         await SaysAsync(s, Texts.Brewing.NoRoom, ct);
         (Count(s, TestServer.Herb), Count(s, TestServer.Juice)).Should().Be((2, 1));
     }
+
+    [Theory]
+    [InlineData((int)EApplyType.PENETRATE_PCT, 20, 180, true)]
+    [InlineData((int)EApplyType.CRITICAL_PCT, 20, 180, false)] // not the bonus of its recipe
+    [InlineData((int)EApplyType.PENETRATE_PCT, 21, 180, false)] // no step of the strengths
+    [InlineData((int)EApplyType.PENETRATE_PCT, 20, 181, false)] // no step of the time
+    public async Task ADewRunsOnlyWithWhatItsRecipeCanDrawAsync(int apply, int strength, int seconds, bool runs)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        await s.Server.GiveItemAsync(s.Player, TestServer.Dew, i => i.Sockets = [apply, strength, seconds]);
+
+        await DrinkAsync(s, TestServer.Dew, ct);
+
+        if (!runs) await SaysAsync(s, Texts.Items.NoEffectYet, ct);
+        else await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.HasAffect(Affect, EApplyType.PENETRATE_PCT)), "the dew works", ct);
+        Count(s, TestServer.Dew).Should().Be(runs ? 0 : 1);
+    }
+
+    [Fact]
+    public async Task ADrinkWithABonusThatCannotBeDrunkStopsTheStartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var service = s.Server.Services.GetRequiredService<BrewingService>();
+        var monsters = s.Server.Services.GetRequiredService<IMonsterManager>();
+        Assert.True(BrewingFile.TryParse($$"""
+            { "recipes": [ { "id": "a", "item": {{TestServer.CastSpeedDrink}}, "ingredients": [ { "item": {{TestServer.Herb}} } ] } ] }
+            """, out var file, out var error), error);
+        service.Set(file);
+
+        var validate = () => service.Validate(monsters);
+
+        validate.Should().Throw<FatalLoadException>().WithMessage("*'a'*");
+    }
 }

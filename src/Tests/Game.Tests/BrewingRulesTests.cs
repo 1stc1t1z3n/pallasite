@@ -45,6 +45,7 @@ public sealed class BrewingRulesTests
     [InlineData($$"""{ "recipes": [ { {{Recipe}}, "dew": { "apply": 16, "strengths": [ 8 ] } } ] }""", false)] // no shares and seconds
     [InlineData($$"""{ "shares": [ 100 ], "seconds": [ 60 ], "recipes": [ { {{Recipe}}, "dew": { "apply": 16, "strengths": [ 8 ] } } ] }""", true)]
     [InlineData($$"""{ "shares": [ 90 ], "seconds": [ 60 ], "recipes": [ { {{Recipe}}, "dew": { "apply": 16, "strengths": [ 8 ] } } ] }""", false)]
+    [InlineData($$"""{ "shares": [ 100 ], "seconds": [ 60 ], "recipes": [ { {{Recipe}}, "dew": { "apply": 1, "strengths": [ 8 ] } } ] }""", false)] // a bonus that cannot be drunk
     [InlineData($$"""{ "recipes": [ { {{Recipe}}, "chanse": 50 } ] }""", false)] // a name that is not known
     [InlineData("""{ "recipes": null }""", false)]
     public void TheFileIsCheckedAtTheStart(string json, bool right)

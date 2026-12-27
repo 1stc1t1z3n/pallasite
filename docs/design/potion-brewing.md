@@ -39,6 +39,10 @@ On the last answer: the person (map and reach), nothing else going on, the level
 the yang, and room for the most that may come, all before the draws. A refusal costs nothing and draws nothing. Then one write unit: the
 ingredients from their stacks, the yang and the new items. A refused write changes none of them. Nothing is dropped on the ground.
 
+Drinking: an item whose use starts an affect (drinks, potions, the crystal) is written one at a time, and a second one used meanwhile is
+kept. A dew runs only with the bonus of its recipe and a strength and time of its lists. A file whose dew or drink has a bonus that cannot be
+drunk stops the start.
+
 No new packet. Not built: the client's brewing window (a later item), elixirs beyond what a recipe of the file can say.
 
 ## Texts
