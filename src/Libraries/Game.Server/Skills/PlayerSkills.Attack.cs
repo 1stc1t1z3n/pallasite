@@ -30,11 +30,6 @@ public partial class PlayerSkills
 {
     private const ESkillFlags DamageFlags = ESkillFlags.ATTACK | ESkillFlags.USE_MELEE_DAMAGE | ESkillFlags.USE_MAGIC_DAMAGE;
 
-    /// <summary>
-    /// A running wait is saved as a row of the affects (this plus the skill's number, the seconds left), which the
-    /// client never sees: <see cref="PlayerEntity.RestoreAffects"/> hands it back here
-    /// </summary>
-    internal const uint CooldownRowBase = 0x10000;
 
     /// <summary>Adds a row for each wait still over <see cref="SkillsOptions.CooldownSaveSeconds"/> seconds</summary>
     internal void AppendCooldowns(List<AffectData> rows)
@@ -44,7 +39,7 @@ public partial class PlayerSkills
         foreach (var (skill, expiry) in _cooldownExpiry)
         {
             var left = (int)Math.Ceiling((expiry - now) / 1000);
-            if (left > _skillsOptions.CooldownSaveSeconds) rows.Add(new AffectData(CooldownRowBase + (uint)skill, 0, 0, 0, left, 0));
+            if (left > _skillsOptions.CooldownSaveSeconds) rows.Add(new AffectData(SavedAffectRows.CooldownBase + (uint)skill, 0, 0, 0, left, 0));
         }
     }
 

@@ -51,6 +51,9 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     /// <summary>The login of this session closed the one that was in the game: the player is told once it entered</summary>
     internal bool ReplacedSession { get; set; }
 
+    /// <summary>The key of this login was issued by a warp: for which character, and whether he rode. Read once, at EnterGame</summary>
+    internal (uint Character, bool Riding)? WarpArrival { get; set; }
+
     private Channels.ChannelState? _counted;
 
     /// <summary>The login was accepted: this connection counts in the channel until it ends</summary>
