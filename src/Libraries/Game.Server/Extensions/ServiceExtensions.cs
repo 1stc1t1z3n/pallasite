@@ -207,8 +207,6 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Pallasite.Game.World.IOnlyCopied>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
-        services.AddSingleton<Biologist.BiologistService>();
-        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Biologist.BiologistService>());
         services.AddSingleton<Jewellery.JewelleryOres>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Jewellery.JewelleryOres>());
         services.AddSingleton<Mining.MiningService>();

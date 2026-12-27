@@ -728,7 +728,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData RefinedOreProto = new() { Id = RefinedOre, Name = "Refined Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RawOre2Proto = new() { Id = RawOre2, Name = "Raw Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RefinedOre2Proto = new() { Id = RefinedOre2, Name = "Refined Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
-        private static ItemData BioProto(uint id) => new() { Id = id, Name = "Bio " + id, Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP) }; // what a quest drops is bound
+        private static ItemData BioProto(uint id) => new() { Id = id, Name = "Bio " + id, TranslatedName = "Bio " + id, Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP) }; // what a quest drops is bound
         private static readonly ItemData BioPiece1Proto = BioProto(BioPiece1), BioStone1Proto = BioProto(BioStone1), BioBox1Proto = BioProto(BioBox1), BioElixirProto = BioProto(BioElixir), BioPiece2Proto = BioProto(BioPiece2), BioStone2Proto = BioProto(BioStone2);
         private static readonly ItemData SpiritStoneProto = new() { Id = SpiritStone, Name = "Spirit Stone", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
 

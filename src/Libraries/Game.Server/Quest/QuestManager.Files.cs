@@ -29,12 +29,15 @@ internal sealed partial class QuestManager
         var shipped = await ReadDefinitionsAsync(files, "quests/shipped", report, token);
         var realm = await ReadDefinitionsAsync(files, "quests", report, token);
         if (report.HasErrors) throw Stop(report);
-        if (files.GetFileInfo("horse_tests.json") is { Exists: true })
+        // players may be in a ride, or have bonuses, that only the old file knew: without the realm's script they would lose them
+        Replaced("horse_tests.json", "horse_training", "its rides, hunts and big tests stand in quests/horse_training.quest now (docs/docs/Guides/horse-training.md)");
+        Replaced("biologist.json", "biologist", "its levels stand in quests/biologist.quest now (docs/docs/Guides/biologist.md)");
+
+        void Replaced(string old, string quest, string now)
         {
-            // players may be in a ride or hunt that only the old file knew: without the realm's script they would lose their wait and what they finished
-            const string Replaced = "horse_tests.json is no longer read: its rides, hunts and big tests stand in quests/horse_training.quest now (docs/docs/Guides/horse-training.md).";
-            if (!realm.ContainsKey("horse_training")) throw new FatalLoadException($"{Replaced} Write that script for this realm, then take horse_tests.json away");
-            _logger.LogWarning(Replaced + " The realm has that script: take horse_tests.json away");
+            if (!files.GetFileInfo(old).Exists) return;
+            if (!realm.ContainsKey(quest)) throw new FatalLoadException($"{old} is no longer read: {now}. Write that script for this realm, then take {old} away");
+            _logger.LogWarning("{Old} is no longer read: {Now}. The realm has that script: take {Old} away", old, now, old);
         }
 
         _loaded.Clear();
@@ -239,7 +242,7 @@ internal sealed partial class QuestManager
     internal IEnumerable<uint> FileItems => _loaded.SelectMany(d => OwnItems(d).Concat(d.Steps.SelectMany(s => s.Drops).Select(x => x.Item)));
 
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
-        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Script?.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
+        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Script?.Pays.SelectMany(p => p.Reward.Items).Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item)).Concat(d.Script?.Taken ?? []);
 
     private void RegisterDefinition(QuestDefinition definition)
     {

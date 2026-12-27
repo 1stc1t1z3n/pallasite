@@ -133,12 +133,14 @@ public sealed class QuestFilesStartTests : IDisposable
 
     /// <summary>The file of the horse's rides and hunts became a script. The start says so, and does not go on before the realm wrote it: players may be in the middle of one</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnOldFileOfTheHorsesTests_IsNamedAtTheStart_WithWhatReplacesIt(bool written)
+    [InlineData("horse_tests.json", "horse_training", false)]
+    [InlineData("horse_tests.json", "horse_training", true)]
+    [InlineData("biologist.json", "biologist", false)]
+    [InlineData("biologist.json", "biologist", true)]
+    public async Task AnOldFile_IsNamedAtTheStart_WithTheScriptThatReplacesIt(string old, string quest, bool written)
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "horse_tests.json"), "{}", TestContext.Current.CancellationToken);
-        if (written) await File.WriteAllTextAsync(Path.Combine(_root, "quests", "horse_training.quest"), Script.Replace("q_one", "horse_training", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_root, old), "{}", TestContext.Current.CancellationToken);
+        if (written) await File.WriteAllTextAsync(Path.Combine(_root, "quests", $"{quest}.quest"), Script.Replace("q_one", quest, StringComparison.Ordinal), TestContext.Current.CancellationToken);
         using var files = new PhysicalFileProvider(_root);
         var log = new Recorder();
         var load = () => new QuestManager(new ServiceCollection().AddSingleton<IFileProvider>(files).BuildServiceProvider(), log).LoadAsync(TestContext.Current.CancellationToken);
@@ -146,7 +148,7 @@ public sealed class QuestFilesStartTests : IDisposable
         if (written) await load();
         var said = written ? log.Warnings.Should().ContainSingle().Which : (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message;
 
-        said.Should().StartWith("horse_tests.json is no longer read").And.Contain("quests/horse_training.quest").And.Contain("take horse_tests.json away");
+        said.Should().StartWith($"{old} is no longer read").And.Contain($"quests/{quest}.quest").And.Contain($"take {old} away");
     }
 
     private const string TwoOfOne = """

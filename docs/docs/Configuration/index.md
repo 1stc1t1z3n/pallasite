@@ -79,7 +79,6 @@ default path in development is `src/Executables/Game/data`
 * [jewellery_ores.txt](jewellery-ores.md)
 * [alchemist.json](alchemist.md)
 * [brewing.json](brewing.md)
-* [biologist.json](biologist.md)
 * `group.txt`
 * `group_group.txt`
 * [`item_proto`](item_mob_proto.md)

@@ -695,7 +695,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         AddCostumeAttrBonus(_equipmentBonus[(byte)EApplyType.COSTUME_ATTR_BONUS]);
         foreach (var quest in Quests.Values) if (quest is Pallasite.Game.Quest.Scripts.ScriptQuest script) script.AddBonuses(_equipmentBonus); // from what he was paid, not from what is worn
-        GetQuestInstance<Pallasite.Game.Quest.BiologistQuest>()?.AddBonuses(_equipmentBonus); // the lasting bonuses of the Biologist: from his quest's state, not from what is worn
 
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
