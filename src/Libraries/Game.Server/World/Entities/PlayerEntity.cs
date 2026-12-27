@@ -713,7 +713,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the sash's look (F2-04)
         var equipment = Inventory.EquipmentWindow;
         Player.BodyPart = (equipment.Costume ?? equipment.Body)?.ItemId ?? Player.Shape; // without one, the shape chosen at the create
-        Player.HairPart = equipment.Hair is { } hair ? (uint)(_itemManager.GetItem(hair.ItemId)?.Values.ElementAtOrDefault(3) ?? 0) : 0;
+        Player.HairPart = equipment.Hair is { } hair ? (uint)(_itemManager.GetItem(hair.ItemId)?.Values.ElementAtOrDefault(3) ?? 0) : HairColor;
         Player.SashPart = PlayerExtensions.SashPart(equipment.Sash);
     }
 
