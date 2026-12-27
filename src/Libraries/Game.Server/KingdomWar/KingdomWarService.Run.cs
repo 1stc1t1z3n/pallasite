@@ -115,6 +115,8 @@ internal sealed partial class KingdomWarService
     /// <summary>The war that is on, or null: one whose grounds the world closed is over</summary>
     internal Run? Current => _run is { Whole: true } run ? run : null;
 
+    internal bool IsOut(EEmpire kingdom) => Current is { } run && run.Grounds.TryGetValue(kingdom, out var ground) && ground.Out;
+
     /// <summary>The state of the war, as the log names it</summary>
     internal string State => Current is { } run
         ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up{(run.Round > 0 ? $", round {run.Round}: {ScoreLine(run)}" : "")}"

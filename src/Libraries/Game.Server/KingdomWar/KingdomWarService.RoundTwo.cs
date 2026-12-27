@@ -56,7 +56,15 @@ internal sealed partial class KingdomWarService
         if (Current is not { } run) return;
         if (monster == run.Boss)
         {
-            if (run.Round != BossRound || Scorer(run, monster.Slayer) is not { } winner) return; // nobody's blow: no bonus
+            if (run.Round != BossRound) return;
+            if (Scorer(run, monster.Slayer) is not { } winner)
+            {
+                Tell(Texts.KingdomWar.BossNobody);
+                logger.LogInformation("Kingdom war {War}: the last boss fell with no blow of the winner, no bonus", run.Id);
+                Stop();
+                return;
+            }
+
             run.Round = BossDown;
             run.RoundStartedAt = Time.GetTimestamp();
             Tell(Texts.KingdomWar.BossFell, Name(winner.Kingdom));

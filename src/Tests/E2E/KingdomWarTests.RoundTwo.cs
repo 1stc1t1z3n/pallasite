@@ -49,7 +49,8 @@ public partial class KingdomWarTests
     public async Task TheFirstToTheTarget_KillsTheBoss_AndItsKingdomHasTheBonus_AlsoAfterARestartAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(roundPoints: 2);
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock, roundPoints: 2);
         var staff = await OpenAsync(server, ct);
         var (red, yellow, blue) = await InRoundTwoAsync(server, ct);
 
@@ -85,6 +86,34 @@ public partial class KingdomWarTests
         // one who was not there, made of the kingdom, after the server came back
         await using var late = await EnterAsync(server, "Guerreiro4", ct);
         await server.OnTheTickAsync(() => Of(server, "Guerreiro4").WarDropBonus.Should().Be(20));
+        clock.Advance(TimeSpan.FromHours(12));
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Guerreiro4").WarDropBonus.Should().Be(0, "BonusHours have passed");
+            Of(server, "Guerreiro4").ScaleExperience(1000).Should().Be(before.Exp);
+        });
+    }
+
+    [Fact]
+    public async Task ABossThatFallsByNoBlowOfTheWinner_EndsTheWarAtOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await InRoundTwoAsync(server, ct);
+        await using var one = red;
+        await using var two = yellow;
+        await using var three = blue;
+
+        await server.OnTheTickAsync(() => FallThrice(server, Yellow));
+        await server.WaitOnTheTickAsync(() => War(server).Current!.Round == 3 && War(server).Current!.Boss!.Map is not null, "the boss", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            War(server).Current!.Boss!.Damage(Of(server, "Marechal"), EDamageType.NORMAL, 1_000_000); // no fighter
+            War(server).Current.Should().BeNull();
+            server.Services.GetRequiredService<ServerFlags>().Get("kingdom_war_bonus_shinsoo").Should().Be(0);
+        });
+        await SaidAsync(red, Pt(Texts.KingdomWar.BossNobody), ct);
     }
 
     [Fact]

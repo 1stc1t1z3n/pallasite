@@ -859,6 +859,8 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
+        if (attacker is PlayerEntity { HitsNothing: true }) return -1;
+
         if (InSafeZone(attacker, this))
         {
             if (TracesDamage(attacker)) SendDebugDamage(attacker,

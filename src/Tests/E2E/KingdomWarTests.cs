@@ -272,6 +272,35 @@ public partial class KingdomWarTests
     }
 
     [Fact]
+    public async Task AServerStopInAFight_GivesNoBonus_AndEverybodyIsHomeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await ThreeOnTheLandAsync(server, ct);
+        await server.OnTheTickAsync(() => Kill(server, Red, Yellow));
+
+        await server.RestartAsync();
+        await staff.DisposeAsync();
+        await red.DisposeAsync();
+        await yellow.DisposeAsync();
+        await blue.DisposeAsync();
+
+        foreach (var name in (string[])[Red, Yellow, Blue])
+        {
+            var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+            await using var back = bot;
+            await server.OnTheTickAsync(() =>
+            {
+                Of(server, name).Map!.Name.Should().Be(TestServer.MapName);
+                Of(server, name).WarDropBonus.Should().Be(0);
+            });
+        }
+
+        await server.OnTheTickAsync(() => War(server).Current.Should().BeNull());
+    }
+
+    [Fact]
     public async Task WhoIsAwayLosesHisPlace_AndOneAccountHasOneCharacterAsync()
     {
         var ct = TestContext.Current.CancellationToken;

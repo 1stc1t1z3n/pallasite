@@ -66,6 +66,13 @@ public partial class KingdomWarTests
             run.Round.Should().Be(2);
             run.Scores.Should().BeEmpty("each round starts from 0");
             run.Grounds[EEmpire.JINNO].Out.Should().BeTrue("the fewest points");
+
+            // who is out hits nobody and nothing while he waits to be moved
+            var monster = War(server).Current!.LandMonsters[0].Monster!; // on the map at the end of this tick
+            Of(server, Blue).Damage(Of(server, Red), EDamageType.NORMAL, 100).Should().BeGreaterThan(0, "the two left fight on");
+            Of(server, Red).Damage(Of(server, Blue), EDamageType.NORMAL, 100).Should().Be(-1);
+            monster.Damage(Of(server, Blue), EDamageType.NORMAL, 100).Should().Be(-1);
+            Of(server, Blue).CanHurt(monster).Should().BeFalse();
         });
         await SaidAsync(red, Pt(Texts.KingdomWar.RoundLost, "Jinno"), ct);
         await server.FollowWarpAsync("guerreiro3", blue, Blue, ct);
