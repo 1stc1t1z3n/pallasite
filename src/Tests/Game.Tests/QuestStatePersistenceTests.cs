@@ -215,6 +215,30 @@ public class QuestStatePersistenceTests(TestDatabases databases, ITestOutputHelp
         (await SavedAsync(_players[1])).Should().BeEquivalentTo([Data("old_name", "mid")], "another player is untouched");
     }
 
+    /// <summary>One batch with a write of the old id and one of the quest that took its place: the new one is what is left, whichever came first</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Save_OfAnIdThatTheSameBatchReplaces_IsSkippedInEitherOrderAsync(DatabaseProvider provider)
+    {
+        var old = Data("old_name", "late", ("n", 9), ("paid_x", 1));
+        var renamed = Data("new_name", "mid", ("n", 2), ("paid_x", 1)) with { Replaces = ["old_name"] };
+        foreach (var (player, saved) in new[] { (_players[0], true), (_players[1], true), (_players[2], false) })
+        {
+            if (saved) _queue.SaveQuestState(player, Data("old_name", "mid", ("n", 1), ("paid_x", 1)), null);
+        }
+
+        await _queue.FlushAsync();
+        foreach (var (player, both) in new[] { (_players[0], new[] { old, renamed }), (_players[1], [renamed, old]), (_players[2], [renamed, old]) })
+        {
+            using (_queue.BeginUnit()) // one batch for certain
+            {
+                foreach (var one in both) _queue.SaveQuestState(player, one, null);
+            }
+
+            (await SavedAsync(player)).Should().BeEquivalentTo([Data("new_name", "mid", ("n", 2), ("paid_x", 1))]);
+        }
+    }
+
     /// <summary>The step, the item and the yang of a reward are one unit: the database refuses the item, none is written</summary>
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]

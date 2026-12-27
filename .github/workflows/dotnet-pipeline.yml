@@ -123,7 +123,11 @@ jobs:
         working-directory: src
         env:
           PALLASITE_REQUIRE_DOCKER: '1'
-        run: dotnet test --no-build --project Tests/Game.Tests/Game.Tests.csproj
+        run: |
+          # the memory of the runner every 30 s: a job ended by "shutdown signal" does not say what it ran out of
+          while true; do free -m; sleep 30; done &
+          trap 'kill $!' EXIT
+          dotnet test --no-build --project Tests/Game.Tests/Game.Tests.csproj
 
   # the one check that says the tests passed: green only when both jobs above are
   test:

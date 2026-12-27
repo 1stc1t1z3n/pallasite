@@ -24,6 +24,18 @@ public class MarriageOptionsTests
     }
 
     [Fact]
+    public void AnImpossibleNumberOfTheLovePointsOrItems_IsRefused()
+    {
+        new MarriageOptions { LoveCap = 41 }.IsValid.Should().BeFalse();
+        new MarriageOptions { LoveFeatherCap = -1 }.IsValid.Should().BeFalse();
+        new MarriageOptions { LoveFightPointsPerDay = 51 }.IsValid.Should().BeFalse();
+        new MarriageOptions { LovePointsPerDay = -1 }.IsValid.Should().BeFalse();
+        new MarriageOptions { Tiers = new() { Attack = [1, 2, 3] } }.IsValid.Should().BeFalse("four steps, or none");
+        new MarriageOptions { Tiers = new() { Guard = [1, 2, 3, 100] } }.IsValid.Should().BeFalse("all the damage is not a guard");
+        new MarriageOptions { Tiers = new() { Guard = [1, 2, 3, 99] } }.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
     public void AnImpossibleFeeOrPercentOrRange_IsRefused()
     {
         new MarriageOptions { EngageYang = -1 }.IsValid.Should().BeFalse();

@@ -26,6 +26,7 @@ Section: `Game`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Game:InGameShop`|`string`|`https://example.com/`|`false`|`https://example.com/`|URL that will be opened when the client clicks on the item shop|
+|`Game:ZenBeanItem`|`uint`|`70102`|`false`|`70102`|The Zen Bean: used while the rank is negative it gives back up to 500 rank points, never past zero, and is used up; `0` = none|
 |`Game:PlayerSnapshotSeconds`|`int`|`30`|`false`|`60`|Seconds between saves of each online player (position, gold, level...) through the write-behind queue. A crash loses at most this much of the player; gold changes are saved at once|
 |`Game:TickRate`|`int`|`100`|`false`|`50`, `25`|Ticks of the world a second, `25` (the original's) to `100`; outside it the start fails. The game goes at the same speed at any rate (regeneration, attacks, movement, affects, respawns). A lower rate costs less CPU and answers later: a packet waits up to one tick (40 ms at 25), and a connection runs one packet a tick of those that are not movement or combat (items, chat, shops)|
 |`Game:DefaultLanguage`|`string`|`pt`|`false`|`en`|Language of the server's texts (and the NPC names) for an account that never chose one: `pt` (European Portuguese) or `en`; anything else fails the start. A player changes it with `/language pt\|en`, kept with the account (auth database) for the next logins|
@@ -159,6 +160,8 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`RankByKill`|none|A negative rank gains 1.4 a kill instead of 0.7|
 |`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
+|`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
+|`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 |`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
@@ -585,6 +588,14 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:RingRefusedMaps`|`string[]`|`[]`|`false`|`[]`|maps where the Wedding Ring cannot be used nor used to arrive; a copy of a map always refuses|
 |`Game:Marriage:RingLevelMaps`|`map: level`|`{}`|`false`|`{}`|maps that need that level to arrive at with the Wedding Ring|
 |`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
+|`Game:Marriage:LovePointsPerDay`|`int`|`1`|`false`|`1`|love points a day since the engagement, twice with the Feather of Lovers; 0 to 50|
+|`Game:Marriage:LoveExperienceFactor`|`int`|`1500`|`false`|`1500`|our number: one love point from fighting takes this much experience times the square of the level of the one who gained it (half with the feather); 1 to 1000000000|
+|`Game:Marriage:LoveCap`|`int`|`30`|`false`|`30`|the most the days, and the most the fighting, each add to the love points; 0 to 40|
+|`Game:Marriage:LoveFeatherCap`|`int`|`40`|`false`|`40`|the same two limits while the feather counts; 0 to 40|
+|`Game:Marriage:LoveFightPointsPerDay`|`int`|`0`|`false`|`0`|the most love points fighting adds on one day (UTC); 0: no limit, as the public pages name none; 0 to 50|
+|`Game:Marriage:LovePartnerActiveSeconds`|`int`|`0`|`false`|`0`|our choice, off by default: fighting points also need the partner to have dealt or taken a monster's hit in these last seconds; 0 to 3600|
+|`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
+|`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
 ## Features
 

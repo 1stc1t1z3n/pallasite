@@ -18,6 +18,9 @@ public class GameOptions
     /// </summary>
     public Dictionary<EEmpire, Coordinates> Empire { get; set; } = new();
 
+    /// <summary>The Zen Bean: gives back up to 500 rank points of a negative rank, never past zero. 0: none</summary>
+    public uint ZenBeanItem { get; set; } = 70102;
+
     public SkillsOptions Skills { get; set; } = new SkillsOptions();
 
     public DropOptions Drops { get; set; } = new DropOptions();
