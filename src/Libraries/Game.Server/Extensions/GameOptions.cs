@@ -190,17 +190,18 @@ public class RespawnOptions
     public const double LowestFactor = 0.1;
 
     /// <summary>
-    /// Off by default. On: the respawn of the classic game. Each place of the map fires every <c>time</c> seconds of its data, counted from its own
+    /// On by default: the respawn of the classic game. Each place of the map fires every <c>time</c> seconds of its data, counted from its own
     /// start, and at a turn fills what is missing: a group is missing once the body of the leader it came with is gone, whatever is left of its
     /// followers. The dynamic respawn is ignored then (one warning at start). A dungeon's copies keep their own rules.
+    /// Off: a group comes back when all of it is dead.
     /// </summary>
-    public bool Classic { get; set; }
+    public bool Classic { get; set; } = true;
 
     /// <summary>
     /// With <see cref="Classic"/>: a place does not fill while the monsters left there without a leader number this many of its largest groups
-    /// or more (the classic game stops near 2). 0: no limit, but there is still a ceiling of <see cref="LeaderlessCeiling"/> of them
+    /// or more. 0, the default: no such limit, only the ceiling of <see cref="LeaderlessCeiling"/> groups
     /// </summary>
-    public int MaxLeaderlessGroups { get; set; } = 2;
+    public int MaxLeaderlessGroups { get; set; }
 
     /// <summary>
     /// With <see cref="Classic"/>. Off: every place's clock starts within 16 s of the start of the map, so they fire in step. On: the first turn of each
@@ -208,7 +209,7 @@ public class RespawnOptions
     /// </summary>
     public bool SpreadClocks { get; set; }
 
-    /// <summary>The most a place keeps without a leader, in its largest groups, whatever the limit says (0 is not infinite: a pile is a risk for the map)</summary>
+    /// <summary>Technical protection, always on: the most a place keeps without a leader, in its largest groups, so a ground cannot grow without end</summary>
     public const int LeaderlessCeiling = 10;
 
     public bool IsValid => MaxLeaderlessGroups >= 0 && ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
@@ -1760,8 +1761,14 @@ public class QuestLimits
     /// <summary>Items in one reward</summary>
     public int MaxItemsPerReward { get; set; } = 6;
 
-    /// <summary>The chance, in percent, of one quest drop</summary>
-    public int MaxDropPercent { get; set; } = 25;
+    /// <summary>The highest chance, in percent, of one quest drop. 100: a boss of which one stands on a map gives its piece at every kill. Each drop has its own end (<c>max</c>, <c>up to</c>)</summary>
+    public int MaxDropPercent { get; set; } = 100;
+
+    /// <summary>
+    /// The highest chance of a drop that no hand-over of its step asks for (<c>Game:Quests:Limits:MaxDropPercentWithoutBring</c>): what is asked for ends when it is
+    /// brought, the rest falls again each time the player throws it away
+    /// </summary>
+    public int MaxDropPercentWithoutBring { get; set; } = 25;
 
     /// <summary>Drops on one step</summary>
     public int MaxDropsPerStep { get; set; } = 4;

@@ -103,7 +103,15 @@ internal sealed record AskDef(string? Accept, string? NotNow, string? Declined);
 
 internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages, bool Daily = false, string? Rest = null, (string Flag, int Value)[]? Flags = null, AskDef? Ask = null);
 
-internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths);
+internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths)
+{
+    /// <summary>Whether a player of this class and skill path (<c>none</c>, <c>a</c>, <c>b</c>) gets it; an empty list is everybody</summary>
+    public bool IsFor(string @class, string path) => (Classes.Length == 0 || Array.IndexOf(Classes, @class) >= 0) && (Paths.Length == 0 || Array.IndexOf(Paths, path) >= 0);
+
+    /// <summary>The most items one player gets of a list where some are for a class or a path only</summary>
+    public static int MostForOne(ItemDef[] items) =>
+        Scripts.ScriptCompiler.ClassNames.Max(c => Scripts.ScriptCompiler.PathNames.Max(p => items.Count(i => i.IsFor(c, p))));
+}
 
 internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy, int PercentOfMissing = 0, string? ServerFlag = null, NoticeDef? Notice = null, int LateBelow = 0, string? Late = null);
 

@@ -12,7 +12,7 @@ internal sealed class GameMarkNames(IItemManager? items, IMonsterManager? monste
         var name = kind switch
         {
             MarkKind.Item => items?.GetItem(vnum)?.TranslatedName,
-            MarkKind.Monster => monsters?.GetMonster(vnum)?.TranslatedName,
+            MarkKind.Monster or MarkKind.Npc => monsters?.GetMonster(vnum)?.TranslatedName,
             _ => null,
         };
         return string.IsNullOrEmpty(name) ? null : name;
@@ -30,29 +30,25 @@ internal sealed class GameMarkNames(IItemManager? items, IMonsterManager? monste
 internal static class QuestWindow
 {
     /// <summary>The texts of a page's lines in one body, a paragraph between the lines; a text with marks keeps them, any other is plain</summary>
-    public static byte[] BodyOf(QuestTexts texts, string quest, IReadOnlyList<string> keys, Language language, IMarkNames names, object?[]? args = null, IReadOnlyList<object?[]>? argsOf = null)
+    public static byte[] BodyOf(QuestTexts texts, string quest, IReadOnlyList<string> keys, Language language, IMarkNames names, object?[]? args = null)
     {
         args ??= [];
         var cleaned = new object?[args.Length];
         for (var i = 0; i < args.Length; i++) cleaned[i] = QuestTexts.Arg(args[i], language);
         var pieces = new List<MarkPiece>();
-        for (var k = 0; k < keys.Count; k++)
+        foreach (var key in keys)
         {
-            var key = keys[k];
             if (pieces.Count > 0) pieces.Add(new MarkPiece(PieceKind.Paragraph));
-            var own = argsOf?[k];
-            if (texts.Pieces(quest, key, language) is not { } rich) pieces.Add(new MarkPiece(PieceKind.Text, texts.Say(quest, key, language, own ?? args)));
-            else if (own is null) pieces.AddRange(rich);
-            else
-            {
-                // the lines of a script each have their own {0}: it becomes a piece of plain text here
-                var words = own.Select(a => QuestTexts.Arg(a, language)).ToArray();
-                pieces.AddRange(rich.Select(p => p.Kind == PieceKind.Arg ? new MarkPiece(PieceKind.Text, QuestMarks.RenderPlain([p], names, words)) : p));
-            }
+            if (texts.Pieces(quest, key, language) is { } rich) pieces.AddRange(rich);
+            else pieces.Add(new MarkPiece(PieceKind.Text, texts.Say(quest, key, language, args)));
         }
 
         return QuestMarks.RenderBody(pieces, names, cleaned);
     }
+
+    /// <summary>The lines of a page of a script: the window wraps by itself, so a line that goes on is joined to the one before it</summary>
+    public static byte[] BodyOf(IReadOnlyList<WrappedLine> lines, IMarkNames names) =>
+        QuestMarks.RenderBody(lines.SelectMany((l, i) => i == 0 ? l.Pieces : l.Pieces.Prepend(l.Goes ? new MarkPiece(PieceKind.Text, " ") : new MarkPiece(PieceKind.Paragraph))), names, []);
 
     /// <summary>
     /// The prizes of the page: the same <see cref="QuestReward"/> that <see cref="Quest.CompleteAsync"/> pays, item for item, so what the window shows is what is given.

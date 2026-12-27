@@ -20,7 +20,7 @@ public sealed class QuestPageTests
     {
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.quest"] = Newcomer.Shipped("sino_01.quest") },
             GameSettings = o =>
             {
                 o.Quests.RefuseBadTexts = true;

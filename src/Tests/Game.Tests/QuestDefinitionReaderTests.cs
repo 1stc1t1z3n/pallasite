@@ -220,6 +220,16 @@ public class QuestDefinitionReaderTests
         Read(Good.Replace("\"pages\"", "\"after\": [\"_duel_block\"], \"pages\"")).Faults.Should().Contain(f => f.Pointer == "/start/after");
     }
 
+    /// <summary><c>quests/realm.json</c> holds the realm's own lines for every script</summary>
+    [Fact]
+    public void TheIdOfTheRealmsTexts_IsNoQuest()
+    {
+        var (d, faults) = Read(Good.Replace("\"id\": \"q_one\"", "\"id\": \"realm\""), "realm.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().ContainSingle(f => f.Pointer == "/id" && f.Code == "bad_value");
+    }
+
     [Fact]
     public void TheIdMustBeTheNameOfTheFile_AndANameIsOneThingInTheFile()
     {

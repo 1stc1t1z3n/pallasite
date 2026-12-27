@@ -191,7 +191,7 @@ public class IdleMapTests
     [Fact]
     public void WithoutPlayers_ADeadMonsterLeavesAndItsPlaceFillsOnTime()
     {
-        var (world, map, _) = Empty(1, respawnTime: 10);
+        var (world, map, _) = Empty(1, respawnTime: 10, settings: new Dictionary<string, string?> { ["Game:Respawn:Classic"] = "false" });
         using var _w = world;
         var mob = world.Monsters[0];
         Run(world, 60_000);
