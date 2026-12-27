@@ -12,24 +12,21 @@ item armor = by class {
     shaman 11810
 }
 
-full @captain.full "Arranja espaço no inventário e volta." | "Make room in your bag and come back."
-busy @captain.busy "Estou ocupado. Volta a falar comigo." | "I am busy. Talk to me again."
-
 start {
     from captain
     level 10 otherwise @captain.green "Ainda és verde para isto. Volta no nível 10." | "Still too green for this. Come back at level 10."
     after sino_04
     offer {
-        captain: @captain.1 "O Ferreiro tem razão. A pedra é uma Metin," | "The Smith is right. The stone is a Metin,"
-        captain: @captain.2 "e uma Metin envenena tudo à volta dela." | "and a Metin poisons all around it."
-        captain: @captain.3 "Sozinho não lhe fazes mossa." | "Alone, you will not dent it."
+        captain: @captain.hello "O Ferreiro tem razão. A pedra é uma Metin, a {monster:stone_of_the_fields}, e uma Metin envenena tudo à sua volta. Sem ajuda não lhe fazes mossa." |
+            "The Blacksmith is right. The stone is a Metin, the {monster:stone_of_the_fields}, and a Metin poisons all around it. Without help you will not dent it."
+        page
         a_group()
     }
 }
 
 step stone {
     goal stone: kill 1 stone_of_the_fields with party of 2 @stone.step "Destruir a Metin com um grupo" | "Destroy the Metin with a group"
-    letter "Destrói a Metin com um grupo." | "Destroy the Metin with a group."
+    letter "Destrói a {monster:stone_of_the_fields} com um grupo." | "Destroy the {monster:stone_of_the_fields} with a group."
 
     on talk captain {
         a_group()
@@ -50,15 +47,12 @@ step fell {
             yang 8000
             item armor
         }
-        captain: @captain.rewarded.1 "Ouvi-a rebentar daqui. A terra já respira." | "I heard it burst from here. The land breathes."
-        captain: @captain.rewarded.2 "Leva isto, que bem o ganhaste." | "Take this, you earned it."
-        captain: @captain.rewarded.3 "Quando fores mais forte, volta. Quero ver" | "When you are stronger, return. I want to see"
-        captain: @captain.rewarded.4 "do que és capaz frente a outra pessoa." | "what you can do against another person."
+        captain: @captain.rewarded "Ouvi-a rebentar daqui. A terra já respira. Leva isto, que bem o ganhaste: {item:armor}. Quando fores mais forte, volta. Quero ver do que és capaz frente a outra pessoa." |
+            "I heard it burst from here. The land breathes again. Take this, you earned it: {item:armor}. When you are stronger, return. I want to see what you can do against another person."
     }
 }
 
 piece a_group() {
-    captain: @captain.4 "Junta um grupo de pelo menos 2 pessoas" | "Form a group of at least 2 people"
-    captain: @captain.5 "e destruam-na. Para convidar alguém, clica" | "and destroy it. To invite someone, click"
-    captain: @captain.6 "no jogador e escolhe «Grupo»." | "the player and choose «Party»."
+    captain: @captain.group "Junta um grupo de pelo menos 2 pessoas e destruam-na. Para convidar alguém, clica no jogador e escolhe «Grupo». Lutem juntos e fiquem ao pé dela até cair: quem estiver longe não conta." |
+        "Form a group of at least 2 people and destroy it. To invite someone, click the player and choose «Party». Fight together and stay close until it falls: whoever is far away does not count."
 }
