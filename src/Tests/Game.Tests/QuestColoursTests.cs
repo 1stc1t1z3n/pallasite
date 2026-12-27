@@ -38,6 +38,7 @@ public sealed class QuestColoursTests
         ];
 
         words.Distinct().Where(w => colours.Count(c => c.Match(w).Value == w) != 1).Should().BeEmpty();
+        ScriptBonus.Names.Keys.Where(b => !colours[0].IsMatch($"bonus {b} 5") || colours[0].IsMatch(b)).Should().BeEmpty("the names of the bonuses have a colour after that word, and only there");
     }
 
     /// <summary>A line begins with a word of the language, or with a name that is followed by what it says or is given</summary>

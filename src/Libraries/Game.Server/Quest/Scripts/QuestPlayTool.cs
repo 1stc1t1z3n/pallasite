@@ -22,7 +22,7 @@ internal static class QuestPlayTool
           wait <n> minutes      also seconds, hours, days. relog; or logout, wait..., login
           roll <n>              the next draw of the dice: 10 is a yes for 'chance 10%' and more. Without it they are thrown, and shown
           leave                 he walks away from the person, with the window open
-          bag <item> [n]        puts it there. Also: bag full, bag empty
+          bag <item> [n]        puts it there. Also: bag full [n] (n places stay free), bag empty
           yang <n>  level <n>  map <name>  done <quest>
           state                 the step, what is saved, the panel and the bag
           back                  as if the last command had not been given
@@ -237,7 +237,7 @@ internal static class QuestPlayTool
             case "dismount": return play.Ride(on: false);
             case "duel" when name.Length == 0 || number is > 0 and < 256: return play.Duel((byte)(name.Length == 0 ? play.Player.Player.Level : number));
             case "skill" when name.Length == 0 || number is > 0 and <= 10: return play.RaiseSkill(Math.Max(0, number));
-            case "bag" when name == "full": return play.FillBag();
+            case "bag" when name == "full": return play.FillBag(words.Length > 2 ? count : 0);
             case "bag" when name == "empty": play.EmptyBag(); return null;
             case "bag": return play.Put(name, count);
             case "horse" when number is >= 0 and <= 30: play.SetHorse((byte)number); return null;

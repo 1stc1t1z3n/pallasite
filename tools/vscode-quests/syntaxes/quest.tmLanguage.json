@@ -43,6 +43,10 @@
     "words": {
       "patterns": [
         {
+          "name": "support.constant.pallasite-quest",
+          "match": "(?<=\\bbonus )(?:life|mana|life_percent|mana_percent|vitality|intelligence|strength|dexterity|attack|defence|magic_attack|magic_defence|attack_speed|move_speed|cast_speed|critical|piercing|skill_damage|hit_damage|against_players|against_monsters|against_warriors|against_ninjas|against_suras|against_shamans|resist_warriors|resist_ninjas|resist_suras|resist_shamans|resist_swords|resist_two_handed|resist_daggers|resist_bells|resist_fans|resist_arrows|resist_magic|resist_hits)\\b"
+        },
+        {
           "name": "keyword.control.pallasite-quest",
           "match": "\\b(?:accept|again|and|choose|else|finish|go|if|in|input|is|not|on|open|option|or|otherwise|page|pay|refuse|refused|stop|talk|tell|together|when)\\b"
         },

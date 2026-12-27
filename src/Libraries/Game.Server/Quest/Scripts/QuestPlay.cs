@@ -275,14 +275,23 @@ internal sealed class QuestPlay : IDisposable
         if (!Script.Names.TryGetValue(monster, out var numbers)) numbers = Number(monster) is { } given ? [given] : [];
         if (numbers.Length == 0) return NoName(monster);
         if (Missing(_services, numbers) is { } missing) return missing;
+        var (fell, left) = (new List<ItemInstance>(), false);
         for (var i = 0; i < count; i++)
         {
             var asked = Array.Find(numbers, n => Quest.Asks(new QuestEventArgs(QuestEventKind.Kill, n)) is not null);
             var victim = Quietly(() => Monster(asked == 0 ? numbers[0] : asked));
             _player.RaiseKillToQuests(victim);
-            foreach (var drop in _player.RollQuestDrops(victim) ?? []) Follow(_player.GrantAsync(new PlayerEntity.Grant([drop])));
+            foreach (var drop in _player.RollQuestDrops(victim) ?? [])
+            {
+                fell.Add(new ItemInstance { ItemId = drop.ItemId, Count = drop.Count }); // a stack takes the one that joins it
+                var granted = _player.GrantAsync(new PlayerEntity.Grant([drop]));
+                Follow(granted);
+                if (!granted.IsCompletedSuccessfully || !granted.Result.Done) left = true;
+            }
         }
 
+        foreach (var kind in fell.GroupBy(d => d.ItemId)) _say($"[drop] {QuestPlayTool.NameOf(Script, kind.Key)} {kind.Sum(d => d.Count)}");
+        if (left) _say("[drop] his bag is full: what did not fit stays on the ground");
         return null;
     }
 
@@ -312,14 +321,21 @@ internal sealed class QuestPlay : IDisposable
         return null;
     }
 
-    public string? FillBag()
+    /// <param name="free">The places that stay free</param>
+    public string? FillBag(int free = 0)
     {
         // one of a kind that joins no other and that the script does not know, in every place that is left
         var junk = _services.GetRequiredService<IItemManager>() is ItemManager realm
             ? realm.Items.Where(i => i.Size == 1 && !Script.Names.Values.Any(n => n.Contains(i.Id))).OrderBy(i => (i.Flags & Inventory.StackableFlag) != 0).FirstOrDefault()?.Id : MadeUp.Junk;
         if (junk is not { } filler) return "the bag cannot be filled: the data has no item that takes one place and is none of the script's";
-        while (_player.Bag.TryPlaceFirstFree(new ItemInstance { ItemId = filler, Count = 1 })) { }
+        EmptyBag([filler]);
+        var placed = new Stack<ItemInstance>();
+        for (var item = New(); _player.Bag.TryPlaceFirstFree(item); item = New()) placed.Push(item);
+        if (placed.Count < free) return $"only {placed.Count} places of his bag are free";
+        for (; free > 0; free--) _player.Inventory.RemoveItem(placed.Pop());
         return null;
+
+        ItemInstance New() => new() { ItemId = filler, Count = 1 };
     }
 
     /// <param name="of">Only of these; null: of everything</param>

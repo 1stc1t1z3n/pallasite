@@ -169,6 +169,7 @@ internal sealed record ScriptBonus(string Name, int Value)
         ["resist_warriors"] = EApplyType.RESIST_WARRIOR, ["resist_ninjas"] = EApplyType.RESIST_ASSASSIN, ["resist_suras"] = EApplyType.RESIST_SURA, ["resist_shamans"] = EApplyType.RESIST_SHAMAN,
         ["resist_swords"] = EApplyType.RESIST_SWORD, ["resist_two_handed"] = EApplyType.RESIST_TWO_HAND, ["resist_daggers"] = EApplyType.RESIST_DAGGER, ["resist_bells"] = EApplyType.RESIST_BELL,
         ["resist_fans"] = EApplyType.RESIST_FAN, ["resist_arrows"] = EApplyType.RESIST_BOW, ["resist_magic"] = EApplyType.RESIST_MAGIC,
+        ["resist_hits"] = EApplyType.NORMAL_HIT_DEFEND_BONUS,
     };
 
     public EApplyType Type { get; } = Names[Name];

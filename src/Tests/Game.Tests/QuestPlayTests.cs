@@ -448,6 +448,53 @@ public sealed class QuestPlayTests : IDisposable
             .And.Contain("  Bye.\n[step] done\n[bag] claw +3\n[yang] +5").And.Contain("-- talk guard (with a full bag)");
     }
 
+    /// <summary>What a monster drops for the quest is told, with room for it or not, and a bag with some places left takes that much</summary>
+    [Fact]
+    public async Task WhatFalls_IsTold_AndABagMayHaveSomePlacesLeftAsync()
+    {
+        var file = Write("scout.quest", Scout.Replace("    back to guard \"Voltar\"", "    drop claw from dog 100% up to 2\n    back to guard \"Voltar\"", StringComparison.Ordinal));
+        var commands = Write("commands.txt", """
+            talk guard
+            0
+            goals
+            goals
+            expect [step] give
+            bag full
+            kill dog
+            expect [drop] claw 1
+            expect stays on the ground
+            bag full 1
+            kill dog 2
+            expect [drop] claw 2
+            expect [bag] claw +2
+            """);
+
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.CommandsOption, commands);
+
+        code.Should().Be(0, told);
+        told.Split("\n[drop] his bag is full").Should().HaveCount(2, "the two claws share the place that was left");
+        (await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.CommandsOption, Write("commands.txt", "bag full 1000"))).Told.Should().Contain("places of his bag are free");
+    }
+
+    /// <summary>Less damage from hits, for good: the point that the fight reads (<see cref="HitBonusTests"/>) has it, after the payment and after a login</summary>
+    [Fact]
+    public async Task ResistHits_IsALastingBonusThatTheFightReadsAsync()
+    {
+        using var play = await PlayWithAsync("q_gift", Gift.Replace("finish {\n            yang 100", "finish last {\n            bonus resist_hits 15", StringComparison.Ordinal), "hunt", [KeyValuePair.Create("wolves", 3)]);
+        int Point() => (int)play.Player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.NORMAL_HIT_DEFEND_BONUS);
+        Point().Should().Be(0);
+
+        play.Talk("smith");
+
+        play.State.Name.Should().Be("done");
+        Point().Should().Be(15);
+        play.GoAway();
+        play.ComeBack();
+        play.Player.RefreshLastingBonuses();
+        Point().Should().Be(15);
+        new Pallasite.Game.Extensions.QuestLimits { LastingBonuses = { ["resist_hits"] = 15 } }.LastingBonusesAreValid.Should().BeTrue();
+    }
+
     /// <summary>What fills the bag comes from the realm's own table. The one here has a bow of two places, a potion and a ring</summary>
     [Theory]
     [InlineData("item_proto_places", 0)]
