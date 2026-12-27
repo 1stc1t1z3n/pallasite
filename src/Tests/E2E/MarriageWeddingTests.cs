@@ -402,6 +402,23 @@ public sealed class MarriageWeddingTests
             await SaidAsync(c.B, line, ct);
         }
 
+        // both open the dialog on "bring back the day" and both pick it: the day comes and stays
+        foreach (var bot in new[] { c.A, c.B })
+        {
+            await bot.SendAsync(new ClickNpc { Vid = planner }, ct);
+            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceDay), StringComparison.Ordinal), Timeout, ct);
+        }
+
+        await c.A.AnswerQuestAsync(2, ct);
+        await SaidAsync(c.A, "DayMode light", ct);
+        await SaidAsync(c.B, "DayMode light", ct); // each is told within his own second
+        await c.B.AnswerQuestAsync(2, ct);
+        // his next dialog offers the night: the day stayed, his answer did not turn it round
+        await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceNight), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(2, ct);
+        await SaidAsync(c.B, "DayMode dark", ct);
+
         await guest.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
         await guest.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
         await guest.AnswerQuestAsync(2, ct);
