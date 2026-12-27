@@ -29,6 +29,25 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | Gift boxes (type 23) without a group | part of 280 | the box needs a group in `special_item_group.txt` |
 | Types with no use at all (quest items, materials, special, unique, fish, belt, treasure boxes and keys, blends, none) | the rest | their use comes with their system |
 
+## What a player can get and cannot use yet
+
+Counted over the drops, the shops with a merchant in the world, the boxes, fishing and the quests of the realm's data, the data still to be applied to it included.
+Order: how many players meet it, against how big it is.
+
+| Order | Item | Where from | What the public pages say | Size |
+|---|---|---|---|---|
+| done | Experience Ring 70005 and 72001 to 72003, Thief's Gloves 72004 to 72006, Leader's Book 70003, Goddess Tear 70012, Lucy's Ring 70049 | the boxes of the Demon Tower and of the Biologist, the gold chest, fishing | [special-slots.md](special-slots.md) | small: the rules were built, the items were not listed |
+| 1 | Fireworks 50100 to 50105 | a merchant sells them | they light up the sky | medium: how the client is told to show them is to be found out |
+| 2 | White Flag 70008 | the gold chest | unseen for some seconds; monsters stop attacking and do not take it up again | medium |
+| 3 | Book of Forgetfulness 70037 | left out of the boxes until it works | one point off a learned skill; the book says which skill | medium |
+| 4 | Fugitive's Cape 70048 | left out of the boxes until it works | the shown rank becomes 0 | large: every rule of a fight that reads the rank |
+| - | Silk Bundle 72007 to 72009 | nowhere | opens a private shop | small; nothing gives it |
+| - | Horse Medal 50050 | a quest | handed to the Stable Boy | nothing to build; only its line says "no effect yet" |
+| - | Duel manual 70031 (no type) | monster drops | no public page says what it does | none until one does |
+
+The clam 27987 and the live fish open once the realm has their groups in `special_item_group.txt`: that is data, not code. Refine scrolls, the bonus items, baits,
+potions, brews and boxes with a group work.
+
 ## The scroll of return (built)
 
 USE subtype 1, first value 2 is one scroll for both ways. Values 3 and 4 (life, incarnation) stay "nothing yet".

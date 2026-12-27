@@ -538,16 +538,20 @@ public class DeathOptions
 
     /// <summary>
     /// The vnums of the items that halve the experience a death takes while worn in one of the two special places (the unique slots). Not used
-    /// up by a death. Empty (the default): no item does. The half is taken after the cap, so what the death text says is what is lost
+    /// up by a death. Empty (the default): the Goddess Tear (<see cref="ClassicHalfLossItems"/>); a list here replaces it. The half is taken after
+    /// the cap, so what the death text says is what is lost
     /// </summary>
     // Empty by default: the configuration binder adds to a list that already has items.
     public IReadOnlyList<uint> HalfLossItems { get; set; } = [];
 
-    /// <summary>One of <see cref="HalfLossItems"/> is worn, as <paramref name="isWorn"/> says</summary>
+    /// <summary>The Goddess Tear (public wiki: a death by a monster takes half while it is worn)</summary>
+    public static readonly IReadOnlyList<uint> ClassicHalfLossItems = [70012];
+
+    /// <summary>One of <see cref="HalfLossItems"/>, or of the classic list when that is empty, is worn, as <paramref name="isWorn"/> says</summary>
     public bool Halves(Func<uint, bool> isWorn)
     {
         ArgumentNullException.ThrowIfNull(isWorn);
-        foreach (var vnum in HalfLossItems)
+        foreach (var vnum in HalfLossItems.Count > 0 ? HalfLossItems : ClassicHalfLossItems)
         {
             if (isWorn(vnum)) return true;
         }
@@ -591,8 +595,17 @@ public class DeathItemsOptions
     /// <summary>The four negative ranks (https://en-wiki.metin2.gameforge.com/index.php/Rank)</summary>
     public static readonly IReadOnlyList<DeathItemsBand> WikiBands = [new(-1, 20, 5, 5, 1), new(-4000, 40, 10, 10, 2), new(-8000, 60, 20, 30, 3), new(-12000, 80, 40, 40, 4)];
 
-    /// <summary>The vnums of the items that, worn, are what falls in place of everything else. Empty (the default): no item does</summary>
+    /// <summary>
+    /// The vnums of the items that, worn, are what falls in place of everything else. Empty (the default): Lucy's Ring
+    /// (<see cref="ClassicGuardItems"/>); a list here replaces it
+    /// </summary>
     public IReadOnlyList<uint> GuardItems { get; set; } = [];
+
+    /// <summary>Lucy's Ring (public wiki: he loses the ring instead of the items)</summary>
+    public static readonly IReadOnlyList<uint> ClassicGuardItems = [70049];
+
+    /// <summary>The list in use: the operator's, or the classic one</summary>
+    public IReadOnlyList<uint> GuardItemsInUse => GuardItems.Count > 0 ? GuardItems : ClassicGuardItems;
 
     /// <summary>The band of a rank, in the points the client shows: the lowest one it reaches. Null: nothing is lost</summary>
     public DeathItemsBand? BandAt(int points)
@@ -1869,8 +1882,8 @@ public class SpecialItemsOptions
 {
     /// <summary>
     /// The kinds: one list for each, with the numbers of the items, and the effect they have (<see cref="SpecialItemEffect"/>, by name) with its percent
-    /// where it has one. Two worn items of one kind are refused, as are two of the same item. Empty (the default): the three of the original, 70050 (the
-    /// rank recovers faster by time), 70051 (faster by kill) and 70043 (the chance of the items doubled). An entry here replaces them all
+    /// where it has one. Two worn items of one kind are refused, as are two of the same item. Empty (the default): the classic kinds
+    /// (<see cref="OriginalKinds"/>). An entry here replaces them all
     /// </summary>
     public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
 
@@ -1883,15 +1896,21 @@ public class SpecialItemsOptions
     /// <summary>How often the time left of a worn item is saved, in minutes (it is also saved when it is taken off and at a logout; a map change does not save)</summary>
     public int SaveMinutes { get; set; } = 10;
 
-    /// <summary>The three of the original: the same behaviour as when their numbers were fixed in the code</summary>
+    /// <summary>
+    /// The classic items whose effect the public wikis state: 70050 (the rank recovers faster by time), 70051 (faster by kill), the Thief's Gloves
+    /// (the chance of the items doubled), the Experience Ring (50 % more experience) and the Leader's Book (30 % for the party). The rings are one
+    /// kind, and so are the gloves: that is our choice, so that two never add up
+    /// </summary>
     public static readonly IReadOnlyList<SpecialKind> OriginalKinds =
     [
         new() { Name = "rank-by-time", Items = [70050], Effect = nameof(SpecialItemEffect.RankByTime) },
         new() { Name = "rank-by-kill", Items = [70051], Effect = nameof(SpecialItemEffect.RankByKill) },
-        new() { Name = "double-items", Items = [70043], Effect = nameof(SpecialItemEffect.DropChance) },
+        new() { Name = "double-items", Items = [70043, 72004, 72005, 72006], Effect = nameof(SpecialItemEffect.DropChance) },
+        new() { Name = "experience", Items = [70005, 72001, 72002, 72003], Effect = nameof(SpecialItemEffect.Experience), Percent = 50 },
+        new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
     ];
 
-    /// <summary>The kinds in use: the operator's, or the original's</summary>
+    /// <summary>The kinds in use: the operator's, or the classic ones</summary>
     public IReadOnlyList<SpecialKind> InUse => Kinds is { Count: > 0 } ? Kinds : OriginalKinds;
 
     /// <summary>The index of one list of kinds: one reference, read once, so a reader never sees a list with the index of another</summary>

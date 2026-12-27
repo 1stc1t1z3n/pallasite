@@ -65,13 +65,17 @@ public sealed class SpecialEffectsTests
         new() { Name = name, Effect = effect, Percent = percent, Items = items };
 
     [Fact]
-    public void TheOriginalKinds_AreUsedWhenTheListIsEmpty_AndFindTheThreeItems()
+    public void TheOriginalKinds_AreUsedWhenTheListIsEmpty_AndFindTheClassicItems()
     {
         var options = new SpecialItemsOptions();
         options.Problem().Should().BeNull();
         options.Find(70050)!.Value.Effect.Should().Be(SpecialItemEffect.RankByTime);
         options.Find(70051)!.Value.Effect.Should().Be(SpecialItemEffect.RankByKill);
         options.Find(70043)!.Value.Effect.Should().Be(SpecialItemEffect.DropChance);
+        options.Find(72004)!.Value.Kind.Should().Be(options.Find(70043)!.Value.Kind, "one pair of gloves at a time");
+        options.Find(70005)!.Value.Should().Be(options.Find(72003)!.Value);
+        options.Find(72001)!.Value.Percent.Should().Be(50);
+        options.Find(70003)!.Value.Should().Match<(int, SpecialItemEffect Effect, int Percent)>(b => b.Effect == SpecialItemEffect.LeaderBook && b.Percent == 30);
         options.Find(1).Should().BeNull();
     }
 
