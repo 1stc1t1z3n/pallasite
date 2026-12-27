@@ -6,7 +6,7 @@ internal enum Activity
     /// <summary>Starting a trade</summary>
     Trade,
 
-    /// <summary>Opening a private shop: what a trade asks, and not inside a copy of a map (a dungeon, an arena) nor in a guild war</summary>
+    /// <summary>Opening a private shop: what a trade asks, and not inside a copy of a map (a dungeon, an arena), right after a hit nor in a guild war</summary>
     OpenShop,
 
     /// <summary>Opening the storage at its NPC: the NPC's dialog and the storage itself are what it is doing</summary>
@@ -94,7 +94,7 @@ internal enum Reason
     /// <summary>In a duel: asked by the arena only</summary>
     Duel,
 
-    /// <summary>A hit was given or taken a few seconds ago: asked by the arena only</summary>
+    /// <summary>A hit was given or taken a few seconds ago (<see cref="Extensions.PortalOptions.FightSeconds"/>): asked by the arena and by the opening of a private shop</summary>
     Fight,
 
     /// <summary>His guild fights a running war: asked by the arena only</summary>
@@ -146,6 +146,7 @@ public partial class PlayerEntity
         if (what is Activity.OpenShop)
         {
             if (CopyPlace is not null) return new Refusal(Reason.Copy);
+            if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
             if (_pvp.InWar(this)) return new Refusal(Reason.War);
         }
 

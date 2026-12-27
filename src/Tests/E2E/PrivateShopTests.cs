@@ -1,11 +1,15 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Shop;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -187,5 +191,40 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await sellerA.DisposeAsync();
         await sellerB.DisposeAsync();
         await visitor.DisposeAsync();
+    }
+
+    /// <summary>A hit given or taken: the shop does not open and he is told; after the wait it does</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RightAfterAHit_TheShopWaitsAsync(bool given)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var quick = new TestServer { GameSettings = o => o.Portals.FightSeconds = 3 };
+        await quick.InitializeAsync();
+        var (seller, _) = await quick.EnterGameAsync("lutador", "Lutador", ct);
+        await using var _s = seller;
+        var player = (PlayerEntity)quick.Player("Lutador");
+        var dog = quick.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await quick.GiveItemAsync(player, TestServer.Sword);
+        var sword = await seller.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+        var shop = new MyShopBuild
+        {
+            Sign = "Espadas", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 300 }]
+        };
+        await quick.OnTheTickAsync(() =>
+        {
+            if (given) dog.Damage(player, EDamageType.NORMAL, 1_000_000); // dead: it does not hit back
+            else player.Damage(dog, EDamageType.NORMAL, 1);
+        });
+
+        await seller.SendAsync(shop, ct);
+
+        await seller.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Refusal.Fight.Format(player.Language), Timeout, ct);
+        player.OwnShop.Should().BeNull();
+        await quick.OnTheTickAsync(() => { if (!dog.Dead) dog.Die(); });
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.InFight(3)), "the wait is over", ct);
+        await seller.SendAsync(shop, ct);
+        await seller.WaitForAsync<ShopSign>(x => x.Vid == player.Vid && x.Sign == "Espadas", Timeout, ct);
     }
 }

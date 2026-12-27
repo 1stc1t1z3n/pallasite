@@ -5,6 +5,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.PrivateShop;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
@@ -69,6 +70,31 @@ public sealed class DeathItemsTests
 
         await other.SendAsync(new ItemPickup { Vid = ground.Vid }, ct);
         await other.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+    }
+
+    /// <summary>His own shop is open: what is for sale stays, the other item falls</summary>
+    [Fact]
+    public async Task WithHisOwnShopOpen_OnlyWhatIsForSaleStaysAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (bot, player, dog) = await EnterAsync(server, "Lojista", ct);
+        await using var _b = bot;
+        var forSale = await server.GiveItemAsync(player, TestServer.Sword);
+        var cell = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+        await server.GiveItemAsync(player, TestServer.AddBonus);
+        await server.OnTheTickAsync(() => player.Player.Alignment = -50_000);
+        await bot.SendAsync(new MyShopBuild
+        {
+            Sign = "Espadas", Items = [new MyShopItem { ItemId = cell.ItemId, Count = 1, Window = cell.Window, Position = cell.Position, Price = 300 }]
+        }, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Espadas", HeadlessClient.DefaultTimeout, ct);
+
+        await DieAsync(server, player, dog);
+
+        await bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.AddBonus, HeadlessClient.DefaultTimeout, ct);
+        bot.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().ContainSingle();
+        (await RowsAsync(server, player.Player.Id, ct)).Should().Equal(forSale.Id);
     }
 
     /// <summary>The database refuses the deletes: nothing falls, the connection is closed, and the next login has the item</summary>

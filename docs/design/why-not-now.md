@@ -10,6 +10,8 @@ The first reason in this order wins, so the same state gives the same answer eve
 
 The only difference between activities is that opening the storage comes from the NPC's dialog and is the storage itself, so `Storage` skips `Dialog` and `Storage`.
 
+Opening a private shop also asks for the `Game:Portals:FightSeconds` after a hit given or taken (`Fight`), as the arena and the NPCs that take a player to another place do.
+
 ## What the old lists allowed that this one refuses
 
 `WhyNotTests` writes out each old list and checks that the new one never allows what an old one refused, and that the states where it refuses more are exactly these

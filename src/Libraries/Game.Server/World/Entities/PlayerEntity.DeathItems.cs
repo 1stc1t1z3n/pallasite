@@ -22,16 +22,16 @@ public partial class PlayerEntity
     /// <summary>What was held when he died, noted before the death closes the trade and the windows. Null: this death takes no item</summary>
     private HashSet<ItemInstance>? _heldAtDeath;
 
-    /// <summary>The write of the last items lost; tests wait on it</summary>
+    /// <summary>The writes of the items lost that are not over, of every death; tests wait on it</summary>
     internal Task DeathItemsInFlight { get; private set; } = Task.CompletedTask;
 
     private DeathItemsOptions DeathItemRules => (_scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions()).Items;
 
-    /// <summary>First thing of a death: with his own shop open he loses nothing, and what a trade or a window holds is not drawn</summary>
+    /// <summary>First thing of a death: what a trade, his own shop or a window holds is not lost, and the death closes them</summary>
     private void NoteHeldAtDeath()
     {
         _heldAtDeath = null;
-        if (this.ShownAlignment() >= 0 || OwnShop is not null) return;
+        if (this.ShownAlignment() >= 0) return;
         _heldAtDeath = [.. Bag.ItemList.Concat(Worn()).Where(IsHeld)];
     }
 
@@ -72,7 +72,8 @@ public partial class PlayerEntity
             this.SendRemoveItem(item.Window, (ushort)item.Position);
         }
 
-        DeathItemsInFlight = LeaveOnGroundAsync(lost, map, PositionX, PositionY);
+        var writing = LeaveOnGroundAsync(lost, map, PositionX, PositionY);
+        DeathItemsInFlight = DeathItemsInFlight.IsCompleted ? writing : Task.WhenAll(DeathItemsInFlight, writing);
     }
 
     /// <summary>One roll: true when it is won, with 1 to <paramref name="most"/> of <paramref name="from"/> added, drawn without repeating. Reorders <paramref name="from"/></summary>

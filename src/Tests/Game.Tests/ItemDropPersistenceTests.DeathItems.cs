@@ -238,19 +238,20 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public async Task DeathItems_WithHisOwnShopOpen_LosesNothing()
+    public async Task DeathItems_WithHisOwnShopOpen_KeepsOnlyWhatIsForSale()
     {
         await GetReadyToSellAsync();
         var sold = await HoldAsync(_player, VNUM);
-        await HoldAsync(_player, VNUM);
+        var other = await HoldAsync(_player, VNUM);
         await ShopOfAsync(_player, (sold, 10));
         var map = Outlaw();
         _player.OwnShop.Should().NotBeNull();
 
         DieByAMonster();
 
-        (await FallenAsync(map)).Should().BeEmpty();
-        _player.Inventory.Items.Should().HaveCount(2);
+        _player.OwnShop.Should().BeNull();
+        (await FallenAsync(map)).Should().ContainSingle().Which.Item.Id.Should().Be(other.Id);
+        _player.Inventory.Items.Should().ContainSingle().Which.Should().BeSameAs(sold);
     }
 
     /// <summary>He dies again before the first loss is written: each item falls once</summary>
@@ -261,10 +262,34 @@ public partial class ItemDropPersistenceTests
         await GiveStackAsync(1);
         DieByAMonster();
         var first = _player.DeathItemsInFlight;
-        _player.Respawn(town: false);
-        _player.Damage(Substitute.For<IEntity>(), EDamageType.NORMAL, 1_000_000);
+        _player.Revive(false); // not Respawn: it waits some seconds after the death
+        _player.Dead.Should().BeFalse();
+        DieByAMonster();
 
         await WithinAsync(first, "the first write");
         (await FallenAsync(map)).Should().ContainSingle();
+    }
+
+    /// <summary>A second death with something to lose while the first write waits: whoever waits for the losses waits for both</summary>
+    [Fact]
+    public async Task DeathItems_TwoDeathsWithALoss_BothAreWaitedFor()
+    {
+        var map = Outlaw();
+        await GiveStackAsync(1);
+        await HoldAsync(_player, FILLER);
+        _player.RollInclusive = (min, max) => max == 10_000 ? 1 : min; // one item a death
+        await Queue.FlushAsync();
+        var release = new TaskCompletionSource();
+        _commits.After = () => release.Task;
+        DieByAMonster();
+        var first = _player.DeathItemsInFlight;
+        _player.Revive(false); // not Respawn: it waits some seconds after the death
+        _player.Dead.Should().BeFalse();
+        DieByAMonster();
+        _player.Inventory.Items.Should().BeEmpty();
+        release.SetResult();
+
+        (await FallenAsync(map)).Should().HaveCount(2);
+        first.IsCompleted.Should().BeTrue();
     }
 }
