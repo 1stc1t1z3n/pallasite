@@ -131,6 +131,9 @@ public enum MoveReason : short
 
     /// <summary>The gift a guest gets at the end of a wedding (docs/design/marriage.md)</summary>
     WeddingGift = 46,
+
+    /// <summary>The prize of the quiz event (docs/design/quiz-event.md)</summary>
+    QuizPrize = 47,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

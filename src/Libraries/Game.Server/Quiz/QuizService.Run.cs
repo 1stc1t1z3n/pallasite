@@ -15,6 +15,9 @@ public sealed partial class QuizService
 {
     internal sealed class Run(Map hall)
     {
+        /// <summary>The event: the mark of a given prize carries it</summary>
+        public Guid Id { get; } = Guid.NewGuid();
+
         public Map Hall { get; } = hall;
 
         /// <summary>The players, by account (one character each): the list decides who is in, never where somebody stands</summary>
@@ -26,6 +29,14 @@ public sealed partial class QuizService
 
         /// <summary>The questions already asked in this run, by their place in the file</summary>
         public HashSet<int> Used { get; } = [];
+
+        /// <summary>A question was judged: from then on a prize may be given</summary>
+        public bool Judged { get; set; }
+
+        public Prize? Pending { get; set; }
+
+        /// <summary>When the normal end began, on the server's monotonic clock</summary>
+        public long? EndingAt { get; set; }
     }
 
     private Run? _run;
@@ -50,6 +61,7 @@ public sealed partial class QuizService
     internal Text? CloseEntry()
     {
         if (Current is not { } run) return Texts.Quiz.NotOpen;
+        if (run.EndingAt is not null) return Texts.Quiz.Ending;
         if (!run.EntryOpen) return Texts.Quiz.EntryClosedAlready;
         run.EntryOpen = false;
         Announce(Texts.Quiz.EntryClosed);
@@ -87,6 +99,12 @@ public sealed partial class QuizService
         }
 
         if (player.Map == run.Hall) return;
+        if (run.EndingAt is not null)
+        {
+            player.SendText(Texts.Quiz.Ending);
+            return;
+        }
+
         var why = player.WhyNotTravel(afterFight: true);
         if (services.GetRequiredService<IWorld>() is not World.World world || player.Dead || player.CopyPlace is not null || why is not null)
         {

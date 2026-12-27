@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,6 +17,8 @@ public sealed partial class QuizService(ILogger<QuizService> logger, IOptions<Ga
     TimeProvider time) : ILoadable
 {
     private QuizOptions Options => gameOptions.Value.Quiz;
+
+    private ServerFlags Flags => services.GetRequiredService<ServerFlags>();
 
     internal QuizFile File { get; private set; } = new();
 

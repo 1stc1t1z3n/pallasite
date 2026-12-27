@@ -14,6 +14,9 @@ public class QuizOptions
     /// <summary>Our choice: the most people in the hall, players and watchers</summary>
     public int Places { get; set; } = 200;
 
+    /// <summary>The highest count of a prize; 0: one stack, as far as the item goes</summary>
+    public int MaxPrizeCount { get; set; }
+
     /// <summary>The name of the quiz map</summary>
     public string Map { get; set; } = "";
 
