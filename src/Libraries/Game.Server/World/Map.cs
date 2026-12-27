@@ -331,10 +331,27 @@ public class Map : IMap, IMovementTerrain
     /// <summary>The tick of this map's entities, for the debug checks (<see cref="SimulationThread.AssertTick"/>)</summary>
     internal SimulationThread? Simulation { get; }
 
+    /// <summary>What the entity gauge of each name reads: the last map of that name</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Map> Counted = new();
+
+    // one gauge for each name: a gauge is never removed, and one that reads its own map would keep it, with its world, for ever
+    private static void CountEntities(Map map)
+    {
+        var name = map.Name;
+        if (Counted.TryAdd(name, map))
+        {
+            GameServer.Meter.CreateObservableGauge($"Map:{name}:EntityCount", () => Counted[name].Entities.Count);
+        }
+        else
+        {
+            Counted[name] = map;
+        }
+    }
+
     public async Task InitializeAsync()
     {
-        // here and not in the constructor: only the maps of the world run this, and a gauge is never removed
-        GameServer.Meter.CreateObservableGauge($"Map:{Name}:EntityCount", () => Entities.Count);
+        // here and not in the constructor: only the maps of the world run this
+        CountEntities(this);
         _logger.LogDebug("Load map {Name} at {Position} (size {Width}x{Height})", Name, Position, Width, Height);
 
         var channel = _serviceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
