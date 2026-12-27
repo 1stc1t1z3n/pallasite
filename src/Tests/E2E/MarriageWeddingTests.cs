@@ -1,4 +1,4 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
@@ -410,7 +410,7 @@ public sealed class MarriageWeddingTests
         }
 
         await c.A.AnswerQuestAsync(2, ct);
-        await SaidAsync(c.A, "DayMode light", ct);
+        await SaidAsync(c.A, "DayMode light", ct);
         await SaidAsync(c.B, "DayMode light", ct); // each is told within his own second
         await c.B.AnswerQuestAsync(2, ct);
         // his next dialog offers the night: the day stayed, his answer did not turn it round
