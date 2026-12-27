@@ -192,7 +192,12 @@ public class MarriageQuest : Quest
         if (picked != 0)
         {
             Done(true);
-            if (picked <= moods.Count && service.WeddingOf(view.RowId) == wedding && asker.Map == wedding.Copy) wedding.Copy.Mood ^= moods[picked - 1].Mood;
+            if (picked <= moods.Count && service.WeddingOf(view.RowId) == wedding && asker.Map == wedding.Copy)
+            {
+                // to what the label said, not turned round: the other of the two may have switched it while this dialog was open
+                var chosen = moods[picked - 1].Mood;
+                wedding.Copy.Mood = (mood & chosen) != 0 ? wedding.Copy.Mood & ~chosen : wedding.Copy.Mood | chosen;
+            }
             return;
         }
 
