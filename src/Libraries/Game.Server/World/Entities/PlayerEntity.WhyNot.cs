@@ -140,10 +140,10 @@ public partial class PlayerEntity
     /// A module that has its own wording uses <see cref="Refusal.Reason"/> with its text, and sends <see cref="Refusal.Text"/> when it has none.
     /// </summary>
     /// <param name="ownMarketRequest">The market's own request is the one in flight and is asking again (after its hold): that alone is not a reason</param>
-    internal Refusal? WhyNot(Activity what, bool ownMarketRequest = false)
+    internal Refusal? WhyNot(Activity what, bool ownMarketRequest = false, bool deadToo = false)
     {
-        if (Dead) return new Refusal(Reason.Dead);
-        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
+        if (Dead && !deadToo) return new Refusal(Reason.Dead);
+        if (Map is null || !SessionGoesOn) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (InMatch) return new Refusal(Reason.Match);
         if (Hidden && what is Activity.Trade or Activity.OpenShop or Activity.Emote) return new Refusal(Reason.Hidden);
         if (MountVnum != 0 && what is Activity.Trade or Activity.OpenShop or Activity.Storage or Activity.Visit or Activity.Fish or Activity.Dig or Activity.Emote) return new Refusal(Reason.Mounted);

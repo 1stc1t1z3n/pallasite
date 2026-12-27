@@ -1,4 +1,5 @@
 using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
@@ -8,7 +9,8 @@ namespace Pallasite.Game.Dungeons;
 
 /// <summary>
 /// The first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, open as any other, with a stone of the
-/// dungeon's own on a clock from its own start. The group of the last blow goes up by the way of the guard, into a copy of its own.
+/// dungeon's own on a clock from its own start. The group of the last blow, or the whole floor when the file says so, goes up by the way of the guard,
+/// into a copy of its own.
 /// Nothing of it is saved: after a restart a stone stands again
 /// </summary>
 internal sealed partial class DungeonManager
@@ -42,7 +44,10 @@ internal sealed partial class DungeonManager
                 if (at.Breaker is { } by && rules.AfterSeconds > 0)
                 {
                     // told at once, so nobody near is taken by surprise; who joins the party before it goes up goes too
-                    foreach (var member in GroupOf(by)) member.SendText(Texts.Dungeons.StoneRising, rules.AfterSeconds);
+                    foreach (var member in rules.WholeFloor ? Standing(at.File) : GroupOf(by))
+                    {
+                        member.SendText(rules.WholeFloor ? Texts.Dungeons.StoneRisingAll : Texts.Dungeons.StoneRising, rules.AfterSeconds);
+                    }
                 }
             }
 
@@ -78,25 +83,58 @@ internal sealed partial class DungeonManager
         return group;
     }
 
+    /// <summary>Staff who only watches: hidden. Staff who stands there openly is a player as any other</summary>
+    private static bool OnlyWatches(PlayerEntity player) =>
+        player.Groups.Count > 0 && (player.AffectFlags & (ulong)(EAffectFlags.INVISIBILITY | EAffectFlags.EUNHYUNG)) != 0;
+
+    /// <summary>Everybody on the guard's map (the open one, never a copy), but staff who only watches</summary>
+    private List<PlayerEntity> Standing(DungeonFile dungeon) =>
+        ((World.World)world).GetMapByName(dungeon.GuardMap) is Map map ? map.Entities.OfType<PlayerEntity>().Where(p => !p.LeftTheGame && !OnlyWatches(p)).ToList() : [];
+
+    /// <summary>The whole floor in the order it takes the places: the breaker, then his party, then the others, the nearest to the stone first</summary>
+    private List<PlayerEntity> Floor(DungeonFile dungeon, PlayerEntity breaker, Map map)
+    {
+        var (x, y) = Corner(map, dungeon.SharedFloor!.X, dungeon.SharedFloor.Y);
+        var party = GroupOf(breaker);
+        return Standing(dungeon)
+            .OrderBy(p => p == breaker ? 0 : party.Contains(p) ? 1 : 2)
+            .ThenBy(p => Math.Pow(p.PositionX - x, 2) + Math.Pow(p.PositionY - y, 2))
+            .ToList();
+    }
+
     /// <summary>
-    /// The group of the breaker goes up: those of his party who could enter at the guard (level, near him, alive, free, no fresh fight with a
-    /// player), or he alone. No question, and the breaker need not be of the level to open the way for the others. True only when there was no free
-    /// copy, which brings the stone back early; whatever else keeps them down, the stone keeps its time
+    /// Who goes up does so by the rules of the guard (level, alive, free, no fresh fight with a player, the limit of copies of his account and
+    /// address), with no question, and whoever fails stays below while the others go. By the party: those of the breaker's party near him, or he
+    /// alone, and the breaker need not be of the level to open the way for the others. By the whole floor: everybody on the map, in a party or not,
+    /// up to <c>most</c>. True only when there was no free copy, which brings the stone back early; whatever else keeps them down, the stone keeps
+    /// its time
     /// </summary>
     private bool NoFreeCopyFor(DungeonFile dungeon, PlayerEntity breaker, ServerTimestamp now)
     {
         var real = (World.World)world;
-        if (breaker.LeftTheGame || real.GetMapByName(dungeon.GuardMap) is not Map map) return false;
+        var whole = dungeon.SharedFloor!.WholeFloor;
+        if (real.GetMapByName(dungeon.GuardMap) is not Map map || (!whole && breaker.LeftTheGame)) return false;
 
-        var group = GroupOf(breaker);
-        var going = group.Where(m => m.MayEnter(dungeon.Map) && Ready(real, m, breaker, map, dungeon, fromStone: true)).Take(dungeon.Entry.MaxPlayers).ToList();
+        var group = whole ? Floor(dungeon, breaker, map) : GroupOf(breaker);
+        var most = whole ? dungeon.SharedFloor.Most : dungeon.Entry.MaxPlayers;
+        var going = new List<PlayerEntity>();
+        foreach (var member in group)
+        {
+            // on the whole floor each one answers for himself: the reasons are told to him, and nobody has to be near anybody
+            if (!member.MayEnter(dungeon.Map) || !Ready(real, member, whole ? member : breaker, map, dungeon, fromStone: true) ||
+                (whole && TooManyRuns(member))) continue;
+            if (going.Count < most) going.Add(member);
+            else if (whole) member.SendText(Texts.Dungeons.StoneFull, most);
+        }
+
         if (going.Count < dungeon.Entry.MinPlayers)
         {
-            breaker.SendText(Texts.Dungeons.Members, dungeon.Entry.MinPlayers, dungeon.Entry.MaxPlayers);
+            foreach (var member in whole ? going : [breaker]) member.SendText(Texts.Dungeons.Members, dungeon.Entry.MinPlayers, most);
             return false;
         }
 
-        if (TooManyRuns(breaker) || Go(breaker, dungeon, going, now)) return false;
+        // the run is counted on the account of the one it is made for
+        if ((!whole && TooManyRuns(breaker)) || Go(whole ? going[0] : breaker, dungeon, going, now)) return false;
 
         foreach (var member in group) member.SendText(Texts.Dungeons.StoneSooner, dungeon.SharedFloor!.RetrySeconds);
         return true;
@@ -108,7 +146,7 @@ internal sealed partial class DungeonManager
         var at = _stones.Find(s => s.File == dungeon);
         if (at?.Stone is { Dead: false, Map: not null } || at?.Next is not { } next)
         {
-            player.SendText(Texts.Dungeons.StoneStands);
+            player.SendText(dungeon.SharedFloor!.WholeFloor ? Texts.Dungeons.StoneStandsAll : Texts.Dungeons.StoneStands);
             return;
         }
 

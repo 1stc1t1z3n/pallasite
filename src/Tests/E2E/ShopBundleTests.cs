@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Items;
@@ -54,6 +55,41 @@ public sealed class ShopBundleTests
         var closeFirst = ToldAsync(bot, Texts.Items.CloseShopFirst, ct);
         await DoubleClickAsync(bot, shown, ct);
         await closeFirst;
+    }
+
+    [Fact]
+    public async Task WithTheShopOpen_NothingIsGivenToAnNpcAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var given = 0;
+        const uint npc = 20999;
+        server.Services.GetRequiredService<Pallasite.Game.GameEventManager>().RegisterNpcGiveEvent("test", npc, (_, _, _) =>
+        {
+            Interlocked.Increment(ref given);
+            return Task.CompletedTask;
+        });
+        var (bot, _) = await server.EnterGameAsync("lojista", "Lojista", ct);
+        await using var __ = bot;
+        var player = (PlayerEntity)server.Player("Lojista");
+        var person = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, npc);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == person.Vid, Timeout, ct);
+        await server.GiveItemAsync(player, TestServer.Sword);
+        var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+        await server.GiveItemAsync(player, TestServer.Armour);
+        var other = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour, Timeout, ct);
+        await bot.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 300, DisplayPosition = 0 }]
+        }, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid, Timeout, ct);
+
+        await bot.SendAsync(new ItemGive { TargetVid = person.Vid, Window = other.Window, Position = other.Position, Count = 1 }, ct);
+        await bot.SendAsync(new TargetChange { TargetVid = player.Vid }, ct); // a later packet: the give was handled
+        await bot.WaitForAsync<SetTarget>(t => t.TargetVid == player.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => given.Should().Be(0));
     }
 
     [Fact]
