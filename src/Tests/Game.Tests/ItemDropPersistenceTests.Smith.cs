@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
@@ -115,6 +116,75 @@ public partial class ItemDropPersistenceTests
 
         (sword.ItemId, Tries, _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0, 0, 100_000u));
         await StopFailingAsync();
+    }
+
+    [Fact]
+    public async Task Smith_AnUnknownOutcome_KeepsTheTrySpent()
+    {
+        RefineSetup();
+        var sword = await SwordAndMaterialsAsync();
+        _player.RollInclusive = (min, _) => min;
+        _player.Refinement.OpenAtSmith(_player, Smith(), sword);
+        LoseTheNextCommit();
+
+        await FluentActions.Awaiting(() => ConfirmAsync(sword)).Should().ThrowAsync<WriteOutcomeUnknownException>();
+
+        Tries.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Smith_TwoTries_TwoPiecesInFlight_NoThird()
+    {
+        RefineSetup();
+        var first = await SwordAndMaterialsAsync();
+        var second = await SwordAndMaterialsAsync();
+        var third = await SwordAndMaterialsAsync();
+        _player.RollInclusive = (min, _) => min;
+        var smith = new DungeonSmith(new PhaseSmiths([new PhaseSmith(102, "weapon")], TriesEach: 2), "weapon", _smith, _tries);
+        _player.Refinement.OpenAtSmith(_player, smith, first);
+        var one = ConfirmAsync(first);
+        _player.Refinement.OpenAtSmith(_player, smith, second);
+        var two = ConfirmAsync(second);
+        await Task.WhenAll(one, two);
+
+        _player.Refinement.OpenAtSmith(_player, smith, third);
+
+        (first.ItemId, second.ItemId, third.ItemId, Tries).Should().Be((REFINE_0 + 1, REFINE_0 + 1, REFINE_0, 2));
+        Said().Should().ContainSingle(x => x.Is(Texts.Dungeons.SmithNoTry));
+    }
+
+    [Theory]
+    [InlineData("moved")] // the piece left its cell between the offer and the yes
+    [InlineData("away")] // the yes from too far of him (the town, or left the copy)
+    public async Task Smith_TheOfferNoLongerHolds_NothingHappens(string why)
+    {
+        RefineSetup();
+        var sword = await SwordAndMaterialsAsync();
+        _player.Refinement.OpenAtSmith(_player, Smith(), sword);
+        var cell = sword.Position;
+        if (why == "moved") sword.Position = 40;
+        else _smith.PositionX.Returns(_player.PositionX + ItemRefinement.MAX_DISTANCE + 100);
+
+        await _player.Refinement.ConfirmAsync(_player, (byte)cell, 0);
+
+        (sword.ItemId, Tries, _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0, 0, 100_000u));
+        Said().Should().ContainSingle(x => x.Is(why == "moved" ? Texts.Upgrade.ItemMoved : Texts.Upgrade.BlacksmithTooFar));
+        sword.Position = cell;
+    }
+
+    [Fact]
+    public async Task Smith_AScrollAfterHisOffer_IsAScrollOnly()
+    {
+        RefineSetup(probability: 60);
+        var sword = await SwordAndMaterialsAsync();
+        var scroll = await GiveCountAsync(BLESSING, 1);
+        _player.RollInclusive = (_, _) => 65; // inside the smith's 70, outside the table's 60
+        _player.Refinement.OpenAtSmith(_player, Smith(), sword);
+        _player.Refinement.OpenWithScroll(_player, scroll, sword);
+
+        await ConfirmAsync(sword); // the smith's window is gone
+        RefineOffers()[^1].Probability.Should().Be(60);
+        Tries.Should().Be(0);
     }
 
     [Theory]

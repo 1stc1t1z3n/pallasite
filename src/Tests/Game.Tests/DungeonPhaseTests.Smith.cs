@@ -1,6 +1,10 @@
 using AwesomeAssertions;
 using Pallasite;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.Game;
+using Pallasite.Game.Content;
 using Pallasite.Game.Dungeons;
 
 namespace Game.Tests;
@@ -34,6 +38,41 @@ public sealed partial class DungeonPhaseTests
         }
 
         seen.Should().BeEquivalentTo(new uint[] { 42, 43 });
+    }
+
+    [Fact]
+    public void TwoSmithFloors_ShareTheTries()
+    {
+        var (run, copy) = Make(File($$""" "timeLimitSeconds": 600, "phases": [ {{Smiths}}, {{Smiths}}, {{Floor()}} ] """), 1);
+        var player = Player(copy);
+        var sword = new ItemData { Id = 1, Type = (byte)EItemType.WEAPON };
+        var armor = new ItemData { Id = 2, Type = (byte)EItemType.ARMOR, WearFlags = (uint)EWearFlags.BODY };
+        Step(run);
+        var first = run.SmithAt(run.GoOnNpc!)!;
+        first.Spend(player.Player.Id);
+
+        run.SaidGoOn(player);
+        Step(run);
+        Step(run);
+        var second = run.SmithAt(run.GoOnNpc!)!;
+
+        second.Should().NotBeSameAs(first);
+        second.Refuses(player.Player.Id, run.GoOnNpc!.Proto.Id == 42 ? sword : armor).Should().Be(Texts.Dungeons.SmithNoTry);
+    }
+
+    [Theory]
+    [InlineData("false", "false", 1)]
+    [InlineData("false", "true", 0)]
+    [InlineData("true", "false", 0)]
+    public void ASmithWhoAsksNothing_IsAWarning_NotARefusal(string materials, string yang, int warnings)
+    {
+        var json = File($$""" "name": { "pt": "A", "en": "A" }, "timeLimitSeconds": 600, "phases": [ {{Smiths.Replace("\"chancePlus\": 10", $"\"materials\": {materials}, \"yang\": {yang}")}}, {{Floor()}} ] """);
+        var report = new ContentReport();
+
+        var good = DungeonCheck.Run([("cave.json", System.Text.Encoding.UTF8.GetBytes(json))], new DungeonLimits(), report);
+
+        good.Should().ContainSingle();
+        report.Faults.Count(f => f.Pointer == "/phases/0/smiths" && f.Severity == ContentFault.Warning).Should().Be(warnings);
     }
 
     [Fact]
