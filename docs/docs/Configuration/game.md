@@ -55,6 +55,8 @@ Section: `Game:Skills`
 |---|---|---|---|---|---|
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
+|`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
+|`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
@@ -463,6 +465,7 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`MaxLivePerAddress`|`int`|`10`|`false`|`10`|dungeon copies all the accounts of one address may have open at once; staff are not counted. 0 (no limit) to 500|
 |`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/instances.md`). 0 to 100|
+|`MaxMonstersAtOnce`|`int`|`60`|`false`|`60`|monsters that one step of a dungeon phase may put at once, groups counted. 1 to 300: raise it only after measuring the server's tick with that number|
 |`PhaseActs`|`int`|`5`|`false`|`5`|the acts a character must have in a phase besides that share (a blow that did damage, a blow taken from a monster, a healing that gave life back). Two casts on members are enough alone. 0 to 100|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
 |`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|

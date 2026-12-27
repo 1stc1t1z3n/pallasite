@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using Pallasite.Game.Content;
+using Pallasite.Game.Quest.Scripts;
 using Xunit;
 
 namespace Game.Tests;
@@ -27,6 +29,17 @@ public sealed partial class QuestContentTests
                 foreach (var language in new[] { "pt", "en" })
                     if (entry.Value.TryGetProperty(language, out var text) && text.GetString() is { } s)
                         yield return (Path.GetFileName(file), entry.Name, language, s);
+        }
+
+        foreach (var file in Directory.GetFiles(root, "*.quest").Order(StringComparer.Ordinal))
+        {
+            var script = ScriptCompiler.Read(Path.GetFileName(file), File.ReadAllBytes(file), new ContentReport())?.Script;
+            script.Should().NotBeNull($"{Path.GetFileName(file)} is a script with no fault");
+            foreach (var (key, text) in script!.Texts)
+            {
+                yield return (Path.GetFileName(file), key, "pt", text.Pt);
+                yield return (Path.GetFileName(file), key, "en", text.En);
+            }
         }
     }
 

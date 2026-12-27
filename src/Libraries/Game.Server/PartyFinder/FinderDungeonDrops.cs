@@ -36,7 +36,7 @@ internal static class FinderDungeonDrops
         var all = new List<uint>();
         foreach (var phase in file.PhaseList)
         {
-            foreach (var s in phase.Spawn ?? []) all.AddRange(Open(s.Monster, s.Group));
+            foreach (var s in phase.AtStart()) all.AddRange(Open(s.Monster, s.Group));
             if (phase.Waves is { Drops: true } waves)
             {
                 foreach (var s in waves.Spawn ?? []) all.AddRange(Open(s.Monster, s.Group));

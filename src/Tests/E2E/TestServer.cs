@@ -145,8 +145,11 @@ public sealed class TestServer : IAsyncLifetime
 
     public const uint ZenBean = 70102;
 
+    /// <summary>The first of the three books of the Leadership (50301 to 50303); the Combo's three follow (50304 to 50306)</summary>
+    public const uint LeadershipBook = 50301, ComboBook = 50304;
+
     /// <summary>A book of Three Way Cut (a skill book: the skill is its first value), not in the seed either</summary>
-    public const uint SkillBook = 50301;
+    public const uint SkillBook = 50401;
 
     /// <summary>Four levels of one sword (the last has no next one) and the material of their refine set (F2-03)</summary>
     public const uint RefineSword = 5000, RefineMaterial = 9001, RefineStone = 9104;
@@ -768,6 +771,12 @@ public sealed class TestServer : IAsyncLifetime
             Id = SoulStone, Name = "Soul Stone", Size = 1, Type = (byte)EItemType.USE,
         };
 
+        private static readonly ItemData[] SupportBooks = [.. Enumerable.Range(0, 6).Select(i => new ItemData
+        {
+            // the "use" kind, as the item tables give them; the Combo's second book carries a chance of its own
+            Id = LeadershipBook + (uint)i, Name = "Support Book", Size = 1, Type = (byte)EItemType.USE, Values = [i == 4 ? 100 : 0, 0, 0, 0, 0, 0],
+        })];
+
         private static readonly ItemData SkillBookProto = new()
         {
             Id = SkillBook, Name = "Skill Book", Size = 1, Type = (byte)EItemType.SKILLBOOK, Values = [(int)Pallasite.API.Game.Types.Skills.ESkill.THREE_WAY_CUT, 0, 0, 0, 0, 0],
@@ -791,7 +800,7 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
-        public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
+        public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,

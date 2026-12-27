@@ -93,7 +93,8 @@ place, level…) and what appears on the letter (title, counter).
 
 **Dialogs.** Text blocks, one line per client line. `[NEXT]` separates pages; choices
 are written `> 1. text`. Say who speaks. The last option of a choice is always the neutral one (for
-example "Agora não"), because that is the one Esc picks. The dialog lines stay in PT-PT.
+example "Agora não"), because that is the one Esc picks: the client sends it as a click on it, so the server cannot tell them apart. A choice that lasts (do
+not ask again, block) is never the last one. The dialog lines stay in PT-PT.
 
 **Rewards (provisional).** XP, Yang and items (vnum and name in the client), by class where
 relevant. The `balance-designer` sets the numbers.

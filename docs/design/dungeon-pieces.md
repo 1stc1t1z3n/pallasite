@@ -32,7 +32,7 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 | # | Piece | Size |
 |---|---|---|
 | P1 | The true one among false ones | S |
-| P11 | A phase with a clock: it begins again | S, with P1 |
+| P11 | A phase with a clock: the run is lost at its end | S, with P1 |
 | P2 | Key items and seals | M |
 | P3 | Monsters that come back, line by line, and a higher limit at once | S, with P2 |
 | P6 | A floor where the players say when to go on, and a level is asked of one of them | S |
@@ -66,23 +66,19 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 | The draw is written to the log when the phase **ends**, never before | staff and players are told the same |
 | All fall in the same tick: the true one was among them, so the phase is won, and `sayFalse` is not said | |
 
+`"falseGoesAtPercent"` (1 to 99, off when absent): a false one that has lost that much of its life goes away with the `sayFalse` line. False ones then leave no loot, give no experience and count as no kill, also when one blow kills them. The true one gives no sign.
+
 `Why()` refuses: fewer than 2 or more than 12 places, `spawn` or `waves` beside it, `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
 
 **Later, a small field:** a false one that takes another with it (of 7, then 3 on average and 4 at most). It changes the luck of the floor, so it is not classic.
 
 ### P11. A phase with a clock
 
-`"limitSeconds": 900` on a phase, 30 to 3600; without it there is none, as today. The end of the phase is asked first, so a win in the last tick is a win.
+`"limitSeconds": 900` on a phase, 30 to 3600; without it there is none. The end of the phase is asked first, so a win in the last tick is a win.
 
-At the limit **the same phase begins again**: what it put goes, keys and closed objects too, one line says so, and it is put again with new draws. Nobody is sent out, moved or revived.
+At the limit **the run is lost**: one line says so, the copy closes and everybody goes out, by the road of any copy that closes. Origin: our choice, for the classic feel (no public source says what happens).
 
-| Rule | Why |
-|---|---|
-| The count of "nobody acts" does not start again | else a parked party keeps a copy for the whole clock of the run |
-| The phase is not counted as run, and the work and acts in it go back to 0 | it was not finished |
-| From the second go on its monsters leave nothing of the drop tables and give no experience | the clock is no farm |
-| **The keys of P2 and the true one of P1 are no drops: they come in every go**, by the same draws | else the second go could never end |
-| The minutes are said at the start, and again 60 seconds before the end | |
+The time is said to everybody when the phase begins, and when 10, 5 and 1 minutes are left (those that fit in the limit).
 
 ### P2. Key items and seals
 
@@ -364,11 +360,11 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 26 | P10 | confirm twice; relog after the try; no yang; refused write; a piece of another smith; 95 % with 10 more | one upgrade; no try; try kept; try back; refused, try kept; 100 % |
 | 27 | all | E2E: three bots, two in a party and a stranger, climb nine small floors with every piece of the classic tower; one relogs with a key | all go up from the first floor; the key on the ground; copy gone |
 | 28 | all | 30 copies of 260 monsters alive, with keys and monsters that come back, 8 players in each; the same at 60 is the baseline | tick p99 below 20 ms, half of the 40 ms between two ticks at 25 Hz (the target of the [ROADMAP](../plan/ROADMAP.md)); no allocation in the tick. **The gate for raising `MaxMonstersAtOnce`** |
-| 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | begins again with a new draw, nobody moved; won |
-| 30 | P11 | nobody acts, the limit shorter than the close for want of acts | the copy closes at its time |
-| 31 | P11 | the second go: drops of the tables, experience, the count of phases; the true one, and keys once P2 is in | none, none, counted once; both come, and the second go can be won |
+| 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | the run is lost, everybody outside; won |
+| 30 | P11 | the time said, for limits of 900, 600, 90 and 30 | at the start and at 10, 5 and 1 minutes left, those that fit |
+| 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience, no kill; the same |
 | 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
-| 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | five open, no key anywhere |
+| 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
 | 34 | P12 | 6 s after the stone falls: strangers, a dead one, one outside the area, one with a shop, 33 people | one copy, all in one step of the tick; stands up; stays; stays; 32 go and one is told |
 | 34b | P12 | a stranger taken up leaves by each way out | he is out, the others go on |
 | 35 | P12 | no free copy | nobody moves; the stone is back in 60 s |

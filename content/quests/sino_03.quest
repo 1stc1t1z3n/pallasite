@@ -1,0 +1,136 @@
+// The Old Woman makes the player choose the path of his class, for ever.
+// He then puts a point in a skill of it, hunts 15 wolves and comes back for the prize.
+quest sino_03 "Os Dois Caminhos" | "The Two Paths"
+
+npc woman = 9006
+monster wolf = 102
+item blue_potion = 27004
+
+counter "Lobos" | "Wolves"
+full @idosa.full "Arranja espaço no inventário e volta." | "Make room in your bag and come back."
+busy @idosa.busy "Estou ocupada. Volta a falar comigo." | "I am busy. Talk to me again."
+
+text wait = @idosa.wait "Pensa com calma. Eu não saio daqui." | "Think it over. I am not going anywhere."
+
+text first_path = by class {
+    warrior @path.warrior.option1 "Corpo" | "Body"
+    ninja @path.ninja.option1 "Lâmina" | "Blade"
+    sura @path.sura.option1 "Arma Encantada" | "Enchanted Weapon"
+    shaman @path.shaman.option1 "Dragão" | "Dragon"
+}
+
+text second_path = by class {
+    warrior @path.warrior.option2 "Mente" | "Mind"
+    ninja @path.ninja.option2 "Arco" | "Bow"
+    sura @path.sura.option2 "Magia Negra" | "Black Magic"
+    shaman @path.shaman.option2 "Cura" | "Healing"
+}
+
+start {
+    from woman
+    level 5
+    after sino_02
+    offer {
+        woman: @idosa.1 "Então és tu que o Capitão anda a gabar." | "So you are the one the Captain praises."
+        woman: @idosa.2 "Os lobos não têm medo de músculos." | "The wolves do not fear muscles."
+        woman: @idosa.3 "Têm medo de quem sabe o que faz." | "They fear those who know what they do."
+        woman: @idosa.4 "Cada arte tem 2 caminhos. Escolhe um," | "Every art has 2 paths. Choose one,"
+        woman: @idosa.5 "e escolhe bem: não há volta atrás." | "and choose well: there is no way back."
+    }
+    on accept {
+        go path and talk
+    }
+}
+
+step path {
+    goal talk woman @path.step "Escolher um caminho" | "Choose a path"
+
+    on talk woman {
+        if skill_path is not none {
+            go skill and talk
+        }
+        woman: @idosa.ask "Que caminho queres seguir?" | "Which path do you want to follow?"
+        // our client chooses in its own window; the others in the talk
+        open skill_path window otherwise {
+            choose {
+                option first_path {
+                    confirm(a, first_path)
+                }
+                option second_path {
+                    confirm(b, second_path)
+                }
+                option @idosa.unsure.option "Ainda não sei." | "I do not know yet." {
+                    woman: wait
+                }
+            }
+        }
+    }
+
+    on path chosen {
+        advice()
+        go skill
+    }
+}
+
+piece confirm(way, name) {
+    woman: @idosa.confirm "O caminho {name}. Tens a certeza?" | "The path of {name}. Are you sure?"
+    choose {
+        option @idosa.sure.option "Tenho." | "I am." {
+            set skill_path to way
+            go skill and talk
+        }
+        option @idosa.think.option "Deixa-me pensar." | "Let me think." {
+            woman: wait
+        }
+    }
+}
+
+piece advice() {
+    if path_point {
+        woman: @idosa.counted.1 "Já puseste um ponto numa habilidade: conta." | "You already put a point in a skill: it counts."
+        woman: @idosa.counted.2 "Vai à caça de {monster:wolf|Lobos} e usa-a." | "Hunt {monster:wolf|Wolves} and use it."
+    } else {
+        woman: @idosa.skill.1 "Abre a {key:skills|janela das habilidades}" | "Open the {key:skills|skills window}"
+        woman: @idosa.skill.2 "e põe um ponto na primeira que te agradar." | "and put a point in the first that pleases you."
+        woman: @idosa.skill.3 "Depois vai à caça de {monster:wolf|Lobos} e usa-a." | "Then hunt {monster:wolf|Wolves} and use it."
+    }
+    woman: @idosa.skill.4 "Quero ver que aprendeste alguma coisa." | "I want to see that you learned something."
+}
+
+step skill {
+    goal skill: raise skill @skill.step "Pôr um ponto numa habilidade" | "Put a point in a skill"
+    letter "Põe um ponto numa habilidade." | "Put a point in a skill."
+
+    on talk woman {
+        if skill_path is none {
+            go path and talk
+        }
+        advice()
+    }
+
+    on done {
+        go hunt
+    }
+}
+
+step hunt {
+    goal wolves: kill 15 wolf @wolves.step "Lobos" | "Wolves"
+    back to woman @back.step "Voltar à Idosa" | "Go back to the Old Woman"
+    letter "Abate Lobos e volta à Idosa." | "Slay Wolves and go back to the Old Woman."
+
+    on talk woman {
+        if not done {
+            woman: @idosa.left "Ainda faltam *{left:wolves}* {monster:wolf|Lobos}." | "*{left:wolves}* {monster:wolf|Wolves} still remain."
+            stop
+        }
+        finish {
+            experience 3000
+            yang 3000
+            item 5 blue_potion
+        }
+        woman: @idosa.rewarded.1 "Vi-te da janela. Ainda bates como um" | "I watched from the window. You still hit like a"
+        woman: @idosa.rewarded.2 "carroceiro, mas já não bates às cegas." | "carter, but no longer blindly."
+        woman: @idosa.rewarded.3 "O Ferreiro quer falar contigo." | "The Blacksmith wants to talk to you."
+        woman: @idosa.rewarded.4 "Coisa do sino, diz ele." | "About the bell, he says."
+    }
+}

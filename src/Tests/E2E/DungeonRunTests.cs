@@ -404,4 +404,133 @@ public sealed class DungeonRunTests
         await a.SyncAsync(ct);
         (await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD))).Should().Be(yang + 5000, "paid once");
     }
+
+    private const string StonesFile = """
+        {
+          "id": "stones_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "limitSeconds": 30, "until": { "killed": "true" },
+            "trueOne": { "monster": 101, "sayFalse": { "pt": "Era falsa.", "en": "It was a false one." },
+              "places": [ { "x": 804, "y": 800 }, { "x": 808, "y": 800 }, { "x": 812, "y": 800 }, { "x": 800, "y": 804 }, { "x": 800, "y": 808 }, { "x": 800, "y": 812 }, { "x": 808, "y": 808 } ] } } ]
+        }
+        """;
+
+    /// <summary>Two bots and seven stones, one of them the true one: the first run is lost by the clock of the phase (30 s, for real), the second is won</summary>
+    [Fact]
+    public async Task TwoBots_SevenStones_OneRunIsLostByTheClock_AndTheNextIsWonAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["stones_cave.json"] = StonesFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 2, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("pedra1", "Pedra1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("pedra2", "Pedra2", ct);
+        await using var _b = b;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Pedra1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var (pa, pb) = ((PlayerEntity)server.Player("Pedra1"), (PlayerEntity)server.Player("Pedra2"));
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+
+        async Task<DungeonRun> EnterAsync()
+        {
+            await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            await Task.WhenAll(server.FollowWarpAsync("pedra1", a, "Pedra1", ct), server.FollowWarpAsync("pedra2", b, "Pedra2", ct));
+            var copy = (Map)((PlayerEntity)server.Player("Pedra1")).SpawnedOn!;
+            var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 7 }), "the seven stones", ct);
+            return run;
+        }
+
+        async Task BothOutAsync()
+        {
+            await Task.WhenAll(server.FollowWarpAsync("pedra1", a, "Pedra1", ct), server.FollowWarpAsync("pedra2", b, "Pedra2", ct));
+            foreach (var name in new[] { "Pedra1", "Pedra2" })
+            {
+                var p = (PlayerEntity)server.Player(name);
+                p.CopyPlace.Should().BeNull(name);
+                p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
+            }
+        }
+
+        // the first run: nobody breaks the true one, and the clock ends it
+        var lost = await EnterAsync();
+        var stones = await OnTheTickAsync(server, () => lost.AliveMonsters.Select(m => m.Vid).ToHashSet());
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("dungeon is lost", StringComparison.Ordinal) || c.Message.Contains("foi perdida", StringComparison.Ordinal), TimeSpan.FromSeconds(60), ct);
+        lost.Now.Should().NotBe(DungeonRun.Stage.Won);
+
+        // what the bot was sent of each stone: the true one differs from the others in its number and its place, and in no other thing
+        var seen = a.PacketLog.Select(e => e.Packet).OfType<SpawnCharacter>().Where(s => stones.Contains(s.Vid))
+            .Select(s => (s.CharacterType, s.Class, s.MoveSpeed, s.AttackSpeed, s.State, s.Affects)).ToList();
+        seen.Should().HaveCount(7);
+        seen.Distinct().Should().ContainSingle();
+        await BothOutAsync();
+
+        // the second run: a false one says so, the true one wins
+        var won = await EnterAsync();
+        await server.OnTheTickAsync(() => won.AliveMonsters.First(m => m != won.TrueOne).Damage((PlayerEntity)server.Player("Pedra1"), EDamageType.NORMAL, 1_000_000));
+        await b.WaitForAsync<ChatOutcoming>(c => c.Message is "It was a false one." or "Era falsa.", Timeout, ct);
+        await server.OnTheTickAsync(() => won.TrueOne!.Damage((PlayerEntity)server.Player("Pedra1"), EDamageType.NORMAL, 1_000_000));
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => won.Now == DungeonRun.Stage.Won), "the win", ct);
+        won.Alive.Should().Be(0, "the others go");
+        await BothOutAsync();
+    }
+
+    private const string ComeBackFile = """
+        {
+          "id": "back_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 805, "y": 805, "count": 2, "backAfterSeconds": 2 } ], "until": { "kills": [4, 4] } } ]
+        }
+        """;
+
+    /// <summary>The line of two falls, comes back by itself, falls again: the fourth kill wins and nothing more comes</summary>
+    [Fact]
+    public async Task ALineThatFallsComesBack_AndTheBotSeesItAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["back_cave.json"] = ComeBackFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 30, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("volta1", "Volta1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Volta1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("volta1", a, "Volta1", ct);
+        var pa = (PlayerEntity)server.Player("Volta1");
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+
+        async Task<List<uint>> KillTheTwoAsync()
+        {
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 2 }), "the line of two", ct);
+            var vids = await OnTheTickAsync(server, () => run.AliveMonsters.Select(m => m.Vid).ToList());
+            foreach (var vid in vids) await a.WaitForAsync<SpawnCharacter>(s => s.Vid == vid, Timeout, ct);
+            await server.OnTheTickAsync(() =>
+            {
+                foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+            });
+            return vids;
+        }
+
+        var first = await KillTheTwoAsync();
+        var second = await KillTheTwoAsync();
+        second.Should().NotIntersectWith(first);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), "the win", ct);
+        await Task.Delay(TimeSpan.FromSeconds(4), ct);
+        (await OnTheTickAsync(server, () => run.Alive)).Should().Be(0);
+    }
 }

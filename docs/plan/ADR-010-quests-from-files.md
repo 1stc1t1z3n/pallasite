@@ -19,6 +19,7 @@ Every quest is a C# class. The owner wants to add quests without a build, and a 
 ## Consequences
 
 - The C# quests move over one by one with their E2E tests unchanged and a test that loads every state the class saved.
-- No scripting language: what needs a loop or a state of its own stays code.
+- No scripting language: what needs a loop or a state of its own stays code. *Changed by [ADR-011](ADR-011-quest-language.md): quests are written in a small language, still with no loops, and
+  these JSON files are retired once the quests have moved to it.*
 - The quest script is a client of the check; the files are the truth.
 - Limits of what a file may give are per reward and per quest and hard; the sum of the daily quests is a warning of the check.

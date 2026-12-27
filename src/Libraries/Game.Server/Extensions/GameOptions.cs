@@ -262,6 +262,9 @@ public class DungeonOptions
     /// <summary>What the prize of a dungeon file may give (see <c>DungeonLimits</c>)</summary>
     public Pallasite.Game.Dungeons.DungeonLimits Limits { get; set; } = new();
 
+    /// <summary>Monsters that one step of a phase may put at once, groups counted (60; at most 300: a realm raises it after measuring its own tick)</summary>
+    public int MaxMonstersAtOnce { get; set; } = Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnce;
+
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
 
@@ -334,9 +337,9 @@ public class DungeonOptions
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
                            FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 && MaxLivePerAddress is >= 0 and <= 500 && PhaseWorkPercent is >= 0 and <= 100 && PhaseActs is >= 0 and <= 100 &&
                            MaxArenaCopies is >= 0 and <= MaxCopiesLimit && (NoActCloseSeconds == 0 || NoActCloseSeconds is >= 30 and <= MaxSeconds) && ClaimTries is >= 1 and <= 20 &&
-                           Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
+                           MaxMonstersAtOnce is >= 1 and <= Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnceLimit && Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
+    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system, MaxMonstersAtOnce is 1 to 300";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -1096,6 +1099,12 @@ public class SkillsOptions
     /// Identifier for iterating over skill book ids
     /// </summary>
     public uint SkillBookStartId { get; set; } = 50400;
+
+    /// <summary>The first of the three books of the Leadership, in the order of the grades: to M1, M1 to G1, G1 to P</summary>
+    public uint LeadershipBookStartId { get; set; } = 50301;
+
+    /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
+    public uint ComboBookStartId { get; set; } = 50304;
 
     /// <summary>
     /// Consumed player experience when using a skill book
