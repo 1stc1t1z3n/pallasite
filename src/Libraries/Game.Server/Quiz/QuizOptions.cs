@@ -8,6 +8,12 @@ public class QuizOptions
     /// <summary>False: the server has no quiz</summary>
     public bool Enabled { get; set; }
 
+    /// <summary>The number of the entry person, in the first villages (0: none, and nobody can enter)</summary>
+    public uint EntryNpc { get; set; }
+
+    /// <summary>Our choice: the most people in the hall, players and watchers</summary>
+    public int Places { get; set; } = 200;
+
     /// <summary>The name of the quiz map</summary>
     public string Map { get; set; } = "";
 
@@ -24,12 +30,12 @@ public class QuizOptions
     public IList<MapArea> Stands { get; } = [];
 
     internal bool IsValid => !Enabled ||
-        (!string.IsNullOrWhiteSpace(Map) && Entry is { IsValid: true } && AreaO is { IsValid: true } && AreaX is { IsValid: true } &&
+        (Places is >= 1 and <= 1000 && !string.IsNullOrWhiteSpace(Map) && Entry is { IsValid: true } && AreaO is { IsValid: true } && AreaX is { IsValid: true } &&
          Stands.Count > 0 && Stands.All(x => x.IsValid && !x.Overlaps(AreaO) && !x.Overlaps(AreaX)) && !AreaO.Overlaps(AreaX) &&
          !AreaO.Holds(Entry.X * 100, Entry.Y * 100) && !AreaX.Holds(Entry.X * 100, Entry.Y * 100));
 
     internal const string Error = "Game:Quiz: with Enabled, set Map, Entry, AreaO, AreaX and at least one of Stands; every area has a Width and a Height " +
-        "above 0, O, X and the stands do not overlap, and Entry is in neither O nor X";
+        "above 0, O, X and the stands do not overlap, and Entry is in neither O nor X; Places goes from 1 to 1000";
 }
 
 /// <summary>A rectangle of a map, in meters from its corner. It holds its near edges and not its far ones</summary>

@@ -215,6 +215,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy of a wedding (it counts in its own cap)</summary>
     internal bool ForWedding { get; set; }
 
+    /// <summary>A copy of the quiz map</summary>
+    internal bool ForQuiz { get; set; }
+
     /// <summary>What the couple switched on in this wedding hall</summary>
     internal Pallasite.Game.Marriages.WeddingMood Mood { get; set; }
 

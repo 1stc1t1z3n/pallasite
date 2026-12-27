@@ -1,0 +1,259 @@
+using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Packets.Storage;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Market;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Exchange;
+using Pallasite.API.Packets.Quest;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Marriages;
+using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Quiz;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using System.Reflection;
+using Pallasite.Game.Mining;
+
+namespace E2E;
+
+/// <summary>The quiz event (docs/design/quiz-event.md): the opening, who gets in, what the hall refuses and the end by force</summary>
+public class QuizTests
+{
+    private const uint Keeper = 9104;
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    private static string Pt(Text text) => text.Format(Language.Pt);
+
+    private static async Task<TestServer> StartAsync(int places = 200)
+    {
+        var server = new TestServer
+        {
+            Npcs = [Keeper],
+            QuizQuestions = """{ "questions": [ { "pt": "Sim?", "en": "Yes?", "yes": true } ] }""",
+            GameSettings = o =>
+            {
+                o.Portals.WarpSeconds = 0;
+                o.Quiz.Enabled = true;
+                o.Quiz.Map = TestServer.MapName;
+                o.Quiz.EntryNpc = Keeper;
+                o.Quiz.Places = places;
+                o.Quiz.Entry = new MapSpot { X = 600, Y = 600 };
+                o.Quiz.AreaO = new MapArea { X = 590, Y = 590, Width = 8, Height = 8 };
+                o.Quiz.AreaX = new MapArea { X = 604, Y = 590, Width = 8, Height = 8 };
+                o.Quiz.Stands.Add(new MapArea { X = 590, Y = 610, Width = 20, Height = 4 });
+            }
+        };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private static async Task<HeadlessClient> EnterAsync(TestServer server, string name, CancellationToken ct, bool staff = false)
+    {
+        var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        if (staff) await server.OnTheTickAsync(() => server.Player(name).Groups.Add(PermGroup.OperatorGroup));
+        return bot;
+    }
+
+    private static Task<ChatOutcoming> SaidAsync(HeadlessClient bot, string line, CancellationToken ct) => bot.WaitForAsync<ChatOutcoming>(m => m.Message == line, Timeout, ct);
+
+    private static async Task<uint> KeeperAsync(TestServer server, string seenBy, CancellationToken ct)
+    {
+        var npc = server.SpawnMonster(Keeper, TestServer.StartX + 300, TestServer.StartY);
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player(seenBy).Map?.GetEntity(npc.Vid) is not null);
+            return seen;
+        }, "the entry person on the map", ct);
+        return npc.Vid;
+    }
+
+    private static async Task GoInAsync(TestServer server, HeadlessClient bot, string name, uint keeper, Text asked, CancellationToken ct)
+    {
+        await bot.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(asked), StringComparison.Ordinal), Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+    }
+
+    private static PlayerEntity Of(TestServer server, string name) => (PlayerEntity)server.Player(name);
+
+    private static QuizService Service(TestServer server) => server.Services.GetRequiredService<QuizService>();
+
+    [Fact]
+    public async Task StaffOpens_PlayersComeIn_LateOnesOnlyWatch_AndTheEndByForceSendsAllHomeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var first = await EnterAsync(server, "Sabio1", ct);
+        await using var late = await EnterAsync(server, "Sabio2", ct);
+        var keeper = await KeeperAsync(server, "Sabio1", ct);
+        var town = Of(server, "Sabio1").Map;
+
+        // a command that does not fit the state gets a line
+        await staff.ChatAsync("/quiz close", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.NotOpen), ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.AlreadyOpen), ct);
+        await SaidAsync(first, Pt(Texts.Quiz.Opened), ct);
+
+        await GoInAsync(server, first, "Sabio1", keeper, Texts.Quiz.Hello, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Sabio1").InQuiz.Should().BeTrue();
+            Service(server).Current!.Players.Should().ContainKey(Of(server, "Sabio1").Player.AccountId);
+        });
+        await first.ChatAsync("/pvp Sabio2", ct);
+        await SaidAsync(first, Pt(Texts.Quiz.NotHere), ct);
+        await first.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = Of(server, "Sabio1").Vid }, ct);
+        await SaidAsync(first, Pt(Texts.Quiz.NotHere), ct);
+
+        await staff.ChatAsync("/quiz close", ct);
+        await staff.ChatAsync("/quiz close", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.EntryClosedAlready), ct);
+        await GoInAsync(server, late, "Sabio2", keeper, Texts.Quiz.Watch, ct);
+        await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().ContainSingle("who comes late only watches"));
+        await staff.ChatAsync("/quiz status", ct);
+        await SaidAsync(staff, Texts.Quiz.Status.Format(Language.Pt, Pt(Texts.Quiz.EntryIsClosed), 1, 1), ct);
+
+        // who leaves and comes back after the close is out
+        await server.OnTheTickAsync(() => Of(server, "Sabio1").LeaveCopy());
+        await server.FollowWarpAsync("sabio1", first, "Sabio1", ct);
+        await GoInAsync(server, first, "Sabio1", keeper, Texts.Quiz.Watch, ct);
+        await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().BeEmpty());
+
+        // two stops at once: one ends it, the other gets a line
+        await staff.ChatAsync("/quiz stop", ct);
+        await staff.ChatAsync("/quiz stop", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.NotOpen), ct);
+        await server.FollowWarpAsync("sabio1", first, "Sabio1", ct);
+        await server.FollowWarpAsync("sabio2", late, "Sabio2", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Sabio1").Map.Should().BeSameAs(town);
+            Of(server, "Sabio2").Map.Should().BeSameAs(town);
+            Service(server).Current.Should().BeNull();
+        });
+    }
+
+    [Fact]
+    public async Task AFullHallAndStaff_AreNotPlayersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(places: 1);
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var other = await EnterAsync(server, "Sabio3", ct);
+        var keeper = await KeeperAsync(server, "Arbitro", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+
+        await GoInAsync(server, staff, "Arbitro", keeper, Texts.Quiz.Hello, ct);
+        await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().BeEmpty("staff never take part"));
+
+        await other.SendAsync(new ClickNpc { Vid = keeper }, ct);
+        await other.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Quiz.Hello), StringComparison.Ordinal), Timeout, ct);
+        await other.AnswerQuestAsync(0, ct);
+        await SaidAsync(other, Pt(Texts.Quiz.Full), ct);
+    }
+
+    [Fact]
+    public async Task InTheHall_NothingLeavesTheBagOrMoves_AndNobodyFishesOrDigsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var bot = await EnterAsync(server, "Sabio4", ct);
+        await using var other = await EnterAsync(server, "Sabio5", ct);
+        var keeper = await KeeperAsync(server, "Sabio4", ct);
+        var sword = await server.GiveItemAsync(Of(server, "Sabio4"), TestServer.Sword);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, "Sabio4", keeper, Texts.Quiz.Hello, ct);
+        await GoInAsync(server, other, "Sabio5", keeper, Texts.Quiz.Hello, ct);
+        var before = await BagAsync(server, "Sabio4");
+        var (window, cell) = (sword.Window, (ushort)sword.Position);
+        uint target = 0;
+        await server.OnTheTickAsync(() => target = Of(server, "Sabio5").Vid);
+        var vein = server.SpawnMonster(Keeper, TestServer.StartX, TestServer.StartY);
+
+        var tried = new (string Name, Func<Task> Try)[]
+        {
+            ("drop", () => bot.SendAsync(new ItemDrop { Window = window, Position = cell, Count = 1 }, ct)),
+            ("give", () => bot.SendAsync(new ItemGive { TargetVid = target, Window = window, Position = cell, Count = 1 }, ct)),
+            ("destroy", () => bot.SendAsync(new ItemDestroy { Window = window, Position = cell }, ct)),
+            ("move", () => bot.SendAsync(new ItemMove { FromWindow = window, FromPosition = cell, ToWindow = window, ToPosition = 30, Count = 1 }, ct)),
+            ("sort", () => bot.ChatAsync("/sort_bag", ct)),
+            ("storage", () => server.OnTheTickAsync(() => Of(server, "Sabio4").Storage.Open(Of(server, "Sabio4"), Of(server, "Sabio4")))),
+            ("private shop", () => bot.SendAsync(new MyShopBuild
+            {
+                Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = window, Position = cell, Price = 300 }]
+            }, ct)),
+            ("market sell", () => bot.ChatAsync($"/market_sell {cell} 100000 1", ct)),
+            ("market sales", () => bot.ChatAsync("/market_sales", ct)),
+            ("market withdraw", () => bot.ChatAsync("/market_withdraw 1", ct)),
+            ("fishing", () => bot.SendAsync(new FishingAction(), ct)),
+            ("mining", () => server.OnTheTickAsync(() => server.Services.GetRequiredService<MiningService>()
+                .Click(Of(server, "Sabio4"), vein))),
+        };
+        foreach (var (name, attempt) in tried)
+        {
+            await attempt();
+            var told = await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+            told.Should().NotBeNull(name);
+        }
+
+        // the storage was never opened, so nothing goes into it; the market's window is told that it failed
+        await bot.SendAsync(new SafeboxCheckin { StoragePosition = 1, Window = window, Position = cell }, ct);
+        var listed = await bot.MarketActAsync(new MarketAct { Kind = (byte)MarketActKind.Sell, Cell = cell, Price = 100_000, Days = 1 }, ct);
+        listed.Ok.Should().Be(0);
+
+        (await BagAsync(server, "Sabio4")).Should().Equal(before);
+    }
+
+    [Fact]
+    public async Task AWayHomeThatFails_LeadsToTheStartOfTheKingdomAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var bot = await EnterAsync(server, "Sabio6", ct);
+        var keeper = await KeeperAsync(server, "Sabio6", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, "Sabio6", keeper, Texts.Quiz.Hello, ct);
+        // the way back leads to where no map is, so the warp there is refused
+        await server.OnTheTickAsync(() =>
+        {
+            var place = Of(server, "Sabio6").CopyPlace!;
+            place.GetType().GetField("<Exit>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(place, (1, 1));
+        });
+
+        await staff.ChatAsync("/quiz stop", ct);
+
+        await server.FollowWarpAsync("sabio6", bot, "Sabio6", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var player = Of(server, "Sabio6");
+            var home = server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Empire[player.Empire];
+            (player.PositionX, player.PositionY).Should().Be(((int)home.X, (int)home.Y));
+        });
+    }
+
+    private static async Task<List<(uint, byte, long, WindowType)>> BagAsync(TestServer server, string name)
+    {
+        List<(uint, byte, long, WindowType)> bag = [];
+        await server.OnTheTickAsync(() => bag = Of(server, name).Inventory.Items.Select(i => (i.ItemId, i.Count, (long)i.Position, i.Window)).Order().ToList());
+        return bag;
+    }
+}

@@ -181,6 +181,8 @@ public sealed class MiningService(ILogger<MiningService> logger, IOptions<GameOp
             return;
         }
 
+        if (p.RefuseInQuiz()) return;
+
         if (!Options.Enabled || _file.Pickaxes.Count == 0)
         {
             Refuse(p, Texts.Digging.Disabled);

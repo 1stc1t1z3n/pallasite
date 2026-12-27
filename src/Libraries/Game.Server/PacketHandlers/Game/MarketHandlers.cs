@@ -46,6 +46,12 @@ internal sealed class MarketHandlers(MarketService market, TimeProvider time, IL
         }
 
         if (connection is GameConnection game) game.KnowsNewerPackets = true; // it sent a packet of 0xE0 to 0xEF: only then does the server send it one
+        if (player.RefuseInQuiz())
+        {
+            connection.Send(new MarketReply { Request = request, Code = (ushort)MarketCode.Failed, Ok = 0 });
+            return;
+        }
+
         try
         {
             await work(player);

@@ -20,8 +20,8 @@ internal sealed partial class ScriptCompiler
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
-        "boss", "place", "use", "arrive", "wait", "hand", "limit", "spawn", "move", "bonus",
-        "pick", "let", "forget", "chance", "wears", "near", "party_size", "login", "lost",
+        "boss", "place", "use", "arrive", "wait", "hand", "spawn", "move", "bonus",
+        "pick", "let", "forget", "wears", "near", "party_size", "login", "lost",
     };
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
@@ -571,7 +571,7 @@ internal sealed partial class ScriptCompiler
         _steps.Add(new ScriptStep { Name = name.Text, Index = _steps.Count });
     }
 
-    private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "on"];
+    private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "on"];
 
     private void StepGoals(ScriptStep step, List<Node> body)
     {
@@ -606,10 +606,18 @@ internal sealed partial class ScriptCompiler
                         step.Drops.Add(Drop(w));
                         NoBlock(node);
                         break;
+                    case "limit":
+                        if (step.Limit is not null) throw new ScriptFault(first, ContentCodes.DuplicateName, "a step has one 'limit'.");
+                        var until = NewName(w, "the moment it ends");
+                        w.Need(":");
+                        step.Limit = new ScriptLimit(until.Text, Duration(w));
+                        _saved[until.Text] = new ScriptVariable(until.Text, 0, int.MaxValue, null) { Time = true, Limit = true };
+                        w.End();
+                        break;
                     case "on": // read when every goal and every step is known
                         break;
                     default:
-                        throw Unknown(first, StepWords, $"'{first.Text}' cannot stand here. A step holds 'goal', 'back to', 'letter', 'drop' and 'on ...' blocks.");
+                        throw Unknown(first, StepWords, $"'{first.Text}' cannot stand here. A step holds 'goal', 'back to', 'letter', 'drop', 'limit' and 'on ...' blocks.");
                 }
             });
         }

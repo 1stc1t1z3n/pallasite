@@ -1,0 +1,127 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Quiz;
+
+// A run, led by staff: open, players come in, entry closes, stop. One state, read and changed only on the tick
+public sealed partial class QuizService
+{
+    internal sealed class Run(Map hall)
+    {
+        public Map Hall { get; } = hall;
+
+        /// <summary>The players, by account (one character each): the list decides who is in, never where somebody stands</summary>
+        public Dictionary<Guid, uint> Players { get; } = [];
+
+        public bool EntryOpen { get; set; } = true;
+    }
+
+    private Run? _run;
+
+    internal bool IsOn => Options.Enabled;
+
+    /// <summary>The run that is on, or null: one whose hall the world closed is over</summary>
+    internal Run? Current => _run is { Hall.Closing: false } run ? run : null;
+
+    /// <summary>Opens a run; null when it did, otherwise why not</summary>
+    internal Text? Open()
+    {
+        if (!Options.Enabled) return Texts.Quiz.Off;
+        if (Current is not null) return Texts.Quiz.AlreadyOpen;
+        if (services.GetRequiredService<IWorld>() is not World.World world || world.MakeCopy(Options.Map, quiz: true) is not { } hall) return Texts.Quiz.NoHall;
+        hall.IdleLimit = TimeSpan.FromHours(6); // an empty hall waits for its players: staff ends a run
+        _run = new Run(hall);
+        Announce(Texts.Quiz.Opened);
+        return null;
+    }
+
+    internal Text? CloseEntry()
+    {
+        if (Current is not { } run) return Texts.Quiz.NotOpen;
+        if (!run.EntryOpen) return Texts.Quiz.EntryClosedAlready;
+        run.EntryOpen = false;
+        Announce(Texts.Quiz.EntryClosed);
+        return null;
+    }
+
+    /// <summary>Ends it at once: everybody goes back where he came from, no prize, and the list of players is emptied</summary>
+    internal Text? Stop()
+    {
+        if (Current is not { } run) return Texts.Quiz.NotOpen;
+        run.Players.Clear();
+        run.Hall.Closing = true;
+        _run = null;
+        Announce(Texts.Quiz.Over);
+        return null;
+    }
+
+    /// <summary>How many of the list are in the hall now</summary>
+    internal int PlayersInside(Run run)
+    {
+        var world = services.GetRequiredService<IWorld>();
+        return run.Players.Values.Count(id => world.GetPlayerByPid(id)?.Map == run.Hall);
+    }
+
+    /// <summary>
+    /// Takes him into the hall from the entry person: a player while entry is open and his account has no other character in, a watcher otherwise.
+    /// Staff only watch
+    /// </summary>
+    internal void Enter(PlayerEntity player)
+    {
+        if (Current is not { } run)
+        {
+            player.SendText(Texts.Quiz.NotOpen);
+            return;
+        }
+
+        if (player.Map == run.Hall) return;
+        var why = player.WhyNotTravel(afterFight: true);
+        if (services.GetRequiredService<IWorld>() is not World.World world || player.Dead || player.CopyPlace is not null || why is not null)
+        {
+            if (why is { Text: { } text } refused) player.SendText(text, refused.Argument);
+            else player.SendText(Texts.Quiz.NotNow);
+            return;
+        }
+
+        if (run.Hall.PlaceCount >= Options.Places)
+        {
+            player.SendText(Texts.Quiz.Full);
+            return;
+        }
+
+        var spot = DungeonManager.Corner(run.Hall, Options.Entry.X, Options.Entry.Y);
+        var (id, account) = (player.Player.Id, player.Player.AccountId);
+        if (world.Enter(id, run.Hall, spot, (player.PositionX, player.PositionY)) is null) return;
+        player.EndForm(); // no transformation inside
+        player.EnterCopy(spot.X, spot.Y);
+        if (player.WarpTo is null)
+        {
+            world.RemovePlace(id); // the warp was refused: he stays
+            return;
+        }
+
+        if (run.EntryOpen)
+        {
+            if (player.Groups.Count == 0) run.Players.TryAdd(account, id);
+        }
+        else if (run.Players.GetValueOrDefault(account) == id)
+        {
+            run.Players.Remove(account); // he left, or lost his connection, and comes back after the close: he is out
+        }
+    }
+
+    private void Announce(Text text)
+    {
+        foreach (var player in services.GetRequiredService<IWorld>().GetPlayers())
+        {
+            player.Connection.Send(new ChatOutcoming { MessageType = ChatMessageType.NOTICE, Message = text.Format(player.Language) });
+        }
+    }
+}

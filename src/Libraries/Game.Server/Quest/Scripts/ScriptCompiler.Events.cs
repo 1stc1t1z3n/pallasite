@@ -15,6 +15,9 @@ internal sealed partial class ScriptCompiler
         public bool Accept { get; init; }
         public bool InOption { get; init; }
         public bool Finished { get; init; }
+
+        /// <summary>The condition of an <c>if</c> of an event: read once, when the event comes to it, so it may roll</summary>
+        public bool Rolls { get; init; }
         public ScriptScope? Scope { get; init; }
         public string[] Pieces { get; init; } = [];
         public Asked Asked { get; init; } = new();
@@ -48,6 +51,15 @@ internal sealed partial class ScriptCompiler
     {
         var events = body.Where(n => n.Head[0].Is("on")).ToList();
         if (events.Count > MaxEvents) Fault(events[MaxEvents].Head[0], ContentCodes.OverLimit, $"a step has {MaxEvents} events at most.");
+        foreach (var node in body.Where(n => n.Head[0].Is("limit") && step.Limit is not null))
+        {
+            Try(() =>
+            {
+                step.Limit!.Then = Acts(Block(node), new Context(step));
+                if (!Moves(step.Limit.Then)) Fault(node.Head[0], "dead_end", "'limit' must leave the step whatever happens: end it with 'go' or 'finish'.");
+            });
+        }
+
         foreach (var node in events)
         {
             Try(() =>
@@ -389,7 +401,7 @@ internal sealed partial class ScriptCompiler
         var line = w.Last.Line;
         c.Asked.Names.Clear();
         c.Asked.Negated = false;
-        var when = Condition(w, c);
+        var when = Condition(w, c with { Rolls = true });
         (string, int)[] asks = [.. c.Asked.Names];
         w.End();
         var then = Acts(Block(node), c with { Guards = [.. c.Guards, .. asks] });
@@ -449,6 +461,7 @@ internal sealed partial class ScriptCompiler
 
         var name = w.Next("the name of the variable");
         var variable = Known(_saved, name, "variable");
+        if (variable.Limit) throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is the end of a 'limit': it is set when the step begins.");
         w.Need("to");
         if (variable.Time) return new SetAct(first.Line, name.Text, AfterNow(w, name.Text), false, 0, int.MaxValue) { FromNow = true };
         if (variable.Words is null) return new SetAct(first.Line, name.Text, w.Number($"'{name.Text}'", variable.Min, variable.Max), false, variable.Min, variable.Max);
@@ -465,7 +478,12 @@ internal sealed partial class ScriptCompiler
     {
         var now = w.Next("'now'");
         if (!now.Is("now")) throw new ScriptFault(now, ContentCodes.BadValue, $"'{name}' is a moment: write 'set {name} to now' or 'set {name} to now + 2 hours'.");
-        if (!w.Take("+")) return 0;
+        return w.Take("+") ? Duration(w) : 0;
+    }
+
+    /// <summary><c>22 hours</c>, in seconds</summary>
+    private static int Duration(Words w)
+    {
         var many = w.Number("how long", 1, MaxDays * 24 * 60);
         var unit = w.Of(TokenKind.Word, "'minutes', 'hours' or 'days'");
         var seconds = many * unit.Text switch
@@ -475,7 +493,7 @@ internal sealed partial class ScriptCompiler
             "day" or "days" => 86400L,
             _ => throw Unknown(unit, ["minutes", "hours", "days"], "a time is counted in 'minutes', 'hours' or 'days'."),
         };
-        return seconds <= MaxDays * 86400L ? (int)seconds : throw new ScriptFault(unit, ContentCodes.OverLimit, $"a moment is {MaxDays} days from now at most.");
+        return seconds <= MaxDays * 86400L ? (int)seconds : throw new ScriptFault(unit, ContentCodes.OverLimit, $"a time has {MaxDays} days at most.");
     }
 
     private void SetPath(Token first, Words w, Node node, Context c, List<Act> into)
@@ -623,7 +641,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -699,6 +717,18 @@ internal sealed partial class ScriptCompiler
             _maps.Add(map);
             _places.TryAdd($"/maps/{map}", ScriptReader.Place(name.Line, name.Column));
             return (q, _) => q.Player.Map?.Name == map != away ? 1 : 0;
+        }
+
+        if (name.Text == "chance")
+        {
+            var percent = w.Number("the chance", 1, 100);
+            w.Need("%");
+            if (!c.Rolls) throw new ScriptFault(name, ContentCodes.BadValue, "'chance' stands in the 'if' of an event: anywhere else it would be rolled again and again.");
+            return (q, r) =>
+            {
+                if (r is not null) r.Rolled = true;
+                return q.Player is World.Entities.PlayerEntity p && p.RollInclusive(1, 100) <= percent ? 1 : 0;
+            };
         }
 
         if (name.Text == "has")

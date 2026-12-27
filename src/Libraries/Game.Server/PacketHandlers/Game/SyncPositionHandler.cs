@@ -50,7 +50,7 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
     /// <summary>On the tick once it runs (S1-60, see <see cref="TickPacketHandlers"/>), here otherwise</summary>
     internal static void Apply(IGameConnection connection, SyncPosition packet, ILogger logger, PvpManager pvp, int maxKnockback = 1000, int maxKnockbackMonster = 1300)
     {
-        if (connection.Player is not PlayerEntity owner || owner.Map is not { } map) return;
+        if (connection.Player is not PlayerEntity owner || owner.Map is not { } map || owner.InQuiz) return; // nobody is pushed in a quiz hall
 
         var count = packet.Data.Length / ElementSize;
         if (count > MaxElements)

@@ -1,6 +1,7 @@
 # The quiz event (OX) (CG-13, the quiz only)
 
-State: **the operator's files are read and checked (section 3); the event itself is not built.** Kingdom war is not part of this page. The rules are the
+State: **the operator's files (section 3) and the opening are built: open, enter, close the entry, the refusals in the hall, the end by force. Questions and
+prizes are not.** Kingdom war is not part of this page. The rules are the
 public pages'; what they do not say is marked "no public source", what we chose is marked "our choice". Off until `Game:Quiz:Enabled`.
 
 Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index.php/OX-Competition),
@@ -27,11 +28,13 @@ tool). Questions are drawn at random, none repeats in one event, and the list is
 **The prize is checked:** the item exists, the count fits one stack, only after a judged question and with none running, once for each event and account,
 through the reward unit, and written down.
 
-**One character for each account** in the event, on by default. Staff who lead it never take part and never win.
+**One character for each account** in the event, on by default (our choice). Staff who lead it never take part and never win (our choice: any staff account
+only watches). Who is out, because he left or lost his connection and came back after the entry closed, stays out of the event. The hall takes `Places`
+(200, our choice) players and watchers.
 
 **Who leads:** the commands go by the normal command permissions: by default only the `Operator` group has them, and an operator may give them to another.
 
-**Options, off:** a level range, a number of places (it counts who is in, not who ever came), one player for each address (players of one house share an
+**Options, off:** a level range, one player for each address (players of one house share an
 address). Also off: an automatic run by the calendar, with an empty calendar. It ends at 5 left or after 25 questions, and a question everybody gets wrong
 does not count (all three our choice).
 
@@ -41,7 +44,8 @@ never by where somebody stands; no prize outside the event.
 ## 2. In the hall
 
 Refused for everybody, watchers too: mounts and horses, transformation, private shops, using and dropping items, skills and hiding, fights (the German wiki
-forbids these by rule), and trade, since items may not be used or dropped either (our choice).
+forbids these by rule), trade, since items may not be used or dropped either (our choice), duel invites, the storage and market windows (and the market's chat commands), sorting the bag, mining, fishing, return scrolls and
+being pushed (our choice). Whisper and chat stay free.
 
 ## 3. The operator's files
 

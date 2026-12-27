@@ -780,6 +780,7 @@ public abstract class Quest : IQuest
         _taking += take; // counted by the step and still in the bag until the unit is done: the letter counts them once
         var before = State.GetFlag(flag);
         var taken = false;
+        using var move = MoveScope.Begin(MoveReason.Quest);
         try
         {
             taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () => State.AddFlag(flag, take),

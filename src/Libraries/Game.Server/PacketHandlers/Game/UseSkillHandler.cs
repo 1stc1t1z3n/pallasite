@@ -28,6 +28,8 @@ public class UseSkillHandler : IGamePacketHandler<PlayerUseSkill>
         var player = connection.Player;
         if (player is null || player is PlayerEntity { OwnShop: not null } or PlayerEntity { HoldsRod: true }) return; // a shop is open, or a rod is in the hand: no skills
 
+        if (player is PlayerEntity quizzed && quizzed.RefuseInQuiz()) return;
+
         if (!Enum.IsDefined((ESkill)(byte)packet.SkillId))
         {
             if (logger.IsEnabled(LogLevel.Debug)) logger.LogDebug("Unknown skill id {SkillId}", packet.SkillId);

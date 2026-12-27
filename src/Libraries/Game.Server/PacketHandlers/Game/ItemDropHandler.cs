@@ -26,6 +26,7 @@ public class ItemDropHandler : IGamePacketHandler<ItemDrop>
         }
 
         if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: nothing in the bag or on the body moves
+        if (player is PlayerEntity quizzed && quizzed.RefuseInQuiz()) return;
 
         if (ctx.Packet.Won > 0)
         {
