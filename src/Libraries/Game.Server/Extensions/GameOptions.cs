@@ -1793,12 +1793,20 @@ public class SpecialItemsOptions
         public IReadOnlyList<SpecialKind> From { get; } = from;
 
         public Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> Map { get; } = map;
+
+        public bool AsksEmotionMask { get; } =
+            from.Any(k => string.Equals(k.Effect, nameof(SpecialItemEffect.EmotionMask), StringComparison.OrdinalIgnoreCase));
     }
 
     private volatile KindIndex? _index;
 
+    /// <summary>A kind has the effect <see cref="SpecialItemEffect.EmotionMask"/>: only then an emotion asks for the mask</summary>
+    internal bool AsksEmotionMask => Index().AsksEmotionMask;
+
     /// <summary>The kind, the effect and the percent of an item, or null: one lookup, no allocation (the index is built when the list changes)</summary>
-    internal (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item)
+    internal (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item) => Index().Map.TryGetValue(item, out var found) ? found : null;
+
+    private KindIndex Index()
     {
         var inUse = InUse;
         var cached = _index;
@@ -1814,7 +1822,7 @@ public class SpecialItemsOptions
             _index = cached = new KindIndex(inUse, index);
         }
 
-        return cached.Map.TryGetValue(item, out var found) ? found : null;
+        return cached;
     }
 
     /// <summary>What is wrong with the entries, in words, or null</summary>
