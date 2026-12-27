@@ -1115,6 +1115,55 @@ public sealed class QuestScriptTests
         return new Scene(server, bot, player, captain, guard, ct);
     }
 
+    /// <summary>The claws go into a trade after the keeper asked for them. A trade that begins ends the question, so the yes that comes after it answers nothing. And
+    /// should a trade ever be there while the question is open, the yes takes nothing and the keeper says that it cannot be done now</summary>
+    [Fact]
+    public async Task ClawsPutIntoATrade_BeforeTheYes_AreNotTakenAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            ClawAntiFlags = 0,
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        var (other, _) = await server.EnterGameAsync("vizinho", "Vizinho", ct);
+        await using var __ = other;
+        var neighbour = (PlayerEntity)server.Player("Vizinho");
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetName("gather"));
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
+        var claws = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+        await s.Bot.WaitForAsync<SpawnCharacter>(c => c.Vid == neighbour.Vid, Timeout, ct);
+        var add = new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = claws.Window, Cell = claws.Position };
+        (string, int, int) Now() => (s.Of(Id).State.Name, s.Of(Id).State.GetFlag("claws"), s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => i.Count));
+
+        // as a player can do it
+        await s.TalkAsync(s.Guard, "Queres entregar-mo?");
+        await s.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = neighbour.Vid }, ct);
+        await s.Bot.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start, Timeout, ct);
+        await s.Bot.SendAsync(add, ct);
+        await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemAdd && r.Arg1 == TestServer.QuestClaw, Timeout, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.SyncAsync(ct);
+        (await server.ReadAsync(Now)).Should().Be(("gather", 0, 2));
+        (await server.ReadAsync(() => s.Player.CurrentQuest is null)).Should().BeTrue("the trade ended the question");
+
+        // and with the trade kept aside while the keeper asks, which no packet can do
+        Pallasite.Game.PlayerUtils.Trade? open = null;
+        await server.OnTheTickAsync(() => (open, s.Player.Trade) = (s.Player.Trade, null));
+        await s.TalkAsync(s.Guard, "Queres entregar-mo?");
+        await server.OnTheTickAsync(() => s.Player.Trade = open);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Acaba o que estás a fazer");
+        (await server.ReadAsync(Now)).Should().Be(("gather", 0, 2));
+    }
+
     /// <summary>A tradeable drop falls only for the one with the quest, goes to somebody else like any item, and falls again when his bag has none</summary>
     [Fact]
     public async Task ATradeableDrop_IsGivenAway_AndFallsAgainAsync()
