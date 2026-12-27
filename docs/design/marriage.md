@@ -88,8 +88,8 @@ level or kingdom is asked. Who is trading, has a shop, storage or crafting windo
 `MaxGuests` (50, our choice: the pages name no limit). Below `GuestLevel` (10) a guest only watches: no emotions, no gift (no public source).
 At the end everybody goes back where he came from. A guest from `GuestLevel` who was in the hall when the vows were said, and is still there at the end,
 gets `GuestGiftCount` (5) of `GuestGift` (27002, the middle red potion) (no public source), once for that wedding and once an account. Asking to have been
-there for the vows is our choice, so that nobody collects potions by walking through halls. A full bag, or a guest busy with a warp, a sale or another
-reward at that moment, gets a line and no potions. One wedding gives at most `MaxGuests` x `GuestGiftCount` potions (250 with the defaults). The list
+there for the vows is our choice, so that nobody collects potions by walking through halls. A guest busy with a warp, a sale or another reward at that moment
+gets one line, and the potions if he is free within 60 s (our choice). A full bag gets a line and no potions. One wedding gives at most `MaxGuests` x `GuestGiftCount` potions (250 with the defaults). The list
 shows the first 20 weddings (our choice) and leaves out a couple when one of the two is hidden from who asks.
 
 **Music, night, snow.** At the Planner either of the two, before or after the vows, switches the wedding march, the night and the snow of their hall on and

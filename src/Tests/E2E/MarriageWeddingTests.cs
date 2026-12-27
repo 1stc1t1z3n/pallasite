@@ -329,16 +329,17 @@ public sealed class MarriageWeddingTests
     }
 
     [Fact]
-    public async Task NoPotionsForWhoLeft_CameLate_HasNoRoom_IsBusyOrGone_AndOneGiftAnAccountAsync()
+    public async Task NoPotionsForWhoLeft_CameLate_HasNoRoomOrIsGone_WhoIsBusyGetsThemLater_AndOneGiftAnAccountAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(new Clock());
+        var clock = new Clock();
+        await using var server = await StartAsync(clock);
         await using var c = await CoupleAsync(server, "Fim1", "Fim2", ct);
         await c.EngageAsync(ct);
         await c.ArriveAsync(ct);
         var planner = await PlannerOfAsync(server, c.PA);
         var guests = new Dictionary<string, HeadlessClient>();
-        foreach (var name in (string[])["Sai", "Cheia", "Ocupada", "Caiu", "Igual1", "Igual2"]) guests[name] = await AttendingAsync(server, c, name, ct);
+        foreach (var name in (string[])["Sai", "Cheia", "Ocupada", "Demora", "Caiu", "Igual1", "Igual2"]) guests[name] = await AttendingAsync(server, c, name, ct);
         PlayerEntity Guest(string name) => (PlayerEntity)server.Player(name);
         await server.OnTheTickAsync(() => Guest("Igual2").Player.AccountId = Guest("Igual1").Player.AccountId);
         await MarryAsync(c, planner, ct);
@@ -358,7 +359,7 @@ public sealed class MarriageWeddingTests
             }
         }
 
-        await server.OnTheTickAsync(() => Guest("Ocupada").RewardPending = true);
+        await server.OnTheTickAsync(() => (Guest("Ocupada").RewardPending, Guest("Demora").RewardPending) = (true, true));
         await guests["Caiu"].DisposeAsync();
 
         await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
@@ -366,13 +367,22 @@ public sealed class MarriageWeddingTests
         await c.B.AnswerQuestAsync(0, ct);
         await guests["Cheia"].WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.NoRoomForGift), Timeout, ct);
         await guests["Ocupada"].WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.BusyForGift), Timeout, ct);
+        await server.OnTheTickAsync(() => { }); // the gift is tried again at each tick, without another line
+        guests["Ocupada"].TryTake<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.BusyForGift), out _).Should().BeFalse();
         string[] stayed = ["Cheia", "Ocupada", "Igual1", "Igual2", "Tarde"];
         await Task.WhenAll(stayed.Select(name => server.FollowWarpAsync(name.ToLowerInvariant(), guests[name], name, ct))
             .Append(c.ArriveAsync(ct)));
 
         int Potions(string name) => Guest(name).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
         await UntilAsync(server, () => Potions("Igual1") + Potions("Igual2") == 5, "one gift for the account", ct);
-        await server.OnTheTickAsync(() => new[] { Potions("Sai"), Potions("Cheia"), Potions("Ocupada"), Potions("Tarde") }.Should().AllBeEquivalentTo(0));
+        await UntilAsync(server, () => Potions("Ocupada") == 5, "busy when the hall closed, and free within the minute", ct);
+        await server.OnTheTickAsync(() => new[] { Potions("Sai"), Potions("Cheia"), Potions("Tarde") }.Should().AllBeEquivalentTo(0));
+
+        // one who is not back within the minute gets nothing
+        clock.Advance(TimeSpan.FromSeconds(61));
+        await server.OnTheTickAsync(() => { });
+        await server.FollowWarpAsync("demora", guests["Demora"], "Demora", ct);
+        await server.OnTheTickAsync(() => Potions("Demora").Should().Be(0));
         foreach (var bot in guests.Values) await bot.DisposeAsync();
     }
 
