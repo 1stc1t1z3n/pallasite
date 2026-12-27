@@ -8,16 +8,21 @@ In this guide a _User_ refers to someone who wants to run a server with Pallasit
 
 * A Metin2 client compatible with version 40250, with its files unpacked. You have to provide it: this project does not
   distribute or link to one
-* The `Pallasite.Single` executable. There is no release yet, so build it with the
+* The `Pallasite.Single` program. Take the download for Windows or Linux (x64) from the
+  [Releases page](https://github.com/1stc1t1z3n/pallasite/releases): it needs no .NET install, and its `START-HERE.md`
+  ([read it here](https://github.com/1stc1t1z3n/pallasite/blob/main/.github/release/START-HERE.md)) takes you through
+  data, start, first account, backup and update. To build it yourself instead, with the
   [.NET SDK 11](https://dotnet.microsoft.com/en-us/download), from `src` (use `linux-x64` on Linux):
 
     ```sh
-    dotnet publish Executables/Single -r win-x64 --self-contained -p:PublishSingleFile=true
+    dotnet publish Executables/Single -c Release -r win-x64 --self-contained
     ```
 
   The result is in `Executables/Single/bin/Release/net11.0/win-x64/publish`
 
 ## Quickstart
+
+`dump_proto.exe` is not part of the client: it is a tool made by others, which you bring yourself.
 
 1. execute the `Eternexus\--dump_proto--\dump_proto.exe` in the (TMP4) client's directory. This should create two files
    directly next to the `dump_proto.exe`:
@@ -124,19 +129,21 @@ every start, so the published executables run in `Production` without it: `admin
 `Development` (`DOTNET_ENVIRONMENT=Development`, or `--environment=Development` on the command line) keeps it;
 `dotnet run`, Aspire and the E2E tests use it.
 
-### First admin account in production
+### First account outside Development
 
-There is no registration in the server yet, so the first account is made in the database:
+There is no registration in the server. Make an account with the program itself, from its folder (the download has
+`create-account.cmd` / `create-account.sh` for this):
 
-1. Make a bcrypt hash of your password (any bcrypt tool, e.g. `htpasswd -nBC 12 "" | cut -d: -f2`, which asks for
-   the password without showing it; do not pass it on the command line, it ends up in the shell history and `ps`).
-   Do not reuse `admin`.
-2. Insert the account in the auth database (`accounts`): a new `Id` (GUID), `Username`, `Password` (the hash),
-   `Email`, `Status` = `1`, `DeleteCode` (7 characters). `CreatedAt`/`UpdatedAt` have defaults.
-   Alternatively set your hash as the `Password` of the `admin` account: it then stays as you set it.
-3. Log in, create a character and note its PID (`players.Id`).
-4. To make that character a GM, add a row with its PID (not 1) and the `Operator` group id
-   (`45bff707-1836-42b7-956d-00b9b69e0ee0`) to `PermissionUsers` and restart (or run `/reload_perms` as a GM).
+```sh
+./Pallasite.Single create-account
+```
+
+It asks for a name (2 to 30 letters and digits) and a password (4 to 16 characters), shows the delete code of the
+account and exits. The account is a normal player. To make one of its characters a GM:
+
+1. Log in, create a character and note its PID (`players.Id`).
+2. Add a row with its PID (not 1) and the `Operator` group id (`45bff707-1836-42b7-956d-00b9b69e0ee0`) to
+   `PermissionUsers` and restart (or run `/reload_perms` as a GM).
 
 If you copy a development database to production, the `admin` account is locked at the first start there (and
 PID 1 loses `Operator`): `admin`/`admin` stops working. To use it again, set your own bcrypt hash as its `Password`
