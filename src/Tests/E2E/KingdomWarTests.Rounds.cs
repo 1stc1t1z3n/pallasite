@@ -1,6 +1,8 @@
 using AwesomeAssertions;
+using Pallasite.API.Core.Timekeeping;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.Game;
 using Pallasite.Game.World.Entities;
@@ -132,6 +134,45 @@ public partial class KingdomWarTests
         foreach (var (bot, _) in blue) await bot.DisposeAsync();
         await red.DisposeAsync();
         await yellow.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task WhoIsOut_LosesNothingToAMonster_AndAPoisonFromBeforeDoesNoMoreAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        var (red, yellow, blue) = await ThreeOnTheLandAsync(server, ct);
+        await using var one = red;
+        await using var two = yellow;
+        await using var three = blue;
+
+        await server.OnTheTickAsync(() =>
+        {
+            var war = War(server);
+            var run = war.Current!;
+            var (striker, out_) = (Of(server, Red), Of(server, Blue));
+            out_.EndReviveProtection();
+            out_.SetPoint(EPoint.EXPERIENCE, 100);
+            out_.StartDamageOverTime(EDamageType.POISON, striker, 50, 10, TimeSpan.FromSeconds(1)).Should().BeTrue();
+            var poisonTick = new TickContext(server.Services.GetRequiredService<ServerClock>(), TimeSpan.FromSeconds(1), default);
+            var health = out_.Health;
+            out_.UpdateStatus(poisonTick);
+            out_.Health.Should().BeLessThan(health, "it works while he is in");
+            Kill(server, Red, Yellow);
+            Kill(server, Yellow, Red);
+            war.EndRoundOne(run);
+            run.Grounds[EEmpire.JINNO].Out.Should().BeTrue();
+
+            health = out_.Health;
+            out_.UpdateStatus(poisonTick);
+            out_.Health.Should().Be(health, "a poison of before does nothing to one who is out");
+
+            out_.Damage(run.LandMonsters[0].Monster!, EDamageType.NORMAL, 1_000_000);
+            out_.Dead.Should().BeTrue("a monster still fells him");
+            out_.GetPoint(EPoint.EXPERIENCE).Should().Be(100);
+            run.Scores.Should().BeEmpty();
+        });
     }
 
     [Fact]
