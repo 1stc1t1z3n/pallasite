@@ -621,12 +621,14 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 
 ## The quiz event
 
-Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quiz-event.md)). The event is not built yet: with `Enabled` the server reads and checks the ground and `quiz.json`
+Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quiz-event.md)). Staff lead it with `/quiz open`, `close` (the entry), `stop` and `status`; the questions and the prize are not built yet. With `Enabled` the server reads and checks the ground and `quiz.json`
 (data folder; example in `content/quiz.example.json`) and does not start with a mistake in them.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Enabled`|`bool`|`false`|`false`|`true`|off: the server has no quiz|
+|`EntryNpc`|`uint`|`0`|`false`|`20011`|the entry person in the first villages; 0: none, and nobody can enter|
+|`Places`|`int`|`200`|`false`|`200`|our choice: the most people in the hall, 1 to 1000|
 |`Map`|`string`|empty|with `Enabled`|`metin2_map_oxevent`|the quiz map; put it in `Game:Maps:Closed` too|
 |`Entry:X`, `Entry:Y`|`int`|none|with `Enabled`|`100`|where a player arrives, in meters from the corner of the map; not inside O or X (between them is fine)|
 |`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters; an area holds its near edges, not its far ones|

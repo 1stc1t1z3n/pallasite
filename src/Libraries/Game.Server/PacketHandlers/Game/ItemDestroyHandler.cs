@@ -17,6 +17,7 @@ public class ItemDestroyHandler : IGamePacketHandler<ItemDestroy>
         }
 
         if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: nothing in the bag or on the body moves
+        if (player is PlayerEntity quizzed && quizzed.RefuseInQuiz()) return;
 
         var item = player.GetItem(ctx.Packet.Window, ctx.Packet.Position);
         if (item is null)

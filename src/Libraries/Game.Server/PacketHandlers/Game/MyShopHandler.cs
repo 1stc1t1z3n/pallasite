@@ -26,6 +26,8 @@ public class MyShopHandler(IOptions<GameOptions> options) : IGamePacketHandler<M
             return Task.CompletedTask;
         }
 
+        if (player.RefuseInQuiz()) return Task.CompletedTask;
+
         if (player.IsPolymorphed)
         {
             player.SendText(Texts.Polymorph.NotNow); // he does not sit down to sell in a form
