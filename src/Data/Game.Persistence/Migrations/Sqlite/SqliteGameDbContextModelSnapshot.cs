@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227020851_AddMarriageFightDay";
+    public override string LastMigrationId => "20261227062501_AddMarriageRefunds";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -866,6 +866,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<uint>("AskerId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<DateTime?>("CeremonyUntil")
                     .HasColumnType("TEXT");
 
@@ -890,6 +893,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("MarriedAt")
                     .HasColumnType("TEXT");
 
+                b.Property<long>("PaidYang")
+                    .HasColumnType("INTEGER");
+
                 b.Property<byte>("State")
                     .HasColumnType("INTEGER");
 
@@ -902,6 +908,28 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Marriages");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarriageRefund", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("Ring")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlayerId");
+
+                b.ToTable("MarriageRefunds");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
@@ -1647,6 +1675,17 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("HighPlayer");
 
                 b.Navigation("LowPlayer");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarriageRefund", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

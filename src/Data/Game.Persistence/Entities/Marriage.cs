@@ -30,7 +30,40 @@ public enum PairChangeKind : byte
     Marry = 2,
 
     /// <summary>The row goes</summary>
-    Divorce = 3
+    Divorce = 3,
+
+    /// <summary>The ceremony of an engaged row starts: it has until the given time</summary>
+    Ceremony = 4,
+
+    /// <summary>A ceremony that ended with no wedding: the engaged row goes, and what is owed to each is noted (<see cref="MarriageRefund"/>)</summary>
+    Annul = 5,
+
+    /// <summary>One owed row is paid and goes</summary>
+    Claim = 6
+}
+
+/// <summary>
+/// What a lost ceremony owes to one character (docs/design/marriage.md): written in the unit that deletes the pair, and deleted in the unit that pays it,
+/// so it is paid once, whoever is in the game and whatever stops in between
+/// </summary>
+public class MarriageRefund
+{
+    public uint Id { get; set; }
+    public uint PlayerId { get; set; }
+
+    /// <summary>The yang to give back (0 for the ring)</summary>
+    public long Yang { get; set; }
+
+    /// <summary>True: a Wedding Ring turns back into an Engagement Ring</summary>
+    public bool Ring { get; set; }
+
+    public Player Player { get; set; } = null!;
+
+    internal static void Configure(EntityTypeBuilder<MarriageRefund> builder)
+    {
+        builder.HasOne(x => x.Player).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => x.PlayerId);
+    }
 }
 
 /// <summary>
@@ -54,8 +87,13 @@ public class Marriage
 
     public DateTime? MarriedAt { get; set; }
 
-    /// <summary>Set while the ceremony copy is open. A row that still has it at the start of the server is deleted</summary>
+    /// <summary>Set from the start of the ceremony until the wedding. A row that has it with no ceremony open is annulled</summary>
     public DateTime? CeremonyUntil { get; set; }
+
+    /// <summary>Who asked for the engagement, and the yang he paid for it: what a lost ceremony gives back</summary>
+    public uint AskerId { get; set; }
+
+    public long PaidYang { get; set; }
 
     /// <summary>What the pair gained fighting together, 0 to <see cref="MaxFightUnits"/></summary>
     public long FightUnits { get; set; }

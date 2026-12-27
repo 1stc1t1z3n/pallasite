@@ -177,6 +177,9 @@ public sealed partial class WriteBehindQueue
             PairChangeKind.Engage => !await db.Marriages.AnyAsync(x => x.LowPlayerId == low || x.HighPlayerId == low || x.LowPlayerId == high || x.HighPlayerId == high, token),
             PairChangeKind.Marry => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged, token),
             PairChangeKind.Divorce => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token),
+            PairChangeKind.Ceremony => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged && x.CeremonyUntil == null, token),
+            PairChangeKind.Annul => await db.Marriages.AnyAsync(x => x.LowPlayerId == low && x.HighPlayerId == high && x.State == MarriageState.Engaged && x.CeremonyUntil != null, token),
+            PairChangeKind.Claim => await db.MarriageRefunds.AnyAsync(x => x.Id == (uint)pair.Value && x.PlayerId == low, token),
             _ => false,
         };
     }
@@ -188,7 +191,9 @@ public sealed partial class WriteBehindQueue
         {
             case PairChangeKind.Engage:
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
-                db.Marriages.Add(Marriage.Engage(low, high, now));
+                var engaged = Marriage.Engage(low, high, now);
+                (engaged.AskerId, engaged.PaidYang) = (pair.By, pair.Value);
+                db.Marriages.Add(engaged);
 #pragma warning restore VSTHRD103
                 break;
             case PairChangeKind.Marry:
@@ -197,6 +202,24 @@ public sealed partial class WriteBehindQueue
                 break;
             case PairChangeKind.Divorce:
                 await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteDeleteAsync(token);
+                break;
+            case PairChangeKind.Ceremony:
+                await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteUpdateAsync(s => s.SetProperty(x => x.CeremonyUntil, now), token);
+                break;
+            case PairChangeKind.Annul:
+                if (pair.Value != 0)
+                {
+                    var lost = await db.Marriages.AsNoTracking().SingleAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token);
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                    foreach (var one in new[] { low, high }) db.MarriageRefunds.Add(new MarriageRefund { PlayerId = one, Ring = true });
+                    if (lost.PaidYang > 0) db.MarriageRefunds.Add(new MarriageRefund { PlayerId = lost.AskerId, Yang = lost.PaidYang });
+#pragma warning restore VSTHRD103
+                }
+
+                await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteDeleteAsync(token);
+                break;
+            case PairChangeKind.Claim:
+                await db.MarriageRefunds.Where(x => x.Id == (uint)pair.Value).ExecuteDeleteAsync(token);
                 break;
         }
 

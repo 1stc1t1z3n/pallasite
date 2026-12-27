@@ -533,11 +533,14 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// engaged and a <see cref="PairChangeKind.Divorce"/> needs the row of the pair to be there. If not, the whole unit is refused with a
     /// <see cref="StorageConflictException"/> and nothing of it is written (the yang, the rings). Characters are given in any order.
     /// </summary>
-    public void ChangePair(uint playerId, PairChangeKind kind, uint first, uint second, DateTime now, PlayerSession? session)
+    /// <param name="value">For <see cref="PairChangeKind.Engage"/> the yang <paramref name="playerId"/> paid; for <see cref="PairChangeKind.Annul"/> not 0 to
+    /// owe the rings and the yang back; for <see cref="PairChangeKind.Claim"/> (where <paramref name="first"/> and <paramref name="second"/> are both the
+    /// character) the id of the owed row</param>
+    public void ChangePair(uint playerId, PairChangeKind kind, uint first, uint second, DateTime now, PlayerSession? session, long value = 0)
     {
-        if (first == second) throw new ArgumentException("A pair is two characters", nameof(second));
+        if (first == second && kind != PairChangeKind.Claim) throw new ArgumentException("A pair is two characters", nameof(second));
         Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
-            WriterOf(playerId, session), null, null, null, new PairChange(kind, Math.Min(first, second), Math.Max(first, second), now))));
+            WriterOf(playerId, session), null, null, null, new PairChange(kind, Math.Min(first, second), Math.Max(first, second), now, playerId, value))));
     }
 
     /// <summary>
@@ -1756,7 +1759,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private sealed record SpiritFill(uint GuildId, int Add);
 
     /// <summary>A change of a pair (<see cref="ChangePair"/>)</summary>
-    private sealed record PairChange(PairChangeKind Kind, uint Low, uint High, DateTime Now);
+    private sealed record PairChange(PairChangeKind Kind, uint Low, uint High, DateTime Now, uint By, long Value);
 
     /// <summary>The fighting points of a pair (<see cref="SavePairPoints"/>); no character wrote it, as a flag of the server</summary>
     private sealed record PairPointsOp(uint RowId, long Units, int Day, long DayUnits);

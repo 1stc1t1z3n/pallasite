@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227020910_AddMarriageFightDay";
+    public override string LastMigrationId => "20261227062607_AddMarriageRefunds";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -888,6 +888,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<long>("AskerId")
+                    .HasColumnType("bigint");
+
                 b.Property<DateTime?>("CeremonyUntil")
                     .HasColumnType("timestamp with time zone");
 
@@ -912,6 +915,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("MarriedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<long>("PaidYang")
+                    .HasColumnType("bigint");
+
                 b.Property<byte>("State")
                     .HasColumnType("smallint");
 
@@ -924,6 +930,30 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Marriages");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarriageRefund", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("PlayerId")
+                    .HasColumnType("bigint");
+
+                b.Property<bool>("Ring")
+                    .HasColumnType("boolean");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlayerId");
+
+                b.ToTable("MarriageRefunds");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
@@ -1677,6 +1707,17 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("HighPlayer");
 
                 b.Navigation("LowPlayer");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarriageRefund", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

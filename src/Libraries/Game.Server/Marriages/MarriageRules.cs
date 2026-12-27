@@ -83,15 +83,18 @@ public static class MarriageRules
         return MarriageVerdict.Ok;
     }
 
-    /// <summary>The days that must pass since the engagement before a divorce</summary>
+    /// <summary>
+    /// The hours that must pass before a divorce: from the wedding; for a pair that never married, from the engagement (our choice, so nobody is held by a
+    /// wedding that cannot happen)
+    /// </summary>
     public static bool DivorceAllowedAt(Marriage row, DateTime now, MarriageOptions options)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(options);
-        return now - row.EngagedAt >= TimeSpan.FromHours(options.DivorceAfterHours);
+        return now - (row.MarriedAt ?? row.EngagedAt) >= TimeSpan.FromHours(options.DivorceAfterHours);
     }
 
-    /// <summary>Divorce together: both present and near the guardian, each with a Wedding Ring and the yang; the partner says yes (the caller asked already)</summary>
+    /// <summary>Divorce together: both present and near the guardian, each with the yang; the partner says yes (the caller asked already). No ring is asked: nobody is held for having lost his</summary>
     public static MarriageVerdict DivorceTogether(Marriage row, Spouse asker, Spouse partner, DateTime now, MarriageOptions options)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -105,7 +108,6 @@ public static class MarriageRules
             if (!who.Alive) return new(MarriageRefusal.Dead, isPartner);
             if (who.Busy) return new(MarriageRefusal.Busy, isPartner);
             if (!who.Near) return new(MarriageRefusal.TooFar, isPartner);
-            if (!who.HasWeddingRing) return new(MarriageRefusal.NoRing, isPartner);
             if (who.Yang < options.DivorceTogetherYang) return new(MarriageRefusal.NoYang, isPartner);
         }
 
@@ -124,7 +126,6 @@ public static class MarriageRules
         if (!asker.Alive) return new(MarriageRefusal.Dead, false);
         if (asker.Busy) return new(MarriageRefusal.Busy, false);
         if (!asker.Near) return new(MarriageRefusal.TooFar, false);
-        if (!asker.HasWeddingRing) return new(MarriageRefusal.NoRing, false);
         if (asker.Yang < options.DivorceAloneYang) return new(MarriageRefusal.NoYang, false);
         return MarriageVerdict.Ok;
     }

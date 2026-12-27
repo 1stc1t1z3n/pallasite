@@ -31,6 +31,7 @@ public class MarriageQuest : Quest
     {
         foreach (var npc in _options.OldLadyNpcs) RegisterNpcClickEvent("Marriage", npc, TalkAsync);
         foreach (var npc in _options.GuardianNpcs) RegisterNpcClickEvent("Marriage", npc, GuardianAsync);
+        if (_options.PlannerNpc != 0) RegisterNpcClickEvent("Marriage", _options.PlannerNpc, PlannerAsync);
     }
 
     private void Say(Text text, params object[] args)
@@ -53,6 +54,16 @@ public class MarriageQuest : Quest
         {
             Say(Texts.Marriage.Closed);
             Done();
+            return;
+        }
+
+        await service.SettleAsync(asker); // what a lost ceremony still owes him
+        if (asker.Marriage is { } pair && (pair.State == MarriageState.Engaged || service.WeddingOf(pair.RowId) is not null))
+        {
+            Say(Texts.Marriage.EngagedHello);
+            var go = await ChoiceAsync(false, Texts.Marriage.ChoiceWedding.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language)) == 0;
+            Done(true);
+            if (go) await service.GoToWeddingAsync(asker, npcVid);
             return;
         }
 
@@ -125,6 +136,7 @@ public class MarriageQuest : Quest
             }
 
             Tell(outcome, asker, partner);
+            if (outcome == PlayerEntity.PairOutcome.Done) await service.StartWeddingAsync(asker, partner); // nothing when weddings are closed
         }
         finally
         {
@@ -132,6 +144,124 @@ public class MarriageQuest : Quest
         }
     }
 
+
+    /// <summary>The Wedding Planner, in the copy of a ceremony: he marries the pair (the partner says yes), and ends the wedding when either of the two says so</summary>
+    private async Task PlannerAsync(IPlayerEntity player, uint npcVid)
+    {
+        if (player is not PlayerEntity asker) return;
+        var service = asker.Services.GetRequiredService<MarriageService>();
+        Say(Texts.Marriage.PlannerHello);
+        if (asker.Marriage is not { } view || service.WeddingOf(view.RowId) is not { } wedding || asker.Map != wedding.Copy)
+        {
+            Done();
+            return;
+        }
+
+        var married = view.State == MarriageState.Married;
+        var action = married ? Texts.Marriage.ChoiceEndWedding : Texts.Marriage.ChoiceMarry;
+        if (await ChoiceAsync(false, action.Format(Player.Language), Texts.Marriage.ChoiceClose.Format(Player.Language)) != 0)
+        {
+            Done(true);
+            return;
+        }
+
+        if (married)
+        {
+            // either of the two ends it, with no question to the other (the public pages)
+            Done(true);
+            if (service.WeddingOf(view.RowId) != wedding || !service.TryEndByPlanner(wedding)) return;
+            asker.SendText(Texts.Marriage.WeddingEnds);
+            if (service.OnlinePartnerOf(asker) is { LeftTheGame: false } other) other.SendText(Texts.Marriage.WeddingEnds);
+            return;
+        }
+
+        Say(Texts.Marriage.AskName);
+        var name = await InputAsync();
+        if (!string.Equals(name.Trim(), view.PartnerName, StringComparison.OrdinalIgnoreCase))
+        {
+            Say(Texts.Marriage.WrongName);
+            Done();
+            return;
+        }
+
+        if (service.OnlinePartnerOf(asker) is not { LeftTheGame: false } partner || partner.Map != wedding.Copy)
+        {
+            Say(Texts.Marriage.NotHere, view.PartnerName);
+            Done();
+            return;
+        }
+
+        if (!service.TryServe(npcVid, asker.Player.Id))
+        {
+            Say(Texts.Marriage.ServedAlready);
+            Done();
+            return;
+        }
+
+        try
+        {
+            MarriageVerdict Look(bool ownDialog) => MarriageRules.Marry(view.ToRow(asker.Player.Id), asker.AsSpouse(_options, npcVid, ownDialog), partner.AsSpouse(_options, npcVid, ownDialog: false));
+
+            var first = Look(ownDialog: true);
+            if (!first.Allowed)
+            {
+                Done(true);
+                Refuse(first, asker, partner, 0, Texts.Marriage.NoWeddingRing);
+                return;
+            }
+
+            if (!service.TryNoteAsk(partner.Player.Id))
+            {
+                Done(true);
+                asker.SendText(Texts.Marriage.AskedJustNow, partner.Player.Name);
+                return;
+            }
+
+            Say(Texts.Marriage.Waiting, partner.Player.Name);
+            Done(true);
+            var yes = await service.AskAsync(partner, Texts.Marriage.MarryQuestion.Format(partner.Language, asker.Player.Name), Texts.Marriage.Yes.Format(partner.Language),
+                Texts.Marriage.No.Format(partner.Language));
+            if (!yes)
+            {
+                if (!asker.LeftTheGame) asker.SendText(Texts.Marriage.PartnerSaidNo, partner.Player.Name);
+                return;
+            }
+
+            // read again: the hour may have ended, one may have left, and a divorce may have gone through
+            if (service.WeddingOf(view.RowId) != wedding || asker.Marriage?.RowId != view.RowId || partner.Marriage?.RowId != view.RowId ||
+                asker.Map != wedding.Copy || partner.Map != wedding.Copy) return;
+            if (asker.Marriage.State != MarriageState.Engaged) return;
+            var last = Look(ownDialog: false);
+            if (!last.Allowed)
+            {
+                Refuse(last, asker, partner, 0, Texts.Marriage.NoWeddingRing);
+                return;
+            }
+
+            var outcome = await PlayerEntity.PairUnitAsync(asker, default, partner, default, PairChangeKind.Marry, service.Now);
+            if (outcome == PlayerEntity.PairOutcome.Done)
+            {
+                service.NotePairChanged();
+                foreach (var one in new[] { asker, partner })
+                {
+                    if (one.Marriage is not { } now || now.RowId != view.RowId) continue;
+                    (now.State, now.CeremonyUntil, now.MarriedAt) = (MarriageState.Married, null, service.Now);
+                }
+
+                asker.SendText(Texts.Marriage.Married, partner.Player.Name);
+                partner.SendText(Texts.Marriage.Married, asker.Player.Name);
+            }
+            else if (outcome != PlayerEntity.PairOutcome.Unknown)
+            {
+                asker.SendText(Texts.Marriage.NotDone);
+                partner.SendText(Texts.Marriage.NotDone);
+            }
+        }
+        finally
+        {
+            service.Release(npcVid, asker.Player.Id);
+        }
+    }
 
     private async Task GuardianAsync(IPlayerEntity player, uint npcVid)
     {
@@ -232,6 +362,7 @@ public class MarriageQuest : Quest
             if (outcome == PlayerEntity.PairOutcome.Done)
             {
                 service.NotePairChanged();
+                service.CloseWedding(view.RowId);
                 asker.Marriage = null;
                 asker.SendText(Texts.Marriage.Divorced);
                 if (service.OnlinePartnerOf(partnerId) is { } other && other.Marriage?.PartnerId == asker.Player.Id)
@@ -287,6 +418,7 @@ public class MarriageQuest : Quest
         if (outcome == PlayerEntity.PairOutcome.Done)
         {
             service.NotePairChanged();
+            service.CloseWedding(row.Id);
             asker.Marriage = null;
             partner.Marriage = null;
             asker.SendText(Texts.Marriage.Divorced);
