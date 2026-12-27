@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game;
 using Pallasite.Game.World.Entities;
@@ -103,6 +104,54 @@ public partial class KingdomWarTests
         await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro3").Map!.Name == TestServer.MapName, "home", ct);
         await AskAsync(last, npc, ct);
         await SaidAsync(last, Pt(Texts.KingdomWar.OutByFalls, 3), ct);
+    }
+
+    [Fact]
+    public async Task OneFallADeath_NoFireAfterStandingUpOrFromOneWhoLeft_AndOneProtectionARelogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock);
+        await using var staff = await OpenAsync(server, ct);
+        var red = await EnterAsync(server, "Guerreiro1", ct);
+        var yellow = await EnterAsync(server, "Guerreiro2", ct, kingdom: EEmpire.CHUNJO);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, red, "Guerreiro1", npc, ct);
+        await GoInAsync(server, yellow, "Guerreiro2", npc, ct);
+        await OnTheLandAsync(server, EEmpire.SHINSOO, ct, (red, "Guerreiro1"));
+        await OnTheLandAsync(server, EEmpire.CHUNJO, ct, (yellow, "Guerreiro2"));
+
+        clock.Advance(TimeSpan.FromMinutes(16)); // the third kingdom is out: the fighting begins
+        await server.WaitOnTheTickAsync(() => CanHit(server, "Guerreiro1", "Guerreiro2"), "the fight", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var (victim, other) = (Of(server, "Guerreiro1"), Of(server, "Guerreiro2"));
+            victim.Damage(other, EDamageType.NORMAL, 1_000_000);
+            victim.Damage(other, EDamageType.NORMAL, 1_000_000);
+            War(server).Current!.Fighters.Values.Single(f => f.Character == victim.Player.Id).Falls.Should().Be(1, "one death is one fall");
+            victim.Respawn(true);
+            victim.StartDamageOverTime(EDamageType.FIRE, other, 1, 60, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        });
+        await server.WaitOnTheTickAsync(() => !Of(server, "Guerreiro1").IsBurning, "put out on one who just stood up", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            Of(server, "Guerreiro1").EndReviveProtection();
+            Of(server, "Guerreiro1").StartDamageOverTime(EDamageType.FIRE, Of(server, "Guerreiro2"), 1, 60, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        });
+        await yellow.DisposeAsync();
+        await server.WaitOnTheTickAsync(() => !Of(server, "Guerreiro1").IsBurning, "its source has left", ct);
+
+        // logged out fallen: protected at the login, and not again at the next
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").Die());
+        await red.DisposeAsync();
+        var (first, _) = await server.EnterGameAsync("guerreiro1", "Guerreiro1", ct);
+        await server.WaitOnTheTickAsync(() => Of(server, "Guerreiro1").ReviveProtected, "protected", ct);
+        await first.DisposeAsync();
+        var (second, _) = await server.EnterGameAsync("guerreiro1", "Guerreiro1", ct);
+        await using var last = second;
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").ReviveProtected.Should().BeFalse());
+        await server.OnTheTickAsync(() => Of(server, "Guerreiro1").ReviveProtected.Should().BeFalse());
     }
 
     [Fact]

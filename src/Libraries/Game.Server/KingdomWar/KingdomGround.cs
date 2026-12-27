@@ -25,6 +25,8 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
     private readonly Dictionary<uint, KeyHold> _holds = [];
 
     private long _lookedAt;
+    private TimeSpan _heldInAll;
+    private long? _restsSince;
 
     private sealed class KeyHold
     {
@@ -112,7 +114,9 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
         if (_holdLimit == TimeSpan.Zero) return;
         if (!_holds.TryGetValue(holder.Player.Id, out var hold)) _holds[holder.Player.Id] = hold = new KeyHold();
         hold.Held += step;
-        var left = _holdLimit - hold.Held;
+        _heldInAll += step;
+        var (mine, all) = (_holdLimit - hold.Held, 3 * _holdLimit - _heldInAll); // his own time, and that of the kingdom's key
+        var left = mine < all ? mine : all;
         if (left > TimeSpan.Zero)
         {
             if (hold.Warned || left > TimeSpan.FromSeconds(KeyWarningSeconds)) return;
@@ -127,7 +131,9 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
             if (keeper == this) key = item;
         }
 
-        (hold.Held, hold.TakenAt, hold.Warned) = (TimeSpan.Zero, now, false);
+        if (mine <= TimeSpan.Zero) (hold.Held, hold.TakenAt) = (TimeSpan.Zero, now);
+        if (all <= TimeSpan.Zero) (_heldInAll, _restsSince) = (TimeSpan.Zero, now);
+        hold.Warned = false;
         holder.RemoveKey(key!);
         LayAtTheBoss(key!);
         holder.SendText(Texts.KingdomWar.KeyBack);
@@ -147,7 +153,8 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
     public void PickKey(PlayerEntity player, GroundItem down)
     {
         if (!Holds(player) || down.Map != Copy || player.Bag.AnyBusy) return;
-        if (_holds.TryGetValue(player.Player.Id, out var hold) && hold.TakenAt is { } taken && war.Time.GetElapsedTime(taken) < _holdLimit)
+        var taken = _holds.GetValueOrDefault(player.Player.Id)?.TakenAt;
+        if (Resting(taken) || Resting(_restsSince))
         {
             player.SendText(Texts.KingdomWar.KeyNotYet);
             return;
@@ -165,6 +172,8 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
         Copy.DespawnEntity(down);
         _keyDown = null; // the despawn ends with the tick: a drop before that still lays the key at once
     }
+
+    private bool Resting(long? since) => since is { } from && war.Time.GetElapsedTime(from) < _holdLimit;
 
     public void DropKey(PlayerEntity player, ItemInstance key)
     {

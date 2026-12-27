@@ -220,6 +220,42 @@ public partial class KingdomWarTests
     }
 
     [Fact]
+    public async Task AfterThreeHoldsWithoutTheSeal_NobodyTakesTheKeyForAWhileAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(clock: clock, keyHold: 180);
+        await using var staff = await OpenAsync(server, ct);
+        await using var one = await EnterAsync(server, "Guerreiro1", ct);
+        await using var two = await EnterAsync(server, "Guerreiro2", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, one, "Guerreiro1", npc, ct);
+        await GoInAsync(server, two, "Guerreiro2", npc, ct);
+        await KillBossAsync(server, "Guerreiro1", EEmpire.SHINSOO, ct);
+        await server.WaitOnTheTickAsync(() => Key(server, "Guerreiro1") is not null, "the key", ct);
+
+        async Task PickAsync(string name)
+        {
+            await server.WaitOnTheTickAsync(() => KeysDown(server, EEmpire.SHINSOO).Count == 1, "the key at the boss", ct);
+            await server.OnTheTickAsync(async () => await Of(server, name).PickupAsync(KeysDown(server, EEmpire.SHINSOO)[0]));
+        }
+
+        foreach (var (name, next) in new[] { ("Guerreiro1", "Guerreiro2"), ("Guerreiro2", "Guerreiro1"), ("Guerreiro1", "Guerreiro2") })
+        {
+            await server.OnTheTickAsync(() => Key(server, name).Should().NotBeNull());
+            clock.Advance(TimeSpan.FromSeconds(181));
+            await server.WaitOnTheTickAsync(() => Key(server, name) is null, "gone back", ct);
+            await PickAsync(next);
+        }
+
+        await server.OnTheTickAsync(() => Key(server, "Guerreiro2").Should().BeNull("the kingdom's three holds are used"));
+        await SaidAsync(two, Pt(Texts.KingdomWar.KeyNotYet), ct);
+        clock.Advance(TimeSpan.FromSeconds(181));
+        await PickAsync("Guerreiro2");
+        await server.OnTheTickAsync(() => Key(server, "Guerreiro2").Should().NotBeNull());
+    }
+
+    [Fact]
     public async Task WithNoLimitSet_TheKeyStaysInTheBagAsync()
     {
         var ct = TestContext.Current.CancellationToken;
