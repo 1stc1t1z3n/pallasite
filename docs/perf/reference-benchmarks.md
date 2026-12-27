@@ -71,6 +71,18 @@ Before and after idle monsters sleep between steps (branch `perf/monstros-perto`
 | 4000       | 53,4 / 42,9 µs | 24,4 / 25,5 µs | 102 B | 2 B |
 | 70000      | 2,45 / 2,67 ms | 1,26 / 1,16 ms | 1839 B | 66 B |
 
+Before and after the tick visits only what is awake (`perf/idle-world`, 2026-12-26, this machine with other work on it, processor cycles from `probe`, 10 runs of each in turns; median):
+4000 monsters 118,000 -> 84,700 cycles (pairs -36.7 %, from -50 to +3).
+
+### IdleWorldBenchmark
+
+30 maps with 4000 monsters each, and 0 or 10 players on one of them (`perf/idle-world`, 2026-12-26, as above). One tick of 10 ms, in cycles.
+
+| _players | Before | After |
+|--------- |-------:|------:|
+| 0  | 6,578,704 | 1,631 |
+| 10 | 9,002,584 | 127,014 |
+
 ### EventSystemBenchmark
 
 S1-148 (branch `perf/regen-e-ritmo`, 2026-12-21, same machine, `--job short`, one run with the machine loaded at ~55 % CPU: indicative). One tick of `EventSystem.Update` with N pending events; `_duePercent` 1: one in every hundred runs on each tick (each one every second at 100 Hz).
@@ -83,6 +95,15 @@ S1-148 (branch `perf/regen-e-ritmo`, 2026-12-21, same machine, `--job short`, on
 | 20000 | 1 | 39,9 µs | - |
 
 The cost is that of visiting every event on each tick (~1,7 ns each); the ones that run add little. 20 000 is the worst case of every monster group on every map dead at the same time.
+
+With a queue by time (`perf/idle-world`, 2026-12-26, cycles from `probe` as above) the events that wait cost nothing and the ones that run cost more, an exit and an entry of the queue each:
+
+| _events | _duePercent | Before | After |
+|-------- |------------ |-------:|------:|
+| 1000 | 0 | 5,321 | 320 |
+| 1000 | 1 | 6,050 | 4,187 |
+| 20000 | 0 | 114,596 | 59 |
+| 20000 | 1 | 134,835 | 141,414 |
 
 ### GameEventsBenchmark and KillBenchmark
 

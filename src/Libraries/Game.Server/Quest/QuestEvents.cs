@@ -40,6 +40,15 @@ public enum QuestEventKind
 
     /// <summary>The player's skill path was set (the window, the dialog or a command). <see cref="QuestEventArgs.Id"/>: the group</summary>
     SkillGroup,
+
+    /// <summary>The player got on a horse (his own or a hired one)</summary>
+    Mount,
+
+    /// <summary>The player got off a horse, whatever the way: the key, a click, death, no stamina, a warp, a logout. Its callback runs on the tick: no waiting in it</summary>
+    Dismount,
+
+    /// <summary>The server put a mounted player somewhere (a call, a staff move): not a step of his own. Its callback runs on the tick</summary>
+    Placed,
 }
 
 /// <summary>What a quest event carries; a struct, so raising an event allocates nothing</summary>

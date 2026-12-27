@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API.Extensions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
@@ -15,7 +16,12 @@ public partial class PlayerEntity
     /// <param name="Experience">Experience that comes</param>
     /// <param name="Spend">An item of the bag that goes: one of its stack (all of it if it is one)</param>
     /// <param name="InUnit">What the caller queues in the unit besides (the state of a quest)</param>
-    /// <param name="Undo">Puts back what <paramref name="InUnit"/> changed in memory. Run once, only when the unit is known not to be written (refused, the queue stopped, or the failure came before the commit was asked for); never after a commit and never when the outcome is unknown</param>
+    /// <param name="Undo">
+    /// Puts back what <paramref name="InUnit"/> changed in memory. It runs once, after the grant's own restorations, only when the unit is known not to be
+    /// written (refused, the queue stopped, or the failure came before the commit was asked for); never after a commit, never when the outcome is unknown,
+    /// and never for a grant inside a bigger unit: the flow that owns that unit puts its things back. <paramref name="InUnit"/> may have run only in part or not
+    /// at all, so an Undo restores values saved before it ran and never reverses steps. An Undo that throws is logged and the refusal goes on
+    /// </param>
     /// <param name="SpendCount">How many of <paramref name="Spend"/> go (at most its stack): all of the item when it is its whole stack</param>
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
         ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null);
@@ -147,7 +153,6 @@ public partial class PlayerEntity
                 if (WriteWasNotDone(e, committing, unit, "grant"))
                 {
                     undo();
-                    grant.Undo?.Invoke();
                     if (spend is not null) spend.Count = spendCount;
                     // only what this grant added: the yang and the experience may have changed while the write was awaited (a flow
                     // behind it is refused with it and takes back its own)
@@ -156,6 +161,16 @@ public partial class PlayerEntity
                     var added = committing ? experienceAdded : Player.Experience > experienceBefore ? Player.Experience - experienceBefore : 0;
                     if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience -= Math.Min(Player.Experience, added);
                     else AbortSession("a grant gave a level that the database refused"); // the level up cannot be taken back here
+                    // last, after everything the grant puts back itself: an Undo that throws cannot skip any of it, and the refusal that is being
+                    // handled still goes on to the caller
+                    try
+                    {
+                        grant.Undo?.Invoke();
+                    }
+                    catch (Exception undoFailed) when (undoFailed is not OperationCanceledException)
+                    {
+                        _logger.LogError(undoFailed, "The undo of a grant of {Name} failed", Name);
+                    }
                 }
 
                 throw;

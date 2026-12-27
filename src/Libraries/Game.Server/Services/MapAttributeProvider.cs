@@ -37,7 +37,8 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 
         // header contains length and width in sectree units (which are squares of 128x128 attr cells)
         var headerBuffer = new byte[2 * sizeof(int)];
-        await stream.ReadExactlyAsync(headerBuffer, cancellationToken);
+        if (await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, false, cancellationToken) < headerBuffer.Length)
+            throw new FatalLoadException($"Map {mapName}: {attrPath} ends before its first sectree");
         var sectreesWidth = BinaryPrimitives.ReadInt32LittleEndian(headerBuffer.AsSpan(0 * sizeof(int), sizeof(int)));
         var sectreesHeight = BinaryPrimitives.ReadInt32LittleEndian(headerBuffer.AsSpan(1 * sizeof(int), sizeof(int)));
 
@@ -53,8 +54,14 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 #pragma warning disable CA1814 // no multi dimensional arrays - is okay we want a grid here
         var sectrees = new MapAttributeSectree?[sectreesHeight, sectreesWidth];
 #pragma warning restore CA1814
-        var lzoDecompressor = new Lzo(MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint));
+        // the same two buffers for every sectree: a realm has thousands of them, 64 KB each when decoded
+        var compressedSectree = Array.Empty<byte>();
+        var decompressedSectree = new byte[MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint)];
+        var uniform = new MapAttributeSectree?[byte.MaxValue + 1]; // many sectrees are all sea, all wall or all free: one object for each kind
         var intBuffer = new byte[4];
+        var damaged = 0;
+        var firstDamaged = "";
+        var seenBits = 0u;
 
         // info for debug logging only
         long cellsWithKnownFlags = 0;
@@ -67,67 +74,82 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         {
             for (var x = 0; x < sectreesWidth; x++)
             {
-                await stream.ReadExactlyAsync(intBuffer, cancellationToken);
-                var blockSize = BinaryPrimitives.ReadInt32LittleEndian(intBuffer);
-
-                var compressedSectree = new byte[blockSize];
-                await stream.ReadExactlyAsync(compressedSectree, cancellationToken);
-
-                var decompressedSectree = lzoDecompressor.DecodeRaw(compressedSectree);
-                if (decompressedSectree.Length != MapAttributeSet.CELLS_PER_SECTREE * sizeof(uint))
+                var blockSize = await stream.ReadAtLeastAsync(intBuffer, intBuffer.Length, false, cancellationToken) == intBuffer.Length
+                    ? BinaryPrimitives.ReadInt32LittleEndian(intBuffer)
+                    : -1;
+                var whole = blockSize >= 0 && blockSize <= file.Length; // a size that cannot be is not worth a buffer
+                if (whole)
                 {
-                    _logger.LogWarning(
-                        "{ServerAttrPath} failed to decode sectree ({X}, {Y}): unexpected size {DecompressedSectorLength}",
-                        attrPath, x, y, decompressedSectree.Length);
-                    sectrees[y, x] = MapAttributeSectree.Empty;
-                    continue;
+                    if (compressedSectree.Length < blockSize) compressedSectree = new byte[blockSize];
+                    whole = await stream.ReadAtLeastAsync(compressedSectree.AsMemory(0, blockSize), blockSize, false, cancellationToken) == blockSize;
                 }
 
-                var allCellsAttrs = new EMapAttributes[MapAttributeSet.CELLS_PER_SECTREE];
-                for (var i = 0; i < allCellsAttrs.Length; i++)
+                if (!whole)
                 {
-                    var rawCellFlags = BinaryPrimitives.ReadUInt32LittleEndian(
-                        decompressedSectree.AsSpan(i * sizeof(uint), sizeof(uint))
-                    );
-                    // all set bits of `rawCellFlags` are preserved when cast to enum - individual flags can be tested bitwise
-                    var cellAttrFlags = (EMapAttributes)rawCellFlags;
-                    allCellsAttrs[i] = cellAttrFlags;
+                    // nothing after this place can be read: this sectree and all that should follow
+                    if (damaged == 0) firstDamaged = $"({x}, {y}): the file ends inside it";
+                    damaged += sectrees.Length - (y * sectreesWidth + x);
+                    throw Damaged();
+                }
 
-                    // saving debug info if server_attr is corrupted or wrong format
-                    if (_logger.IsEnabled(LogLevel.Debug))
+                var length = Lzo.DecodeRaw(compressedSectree, blockSize, decompressedSectree);
+                if (length != decompressedSectree.Length)
+                {
+                    if (damaged++ == 0)
                     {
-                        var cellHasValidFlag = false;
-                        foreach (var flag in flagCountsDebugInfo.Keys.ToList())
-                        {
-                            if ((cellAttrFlags & flag) == flag)
-                            {
-                                flagCountsDebugInfo[flag]++;
-                                cellHasValidFlag = true;
-                            }
-                        }
+                        firstDamaged = $"({x}, {y}): " + (blockSize == 0 ? "its block is empty"
+                            : length < 0 ? "its block is cut, broken or too long"
+                            : $"{length} bytes decoded in place of {decompressedSectree.Length}");
+                    }
 
-                        if (cellHasValidFlag) cellsWithKnownFlags++;
+                    continue; // the others are read too, to say how many
+                }
 
-                        var unknownFlags = cellAttrFlags &
-                                           ~flagCountsDebugInfo.Keys.Aggregate(EMapAttributes.NONE,
-                                               (acc, attr) => acc | attr);
-                        if (unknownFlags != EMapAttributes.NONE)
+                var allCellsAttrs = new byte[MapAttributeSet.CELLS_PER_SECTREE];
+                seenBits |= LowBytes(decompressedSectree, allCellsAttrs);
+
+                // saving debug info if server_attr is corrupted or wrong format
+                for (var i = 0; i < allCellsAttrs.Length && _logger.IsEnabled(LogLevel.Debug); i++)
+                {
+                    var cellAttrFlags = (EMapAttributes)BinaryPrimitives.ReadUInt32LittleEndian(decompressedSectree.AsSpan(i * sizeof(uint), sizeof(uint)));
+                    var cellHasValidFlag = false;
+                    foreach (var flag in flagCountsDebugInfo.Keys.ToList())
+                    {
+                        if ((cellAttrFlags & flag) == flag)
                         {
-                            var remaining = (uint)unknownFlags;
-                            while (remaining != 0)
-                            {
-                                var lsb = remaining & ~(remaining - 1);
-                                var bitPosition = BitOperations.TrailingZeroCount(lsb);
-                                unknownFlagCounts.TryGetValue(bitPosition, out var count);
-                                unknownFlagCounts[bitPosition] = count + 1;
-                                remaining &= remaining - 1;
-                            }
+                            flagCountsDebugInfo[flag]++;
+                            cellHasValidFlag = true;
                         }
+                    }
+
+                    if (cellHasValidFlag) cellsWithKnownFlags++;
+
+                    var unknownFlags = cellAttrFlags &
+                                       ~flagCountsDebugInfo.Keys.Aggregate(EMapAttributes.NONE,
+                                           (acc, attr) => acc | attr);
+                    var remaining = (uint)unknownFlags;
+                    while (remaining != 0)
+                    {
+                        var bitPosition = BitOperations.TrailingZeroCount(remaining);
+                        unknownFlagCounts.TryGetValue(bitPosition, out var count);
+                        unknownFlagCounts[bitPosition] = count + 1;
+                        remaining &= remaining - 1;
                     }
                 }
 
-                sectrees[y, x] = new MapAttributeSectree(allCellsAttrs);
+                var first = allCellsAttrs[0];
+                sectrees[y, x] = allCellsAttrs.AsSpan().ContainsAnyExcept(first)
+                    ? new MapAttributeSectree(allCellsAttrs)
+                    : uniform[first] ??= new MapAttributeSectree(allCellsAttrs);
             }
+        }
+
+        if (damaged > 0) throw Damaged();
+
+        if (seenBits > byte.MaxValue)
+        {
+            _logger.LogWarning("Map {Map}: cells of {ServerAttrPath} have flags above the low byte (0x{Bits:X8}), which are ignored",
+                mapName, attrPath, seenBits & ~(uint)byte.MaxValue);
         }
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -142,7 +164,7 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
 
             if (unknownFlagCounts.Count > 0)
             {
-                _logger.LogWarning(
+                _logger.LogDebug(
                     "{ServerAttrPath} contains cells with unknown flag bits (LSB being bit 0): {UnknownSummary}",
                     attrPath,
                     string.Join(", ", unknownFlagCounts.Select(kv => $"bit {kv.Key} found in {kv.Value} cells")));
@@ -150,6 +172,27 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         }
 
         return new MapAttributeSet(sectreesWidth, sectreesHeight, position, sectrees);
+
+        // it stops the start: as free ground the place would have no walls and no safe zone
+        FatalLoadException Damaged() =>
+            new($"Map {mapName}: {damaged} of the {sectrees.Length} sectrees of {attrPath} are damaged. The first is {firstDamaged}");
+    }
+
+    /// <summary>
+    /// The low byte of each cell, where every flag of <see cref="EMapAttributes"/> is; returns the bits any of them had. Out of the async method: there each
+    /// variable of the loop is a field, and a realm has hundreds of millions of cells
+    /// </summary>
+    private static uint LowBytes(ReadOnlySpan<byte> raw, byte[] cells)
+    {
+        var seen = 0u;
+        for (var i = 0; i < cells.Length; i++)
+        {
+            var flags = BinaryPrimitives.ReadUInt32LittleEndian(raw[(i * sizeof(uint))..]);
+            seen |= flags;
+            cells[i] = (byte)flags;
+        }
+
+        return seen;
     }
 
     private sealed class MapAttributeSet : IMapAttributeSet
@@ -217,13 +260,12 @@ internal sealed class MapAttributeProvider : IMapAttributeProvider
         }
     }
 
-    private sealed class MapAttributeSectree(EMapAttributes[] values)
+    /// <summary>A byte for each cell, not the enum's four: a realm has some 60 million cells</summary>
+    private sealed class MapAttributeSectree(byte[] values)
     {
-        public static MapAttributeSectree Empty { get; } = new(new EMapAttributes[MapAttributeSet.CELLS_PER_SECTREE]);
-
         public EMapAttributes Get(int x, int y)
         {
-            return values[y * MapAttributeSet.CELLS_PER_AXIS + x];
+            return (EMapAttributes)values[y * MapAttributeSet.CELLS_PER_AXIS + x];
         }
     }
 }

@@ -106,7 +106,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
-    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseMedal = 50050, HorseBook = 50052, MilitaryBook = 50053, RidingManual = 50060, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
@@ -127,6 +127,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Mining: ten pickaxes (+0 to +9), a raw ore and its refined ore, a spirit stone, the race of a vein and two NPCs</summary>
     public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
+
+    /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>
+    public const uint BioPiece1 = 27541, BioStone1 = 27542, BioBox1 = 27543, BioElixir = 27544, BioPiece2 = 27545, BioStone2 = 27546;
 
     /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
     public const uint CampfireNpc = 20_950;
@@ -637,6 +640,10 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
         private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
         private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
+        private static readonly ItemData HorseMedalProto = UseProto(HorseMedal, 10);
+        private static readonly ItemData HorseBookProto = UseProto(HorseBook, 10);
+        private static readonly ItemData MilitaryBookProto = UseProto(MilitaryBook, 10);
+        private static readonly ItemData RidingManualProto = UseProto(RidingManual, 10);
         private static readonly ItemData HorseCarrotProto = UseProto(HorseCarrot, 10);
         private static readonly ItemData HorseHerbProto = UseProto(HorseHerb, 10);
         private static ItemData SpecialProto(uint id) => new() { Id = id, Name = "Special", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = new int[6] };
@@ -664,6 +671,8 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData RefinedOreProto = new() { Id = RefinedOre, Name = "Refined Ore", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RawOre2Proto = new() { Id = RawOre2, Name = "Raw Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
         private static readonly ItemData RefinedOre2Proto = new() { Id = RefinedOre2, Name = "Refined Ore 2", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
+        private static ItemData BioProto(uint id) => new() { Id = id, Name = "Bio " + id, Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP) }; // what a quest drops is bound
+        private static readonly ItemData BioPiece1Proto = BioProto(BioPiece1), BioStone1Proto = BioProto(BioStone1), BioBox1Proto = BioProto(BioBox1), BioElixirProto = BioProto(BioElixir), BioPiece2Proto = BioProto(BioPiece2), BioStone2Proto = BioProto(BioStone2);
         private static readonly ItemData SpiritStoneProto = new() { Id = SpiritStone, Name = "Spirit Stone", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2 };
 
         private static readonly ItemData FishingBaitProto = new()
@@ -782,6 +791,7 @@ public sealed class TestServer : IAsyncLifetime
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
+            BioPiece1 => BioPiece1Proto, BioStone1 => BioStone1Proto, BioBox1 => BioBox1Proto, BioElixir => BioElixirProto, BioPiece2 => BioPiece2Proto, BioStone2 => BioStone2Proto,
             RawOre2 => RawOre2Proto, RefinedOre2 => RefinedOre2Proto, RawOre => RawOreProto, RefinedOre => RefinedOreProto, SpiritStone => SpiritStoneProto,
             FishingRod1 => FishingRodProtos[0], FishingRod2 => FishingRodProtos[1], FishingRod3 => FishingRodProtos[2], FishingBait => FishingBaitProto, Perch => PerchProto, GrilledPerch => GrilledPerchProto, GrilledTrout => GrilledTroutProto, FishingMarble => FishingMarbleProto, FishingBook => FishingBookProto, CampfireItem => CampfireProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
@@ -789,7 +799,7 @@ public sealed class TestServer : IAsyncLifetime
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
             HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto,
-            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };
 
