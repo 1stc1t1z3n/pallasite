@@ -12,7 +12,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The Book of Forgetfulness (docs/design/items-use.md)</summary>
+/// <summary>The Book of Forgetfulness and the line of the Horse Medal (docs/design/items-use.md)</summary>
 public sealed class ForgettingBookTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
@@ -66,5 +66,21 @@ public sealed class ForgettingBookTests
         var items = server.Services.GetRequiredService<IItemManager>();
         var made = items.CreateItem(items.GetItem(TestServer.ForgettingBook)!);
         ((ESkill)made.Sockets[0]).Should().BeOneOf(Pallasite.Game.Skills.PlayerSkills.ClassSkills);
+    }
+
+    [Fact]
+    public async Task TheHorseMedal_SaysWhoTakesItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("medalha", "Medalha", ct);
+        await using var _bot = bot;
+        var player = (PlayerEntity)server.Player("Medalha");
+        var use = await GiveAsync(server, bot, player, TestServer.HorseMedal, ct);
+
+        await bot.SendAsync(use, ct);
+
+        await SaidAsync(bot, player, Texts.Horse.MedalAtStable, ct);
     }
 }

@@ -42,7 +42,7 @@ Order: how many players meet it, against how big it is.
 | done | Book of Forgetfulness 70037 | the boxes of the data may now list it | below | medium |
 | 2 | Fugitive's Cape 70048 | left out of the boxes until it works | the shown rank becomes 0 | large: every rule of a fight that reads the rank |
 | - | Silk Bundle 72007 to 72009 | nowhere | opens a private shop | small; nothing gives it |
-| - | Horse Medal 50050 | a quest | handed to the Stable Boy | nothing to build; only its line says "no effect yet" |
+| done | Horse Medal 50050 | a quest | handed to the Stable Boy | its double-click says who takes it |
 | - | Duel manual 70031 (no type) | monster drops | no public page says what it does | none until one does |
 
 The clam 27987 and the live fish open once the realm has their groups in `special_item_group.txt`: that is data, not code. Refine scrolls, the bonus items, baits,

@@ -45,6 +45,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
     private const uint BLEACH = 70201, LAST_DYE = 70206; // the bleach, then the five dyes: the number gives the colour
     private const uint WHITE_FLAG = 70008;
+    private const uint HORSE_MEDAL = 50050;
 
     private static bool IsBraveryCape(uint vnum) => vnum is 70038 or 39006 or 70057 or 76007; // the cape and its kin
 
@@ -283,6 +284,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await unlearning.ReadForgettingBookAsync(item);
         }
+        else if (itemProto.Id == HORSE_MEDAL && player is PlayerEntity medalHolder)
+        {
+            medalHolder.SendText(Texts.Horse.MedalAtStable); // the Stable Boy takes it
+        }
         else if (itemProto.Id == _zenBean && player is PlayerEntity eater)
         {
             await eater.EatZenBeanAsync(item);
@@ -506,7 +511,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var (id, v) = (proto.Id, proto.Values);
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
-        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0) return true;
+        if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
         if (proto.IsType(EItemType.SKILLBOOK) || proto.IsType(EItemType.SKILLFORGET) || proto.IsType(EItemType.POLYMORPH) || proto.IsType(EItemType.BLEND) || proto.Type == TYPE_GIFTBOX) return true;
