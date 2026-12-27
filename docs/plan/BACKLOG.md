@@ -12,17 +12,17 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 519 (KW-2) and 520 (S2-124) | gameplay-engineer | Built; 519 puts the first playable piece of the kingdom war in |
-| 2 | S2-117 (the dungeon tests that fail at times), S2-123 (the bag read from outside the tick) and S2-119 (the measurements owed before the release) | qa-automation, qa-performance | Stability and performance before more is added |
+| 1 | S2-117 (the dungeon tests that fail at times) and S2-119 (the measurements owed before the release) | qa-automation, qa-performance | Stability and performance before more is added |
+| 2 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 3 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
 | 4 | S2-54 (the staff member who watches), S2-122 (the record of what staff commands change) and S2-114 | gameplay-engineer, security-engineer, persistence-engineer, qa-automation | What staff and players cannot see or check today |
 | 5 | DG-04, DG-08 and DG-21 (the load of the tower) | gameplay-engineer, protocol-engineer, qa-performance | The place, the connection and the load are what is left |
-| 6 | CG-13 (KW-3 is in progress) and CG-02 (what is left of the use items) | gameplay-engineer | The event being built, and what a classic player still misses |
-| 7 | QM-23 to QM-25 (the end of the JSON quests and the tools of the writer), QM-07 (end to end) and QC-09 | gameplay-engineer, protocol-engineer | Every player quest is a script; close the ends |
+| 6 | CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
+| 7 | QM-07 (end to end) and QC-09 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
 | 8 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
 | 9 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
 
-Not in the list, but near: S2-77 and S2-93, S2-90 and S2-96, CT-01, CG-14 (P3), S2-115 (before a second channel), PF-03 and PF-06 (party finder), C2 (channels), KW-8 (before the kingdom war is switched on), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
+Not in the list, but near: S2-77 and S2-93, S2-90 and S2-96, CT-01, CG-14 (P3), S2-115 (before a second channel), PF-03 and PF-06 (party finder), C2 (channels), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
 
 ### For the owner to decide
 
@@ -70,8 +70,6 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-117 | Flaky test: `DungeonRunTests` with two bots failed once locally under load and passed three repeats; it also fails at times in CI, most likely for lack of memory on the runner: the memory of the tests is fixed (PR 464): see whether it still fails, then look at the wait for the second bot | qa-automation | S | The cause in the PR, a test or run that shows it, and 50 green repeats in a row | to do |
 | S2-119 | Measurements owed on a quiet machine: love points (PR 426), the quest language (PR 444), the load of the tower (PR 472) and the respawn ceiling with walking players (PR 456, 466). The last one before the next release: if the tick p99 is over 5 ms, the ceiling of groups without a leader goes from 10 to 5 | qa-performance | M | Numbers in `docs/perf/`, against `main` in alternating runs; the ceiling decided by its number | to do |
 | S2-122 | A durable record of what a staff command changed. The command itself is already stored (who, what, the target and the outcome, S2-49); what it did is only a line of the server's log: the state of an event before and after, how far a prize got, the hold on an account before a market decision | persistence-engineer (with security-engineer) | S | The record of the command holds what changed, written off the tick; a test per command that changes an event or an account; the operator can read it where he reads the commands today | to do |
-| S2-123 | About 150 assertions of the test server walk a player's bag from outside the tick, so a test can fail while the server is right (PR 498 fixed one such race) | qa-automation | M | Every read of the world state in the E2E tests goes through the tick; a helper does it, and a search finds no direct read left; the classes changed are green in repeated runs | to do |
-| S2-124 | The count of a spawn line: a line keeps as many monsters or groups alive as its count says (no public source for the rule). The server read the number and did not use it | server-core-engineer | S | A line with a count above 1 spawns that many and brings back the missing ones; a count out of range is cut and named at the load; no new allocation in a turn | in review (PR 520) |
 
 ## Performance and load
 
@@ -88,7 +86,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-15 | Try the .NET 11 async runtime in a PR that only touches `Directory.Build.props` (`docs/research/technologies-2026-12.md`, section 1). The report uses two different switches: `<Features>runtime-async=on</Features>` to turn it on and `<UseRuntimeAsync>false</UseRuntimeAsync>` to go back. The PR confirms which one the `global.json` SDK accepts and uses the same one both ways | qa-performance | S | LoadTest before/after with allocation/s and GC; the switch used is confirmed in the PR and turning it off goes back to the previous behavior; decision in the PR | to do |
 | S2-46 | Repeat the cipher-on benchmark (`CipherBenchmark`) with an idle machine; the values taken so far come from a short noisy run | qa-performance | S | Table with the cipher on and off, in alternating pairs, with a 95 % interval; no regression above 5 % with the cipher off | to do |
 | S2-59 | Load test on a quiet machine, with the owner away from it: 50/100/250/500 bots, cipher off and on, one run each. Gives the pending numbers of S1-59, S2-01, S2-02 and S2-46 | qa-performance | S | Report in `docs/qa/` with tick period p50/p99/max, `TickDuration`, `TicksLate`, bytes and CPU per player; tick p99 below 20 ms with 500 bots | to do |
-| KW-8 | The load of the kingdom war: 300 players in one view fighting with skills (`docs/design/kingdom-war.md`, sections 3 and 9) | qa-performance | M | The tick (median and longest) and the bytes in `docs/perf/`, on a quiet machine; a decision on the number of places; before the event is switched on for players | to do |
+| KW-8 | The load of the kingdom war: 300 players in one view fighting with skills (`docs/design/kingdom-war.md`, sections 3 and 9) | qa-performance | M | The tick (median and longest) and the bytes in `docs/perf/`, on a quiet machine; a decision on the number of places; before the event is switched on for players | in progress: the load test has the run that measures each step of a war (PR 534), tried only with a small number of bots; the run with 300 players is to do |
 | S2-75 | Kill benchmark and reference benchmarks of the tick, main against PR 83 (`IFeature` and the events), on a quiet machine. First main against itself, to show a noise below 2 %. Asked by the tech-lead with PR 83: its cost of a whole kill was not settled (+3 to +6 % with a noise of about 10 %) | qa-performance | S | The on-demand run for pull requests is S2-80. Numbers in `docs/perf/reference-benchmarks.md`; main against itself under 2 %; run before the load test S2-59; PR 83 is merged: above 5 % with no feature turned on counts as a regression of PR 83 and is fixed first | to do |
 | S2-77 | Allocation of each hit in the attack path: find what is allocated per hit (from the tech-lead's review of PR 110) and remove it, with the pools or reused buffers of rule 5 | server-core-engineer | S | Measured with `MobCrowdAttackBenchmark` and a benchmark of one hit of a player: the bytes per tick do not grow with the number of hits; the attack benchmarks do not regress by more than 5 %. S only if the cause is local to the attack path; if not, the item is split before it starts | to do |
 | S2-90 | An idea of our own, off, for later. The market under load, with its flows on three databases, and the guide for turning it on. A pool of database contexts was looked at and decided against (ADR-003, PR 253). Done: the tests of several buyers and of a stop in a purchase, the flows on SQLite, MySQL and PostgreSQL, the guide and a pool for the market's database calls (PR 196, 197, 207). Two buyers at once on MySQL no longer end in a deadlock (PR 248), the evening's rate and the collector on a small machine are in the guide (PR 234), and the MySQL version is asked once (PR 233, 249). The sanctions call also leaves the tick and a probe of the collector is in (PR 212). Left: the aim for the tick is met only with the server's own collector, which is being studied. The market stays off until this is done | qa-performance (with devops-sre) | M | A run with bots that list, search, buy and collect on MySQL: no lost or doubled item or yang, the tick within its targets; the guide says the settings, the sanctions service it needs and what to watch | in progress |
@@ -105,7 +103,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/qa/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
 | S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
-| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 518](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
+| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 535](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
 
 ## Player texts and languages
 
@@ -192,7 +190,7 @@ What a player of the classic game meets and the server does not have yet, in the
 |---|---|---|---|---|---|
 | CG-02 | **Priority P1.** Items whose use does nothing: potions for attributes, scrolls of return and travel, the item that protects against the loss at death, and the other use subtypes that the count will show. Changing and adding bonuses, the rare bonuses and the refine scrolls work already (`ItemUseToItemHandler`) and are not part of this row. An item with no effect is not spent | gameplay-engineer | L | A table of every use subtype with its effect, made from the count; a used item does its effect and is spent in one write unit, and one that cannot do it is not spent; a test per subtype; a count of how many shop and drop items have a working use | in progress: the potions for a time, the two scrolls (PR 260, 271, 269), worn special items at a death (PR 395, 396, 398), the Zen Bean and the smith's scrolls (PR 436, 439), a use that does nothing says why, the bait, the shop bundle and the Bravery Cape (PR 473, 482, 486, 490), the hair dyes, the Skill Reset Document, the experience fish and the chest keys (PR 495, 501, 507, 510) are done; left: the table of the use subtypes and the rest that the count shows |
 | CG-09 | **Priority P3, after the classic items.** A later addition to the game (2013), not classic. Belts and the later equipment slots. Today a belt cannot be worn. The classic belt also opens slots of its own in the inventory: if the design keeps that it is closer to L | gameplay-engineer | M, L if the belt has its own bag | The slot and its bonuses exist; a belt is worn, checked by level and type, and its bonuses count; a test per refusal; the slot count is in the character packets only for connections that know it | to do |
-| CG-13 | **Priority P3.** Kingdom war: the wars between the kingdoms. Part of the events of the ROADMAP. The quiz event is done in its classic form (PR 481, 485, 494, 497); what comes later for it is CG-24 | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: the war has its rules and its limits tested | in progress: the design is written (PR 512) and KW-1, the operator's file and the settings, is in, off (PR 516); in review: KW-2, call, sign-up and access grounds (PR 519); in progress: KW-3; KW-4 to KW-7 to do; KW-8 has its own row. The quiz event is done in its classic form (PR 481, 485, 494, 497, 502, 503) |
+| CG-13 | **Priority P3.** Kingdom war: the wars between the kingdoms. Part of the events of the ROADMAP. The quiz event is done in its classic form (PR 481, 485, 494, 497); what comes later for it is CG-24 | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: the war has its rules and its limits tested | in progress: KW-1 to KW-8 are written (PR 512, 516, 519, 522, 523, 530, 531, 534); the war stays off by default, with 66 places a kingdom, until the run with 300 players of section 3 of `docs/design/kingdom-war.md` is done on a quiet machine; not tried with a real client. The quiz event is done in its classic form (PR 481, 485, 494, 497, 502, 503) |
 | CG-14 | **Priority P3.** Guild land and buildings: the land, the buildings and what they give. Map objects with their own tables and packets. Needs CG-12. Every piece after the design gets its own row | gameplay-engineer (with persistence-engineer for the tables and protocol-engineer for the packets) | L | A design page first, split in pieces of one pull request each; byte tests of the new packets (rule 4); a migration on the three databases; an E2E where a guild takes land and puts up a building | to do |
 | CG-16 | **Priority P3.** The fifth class of today's game (Lycan) (`docs/qa/classic-parity.md`) | game-designer (with gameplay-engineer) | L | A design page first, with the owner's yes or no; then an E2E | to do |
 | CG-20 | **Priority P3.** The classic dungeons (tower, caves, dragon): the engine exists, not these | quest-designer (with gameplay-engineer) | L | A design page per dungeon; each gets its own row, for the gameplay-engineer; an E2E from the entry to the prize | in progress: the tower is designed (PR 425, 429, 430), its steps are DG-15 to DG-21, of which DG-15 to DG-20 are done and the load of DG-21 is left; the caves and the dragon are to do |
@@ -209,9 +207,7 @@ From the `quest-designer` (context in `docs/design/quests/`). The IDs `QM-xx` (e
 | QM-07 | **Priority P1.** Arrows and places: `TargetCreate` (GC 125), `TargetUpdate` (GC 123), `TargetDelete` (GC 124) and the "arrived at the place" event in the validated movement | protocol-engineer and gameplay-engineer | M | The `client-engineer` first confirms the size of `TargetUpdate` in the build. Byte tests of the three. E2E: M1's arrow, the bot walks to the point and receives the `TargetDelete` | in progress: the three packets and the arrival at a place are done (PR 292, 308); the end-to-end criterion is still open |
 | QC-09 | **Priority P1.** Letters and arrows across the whole chain. Depends on QC-01 to QC-08, QM-06 and QM-07 | gameplay-engineer | S | Each step shows the letter with the right title and counter and the arrow at the NPC of the player's village, on the three maps | in progress: the letters (PR 283, 286), the arrows (292, 308) and the page (309) exist; the chain is not checked end to end |
 | QC-10 | **Priority P1.** A limit for each account on the rewards of the first quests (potions and yang), so that characters of one account do not draw them again and again. The numbers come from the balance-designer | balance-designer (with gameplay-engineer) | S | The numbers are in `docs/design/` with the reason; a test: a second character of one account gets the reward only up to the limit, and the first quest is not blocked for a new account; the limit is a setting, off by default (an idea of our own, 27/12) | to do |
-| QM-23 | **Priority P2.** The quests in JSON are removed, with their pages; every player quest is a script (QM-21, done). Texts files stay | gameplay-engineer | S | Nothing reads `.quest.json`; a realm with such a file is told at the start; an entry in `docs/plugins/API-BREAKS.md`; ADR-010 says what replaced it | to do |
-| QM-24 | **Priority P2.** `--play-quest <file>`: plays a quest in the terminal with no client, server or database (`docs/design/quests/quest-language.md`) | gameplay-engineer | M | The dry run and the server give the same talk for the same answers, in a test | to do |
-| QM-25 | **Priority P3.** VS Code for quest writers: the colours of the language and a task that runs the check, in `tools/vscode-quests` | gameplay-engineer | S | A `.quest` file opens with colours; a fault of the check shows in the list of problems | to do |
+| QM-25 | **Priority P3.** VS Code for quest writers: the colours of the language and a task that runs the check, in `tools/vscode-quests` | gameplay-engineer | S | A `.quest` file opens with colours; a fault of the check shows in the list of problems | in review: to be opened in VS Code (built in PR 526: see the colours, and a fault in the Problems list) |
 
 ## Balance
 
@@ -243,22 +239,26 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 
 ## Notes for a release, and gates
 
-### Next server version: from PR 495, 500 to 504 and 506 to 518
+### Next server version: from PR 495, 500 to 504, 506 to 520 and 522 to 535
 
 **Breaking changes** (details in `docs/plugins/API-BREAKS.md`)
 
 - `horse_tests.json` is no longer read: the horse's levels are the script `quests/horse_training.quest`, which the realm writes (`docs/docs/Guides/horse-training.md`). The server does not start while the old file is there without that script. `Game:Horse:MedalItem` is gone, and so are the `horse.train.*` texts (PR 509).
 - `biologist.json` is no longer read: he is the script `quests/biologist.quest` (`docs/docs/Guides/biologist.md`), and its bonuses must be allowed in `Game:Quests:Limits:LastingBonuses`. The server does not start while the old file is there without that script (PR 514).
 - `Game:Skills:SoulStoneId` is no longer read: the item is named in `quests/shipped/soul_stone.quest`; a realm with another number copies the file to `quests/` and changes it. The `quests.soul-stone-*` texts stand there too (PR 518).
+- A quest in JSON is no longer read: a realm that still has a `.quest.json` does not start, and the start names each file and the part of the guide that says how to convert it (`--check-quests` says the same). Saved steps and counts go on (PR 524).
+- An option that the server does not know, without a section, now stops the start, with the list of the ones there are (PR 529).
 - For plugins and code: the types of the Biologist and the quest classes `GrandMasterQuest`, `TestQuest` and `LevelUpQuest` are gone, with their texts. `CorePluginAPI` is untouched.
 - Saved progress of the three quests goes on.
 
 **For who runs a realm**
 
 - Run `drop_tables.py` again for the new drop tables. Ordinary monsters no longer give skill books or soul stones (PR 511).
-- New: `Game:Quests:Places` (PR 500), `Game:Rates:TimedExpBonusCap` (PR 507). The kingdom war has its settings and file (`Game:KingdomWar`), off; nothing is playable yet (PR 516).
-- New words in the quest language: places and what is done in the saddle, `repeats`, the hand-over of a thing, lasting bonuses, `steps` for events that several steps share, `on use` for a quest of an item (PR 500, 509, 514, 517, 518).
+- New: `Game:Quests:Places` (PR 500), `Game:Rates:TimedExpBonusCap` (PR 507). The kingdom war is written (`Game:KingdomWar`, `docs/design/kingdom-war.md`) and off by default: keep it off until the run with 300 players is done. It has been seen only by headless tests, not with a real client (PR 516, 519, 522, 523, 530, 531, 534).
+- New words in the quest language: places and what is done in the saddle, `repeats`, the hand-over of a thing, lasting bonuses, `steps` for events that several steps share, `on use` for a quest of an item (PR 500, 509, 514, 517, 518); items that may be traded from a drop (`tradeable`) and the bonus `resist_hits` (PR 532).
 - A treasure chest gives what the realm's data says; without its group it says that it has no effect, and stays (PR 510).
+- A spawn line keeps as many monsters or groups alive as its count says, so lines with a count above 1 spawn more than before. A line with a time of 0 never appears, and the start warns for each map (PR 520).
+- For quest writers: `--play-quest <file>` plays a script in the terminal, with no client, server or database (`--data` was not tried with a whole realm); `tools/vscode-quests` has colours and a check task for VS Code, not opened in VS Code yet (PR 525, 526, 529).
 
 **What players notice**
 
@@ -271,6 +271,9 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - Logging out dead counts as reviving on the spot: the same chance of losing experience, and the next login where the player fell, after what is left of the wait (PR 515).
 - A quiz ends at a restart and sends everybody home; a winner with a full bag can get the prize from the staff again; the walk to the stands is spread over several ticks (PR 502, 503).
 - A dungeon floor no longer keeps places for monsters that left it alive (PR 508).
+- When staff run it: the kingdom war, with sign-up, access grounds, a key and a gate for each kingdom, two rounds, a last boss and a bonus for the winners (PR 519, 522, 523, 530, 531, 534).
+- The arena's ranking is up to date after a match (PR 528).
+- An area skill with an item on the ground among the monsters hits them all; an item on the ground cannot be chosen, clicked, attacked or given to (PR 533, 535).
 
 ### What changes for who updates a realm
 
@@ -279,7 +282,7 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - `Game:Skills` is a new section: `CastWindowMs` (3500 ms by default) is the time in which the hits of a skill count, an optional file `skill_motions.csv` gives each skill its own, and `Leaps` says which skills put their user behind the victim and how far (PR 277, 287).
 - `Game:Battle:SpeedHackLimitBonus` is gone. A settings file that still has it starts, and the value is ignored. `Game:Battle:HitBudgetSwings` and `HitBudgetMarginPercent` are new: the pace of plain hits and shots is a budget of swings (PR 315). `Game:Battle:MinAttackIntervalMs` is the pace of the monsters' blows (PR 281).
 - Bow skills do damage again: every projectile of a skill hurts, and the target named just before its use is kept (PR 298, 313).
-- The first, the seventh and the daily quest are files (`content/quests/<id>.quest.json`); a realm's file replaces the shipped one, and `--check-quests` checks them (PR 302, 317).
+- The first, the seventh and the daily quest are files in `content/quests/` (in JSON then; scripts, `<id>.quest`, today: PR 524); a realm's file replaces the shipped one, and `--check-quests` checks them (PR 302, 317).
 
 - A realm does not start when no spawn point of a dungeon's entry map puts the dungeon's guard there (PR 320). A map without any spawn data is not judged, and `--check-dungeons` does not see this one, because it runs without a world. A dungeon file without a name reads as its id made readable.
 - A shot at a target past the reach and margin of the shot has no target and does nothing; before, it counted towards closing the connection (PR 322).
@@ -695,8 +698,16 @@ Pull request numbers are the ones of this repository. Items still open after the
 | CG-13 (design, KW-1) | The design of the kingdom war; the operator's file, its checks and the settings, off | 512, 516 |
 | S2-121 | The parity page drops what is built and answers its open rows | 513 |
 | S2-97 | Logging out dead counts as reviving on the spot, with the wait kept | 515 |
+| S2-124 | A spawn line keeps as many alive as its count | 520 |
+| CG-13 (KW-2 to KW-7, and the run of KW-8) | The call and sign-up, the access grounds, key and gates, the Holy Land, two rounds, the last boss and the bonus, off by default; the load run is written | 519, 522, 523, 530, 531, 534 |
+| QM-23 | A quest in JSON is no longer read; the start names the files that are left | 524 |
+| QM-24 | `--play-quest`: a quest played in the terminal | 525 |
+| (quests) | A misspelt option starts no server; follow-ups to the quest tools; tradeable drops, the bonus against hits, what falls in `--play-quest` | 529, 532 |
+| S2-123 | The tests read on the tick what the tick changes, and a Debug build refuses a read of the bag from outside it. The acceptance was narrowed to the reads that walk a list or a sum; single stored values and polls that retry stay as they are, because they cannot tear or are asked again (decided by the coordinator on 27 Dec 2026; PR 527 was reviewed in that form) | 527 |
+| (arena) | The ranking after a match | 528 |
+| (world) | A thing on the ground is no target of a skill or a hit, and is not chosen, clicked or given to | 533, 535 |
 
-In review now: PR 519 (KW-2: the call, the sign-up and the access grounds of the kingdom war) and PR 520 (the count of a spawn line, S2-124). KW-3 is being built.
+In review now: PR 536 (who is out of a kingdom war is no victim either).
 
 ## Done before the move
 
