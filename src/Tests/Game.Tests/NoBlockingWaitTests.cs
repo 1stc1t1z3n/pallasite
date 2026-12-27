@@ -16,10 +16,11 @@ public partial class NoBlockingWaitTests
     [GeneratedRegex(@"\.Wait\(\)|\.Result\b|\.GetResult\(\)|Task\.WaitAll\(|Task\.WaitAny\(")]
     private static partial Regex Blocking();
 
-    /// <summary>A <c>.Result</c> that is not a task's: each one by its exact text</summary>
+    /// <summary>A <c>.Result</c> that is not a task's, or of a task known to be done: each one by its exact text</summary>
     private static readonly string[] NotATask =
     [
         "success.Result", // LoginSuccess.Result, the packet's byte (HeadlessClient)
+        "!granted.IsCompletedSuccessfully || !granted.Result.Done", // done already: the line asks first (--play-quest)
     ];
 
     [Fact]

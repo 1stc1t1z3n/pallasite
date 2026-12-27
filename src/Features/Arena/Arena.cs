@@ -32,6 +32,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     // what /arena me read, for 30 seconds. On the tick only: the awaits of the commands and of the write come back to it
     private readonly Dictionary<uint, (long At, IReadOnlyDictionary<string, int> Points)> _me = [];
     private int _writing; // points on their way to the database: what is read now is not remembered, and the memory goes when they are in
+    private int _written; // the writes that ended: a read that one of them passed is not remembered either
     private readonly Dictionary<string, Task<IReadOnlyList<ScoreLine>>> _topReading = []; // one read at a time for a list
     private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(30), NeverEnded = TimeSpan.FromMinutes(10);
     private bool _halted;
@@ -312,6 +313,9 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         finally
         {
             _writing--;
+            _written++;
+            _top.Clear();
+            _topReading.Clear(); // a read on its way may be of before: the next one asks again
             foreach (var team in teams)
             {
                 foreach (var id in team) _me.Remove(id);
@@ -326,6 +330,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     {
         var list = ArenaLedger.List(_options, "points", range, size);
         if (_top.TryGetValue(list, out var cached) && _time.GetElapsedTime(cached.At) < Remembered) return cached.Lines;
+        var written = _written;
         if (!_topReading.TryGetValue(list, out var reading))
         {
             reading = _scores.TopAsync(new ScoreQuery(list, ScoreQuery.MaxCount, range == 0 ? _options.MinLevel : _options.UpperFrom,
@@ -336,7 +341,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         try
         {
             var lines = await reading;
-            _top[list] = (_time.GetTimestamp(), lines);
+            if (_writing == 0 && written == _written) _top[list] = (_time.GetTimestamp(), lines);
             return lines;
         }
         finally
@@ -444,8 +449,9 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     private async Task<IReadOnlyDictionary<string, int>> ReadMineAsync(uint id)
     {
         if (_me.TryGetValue(id, out var mine) && _time.GetElapsedTime(mine.At) < Remembered) return mine.Points;
+        var written = _written;
         mine = (_time.GetTimestamp(), await _scores.GetAsync(id));
-        if (_world.GetPlayerByPid(id) is not null && _writing == 0) _me[id] = mine; // not for a character who left meanwhile, nor while the points of a match are being written
+        if (_world.GetPlayerByPid(id) is not null && _writing == 0 && written == _written) _me[id] = mine; // not for a character who left meanwhile, nor while the points of a match are being written
         return mine.Points;
     }
 

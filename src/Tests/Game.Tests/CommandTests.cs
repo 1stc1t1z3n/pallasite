@@ -2830,7 +2830,7 @@ public class CommandTests : IAsyncLifetime
         var offTheTick = () => Task.Run(() => _commandManager.HandleAsync(_connection, "/reset"));
 
         await FluentActions.Awaiting(() => OnTheTickAsync(world, offTheTick)).Should()
-            .ThrowAsync<InvalidOperationException>().WithMessage("Health ran on thread *");
+            .ThrowAsync<InvalidOperationException>().WithMessage("* ran on thread *, not on the tick *");
     }
 #endif
 

@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Check the quests",
+      "type": "process",
+      "command": "${workspaceFolder}/Pallasite.Single",
+      "windows": { "command": "${workspaceFolder}\\Pallasite.Single.exe" },
+      "args": ["--check-quests", "data/quests", "--text", "--data", "data"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$pallasite-quest", "$pallasite-quest-file"],
+      "presentation": { "reveal": "silent", "clear": true },
+      "group": { "kind": "build", "isDefault": true }
+    }
+  ]
+}

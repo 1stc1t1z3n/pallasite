@@ -95,6 +95,38 @@ When you are not sure of a number, write it and let the server tell you whose it
 
 With `--data` it prints the name of the game next to each number, such as `captain = 20355 (...)`. If it is somebody else, try another number.
 
+### Colours and red lines in the editor
+
+With Visual Studio Code, the folder `tools/vscode-quests` of the source gives colours to the scripts and a key, `Ctrl+Shift+B`, that runs the check of step 2 and marks each fault in its line. Its `README.md` says how to put it in.
+
+### Play it without a server
+
+This plays the quest in the terminal. There is no server, no client and no database: the player exists only there, and it is the same code of the server that answers him, so what he reads is what a player reads in the game.
+
+```
+.\Pallasite.Single.exe --play-quest data/quests/first_hunt.quest --level 5 --class ninja --language pt
+```
+
+Then type what the player does, and read what changes: his step, what is saved of him, his panel, his bag.
+
+```
+> talk captain
+> 0
+[step] hunt
+> kill wolf 10
+> relog
+> talk captain
+```
+
+`0` is the first answer of the question. `help` lists the rest: `hand claw to smith`, `arrive mill`, `wear`, `buy`, `use`, `duel`, `ride`, `wait 2 hours`, `roll 10` (what the dice give next), `bag full`, `leave` (he walks away with the window open), `state`, and `back`, which takes the last command back.
+
+- **A quest with a test.** Write the commands in a file, one on each line, with `expect` and the words that must have been shown, and give it with `--commands try.txt`. It ends with a fault at the first command that cannot be done and at the first words that are not there.
+- **Everything at once.** `--all-ways` tries every answer, both ends of every draw and every step, with things in the bag and without, and prints all the talks. It is the quickest way to proofread a quest. When the quest is only for a player who has something first, say it in the file of `--commands`: `level 40` and `horse 10`, or `path a`.
+- Without `--data` every number exists, and is called what your script calls it. With `--data data` the items, the monsters and the experience are your realm's.
+- `goals` does all that the step asks for. Use it for what one player alone cannot do, such as a hunt with a party.
+
+It does not know the maps of the realm or who stands where, and the wait between two trainings with a Soul Stone goes by the clock of the computer, so `wait` does not shorten it.
+
 ### Three more helpers
 
 The same line is good for reading a quest aloud. `--texts` (with an s, not the `--text` of the check) prints all its talks, letters and answers in one language. What changes while it is played stands between `<` and `>`. Without `--texts` you get a few lines for each quest: who gives it, what it asks and what it pays.
@@ -158,7 +190,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `on hand claw to smith { }` | He dragged a claw onto the smith. Nothing is asked and nothing is taken but what the event takes: `together { take 1 claw add 1 to claws }`, each on its line. The step also has an `on talk smith`, for who comes with empty hands |
 | | `on dismount { }`, `on placed { }`, `on logout { }` | He got off his horse, whatever the way; the server put him somewhere else, a map change included; he left the game. A map change is neither getting off nor leaving. One block may be for several: `on dismount or placed or logout { }`. They hold `tell`, `set`, `add`, `if`, `stop` and `go`, and `on logout` must end in a `go`: when the server stopped with him in the step, it happens at his next login |
 | | `on counted wolves { }` | At each kill that counts for that hunt, or each place reached of an `arrive` goal. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
-| | `on use stone { }` | What an item does when it is used, in the place of its own use: a whole quest with no person, no `start`, no steps and no `saved`. Inside stand `tell`, `page`, `choose`, `again`, `if`, `stop`, `input`, `choose skill` and `train skill`. Closing the window ends it, and it ends too when the item leaves his bag in the meantime. One quest only may have it for an item, and the item cannot be one that is put on |
+| | `on use stone { }` | What an item does when it is used, in the place of its own use: a whole quest with no person, no `start`, no steps and no `saved`. Inside stand `tell`, `page`, `choose`, `again`, `if`, `stop`, `input`, `choose skill` and `train skill`. Closing the window ends it, and it ends too when the item leaves his bag in the meantime. One quest only may have it for an item, and the item cannot be one that is put on. An item that has a use already, a potion or a skill book, loses it: the check and the start warn |
 | `steps hunt, road { }` | `on talk captain { }`, `on done { }` | Events that are the same in several steps, written once. Only `on` blocks. A step that has one of its own for the same thing is refused: take it out of one of the two places |
 | In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
 | | `tell "..." \| "..."` | A text that nobody says |
@@ -251,6 +283,43 @@ A payment that had no name at all, because something else told that it was made,
 If you take a step out, whoever was in it is offered the quest again from the start; a quest that `repeats` keeps what `saved` holds. The same happens on a server that still has the old file. If your realm has more than one game server, stop them all, put the new file on each and start them again.
 
 **A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
+
+## From a quest in JSON
+
+Before the scripts a quest was a file `<id>.quest.json`. The server no longer reads one: the start stops, and it names each file. There is no command that converts it, because a quest is short and the texts move into the script. Write `<id>.quest` with the same id, check it, and take away the JSON file. A texts file `<id>.json` may go too, once its texts stand in the script; if it stays, it may hold only texts with a name that the script has.
+
+A shipped quest that was switched off by a file with `"enabled": false` is a line in the options of the server now: `Game:Quests:Off`.
+
+**Players keep what they saved** when three things keep their names: the id of the quest, the `id` of each step of the list `steps`, and the `flag` of each count (where there was no `flag`, the `id`), which is the name of the goal. Whoever was in the step `gather` with 3 claws is in `step gather` with 3 claws. To give one a better name, say the old one after `was`, as in [To change a quest that players are in](#to-change-a-quest-that-players-are-in).
+
+| In JSON | In the script |
+|---|---|
+| `"npcs": { "smith": 20016 }`, and the numbers of monsters and items further down | `npc smith = 20016`, `monster wolf = 102`, `item claw = 30028`, at the top. Monsters and items had no names: choose them |
+| the texts `title`, `counter`, `letter.<step>` | after the id in the line `quest`; `counter "..." \| "..."`; `letter "..." \| "..."` in the step |
+| `start`: `npc`, `level` with `tooLow`, `after`, `repeat` with `rest` | `from smith`, `level 5 otherwise "..." \| "..."`, `after first_hunt`, `daily "..." \| "..."` |
+| `pages`, `accept`, `notNow`, `declined` | `offer { }`, `accept`, `refuse`, `refused` |
+| `"ask": false` | nothing: a script always asks before the quest begins |
+| `start.flags` | a `saved` name that is set in `on accept` |
+| a step of the kind `all`, with steps inside | one `step` with a `goal` for each of them. Only the name of the outer one is a step |
+| `kill`, `partyKill`, `duel` | `goal wolves: kill 15 wolf`, `kill 1 metin with party of 2`, `finish duel level 10 other account` |
+| `monstersByLevel` | `monster prey = by level { }`. A player in the middle of it keeps the monsters he had when the first monster of each line is the same |
+| `deliver` | `goal claws: bring 5 claw to smith` |
+| `talk`, `buy`, `equip`, `skillUp` | `goal talk smith`, `goal potion: buy 1 potion`, `goal worn: wear helmet`, `goal point: raise skill` |
+| the `flag` of an `equip`, which says that the item was given once more | `saved replaced yes or no was old_flag`, a `pay` with a name for the second one, and `has helmet` to ask if he still holds it |
+| `choose` with `options` | `choose { option ... { } }` in an `on talk`, or `open skill_path window` for the skill path |
+| `called`, `own` | nothing: a monster that a boss called does not count. `alone` for his own kills only |
+| `shows`, `turnIn` with `text` | the text at the end of the `goal`; `back to smith "..." \| "..."` |
+| `left`, `missing`, `where` | what he says in `on talk smith { if not done { ... stop } }`. `{0}` is `{left:wolves}` |
+| `auto` with `tell` | `on done { tell "..." \| "..." go next_step }` |
+| `gives` with `pages`, `full`, `busy` in a step | `pay helmet { item helmet go next_step }` |
+| `drops` | `drop claw from wolf 20% up to 5` |
+| `reward`: `xp`, `yang`, `items` with `classes` and `paths` | `finish { }` with `experience 3000` or `experience 5% of missing`, `yang 3000`, `item 1 bow for ninja, sura path b` |
+| `serverFlag` | `server bells = "bell_{kingdom}"` at the top, and `add 1 to bells` in the `finish`. The word between the braces was `empire`; the number itself goes on |
+| `notice` | `notice "..." \| "..."` in the `finish` |
+| `late` | `if level < 5 { }` after the `finish` |
+| `full`, `busy` | leave them out, or the lines `full` and `busy` at the top |
+
+Try it with a character that was in the middle of the old quest: make a copy of your database first.
 
 ## A choice that is remembered
 

@@ -1,6 +1,8 @@
 # Quests from files
 
-Owner: `persistence-engineer` (proposal, for the tech-lead's review before anything is built). Status: **draft**.
+Owner: `persistence-engineer`. Status: **replaced**. The server reads no quest in JSON: a quest is a script ([ADR-011](../../plan/ADR-011-quest-language.md), [quest-language.md](quest-language.md)), and
+[writing-quests.md](../../docs/Guides/writing-quests.md) says how to write an old file as one. What still holds for the scripts: section 4 (what a file may give, and what those limits do not look at), the kinds of faults that stop the start or leave a shipped quest
+out (section 3, points 2 and 3), the rich texts and the packet of the window (section 5c). The rest is the record of what was built first.
 
 Today every quest is a C# class. This page proposes the file that replaces the class for the quests that need nothing special, so that a quest is
 added, changed or switched off by editing data, by hand or with the quest script (the tool that writes these files for the owner), with no build. What a file cannot say stays code (last section).

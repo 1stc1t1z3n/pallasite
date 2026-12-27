@@ -65,8 +65,8 @@ public sealed class MarriageDivorceTests
         }
 
         var service = server.Services.GetRequiredService<MarriageService>();
-        await service.EnterAsync(pa);
-        await service.EnterAsync(pb);
+        await server.OnTheTickAsync(() => service.EnterAsync(pa));
+        await server.OnTheTickAsync(() => service.EnterAsync(pb));
         return new Couple(ca, cb, pa, pb, npc);
     }
 

@@ -28,8 +28,7 @@ public sealed class TwoPathsQuestTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_03.quest"] = Newcomer.Shipped("sino_03.quest"),
-                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
-                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile, // M2 must be on to be done
+                ["shipped/sino_02.quest"] = WellEquipped.Stub, // M2 must be on to be done
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [TwoPaths.OldWoman, WellEquipped.Store, WellEquipped.ArmorSeller],

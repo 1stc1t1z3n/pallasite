@@ -116,6 +116,65 @@ public class ArenaFeatureTests
     }
 
     [Fact]
+    public async Task AListReadBeforeTheEndOfAMatchsWrite_IsNotKeptAfterItAsync()
+    {
+        Online(1, 2);
+        var write = new TaskCompletionSource<bool>();
+        _scores.AddAsync(Arg.Any<IReadOnlyCollection<ScoreChange>>(), Arg.Any<IReadOnlyCollection<ScoreEntry>>(), Arg.Any<CancellationToken>()).Returns(write.Task);
+        _scores.TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>()).Returns([]);
+
+        await _arena.TopAsync(1, 1); // kept, before any match
+        _arena.MatchStarted(1, Info());
+        _arena.On(Ended(1));
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await _arena.TopAsync(1, 1); // while the points are written: read, not kept
+        await _arena.TopAsync(1, 1);
+        await _scores.Received(3).TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>());
+
+        write.SetResult(true);
+        await _arena.TopAsync(1, 1);
+        await _arena.TopAsync(1, 1);
+        await _scores.Received(4).TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>()); // one read after the write, then kept
+    }
+
+    [Fact]
+    public async Task AKeptList_GoesWhenTheWriteOfAMatchEndsAsync()
+    {
+        Online(1, 2);
+        _scores.TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>()).Returns([]);
+        _scores.AddAsync(Arg.Any<IReadOnlyCollection<ScoreChange>>(), Arg.Any<IReadOnlyCollection<ScoreEntry>>(), Arg.Any<CancellationToken>()).Returns(true);
+        await _arena.TopAsync(1, 1);
+        _arena.MatchStarted(1, Info());
+        _arena.On(Ended(1));
+
+        await _arena.TopAsync(1, 1);
+        await _scores.Received(2).TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AReadThatAWholeWritePassed_IsNotKeptAsync()
+    {
+        // the arena runs on the tick alone: one at a time here too, also after the await
+        var tick = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+        Online(1, 2);
+        var read = new TaskCompletionSource<IReadOnlyList<ScoreLine>>();
+        _scores.TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>()).Returns(read.Task, Task.FromResult<IReadOnlyList<ScoreLine>>([]));
+        _scores.AddAsync(Arg.Any<IReadOnlyCollection<ScoreChange>>(), Arg.Any<IReadOnlyCollection<ScoreEntry>>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var before = await Task.Factory.StartNew(() => _arena.TopAsync(1, 1), CancellationToken.None, TaskCreationOptions.None, tick);
+        await Task.Factory.StartNew(() =>
+        {
+            _arena.MatchStarted(1, Info());
+            _arena.On(Ended(1));
+        }, CancellationToken.None, TaskCreationOptions.None, tick);
+        read.SetResult([]);
+        await before;
+
+        await _arena.TopAsync(1, 1);
+        await _scores.Received(2).TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void WhoLeavesTheGame_IsForgottenByTheResultKept_AndLeavingAfterTheResultIsNotADefeat()
     {
         _matches.Leave(1).Returns(true);

@@ -83,12 +83,6 @@ public abstract class Quest : IQuest
     /// </summary>
     protected bool OpenAgain(string flag) => Player is not PlayerEntity p || p.QuestDayIsOpen(State.GetFlag(flag));
 
-    /// <summary>QM-08: saves today under <paramref name="flag"/>, for <see cref="OpenAgain"/>; in the step's own unit when called from <c>alongside</c> of <see cref="CompleteAsync"/></summary>
-    protected void MarkToday(string flag)
-    {
-        if (Player is PlayerEntity p) State.SetFlag(flag, p.QuestDay);
-    }
-
     /// <summary>
     /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
     /// <paramref name="condition"/> (if any) holds. The condition is a plain function of the event: it decides on
@@ -266,9 +260,6 @@ public abstract class Quest : IQuest
 
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
-
-    /// <summary>The value of a flag of the whole server or of a kingdom (QM-09, <c>/eventflag</c>): 0 if it was never set</summary>
-    protected long ServerFlag(string name) => (Player as PlayerEntity)?.ServerFlags?.Get(name) ?? 0;
 
     /// <summary>Adds to a flag of the server (the value is read on the tick and saved by the write-behind queue) and returns the new value</summary>
     protected long AddServerFlag(string name, long delta = 1) => (Player as PlayerEntity)?.ServerFlags?.Add(name, delta) ?? 0;
