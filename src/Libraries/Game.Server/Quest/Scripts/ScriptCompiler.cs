@@ -723,7 +723,7 @@ internal sealed partial class ScriptCompiler
         if (!body.Exists(n => n.Head[0].Is("goal"))) Fault(_stepAt[step.Name], ContentCodes.MissingField, $"the step '{step.Name}' has no goal: the player would not know what to do.");
     }
 
-    /// <summary><c>drop claw from tiger, boar 20% up to 5</c></summary>
+    /// <summary><c>drop claw from tiger, boar 20% up to 5</c>, and <c>tradeable</c> after it when it is not bound to who finds it</summary>
     private DropDef Drop(Words w)
     {
         var item = OneItem(w, "dropped");
@@ -741,8 +741,9 @@ internal sealed partial class ScriptCompiler
         w.Need("up");
         w.Need("to");
         var most = w.Number("the most he holds", 1, 10_000);
+        var tradeable = w.Take("tradeable");
         w.End();
-        return new DropDef([.. monsters.Distinct()], item, percent, most);
+        return new DropDef([.. monsters.Distinct()], item, percent, most, tradeable);
     }
 
     /// <summary><c>goal wolves: kill 15 wolf "..." | "..."</c>, <c>goal skill: raise skill ...</c>, <c>goal got: count 3 ...</c>, <c>goal talk captain ...</c></summary>

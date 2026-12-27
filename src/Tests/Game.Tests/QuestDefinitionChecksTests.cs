@@ -175,6 +175,24 @@ public sealed class QuestDefinitionChecksTests
         report.Faults.Select(f => (f.Code, f.Severity)).Should().Equal(warned ? [("hides_use", ContentFault.Warning)] : []);
     }
 
+    /// <summary>A tradeable drop needs no flags; the check says when nobody could give it away, and when every shop would pay for it without an end</summary>
+    [Theory]
+    [InlineData(0u, 0u, null)]
+    [InlineData(0u, 50u, "every shop pays 10 yang")]
+    [InlineData((uint)EAntiFlags.SELL, 50u, null)]
+    [InlineData((uint)EAntiFlags.GIVE, 0u, "does not let anybody give it away")]
+    public void ATradeableDrop_IsWarnedOf_WhenTheTableSpoilsIt(uint anti, uint price, string? warning)
+    {
+        var item = Item(30028, anti: anti);
+        item.SellPrice = price;
+
+        var report = Check(Definition("yang 10", drops: true).Replace("up to 5", "up to 5 tradeable", StringComparison.Ordinal), new Items(item));
+
+        report.HasErrors.Should().BeFalse();
+        if (warning is null) report.Faults.Should().BeEmpty();
+        else report.Faults.Should().ContainSingle().Which.Message.Should().Contain(warning);
+    }
+
     [Fact]
     public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
     {

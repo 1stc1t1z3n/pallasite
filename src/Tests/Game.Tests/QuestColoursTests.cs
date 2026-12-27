@@ -34,10 +34,11 @@ public sealed class QuestColoursTests
         [
             .. ScriptCompiler.Reserved.Except(["party_size", "wears", "near"]), // kept for later: not of today's language
             .. ScriptCompiler.StartWords, .. ScriptCompiler.StepWords, .. ScriptCompiler.EventWords, .. ScriptCompiler.ActWords, .. ScriptCompiler.PayWords, .. ScriptCompiler.Facts,
-            .. ScriptCompiler.ClassNames, .. ScriptCompiler.KingdomNames, .. ScriptCompiler.PathNames,
+            .. ScriptCompiler.ClassNames, .. ScriptCompiler.KingdomNames, .. ScriptCompiler.PathNames, "tradeable",
         ];
 
         words.Distinct().Where(w => colours.Count(c => c.Match(w).Value == w) != 1).Should().BeEmpty();
+        ScriptBonus.Names.Keys.Where(b => !colours[0].IsMatch($"bonus {b} 5") || colours[0].IsMatch(b)).Should().BeEmpty("the names of the bonuses have a colour after that word, and only there");
     }
 
     /// <summary>A line begins with a word of the language, or with a name that is followed by what it says or is given</summary>
@@ -54,6 +55,7 @@ public sealed class QuestColoursTests
         }
     }
 
+    /// <summary>The patterns run here in the regex engine of .NET. VS Code has its own (JavaScript's for the faults, Oniguruma for the colours), so they keep to what all three read alike</summary>
     [Fact]
     public async Task TheFaultsOfTheCheck_AreReadWithTheirPlaceAsync()
     {

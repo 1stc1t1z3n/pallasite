@@ -1,4 +1,11 @@
+using System.Net;
+using System.Net.Sockets;
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.Caching.InMemory;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Quest.Scripts;
 using Xunit;
@@ -244,6 +251,296 @@ public sealed class QuestPlayTests : IDisposable
         code.Should().Be(0);
     }
 
+    /// <summary>
+    /// It asks nobody anything, whatever the realm's settings name: a server that runs on the same machine keeps its players and its cache, and the auth server
+    /// gets no call. The settings here all lead to one place that listens, and nobody knocks
+    /// </summary>
+    [Fact]
+    public async Task WithTheSettingsOfARealm_NothingIsConnectedToAsync()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var config = Write("appsettings.json", $$"""
+            {
+              "Database": { "Provider": "mysql", "ConnectionString": "Server=127.0.0.1;Port={{port}};Database=game;Uid=u;Pwd=p;" },
+              "Hosting": { "Port": {{port}}, "game": { "Database": { "Provider": "mysql", "ConnectionString": "Server=127.0.0.1;Port={{port}};Uid=u;Pwd=p;" } } },
+              "Cache": { "Host": "127.0.0.1", "Port": {{port}}, "Password": "p" },
+              "Auth": { "BaseUrl": "http://127.0.0.1:{{port}}", "Credential": "0123456789012345678901234567890123456789" },
+              "Management": { "Enabled": true, "Url": "http://127.0.0.1:{{port}}" },
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:{{port}}"
+            }
+            """);
+
+        // it takes, gives, trains and pays: everything that would write
+        var (code, told) = await PlayAsync("horse_training", "level 40\nhorse 10\nskip big_21", QuestPlayTool.AllWaysOption, "--config", config);
+        code.Should().Be(0, told);
+        (code, told) = await PlayAsync("soul_stone", "level 60\npath a\nskill 1", QuestPlayTool.AllWaysOption, "--config", config);
+        code.Should().Be(0, told);
+        listener.Pending().Should().BeFalse("nobody was asked");
+
+        using var play = await QuestPlay.StartAsync(Shipped("sino_01"), new QuestPlayOptions { Config = config }, 0, _ => { }, TestContext.Current.CancellationToken);
+        using var scope = play!.Services.CreateScope();
+        var has = scope.ServiceProvider;
+        has.GetService<StackExchange.Redis.IConnectionMultiplexer>().Should().BeNull();
+        has.GetRequiredService<ICacheManager>().Shared.Should().BeOfType<InMemoryRedisStore>();
+        has.GetRequiredService<ICacheManager>().Server.Should().BeOfType<InMemoryRedisStore>();
+        has.GetService<WriteBehindQueue>().Should().BeNull();
+        var database = has.GetRequiredService<GameDbContext>();
+        database.GetType().Name.Should().Be("NoDatabase");
+        FluentActions.Invoking(() => database.Players.Any()).Should().Throw<ArgumentNullException>("it has not even an environment to be set up in");
+        (has.GetService<ISanctionService>(), has.GetService<IAccountLanguageWriter>(), has.GetService<IDeleteCodeChecker>(), has.GetService<IHttpClientFactory>()).Should().Be((null, null, null, null));
+        listener.Pending().Should().BeFalse();
+    }
+
+    private const string Gift = """
+        // A gift in the middle, a hunt, and a prize at the end.
+        quest q_gift "Um" | "One"
+
+        npc smith = 20016
+        monster wolf = 102
+        item helmet = 12200
+
+        start {
+            from smith
+            level 5
+            offer {
+                smith: "Vai." | "Go."
+            }
+        }
+
+        step fetch {
+            goal talk smith "Falar" | "Talk"
+
+            on talk smith {
+                pay gift {
+                    item helmet
+                }
+                go hunt
+            }
+        }
+
+        step hunt {
+            goal wolves: kill 3 wolf "Lobos" | "Wolves"
+            back to smith "Voltar" | "Go back"
+
+            on talk smith {
+                if not done {
+                    smith: "Faltam." | "Not yet."
+                    stop
+                }
+                finish {
+                    yang 100
+                }
+            }
+        }
+        """;
+
+    /// <summary>
+    /// The rows that a quest in JSON saved (the step, the counts by their flags, <c>done</c>, or <c>rest</c> with its day), read as at a login into the script that
+    /// took its place: one with the same names, and one where all of them are others, with the <c>was</c> that says so. The gift was given on the way out of its
+    /// step and nothing marked it: the step after it is the only thing that tells
+    /// </summary>
+    [Theory]
+    [InlineData("done", 0, false)]
+    [InlineData("done", 3, false)]
+    [InlineData("hunt", 0, true)]
+    [InlineData("hunt", 2, true)]
+    [InlineData("hunt", 3, true)]
+    public async Task WhatAJsonQuestSaved_IsNotPaidAgainAsync(string step, int wolves, bool open)
+    {
+        var others = Gift.Replace("step fetch {", "step errand was fetch {", StringComparison.Ordinal).Replace("step hunt {", "step chase was hunt {", StringComparison.Ordinal)
+            .Replace("goal wolves:", "goal prey was wolves:", StringComparison.Ordinal).Replace("go hunt", "go chase", StringComparison.Ordinal).Replace("pay gift", "pay present", StringComparison.Ordinal);
+        foreach (var script in new[] { Gift, others })
+        {
+            using var play = await PlayWithAsync("q_gift", script, step, wolves == 0 ? [] : [KeyValuePair.Create("wolves", wolves)]);
+
+            play.State.Name.Should().Be(open ? script == Gift ? "hunt" : "chase" : "done");
+            for (var i = 0; i < 3; i++)
+            {
+                // he does all that he can, again and again
+                play.Talk("smith");
+                if (play.Waits == 2) play.Answer(0);
+                play.Close();
+                play.Kill("wolf", 3);
+            }
+
+            play.Bag.Should().BeEmpty("the gift was given before");
+            play.Player.Player.Gold.Should().Be(open ? 100u : 0u, "the prize that he had not got comes once, and one that he had does not");
+        }
+    }
+
+    /// <summary>A round that was done today rests until the next day, by the day that the JSON quest saved</summary>
+    [Fact]
+    public async Task TheRestOfAJsonQuest_LastsUntilTheNextDayAsync()
+    {
+        var script = await File.ReadAllTextAsync(Shipped("sino_d1"), TestContext.Current.CancellationToken);
+        var others = script.Replace("step run {", "step round was run {", StringComparison.Ordinal).Replace("goal kills:", "goal prey_count was kills:", StringComparison.Ordinal).Replace(":kills}", ":prey_count}", StringComparison.Ordinal);
+        foreach (var text in new[] { script, others })
+        {
+            int today;
+            using (var look = await PlayWithAsync("sino_d1", text, "", [])) today = look.Player.QuestDay;
+            using var play = await PlayWithAsync("sino_d1", text, "rest", [KeyValuePair.Create("day", today)]);
+
+            play.Talk("captain").Should().BeNull();
+            play.Waits.Should().NotBe(2, "he is told to come back tomorrow, and asked nothing");
+            play.Close();
+            play.Kill("prey", 30);
+            play.Talk("captain");
+            (play.State.Name, play.Player.Player.Gold, play.Bag.Count).Should().Be(("rest", 0u, 0));
+
+            play.Close();
+            play.Wait(TimeSpan.FromDays(1));
+            play.Talk("captain");
+            play.Waits.Should().Be(2, "the next day it is offered");
+        }
+    }
+
+    private async Task<QuestPlay> PlayWithAsync(string id, string script, string step, KeyValuePair<string, int>[] flags)
+    {
+        var told = new List<string>();
+        var play = await QuestPlay.StartAsync(Write(id + ".quest", script), new QuestPlayOptions(), 0, told.Add, TestContext.Current.CancellationToken);
+        play.Should().NotBeNull(string.Join('\n', told));
+        play!.ComeIn([new QuestStateData(id, step, flags)]);
+        foreach (var before in play.Script.After) play.Finished(before);
+        return play;
+    }
+
+    /// <summary>
+    /// The script of the guide with rides and hunts in the saddle: they are walked to the report, and what gets him out of them is told. What another horse has is
+    /// named, and is a fault until the file says that it is for another player
+    /// </summary>
+    [Fact]
+    public async Task ARideIsFollowedToItsEnd_AndTheStepsNobodyCameToAreAFaultAsync()
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(QuestScriptTests.Repository(), "docs", "docs", "Guides", "horse-training.md"), TestContext.Current.CancellationToken);
+        var file = Write("horse_training.quest", text.ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0]);
+        Task<(int? Code, string Told)> WaysAsync(string before) => RunAsync(QuestPlayTool.Option, file, QuestPlayTool.AllWaysOption, QuestPlayTool.CommandsOption, Write("commands.txt", before));
+
+        var (code, told) = await WaysAsync("level 40\nhorse 3\nmap play\nride");
+
+        code.Should().Be(1);
+        told.Should().Contain("== step ride_2").And.Contain("-- gets off\n[chat] The test failed.").And.Contain("-- is put elsewhere\n[chat] You were taken somewhere else")
+            .And.Contain("== step back == Report the test").And.Contain("[bag] medal -1\n[horse] level 4")
+            .And.Contain("! he never came to: ride_6, hunt_12, hunt_20, big_11, big_21, bigdone, bigwait.");
+
+        (code, told) = await WaysAsync("level 40\nhorse 3\nmap play\nride\nskip ride_6 hunt_12 hunt_20 big_11 big_21\nskip bigdone bigwait");
+        code.Should().Be(0, told);
+
+        // on foot he is turned away, so the ride itself is missed too
+        (code, told) = await WaysAsync("level 40\nhorse 3\nmap play");
+        code.Should().Be(1);
+        told.Should().Contain("! he never came to: ride_2,");
+
+        (await WaysAsync("skip nowhere")).Should().Be((1, "! skip: there is no step 'nowhere'\n"));
+    }
+
+    [Fact]
+    public async Task TheSameTalkWithOtherNumbers_IsToldOnce_AndWhatIsPaidIsToldAsync()
+    {
+        var file = Write("scout.quest", Scout.Replace("hand 2 claw", "hand 20 claw", StringComparison.Ordinal).Replace("yang 5\n", "yang 5\n                    item 3 claw\n", StringComparison.Ordinal));
+
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.AllWaysOption);
+
+        code.Should().Be(0, told);
+        told.Split("to go.").Should().HaveCount(2, "it is one line");
+        told.Should().Contain("  1..20 to go.").And.Contain("-- hand claw to guard\n  Thanks.\n[bag] claw -1")
+            .And.Contain("  Bye.\n[step] done\n[bag] claw +3\n[yang] +5").And.Contain("-- talk guard (with a full bag)");
+    }
+
+    /// <summary>What a monster drops for the quest is told, with room for it or not, and a bag with some places left takes that much</summary>
+    [Fact]
+    public async Task WhatFalls_IsTold_AndABagMayHaveSomePlacesLeftAsync()
+    {
+        var file = Write("scout.quest", Scout.Replace("    back to guard \"Voltar\"", "    drop claw from dog 100% up to 2 tradeable\n    back to guard \"Voltar\"", StringComparison.Ordinal));
+        var commands = Write("commands.txt", """
+            talk guard
+            0
+            goals
+            goals
+            expect [step] give
+            bag full
+            kill dog
+            expect [drop] claw 1
+            expect stays on the ground
+            bag full 1
+            kill dog 2
+            expect [drop] claw 2, which he may trade
+            expect [bag] claw +2
+            """);
+
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.CommandsOption, commands);
+
+        code.Should().Be(0, told);
+        told.Split("\n[drop] his bag is full").Should().HaveCount(2, "the two claws share the place that was left");
+        (await RunAsync(QuestPlayTool.Option, file, QuestPlayTool.CommandsOption, Write("commands.txt", "bag full 1000"))).Told.Should().Contain("places of his bag are free");
+    }
+
+    /// <summary>Less damage from hits, for good: the point that the fight reads (<see cref="HitBonusTests"/>) has it, after the payment and after a login</summary>
+    [Fact]
+    public async Task ResistHits_IsALastingBonusThatTheFightReadsAsync()
+    {
+        using var play = await PlayWithAsync("q_gift", Gift.Replace("finish {\n            yang 100", "finish last {\n            bonus resist_hits 15", StringComparison.Ordinal), "hunt", [KeyValuePair.Create("wolves", 3)]);
+        int Point() => (int)play.Player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.NORMAL_HIT_DEFEND_BONUS);
+        Point().Should().Be(0);
+
+        play.Talk("smith");
+
+        play.State.Name.Should().Be("done");
+        Point().Should().Be(15);
+        play.GoAway();
+        play.ComeBack();
+        play.Player.RefreshLastingBonuses();
+        Point().Should().Be(15);
+        new Pallasite.Game.Extensions.QuestLimits { LastingBonuses = { ["resist_hits"] = 15 } }.LastingBonusesAreValid.Should().BeTrue();
+    }
+
+    /// <summary>What fills the bag comes from the realm's own table. The one here has a bow of two places, a potion and a ring</summary>
+    [Theory]
+    [InlineData("item_proto_places", 0)]
+    [InlineData("item_proto", 1)] // one item, of two places: nothing in it fills a bag
+    public async Task AFullBag_IsFullWithTheRealmsDataTooAsync(string items, int expected)
+    {
+        var data = Directory.CreateDirectory(Path.Combine(_folder, "data")).FullName;
+        File.Copy(Path.Combine("Fixtures", items), Path.Combine(data, "item_proto"));
+        File.Copy(Path.Combine("Fixtures", "mob_proto"), Path.Combine(data, "mob_proto"));
+        var file = Write("q_gift.quest", """
+            // A prize, and nothing before it.
+            quest q_gift "Um" | "One"
+
+            npc smith = 101
+            item bow = 10
+
+            full "Faz espaço." | "Make room."
+
+            start {
+                from smith
+                level 1
+                offer {
+                    smith: "Olá." | "Hello."
+                }
+            }
+
+            step talk {
+                goal talk smith "Falar" | "Talk"
+
+                on talk smith {
+                    finish {
+                        item bow
+                    }
+                }
+            }
+            """);
+
+        var (code, told) = await RunAsync(QuestPlayTool.Option, file, "--data", data, QuestPlayTool.CommandsOption, Write("commands.txt", "talk smith\n0\nbag full\ntalk smith\nexpect Make room.\nbag empty\ntalk smith\nexpect [bag] bow +1"));
+        var (all, ways) = await RunAsync(QuestPlayTool.Option, file, "--data", data, QuestPlayTool.AllWaysOption);
+
+        code.Should().Be(expected, told);
+        all.Should().Be(expected, ways);
+        if (expected == 0) ways.Should().Contain("-- talk smith (with a full bag)\n  Make room.");
+        else (told + ways).Split("! the bag cannot be filled").Should().HaveCount(3, "both say it");
+    }
+
     /// <summary>Every shipped script, every way: nothing fails, the search ends, and a quest that has an end reaches it</summary>
     [Theory]
     [InlineData("sino_01", "", "[step] done")]
@@ -255,8 +552,8 @@ public sealed class QuestPlayTests : IDisposable
     [InlineData("sino_07", "", "[step] done")]
     [InlineData("sino_d1", "", "You did today's round.")]
     [InlineData("horse", "", "[step] done")]
-    [InlineData("horse_training", "level 40\nhorse 10", "Your horse is now level 11.")]
-    [InlineData("horse_training", "level 60\nhorse 20", "Your horse is now level 21.")]
+    [InlineData("horse_training", "level 40\nhorse 10\nskip big_21", "Your horse is now level 11.")]
+    [InlineData("horse_training", "level 60\nhorse 20\nskip big_11", "Your horse is now level 21.")]
     [InlineData("soul_stone", "level 60\npath a\nskill 1", "The training failed. Your mind is not ready yet")]
     public async Task EveryWay_IsWalkedToItsEndAsync(string quest, string before, string reads)
     {

@@ -96,4 +96,5 @@ internal sealed class QuestArea(uint id, string map, int x, int y, int radius, F
 }
 
 /// <summary>QM-05: an item that a monster drops only for a player whose quest asks for it (<see cref="Quest.RegisterDrop"/>)</summary>
-internal sealed record QuestDrop(uint Monster, uint Item, double Percent, int Max, Func<bool>? Condition);
+/// <param name="Tradeable">The writer says that it is not bound to its owner</param>
+internal sealed record QuestDrop(uint Monster, uint Item, double Percent, int Max, Func<bool>? Condition, bool Tradeable = false);

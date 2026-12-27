@@ -549,7 +549,7 @@ Section: `Game:Quests`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Game:Quests:RefuseBadTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
-|`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
+|`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start; an id that no quest has is a warning|
 |`Game:Quests:Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|The most yang one reward of a quest may give. A script over a limit stops the start, with its line and the limit|
 |`Game:Quests:Limits:MaxItemCount`|`int`|`200`|`false`|`200`|The most of one item in one reward (or one `drop`) of a quest. 200 is one full stack of ammunition, so a reward of one stack is possible and never more|
 |`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drop` of a quest|

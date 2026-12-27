@@ -69,7 +69,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
         foreach (var step in script.Steps)
             foreach (var drop in step.Drops)
-                foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
+                foreach (var monster in drop.Monsters) Drops.Add(new QuestDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item), drop.Tradeable));
         if (script.Places.Length > 0) RegisterPlaces();
         if (goals.Any(g => g.Kind == GoalKind.RaiseSkill)) RegisterEvent(QuestEventKind.SkillUp, _ => RaisedAsync(), _ => Step?.Goals.Exists(g => g.Kind == GoalKind.RaiseSkill) == true);
         if (goals.Any(g => g.Kind == GoalKind.Duel)) RegisterEvent(QuestEventKind.DuelEnd, FoughtAsync, e => e.Other is not null && Step?.Goals.Exists(g => g.Kind == GoalKind.Duel) == true);
@@ -95,6 +95,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     /// <summary>He came in by a login. A step with an <c>on logout</c> that he is still in then was not left as it says: the server stopped, or his warp never ended</summary>
     private bool _stopped;
+
+    /// <summary><c>--play-quest</c> puts him in a state as he plays, not as he comes back: he was never away</summary>
+    internal void PlaysOn() => _stopped = false;
 
     private bool Warps => Player is PlayerEntity { WarpTo: not null };
 

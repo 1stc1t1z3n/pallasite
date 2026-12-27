@@ -7,4 +7,6 @@ Colours, brackets and comments for `*.quest`, and the faults of `--check-quests`
 3. Copy `tasks.json` from here to a folder `.vscode` in it. Where the game server is a program of its own, write `Pallasite.Game` in it.
 4. `Ctrl+Shift+B` checks the quests. Do it again after a change: the red lines are of the last check.
 
+The task needs a server newer than 0.2.0, the first that reads `.quest` files: `Pallasite.Single` 0.2.0 does not have `--check-quests`, so the task ends with nothing checked. `Pallasite.Single --version` says which one you have. The colours need no server.
+
 How to write a quest: [writing-quests.md](../../docs/docs/Guides/writing-quests.md).

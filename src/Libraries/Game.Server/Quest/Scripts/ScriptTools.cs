@@ -192,7 +192,7 @@ internal static class ScriptTools
             if (step.BackName is not null) into.Append(c, $". {(pt ? "Depois voltar a" : "Then back to")} {Called(s.Names[step.BackName][0], MarkKind.Npc)}");
             into.Append('\n');
             foreach (var d in step.Drops)
-                into.Append(c, $"    {Called(d.Item, MarkKind.Item)}: {d.Percent}% {(pt ? "de" : "from")} {string.Join(pt ? " ou " : " or ", d.Monsters.Select(m => Called(m, MarkKind.Monster)))}\n");
+                into.Append(c, $"    {Called(d.Item, MarkKind.Item)}: {d.Percent}% {(pt ? "de" : "from")} {string.Join(pt ? " ou " : " or ", d.Monsters.Select(m => Called(m, MarkKind.Monster)))}{(d.Tradeable ? pt ? ", pode ser trocado" : ", can be traded" : "")}\n");
         }
 
         foreach (var pay in s.Pays) into.Append(c, $"  {(pay.Mark is null ? pt ? "Prémio" : "Prize" : (pt ? "Pago uma vez, " : "Paid once, ") + pay.Mark)}: {Prize(pay)}\n");

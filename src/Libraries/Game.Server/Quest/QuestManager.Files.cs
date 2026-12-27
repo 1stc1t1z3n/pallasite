@@ -118,6 +118,7 @@ internal sealed partial class QuestManager
     /// </summary>
     internal void ValidateDefinitions()
     {
+        WarnOfUnknownOff();
         var report = new ContentReport();
         var game = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value ?? new GameOptions();
         var options = game.Quests;
@@ -185,10 +186,18 @@ internal sealed partial class QuestManager
 
         Files.QuestCheck.ServerFlagClashes(_loaded, report);
         Files.QuestCheck.UseClashes(_loaded, report);
+        Files.QuestCheck.DropClashes(_loaded, report);
         Files.QuestCheck.LastingBonuses(_loaded, limits, report);
         if (!report.HasErrors) BindDrops();
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning)) _logger.LogWarning("quests: {Fault}", Describe(warning));
         if (report.HasErrors) throw Stop(report);
+    }
+
+    /// <summary>A name in <c>Game:Quests:Off</c> that is no quest's turns nothing off: the quest that was meant runs, so it is said</summary>
+    private void WarnOfUnknownOff()
+    {
+        foreach (var id in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Off ?? [])
+            if (!_quests.Values.Any(q => q.Id == id)) _logger.LogWarning("Game:Quests:Off names '{Id}', which is the id of no quest of this server: it turns nothing off", id);
     }
 
     /// <summary>
@@ -203,11 +212,11 @@ internal sealed partial class QuestManager
         {
             for (var i = 0; i < d.Script.Steps[s].Drops.Count; i++)
             {
-                var item = d.Script.Steps[s].Drops[i].Item;
+                var (item, tradeable) = (d.Script.Steps[s].Drops[i].Item, d.Script.Steps[s].Drops[i].Tradeable);
                 var why = sold.Contains(item) ? "is sold by a shop"
                     : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
                     : others.Contains(item) ? "is the prize or the delivery of another quest" : null;
-                if (why is not null) own.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. A quest's drop is bound to its owner, so this would bind it for everybody.");
+                if (why is not null) own.Error(d.Source, d.PlaceOf($"/steps/{s}/drops/{i}/item"), QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. {QuestDefinitionChecks.WhyNotOrdinary(tradeable)}");
             }
         }
     }
@@ -215,13 +224,15 @@ internal sealed partial class QuestManager
     /// <summary>
     /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
     /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound.
-    /// It must stay: the "up to" of a drop counts what he carries, so with an item that could be given away or stored a quest would drop it without an end
+    /// The "up to" of a drop counts what he carries: with an item that can be given away or stored, a quest drops it without an end. So a drop is bound unless
+    /// its script says <c>tradeable</c>: then the item keeps the flags of the table, and the chance is all that holds it back. The flags are the item's, for every
+    /// quest, so two drops of one item say the same (<see cref="Files.QuestCheck.DropClashes"/>)
     /// </summary>
     private void BindDrops()
     {
         var items = _serviceProvider.GetService<IItemManager>();
         var bound = new List<uint>();
-        foreach (var item in _loaded.SelectMany(d => d.Script.Steps).SelectMany(s => s.Drops).Select(x => x.Item).Distinct())
+        foreach (var item in _loaded.SelectMany(d => d.Script.Steps).SelectMany(s => s.Drops).Where(x => !x.Tradeable).Select(x => x.Item).Distinct())
         {
             if (items?.GetItem(item) is not { } proto) continue;
             proto.AntiFlags |= QuestDefinitionChecks.QuestPropertyMask;

@@ -20,9 +20,11 @@ The following configuration providers are supported by default
 * _hardcoded configs in the app (see default value)_
 * `appsettings.json`: `{"Section":{"SomeKey": "SOME_VALUE"}}`, `{"Section:SomeKey": "SomeValue"}`
 * Environment: `SECTION__SOME_KEY=SOME_VALUE`
-* Command Line: `--SECTION:SOME_KEY SOME_VALUE`, `--SECTION:SOME_KEY=SOME_VALUE`
+* Command Line: `--SECTION:SOME_KEY SOME_VALUE`, `--SECTION:SOME_KEY=SOME_VALUE`. An option without a section that the server does not know, such as a misspelt `--check-quests`, is refused: nothing starts, and the options there are get listed (`--help` lists them too)
 
 The order is important. The providers are applied on after another. The last is the most important overriding all previous providers. It is not possible to remove configuration from previous providers as of now.
+
+Passwords and other secrets belong in environment variables, not on the command line, where other programs on the machine can read them.
 
 The following examples are equivalent
 

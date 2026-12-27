@@ -43,6 +43,10 @@
     "words": {
       "patterns": [
         {
+          "name": "support.constant.pallasite-quest",
+          "match": "(?<=\\bbonus )(?:life|mana|life_percent|mana_percent|vitality|intelligence|strength|dexterity|attack|defence|magic_attack|magic_defence|attack_speed|move_speed|cast_speed|critical|piercing|skill_damage|hit_damage|against_players|against_monsters|against_warriors|against_ninjas|against_suras|against_shamans|resist_warriors|resist_ninjas|resist_suras|resist_shamans|resist_swords|resist_two_handed|resist_daggers|resist_bells|resist_fans|resist_arrows|resist_magic|resist_hits)\\b"
+        },
+        {
           "name": "keyword.control.pallasite-quest",
           "match": "\\b(?:accept|again|and|choose|else|finish|go|if|in|input|is|not|on|open|option|or|otherwise|page|pay|refuse|refused|stop|talk|tell|together|when)\\b"
         },
@@ -60,7 +64,7 @@
         },
         {
           "name": "keyword.other.pallasite-quest",
-          "match": "\\b(?:above|account|after|alignment|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|shared|skill|skill_grade|skill_path|time|to|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
+          "match": "\\b(?:above|account|after|alignment|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|shared|skill|skill_grade|skill_path|time|to|tradeable|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
         }
       ]
     },

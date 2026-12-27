@@ -4,7 +4,7 @@ using Pallasite.Game.Quest.Scripts;
 namespace Pallasite.Game.Quest.Files;
 
 /// <summary>Monsters that drop an item for the player who is in the step</summary>
-internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max);
+internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max, bool Tradeable = false);
 
 internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string[] After, bool Daily);
 

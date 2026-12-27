@@ -64,6 +64,7 @@ internal sealed class QuestPlay : IDisposable
     private readonly Dictionary<string, QuestPlace> _places;
     private bool _borrowed; // the services belong to the play this one came from
 
+    internal IServiceProvider Services => _services;
     public Dice Dice { get; }
     public ScriptDefinition Script { get; }
 
@@ -129,6 +130,7 @@ internal sealed class QuestPlay : IDisposable
             .AddSingleton<IItemRepository, NoItems>()
             .RemoveAll<StackExchange.Redis.IConnectionMultiplexer>() // a server on this machine keeps its cache: what is taken here is in memory
             .AddKeyedSingleton<IRedisStore, InMemoryRedisStore>(CacheStoreType.SHARED).AddKeyedSingleton<IRedisStore, InMemoryRedisStore>(CacheStoreType.SERVER)
+            .RemoveAll<IDeleteCodeChecker>().RemoveAll<ISanctionService>().RemoveAll<IAccountLanguageWriter>().RemoveAll<IHttpClientFactory>() // nor is the auth server of the realm's settings asked anything
             .Replace(ServiceDescriptor.Singleton<TimeProvider>(clock))
             .Replace(ServiceDescriptor.Singleton<IFileProvider>(_ => new PlayFiles(folder, id, options.Data)))
             .Configure<GameOptions>(o =>
@@ -219,6 +221,8 @@ internal sealed class QuestPlay : IDisposable
 
     public Dictionary<uint, int> Bag => _player.Inventory.Items.GroupBy(i => i.ItemId).ToDictionary(g => g.Key, g => g.Sum(i => i.Count));
 
+    public (Dictionary<uint, int> Bag, uint Yang, uint Experience, byte Level, byte Horse) Holds => (Bag, _player.Player.Gold, _player.Player.Experience, _player.Player.Level, _player.Player.HorseLevel);
+
     public IEnumerable<string> Panel() => Quest.Panel();
 
     /// <summary>A saved name as the script writes its value</summary>
@@ -271,14 +275,23 @@ internal sealed class QuestPlay : IDisposable
         if (!Script.Names.TryGetValue(monster, out var numbers)) numbers = Number(monster) is { } given ? [given] : [];
         if (numbers.Length == 0) return NoName(monster);
         if (Missing(_services, numbers) is { } missing) return missing;
+        var (fell, left) = (new List<ItemInstance>(), false);
         for (var i = 0; i < count; i++)
         {
             var asked = Array.Find(numbers, n => Quest.Asks(new QuestEventArgs(QuestEventKind.Kill, n)) is not null);
             var victim = Quietly(() => Monster(asked == 0 ? numbers[0] : asked));
             _player.RaiseKillToQuests(victim);
-            foreach (var drop in _player.RollQuestDrops(victim) ?? []) Follow(_player.GrantAsync(new PlayerEntity.Grant([drop])));
+            foreach (var drop in _player.RollQuestDrops(victim) ?? [])
+            {
+                fell.Add(new ItemInstance { ItemId = drop.ItemId, Count = drop.Count }); // a stack takes the one that joins it
+                var granted = _player.GrantAsync(new PlayerEntity.Grant([drop]));
+                Follow(granted);
+                if (!granted.IsCompletedSuccessfully || !granted.Result.Done) left = true;
+            }
         }
 
+        foreach (var kind in fell.GroupBy(d => d.ItemId)) _say($"[drop] {QuestPlayTool.NameOf(Script, kind.Key)} {kind.Sum(d => d.Count)}{(Script.Steps.Any(s => s.Drops.Any(d => d.Item == kind.Key && d.Tradeable)) ? ", which he may trade" : "")}");
+        if (left) _say("[drop] his bag is full: what did not fit stays on the ground");
         return null;
     }
 
@@ -308,17 +321,27 @@ internal sealed class QuestPlay : IDisposable
         return null;
     }
 
-    public void FillBag()
+    /// <param name="free">The places that stay free</param>
+    public string? FillBag(int free = 0)
     {
-        // one of a kind that joins no other, in every place that is left
-        while (_player.Bag.HasFreeSlotFor(Junk()) && _player.Bag.TryPlaceFirstFree(Junk())) { }
+        // one of a kind that joins no other and that the script does not know, in every place that is left
+        var junk = _services.GetRequiredService<IItemManager>() is ItemManager realm
+            ? realm.Items.Where(i => i.Size == 1 && !Script.Names.Values.Any(n => n.Contains(i.Id))).OrderBy(i => (i.Flags & Inventory.StackableFlag) != 0).FirstOrDefault()?.Id : MadeUp.Junk;
+        if (junk is not { } filler) return "the bag cannot be filled: the data has no item that takes one place and is none of the script's";
+        EmptyBag([filler]);
+        var placed = new Stack<ItemInstance>();
+        for (var item = New(); _player.Bag.TryPlaceFirstFree(item); item = New()) placed.Push(item);
+        if (placed.Count < free) return $"only {placed.Count} places of his bag are free";
+        for (; free > 0; free--) _player.Inventory.RemoveItem(placed.Pop());
+        return null;
 
-        static ItemInstance Junk() => new() { ItemId = MadeUp.Junk, Count = 1 };
+        ItemInstance New() => new() { ItemId = filler, Count = 1 };
     }
 
-    public void EmptyBag()
+    /// <param name="of">Only of these; null: of everything</param>
+    public void EmptyBag(uint[]? of = null)
     {
-        foreach (var item in _player.Inventory.Items.ToArray()) _player.Inventory.RemoveItem(item);
+        foreach (var item in _player.Inventory.Items.Where(i => of?.Contains(i.ItemId) != false).ToArray()) _player.Inventory.RemoveItem(item);
     }
 
     public string? Wear(string item)
@@ -397,6 +420,9 @@ internal sealed class QuestPlay : IDisposable
         _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.LevelUp, level));
     }
 
+    /// <summary>The server puts him somewhere else</summary>
+    public void Place() => _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Placed));
+
     public void SetMap(string name) => _map.Name = name;
 
     /// <summary>He walks away from whoever he talks to, with the window open</summary>
@@ -438,12 +464,14 @@ internal sealed class QuestPlay : IDisposable
     }
 
     /// <summary>His quests are made anew from what was saved, as at each login</summary>
-    public void ComeIn(IReadOnlyCollection<QuestStateData> saved)
+    /// <param name="playing">He was not away: a step that ends when he leaves the game goes on, and he is in the saddle if he was</param>
+    public void ComeIn(IReadOnlyCollection<QuestStateData> saved, bool playing = false)
     {
         _away = null;
         _player.Quests.Clear();
         _player.QuestListens = 0;
         _services.GetRequiredService<IQuestManager>().InitializePlayer(_player, saved);
+        if (playing) Quest.PlaysOn();
         foreach (var other in saved.Where(s => s.QuestId != Script.Id)) Finished(other.QuestId);
         _player.SendQuestLetters();
         _player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Login));

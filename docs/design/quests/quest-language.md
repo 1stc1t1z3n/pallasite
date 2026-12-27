@@ -145,7 +145,7 @@ step hunt was wolves_hunt { ... }
 | `back to captain "..." \| "..."` | Once all goals are done: the last line of the panel and the arrow |
 | `letter "..." \| "..."` | What a click on the quest page says in this step |
 | `note "..." \| "..." if now < ready_at` | A line of the panel that is there while something is so |
-| `drop claw from tiger, boar 20% up to 5` | Falls only for this player, in this step, while he holds fewer. The item is bound to him |
+| `drop claw from tiger, boar 20% up to 5` | Falls only for this player, in this step, while he holds fewer. The item is bound to him, unless the line ends in `tradeable` |
 | `limit 10 minutes "Tempo" \| "Time" { ... }` | A time limit with its clock in the quest page. Saved as a moment: a relog does not stop it. The block runs when it ends |
 | `on <event> { }` | `talk npc`, `hand item to npc` (dragged onto the person; nothing is taken but what the event takes), `arrive place`, `kill monster`, `use item`, `login`, `level up`, `path chosen`, `lost boss`, `done`, and what ends a ride: `dismount`, `placed` (the server put him somewhere, a map change included), `logout`. Several with `or`: `on talk woman or talk smith` |
 | `steps hunt, road { on done { } }` | The same events for several steps. Only `on` blocks, and a step's own one of the same kind is a fault, never a silent choice |
@@ -318,7 +318,7 @@ A shipped quest that names what a realm does not have is left out with one line 
   > relog
   ```
 
-  `help` lists the commands; `back` takes the last one back. `--commands <file>` reads them from a file, where `expect <text>` makes a cheap test of a quest, and `--all-ways` walks every option and both ends of every draw from every state it reaches and prints the talks: what a proof-reader wants. It stops, and says so, at 500 states or 5,000 ways.
+  `help` lists the commands; `back` takes the last one back. `--commands <file>` reads them from a file, where `expect <text>` makes a cheap test of a quest, and `--all-ways` walks every option and both ends of every draw from every state it reaches and prints the talks: what a proof-reader wants. It names the steps it never came to and ends with 1, but for those that a `skip` in the file of `--commands` names. It stops, and says so, at 500 states or 5,000 ways.
 - **VS Code** (built): `tools/vscode-quests`, a grammar file for the colours, brackets and comments, plus a task that runs the check, so that faults are red lines and entries of the Problems list. No language server.
 - **Reload without a restart** is possible, with rules, and comes last: `/questreload` (staff) reads and checks the folder off the tick; any fault and nothing changes. Then, between two ticks, it changes a quest **only if no online player is in it or talking**, and lists those it did not. A player who is offline reads the new version at his login, exactly as after a restart. What binds items for the whole server (a new `drop`) still needs a restart.
 
