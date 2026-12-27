@@ -268,6 +268,49 @@ The first floor is the guard's map itself (`entry.map`, or `map`), an ordinary o
 
 Without the field the guard makes the copy at once, as today.
 
+## 2b. For two short group bosses (27 Dec 2026)
+
+Two classic bosses ([Dragon's Temple](https://en-wiki.metin2.gameforge.com/index.php/Dragon%27s_Temple), [Spider Queen's Nest](https://en-wiki.metin2.gameforge.com/index.php/Spider_Queen%27s_Nest)) need little that the tower did not.
+
+**There already:** at least N players (`entry.minPlayers`); an hour or 20 minutes (`timeLimitSeconds`); stones that come back from time to time (`backAfterSeconds` on their spawn line, with `limitSeconds`; `noDrops` if they should leave nothing); a thing that calls a second boss, only in that copy and once (a phase whose `keys` fall from the first boss and that ends by `until.used` without `on`; the next phase spawns the second boss: the key is a cell in memory, ends with its phase and never leaves the copy).
+
+**Missing:** P13, P14, P15.
+
+### P13. A thing taken at the entry
+
+`"entry": { ..., "takes": { "item": 1, "count": 5, "from": "each" } }`, `from` is `each` (every member) or `leader` (the leader alone), `count` 1 to 200.
+- Asked with the other rules of the entry, so also again after the party's yes. The first who has not got it is named and nobody goes.
+- Taken only when the party goes up, in the same tick and in one write: all or nothing with the entry. Only free stacks of the bag count (not worn, not in a trade, a shop or the sash window, not expired).
+- Nothing is given back after that: not at a death, a lost connection, leaving, a lost run or a server that stops. Coming back to the copy asks nothing again.
+- Not with `sharedFloor`.
+
+### P14. Once in so many hours
+
+`"entry": { ..., "everyHours": 24 }` (1 to 168), for each character, counted from the moment it goes up; the daily limit of the prize (`prize.perDay`) stays as it is and is another thing.
+- Saved with the character (the quest `dungeon`), in the same write as P13. Files with the same `prize.countsAs` share the wait.
+- Leaving, dying, a lost connection or a lost run do not give it back; coming back to the copy is not a new entry. A member who is waiting is named with the time left, and nobody goes.
+- Not with `sharedFloor`.
+
+### P15. A boss that its stones and eggs hold up
+
+On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
+
+```json
+"bossAids": [
+  { "monster": 1, "shields": true },
+  { "monster": 2, "lifeBackPercent": 2 },
+  { "monster": 3, "damagePercent": 10 },
+  { "monster": 4, "fallen": true, "defencePercent": -15, "damagePercent": 10 }
+]
+```
+
+`monster` is one that a `spawn` line of the phase puts (not the boss). Each effect counts once for every one of them **standing**, or, with `"fallen": true`, for every one the phase puts that is **not** standing (broken eggs; one that comes back counts as standing again).
+- `shields`: while one stands, a blow does nothing to the boss (it reads as a block, and the boss still turns on who hit).
+- `lifeBackPercent` (1 to 20): that share of his whole life, every 5 seconds.
+- `defencePercent` (-100 to 90): he takes that much less damage (below zero, more). Together never below a tenth nor above three times.
+- `damagePercent` (-50 to 200): his blows do that much more. Together never below a tenth nor above five times.
+- Asked at each blow from the monsters that are in the copy at that moment: nothing is counted and kept, so it cannot go wrong when one is removed, comes back or stands up again. Deaths and departures of players change nothing.
+
 ## 3. Words of the quest language?
 
 **Not of quests.** The page of the quest language keeps waves, floors and keys of a dungeon in the engine, and that holds: a quest belongs to one player, a dungeon to a party. No new word for quests is needed: a quest asks for a kill inside a dungeon with the `kill` it has.
