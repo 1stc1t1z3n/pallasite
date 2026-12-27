@@ -1,7 +1,12 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.World;
+using Pallasite.Game;
 using Pallasite.Game.Alchemist;
 using Xunit;
 
@@ -103,5 +108,23 @@ public sealed class AlchemistRulesTests
 
         // 1000 yang over the 1.24 fragments a piece of the first band gives on average
         warned.Should().Equal((7u, 1u, 806L));
+    }
+
+    [Theory]
+    [InlineData(false, true, 4, "fragment")]
+    [InlineData(true, false, 4, "NPC")]
+    [InlineData(true, true, 0, "stack")] // the fragment does not stack
+    public void AFragmentOrAPersonThatTheTablesDoNotHave_StopsTheStart(bool fragment, bool person, int flags, string says)
+    {
+        var items = Substitute.For<IItemManager>();
+        items.GetItem(27500u).Returns(fragment ? new ItemData { Id = 27500, Flags = (uint)flags } : null);
+        var monsters = Substitute.For<IMonsterManager>();
+        monsters.GetMonster(9001).Returns(person ? new MonsterData { Id = 9001 } : null);
+        var service = new AlchemistService(NullLogger<AlchemistService>.Instance, Substitute.For<IFileProvider>(), items);
+        service.Set(File());
+
+        var validating = () => service.Validate(monsters, []);
+
+        validating.Should().Throw<FatalLoadException>().WithMessage($"*{says}*");
     }
 }
