@@ -202,7 +202,7 @@ internal static class ScriptTools
         string Said(ScriptText t) => t.ByClass is { } classes ? Case(classes, ScriptCompiler.ClassNames)
             : t.ByKingdom is { } kingdoms ? Case(kingdoms, ScriptCompiler.KingdomCases)
             : Words(t.Key, [.. t.Args.Select(a => a.Text is { } inner ? Said(inner) : a.Levels is { } levels
-                ? "(" + string.Join(" / ", levels.Select(l => $"[{(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até {l.Max}" : $"to {l.Max}")}] {Hunted(l)}")) + ")" : a.Item is { } items ? string.Join("/", items.Distinct().Select(i => named.NameOf(MarkKind.Item, i.ToString(CultureInfo.InvariantCulture)))) : $"<{a.Name}>")]);
+                ? "(" + string.Join(" / ", levels.Select(l => $"[{(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até {l.Max}" : $"to {l.Max}")}] {Hunted(l)}")) + ")" : a.Item is { } items ? string.Join("/", items.Distinct().Select(i => named.NameOf(MarkKind.Item, i.ToString(CultureInfo.InvariantCulture)))) : a.Words is { } words ? $"<{words.One}|{words.Many}>" : $"<{a.Name}>")]);
         string Person(uint vnum) => names.NameOf(MarkKind.Npc, vnum.ToString(CultureInfo.InvariantCulture)) is { } called ? $"{vnum} ({called})" : $"{vnum}";
         void Line(int deep, string text) => into.Append(' ', 2 * deep).Append(text).Append('\n');
         string Asked(int line) => line >= 1 && line <= lines.Length ? lines[line - 1].Trim().TrimStart('}').TrimEnd('{').Trim() : "if";
