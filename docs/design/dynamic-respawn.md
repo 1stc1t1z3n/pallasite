@@ -32,16 +32,16 @@ A copy of a map (a dungeon) has its own counters and starts at nothing. The retr
 The settings are in `docs/docs/Configuration/game.md`, section `Game:Respawn`: on or off (off by default), the lowest factor, and a list by map
 that switches it off or gives it another factor. They are checked at the start.
 
-## The classic clock (Game:Respawn:Classic, off by default)
+## The classic clock (Game:Respawn:Classic, on by default)
 
-The respawn above brings a group back when all of it is dead. The classic game does not: each place with a time has a clock of its own that fires
+The respawn above (with `Classic` off) brings a group back when all of it is dead. The classic game does not: each place with a time has a clock of its own that fires
 every `time` seconds of its data, counted from its own start, and at a turn fills what is missing.
 
 - A group is missing once the body of the leader it came with is removed (not "the first one alive"): its followers may stand on. At a turn the old
   group joins the place's leaderless ones and a new group comes.
-- The limit: a place does not fill while the monsters left there without a leader number `MaxLeaderlessGroups` (default 2; `0` is no limit but for a ceiling of 10) times its
-  largest group or more. With only leaders killed for an hour the ground stops near 2 to 2.5 times its normal count (a test with a group of 4 ends at
-  8 to 10), not at one group an interval.
+- The limit: a place does not fill while the monsters left there without a leader number `MaxLeaderlessGroups` times its largest group or more. It is off
+  by default (`0`). What always holds is a technical ceiling of 10 largest groups, so a ground cannot grow without end. With the limit at 2 and only
+  leaders killed for an hour, the ground stops near 2 to 2.5 times its normal count.
 - The clocks start within 16 s of the start of the map, so the places fire in step. `SpreadClocks` makes the first turn of each place a random moment
   of its own time (the map's seeded random), so the map fills evenly.
 - It ignores the dynamic respawn (`_dynamicMinFactor` is 0 and nothing is counted); with both on the start warns once.
