@@ -87,6 +87,10 @@ public static partial class Texts
             "Fecha primeiro a tua loja: nada foi gasto.",
             "Close your shop first: nothing was used up.");
 
+        public static readonly Text NoUseAlone = new("items.no-use-alone",
+            "Este item não se usa sozinho: nada foi gasto.",
+            "This item has no use on its own: nothing was used up.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");

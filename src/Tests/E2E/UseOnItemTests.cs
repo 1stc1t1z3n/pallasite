@@ -13,6 +13,25 @@ namespace E2E;
 public sealed class UseOnItemTests
 {
     [Fact]
+    public async Task ADoubleClickOnAnItemWithNoUse_SaysSoAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("clica", "Clica", ct);
+        await using var __ = bot;
+        var player = (PlayerEntity)server.Player("Clica");
+        var material = await server.GiveItemAsync(player, TestServer.PlainMaterial);
+
+        var said = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Items.NoUseAlone.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = material.Window, Position = (ushort)material.Position }, ct);
+        await said;
+
+        await server.OnTheTickAsync(() => player.Inventory.Items.Should().Contain(material));
+        material.Count.Should().Be(1);
+    }
+
+    [Fact]
     public async Task ADragThatDoesNothing_SaysWhy_AndSpendsNothingAsync()
     {
         var ct = TestContext.Current.CancellationToken;

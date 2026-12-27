@@ -27,7 +27,7 @@ public sealed class QuestScriptTests
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var page = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "design", "quests", "writing-quests.md")).ReplaceLineEndings("\n");
+        var page = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "writing-quests.md")).ReplaceLineEndings("\n");
         return page.Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)]).Single(s => s.Contains($"\nquest {id} ", StringComparison.Ordinal));
     }
 

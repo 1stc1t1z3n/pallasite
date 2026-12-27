@@ -105,6 +105,7 @@ public static class ServiceExtensions
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.Marriage.IsValid, Marriages.MarriageOptions.Error)
+            .Validate(o => o.Quiz.IsValid, Quiz.QuizOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             // a fee nobody can hold could never be paid, and the charge works it out as an int
             .Validate(o => o.Guild.CreateFee < YangLimit.Max, $"Game:Guild:CreateFee must be below {YangLimit.Max} (the most yang a character holds)")
@@ -213,6 +214,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Marriages.MarriageService>();
+        services.AddSingleton<Quiz.QuizService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Quiz.QuizService>());
         services.AddSingleton<Market.MarketIndex>();
         services.AddSingleton<Market.MarketService>();
         // the market's database work runs on the pool: a request starts on the tick (the first wait of a provider, and the rows into objects, would too)

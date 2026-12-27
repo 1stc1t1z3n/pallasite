@@ -5,6 +5,7 @@ using Pallasite.Game;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Packets;
 using Xunit;
 
 namespace Game.Tests;
@@ -52,6 +53,25 @@ public partial class ItemDropPersistenceTests
         await OfferAsync(_player, weapon, 0);
 
         await AssertRefusedAsync(used, weapon, Texts.Items.ItemInUse);
+    }
+
+    [Theory]
+    [InlineData(5, true)] // a material
+    [InlineData(6, false)] // special items, tools and lottery tickets stay silent
+    [InlineData(7, false)]
+    [InlineData(8, false)]
+    public async Task ADoubleClickOnAnItemWithNoUse_SaysSoByTypeAsync(byte type, bool says)
+    {
+        const uint plain = 27030;
+        Spawned();
+        _itemManager.GetItem(plain).Returns(new ItemData { Id = plain, Size = 1, Type = type });
+        var used = await GiveAsync(plain);
+        _connection.ClearReceivedCalls();
+
+        await UseAsync(used);
+
+        (SentTo<ChatOutcoming>(_player).Length > 0).Should().Be(says);
+        used.Count.Should().Be(1);
     }
 
     [Fact]

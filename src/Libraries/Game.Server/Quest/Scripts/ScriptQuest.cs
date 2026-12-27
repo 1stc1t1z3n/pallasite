@@ -709,7 +709,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>The players of the map read it, each in his language; what comes within a minute of the last one of this quest there is not said again</summary>
     private void Ring(ScriptText notice, ScriptRun run)
     {
-        if (Player is not PlayerEntity { Map: { } map, ServerFlags: { } flags } p || !flags.Allow($"notice:{script.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
+        if (Files is null || Player is not PlayerEntity { Map: { } map, ServerFlags: { } flags } p || !flags.Allow($"notice:{script.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
         foreach (var entity in map.Entities) if (entity is PlayerEntity one) one.SendChatNotice(ReadIn(one.Language, notice, run, QuestTexts.NoticeMax));
     }
 }

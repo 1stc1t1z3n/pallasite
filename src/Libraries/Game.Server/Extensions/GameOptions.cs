@@ -112,6 +112,9 @@ public class GameOptions
     /// <summary>Marriage (docs/design/marriage.md)</summary>
     public Marriages.MarriageOptions Marriage { get; set; } = new();
 
+    /// <summary>The quiz event (docs/design/quiz-event.md)</summary>
+    public Quiz.QuizOptions Quiz { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
