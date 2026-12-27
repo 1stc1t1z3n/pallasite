@@ -113,6 +113,9 @@ The short name in the Source column is a link to the page.
 | Soul stones: alignment cost | 1,000 at G1, +500 each step to 5,500; double when negative; a failure takes a third to a half | [soul] | `S/Quest/GrandMasterQuest.cs:197` | `GrandMasterReadTests`, `E2E/GrandMasterTests` (G1) | PROVEN |
 | Soul stones: chance by grade | 1 in 3, 3, 5, 5, 7, 7, 10, 10, 10, 20; not before 1, 1, 1, 2, 2, 3, 3, 4, 5, 6 readings; certain after 5, 7, 9, 11, 13, 15, 20, 25, 30, 35 | no public source | `S/Skills/PlayerSkills.cs:988` | `GrandMasterReadTests` | CONFIRMED |
 | Soul stones: wait | 8 to 12 hours | [soul] | `S/Skills/PlayerSkills.cs:1037` | `GrandMasterReadTests` | PROVEN |
+| Fear | plain hits and arrows on the holder do 2, 15, 24 and 37 % less at level 1, M1, G1 and P, and arrows miss by as much; skills are not touched; aggressive monsters of his level or lower leave him alone | [fear] | the same, times the skill power factor (1 % at level 1); which bit of a monster's immunity flags is terror has no public source; `Game:Battle:FearPercent`; `docs/design/berserk-fear.md` | `StanceRulesTests.FearBySkillLevel`, `AggressiveMonsterTests`, `E2E/StanceSkillTests` | PROVEN |
+| Berserk: damage received | plain hits and arrows on the user do about 1, 10, 20 and 30 % more at level 1, M1, G1 and P | [berserk] | 25 % times the skill power factor: 1, 12, 20 and 31 %; `Game:Battle:BerserkDamageTakenPercent` | `StanceRulesTests.BerserkBySkillLevel`, `E2E/StanceSkillTests` | PROVEN |
+| Blessing | less physical damage taken | [blessing] | the row's `RESIST_NORMAL`, on plain hits and shots, once | `E2E/StanceSkillTests` | TESTED |
 | Skill power by level | not sure (the international 5, 50, 82, 125 % is a memory, not a reading) | - | a fixed table; `S/Skills/SkillFormula.cs:79` | `SkillFormulaTests.ClassSkillKFollowsPowerTable` | UNKNOWN |
 | Magic attack and magic defence of a player | 2 x level + 2 x INT; level + (3 INT + VIT) / 3 + half the armour; shown in the character window, not used in the damage | no public source | worked out for the window, no damage reads them; `S/World/Entities/PlayerEntity.cs` | `EquipmentBonusTests` | TESTED |
 | Cost, cooldown, duration and strength of each skill | tables of today's game, at level 105 | [aura] | from the operator's data files | `SkillFormulaTests`, `CommandTests` | TESTED |
@@ -348,6 +351,9 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
+[fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
+[berserk]: https://de-wiki.metin2.gameforge.com/index.php/Kampfrausch
+[blessing]: https://en-wiki.metin2.gameforge.com/index.php/Blessing
 [emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
