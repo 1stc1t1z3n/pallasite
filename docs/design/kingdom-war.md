@@ -121,6 +121,9 @@ The command ends with an error if a bot misses a step or the server logs one. Th
 directly (no walk to the Battle Administrator, no key); the fight and the warps are the client's packets. A small run (`--bots 30`) shows that it
 works and says nothing about the 300.
 
+**Which way each number leans.** Heavier than a real war: the three gates open at once, and everybody stands in one view. Lighter: the fight is Sword Spin
+only, with a small fixed hit, so its bytes and its tick are the least that a fight with every class's skills costs. A `fight` row near the limit is a no.
+
 ## 4. Later forms, off and not designed
 
 - Several level bands, one war each; points for places over a season, with prizes.
