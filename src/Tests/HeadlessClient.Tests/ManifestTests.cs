@@ -47,6 +47,17 @@ public sealed class ManifestTests : IDisposable
     }
 
     [Fact]
+    public void ASignedManifestOfMoreThan4MiB_IsOpened()
+    {
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Content));
+        var folder = "data/" + new string('d', 90) + "/";
+        var bytes = ManifestSigning.Serialize(Make(files: Enumerable.Range(0, 18_000).Select(i => new ManifestFile($"{folder}{i}.bin", hash, Content.Length))));
+        bytes.Length.Should().BeInRange((4 * 1024 * 1024) + 1, 5 * 1024 * 1024);
+        ManifestSigning.TryOpen(bytes, ManifestSigning.Sign(_root, bytes), [_root], Now, 0, null, out var opened).Should().Be(ManifestError.None);
+        opened!.Manifest.Files.Should().HaveCount(18_000);
+    }
+
+    [Fact]
     public void AManifestChangedByOneBit_IsRefused_BeforeItIsRead()
     {
         var bytes = ManifestSigning.Serialize(Make());
