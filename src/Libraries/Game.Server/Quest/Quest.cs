@@ -713,9 +713,10 @@ public abstract class Quest : IQuest
     protected Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null, Action? alongside = null, (string Flag, int Value)[]? flags = null) =>
         ExchangeAsync(from, to, reward, alongside, flags, null, 0);
 
-    /// <summary><see cref="CompleteAsync"/> that also takes: the stacks and the yang go in the same unit as the step and the reward, or nothing does</summary>
+    /// <summary><see cref="CompleteAsync"/> that also takes: the stacks and the yang go in the same unit as the step and the reward, or nothing does.
+    /// <paramref name="horse"/>, above 0, is the level his horse has with it</summary>
     private protected async Task<QuestRewardResult> ExchangeAsync(string from, string to, QuestReward? reward, Action? alongside, (string Flag, int Value)[]? flags,
-        IReadOnlyList<(ItemInstance Item, byte Count)>? takes, uint cost)
+        IReadOnlyList<(ItemInstance Item, byte Count)>? takes, uint cost, byte horse = 0)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -753,15 +754,24 @@ public abstract class Quest : IQuest
         // One grant (PlayerEntity.GrantAsync): the items staged in memory first (the biggest first, the stacks of their kind first), then one
         // unit with the state step, the items, the yang and the experience. Once the commit was asked for, a refusal (dead letter, stopped
         // queue, superseded session) ends the session at once, before the throw reaches here (PlayerEntity.OnDeadLettered closes the
-        // connection and nothing of the player is written again), so the state that stays ahead of the database in memory is never saved
-        // nor shown; the bag, the yang and the experience are taken back by the grant anyway.
+        // connection and nothing of the player is written again), and what is in memory is put back: the bag, the
+        // yang and the experience by the grant, the state and the horse by the Undo below.
+        var before = (State.Name, Flags: State.Flags.ToArray());
+        var data = player.Player;
+        var stable = (data.HorseLevel, data.HorseHealth, data.HorseStamina, data.HorseOutSince, data.HorseStaminaAt, data.HorseOutMs);
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await player.GrantAsync(new PlayerEntity.Grant(items, reward.Gold, reward.Experience, InUnit: () =>
         {
             if (flags is null) State.SetName(to);
             else State.TryTransition(from, to, flags);
             alongside?.Invoke(); // the flags of the step: in the same unit as the state
+            if (horse > 0) player.SetHorseData(horse); // he gets off, with its packets, after the write
+        }, Undo: () =>
+        {
+            if (horse > 0) (data.HorseLevel, data.HorseHealth, data.HorseStamina, data.HorseOutSince, data.HorseStaminaAt, data.HorseOutMs) = stable;
+            State.TryTransition(State.Name, before.Name, [.. State.Flags.Keys.Select(k => (k, 0)).Where(f => !before.Flags.Any(b => b.Key == f.k)), .. before.Flags.Select(b => (b.Key, b.Value))]);
         }, Takes: takes, Cost: cost)); // State: queued by its own hook, it joins the unit
+        if (horse > 0 && granted.Done) player.GiveHorse(horse);
         return granted.Outcome switch
         {
             PlayerEntity.GrantOutcome.NoSpace => QuestRewardResult.NoSpace,

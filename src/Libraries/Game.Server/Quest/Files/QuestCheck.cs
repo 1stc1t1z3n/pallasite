@@ -246,6 +246,9 @@ public static class QuestCheck
                 if (!byId.ContainsKey(after)) report.Warn(d.Source, d.PlaceOf("/start/after"), "unknown_quest", $"'after' names the quest '{after}', which is not a file in this folder (fine when it is a quest of the server's own).");
             }
 
+            foreach (var asked in d.Script?.Reads ?? [.. d.Start.After])
+                if (byId.TryGetValue(asked, out var never) && never.Script?.Repeats == true) report.Warn(d.Source, d.PlaceOf("/start/after"), "never_reached", $"the quest '{asked}' 'repeats', so it is never done: whoever waits for that waits for ever.");
+
             if (Reaches(d, d, byId, [])) report.Error(d.Source, d.PlaceOf("/start/after"), "circular_after", "The quests that come after each other make a circle.");
         }
 

@@ -65,7 +65,7 @@ internal sealed partial class ScriptCompiler
         var entered = new HashSet<int>(first);
         var open = new Queue<int>(first);
         while (open.TryDequeue(out var i)) foreach (var n in next[i]) if (entered.Add(n)) open.Enqueue(n);
-        var ending = _steps.Where(x => EventsOf(x).Any(a => a is PayAct { Finishes: true })).Select(x => x.Index).ToHashSet();
+        var ending = _steps.Where(x => EventsOf(x).Any(a => a is PayAct { Finishes: true } or GoAct { Step: GoAct.Beginning })).Select(x => x.Index).ToHashSet();
         for (var grew = true; grew;)
         {
             grew = false;
@@ -78,6 +78,18 @@ internal sealed partial class ScriptCompiler
             if (!entered.Contains(step.Index)) Fault(at, "never_reached", $"no player ever enters the step '{step.Name}'. Add a 'go {step.Name}' where he should.");
             else if (!ending.Contains(step.Index))
                 Fault(at, "dead_end", next[step.Index].Count == 0 ? $"a player who enters the step '{step.Name}' can never leave it. Add a 'go' or a 'finish'." : $"from the step '{step.Name}' the quest can never end. Some way must lead to a 'finish'.");
+        }
+
+        if (s.Repeats)
+        {
+            foreach (var pay in _steps.SelectMany(EventsOf).OfType<PayAct>())
+            {
+                var why = pay.Mark is not null ? "'pay' pays once ever, and this quest 'repeats'. Pay in 'finish', or take 'repeats' out of 'start'."
+                    : pay.Reward.Yang > 0 || pay.Reward.Experience > 0 || pay.Reward.PercentOfMissing > 0 ? "a quest that 'repeats' gives no yang and no experience: he could do it all day long. Make it 'daily', or take the prize out."
+                    : (pay.Reward.Items.Length > 0 || pay.Horse > 0 || pay.NextHorse || pay.Adds.Length > 0) && pay.Takes.Length == 0 && pay.Cost == 0 ? "a quest that 'repeats' gives something only for something: write what he hands over, 'take 1 ...', in the same 'finish'."
+                    : null;
+                if (why is not null) Fault(pay.Line, 1, "repeats_prize", why);
+            }
         }
 
         var ways = new Dictionary<(int, string, int), int>();
@@ -103,7 +115,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>The longest way through the event of a person ("" is <c>on done</c>) of a step, with the steps it goes on to</summary>
     private int Way(int step, string person, int entered, Dictionary<(int, string, int), int> known)
     {
-        if (entered > MaxEntered) return 0;
+        if (step < 0 || entered > MaxEntered) return 0;
         if (known.TryGetValue((step, person, entered), out var way)) return way;
         var acts = person.Length == 0 ? _steps[step].Done : _steps[step].Talks.GetValueOrDefault(person);
         return known[(step, person, entered)] = acts is null ? 0 : Way(acts, person.Length == 0 ? null : person, entered, known);

@@ -353,6 +353,7 @@ internal sealed partial class ScriptCompiler
             return new ScriptArg((q, run) => run?.Get(name) ?? q.State.GetFlag(name), null);
         }
 
+        if (name == "horse_level") return new ScriptArg((q, _) => q.Player.Player.HorseLevel, null);
         if (_goals.TryGetValue(name, out var goal)) return new ScriptArg((q, run) => ScriptQuest.DoneOf(q, run, goal.Goal), null);
         throw Unknown(at with { Text = name }, _named.Keys.Concat(_saved.Keys).Concat(_goals.Keys), $"'{{{ContentText.Clean(name, 24)}}}': there is no text, variable or goal with this name.");
     }

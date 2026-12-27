@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The horse's levels are a script
+
+Breaking for configuration: `horse_tests.json` is no longer read. Its rides, hunts and big tests stand in `quests/horse_training.quest`, which the realm writes (`docs/docs/Guides/horse-training.md` has a whole script and says where each field went). The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. `HorseOptions.MedalItem` is removed and its key under `Game:Horse` is ignored, with a warning. What players have saved in the quest `horse_training` goes on. The keys `horse.train.*` of the server's own texts are gone: the lines stand in the script.
+
 ## The first horse's test is a script
 
 Breaking for configuration: `HorseOptions.FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are removed, and their keys under `Game:Horse` are ignored: the start logs a warning for each one that is set. The numbers stand in `quests/shipped/horse.quest`; a realm that wants others copies the file to `quests/horse.quest` and changes the copy. What players have saved in the quest `horse` goes on. The ticket, the revival and the horse's name are the quest class with the id `stable`: a realm that listed `horse` in `Game:Quests:Off` to close them lists `stable` as well.

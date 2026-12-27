@@ -207,8 +207,6 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             .Replace(new ServiceDescriptor(typeof(IFileProvider), _ => Substitute.For<IFileProvider>(),
                 ServiceLifetime.Singleton))
             .AddSingleton<EventSystem>()
-            .AddSingleton(new Pallasite.Game.Horse.HorseTestsService(Microsoft.Extensions.Logging.Abstractions.NullLogger<Pallasite.Game.Horse.HorseTestsService>.Instance,
-                Substitute.For<Microsoft.Extensions.FileProviders.IFileProvider>(), Substitute.For<IMonsterManager>()))
             .Replace(new ServiceDescriptor(typeof(IWorld), _ => _world, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _time, ServiceLifetime.Singleton))
             .AddSingleton<Pallasite.API.ISanctionService>(_sanctions)

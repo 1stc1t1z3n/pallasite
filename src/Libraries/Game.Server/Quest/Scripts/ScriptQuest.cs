@@ -52,6 +52,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     public override void Init()
     {
+        if (script.Repeats && State.Name is "done" or "rest") State.SetName(""); // it ended before the script said 'repeats'
         foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Append(script.From).Distinct(StringComparer.Ordinal))
             foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name));
 
@@ -91,6 +92,19 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private bool Warps => Player is PlayerEntity { WarpTo: not null };
 
     internal bool Rides => Player is PlayerEntity { MountVnum: not 0 };
+
+    /// <summary>The bars of his horse in percent, rounded up; 0 and 0 when he has none</summary>
+    internal (int Health, int Stamina) HorsePercent
+    {
+        get
+        {
+            if (Player is not PlayerEntity { Player.HorseLevel: > 0 and var level } p) return (0, 0);
+            var (health, stamina) = p.HorseBars;
+            return (Percent(health, HorseRules.MaxHealth(level)), Percent(stamina, HorseRules.Full));
+
+            static int Percent(int points, int full) => (points * 100 + full - 1) / full;
+        }
+    }
 
     private Task BrokenAsync(string what) => Step?.Broken.GetValueOrDefault(what) is { } acts ? EventAsync(acts) : Task.CompletedTask;
 
@@ -162,12 +176,15 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     // ---- places
 
-    private Dictionary<string, QuestPlace>? _spots; // the realm's, as they were when he came
+    private Dictionary<string, QuestPlace>? _spots; // by their names in the script: the realm's, and of his kingdom, as they were when he came
     private string?[]? _arrows; // the place each arrow of the quest was last sent for
 
     private void RegisterPlaces()
     {
-        _spots = (Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Quests.Places;
+        if ((Player as PlayerEntity)?.Services.GetService<IOptions<GameOptions>>()?.Value.Quests.Places is not { } realm) return;
+        _spots = new(StringComparer.Ordinal);
+        foreach (var place in script.Places)
+            if (ScriptDefinition.PlaceIn(place, (int)Player.Player.Empire) is { } name && realm.TryGetValue(name, out var found)) _spots[place] = found;
         uint id = 0;
         foreach (var step in script.Steps)
         {
@@ -175,13 +192,15 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             {
                 for (var i = 0; i < goal.Places.Length; i++)
                 {
-                    if (_spots?.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
+                    if (_spots.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
                     var which = i;
                     RegisterArrival(++id, at.Map, at.X, at.Y, at.Radius, () => ArrivedAsync(goal, which), () => ReferenceEquals(Step, step) && Lacks(goal, which) && (Rides || !goal.Mounted), notByPush: goal.Mounted);
                 }
             }
         }
     }
+
+    internal bool IsOnTheMapOf(string place) => _spots?.GetValueOrDefault(place) is { } at && Player.Map?.Name == at.Map;
 
     /// <summary>He still has to come to this place, and may do it now</summary>
     private bool Lacks(ScriptGoal goal, int which) => State.GetFlag(goal.Flag!) is var saved && (goal.InOrder ? saved == which : (saved & 1 << which) == 0);
@@ -327,7 +346,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         get
         {
-            if (State.Name.Length == 0) return Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
+            if (State.Name.Length == 0) return !script.Repeats && Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
             if (Step is not { } step) return null;
             foreach (var goal in step.Goals)
             {
@@ -492,7 +511,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
 
         run.Shows = QuestPageState.Offered;
-        if (await DoAsync(run, script.Offer) == Flow.End) return;
+        if (await DoAsync(run, script.Offer) == Flow.End)
+        {
+            run.Shows = QuestPageState.Running; // nothing is offered now: a page without the prize
+            return;
+        }
+
         Show(run, more: false);
         var answer = await ChoiceAsync(false, script.Accept is { } yes ? Read(yes, run) : Say(Texts.Quests.Accept), script.Refuse is { } no ? Read(no, run) : Say(Texts.Quests.NotNow));
         run.Shows = QuestPageState.Running;
@@ -537,7 +561,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
-    /// <summary>What the event changed, and the step it goes to with its goals at 0, as one change of the saved state. False: the player is not in the step any more</summary>
+    /// <summary>What the event changed, and the step (or the beginning) it goes to with its goals at 0, as one change of the saved state. False: the player is not in the step any more</summary>
     private bool Save(ScriptRun run, int goes = -1)
     {
         if (State.Name != run.At) return false;
@@ -547,12 +571,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             if (run.At is "" or "rest") BeginRound(run);
         }
 
-        if (goes < 0 && run.Pending.Count == 0) return true;
-        var to = goes < 0 ? run.At : script.Steps[goes].Name;
+        var back = goes == GoAct.Beginning;
+        if (goes < 0 && !back && run.Pending.Count == 0) return true;
+        var to = back ? "" : goes < 0 ? run.At : script.Steps[goes].Name;
         if (!State.TryTransition(run.At, to, Flags(run))) return false;
         run.Pending.Clear();
         run.At = to;
-        if (goes >= 0) ArmLimit();
+        if (goes >= 0 || back) ArmLimit();
         return true;
     }
 
@@ -618,7 +643,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>The monsters of this round; before it begins, the ones his level would choose now</summary>
     private string Hunted(ScriptLevel[] levels, ScriptRun? run, Language language)
     {
-        var begun = State.Name.Length > 0 && (!Resting || run?.Shows == QuestPageState.Ready);
+        var begun = run?.Shows == QuestPageState.Ready || State.Name.Length > 0 && !Resting;
         var entry = ScriptLevel.Of(levels, begun ? State.GetFlag("kind") : 0, Player.Player.Level);
         if (entry.Words is { } words) return ReadIn(language, words, run);
         var names = entry.Monsters.Select(m => NameOf(MarkKind.Monster, m)).ToArray();
@@ -746,8 +771,17 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return Flow.On;
     }
 
-    private void Set(ScriptRun run, SetAct set) =>
-        run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? (long)run.Get(set.Flag) + set.Value : set.FromNow ? (long)Now + set.Value : set.Value, set.Min, set.Max);
+    private void Set(ScriptRun run, SetAct set)
+    {
+        long value = set.Value;
+        if (set.Draw is var (low, high, unit) && Player is PlayerEntity p)
+        {
+            run.Rolled = true;
+            value = p.RollInclusive(low, high) * (long)unit;
+        }
+
+        run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? run.Get(set.Flag) + value : set.FromNow ? Now + value : value, set.Min, set.Max);
+    }
 
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -824,14 +858,17 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
 
         if (pay.Finishes && script.Rest is not null) run.Pending["day"] = (Player as PlayerEntity)?.QuestDay ?? 0;
-        var to = pay.Finishes ? script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
+        var to = pay.Finishes ? script.Repeats ? "" : script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
         var paidBefore = pay.Mark is { } old && State.GetFlag(old) != 0;
         if (pay.Mark is { } mark) run.Pending[mark] = 1;
         var takes = new List<(ItemInstance Item, byte Count)>();
         var hasAll = paidBefore || Gather(pay, takes); // chosen and taken in one step, with nothing waited for between them
-        var result = !hasAll ? QuestRewardResult.Unavailable
+        var (had, horse) = (Player.Player.HorseLevel, paidBefore ? (byte)0 : pay.NextHorse ? (byte)(Player.Player.HorseLevel + 1) : pay.Horse);
+        if (horse <= had) horse = 0; // he keeps the better one
+        var noHorse = !paidBefore && pay.NextHorse && had is 0 or >= HorseRules.MaxLevel;
+        var result = !hasAll || noHorse ? QuestRewardResult.Unavailable
             : YangLimit.Refuses(0, keeps) ? QuestRewardResult.TooMuchGold
-            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back), pay.Adds.Length == 0 && pay.Horse == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost);
+            : await ExchangeAsync(run.At, to, paidBefore ? null : RewardOf(pay, back), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run), takes, paidBefore ? 0 : pay.Cost, horse);
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();
@@ -888,7 +925,6 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>In the unit of the payment: both are written, or neither</summary>
     private void Add(PayAct pay)
     {
-        if (Player is PlayerEntity p && p.Player.HorseLevel < pay.Horse) p.GiveHorse(pay.Horse);
         foreach (var (number, by) in pay.Adds)
             AddServerFlag(number.Replace("{kingdom}", ((byte)Player.Player.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), by);
     }
