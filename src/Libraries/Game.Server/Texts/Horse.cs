@@ -151,6 +151,8 @@ public static partial class Texts
 
         public static readonly Text RidingNotSet = new("horse.riding.not-set", "Esta habilidade ainda não tem valores definidos neste servidor.", "This skill has no values set on this server yet.");
 
+        public static readonly Text TrainPlace = new("horse.train.place", "Ponto {0}", "Place {0}");
+
         public static readonly Text TrainMoved = new("horse.train.moved", "Foste levado para outro sítio: o teste terminou.", "You were taken somewhere else: the test is over.");
 
         public static readonly Text TrainLost = new("horse.train.lost", "Não foi desta. A espera foi apagada.", "Not this time. The wait is cleared.");

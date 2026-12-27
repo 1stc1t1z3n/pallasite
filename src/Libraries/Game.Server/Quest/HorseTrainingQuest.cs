@@ -150,8 +150,28 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
         return Task.CompletedTask;
     }
 
+    /// <summary>The arrows to the places of the ride that are still to be ridden to (the first 15: a quest has 15 arrows): all of a free ride, the next of an ordered one</summary>
+    private void ShowPlaceArrows()
+    {
+        if (State.Name != "ride") return;
+        var ride = File.Rides[State.GetFlag("route") - 1];
+        var got = State.GetFlag("got");
+        for (var j = 0; j < Math.Min(ride.Points.Count, 15); j++)
+        {
+            var done = ride.Ordered ? j < got : (got & (1 << j)) != 0;
+            if (done || ride.Ordered && j != got) HideArrow(j + 1);
+            else ShowArrow(j + 1, Say(Texts.Horse.TrainPlace, j + 1), ride.Points[j].X, ride.Points[j].Y);
+        }
+    }
+
+    private void HideArrows()
+    {
+        for (var slot = 1; slot <= 15; slot++) HideArrow(slot);
+    }
+
     private void Reset(bool keepWait)
     {
+        HideArrows();
         _timer?.Dispose();
         _timer = null;
         var wait = State.GetFlag("wait");
@@ -189,6 +209,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
                     var route = routes[p.RollInclusive(0, routes.Count - 1)];
                     State.SetFlag("route", route + 1);
                     State.SetName("ride");
+                    ShowPlaceArrows();
                     p.SendText(Texts.Horse.TrainRideStarted, File.Rides[route].Points.Count);
                     if (File.Rides[route].Ordered) p.SendText(Texts.Horse.TrainRideOrdered);
                 }
@@ -228,7 +249,12 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
 
         var done = Done();
         if (done >= def.Points.Count) TestDone(p);
-        else p.SendText(Texts.Horse.TrainStep, done, def.Points.Count);
+        else
+        {
+            ShowPlaceArrows();
+            p.SendText(Texts.Horse.TrainStep, done, def.Points.Count);
+        }
+
         return Task.CompletedTask;
     }
 
@@ -264,6 +290,7 @@ internal sealed class HorseTrainingQuest(QuestState state, IPlayerEntity player)
 
     private void TestDone(PlayerEntity p)
     {
+        HideArrows();
         State.SetName("back");
         p.SendText(Texts.Horse.TrainBack);
     }
