@@ -15,7 +15,7 @@ public partial class PlayerEntity
     internal const int EmoteRange = 300, EmoteAnswerSeconds = 15, EmoteAskAgainSeconds = 30, EmoteAllowedMost = 100;
     private static readonly TimeSpan EmotePace = TimeSpan.FromSeconds(1);
 
-    private TimeSpan? _lastEmoteAt;
+    private TimeSpan? _lastEmoteAt, _lastAllowAt;
     private HashSet<uint>? _emoteAllowed; // player ids this player takes emotions from without being asked (/emotion_allow), for the session
     private Dictionary<uint, TimeSpan>? _emoteAskAgainAt; // asker: player id -> HitClock before which he is not asked again
 
@@ -26,7 +26,7 @@ public partial class PlayerEntity
     {
         if (!forTwo)
         {
-            if (MayEmote() && TakeEmotePace()) PlayEmote(command, Target?.Vid ?? 0, null);
+            if (MayEmote() && TakeEmotePace(ref _lastEmoteAt)) PlayEmote(command, Target?.Vid ?? 0, null);
             return;
         }
 
@@ -36,7 +36,7 @@ public partial class PlayerEntity
             return;
         }
 
-        if (!TakeEmotePace() || !MayEmoteWith(other, otherSex)) return;
+        if (!TakeEmotePace(ref _lastEmoteAt) || !MayEmoteWith(other, otherSex)) return;
         if (other._emoteAllowed?.Contains(Player.Id) == true)
         {
             PlayEmote(command, other.Vid, other);
@@ -50,7 +50,8 @@ public partial class PlayerEntity
         }
 
         if (other.GetQuestInstance<Quest.InternalQuest>() is not { } quest) return; // nothing to ask with
-        (_emoteAskAgainAt ??= [])[other.Player.Id] = HitClock + TimeSpan.FromSeconds(EmoteAskAgainSeconds);
+        DropExpired(_emoteAskAgainAt ??= [], HitClock);
+        _emoteAskAgainAt[other.Player.Id] = HitClock + TimeSpan.FromSeconds(EmoteAskAgainSeconds);
         this.SendText(Texts.Emotes.Asked, other.Name);
         _ = other.AskEmoteAsync(this, quest, command, otherSex);
     }
@@ -59,10 +60,11 @@ public partial class PlayerEntity
     internal void AllowEmotesOf(uint vid)
     {
         if (NearbyEntities.FirstOrDefault(e => e.Vid == vid) is not PlayerEntity other || other.IsHiddenFrom(this)) return;
+        if (!TakeEmotePace(ref _lastAllowAt)) return; // its line reaches another player: a pace of its own
         _emoteAllowed ??= [];
         if (_emoteAllowed.Count >= EmoteAllowedMost || !_emoteAllowed.Add(other.Player.Id)) return; // told once
         this.SendText(Texts.Emotes.YouAllow, other.Name);
-        other.SendText(Texts.Emotes.AllowsYou, Name);
+        if (!other.TakesNoEmotesFrom(this)) other.SendText(Texts.Emotes.AllowsYou, Name);
     }
 
     /// <summary>Whether this player may show any emotion now; he is told why not</summary>
@@ -85,30 +87,49 @@ public partial class PlayerEntity
         {
             if (mine.Text is { } why) this.SendText(why);
         }
-        else if (other.RefusesEmotes) this.SendText(Texts.Emotes.Refuses, other.Name);
+        else if (other.TakesNoEmotesFrom(this)) this.SendText(Texts.Emotes.Refuses, other.Name);
         else if (!ReferenceEquals(Map, other.Map) || this.DistanceTo(other) > EmoteRange) this.SendText(Texts.Emotes.TooFar);
         else if (other.IsPolymorphed || other.IsDisabled || other.WhyNot(Activity.Emote) is not null) this.SendText(Texts.Emotes.OtherBusy, other.Name);
         else return true;
         return false;
     }
 
-    private bool TakeEmotePace()
+    // he refuses them all, or blocks whispers: the client has no box of its own for emotions, and somebody who is not to talk to him asks nothing
+    private bool TakesNoEmotesFrom(PlayerEntity asker) => RefusesEmotes || RefusesFrom(asker, Friends.BlockMode.Whisper);
+
+    /// <summary>Takes off the players whose wait is over, so the list of the asked ones holds only the last <see cref="EmoteAskAgainSeconds"/></summary>
+    internal static void DropExpired(Dictionary<uint, TimeSpan> until, TimeSpan now)
     {
-        if (_lastEmoteAt is { } last && HitClock - last < EmotePace) return false;
-        _lastEmoteAt = HitClock;
+        foreach (var (player, at) in until)
+        {
+            if (at <= now) until.Remove(player); // a dictionary may be shrunk while it is walked
+        }
+    }
+
+    private bool TakeEmotePace(ref TimeSpan? lastAt)
+    {
+        if (lastAt is { } last && HitClock - last < EmotePace) return false;
+        lastAt = HitClock;
         return true;
     }
 
-    // the line the client runs, the same bytes for everybody who sees it: one packet for all
+    // the line the client runs, the same bytes for everybody who sees it: one packet for all. A target the viewer may not know goes as 0 (one
+    // more packet, made only then)
     private void PlayEmote(string command, uint targetVid, PlayerEntity? other)
     {
-        var packet = new ChatOutcoming { MessageType = ChatMessageType.COMMAND, Vid = 0, Empire = Empire, Message = $"{command} {Vid} {targetVid}" };
-        Connection.Send(packet);
+        var hidden = (other ?? Target) is PlayerEntity { Hidden: true } target ? target : null;
+        var packet = EmoteLine(command, targetVid);
+        ChatOutcoming? untargeted = null;
+        Connection.Send(hidden?.IsHiddenFrom(this) == true ? untargeted = EmoteLine(command, 0) : packet);
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity near && !IsHiddenFrom(near) && other?.IsHiddenFrom(near) != true) near.Connection.Send(packet);
+            if (entity is not PlayerEntity near || IsHiddenFrom(near) || other?.IsHiddenFrom(near) == true) continue;
+            near.Connection.Send(hidden?.IsHiddenFrom(near) == true ? untargeted ??= EmoteLine(command, 0) : packet);
         }
     }
+
+    private ChatOutcoming EmoteLine(string command, uint targetVid) =>
+        new() { MessageType = ChatMessageType.COMMAND, Vid = 0, Empire = Empire, Message = $"{command} {Vid} {targetVid}" };
 
     // on the one who is asked
     private async Task AskEmoteAsync(PlayerEntity asker, Quest.InternalQuest quest, string command, bool otherSex)

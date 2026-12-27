@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
@@ -133,6 +135,93 @@ public sealed class EmotionTests(TestServer server) : IClassFixture<TestServer>
         await b.AnswerQuestAsync(2, ct); // the last one, which the client also sends for Esc
         await ReadsAsync(a, Texts.Emotes.SaidNo.Format(Language.Pt, "Casal2"), ct);
         pb.RefusesEmotes.Should().BeFalse();
+    }
+
+    private static int Read(HeadlessClient bot, string text) =>
+        bot.PacketLog.Count(e => !e.Sent && e.Packet is ChatOutcoming c && c.Message == text);
+
+    [Fact]
+    public async Task EmotionAllow_SaysNothingToOneWhoRefuses_AndHasAPaceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Permite1", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Permite2", ct);
+        await using var __ = b;
+        var (c, pc) = await EnterAsync("Permite3", ct);
+        await using var ___ = c;
+        await BesideAsync(pa, pb);
+        await BesideAsync(pc, pa);
+        var line = Texts.Emotes.AllowsYou.Format(Language.Pt, "Permite1");
+
+        await SayAsync(b, "/emotion_block on", ct);
+        await b.SyncAsync(ct);
+        await SayAsync(a, $"/emotion_allow {pb.Vid}", ct);
+        await Task.Delay(Pace, ct);
+        await SayAsync(a, $"/emotion_allow {pc.Vid}", ct);
+        await ReadsAsync(c, line, ct);
+        await b.SyncAsync(ct);
+        Read(b, line).Should().Be(0, "he refuses emotions");
+
+        // a second one at once is dropped
+        await SayAsync(b, "/emotion_block off", ct);
+        await Task.Delay(Pace, ct);
+        var (d, pd) = await EnterAsync("Permite4", ct);
+        await using var ____ = d;
+        await BesideAsync(pd, pa);
+        await SayAsync(a, $"/emotion_allow {pd.Vid}", ct);
+        await ReadsAsync(d, line, ct);
+        var (e, pe) = await EnterAsync("Permite5", ct);
+        await using var _____ = e;
+        await BesideAsync(pe, pa);
+        await SayAsync(a, $"/emotion_allow {pe.Vid}", ct);
+        await e.SyncAsync(ct);
+        await a.SyncAsync(ct);
+        Read(e, line).Should().Be(0, "one a second");
+    }
+
+    [Fact]
+    public async Task WhoeverBlockedWhispers_GetsNoQuestionAndNoPermissionLineAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Calado1", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Calado2", ct);
+        await using var __ = b;
+        await BesideAsync(pa, pb);
+        await SayAsync(b, "/setblockmode 8", ct);
+        await SeesAsync(b, "setblockmode 8", ct);
+
+        await SayAsync(a, "/slap", ct);
+        await ReadsAsync(a, Texts.Emotes.Refuses.Format(Language.Pt, "Calado2"), ct);
+        await SayAsync(a, $"/emotion_allow {pb.Vid}", ct);
+        await a.SyncAsync(ct);
+        await b.SyncAsync(ct);
+        b.PacketLog.Any(e => !e.Sent && e.Packet is QuestScript).Should().BeFalse();
+        Read(b, Texts.Emotes.AllowsYou.Format(Language.Pt, "Calado1")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AnEmotionAlone_DoesNotTellOfAHiddenTargetAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Oculto1", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Oculto2", ct);
+        await using var __ = b;
+        var (c, pc) = await EnterAsync("Oculto3", ct);
+        await using var ___ = c;
+        await BesideAsync(pa, pb);
+        await server.OnTheTickAsync(() =>
+        {
+            pb.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true);
+            pa.Target = pb;
+        });
+
+        await SayAsync(a, "/clap", ct);
+
+        await SeesAsync(c, $"clap {pa.Vid} 0", ct);
+        await SeesAsync(a, $"clap {pa.Vid} 0", ct);
     }
 
     [Fact]

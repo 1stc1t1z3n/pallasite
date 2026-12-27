@@ -5,7 +5,7 @@ number or rule, ours says so.
 
 ## Who sees what
 An emotion is a chat line of the COMMAND type, `<name> <vid> <target vid>`, the same bytes for the one who does it and for every player around him who
-sees him.
+sees him. One who may not know the target (a hidden player) gets 0 for it.
 
 ## Emotions for two (`/kiss`, `/french_kiss`, `/slap`)
 - The other is the target. Both must agree (wiki). Asking is the yes of the one who asks; the other is asked in a window: accept, refuse everybody,
@@ -16,6 +16,8 @@ sees him.
   dialog). The answer has 15 s; the same player is not asked again for 30 s; one emotion a second.
 - `/emotion_block [on|off]`, and the second answer of the question, take no emotion for two until the session ends. The client's option window has no box
   for emotions.
+- One who blocks whispers (the option window's box) is asked nothing and told of no permission; who tries reads that he takes no emotions.
+- `/emotion_allow` counts once for each player, at most 100 in a session and one a second; one who refuses emotions, or blocks whispers, is not told of it.
 
 ## Emotion Mask
 The wiki says emotions need the Emotion Mask worn, but gives no item number. A `Game:Special:Kinds` entry with the effect `EmotionMask` names the items;
@@ -66,7 +68,7 @@ The emotions for two have no argument: the other is the target the server holds,
 | other refuses all | {0} não aceita emoções. | {0} takes no emotions. |
 | asked too soon | Espera {0} s antes de voltares a pedir a este jogador. | Wait {0} s before asking this player again. |
 | no mask | Precisas da Máscara de Emoções equipada. | You need to wear the Emotion Mask. |
-| block on | Deixaste de aceitar emoções. /emotion_block off volta a aceitar. | You take no more emotions. /emotion_block off takes them again. |
+| block on | Deixaste de aceitar emoções até saíres do jogo. | You take no more emotions until you leave the game. |
 | block off | Voltas a aceitar emoções. | You take emotions again. |
 | you allow | Permites as emoções de {0}. | You allow the emotions of {0}. |
 | allows you | {0} permite as tuas emoções. | {0} allows your emotions. |

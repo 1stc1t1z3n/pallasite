@@ -46,7 +46,7 @@ public static partial class Texts
         public static readonly Text NoMore = new("emotes.no-more", "Recusar todos", "Refuse everybody");
 
         public static readonly Text BlockOn = new("emotes.block-on",
-            "Deixaste de aceitar emoções. /emotion_block off volta a aceitar.", "You take no more emotions. /emotion_block off takes them again.");
+            "Deixaste de aceitar emoções até saíres do jogo.", "You take no more emotions until you leave the game.");
 
         public static readonly Text BlockOff = new("emotes.block-off",
             "Voltas a aceitar emoções.", "You take emotions again.");
