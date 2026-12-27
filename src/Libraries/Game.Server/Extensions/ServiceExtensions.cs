@@ -199,6 +199,7 @@ public static class ServiceExtensions
         services.AddSingleton<Teleporters.TeleporterManager>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
+        services.AddSingleton<Marriages.MarriageService>();
         services.AddSingleton<Market.MarketIndex>();
         services.AddSingleton<Market.MarketService>();
         // the market's database work runs on the pool: a request starts on the tick (the first wait of a provider, and the rows into objects, would too)

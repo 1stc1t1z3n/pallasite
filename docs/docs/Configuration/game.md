@@ -532,6 +532,29 @@ Section: `Game:Quests`
 |`Game:Quests:DailyResetZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|The time zone of `DailyResetTime`, a name of the system's list|
 |`Game:Quests:SameMonster`|`map of uint to uint`|`{}`|`false`|`{ "171": 101 }`|Monsters that look the same: the key is the second kind, the value the first. For every quest a kill of either counts as the first kind, and either drops what a quest drops. A quest names the first kind only. The eight pairs of the first quests (171 to 101, 172 to 102, 173 to 103, 174 to 104, 175 to 105, 176 to 106, 177 to 107, 179 to 109) ship in the appsettings of `Game` and `Single`; with nothing configured no id changes. The server does not start with a monster paired with itself, or with a chain (the first kind of one pair as the second kind of another)|
 
+### Marriage
+
+Section: `Game:Marriage`. The rules are in [docs/design/marriage.md](../../design/marriage.md).
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Marriage:Enabled`|`bool`|`true`|`false`|`true`|false: the Old Lady and the guardian say marriage is closed|
+|`Game:Marriage:MinLevel`|`int`|`25`|`false`|`25`|least level of each of the two|
+|`Game:Marriage:MaxLevelGap`|`int`|`15`|`false`|`15`|most levels between the two|
+|`Game:Marriage:RequireSameKingdom`|`bool`|`true`|`false`|`true`|the two must be of one kingdom|
+|`Game:Marriage:RequireOppositeSex`|`bool`|`false`|`false`|`false`|our choice: any two may marry; true asks one of each sex|
+|`Game:Marriage:EngageYang`|`long`|`1000000`|`false`|`1000000`|yang the one who asks pays to be engaged|
+|`Game:Marriage:DivorceTogetherYang`|`long`|`500000`|`false`|`500000`|yang each pays to divorce together|
+|`Game:Marriage:DivorceAloneYang`|`long`|`1000000`|`false`|`1000000`|yang the one who asks pays to divorce alone|
+|`Game:Marriage:DivorceAfterHours`|`int`|`24`|`false`|`24`|hours after the engagement before a divorce|
+|`Game:Marriage:RangeMeters`|`int`|`10`|`false`|`10`|how near the NPC (and the partner) each must stand|
+|`Game:Marriage:AnswerSeconds`|`int`|`30`|`false`|`30`|seconds the partner has to answer|
+|`Game:Marriage:CeremonySeconds`|`int`|`3600`|`false`|`3600`|seconds of the ceremony before an engaged pair loses it|
+|`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
+|`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|
+|`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
+|`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
+
 ## Features
 
 Section: `Features`

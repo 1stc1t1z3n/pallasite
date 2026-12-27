@@ -81,6 +81,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
         db.StorageItems.Add(new StorageItem { Id = Guid.NewGuid(), AccountId = gone, Position = 0, ItemId = 20, Count = 2 });
         db.AccountStorages.Add(new AccountStorage { AccountId = gone, Pages = 2, UpdatedAt = default });
         db.PlayerFriends.AddRange(new PlayerFriend { PlayerId = 7001, FriendId = 7003 }, new PlayerFriend { PlayerId = 7003, FriendId = 7001 });
+        db.Marriages.Add(Marriage.Engage(7003, 7001, DateTime.UtcNow));
         db.GuildNews.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildNews { PlayerId = 7001, GuildId = lobos.Id, Message = "oi" });
         await db.SaveChangesAsync();
         return (gone, other);
@@ -116,6 +117,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await game.StorageItems.AnyAsync(x => x.AccountId == gone)).Should().BeFalse();
         (await game.AccountStorages.AnyAsync(x => x.AccountId == gone)).Should().BeFalse();
         (await game.PlayerFriends.AnyAsync(x => x.PlayerId == 7001 || x.FriendId == 7001)).Should().BeFalse();
+        (await game.Marriages.AnyAsync(x => x.LowPlayerId == 7001 || x.HighPlayerId == 7001)).Should().BeFalse("the pair goes with either of its characters");
         (await game.GuildNews.AnyAsync(x => x.PlayerId == 7001)).Should().BeFalse();
 
         // the leadership went to the member that is left; the guild with nobody else went with its leader
@@ -382,9 +384,9 @@ public sealed class AccountErasureTests : IAsyncLifetime
         // characters: removed with the player (cascade) or by the eraser itself; the tables with a player id and no foreign key
         // (skills) are deleted by the eraser by hand
         Dependents(scope.ServiceProvider.GetRequiredService<GameDbContext>(), typeof(Player)).Should().Equal(
-            "Guild", "GuildMember", "GuildNews", "Item", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry");
+            "Guild", "GuildMember", "GuildNews", "Item", "Marriage", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry");
         scope.ServiceProvider.GetRequiredService<GameDbContext>().Model.GetEntityTypes()
-            .Where(t => new[] { "Item", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry" }.Contains(t.ClrType.Name))
+            .Where(t => new[] { "Item", "Marriage", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry" }.Contains(t.ClrType.Name))
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
         // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here

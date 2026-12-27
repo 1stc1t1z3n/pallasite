@@ -1,0 +1,58 @@
+namespace Pallasite.Game.Marriages;
+
+/// <summary>Marriage (docs/design/marriage.md): <c>Game:Marriage</c>. The numbers are the public pages' unless the design page says "our choice"</summary>
+public class MarriageOptions
+{
+    /// <summary>False: the Old Lady and the guardian say that marriage is closed; nothing else changes</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>The least level of each of the two</summary>
+    public int MinLevel { get; set; } = 25;
+
+    /// <summary>The most levels between the two</summary>
+    public int MaxLevelGap { get; set; } = 15;
+
+    public bool RequireSameKingdom { get; set; } = true;
+
+    /// <summary>Our choice: false, any two characters may marry. True asks one of each sex</summary>
+    public bool RequireOppositeSex { get; set; }
+
+    /// <summary>The yang the one who asks pays to be engaged</summary>
+    public long EngageYang { get; set; } = 1_000_000;
+
+    /// <summary>The yang each pays to divorce together</summary>
+    public long DivorceTogetherYang { get; set; } = 500_000;
+
+    /// <summary>The yang the one who asks pays to divorce alone</summary>
+    public long DivorceAloneYang { get; set; } = 1_000_000;
+
+    /// <summary>The hours after the engagement before a divorce is possible</summary>
+    public int DivorceAfterHours { get; set; } = 24;
+
+    /// <summary>How near the NPC (and the partner) each must stand, in meters</summary>
+    public int RangeMeters { get; set; } = 10;
+
+    /// <summary>The seconds the partner has to answer</summary>
+    public int AnswerSeconds { get; set; } = 30;
+
+    /// <summary>The seconds an engaged pair has in the ceremony before the row is lost</summary>
+    public int CeremonySeconds { get; set; } = 3600;
+
+    /// <summary>Our choice: true, a lost ceremony gives the yang and the rings back</summary>
+    public bool RefundOnLostCeremony { get; set; } = true;
+
+    /// <summary>The item each gives at the Old Lady (0: engaging is closed)</summary>
+    public uint EngagementRing { get; set; }
+
+    /// <summary>The item each gets in return; used from the bag to go to the partner (0: engaging is closed)</summary>
+    public uint WeddingRing { get; set; }
+
+    /// <summary>The outfits: each of the two wears one of them. Empty: no outfit is asked</summary>
+    public IReadOnlyList<uint> Outfits { get; set; } = [];
+
+    internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang >= 0 && DivorceTogetherYang >= 0 && DivorceAloneYang >= 0 &&
+                             DivorceAfterHours >= 0 && RangeMeters >= 1 && AnswerSeconds is >= 5 and <= 600 && CeremonySeconds is >= 60 and <= 86400;
+
+    /// <summary>The rings are set, so a pair can be engaged and divorced</summary>
+    internal bool IsOpen => Enabled && EngagementRing != 0 && WeddingRing != 0;
+}

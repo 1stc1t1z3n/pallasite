@@ -244,6 +244,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         await db.GuildNews.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.PlayerFriends.Where(x => ids.Contains(x.PlayerId) || ids.Contains(x.FriendId)).ExecuteDeleteAsync(token);
+        await db.Marriages.Where(x => ids.Contains(x.LowPlayerId) || ids.Contains(x.HighPlayerId)).ExecuteDeleteAsync(token); // the pair goes with either of them
         await db.Items.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.PlayerSkills.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token); // no foreign key: not removed with the player
         await db.StorageItems.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);

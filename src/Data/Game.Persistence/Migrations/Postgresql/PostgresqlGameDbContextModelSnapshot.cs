@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226182714_AddGuildSkills";
+    public override string LastMigrationId => "20261226214646_AddMarriages";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -880,6 +880,46 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("MarketTakes");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Marriage", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime?>("CeremonyUntil")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("EngagedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("FightUnits")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("HighPlayerId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("LowPlayerId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime?>("MarriedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte>("State")
+                    .HasColumnType("smallint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HighPlayerId")
+                    .IsUnique();
+
+                b.HasIndex("LowPlayerId")
+                    .IsUnique();
+
+                b.ToTable("Marriages");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
             {
                 b.Property<Guid>("Id")
@@ -1612,6 +1652,25 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Marriage", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "HighPlayer")
+                    .WithMany()
+                    .HasForeignKey("HighPlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "LowPlayer")
+                    .WithMany()
+                    .HasForeignKey("LowPlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("HighPlayer");
+
+                b.Navigation("LowPlayer");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

@@ -1,0 +1,214 @@
+# Marriage (CG-10)
+
+State: **design, nothing built**. Author: `server-core-engineer`. The rules are the classic game's, as the public player wikis describe them. Where a
+number or a rule is ours it says **our choice** and why. A rule with no public page says **no public source**.
+
+**In short**
+- Two characters ask at the Old Lady, get engaged, are taken to a private copy of a wedding map, and are married there by the Wedding Planner.
+- A pair is **one row** (`Marriages`). Everything that costs something (yang, rings) goes in **one write unit** with that row.
+- Love points are **computed** from the engagement day, the experience gained together and a feather worn right now. They are not counted up.
+- The six lovers' items are **effects of the special items** ([special-slots.md](special-slots.md)). The Wedding Ring takes one partner to the other.
+- The client needs a few packets and windows (section 5). Their numbers and bytes have **no public source** and wait for a capture.
+
+## 1. The states, and the ways between them
+
+```
+ (nothing) -- asks --> asked -- yes in 30 s --> engaged -- 5 s --> ceremony -- planner + yes in 30 s --> married
+                         |  no / 30 s: nothing      |  hour over without a yes: row deleted               |
+                         |                          +--- divorce (24 h after the engagement) -------------+--> divorced
+```
+
+| State | Where it lives | What it is |
+|---|---|---|
+| **asked** | memory only, no row | One types the other's name at the Old Lady. The other has 30 s to answer. A logout or a restart ends it |
+| **engaged** | row, `State` 1 | Costs paid, each holds a Wedding Ring. Engaged is also the state while the ceremony runs |
+| **ceremony** | row, `State` 1, `CeremonyUntil` set, plus the copy | At most one hour. At the end the pair is married or the row is deleted |
+| **married** | row, `State` 2, `MarriedAt` set | The same row |
+| **divorced** | no row | The row goes in the same unit as the divorce costs |
+
+### The conditions, read again for both at the last step
+
+Every condition of a step is read **again, for both characters, at the moment the last answer arrives** (the partner's yes, the planner's yes, the
+divorce's yes). What was true when the question was asked proves nothing. A condition that fails ends the step with a line to both and nothing is spent.
+"Busy" below means `PlayerEntity.WhyNot` (trade, shop, storage, dialog) or a duel, a fight, an arena, a dungeon, a guild war.
+
+| Step | Conditions (for both, unless it says one) | Costs, in one unit |
+|---|---|---|
+| **Engage** (the Old Lady) | online, alive, not busy, on her map, within 10 m of her; level 25 or more and at most 15 apart; same kingdom; in no row; no change of kingdom running; one Engagement Ring each; each wears an outfit of the list (section 6); **the asker** has the yang; she serves one couple at a time | the asker pays 1,000,000 yang; the two Engagement Rings go; each gets a Wedding Ring (cannot be traded, dropped or sold); the row is written |
+| **Go to the ceremony** | both still engaged to each other, online, alive; a free copy; `CeremonyUntil` not over | none. After 5 s both are placed in the copy. A wedding map that is not configured closes the step before the 5 s |
+| **Marry** (the Wedding Planner) | both in the copy; one types the partner's name; the partner is within 10 m of the planner and says yes in 30 s; still engaged to each other | none: the row becomes married |
+| **Divorce together** (the village guardian) | at least 24 h since the engagement; both online, within 10 m of him, each with a Wedding Ring; the partner says yes in 30 s | 500,000 yang from each; both rings go; the row is deleted |
+| **Divorce alone** | at least 24 h since the engagement; the partner may be offline or elsewhere | 1,000,000 yang from the one who asks; his ring goes; the row is deleted. The partner's ring stays inert in his bag and the guardian takes it for nothing |
+
+After a divorce all love points are gone with the row. The two may engage again at once with new Engagement Rings.
+While a character is engaged or married, **no character of the account** may change kingdom.
+
+**One unit.** The costs of a pair touch two characters, and the write unit that exists (`GrantAsync`) is one character's. Part M3 adds a **pair unit**:
+the tick decides, changes memory, and queues one write that holds both characters' items and yang **and** the row, all or nothing. A unit the database
+refuses puts everything back, as the fishing and the storage fee do. While a pair unit is in flight both characters are held (no second step on either).
+**Two processes.** Both characters must be on **the same game process**: the tick that decides has both in memory, and a pair unit cannot be split between two ticks.
+If the partner is on another process (or offline) the engagement, the marriage and the divorce together are refused with a clear text before anything is
+spent. The divorce **alone** does not need the partner online: it writes the row and the asker's costs only. A second step that arrives for a character
+already in a pair unit is refused the same way, so the same two asked twice, or a trade at the same moment, change nothing.
+
+## 2. The ceremony
+
+- **Place.** A private copy of the wedding map, made with the machinery of the dungeons' copies ([instances.md](instances.md)): one more `Map` outside the
+  grid, nothing of it saved, a player inside is saved **at the exit** (the Old Lady's place). The map, the entry points, the Planner and the guests' door are
+  operator data (`Game:Marriage`). Without a wedding map the Old Lady says weddings are closed and engaging still works.
+- **Time.** At most one hour (`CeremonySeconds`, 3600). If it ends before the marriage, the row is deleted; rings and yang are given back
+  (our choice, option `RefundOnLostCeremony`, default **on**; the public pages say they are not returned), in a pair unit: the yang to the asker, a Wedding Ring turned back into an Engagement Ring for each. The copies are gone at a restart, so at the start the server deletes
+  every row that is engaged with a `CeremonyUntil` set.
+- **The Planner** (an NPC in the copy) offers: wedding march on or off (engaged or married), night and snow (married only, and only to switch on), and
+  the end of the wedding (the partner says yes in 30 s). The name goes in through the typing box that exists (`QuestInputString`, 0x1E). The yes or no is a
+  choice page on the other one with a server timer of 30 s.
+- **Guests.** Anybody who is not engaged may come in from the Old Lady's list of weddings: no invitation and no limit of number, any kingdom that reaches
+  her. Below level 10 they are watchers only (not seen, cannot act). Emotions work there without a mask.
+- **The end.** A notice. 5 s later everybody goes to where he came from. 15 s after that the copy is closed. Each guest of level 10 or more gets 5 medium
+  red potions (`GuestGift`, one unit each; a full bag gets nothing and nothing is lost).
+- **A lover leaves, dies or loses the connection.**
+  - *Leaves* (a warp or the exit): the row stays and he may come back by the Old Lady while the hour runs. The Planner's step needs both inside.
+  - *Dies*: the copy has no town, so he restarts at the exit, as in a dungeon copy. The row is untouched.
+  - *Loses the connection*: saved at the exit (his saved place is from before the copy). The row stays; he may return while the hour runs. If both are
+    out of the copy when the hour ends, the row is deleted as above.
+  - The copy closes when the hour ends or when the married pair ends the wedding, whichever is first. An empty copy does not close early.
+- **Server restart.** The copy is gone and so are the open engagements (above).
+
+## 3. Love points, the lovers' items, the ring
+
+### Love points (shown 50 to 100)
+
+`points = min(100, 50 + min(DayCap, days * DayRate) + min(FightCap, floor(FightUnits / 1,000,000)))`
+
+| | Without the Feather of Lovers | With it |
+|---|---|---|
+| `DayRate` (points a day) | 1 | 2 |
+| `DayCap` and `FightCap` | 30 and 30 | 40 and 40 |
+| fighting gain | x1 | x3 |
+
+- **Days.** Whole days from `EngagedAt` to now by **the server's clock** (`TimeProvider`, UTC), never the client's. A clock that went back gives 0 days, never negative.
+- **Fighting.** Each time one of the two gains monster experience while **both are on the same map** (no party, no distance), the pair gains
+  `2000 * experience / level^2 / 3` units (the level of the one who gained). 1,000,000 units are one point: at level 50, 3,750,000 experience.
+- **The sum cannot overflow.** The units are a `long` in `Marriages.FightUnits`. The experience is clamped to `long.MaxValue / 2000 / 3` before the
+  multiplication, and the result of the add is clamped to `[0, 40,000,000]` (the largest cap) on **every** add. So whatever the experience, the stored
+  value is valid at any moment, even if a write is lost.
+- **The feather** (one of the two wearing it is enough) counts only while **both are in the game on this process**. Nothing is stored for it: the number
+  is worked out from what is true now. When it ends the days count at 1 again and the caps go back to 30, so the number **may fall**; nothing else
+  lowers it (not a death, not an absence). 100 needs the days **and** the fighting: at least 20 days without the feather, at least 5 with it.
+- **Steps for the items:** 50 to 64, 65 to 79, 80 to 99, 100.
+- **One place.** `MarriageRules.LovePoints(row, now, withFeather)`, a pure function with a table test on every edge. A kill adds to the units in the tick;
+  the row is saved by the write-behind queue.
+
+### The lovers' items
+
+Six special items worn in the special places ([special-slots.md](special-slots.md), PR 398's `Game:Special:Kinds`), each a new **effect** with a tier table.
+They work only for a **married** wearer, only **against monsters**, never in PvP.
+
+| Item (the operator names the numbers) | Effect | 50 | 65 | 80 | 100 |
+|---|---|---|---|---|---|
+| Earrings of Harmony | `LoversPierce`: piercing hit chance % | 4 | 5 | 6 | 8 |
+| Earrings of Love | `LoversCritical`: critical hit chance % | 4 | 5 | 6 | 8 |
+| Love Bracelet | `LoversExperience`: experience % | 10 | 12 | 15 | 20 |
+| Harmony Bracelet | `LoversGuard`: damage taken from monsters, % less | 4 | 5 | 6 | 8 |
+| Necklace of Love | `LoversAttack`: attack | 20 | 25 | 30 | 40 |
+| Necklace of Harmony | `LoversDefence`: defence | 12 | 16 | 20 | 30 |
+
+- **One worn item serves both.** If either wears it, both have it. Two equal items do not add.
+- **The wearer** always has it, even with the partner offline. **The partner** has it while both are on the **same map** (our choice: the public pages say the same map and channel; the map is the clean rule).
+- The tier numbers are `Game:Marriage:Tiers` with the table as default. The Harmony Bracelet's top is 8 (one page says 15; no public source agrees).
+- Worked out when the equipment, the row or the partner's map changes (`MarriageView` feeds `SpecialGains`), never on a hit. The places that read them
+  are the existing ones: hit chances, `ScaleExperience`, damage from monsters, the attack and defence sums. This closes the marriage line of F2-20.
+
+### The Wedding Ring
+
+Used from the bag, takes the user to the partner. It never wears out and has no wait of its own.
+
+- **Cost:** 30 % of the user's maximum MP.
+- **Every refusal is asked before anything is spent** (**our choice**: nothing is spent on a refused use).
+  Refused when: the partner is offline, on another channel or dead; the user is dead; either is in a duel or an arena; the user is busy (trade, shop,
+  storage open, or closed a few seconds ago, or just after an upgrade: the limits of the return scrolls); the partner is in a place where nobody can be
+  called, or the user is in one (**the ring cannot be used from there either**). The places are in `Game:Marriage:RingRefusedMaps`: the monkey dungeons,
+  the Demon Tower, the second and third spider dungeons, the Grotto of Exile, the guild castle. Any copy refuses by being a copy (so the wedding too).
+  Four maps of the highest levels need level 90 (`RingLevelMaps`).
+- **How.** The arrival is the party call's (`TryPlaceBeside`): a free cell beside the partner with a free line to it. The MP is taken in the same tick
+  step as the move, after every check.
+
+## 4. Data
+
+`Marriages`, one row for a pair:
+
+| Column | Type | Notes |
+|---|---|---|
+| `Id` | uint, key | |
+| `LowPlayerId`, `HighPlayerId` | uint, foreign keys to `Players`, **cascade on delete** | `Low < High`. Each column is **unique**. A character that is Low in one row and High in another is not stopped by the table: the pair unit checks it, holding both characters |
+| `State` | byte | 1 engaged, 2 married |
+| `EngagedAt` | UTC datetime | the days count from it |
+| `MarriedAt` | UTC datetime, null | |
+| `CeremonyUntil` | UTC datetime, null | set while the copy is open; rows with it set are deleted at the start |
+| `FightUnits` | long | clamped to `[0, 40,000,000]` |
+
+One migration, **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages`, covered by the migration test that exists. No old table changes.
+
+**What is deleted**
+- **A character:** the row goes with it (cascade). The partner finds no row at his next login and nothing else happens: the table keeps no trace of a deleted
+  pair, so there is nothing to say "once" from. His Wedding Ring stays inert until the guardian takes it. He pays nothing.
+- **An account:** each of its characters, so the same for each. A pair whose two characters are on one account goes in one delete.
+- **A rename or a move of the character:** nothing; the row holds ids.
+- **Memory:** the `MarriageView` of a player (partner id and name, state, points) is built in the load unit at login and dropped at exit. Presence of the
+  partner is the world's (same process). Across processes only the friends' `friends:online:<name>` key tells online or not.
+
+## 5. Packets and the client
+
+The classic marriage packets are **not documented in any public source this repository may use**. Their header numbers and bytes must come from a
+capture of the real client (the `client-engineer`, as for the other packets in [client-packets.md](client-packets.md)). Rule 4 asks for a byte-for-byte
+test and the matching C++ struct before a packet is written, so **no marriage packet is written before the capture**. What the client needs, by role:
+
+| Direction | Role | Fields we expect |
+|---|---|---|
+| server to client | the partner's name and love points, at login and at each change (read every 5 s) | name, points |
+| server to client | the partner logged in or out | name |
+| server to client | the partner is near or far (same map or not) | name, flag |
+| server to client | the marriage ended | none |
+| server to client | wedding map effects: music, night, snow | one code |
+
+Already there and used as they are: the typing box (`QuestInputString`, 0x1E, one text back), the NPC choice page with a server timer for the yes or no
+(the dungeon guard's way), and the friend list ([friends.md](friends.md)) where the partner stands under "Family". `QuestConfirmAnswer` (0x1F) stays unused.
+
+**Windows the client needs** (a list only): the partner and love-points readout (under "Family" and as hover text); the logged in and near markers;
+the divorce notice; the wedding map's music, night and snow switches. The name box and the yes or no are the NPC dialog, so they need no new window.
+
+## 6. Our choices
+
+- **Any two characters may marry, whatever the sex** (our choice; the public pages describe a man and a woman). `Game:Marriage:RequireOppositeSex` (default **false**)
+  turns the classic rule back on. The outfits follow it: each wears **one of** the outfits in `Game:Marriage:Outfits` (the tuxedo and the wedding dress
+  by default, 2,000,000 and 2,500,000 yang in the shop, not a cost of the marriage), whatever the sex, as far as the item's own sex limit lets him wear it.
+- **Same kingdom, level 25 or more, at most 15 apart, one ring each** are the classic rules, unchanged. They are options with those numbers
+  (`RequireSameKingdom`, `MinLevel`, `MaxLevelGap`) so the owner can change them.
+- **A lost ceremony gives the rings and the yang back** (our choice: a lost connection must not cost both their rings and yang). `RefundOnLostCeremony` (default **on**) can be turned off to keep the public pages' rule that nothing is returned.
+- The partner's items work on the **same map**, not just the same process.
+- The ring quest ("Revenge for the Ringtrader": level 25, 30 own kills, once) is content for the `quest-designer`. Until it exists the operator sells or
+  gives the ring. Rings, outfits, feather, the six items and the guest gift are **operator data** (`Game:Marriage:Items`), never fixed in code.
+
+## 7. Parts, in the order to build them
+
+Each is one PR. Each that touches the game has a headless E2E scenario.
+
+| Part | What | Needs | Tests |
+|---|---|---|---|
+| **M1** Rules and data | `Marriages` and its migration (three providers), `MarriageRules` (love points, tiers, every condition as a pure function), the options with section 6's defaults | nothing | tables on every edge of the points; the clamp; the migration tests |
+| **M2** The view | `MarriageView` at login and exit, the partner's presence, the kingdom-change refusal, the cascade for a character and an account, the "partner gone" line | M1 | E2E: a row made by the test; a deleted character; the kingdom refusal |
+| **M3** Engagement | the Old Lady, the typed name, the 30 s question, the pair unit and its costs, rings and outfits, the conditions read again at the end | M1, M2 | E2E: two bots engage; each condition fails once with nothing spent; a full bag; a refused unit puts everything back |
+| **M4** Divorce | the guardian: together and alone, the 24 h rule, the leftover ring | M3 | E2E: both ways; before 24 h; the costs |
+| **M5** Love points | the kill hook, the feather as a special-item effect, the day by the server's clock, the readout (server side) | M2 | tables; E2E: two bots kill on one map and on two; the number falls and rises with the feather |
+| **M6** The lovers' items | the six effects, the tiers, one item serving both, monsters only | M5 | E2E: damage and experience with the item, with the partner on another map, in PvP |
+| **M7** The Wedding Ring | the teleport and every refusal asked before the cost | M2 | E2E: each refusal leaves the MP; success; the refused places both ways |
+| **M8** The ceremony | the copy of the wedding map, the Planner, guests, the end, the potions, the restart cleanup | M3 and the map data | E2E: engage, go, marry; leaving, dying and a lost connection; the hour ending; a guest |
+| **M9** The client | the captured packets, their byte tests and the windows | the capture, M2, M5 | `ClientPacketTests`; a headless scenario that reads them |
+
+M1 to M4 and M7 need no map and no client. M5 and M6 are right without the client; M9 only makes them visible.
+
+## 8. To confirm
+
+- The header numbers and bytes of the packets in section 5 (capture).
+- Whether the Wedding Ring's "same channel" needs more than the same process once there are several channels. Today there is one.
+- A refund that does not fit in a full bag: the pair unit is refused and retried at the next login of either (M8 decides how).

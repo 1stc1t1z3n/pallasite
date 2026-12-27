@@ -701,6 +701,7 @@ public partial class World : IWorld
         {
             NotifyParty(player, login: true);
             NotifyFriends(player, login: true);
+            NotifyMarriage(player, login: true);
             NotifyGuildWars(player);
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
@@ -721,6 +722,7 @@ public partial class World : IWorld
             var left = (IPlayerEntity)entity;
             NotifyParty(left, login: false);
             NotifyFriends(left, login: false);
+            NotifyMarriage(left, login: false);
             // no PlayerLeft: nothing was saved here, and the features are told that the save has ended
         }
     }
@@ -809,6 +811,7 @@ public partial class World : IWorld
                 : GetMapAt((uint)player.PositionX, (uint)player.PositionY)))?.DespawnEntity(player);
             NotifyParty(player, login: false);
             NotifyFriends(player, login: false);
+            NotifyMarriage(player, login: false);
             _events.PlayerLeft.Raise(new(player.Player.Id, player.Name)); // the only place: after the save, once a stay
         }
     }
@@ -861,6 +864,22 @@ public partial class World : IWorld
         {
             _logger.LogError(ex, "Friends update failed for player {PlayerId} on {Event}", player.Player.Id,
                 login ? "login" : "logout");
+        }
+    }
+
+    /// <summary>The pair of a player who enters is read, and dropped when he leaves (docs/design/marriage.md). Never throws.</summary>
+    private void NotifyMarriage(IPlayerEntity player, bool login)
+    {
+        try
+        {
+            var marriages = _serviceProvider.GetService<Marriages.MarriageService>();
+            if (marriages is null) return;
+            if (login) _ = marriages.EnterAsync(player);
+            else Marriages.MarriageService.Leave(player);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Marriage update failed for player {PlayerId} on {Event}", player.Player.Id, login ? "login" : "logout");
         }
     }
 
