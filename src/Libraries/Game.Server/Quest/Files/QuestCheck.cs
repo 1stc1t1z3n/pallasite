@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
@@ -124,6 +125,22 @@ public static class QuestCheck
 
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
+        DataNames(definitions, new GameMarkNames(items, monsters), report);
+    }
+
+    /// <summary>The data has one name for every language: says which one an English text shows. Last and few, so that these can never be the fault too many, which is an error</summary>
+    private static void DataNames(List<QuestDefinition> definitions, GameMarkNames names, ContentReport report)
+    {
+        foreach (var d in definitions)
+        {
+            foreach (var bare in d.Script?.BareNames ?? [])
+            {
+                if (report.Faults.Count >= ContentReport.MaxFaults / 2) return;
+                if (names.NameOf(bare.Kind, bare.Number.ToString(CultureInfo.InvariantCulture)) is not { } shows) continue;
+                var write = bare.ByLevel ? "write words at the end of each line of its 'by level'" : $"write your own words: {{{bare.Mark}|...}}";
+                report.Warn(d.Source, d.PlaceOf(bare.Pointer), "data_name", $"'{{{bare.Mark}}}' shows '{shows}' in the English text too. If that is not its English name, {write}.");
+            }
+        }
     }
 
     /// <summary>Puts the texts of the scripts beside the ones of the files, and says which keys of a texts file can replace nothing</summary>

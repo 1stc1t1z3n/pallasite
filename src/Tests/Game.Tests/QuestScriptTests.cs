@@ -364,11 +364,35 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("{left:wolves|lobo}", "after the count come two words")]
     [InlineData("{left:wolves|lobo|}", "after the count come two words")]
+    [InlineData("{left:wolves|}", "after the count come two words")]
+    [InlineData("{left:wolves||}", "after the count come two words")]
+    [InlineData("{left:wolves||lobos}", "after the count come two words")]
+    [InlineData("{left:wolves|lobo|lobos|lobinhos}", "after the count come two words")]
+    [InlineData("{wolves|}", "after the count come two words")]
+    [InlineData("{count:wolves|lobo|lobos}", "{count:wolves} takes no words")]
+    [InlineData("{count:wolves|lobo}", "{count:wolves} takes no words")]
+    [InlineData("{count:wolves|lobo|lobos|lobinhos}", "{count:wolves} takes no words")]
+    [InlineData("{count:wolves|}", "{count:wolves} takes no words")]
     [InlineData("{wolves|lobo|lobos|lobinhos}", "after the count come two words")]
     [InlineData("{wait|lobo|lobos}", "only a number chooses between two words")]
     [InlineData("{left:wolves|lobo;|lobos}", "which the client cannot show")]
     public void AWrongChoiceOfWords_IsSaid(string words, string fault) =>
         Compile(Good.Replace("Faltam {left:wolves}.", words + " {left:wolves}.", StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().Contain(fault);
+
+    /// <summary><c>{{</c> is a brace that the player reads, so what follows it is no mark and names nothing</summary>
+    [Theory]
+    [InlineData("{{item:nothing}}", 0)]
+    [InlineData("{{monster:nothing}}", 0)]
+    [InlineData("{{npc:nothing}}", 0)]
+    [InlineData("{{npc:captain}}", 0)]
+    [InlineData("{npc:captain}", 1)]
+    public void AWrittenBrace_IsNoMark(string shown, int bare)
+    {
+        var (quest, faults) = Compile(Good.Replace("Faltam {left:wolves}.", "Faltam {left:wolves} " + shown + ".", StringComparison.Ordinal).Replace("{left:wolves} left.", "{left:wolves} left " + shown + ".", StringComparison.Ordinal));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.BareNames.Should().HaveCount(bare);
+    }
 
     /// <summary>"os Lobo": the game's names are for one</summary>
     [Theory]
@@ -485,7 +509,7 @@ public sealed class QuestScriptTests
     [Fact]
     public void ThePageForWriters_ListsEveryReservedWord()
     {
-        var page = File.ReadAllText(Path.Combine(Repository(), "docs", "design", "quests", "writing-quests.md")).ReplaceLineEndings("\n");
+        var page = File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", "writing-quests.md")).ReplaceLineEndings("\n");
         var listed = page.Split("**Words that cannot be a name**: ")[1].Split('\n')[0].Split('`').Where((_, i) => i % 2 == 1);
 
         listed.Should().BeEquivalentTo(ScriptCompiler.Reserved);
@@ -653,7 +677,7 @@ public sealed class QuestScriptTests
     }
 
     private static (string Name, string Script)[] Documented() =>
-        [.. File.ReadAllText(Path.Combine(Repository(), "docs", "design", "quests", "writing-quests.md")).ReplaceLineEndings("\n").Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)])
+        [.. File.ReadAllText(Path.Combine(Repository(), "docs", "docs", "Guides", "writing-quests.md")).ReplaceLineEndings("\n").Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)])
             .Select(s => (System.Text.RegularExpressions.Regex.Match(s, "^quest (\\w+)", System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value + ".quest", s))];
 
     [Fact]
