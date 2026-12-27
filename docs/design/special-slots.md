@@ -30,6 +30,10 @@ With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list me
 | 70012, Goddess Tear | a death by a monster takes half (`Game:Death:HalfLossItems`) | public wiki, "Goddess Tear"; another page says "at most 1 %", we keep the half |
 | 70049, Lucy's Ring | at a death that takes items, the ring falls in place of them (`Game:Death:Items:GuardItems`) | public wiki, "Other Items" |
 
+How it adds up. The ring multiplies what the timed bonuses, cut to `Game:Rates:TimedExpBonusCap` (100), and the kingdom's bonus (50) already make: 2.5 becomes 3.75, before the
+limit of one kill. One timed bonus above the cap keeps its own and takes this further. The chance of the items is doubled once, whatever gives it (gloves, a bought status or
+both). The start warns when a guard item in use can never fall at a death, as it would then guard at every one.
+
 | Effect | Does | Where it works |
 |---|---|---|
 | `Experience` (Percent) | experience of a kill, each bonus on the result of the last: 50 % and 20 % give x1.8 | `ScaleExperience`, after the rate and the shop's bonus |
