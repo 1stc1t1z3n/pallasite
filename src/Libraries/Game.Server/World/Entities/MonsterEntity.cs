@@ -183,6 +183,9 @@ public sealed partial class MonsterEntity : Entity
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
+    private readonly IMonsterManager _monsters;
+    private readonly IServiceProvider _serviceProvider;
+    private readonly IWorld _world;
 
     /// <summary>The map this monster was made for: it spawns there, whatever map the grid has at its coordinates (a copy has the same ones)</summary>
     internal IMap HomeMap => _map;
@@ -228,6 +231,7 @@ public sealed partial class MonsterEntity : Entity
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
+        (_monsters, _serviceProvider, _world) = (monsterManager, serviceProvider, map.World);
         _map = map;
         _dropProvider = dropProvider;
         _logger = logger;
@@ -811,6 +815,7 @@ public sealed partial class MonsterEntity : Entity
 
         Wake();
         base.Die();
+        SendHelpersAway();
         if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
@@ -826,7 +831,7 @@ public sealed partial class MonsterEntity : Entity
     private void CalculateDrops()
     {
         // no drops if no killer
-        if (LastAttacker is null) return;
+        if (LastAttacker is null || NoKill) return;
         if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = KillOwner = DropOwner()!;
 

@@ -203,6 +203,18 @@ public class Map : IMap, IMovementTerrain
         return false;
     }
 
+    /// <summary>A point at most <paramref name="range"/> units each way from (x, y) that one can stand on; (x, y) itself when a few draws find none</summary>
+    internal (int X, int Y) FreeGroundAround(int x, int y, int range, Random dice)
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var (px, py) = (x + dice.Next(-range, range + 1), y + dice.Next(-range, range + 1));
+            if (IsPositionInside(px, py) && !IsAttr(new Coordinates((uint)px, (uint)py), EMapAttributes.BLOCK | EMapAttributes.OBJECT)) return (px, py);
+        }
+
+        return (x, y);
+    }
+
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
     internal int PlayerCount { get; private set; }
 

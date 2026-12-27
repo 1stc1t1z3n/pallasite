@@ -289,6 +289,8 @@ public class SimpleBehaviour : IBehaviour
             return;
         }
 
+        if (Target is not null && _entity is MonsterEntity { Proto.SummonId: not 0, Dead: false } caller) caller.TryCallHelper(ctx, Target);
+
         if (Target is not null)
         {
             var targetLost = Target.Dead || Target.Map != _entity.Map || Target is PlayerEntity { Hidden: true }; // a hidden one is lost, as when he is out of sight
@@ -677,6 +679,7 @@ public class SimpleBehaviour : IBehaviour
     {
         _weights.Clear();
         (_peak, _peakVid) = (0, 0);
+        (_entity as MonsterEntity)?.SendHelpersAway();
     }
 
     /// <summary>The weight of <paramref name="vid"/> in this fight, for the tests</summary>

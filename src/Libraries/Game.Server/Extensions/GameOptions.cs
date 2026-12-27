@@ -760,6 +760,12 @@ public class BattleOptions
     public int MonsterEffectChancePercent { get; set; } = 100;
 
     /// <summary>
+    /// The most helpers a monster with a summon number calls in one fight (docs/design/monster-helpers.md); only the first 3 give experience, yang and items.
+    /// Our own protection against farming. 0: none is called. Cannot be negative. Read at start
+    /// </summary>
+    public int MonsterHelpersPerFight { get; set; } = 10;
+
+    /// <summary>
     /// Above 0, the plain hit of a monster with SP drain also takes this percent of its damage from the player's SP, with the chance of the table, as the
     /// mana burn bonus does. Our own addition, off by default: in the classic game the drain is only what hitting the monster costs, which is always on.
     /// Cannot be negative. Read at start
