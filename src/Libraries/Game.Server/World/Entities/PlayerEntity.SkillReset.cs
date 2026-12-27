@@ -61,31 +61,44 @@ public partial class PlayerEntity
             return;
         }
 
-        var level = skill.Level;
+        ESkillLevel? read = null; // what the effect found: the skill is looked at again there
+        var refused = false;
         SkillResetInFlight = true; // the point cannot be spent before it is safe
         try
         {
             await UseOneAsync(book,
                 effect: () =>
                 {
-                    skills.SetLevel(id, level - 1);
+                    if (skills[id] is not Skill { MasterType: ESkillMasterType.NORMAL, Level: > ESkillLevel.UNLEARNED } now)
+                    {
+                        refused = true; // the throw leaves the unit unwritten and the book stays
+                        throw new InvalidOperationException("the book has nothing to forget");
+                    }
+
+                    read = now.Level;
+                    skills.SetLevel(id, now.Level - 1);
                     AddPoint(EPoint.SKILL, 1);
-                    SaveSkill(skill);
+                    SaveSkill(now);
                     SavePlayerSnapshot();
-                    skills.Send();
                 },
                 undo: () =>
                 {
+                    if (read is not { } level) return;
                     skills.SetLevel(id, level);
                     SetPoint(EPoint.SKILL, (uint)Math.Max(0, (int)GetPoint(EPoint.SKILL) - 1));
-                    skills.Send();
                 });
+        }
+        catch (InvalidOperationException) when (refused)
+        {
+            this.SendText(Texts.Skills.ForgetNothing);
+            return;
         }
         finally
         {
             SkillResetInFlight = false;
         }
 
+        skills.Send();
         this.SendPoints();
         this.SendText(Texts.Skills.Forgot, skills.NameOf(id));
     }

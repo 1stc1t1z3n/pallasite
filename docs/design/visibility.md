@@ -96,7 +96,7 @@ A use of one flag hides him as the stealth skill does: the same affect flag, so 
 | 10 seconds, and 60 before the next flag: the second and first values of the item | ours: no public page gives a number, and the item's values carry no label |
 | refused, and kept: already hidden, in a duel, a match, a guild or kingdom war, with a trade open, and for `Game:Portals:FightSeconds` after a hit between players | ours |
 
-The monsters near forget what he did to them. The wait between two flags is of the session and does not outlive a logout.
+The monsters near forget what he did to them. The wait between two flags is saved with the character: a logout does not end it.
 
 ## After getting up
 A player who gets up in place is **not** hidden: players see him, and the client shows him faded. For

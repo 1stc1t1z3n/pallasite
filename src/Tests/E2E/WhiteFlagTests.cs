@@ -75,6 +75,36 @@ public sealed class WhiteFlagTests
     }
 
     [Fact]
+    public async Task TwoFlagsAtOnce_SpendOne_AndTheWaitOutlivesALogoutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (first, player) = await EnterAsync(server, "Duas", ct);
+        var use = await FlagAsync(server, first, player, ct);
+        await server.GiveItemAsync(player, TestServer.WhiteFlag);
+        var second = await first.WaitForAsync<SetItem>(i => i.ItemId == TestServer.WhiteFlag && i.Position != use.Position, Timeout, ct);
+        var other = new ItemUse { Window = second.Window, Position = second.Position };
+
+        await first.SendAsync(use, ct);
+        await first.SendAsync(other, ct);
+
+        await first.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Items.EffectAlreadyActive.Format(player.Language), Timeout, ct);
+        await TestServer.WaitUntilAsync(async () => (await StateAsync(server, player)).Flags == 1, "one is spent", ct);
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Duas") is null), "saved and gone", ct);
+        var (bot, again) = await EnterAsync(server, "Duas", ct);
+        await using var _bot = bot;
+
+        var kept = await server.ReadAsync(() => again.Inventory.Items.Single(i => i.ItemId == TestServer.WhiteFlag));
+        await bot.SendAsync(new ItemUse { Window = kept.Window, Position = (ushort)kept.Position }, ct);
+
+        var wait = Texts.Items.FlagWait.Format(again.Language, "");
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith(wait[..wait.IndexOf(' ', StringComparison.Ordinal)], StringComparison.Ordinal), Timeout, ct);
+        (await StateAsync(server, again)).Should().Be((false, 1), "kept: the wait was saved");
+    }
+
+    [Fact]
     public async Task InADuel_TheFlagIsRefused_AndKeptAsync()
     {
         var ct = TestContext.Current.CancellationToken;

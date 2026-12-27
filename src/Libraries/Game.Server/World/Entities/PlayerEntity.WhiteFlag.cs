@@ -2,6 +2,8 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.World.AI;
 
 namespace Pallasite.Game.World.Entities;
@@ -15,17 +17,26 @@ public partial class PlayerEntity
     private const uint WhiteFlagAffect = 580; // ours
     private const int FlagSeconds = 10, FlagMostSeconds = 60; // for an item table with no number, and the most it may ask
 
-    private TimeSpan? _flagRaisedAt;
+    /// <summary>The server's own row in the quest states: when the next flag may go up, in seconds as the quests count them</summary>
+    private const string FlagRow = "_white_flag";
+
+    private DateTimeOffset _flagFreeAt;
+
+    private void NoteFlagWait(IReadOnlyCollection<QuestStateData>? saved)
+    {
+        var until = saved?.FirstOrDefault(s => s.QuestId == FlagRow)?.Flags.FirstOrDefault(f => f.Key == UntilFlag).Value ?? 0;
+        if (until > 0) _flagFreeAt = ScriptQuest.Epoch.AddSeconds(until);
+    }
 
     /// <summary>
     /// The item's second value is the seconds hidden and its first the wait for the next one (our reading: no public page gives a number).
     /// Refused, and the flag kept: while already hidden, in a duel, a match or a war, with a trade open, soon after a hit between players, and
-    /// during the wait. ponytail: the wait is of this session; a saved clock if a new login turns out to be worth it to anybody
+    /// during the wait, which is saved with the character
     /// </summary>
     internal async Task RaiseWhiteFlagAsync(ItemInstance flag, ItemData proto)
     {
         if (Dead) return;
-        if (Hidden)
+        if (Hidden || HasAffect(WhiteFlagAffect))
         {
             this.SendText(Texts.Items.EffectAlreadyActive);
             return;
@@ -39,26 +50,34 @@ public partial class PlayerEntity
 
         int Value(int i) => proto.Values is { } v && v.Length > i ? v[i] : 0;
         var seconds = Value(1) > 0 ? Math.Min(Value(1), FlagMostSeconds) : FlagSeconds;
-        if (SecondsLeft(_flagRaisedAt, Math.Max(0, Value(0))) is > 0 and var wait)
+        var rest = Math.Max(0, Value(0));
+        var left = Math.Min(rest, (int)Math.Ceiling((_flagFreeAt - UtcNow).TotalSeconds)); // never more than the item asks
+        if (left > 0)
         {
-            this.SendText(Texts.Items.FlagWait, wait);
+            this.SendText(Texts.Items.FlagWait, left);
             return;
         }
 
-        var before = _flagRaisedAt;
-        await UseOneAsync(flag, effect: () =>
+        var before = _flagFreeAt;
+        _flagFreeAt = UtcNow.AddSeconds(rest); // before the write: a second flag finds it
+        try
         {
-            _flagRaisedAt = HitClock;
-            AddAffect(WhiteFlagAffect, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, seconds, 0, evenIfZero: true);
-            foreach (var near in NearbyEntities)
+            await UseOneAsync(flag, effect: () =>
             {
-                // the aggressive ones see him again when he shows; the others have nothing left against him
-                if (near is MonsterEntity { Behaviour: SimpleBehaviour monster }) monster.Forget(Vid);
-            }
-        }, undo: () =>
+                AddAffect(WhiteFlagAffect, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, seconds, 0, evenIfZero: true);
+                SaveQuestState(new QuestStateData(FlagRow, "", [new(UntilFlag, (int)Math.Ceiling((_flagFreeAt - ScriptQuest.Epoch).TotalSeconds))]));
+            }, undo: () => RemoveAffects(WhiteFlagAffect));
+        }
+        catch
         {
-            _flagRaisedAt = before;
-            RemoveAffects(WhiteFlagAffect);
-        });
+            _flagFreeAt = before;
+            throw;
+        }
+
+        foreach (var near in NearbyEntities)
+        {
+            // the aggressive ones see him again when he shows; the others have nothing left against him
+            if (near is MonsterEntity { Behaviour: SimpleBehaviour monster }) monster.Forget(Vid);
+        }
     }
 }

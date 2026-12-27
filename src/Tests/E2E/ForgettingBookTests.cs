@@ -62,6 +62,17 @@ public sealed class ForgettingBookTests
             player.Skills[ESkill.FINGER_STRIKE]!.Level == ESkillLevel.NORMAL17 - 1 &&
             player.Inventory.Items.All(i => i.ItemId != TestServer.ForgettingBook)), "one level down, the point back, the book gone", ct);
 
+        // the first level: the skill is unlearned again
+        await server.OnTheTickAsync(() =>
+        {
+            player.Skills.SetLevel(ESkill.FINGER_STRIKE, (ESkillLevel)1);
+            player.SetPoint(EPoint.SKILL, 0);
+        });
+        var last = await GiveAsync(server, bot, player, TestServer.ForgettingBook, ct, i => i.Sockets[0] = (int)ESkill.FINGER_STRIKE);
+        await bot.SendAsync(last, ct);
+        await TestServer.WaitUntilAsync(() => server.ReadAsync(() => player.GetPoint(EPoint.SKILL) == 1 &&
+            player.Skills[ESkill.FINGER_STRIKE]!.Level == ESkillLevel.UNLEARNED), "unlearned, the point back", ct);
+
         // a book that is made names a class skill by itself
         var items = server.Services.GetRequiredService<IItemManager>();
         var made = items.CreateItem(items.GetItem(TestServer.ForgettingBook)!);

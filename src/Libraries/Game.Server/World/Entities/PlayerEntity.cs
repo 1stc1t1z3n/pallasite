@@ -967,6 +967,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var saved = questStates is null ? null : await questStates.GetAsync(Player.Id);
         _questManager.InitializePlayer(this, saved);
         NoteLoggedOutDead(saved);
+        NoteFlagWait(saved);
         RecalculateEquipmentBonus(); // the lasting bonuses come from the quests, which are there now
         RecalculateMaxHpSp();
         // the block of duels is kept with the character (a row of the quest states no quest owns)
