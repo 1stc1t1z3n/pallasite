@@ -4,14 +4,15 @@ public class Event
 {
     public long Id { get; }
     public required Func<TimeSpan> Callback { get; init; }
-    public TimeSpan Time { get; set; }
+    /// <summary>When it runs, in the time the <see cref="EventSystem"/> has counted</summary>
+    public TimeSpan Due { get; set; }
 
     /// <summary>When it runs again if the callback throws; zero: never</summary>
     public TimeSpan RetryAfter { get; init; }
 
-    public Event(long id, TimeSpan timeout)
+    public Event(long id, TimeSpan due)
     {
         Id = id;
-        Time = timeout;
+        Due = due;
     }
 }

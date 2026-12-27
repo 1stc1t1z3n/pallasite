@@ -266,7 +266,7 @@ Measured on 22 Dec 2026 with a throwaway test on `TickWorld`, Release, one run o
 | **a tick of 30 copies with 60 idle monsters** | **0.02 to 0.04 ms** | 0.2 to 0.4 % of a tick of 10 ms |
 | memory of a copy | about 85 KB | terrain not counted: it is shared |
 
-- **Monsters with nobody near already sleep** (S2-02): 4000 of them cost 0.025 ms in the reference benchmark. Nothing to build.
+- **Monsters with nothing to do are not visited** ([idle maps](idle-maps.md)). Nothing to build.
 - **No spawning in small batches.** 60 at once cost less than a tenth of a tick. The limit of 60 per step holds it; batches come if DG-09 shows a need.
 - What costs is what the parties do: fights and packets to those who see them. They cost the same outside. DG-09 measures it with bots.
 

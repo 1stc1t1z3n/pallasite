@@ -35,6 +35,24 @@ public class Lzo
         return buffer;
     }
 
+    /// <summary>
+    /// Into a buffer of the caller. Returns the length written, or -1 if the data is broken or cut, or holds more than the buffer; past that length the
+    /// buffer keeps what it had
+    /// </summary>
+    internal static int DecodeRaw(byte[] data, int length, byte[] destination)
+    {
+        if (length == 0) return 0;
+        using var src = new MemoryStream(data, 0, length, writable: false);
+        try
+        {
+            return Decompress(src, destination);
+        }
+        catch (Exception e) when (e is IndexOutOfRangeException or SecurityException)
+        {
+            return -1; // cut data reads as literals without end, so it ends here too
+        }
+    }
+
     private static int ConsumeZeroByteLength(MemoryStream src)
     {
         var pos = src.Position;
@@ -47,7 +65,7 @@ public class Lzo
         return (int)src.Position - (int)pos;
     }
 
-    private static void Decompress(MemoryStream src, byte[] dest)
+    private static int Decompress(MemoryStream src, byte[] dest)
     {
         var srcSize = src.Length;
         var destSize = src.Length;
@@ -260,5 +278,7 @@ public class Lzo
         {
             throw new SecurityException("Ensure terminating M4 was encountered");
         }
+
+        return destPos;
     }
 }

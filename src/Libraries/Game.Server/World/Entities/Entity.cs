@@ -35,8 +35,9 @@ public abstract partial class Entity : IEntity
         set
         {
             AssertTheTick();
-            _positionChanged = _positionChanged || _positionX != value;
+            if (_positionX == value) return;
             _positionX = value;
+            PositionChanged = true;
         }
     }
 
@@ -46,8 +47,9 @@ public abstract partial class Entity : IEntity
         set
         {
             AssertTheTick();
-            _positionChanged = _positionChanged || _positionY != value;
+            if (_positionY == value) return;
             _positionY = value;
+            PositionChanged = true;
         }
     }
 
@@ -60,7 +62,32 @@ public abstract partial class Entity : IEntity
     public bool PositionChanged
     {
         get => _positionChanged;
-        set => _positionChanged = value;
+        set
+        {
+            _positionChanged = value;
+            if (value) NeedTick(); // the map follows it to its new place, asleep or not
+        }
+    }
+
+    /// <summary>In the list of what the tick of its map visits (<see cref="Map.Visit"/>)</summary>
+    internal bool Visited { get; set; }
+
+    /// <summary>The number of its entry on the map: the visits of a tick go in this order. 0: it is not in a map</summary>
+    internal long EntryNumber { get; set; }
+
+    /// <summary>
+    /// A visit of the tick would do nothing, now and until <see cref="NeedTick"/>: the map stops visiting it. Whoever gives such an
+    /// entity something to do on the tick (a move, a goal, a death) must call <see cref="NeedTick"/>
+    /// </summary>
+    internal virtual bool AtRest => false;
+
+    /// <summary>False: not at rest for sure, so a monster in a fight costs the tick this one read. True: worth asking <see cref="AtRest"/></summary>
+    internal bool MayRest { get; private protected set; }
+
+    /// <summary>The tick visits it again, from this tick or the next one</summary>
+    private protected void NeedTick()
+    {
+        if (!Visited) (Map as Map)?.Visit(this); // not on a map yet: its entry lists it
     }
 
     /// <summary>Where the view of this player was last worked out (<see cref="Map"/>): a walker's is again 100 units on</summary>
@@ -182,7 +209,7 @@ public abstract partial class Entity : IEntity
         if (rate >= 1)
         {
             State = EEntityState.IDLE;
-            _positionChanged = true; // a walker who stops has his view worked out exactly (Map.UpdateView)
+            PositionChanged = true; // a walker who stops has his view worked out exactly (Map.UpdateView)
         }
     }
 
@@ -226,6 +253,7 @@ public abstract partial class Entity : IEntity
         }
 
         State = EEntityState.MOVING;
+        NeedTick();
         TargetPositionX = x;
         TargetPositionY = y;
         StartPositionX = PositionX;
@@ -295,7 +323,7 @@ public abstract partial class Entity : IEntity
     public void Stop()
     {
         AssertTheTick();
-        if (State == EEntityState.MOVING) _positionChanged = true; // as an arrival: the view is worked out exactly
+        if (State == EEntityState.MOVING) PositionChanged = true; // as an arrival: the view is worked out exactly
         State = EEntityState.IDLE;
         MovementDuration = 0;
     }
