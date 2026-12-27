@@ -282,6 +282,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
     }
 
+    /// <summary>The numbers that are keys in some dungeon, one that is off too</summary>
+    internal IEnumerable<uint> AllKeys => _all.Values.SelectMany(d => d.PhaseList).SelectMany(KeyNumbers);
+
+    /// <summary>Whether some dungeon, one that is off too, is played on this map</summary>
+    internal bool Uses(string map) => _all.Values.Any(d => string.Equals(d.Map, map, StringComparison.OrdinalIgnoreCase));
+
     private static IEnumerable<uint> KeyNumbers(DungeonPhase phase) =>
         (phase.Keys ?? []).SelectMany(k => new[] { k.Item, k.OpensInto }).Where(x => x != 0);
 

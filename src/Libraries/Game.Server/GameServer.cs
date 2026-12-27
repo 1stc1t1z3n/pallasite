@@ -141,7 +141,8 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         (Scope.ServiceProvider.GetService<IQuestManager>() as Quest.QuestManager)?.ValidateDefinitions();
         var takenItems = Dungeons.KeyItems.Taken(Scope.ServiceProvider);
         Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.CheckKeyItems(takenItems);
-        Scope.ServiceProvider.GetService<KingdomWar.KingdomWarService>()?.CheckKeyItem(takenItems);
+        Scope.ServiceProvider.GetService<KingdomWar.KingdomWarService>()?.CheckKeyItem(takenItems,
+            Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.AllKeys);
         Scope.ServiceProvider.GetService<Quest.QuestBinding>()?.Set(); // the market's end job looks at the bound items from now on
 
         await _world.InitAsync();

@@ -288,6 +288,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The name of the map over the start: a village of another empire is the same place with another name</summary>
     internal string StartMap { get; init; } = MapName;
 
+    /// <summary>More files of the data folder (path from it, to content), such as a map's <c>regen.txt</c> or <c>group.txt</c></summary>
+    internal IReadOnlyDictionary<string, string> DataFiles { get; init; } = new Dictionary<string, string>();
+
     /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
     internal string[] MoreMaps { get; init; } = [];
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
@@ -356,6 +359,12 @@ public sealed class TestServer : IAsyncLifetime
         // one town point for every empire, a little before the start: where a restart in town goes (TownX, TownY)
         Directory.CreateDirectory(Path.Combine(_dataDir, "maps", StartMap));
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", StartMap, "Town.txt"), "650 700\n");
+        foreach (var (name, content) in DataFiles)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dataDir, name))!);
+            await File.WriteAllTextAsync(Path.Combine(_dataDir, name), content);
+        }
+
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable + ExtraExperience);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "jewellery_ores.txt"), JewelleryOres);

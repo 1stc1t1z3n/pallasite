@@ -21,7 +21,7 @@ public class ExchangeHandler : IGamePacketHandler<ExchangeRequest>
             return Task.CompletedTask;
         }
 
-        if (player.RefuseInQuiz()) return Task.CompletedTask;
+        if (player.RefuseInQuiz() || player.RefuseInWar()) return Task.CompletedTask;
 
         var packet = ctx.Packet;
         if (packet.Action == ExchangeAction.Start)

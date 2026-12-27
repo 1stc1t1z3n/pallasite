@@ -1,19 +1,18 @@
 using Pallasite.API.Core.Models;
-using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
 
-/// <summary>The keys of a dungeon in the bag (docs/design/dungeon-pieces.md, P2): cells in memory, never rows. All on the tick</summary>
+/// <summary>The keys of a dungeon or of the kingdom war in the bag (docs/design/dungeon-pieces.md, P2): cells in memory, never rows. All on the tick</summary>
 public partial class PlayerEntity
 {
-    /// <summary>The keys in the bag and the copy each is of, by reference: a mark on the item alone could be lost by a copy of it. Null until the first</summary>
-    internal Dictionary<ItemInstance, DungeonRun>? Keys { get; private set; }
+    /// <summary>The keys in the bag and who keeps each, by reference: a mark on the item alone could be lost by a copy of it. Null until the first</summary>
+    internal Dictionary<ItemInstance, IKeyKeeper>? Keys { get; private set; }
 
-    /// <summary>A key by the set, or by its mark: nothing but the roads of the dungeon moves, uses or gives it</summary>
+    /// <summary>A key by the set, or by its mark: nothing but the roads of its keeper moves, uses or gives it</summary>
     internal bool IsKey(ItemInstance item) => item.IsKey || Keys?.ContainsKey(item) == true;
 
-    internal DungeonRun? KeyRunOf(ItemInstance item) => Keys?.GetValueOrDefault(item);
+    internal IKeyKeeper? KeyRunOf(ItemInstance item) => Keys?.GetValueOrDefault(item);
 
     internal int KeysOf(uint itemId)
     {
@@ -28,10 +27,10 @@ public partial class PlayerEntity
     }
 
     /// <summary>Puts a key in the first free cell. False: none is free</summary>
-    internal bool TakeKey(ItemInstance key, DungeonRun run)
+    internal bool TakeKey(ItemInstance key, IKeyKeeper run)
     {
         if (!Bag.TryPlaceFirstFree(key)) return false;
-        Keys ??= new Dictionary<ItemInstance, DungeonRun>(ReferenceEqualityComparer.Instance);
+        Keys ??= new Dictionary<ItemInstance, IKeyKeeper>(ReferenceEqualityComparer.Instance);
         if (Keys.Count == 0) ((World)_world).KeyHolders.Add(this);
         Keys[key] = run;
         this.SendItem(key);
@@ -51,7 +50,7 @@ public partial class PlayerEntity
     }
 
     /// <summary>The keys of <paramref name="run"/> end</summary>
-    internal void EndKeys(DungeonRun run)
+    internal void EndKeys(IKeyKeeper run)
     {
         foreach (var (key, of) in Keys!) // Remove does not end the walk of a Dictionary
         {

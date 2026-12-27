@@ -1,0 +1,78 @@
+using Pallasite.API;
+
+namespace Pallasite.Game;
+
+public static partial class Texts
+{
+    /// <summary>The kingdom war (docs/design/kingdom-war.md)</summary>
+    public static class KingdomWar
+    {
+        public static readonly Text Off = new("kingdom-war.off", "Este servidor não tem guerra dos reinos.", "This server has no kingdom war.");
+        public static readonly Text Soon = new("kingdom-war.soon",
+            "A guerra dos reinos começa dentro de {0} minutos.",
+            "The kingdom war begins in {0} minutes.");
+        public static readonly Text Opened = new("kingdom-war.opened",
+            "A guerra dos reinos abriu. Fala com o Administrador de Batalha para te inscreveres.",
+            "The kingdom war is open. Talk to the Battle Administrator to sign up.");
+        public static readonly Text SignUpClosed = new("kingdom-war.sign-up-closed",
+            "As inscrições na guerra dos reinos fecharam.",
+            "Sign-up for the kingdom war is closed.");
+        public static readonly Text ClosedAlready = new("kingdom-war.closed-already", "As inscrições já estão fechadas.", "Sign-up is closed already.");
+        public static readonly Text Over = new("kingdom-war.over", "A guerra dos reinos terminou.", "The kingdom war is over.");
+        public static readonly Text Status = new("kingdom-war.status",
+            "Guerra: inscrições {0}; Shinsoo {1} ({2} no terreno); Chunjo {3} ({4}); Jinno {5} ({6}).",
+            "War: sign-up {0}; Shinsoo {1} ({2} on the ground); Chunjo {3} ({4}); Jinno {5} ({6}).");
+        public static readonly Text IsOpen = new("kingdom-war.is-open", "abertas", "open");
+        public static readonly Text IsClosed = new("kingdom-war.is-closed", "fechadas", "closed");
+        public static readonly Text NotOpen = new("kingdom-war.not-open", "Não há nenhuma guerra dos reinos aberta.", "No kingdom war is open.");
+        public static readonly Text AlreadyOpen = new("kingdom-war.already-open", "Já há uma guerra dos reinos aberta.", "A kingdom war is open already.");
+        public static readonly Text NoGround = new("kingdom-war.no-ground",
+            "Não foi possível abrir os terrenos da guerra.",
+            "The war grounds could not be opened.");
+        public static readonly Text Usage = new("kingdom-war.usage",
+            "Usa /kingdomwar announce <minutos>, open, status, close ou stop.",
+            "Use /kingdomwar announce <minutes>, open, status, close or stop.");
+        public static readonly Text Hello = new("kingdom-war.hello",
+            "O teu reino precisa de ti. Queres ir para a guerra?",
+            "Your kingdom needs you. Do you want to go to war?");
+        public static readonly Text Go = new("kingdom-war.go", "Ir para a guerra", "Go to war");
+        public static readonly Text Leave = new("kingdom-war.leave", "Agora não", "Not now");
+        public static readonly Text NotNow = new("kingdom-war.not-now", "Não podes ir agora.", "You cannot go now.");
+        public static readonly Text NotForStaff = new("kingdom-war.not-for-staff",
+            "A equipa não se inscreve na guerra.",
+            "Staff do not sign up for the war.");
+        public static readonly Text Level = new("kingdom-war.level",
+            "A guerra é para os níveis {0} a {1}.",
+            "The war is for levels {0} to {1}.");
+        public static readonly Text OneCharacter = new("kingdom-war.one-character",
+            "A tua conta já está inscrita com outra personagem.",
+            "Your account has signed up with another character.");
+        public static readonly Text Full = new("kingdom-war.full",
+            "O teu reino já tem todos os lugares ocupados.",
+            "Your kingdom has no place left.");
+        public static readonly Text StillClosing = new("kingdom-war.still-closing",
+            "A guerra anterior ainda está a fechar. Espera um momento.",
+            "The last war is still closing. Wait a moment.");
+        public static readonly Text Gate = new("kingdom-war.gate",
+            "O portão de {0} abriu. Ainda fechados: {1}.",
+            "The gate of {0} is open. Still shut: {1}.");
+        public static readonly Text LastGate = new("kingdom-war.last-gate",
+            "O portão de {0} abriu. Todos os portões estão abertos.",
+            "The gate of {0} is open. No gate is shut.");
+        public static readonly Text Late = new("kingdom-war.late",
+            "{0} não abriu o portão a tempo e está fora da guerra.",
+            "{0} did not open its gate in time and is out of the war.");
+        public static readonly Text GateOpened = new("kingdom-war.gate-opened",
+            "O portão do teu reino já abriu: já não entra mais ninguém.",
+            "Your kingdom's gate is open: nobody else is admitted.");
+        public static readonly Text KingdomOut = new("kingdom-war.kingdom-out",
+            "O teu reino está fora desta guerra.",
+            "Your kingdom is out of this war.");
+        public static readonly Text StillOpening = new("kingdom-war.still-opening",
+            "O terreno do teu reino ainda está a abrir. Espera um momento.",
+            "Your kingdom's ground is still opening. Wait a moment.");
+        public static readonly Text NotHere = new("kingdom-war.not-here",
+            "Não podes fazer isso no terreno da guerra.",
+            "You cannot do that on the war grounds.");
+    }
+}

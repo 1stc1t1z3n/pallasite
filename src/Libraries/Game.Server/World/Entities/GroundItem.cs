@@ -19,8 +19,8 @@ public class GroundItem : Entity, IGroundItem
     /// <summary>Gold dropped by a player (original: 150 s, 60 s in Brazil)</summary>
     public static readonly TimeSpan GoldDropLifetime = TimeSpan.FromSeconds(150);
 
-    /// <summary>A key of a dungeon: the copy says who picks it up</summary>
-    internal Dungeons.DungeonRun? KeyOf { get; set; }
+    /// <summary>A key in memory: its keeper says who picks it up</summary>
+    internal IKeyKeeper? KeyOf { get; set; }
 
     /// <summary>It left the map</summary>
     internal bool Gone { get; private set; }

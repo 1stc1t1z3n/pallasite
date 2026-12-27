@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1). Nothing runs yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -50,14 +50,14 @@ from. So a logout in a fight heals nothing.
 
 **The key** is a cell of the bag in memory, never a row ([dungeon-pieces.md](dungeon-pieces.md), P2), and there is one at a time for a kingdom. It goes to the
 bag of who kills the boss. Only a player of that kingdom can pick it up, and only its own seal takes it; the server checks both. If its holder leaves the ground
-(a fall, a logout, sent away), it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
+(a fall, a logout, sent away) or drops it, it lies at the boss's place until one of the kingdom takes it, so it cannot be lost and the boss comes once.
 
 ## 2. Rules always on (our choice)
 
 Each says why it has no off switch.
 
 - **Level** is asked at each sign-up, at each login into the war and at the gate; who is outside the war's levels is sent where he came from. A level gained on
-  the grounds changes nothing until the war ends: he stays, and counts as the level he signed up with. *Why: the war's limits must hold for all of it.*
+  the grounds changes nothing until the war ends: he stays, and counts as the level he signed up with (so a login sends home only one now under `MinLevel`). *Why: the war's limits must hold for all of it.*
 - A victim counts at least 1 in a war that is open to his level, whatever the table says. *Why: a war where falls count nothing may never end by points.*
 - The same killer and victim count again only after `SameVictimSeconds` (300); before that the kill counts 0. *Why: a guard against fed points.*
 - **One character of each account.** The account is bound at the sign-up and kept until the war ends; the check, the place and the sign-up are one step of
@@ -73,6 +73,9 @@ Each says why it has no off switch.
 
 - **A kingdom with nobody** signed up is left out. With two kingdoms there is no round one. With one the war is called off: no bonus.
 - **A kingdom that empties** during a round (all fallen three times or gone) is out at once; the round, or the war, goes on with what is left.
+- **A place is given back** (our choice): who is away from the grounds for 10 minutes (`AwayMinutes`) loses his place to the next one. His account stays
+  bound to him with the falls he has used; he comes back in if there is room, else he is told and stays home. Who stands idle on a ground keeps his place
+  for now: open, to settle with the measurements (KW-8).
 - **Uneven kingdoms** are not evened: no page does it. Each kingdom has the same limit, `Places`, 66 (our choice): three of them are 198, about the 200 measured.
 - **A server that stops:** the war is lost, nobody gets a bonus, everybody logs in where he came from (the saved position is the way out, as in a dungeon).
   A bonus already won stays.
@@ -126,20 +129,22 @@ client: two kingdoms hitting each other on these maps, and dragging the key onto
 run one: the rounds advance by themselves.
 
 The command is for the operator group and the groups the operator gives it to. Each use is logged: who, when, which, and the state of the war before and after.
-`close` and `stop` in the middle of a move take effect at the next tick, like any other change. Staff on the war grounds are unseen, cannot hit or be hit, hold
-no place and take no key.
+`close` and `stop` in the middle of a move take effect at the next tick, like any other change. Who signed up before `close` may still come back. Staff do not
+sign up; watching a war unseen (no hit given or taken, no place, no key) is left for later.
 
 ## 8. The operator's data
 
 No map, monster table or item ships. The operator gives, in `kingdom-war.json` in the data folder and checked at the start:
 
 - the Administrator's number;
-- for each kingdom, its access ground: map, entry, the monsters and where, the boss, the seal; three maps or three corners of one;
+- for each kingdom, its access ground: map, entry, the monsters and where (left out: the map's own regen files, with their counts and times), the boss,
+  the seal; three maps or three corners of one;
 - the Holy Land: map (the wiki names three lands, ice, fire and desert: the operator picks one per file), each kingdom's start, round two's monsters, places
   and time to come back (the Ice Land page of 2022 gives 90 s), the last boss;
 - the key's item number, which no drop, shop or quest may give.
 
-The maps are listed in `Game:Maps:Closed`, so nobody walks or warps into them.
+The maps are listed in `Game:Maps:Closed`, so nobody walks or warps into them; none is a map a kingdom starts on or a dungeon's, and the Holy Land has a map
+of its own. Three access grounds on one map need no distance between them: each is played on its own copy.
 
 ## 9. Pieces, each able to go in alone
 

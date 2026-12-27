@@ -604,7 +604,7 @@ public class MapTests
 
     private int EmptyPointLogs() => _logger.ReceivedCalls().Count(x =>
         x.GetMethodInfo().Name == nameof(ILogger.Log) && x.GetArguments()[0] is LogLevel.Warning &&
-        x.GetArguments()[2]?.ToString()?.Contains("found no free ground and is empty", StringComparison.Ordinal) == true);
+        x.GetArguments()[2]?.ToString()?.Contains("found no free ground and is not full", StringComparison.Ordinal) == true);
 
     private async Task RunAsync(double milliseconds)
     {
