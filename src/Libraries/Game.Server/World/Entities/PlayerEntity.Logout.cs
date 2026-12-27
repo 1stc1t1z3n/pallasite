@@ -19,6 +19,8 @@ public partial class PlayerEntity
     /// </summary>
     internal Task AskToLeaveAsync(Func<Task> leave)
     {
+        if (LeftTheGame || Leaving is not null) return Task.CompletedTask; // on his way out already: once is enough
+
         if (_leave is not null)
         {
             _leave = null;
@@ -71,6 +73,12 @@ public partial class PlayerEntity
 
         _leave = null;
         if (!SessionGoesOn) return; // gone another way meanwhile (a warp, a lost connection, a kick)
+        if (IsBusyToLeave) // opened or being written during the count
+        {
+            this.SendText(Texts.Commands.LeaveBusy);
+            return;
+        }
+
         GameEventManager.RunWithoutWaiting(leave(), _logger);
     }
 }

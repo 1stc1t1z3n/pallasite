@@ -1,4 +1,4 @@
-﻿using Pallasite.API;
+using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;

@@ -1,5 +1,7 @@
 using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.Core.Packets;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.Game;
@@ -52,6 +54,20 @@ public sealed class LogoutWaitTests
     }
 
     [Fact]
+    public async Task AFinishedLogOut_ArrivesAsTheClosePhase_BeforeTheSocketClosesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("fecho", "Fecho", ct);
+        await using var _bot = bot;
+
+        await bot.ChatAsync("/logout", ct);
+
+        await bot.WaitForAsync<GcPhase>(p => p.Phase == EPhase.UNKNOWN, Timeout, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(Gone(server, "Fecho")), "gone", ct);
+    }
+
+    [Fact]
     public async Task APlainHit_CancelsTheWait_AndInAFightItIsTenSecondsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -70,6 +86,31 @@ public sealed class LogoutWaitTests
         await bot.ChatAsync("/logout", ct);
         await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 10);
         await server.OnTheTickAsync(() => Gone(server, "Luta").Should().BeFalse());
+    }
+
+    [Fact]
+    public async Task ATradeOpenedDuringTheCount_CancelsItAtItsEndAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("tarde1", "Tarde1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("tarde2", "Tarde2", ct);
+        await using var _other = other;
+        var player = (PlayerEntity)server.Player("Tarde1");
+        var partner = server.Player("Tarde2");
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == partner.Vid, Timeout, ct);
+        await bot.ChatAsync("/logout", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 3);
+
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = partner.Vid }, ct);
+
+        await SaidAsync(bot, player, Texts.Commands.LeaveBusy, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Gone(server, "Tarde1").Should().BeFalse();
+            player.Trade.Should().NotBeNull("the trade goes on");
+        });
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 using Pallasite.API.Game;
+using Pallasite.API.Game.Types;
+using Pallasite.Extensions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.World.Entities;
@@ -26,6 +28,8 @@ public class LogoutCommand : ICommandHandler
     {
         if (player.Connection is GameConnection game) game.LeftOnPurpose = true; // its place in a full channel is not kept
         await _world.DespawnPlayerAsync(player);
+        // the word that the log out is done, which a lost connection never carries; it is written before the socket closes
+        player.Connection.SetPhase(EPhase.UNKNOWN);
         // the close ends the session: it frees the account key only while the key is this session's
         player.Disconnect();
     }
