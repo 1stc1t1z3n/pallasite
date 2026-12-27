@@ -69,7 +69,7 @@ internal static class Refine
         null => NORMAL,
         RefineScrollKind.Destroy => 3,
         RefineScrollKind.Stone => 5, // the client has no text for "stays as it was": the one with no warning is the true one
-        RefineScrollKind.Fixed when scroll.Chances[0] == 100 => 5,
+        RefineScrollKind.Fixed or RefineScrollKind.Table when scroll.Chances[0] == 100 => 5,
         _ => 2,
     };
 

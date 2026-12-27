@@ -85,7 +85,7 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
         if (await ReadAsync("refine_scrolls.txt", token) is { } scrolls)
         {
             // a scroll read wrong would change what an item is risked at, so the start stops instead
-            Scrolls = ParseScrolls(scrolls, (line, text) => throw new InvalidDataException(
+            Scrolls = ParseScrolls(scrolls, (line, text) => throw new FatalLoadException(
                 $"refine_scrolls.txt line {line} is not a scroll rule: '{text}'. The format is in docs/design/item-upgrading.md"));
         }
     }

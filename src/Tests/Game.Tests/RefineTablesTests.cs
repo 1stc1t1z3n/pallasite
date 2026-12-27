@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
+using Pallasite.Game;
 using Pallasite.Game.PlayerUtils;
 using Xunit;
 
@@ -95,7 +96,7 @@ public class RefineTablesTests
 
             var load = () => tables.LoadAsync(TestContext.Current.CancellationToken);
 
-            (await load.Should().ThrowAsync<InvalidDataException>()).Which.Message.Should().Contain("line 2").And.Contain("9106 table 0");
+            (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("line 2").And.Contain("9106 table 0");
         }
         finally
         {

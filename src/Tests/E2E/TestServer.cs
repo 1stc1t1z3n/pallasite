@@ -261,6 +261,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
+    /// <summary>The text of <c>refine_scrolls.txt</c>; null: the server has no such file</summary>
+    public string? RefineScrolls { get; init; }
+
     /// <summary>Applied to the game options, e.g. the chat limits back on</summary>
     internal static readonly (uint Second, uint First)[] ShippedKinds = [(171, 101), (172, 102), (173, 103), (174, 104), (175, 105), (176, 106), (177, 107), (179, 109)];
 
@@ -311,6 +314,7 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
+        if (RefineScrolls is not null) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_scrolls.txt"), RefineScrolls);
         if (Dungeons.Count > 0)
         {
             Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));

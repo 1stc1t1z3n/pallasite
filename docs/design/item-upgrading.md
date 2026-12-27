@@ -121,6 +121,9 @@ The server reads two optional files from the data folder; without the first noth
 `#` starts a comment; in `refine_proto.txt` an invalid line (also a cost above 2,147,483,647) is ignored and logged, in
 `refine_scrolls.txt` it stops the start with a message naming the line; for a repeated set the last line wins.
 
+**Release note.** Until this version a bad line of `refine_scrolls.txt` was skipped and logged. Now the server does not
+start: before updating, check the file; the message names the line, and the format is below.
+
 `refine_proto.txt`, one line per set, separated by spaces or tabs:
 
 ```
