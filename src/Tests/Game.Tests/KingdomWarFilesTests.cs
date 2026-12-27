@@ -152,7 +152,7 @@ public class KingdomWarFilesTests
         using var files = new PhysicalFileProvider(folder);
         var options = new GameOptions { KingdomWar = new() { Enabled = true } };
 
-        var load = () => new KingdomWarService(NullLogger<KingdomWarService>.Instance, Options.Create(options), files).LoadAsync(TestContext.Current.CancellationToken);
+        var load = () => new KingdomWarService(NullLogger<KingdomWarService>.Instance, Options.Create(options), files, null!).LoadAsync(TestContext.Current.CancellationToken);
 
         (await load.Should().ThrowAsync<FatalLoadException>()).WithMessage($"*{why}*");
     }

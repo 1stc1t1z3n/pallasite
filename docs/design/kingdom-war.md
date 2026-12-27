@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1). Nothing runs yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -57,7 +57,7 @@ bag of who kills the boss. Only a player of that kingdom can pick it up, and onl
 Each says why it has no off switch.
 
 - **Level** is asked at each sign-up, at each login into the war and at the gate; who is outside the war's levels is sent where he came from. A level gained on
-  the grounds changes nothing until the war ends: he stays, and counts as the level he signed up with. *Why: the war's limits must hold for all of it.*
+  the grounds changes nothing until the war ends: he stays, and counts as the level he signed up with (so a login sends home only one now under `MinLevel`). *Why: the war's limits must hold for all of it.*
 - A victim counts at least 1 in a war that is open to his level, whatever the table says. *Why: a war where falls count nothing may never end by points.*
 - The same killer and victim count again only after `SameVictimSeconds` (300); before that the kill counts 0. *Why: a guard against fed points.*
 - **One character of each account.** The account is bound at the sign-up and kept until the war ends; the check, the place and the sign-up are one step of
@@ -126,8 +126,8 @@ client: two kingdoms hitting each other on these maps, and dragging the key onto
 run one: the rounds advance by themselves.
 
 The command is for the operator group and the groups the operator gives it to. Each use is logged: who, when, which, and the state of the war before and after.
-`close` and `stop` in the middle of a move take effect at the next tick, like any other change. Staff on the war grounds are unseen, cannot hit or be hit, hold
-no place and take no key.
+`close` and `stop` in the middle of a move take effect at the next tick, like any other change. Who signed up before `close` may still come back. Staff do not
+sign up; watching a war unseen (no hit given or taken, no place, no key) is left for later.
 
 ## 8. The operator's data
 

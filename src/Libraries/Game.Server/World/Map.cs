@@ -239,6 +239,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy of the quiz map</summary>
     internal bool ForQuiz { get; set; }
 
+    /// <summary>A ground of the kingdom war</summary>
+    internal bool ForWar { get; set; }
+
     /// <summary>What the couple switched on in this wedding hall</summary>
     internal Pallasite.Game.Marriages.WeddingMood Mood { get; set; }
 

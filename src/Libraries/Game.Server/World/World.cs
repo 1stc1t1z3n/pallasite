@@ -357,25 +357,27 @@ public partial class World : IWorld
     /// <summary>The copies of maps that exist now</summary>
     internal IReadOnlyList<Map> Copies => _copies;
 
+    private const int WarCopies = 4; // three access grounds and the Holy Land
+
     /// <summary>
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false, int? weddingCap = null, bool quiz = false)
+    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false, int? weddingCap = null, bool quiz = false, bool war = false)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
         var made = 0;
         foreach (var existing in _copies)
         {
-            if (existing.ForArena == arena && existing.ForWedding == weddingCap is not null && existing.ForQuiz == quiz) made++;
+            if (existing.ForArena == arena && existing.ForWedding == weddingCap is not null && existing.ForQuiz == quiz && existing.ForWar == war) made++;
         }
 
-        if (made >= (weddingCap ?? (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies))) return null; // each kind has its own cap
+        if (made >= (war ? WarCopies : weddingCap ?? (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies))) return null; // each kind has its own cap
 
         if (owner != 0 && WaitingOf(owner) >= Dungeons.MaxWaitingPerOwner) return null;
         var copy = Map.CopyOf(original, ++_copyNumber);
-        (copy.Owner, copy.ForArena, copy.ForWedding, copy.ForQuiz) = (owner, arena, weddingCap is not null, quiz);
+        (copy.Owner, copy.ForArena, copy.ForWedding, copy.ForQuiz, copy.ForWar) = (owner, arena, weddingCap is not null, quiz, war);
         _copies.Add(copy);
         return copy;
     }

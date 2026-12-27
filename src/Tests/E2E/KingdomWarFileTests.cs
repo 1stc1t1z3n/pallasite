@@ -18,7 +18,7 @@ namespace E2E;
 /// <summary>What only a realm can refuse in <c>kingdom-war.json</c> (docs/design/kingdom-war.md, section 8). The ground is the test realm's</summary>
 public class KingdomWarFileTests
 {
-    private const uint Administrator = 9105, Seal = 9106;
+    internal const uint Administrator = 9105, Seal = 9106;
 
     internal const string Access = "war_access", Holy = "war_holy";
     private const int MeterX = 100, MeterY = 100;

@@ -13,8 +13,9 @@ using Pallasite.Game.World;
 
 namespace Pallasite.Game.KingdomWar;
 
-/// <summary>The kingdom war (docs/design/kingdom-war.md). So far the operator's file and its checks: nothing runs yet</summary>
-internal sealed class KingdomWarService(ILogger<KingdomWarService> logger, IOptions<GameOptions> gameOptions, IFileProvider files) : ILoadable
+/// <summary>The kingdom war (docs/design/kingdom-war.md): the operator's file and its checks here, a war that is on in the other part</summary>
+internal sealed partial class KingdomWarService(ILogger<KingdomWarService> logger, IOptions<GameOptions> gameOptions, IFileProvider files,
+    IServiceProvider services) : ILoadable
 {
     private const string FileName = "kingdom-war.json";
     private const long MostBytes = 1 << 20;
