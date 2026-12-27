@@ -5709,6 +5709,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             ReviveProtected = false;
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
+        else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });

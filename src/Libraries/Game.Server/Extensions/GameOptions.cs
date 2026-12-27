@@ -690,7 +690,7 @@ public class BattleOptions
 
     /// <summary>
     /// Fear: percent less damage of plain hits and arrows on its holder, and percent of the arrows that miss him, at skill power factor 1; the
-    /// factor of the skill's level scales it, to at most 90. 0 turns both off (not what it does to aggressive monsters)
+    /// factor of the skill's level scales it, to at most 90. 0 turns off all that Fear does here, also that aggressive monsters do not start on him
     /// </summary>
     public int FearPercent { get; set; } = 30;
 
