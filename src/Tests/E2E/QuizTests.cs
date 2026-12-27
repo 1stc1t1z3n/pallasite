@@ -10,6 +10,9 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Teleporters;
+using Microsoft.Extensions.Logging;
+using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence.Entities;
@@ -33,11 +36,13 @@ public partial class QuizTests
 
     private static string Pt(Text text) => text.Format(Language.Pt);
 
-    private static async Task<TestServer> StartAsync(int places = 200, TimeProvider? clock = null, Action<IServiceCollection>? services = null)
+    private static async Task<TestServer> StartAsync(int places = 200, TimeProvider? clock = null, Action<IServiceCollection>? services = null,
+        string? persons = null)
     {
         var server = new TestServer
         {
-            Npcs = [Keeper],
+            Npcs = [Keeper, Flower],
+            DataFiles = persons is null ? [] : new Dictionary<string, string> { [$"maps/{TestServer.MapName}/npc.txt"] = persons },
             QuizQuestions = """{ "questions": [ { "pt": "Sim?", "en": "Yes?", "yes": true }, { "pt": "Sim?", "en": "Yes?", "yes": true } ] }""",
             ReplaceServices = s =>
             {
@@ -59,6 +64,82 @@ public partial class QuizTests
         };
         await server.InitializeAsync();
         return server;
+    }
+
+    private const uint Flower = 9106;
+
+    /// <summary>The hall has the persons of the map's own spawn file, and none of its monsters</summary>
+    [Fact]
+    public async Task TheHall_HasThePersonsOfTheMap_AndNoneOfItsMonstersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(persons: $"m\t620\t620\t0\t0\t0\t0\t5s\t100\t1\t{Flower}\nm\t750\t750\t0\t0\t0\t0\t5s\t100\t1\t101\n");
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+
+        await server.WaitOnTheTickAsync(() => Service(server).Current!.Hall.Entities.Count > 0, "the person in the hall", ct);
+        await server.OnTheTickAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Select(m => m.Proto.Id).Should().Equal([Flower]));
+    }
+
+    /// <summary>A person works by its number: a shop of a person of the map's spawn file does not open in the hall</summary>
+    [Fact]
+    public async Task AShopOfAPersonInTheHall_DoesNotOpenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(persons: PersonInTheHall);
+        var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<QuizTests>>());
+        shop.AddItem(TestServer.Sword, 1, 100);
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("shop", Flower, (p, vid) =>
+        {
+            shop.Open(p, vid);
+            return Task.CompletedTask;
+        });
+        var (staff, bot, npc) = await BesideThePersonInTheHallAsync(server, "Sabio6", ct);
+        await using var _s = staff;
+        await using var _b = bot;
+
+        await bot.SendAsync(new ClickNpc { Vid = npc }, ct);
+
+        await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+        await server.OnTheTickAsync(() => Of(server, "Sabio6").Shop.Should().BeNull());
+    }
+
+    /// <summary>The same for a teleporter: nobody is taken out of the hall by it</summary>
+    [Fact]
+    public async Task ATeleporterPersonInTheHall_TakesNobodyAwayAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(persons: PersonInTheHall);
+        server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterFile.Parse("guide.json", $$"""
+            { "id": "guide", "npc": {{Flower}}, "destinations": [
+              { "id": "near", "name": { "pt": "Perto", "en": "Near" }, "map": "{{TestServer.MapName}}", "x": 700, "y": 700 } ] }
+            """)]);
+        var (staff, bot, npc) = await BesideThePersonInTheHallAsync(server, "Sabio7", ct);
+        await using var _s = staff;
+        await using var _b = bot;
+
+        await bot.SendAsync(new ClickNpc { Vid = npc }, ct);
+
+        await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+        await server.OnTheTickAsync(() => Of(server, "Sabio7").InQuiz.Should().BeTrue());
+    }
+
+    private static readonly string PersonInTheHall = $"m\t620\t620\t0\t0\t0\t0\t5s\t100\t1\t{Flower}\n";
+
+    private static async Task<(HeadlessClient Staff, HeadlessClient Bot, uint Npc)> BesideThePersonInTheHallAsync(TestServer server, string name, CancellationToken ct)
+    {
+        var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        var bot = await EnterAsync(server, name, ct);
+        var keeper = await KeeperAsync(server, name, ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, name, keeper, Texts.Quiz.Hello, ct);
+        await server.WaitOnTheTickAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Any(), "the person in the hall", ct);
+        var npc = await server.ReadAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Single());
+        await server.OnTheTickAsync(() => Of(server, name).Move(npc.PositionX, npc.PositionY));
+        return (staff, bot, npc.Vid);
     }
 
     private static async Task<HeadlessClient> EnterAsync(TestServer server, string name, CancellationToken ct, bool staff = false)
@@ -88,6 +169,14 @@ public partial class QuizTests
         await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(asked), StringComparison.Ordinal), Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
         await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+    }
+
+    private static void ShouldStandInTheStands(TestServer server, string name)
+    {
+        var player = Of(server, name);
+        var (x, y) = DungeonManager.Corner((Map)player.SpawnedOn!, 0, 0);
+        (player.PositionX - x).Should().BeInRange(590 * 100, 610 * 100, name);
+        (player.PositionY - y).Should().BeInRange(610 * 100, 614 * 100, name);
     }
 
     private static PlayerEntity Of(TestServer server, string name) => (PlayerEntity)server.Player(name);
@@ -129,6 +218,7 @@ public partial class QuizTests
         await SaidAsync(staff, Pt(Texts.Quiz.EntryClosedAlready), ct);
         await GoInAsync(server, late, "Sabio2", keeper, Texts.Quiz.Watch, ct);
         await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().ContainSingle("who comes late only watches"));
+        await server.OnTheTickAsync(() => ShouldStandInTheStands(server, "Sabio2"));
         await staff.ChatAsync("/quiz status", ct);
         await SaidAsync(staff, Texts.Quiz.Status.Format(Language.Pt, Pt(Texts.Quiz.EntryIsClosed), 1, 1), ct);
 
@@ -137,6 +227,7 @@ public partial class QuizTests
         await server.FollowWarpAsync("sabio1", first, "Sabio1", ct);
         await GoInAsync(server, first, "Sabio1", keeper, Texts.Quiz.Watch, ct);
         await server.OnTheTickAsync(() => Service(server).Current!.Players.Should().BeEmpty());
+        await server.OnTheTickAsync(() => ShouldStandInTheStands(server, "Sabio1"));
 
         // two stops at once: one ends it, the other gets a line
         await staff.ChatAsync("/quiz stop", ct);

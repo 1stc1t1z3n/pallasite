@@ -29,9 +29,9 @@ public class MarriageQuest : Quest
 
     public override void Init()
     {
-        foreach (var npc in _options.OldLadyNpcs) RegisterNpcClickEvent("Marriage", npc, TalkAsync);
-        foreach (var npc in _options.GuardianNpcs) RegisterNpcClickEvent("Marriage", npc, GuardianAsync);
-        if (_options.PlannerNpc != 0) RegisterNpcClickEvent("Marriage", _options.PlannerNpc, PlannerAsync);
+        foreach (var npc in _options.OldLadyNpcs) RegisterNpcClickEvent("Marriage", npc, TalkAsync, label: Texts.Quests.MarriageButton);
+        foreach (var npc in _options.GuardianNpcs) RegisterNpcClickEvent("Marriage", npc, GuardianAsync, label: Texts.Quests.MarriageButton);
+        if (_options.PlannerNpc != 0) RegisterNpcClickEvent("Marriage", _options.PlannerNpc, PlannerAsync, label: Texts.Quests.MarriageButton);
     }
 
     private void Say(Text text, params object[] args)

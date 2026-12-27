@@ -16,7 +16,7 @@ public class KingdomWarQuest(QuestState state, IPlayerEntity player) : Quest(sta
     public override void Init()
     {
         var war = (Player as PlayerEntity)?.Services.GetService<KingdomWarService>();
-        if (war is { IsOn: true, File: { } file }) RegisterNpcClickEvent("KingdomWar", file.Npc, TalkAsync);
+        if (war is { IsOn: true, File: { } file }) RegisterNpcClickEvent("KingdomWar", file.Npc, TalkAsync, label: Texts.Quests.KingdomWarButton);
     }
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)

@@ -67,7 +67,7 @@ never by where somebody stands; no prize outside the event.
 ## 2. In the hall
 
 Refused for everybody, watchers too: mounts and horses, transformation, private shops, using and dropping items, skills and hiding, fights (the German wiki
-forbids these by rule), trade, since items may not be used or dropped either (our choice), duel invites, the storage and market windows (and the market's chat commands), sorting the bag, mining, fishing, return scrolls and
+forbids these by rule), trade, since items may not be used or dropped either (our choice), duel invites, the storage and market windows (and the market's chat commands), the shop and the teleporter of a person who stands in the hall (our choice), sorting the bag, mining, fishing, return scrolls and
 being pushed (our choice). Whisper and chat stay free.
 
 ## 3. The operator's files
