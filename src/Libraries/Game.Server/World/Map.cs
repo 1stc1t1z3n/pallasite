@@ -529,6 +529,8 @@ public class Map : IMap, IMovementTerrain
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
             if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
             if (_portals.Count > 0 && entity is MonsterEntity gone) RemovePortal(gone);
+            // the one place every way out goes through: a monster that leaves alive was never killed, and a copy must not go on waiting for it
+            if (entity is MonsterEntity { Dead: false } vanished) Rules?.Gone(vanished);
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
