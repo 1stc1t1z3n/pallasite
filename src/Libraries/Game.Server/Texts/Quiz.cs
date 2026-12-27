@@ -37,7 +37,7 @@ public static partial class Texts
         public static readonly Text QuestionRunning = new("quiz.question-running", "Há uma pergunta a decorrer.", "A question is running.");
         public static readonly Text NoQuestion = new("quiz.no-question", "Não há nenhuma pergunta para anular.", "There is no question to skip.");
         public static readonly Text NoMoreQuestions = new("quiz.no-more-questions", "Já não há perguntas por fazer.", "There are no questions left.");
-        public static readonly Text TenSeconds = new("quiz.ten-seconds", "Faltam dez segundos.", "Ten seconds left.");
+        public static readonly Text TenSeconds = new("quiz.ten-seconds", "Faltam 10 segundos.", "10 seconds left.");
         public static readonly Text Skipped = new("quiz.skipped", "A pergunta foi anulada.", "The question was skipped.");
         public static readonly Text NotHere = new("quiz.not-here", "Não podes fazer isso no quiz.", "You cannot do that in the quiz.");
     }

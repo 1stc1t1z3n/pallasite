@@ -15,7 +15,7 @@ Pages: [English wiki, OX-Competition](https://en-wiki.metin2.gameforge.com/index
 | Open | Staff opens it with a command. A notice to everybody | wikis |
 | Enter | The entry person in the first villages takes the player to the quiz map, free, at any level, until staff closes the entry | wikis; free and any level: the English wiki says from level 1 |
 | Late | Who comes after the entry closed goes to the stands and watches | English and French wikis |
-| Question | Staff starts each one. Shown at 0 s; at 15 s a line "ten seconds left"; stand on **O** (yes) or **X** (no) | O and X: wikis; the times: no public source |
+| Question | Staff starts each one. Shown at 0 s; at 15 s a line "10 seconds left"; stand on **O** (yes) or **X** (no) | O and X: wikis; the times: no public source |
 | Judge | Once, at 25 s, by the position the server has. At 30 s the wrong ones are moved to the stands | no public source |
 | Wrong | The wrong side, the strip between or neither: out, and may watch | wikis (wrong); the strip: German wiki asks to keep it clear |
 | All wrong | Nobody is left; staff ends it or opens a new round | our choice |
