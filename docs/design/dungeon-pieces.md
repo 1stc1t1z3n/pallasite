@@ -150,10 +150,12 @@ Without the field a line is put once, as today. `waves` stay as they are, for th
 - What comes back is an ordinary monster: its drops, its experience, and quests count it. The clock of P11 or of the run is what ends it.
 - Never more alive than the phase put at the start, so there is no field to be full.
 - Such a phase ends by `used`, by `killed` with the vnum of a line that does not come back, or by `kills`. `Why()` refuses it with `killed: all`.
-- A line whose place has no free ground at that moment is tried again after 5 seconds.
+- **For the build:** one deadline for each line, looked at in the run's own once-a-second update; nothing goes on the event queue, for a line or for a monster.
+- A monster knows its line by an index, and its death lowers that line's count of the living, with no lookup.
+- A place with no free ground at that moment moves the line's deadline 5 seconds later.
 
 **The limit of 60 monsters at once** (`MaxMonstersAtOnce`, groups counted) is too low for a floor of 40 to 50 groups. It becomes an option of the server, `Game:Dungeons:MaxMonstersAtOnce`, 60 by default
-and 300 at most. A realm raises it after the load test of 28 with that number.
+and 300 at most. A realm passes test 28 with its own number before it raises it.
 
 ### P4. Parts (later)
 
@@ -361,7 +363,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 25 | P9 | all had the prize today; one had it yesterday; the day changes at the question | offered; refused with his name; refused |
 | 26 | P10 | confirm twice; relog after the try; no yang; refused write; a piece of another smith; 95 % with 10 more | one upgrade; no try; try kept; try back; refused, try kept; 100 % |
 | 27 | all | E2E: three bots, two in a party and a stranger, climb nine small floors with every piece of the classic tower; one relogs with a key | all go up from the first floor; the key on the ground; copy gone |
-| 28 | all | 30 copies with keys and monsters that come back, 60 and then 260 alive in each, against `main` | no allocation in the tick; within 5 % |
+| 28 | all | 30 copies of 260 monsters alive, with keys and monsters that come back, 8 players in each; the same at 60 is the baseline | tick p99 below 20 ms, half of the 40 ms between two ticks at 25 Hz (the target of the [ROADMAP](../plan/ROADMAP.md)); no allocation in the tick. **The gate for raising `MaxMonstersAtOnce`** |
 | 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | begins again with a new draw, nobody moved; won |
 | 30 | P11 | nobody acts, the limit shorter than the close for want of acts | the copy closes at its time |
 | 31 | P11 | the second go: drops of the tables, experience, the count of phases; the true one, and keys once P2 is in | none, none, counted once; both come, and the second go can be won |
