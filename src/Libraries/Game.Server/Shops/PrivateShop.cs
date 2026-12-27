@@ -136,13 +136,7 @@ internal sealed class PrivateShop
         // first: ending a dialog runs the rest of its script, which may change what is checked below (the bag, the yang, the place)
         owner.EndQuestions();
         var items = owner.ItemManager;
-        if (owner.WhyNot(Activity.OpenShop) is { } why0)
-        {
-            owner.SendText(why0.Reason is Reason.Hidden or Reason.Fight ? why0.Text! : Texts.PrivateShops.CannotOpen);
-            return null;
-        }
-
-        if (WhyNotHere(owner, options) is { } why)
+        if (WhyNotStart(owner, options) is { } why)
         {
             why(owner);
             return null;
@@ -219,12 +213,11 @@ internal sealed class PrivateShop
                 [.. item.Sockets], [.. item.Attributes])); // what the shop shows is what is in the bag, not the packet
         }
 
-        // the bundle: one that is not for sale in this shop; used up in the same write unit as the opening, and only now that nothing refused it
-        if (options.RequiredItem != 0)
+        // the bundle: one that is not for sale in this shop; used up in the same write unit as the opening, and only now that nothing refused it.
+        // The kept one (the silk bundle) takes its place and stays
+        if (options.RequiredItem != 0 && Carried(options.KeptItem) is null)
         {
-            var bundle = owner.Inventory.Items.OfNumber(options.RequiredItem).FirstOrDefault(i => i.Count > 0 && !owner.IsHeld(i) &&
-                                                                    slots.All(s => !ReferenceEquals(s.Item, i)));
-            if (bundle is null)
+            if (Carried(options.RequiredItem) is not { } bundle)
             {
                 owner.SendText(Texts.PrivateShops.NeedsItem);
                 return null;
@@ -237,6 +230,22 @@ internal sealed class PrivateShop
         owner.OwnShop = shop;
         shop.SendSign(null);
         return shop;
+
+        // one of the number in the bag that is free and not for sale in this shop
+        ItemInstance? Carried(uint vnum) => vnum == 0 ? null : owner.Inventory.Items.OfNumber(vnum).FirstOrDefault(i =>
+            i.Count > 0 && !owner.IsHeld(i) && slots.All(s => !ReferenceEquals(s.Item, i)));
+    }
+
+    /// <summary>What stops him from starting a shop at all: asked by the bundle's double-click and again by the opening</summary>
+    internal static Action<PlayerEntity>? WhyNotStart(PlayerEntity owner, PrivateShopOptions options)
+    {
+        if (owner.IsPolymorphed) return p => p.SendText(Texts.Polymorph.NotNow);
+        if (owner.WhyNot(Activity.OpenShop) is { } why)
+        {
+            return p => p.SendText(why.Reason is Reason.Hidden or Reason.Fight ? why.Text! : Texts.PrivateShops.CannotOpen);
+        }
+
+        return WhyNotHere(owner, options);
     }
 
     /// <summary>One of the stack goes: memory and the queued rows change in one step, with no wait, and the client is told</summary>

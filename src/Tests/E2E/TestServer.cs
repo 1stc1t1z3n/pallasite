@@ -135,6 +135,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>A material: nothing is done with it by itself</summary>
     public const uint PlainMaterial = 27799;
 
+    /// <summary>The bundle that opens a private shop</summary>
+    public const uint Bundle = 50200;
+
     public const uint Pickaxe0 = 27501, RawOre = 27520, RefinedOre = 27521, SpiritStone = 27522, RawOre2 = 27523, RefinedOre2 = 27524, VeinRace = 27530, Smith = 27531, OtherSmith = 27532;
 
     /// <summary>The Biologist: a piece, a stone and a box of a first step, an elixir, a piece and a stone of a second</summary>
@@ -840,6 +843,8 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData PlainMaterialProto = new() { Id = PlainMaterial, Name = "Material", Size = 1, Type = 5 };
 
+        private static readonly ItemData BundleProto = Stackable(UseProto(Bundle, 10));
+
         private static readonly ItemData RefineMaterialProto = new()
         {
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
@@ -873,7 +878,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
-            PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
+            Bundle => BundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
