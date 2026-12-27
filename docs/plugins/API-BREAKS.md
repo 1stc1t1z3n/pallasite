@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Planned, not built: the bag can hold the key of a dungeon
+
+With the key items of [dungeon-pieces.md](../design/dungeon-pieces.md) (P2), `IPlayerEntity.Inventory.Items` can list an item that is no item of the player: a key that lives
+in memory while a dungeon runs and has no row. `ItemInstance` will carry a mark for it. A plugin that counts the bag by item number, or takes from it, must pass over an item
+with the mark. Nothing breaks at compile time. The name of the mark comes here with the PR that builds it.
+
 ## Items lost at death: `MoveReason.DroppedAtDeath`, `EAntiFlags.PK_DROP`, `EItemType.QUEST`
 
 New enum members only; no plugin has to change. `MoveReason.DroppedAtDeath` (41) is the operation of the items a negative rank loses at a death, and yang or items under it are only moved,

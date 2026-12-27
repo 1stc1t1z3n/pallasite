@@ -30,11 +30,6 @@ public partial class PlayerSkills
 {
     private const ESkillFlags DamageFlags = ESkillFlags.ATTACK | ESkillFlags.USE_MELEE_DAMAGE | ESkillFlags.USE_MAGIC_DAMAGE;
 
-    /// <summary>
-    /// A running wait is saved as a row of the affects (this plus the skill's number, the seconds left), which the
-    /// client never sees: <see cref="PlayerEntity.RestoreAffects"/> hands it back here
-    /// </summary>
-    internal const uint CooldownRowBase = 0x10000;
 
     /// <summary>Adds a row for each wait still over <see cref="SkillsOptions.CooldownSaveSeconds"/> seconds</summary>
     internal void AppendCooldowns(List<AffectData> rows)
@@ -44,7 +39,7 @@ public partial class PlayerSkills
         foreach (var (skill, expiry) in _cooldownExpiry)
         {
             var left = (int)Math.Ceiling((expiry - now) / 1000);
-            if (left > _skillsOptions.CooldownSaveSeconds) rows.Add(new AffectData(CooldownRowBase + (uint)skill, 0, 0, 0, left, 0));
+            if (left > _skillsOptions.CooldownSaveSeconds) rows.Add(new AffectData(SavedAffectRows.CooldownBase + (uint)skill, 0, 0, 0, left, 0));
         }
     }
 
@@ -707,9 +702,9 @@ public partial class PlayerSkills
                     victim.StartDamageOverTime(EDamageType.FIRE, _player, amount, options.FireTicks, interval);
                 }
             }
-            else if (random.Next(1, 101) <= amount && PoisonTakes(victim))
+            else if (random.Next(1, 101) <= amount && PoisonTakes(_player, victim, options))
             {
-                victim.StartDamageOverTime(EDamageType.POISON, _player, PoisonDamage(victim), options.PoisonTicks, interval);
+                victim.StartDamageOverTime(EDamageType.POISON, _player, PoisonDamage(victim, options), options.PoisonTicks, interval);
             }
         }
 
@@ -754,18 +749,24 @@ public partial class PlayerSkills
         var poison = _player.GetBonus(EApplyType.POISON_PCT);
         var stun = _player.GetBonus(EApplyType.STUN_PCT);
         var slow = _player.GetBonus(EApplyType.SLOW_PCT);
-        if ((poison | stun | slow) == 0) return;
+        Afflict(_player, victim, poison, stun, slow, _skillsOptions);
+    }
 
-        var random = _player.Random;
-        var options = _skillsOptions;
-        if (poison > 0 && random.Next(1, 101) <= poison && PoisonTakes(victim))
+    /// <summary>
+    /// Poison, stun and slow of a plain hit, each with its chance in percent (no draw for a chance of 0): the same rules for what a player's items
+    /// give and for what the monster table gives a monster's hit
+    /// </summary>
+    internal static void Afflict(Entity source, Entity victim, int poison, int stun, int slow, SkillsOptions options)
+    {
+        var random = source.Random;
+        if (poison > 0 && random.Next(1, 101) <= poison && PoisonTakes(source, victim, options))
         {
-            victim.StartDamageOverTime(EDamageType.POISON, _player, PoisonDamage(victim), options.PoisonTicks, TimeSpan.FromSeconds(options.StatusIntervalSeconds));
+            victim.StartDamageOverTime(EDamageType.POISON, source, PoisonDamage(victim, options), options.PoisonTicks, TimeSpan.FromSeconds(options.StatusIntervalSeconds));
         }
 
         if (stun > 0 && !victim.IsStunned && random.Next(1, 101) <= stun && !victim.IsImmune(Entity.ImmuneStun))
         {
-            victim.StartStun(TimeSpan.FromSeconds(victim is MonsterEntity ? options.BonusStunMonsterSeconds : options.BonusStunSeconds));
+            victim.StartStun(TimeSpan.FromSeconds(victim is MonsterEntity ? options.BonusStunMonsterSeconds : options.BonusStunSeconds), source);
         }
 
         if (slow > 0 && !victim.IsSlowed && random.Next(1, 101) <= slow && !victim.IsImmune(Entity.ImmuneSlow))
@@ -774,16 +775,16 @@ public partial class PlayerSkills
         }
     }
 
-    private bool PoisonTakes(Entity victim) =>
+    private static bool PoisonTakes(Entity source, Entity victim, SkillsOptions options) =>
         !victim.IsPoisoned && !victim.PoisonedBefore &&
-        SkillDamage.PoisonTakes((int)_player.GetPoint(EPoint.LEVEL), (int)victim.GetPoint(EPoint.LEVEL),
-            _skillsOptions.PoisonLevelChance, _player.Random.Next(1, 101));
+        SkillDamage.PoisonTakes((int)source.GetPoint(EPoint.LEVEL), (int)victim.GetPoint(EPoint.LEVEL),
+            options.PoisonLevelChance, source.Random.Next(1, 101));
 
-    private int PoisonDamage(Entity victim)
+    private static int PoisonDamage(Entity victim, SkillsOptions options)
     {
         var rate = victim is MonsterEntity monster
-            ? _skillsOptions.PoisonRateByRank.ElementAtOrDefault(monster.Proto.Rank)
-            : _skillsOptions.PoisonRatePlayer - ((victim as PlayerEntity)?.GetBonus(EApplyType.POISON_REDUCE) ?? 0);
+            ? options.PoisonRateByRank.ElementAtOrDefault(monster.Proto.Rank)
+            : options.PoisonRatePlayer - ((victim as PlayerEntity)?.GetBonus(EApplyType.POISON_REDUCE) ?? 0);
         return SkillDamage.PoisonPerTick(victim.GetPoint(EPoint.MAX_HP), rate);
     }
 }

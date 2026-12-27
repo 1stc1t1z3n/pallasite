@@ -27,7 +27,7 @@ The example is invented: the places, the map and the monsters are for the operat
 
 | Field | Meaning |
 |---|---|
-| `rides[].levels` | the levels the horse gets that this ride can be the test for (2 to 10); one of the rides that name the level is chosen by the server's draw |
+| `rides[].levels` | the levels the horse gets that this ride can be the test for (2 to 10); one of the rides that name the level and are on the map where the player stands is chosen by the server's draw (with none there, none starts) |
 | `rides[].map`, `points`, `radius` | the map's name, up to 16 places in the world's coordinates, and how near counts as arrived (100 to 5000) |
 | `rides[].ordered` | `true`: the places in the given order; `false`: in any order |
 | `hunts[]` | for the level (12 to 20, not 11): how many (1 to 1000) of one monster, his own kills |

@@ -1,0 +1,378 @@
+# Dungeon pieces for a tower of many floors
+
+Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** Nothing here is built.
+It adds to [instances.md](instances.md), which stays the page of the engine. Numbers in the examples are invented; the numbers of a real dungeon belong to the realm's own file.
+
+**For the player:** the classic climb. Strangers and friends meet at the first stone and go up together, look for the true stone among false ones, drag key stones from the
+bag onto the seals, try their luck at the smith, and one strong enough takes all of them to the top. A lost connection does not stop anybody.
+
+## 1. What exists and is reused
+
+| The tower needs | What does it today |
+|---|---|
+| A tower of its own for each party, entry by the guard, a yes from each member | copies, the guard, the question to the party |
+| Going up together, with no new loading | a phase whose `at` is another place |
+| Two tasks on one floor (all dead, then the boss) | two phases with the same `at` |
+| Break the stone; kill all; kill the boss | `until: killed` with a vnum or `all` |
+| A boss that calls helpers | `thresholds` |
+| A boss whose life grows with the party | `lifePerMemberPercent` |
+| Monsters that keep coming | `waves` |
+| Deaths, the longest life of a copy, what is said at each floor | `deaths`, `timeLimitSeconds`, `say` |
+| Nothing on the ground from a stone or a boss | `noDrops` |
+| A prize for each one who took part, once a day, kept while the bag is full | `prize`, the share of work and the acts |
+| A chest as a prize | [item-boxes.md](item-boxes.md): the prize is the chest, and the chest opens from the bag |
+| Picking a thing up, clicking a figure | the pick up and click packets, already read by the server |
+
+A classic tower also needs **no prize of the file**: its bosses drop their chests by the drop tables, to who did the most damage, and a list of the tables can ask a level of him.
+
+## 2. The pieces that are missing
+
+**Built now, for the classic tower:**
+
+| # | Piece | Size |
+|---|---|---|
+| P1 | The true one among false ones | S |
+| P11 | A phase with a clock: it begins again | S, with P1 |
+| P2 | Key items and seals | M |
+| P3 | Waves that end by something else than kills | S, with P2 |
+| P6 | A floor where the players say when to go on, and a level is asked of one of them | S |
+| P10 | A smith inside, one try for each | M |
+| P12 | A first floor shared by everybody | M |
+
+**Later, only if a realm asks, because each one changes how a classic tower plays or is not needed for it:**
+
+| # | Piece | Size |
+|---|---|---|
+| P4 | Parts: a prize in the middle, a level asked of each, deaths for each part | M |
+| P5 | Several prizes that wait | M |
+| P7 | The goal on the screen (until then, lines of text say it) | S on the server, and the client's panel |
+| P8 | The time to come back, for each dungeon (until then `Game:Dungeons:AbsentSeconds` for all) | S |
+| P9 | Beginning at a later part | S |
+
+### P1. The true one among false ones
+
+```jsonc
+"trueOne": { "monster": 101, "places": [{ "x": 10, "y": 10 }, { "x": 20, "y": 10 }, { "x": 30, "y": 10 }],
+             "sayFalse": { "pt": "Era falsa.", "en": "It was a false one." } },
+"until": { "killed": "true" }
+```
+
+- One is put at each place, all of the same vnum and life. **Then** the server draws the true one among those that were put: a place with no free ground cannot hold it, and the order of the making says nothing.
+- A false one that falls says `sayFalse`. When the true one falls the phase ends and the others go away. With seven, it is one to seven stones, by luck.
+
+| Rule | Why |
+|---|---|
+| Nothing that leaves the server tells them apart | the answer must not be readable |
+| The draw is written to the log when the phase **ends**, never before | staff and players are told the same |
+| All fall in the same tick: the true one was among them, so the phase is won, and `sayFalse` is not said | |
+
+`Why()` refuses: fewer than 2 or more than 12 places, `spawn` or `waves` beside it, `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
+
+**Later, a small field:** a false one that takes another with it (of 7, then 3 on average and 4 at most). It changes the luck of the floor, so it is not classic.
+
+### P11. A phase with a clock
+
+`"limitSeconds": 900` on a phase, 30 to 3600; without it there is none, as today. The end of the phase is asked first, so a win in the last tick is a win.
+
+At the limit **the same phase begins again**: what it put goes, keys and closed objects too, one line says so, and it is put again with new draws. Nobody is sent out, moved or revived.
+
+| Rule | Why |
+|---|---|
+| The count of "nobody acts" does not start again | else a parked party keeps a copy for the whole clock of the run |
+| The phase is not counted as run, and the work and acts in it go back to 0 | it was not finished |
+| From the second go on its monsters leave nothing of the drop tables and give no experience | the clock is no farm |
+| **The keys of P2 and the true one of P1 are no drops: they come in every go**, by the same draws | else the second go could never end |
+| The minutes are said at the start, and again 60 seconds before the end | |
+
+### P2. Key items and seals
+
+A **key** is an item that falls inside, goes to the bag, and is **dragged from the bag onto an object** (a seal). An **object** is an NPC of the copy that takes keys.
+
+```jsonc
+"objects": [{ "npc": 101, "x": 10, "y": 10 }, { "npc": 101, "x": 30, "y": 10 }],
+"keys": [{ "item": 1, "from": [102, 103], "everyKills": [15, 25] },
+         { "item": 2, "from": [102], "everyKills": [8, 12], "false": true }],
+"until": { "used": { "item": 1, "on": 101 } }
+```
+
+**The keys came back to the bag. How, without the old dangers.** The first plan made real items: rows in the database, taken back at every login. The second made them a state of
+the copy, with a click instead of the drag. This is both: **the key is a real cell of the bag in memory, and never a row.**
+
+- **The player has a set of the keys in his bag, compared by reference**, as the bag's own marks of what is being written are. A field on the item alone could be lost by a copy or a serialization, and the key would become an ordinary item.
+- `ItemInstance` also gets a mark that lives only in memory, as `SplitFrom` does. It is the second line, for who sees the item and not the player: the writers and plugins.
+- **`IsHeld` reads the set and answers yes for a key**, also for one whose copy has ended. That is the one question that every way out of a cell asks already: move, drop, destroy, use, sell, trade, shop, storage, sash, upgrade, stack, quest, death. So all of them refuse it with no new code, and the test that tries each way covers it.
+- **Whatever counts the bag by item number without asking `IsHeld` must not count a key**: the counters of what a quest wants carried, a delivery, a plugin. The start refuses such a number (below), and the bag's list shows the mark to plugins ([API-BREAKS.md](../plugins/API-BREAKS.md)).
+- **Three roads let it through, each asked before `IsHeld`, each whole in one step of the tick with no await:** give (`ItemGive`, on an object), use (`ItemUse`), drop (`ItemDrop`). They go to the copy and never on to the road of real items. Its pick up goes the same way.
+
+| The danger | What stops it |
+|---|---|
+| A change of the bag outside the tick | the cell is taken by `TryPlaceFirstFree` and freed by `RemoveItem`, both in memory in the tick. The roads that write take their cell before they wait, so two items never get one cell |
+| A key outside the copy | **the keys leave the bag in the same step of the tick that begins the way out** (`DespawnPlayerAsync`, a warp, the restart in town, staff), before any save is queued. **The sweep**, once a tick, takes every key whose holder is not inside, or whose copy has ended or is gone, out of the bag. It runs on the player's side too, so it needs no living copy, and for a holder who is dead, in another form, or whose connection is being replaced. At a login the bag is read from the rows, where no key ever was: **no sweep, also after a stop of the server** |
+| A second source | nothing else can make one: a shop, a box or a command makes an item without the mark, and an object refuses that. The start also refuses a key item that a drop table, shop, box, quest or prize gives, or that anything asks for (below) |
+| A row by mistake | **whatever writes items skips a key, and never throws**: the saves of the repository, `SetAsync`, and the queue of the write unit (`QueueItem`, `QueueItemDelete`, the grant, the move of a cell). Inside a unit the key is **left out and the rest is written**, with at most a line of debug log. A throw would break the whole save and end the session of who carries a key. An operation that means to move a key was refused before, by `IsHeld` |
+
+**The rules:**
+
+- **It falls** from the monsters of `from`, on the ground, for anybody. How many of them it takes is drawn between the two numbers of `everyKills`, again after each key: luck, with a longest wait. Keys go on falling while the phase runs, so **no lost key can block the floor** and nothing has to be brought back.
+- **It lies there 5 minutes**, as any item. At most 20 lie on one copy; more wait for room.
+- **Picking up** needs a free cell. Each takes one cell and never stacks. With a full bag the usual line is said and it stays for another member. **At most 5 of one key in one bag**: the sixth stays on the ground.
+- **Giving it to a friend:** drop it on the ground. The trade window refuses it.
+- **Dragged onto an open object**, within the reach of `ItemGive`: the key goes, the object closes and goes away, and all read "2 of 5". Any object, any order. An object that wants another key says so and nothing is lost.
+- **A false key** (`"false": true`) on the object is lost, with a line. It has another item, so another name.
+- **Used with a right click:** `"until": { "used": { "item": 3 } }` with no `on` ends the phase. `"opensInto": 3, "everyOpened": [1, 3]` on a key turns it into item 3 in the same cell, at the first to third one opened (drawn); the others are empty and go. That is a chest with a map in it.
+- **Who leaves, loses the connection, is taken away by staff or restarts in town:** his keys fall on the ground where he stood, before his save. If the copy is closing they only end.
+- With the phase, its clock, or the copy (closed, won, or left by the last member) all keys end, on the ground and in the bags.
+- **A member who keeps keys and never uses them does not stop the floor**, with a clock or without one: what is in a bag does not count for the 20 on the ground, more go on falling, and he can hold no more than 5. So a key does not fall from a bag after a while: nothing would be gained. Where there is a P11 clock, it ends his too.
+- Objects cannot be hurt and are no monster of the phase.
+
+**What the player sees, with packets that exist:** `GroundItemAdd`, `ItemPickup`, `SetItem` in the bag, `ItemGive` for the drag, `RemoveCharacter` for the seal, a line of chat. The flags on the wire are the table's own, so that a client does not stop the drag by itself; the server refuses the rest.
+
+A later road for items (mail, a storage of the guild) asks `IsHeld` where it starts, as the others do.
+
+**One thing that is not as with other items:** a key cannot be moved to another cell, and the sort of the bag waits while one is in it.
+
+At each road the server asks again: the key is of **this** copy and the copy is alive, he is alive, inside it, in the phase that runs, within reach, the object open, and the key **this very one** at that cell. Two members on one key or one object in one tick: the first gets it, the second changes nothing.
+
+Closing an object counts as one cast on a member for [taking part](party-taking-part.md), where a prize asks for it.
+
+`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; and **a phase with keys and no waves**, for its keys could run out.
+
+### P3. Waves that end by something else
+
+Today a phase with waves can only end by a number of kills. It may also end by `used`, because P2 puts something that can end it. The start checks that at least one kind of `from` comes in the waves, so that keys can go on falling. Everything else about waves stays. A classic tower sets `drops: true` and `experiencePercent: 100`, fields of today, and its `balance-designer` looks at what that gives.
+
+### P4. Parts (later)
+
+A long dungeon is cut in parts. **A part ends at a phase with a `prize`**; the last one is the `prize` of the file.
+
+```jsonc
+{ "at": { }, "until": { "killed": 104 },
+  "prize": { "perDay": 1, "countsAs": "tower_low", "items": [{ "item": 5 }] } },
+{ "at": { }, "partMinLevel": 60, "deaths": 3 }
+```
+
+- **The prize** of a part is counted when its last phase ends, with the rules of today, for the phases **of that part** only. Whoever leaves later has it already.
+- **`partMinLevel`** (another name than the entry's `minLevel`, which is asked at the door) is asked of each member when the part begins, by his level at that moment. Who has it goes up. Who does not is thanked, keeps his prize and is taken to the exit. If nobody has it, the run ends there as a win.
+- **The question to the party says it before anybody enters:** who would stop, and where.
+- **`deaths`** begins again with the part. Who had none left in the part before gets no prize of it, as today, and does not go up.
+- **`experienceMostPercent`** of a prize: the experience of a win is never more than this share of what the character's level asks. One dungeon for a wide range of levels needs it, or the lowest gains whole levels.
+  **With `experienceOverLimitPercent`:** the ceiling comes first, then the share of a win after the day's prizes: `min(experience, ceiling) x share`. The other way round, a low level under the ceiling would get as much from the second win as from the first.
+  Example: experience 600,000, a level that asks 1,000,000, ceiling 10 %, share 25 %: the first win gives 100,000 and the next ones 25,000. Without the field there is no ceiling, as today. The level is the one at the count of the win.
+
+The start refuses `partMinLevel` or `deaths` on a phase that does not begin a part (somebody would be sent away with nothing), and two prizes of one file that count under the same name.
+
+### P5. Several prizes that wait (later)
+
+Today one prize can wait for room in the bag, and the state of the internal quest names it. With two in one run, a full bag at the middle would put the second win at risk: it is asked again only while the character is connected.
+
+- Each prize that waits has its own flag, with its seed. At most one for each `countsAs`; a second win of the same name is refused as today.
+- Giving goes through them one by one, each in its own write unit, the oldest first. The guard and the end of a run both try.
+- A character saved in the old form is read and moved to the new one by the first change.
+- The count of flags at the start (`MaxFlagsPerQuest`) knows the new number for each prize.
+
+### P6. A floor where the players say when to go on
+
+```jsonc
+{ "at": { }, "restSeconds": 600, "goOn": { "npc": 101, "x": 10, "y": 10, "minLevel": 60 } }
+```
+
+**It extends the `restSeconds` that exists**, the pause after a phase (0 to 600). A phase with `goOn` is a **rest phase**: no `spawn`, `waves` or `until`, only its NPC and its pause.
+`Why()` lifts its two refusals ("it puts nothing", "until is missing") for this phase alone. It refuses a rest phase with monsters, with an end, with `restSeconds` 0, or as the last of the file.
+
+- **Any member of `goOn.minLevel` or more** clicks the NPC, says yes, and **everybody** in the copy goes up, whatever their level. Without the field any member may.
+- One below it who clicks reads which level is needed. Nothing happens to him.
+- At `restSeconds`: with a member of that level inside, all go up by themselves. With none, the copy closes. That is said when the phase begins, so nobody waits for nothing.
+- A rest is no phase for the share of phases a prize asks for, and the close of a copy where nobody acts does not run in it. The clock of the run goes on.
+
+### P7. The goal on the screen (later)
+
+Our client's `Notice` frame says the dungeon and the floor (kind 4). The goal is **one more kind of the same frame**, the next that is free: no new packet, header or ask. It carries numbers and ids; the texts are the client's.
+
+| Field | Meaning |
+|---|---|
+| kind of goal | break, kill all, kill the boss, find the true one, use the keys, rest |
+| vnum | the monster, item or object |
+| done, needed | for example keys used, 2 of 5; 0 needed: no count is shown |
+| seconds left of the copy | sent when the goal changes and on coming in; the client counts down |
+| restarts left | of this player |
+
+- Sent when something in it changed, at most once a tick, to who is in the copy, and whole to who comes back.
+- **It never says what the server keeps secret:** neither the true one, nor how many kills are missing for a key.
+- A client that does not know the kind gets nothing new and reads the lines of `say`, as today.
+- A byte-for-byte test, as for the other kinds of the notice.
+
+### P8. The time to come back (later)
+
+`"absentSeconds"` in the file, 30 to 1800; without it the server's `Game:Dungeons:AbsentSeconds`. A copy stays open while somebody has a place, so a player alone has it too.
+
+- The clock of the copy, the waves and the bosses do not wait for anybody.
+- He comes back at the start of the floor where the party is now, with the life he was saved with. A connection lost is no way to heal.
+- Who died before he left is counted as today.
+- If the win falls while he is away, his prize waits as long as his place would have (today a fixed `PrizeWaitSeconds`).
+
+### P9. Beginning at a later part (later)
+
+`"laterStart": true` on the first phase of a part. The guard then offers it to a party in which **every** member already had the prize of the part before **today**, and names who had not.
+It needs no new saved data: the day's count of that prize is the proof. It gives nothing by itself, and the prizes count as always. So a run that was cut by the clock, by a stop of the server or by dinner goes on the same day.
+
+### P10. A smith inside
+
+```jsonc
+"restSeconds": 600, "goOn": { "npc": "smith", "x": 10, "y": 10, "minLevel": 60 },
+"smiths": { "drawnFrom": [{ "npc": 102, "takes": "weapon" }, { "npc": 103, "takes": "armor" }, { "npc": 104, "takes": "jewel" }], "triesEach": 1, "chancePlus": 10 }
+```
+
+One of the list is drawn when the phase begins, and stands at `goOn`'s place. **Dragging** a piece onto him opens the upgrade of [item-upgrading.md](item-upgrading.md), with the materials left out of the offer; a **click** is P6. The same window, checks, yang, risk and single write unit. `chancePlus` is in points on top of the table (0: as in town), never above 100.
+
+| Rule | Why |
+|---|---|
+| One try for each member, in each run | |
+| The try is spent when the upgrade is confirmed, before anything waits, and comes back only if the write was refused | asking, reading the window or having too little yang costs nothing; confirming twice does nothing |
+| It lives on the place, not on the connection | a relog gives no second try |
+| A piece that is not his kind: he says what he takes, no try spent | |
+| Only on a rest phase; off unless the file has it | it takes materials out of the economy's sinks: the realm decides |
+
+### P12. A first floor shared by everybody
+
+```jsonc
+"sharedFloor": { "x": 10, "y": 10, "stone": 105, "area": { "x1": 0, "y1": 0, "x2": 60, "y2": 60 }, "mostTogether": 32 }
+```
+
+The first floor is the open map itself, with its monsters and its stone in the ordinary spawn files; the copies of the same map begin at the next floor.
+
+- **The guard** asks only the level, of the one who clicks, and puts him there. No party, no question, no copy yet.
+- **When the stone falls**, everybody inside `area` goes up to **one** copy together, in a party or not; the dead stand up. It is **a move inside the core**, for a copy lives on the core of its map: no warp to another one. All of it, for up to 32 players, is one step of the tick by the road of `Go`, which awaits nothing: copy, places, moves, or nothing at all.
+- **Whoever was taken up may leave** by any way out of a copy, as from any other.
+- **More than `mostTogether`** (2 to 32): first who hurt the stone and their parties, then by who is nearest. Who stays is told. Shops of players, staff that is hidden and who is already leaving do not go.
+- **No free copy:** all stay, one line, and the stone is back after 60 seconds instead of its own time. Nobody broke it for nothing.
+- **The stone comes back** by the time of its spawn line. Whoever comes in and finds none reads how many minutes are missing.
+- The map stays closed to every other way in, as a map that is only copied is today. Who logs out on the first floor logs in at the exit.
+- The limit of copies for one account or address counts for who gave the last blow; it can refuse the guard's click, never the going up.
+- Fights between players on the first floor: as the map's own rule says.
+
+Without the field the guard makes the copy at once, as today: a realm that wants no waiting at the stone writes a file without it. That option costs nothing.
+
+## 3. Words of the quest language?
+
+**Not of quests.** The page of the quest language keeps waves, floors and keys of a dungeon in the engine, and that holds: a quest belongs to one player, a dungeon to a party. No new word for quests is needed: a quest asks for a kill inside a dungeon with the `kill` it has.
+
+**Yes, of dungeon files, later, with the same parser.** A dungeon is content that people read and change, so it deserves the same form: braces, names at the top, both languages beside each other, faults with a line. The order proposed to the `tech-lead`:
+
+1. The pieces are built as fields of today's file. That is where the rules, the checks and the tests live.
+2. **Dungeon scripts wait until the quest language has been in `main` for a while** and its words have settled. No PR of section 6 waits for them.
+3. Then `<id>.dungeon` uses its parser, names, texts, faults and formatter, and fills **the same records** as the JSON. `Why()` stays the only check of what a file says: the parser adds faults of writing, never a second set of rules. A JSON file and a script of one id is a fault. JSON goes when the last file has moved.
+
+| Piece | Words |
+|---|---|
+| P1, P11 | `true one of 7 stone at ... `, `on false { tell ... }`, `within 15 minutes` |
+| P2 | `key`, `seal`, `drop key from ... every 15 to 25 kills`, `until every seal has key`, `until key used` |
+| P3 | none: `waves` with those ends |
+| P4 | `part`, `level 60`, `deaths 3`, `prize { }` |
+| P5 | none: it is saving |
+| P6, P10 | `rest up to 10 minutes`, `go on with ... from level 60`, `one smith of ... 1 try` |
+| P12 | `shared floor at ... opens with stone` |
+| P7 | the line of a `goal`, as in quests |
+| P8, P9 | `come back within 10 minutes`, `may start here` |
+
+How a floor could read (invented numbers):
+
+```
+floor seals at 10, 10 {
+    tell "Arrastem 1 Pedra para cada Selo" | "Drag 1 Stone onto each Seal"
+    within 20 minutes
+    put seal at 12, 12 and 30, 12 and 30, 30
+    waves of 6 imp, 2 shaman every 20 seconds up to 30
+    drop keystone from imp, shaman every 15 to 25 kills
+    until every seal has keystone
+}
+```
+
+## 4. Not needed
+
+| Not built | Why |
+|---|---|
+| Doors | floors are places apart |
+| An entry ticket, a wait between runs | the classic tower has none; a dungeon with a `prize` has its limit of the day |
+| Going on after a stop of the server | the copy ends, what was picked up or upgraded is saved. P4 and P9 would give more, later |
+| Targets that cannot be hurt, phases in a drawn order, class conditions, something to defend, a dungeon of a guild | no floor asks for them |
+| Resetting a boss that nobody fights | the clock runs |
+| Keys as rows of the database | P2 has them in the bag without one |
+| A special chest object | a prize that is a box already works |
+
+## 5. Tests
+
+All of them run on the test map with invented numbers and **fixed seeds** (no test has luck of its own: a red one is red every time), **without the map of any real dungeon**.
+
+| # | Piece | Case | Expected |
+|---|---|---|---|
+| 1 | P1 | 7 places, each of the 7 as the true one, broken in every order | ends with the true one, never before; the others go |
+| 2 | P1 | what each bot received since the phase began | nothing differs between the true one and the others but number and place |
+| 2b | P1 | the draw alone, seeds 1 to 10,000; one place that could not be filled | each falls between 13 and 16 % of the time (one in seven is 14.3); never the empty place |
+| 3 | P1 | the true one and a false one in the same tick | won, once |
+| 4 | P2 | a key at kill 15 with the draw at 15 | at 14 nothing, at 15 one key |
+| 5 | P2 | 20 keys on the ground; one is picked up | no other falls; the next one falls |
+| 6 | P2 | the holder disconnects, leaves by the guard, is warped by staff, restarts in town | all his keys on the ground where he stood, in the step that begins the way out and before his save is queued; none in his bag when he is back |
+| 7 | P2 | the server stops with keys in three bags and starts | no key in any bag; no row was ever written |
+| 7b | P2 | a logout save and a periodic save with keys still in the bag, put there by the test | both succeed, the other items and the character are written, no row for a key, the session goes on |
+| 7c | P2 | a quest that wants 5 of an item carried, a delivery, with a key of that number in the bag; at the start, a key number that a quest, a recipe, a scroll or material, the horse, the Biologist or the return scroll asks for | not counted, not taken; the start refuses each file |
+| 7d | P2 | a key through every copy and serialization of an item (cache, ground, snapshot, clone); the mark taken off by the test | still held, still no row |
+| 7e | P2 | the copy ends by a close, by a win, by its last member leaving; the holder dead, in another form, or with his connection being replaced | no key in any bag at the next tick |
+| 7f | P2 | a write unit with a key and two other items | the two are written, the key is not, nothing thrown |
+| 7g | P2 | a key in a quick slot: used by the slot; then a restart of the server | the road of use; the slot points at an empty cell and does nothing |
+| 8 | P2 | two members on one object in one tick; a repeated packet; from too far; dead; from another copy; after the phase ended; a cell with another item; another window; the cell changed in the same tick; a drop with a count of 2; an object of another copy | one close; the others change nothing |
+| 9 | P2 | each way out of a cell with a key: move, wear, sort, clear the bag, trade (adding and accepting), own shop, storage, market, sash, sell, destroy, use on an item (both sides), upgrade (piece, scroll, material), split, join, a reward that joins a stack, quest, death | refused; the key is where it was |
+| 10 | P2 | property, fixed seeds: pick up, drop, use, buy, trade, leave, login, death in random order, 100,000 steps | every key is in one place only; no two items in one cell; the rows never hold a key |
+| 11 | P2 | a false key on the object; an item of the same number made by a command; a full bag; a sixth of one key | the key gone, the object open; refused; the key stays on the ground, twice |
+| 11b | P2 | a chest key used 3 times with the draw at 3; the map used | two empty, then the map in that cell; the phase ends |
+| 11c | P2 | a member holds 5 and uses none, no clock | keys go on falling, the others win the floor |
+| 12 | P3 | waves with `used`, the field full | the wave waits; the phase ends with the last object and the rest of the wave goes |
+| 13 | P4 | a party of 60, 60 and 59, `partMinLevel` 60 | all three are paid the first part; the third is at the exit; the other two go up |
+| 14 | P4 | nobody of 60; one who reaches 60 in the part before | the run ends as won; he goes up |
+| 15 | P4 | works only in the first part; only in the second | paid for that one alone |
+| 16 | P4 | experience above `experienceMostPercent`, the first win and one after the day's prizes; the same below the ceiling | the ceiling, then the share of the ceiling; the experience, then its share |
+| 17 | P5 | a full bag at both prizes, a relog, room made | both given, each with the items of its first draw |
+| 18 | P5 | a character saved with a waiting prize in today's form | paid once |
+| 19 | P5 | property: win, claim, full bag, refused write, relog, stop | prizes given = prizes counted, or waiting; never two |
+| 20 | P6 | one of the level clicks; one below it; nobody, with one of the level inside; nobody, with none | all go up, the low ones too; a line; all go up at `restSeconds`; the copy closes and it was said at the start |
+| 21 | P6 | a rest among phases, prize asking for half of them; nobody acts in it for its whole time | the rest is not counted; the copy stays |
+| 21b | P6 | files: a rest phase; one with monsters, with `until`, last, without `restSeconds`; a phase with no `goOn` that puts nothing | good; refused, each with its reason |
+| 22 | P7 | each kind, byte for byte; a client that never asked | the bytes; nothing sent |
+| 23 | P7 | keys and the true one | no field changes with the kills or with the draw |
+| 24 | P8 | back 1 s before and 1 s after the time; alone and in a party; two floors later | the floor of now; the exit |
+| 25 | P9 | all had the prize today; one had it yesterday; the day changes at the question | offered; refused with his name; refused |
+| 26 | P10 | confirm twice; relog after the try; no yang; refused write; a piece of another smith; 95 % with 10 more | one upgrade; no try; try kept; try back; refused, try kept; 100 % |
+| 27 | all | E2E: three bots, two in a party and a stranger, climb nine small floors with every piece of the classic tower; one relogs with a key | all go up from the first floor; the key on the ground; copy gone |
+| 28 | all | 30 copies in waves with keys, against `main` | no allocation in the tick; within 5 % |
+| 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | begins again with a new draw, nobody moved; won |
+| 30 | P11 | nobody acts, the limit shorter than the close for want of acts | the copy closes at its time |
+| 31 | P11 | the second go: drops of the tables, experience, the count of phases; the true one, and keys once P2 is in | none, none, counted once; both come, and the second go can be won |
+| 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
+| 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | five open, no key anywhere |
+| 34 | P12 | the stone falls: strangers, a dead one, one outside the area, one with a shop, 33 people | one copy, all in one step of the tick; stands up; stays; stays; 32 go and one is told |
+| 34b | P12 | a stranger taken up leaves by each way out | he is out, the others go on |
+| 35 | P12 | no free copy | nobody moves; the stone is back in 60 s |
+| 36 | P12 | logs out on the first floor; a portal, a scroll and a teleporter to it | at the exit; refused |
+
+## 6. The steps
+
+Each is one PR, changes nothing for a file that does not use it, and adds its fields to `--check-dungeons` and to `instances.md`. Those marked * also go to the `security-engineer`.
+
+| Order | PR | Pieces | Size | Owner | Needs |
+|---|---|---|---|---|---|
+| 1 | The floor of the false stones | P1, P11 | S | gameplay-engineer | - |
+| 2 | Key items and seals * | P2, P3 | M | gameplay-engineer | 1 |
+| 2 | The floor where the players say when to go on | P6 | S | gameplay-engineer | 1 |
+| 3 | The smith * | P10 | M | gameplay-engineer | P6 |
+| 3 | The shared first floor * | P12 | M | gameplay-engineer | - |
+| 4 | The whole climb with bots | test 27, 28 | S | qa-automation | all above |
+| later | Parts, waiting prizes *, the goal on the screen, the time to come back, a later start | P4, P5, P7, P8, P9 | M, M, S, S, S | as each comes | a realm that asks |
+
+Those of one order can go side by side. They need 1 only because they change the same two files.
+**What waits for a map:** only the realm's file (places, counts) and playing it. If the realm has no collision file for the map, CT-12 (writing it from an open format) comes before that file, and before nothing else.
+
+## 7. For others
+
+- **balance-designer:** draws of keys, what waves with full drops and experience give, the chests of the bosses, and the smith's effect on the sinks of materials. The ceiling stays 1.25 times hunting in the same band.
+- **quest-designer:** the final lines of each floor.
+- **security-engineer:** the three roads of P2 and the mark in `IsHeld`; the going up of P12.
+- **tech-lead:** P2 as items of the bag without a row (section P2 says what stops each danger); and when the quest language has been in `main` long enough for section 3.
