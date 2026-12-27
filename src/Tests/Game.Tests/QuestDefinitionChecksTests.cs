@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.Game.Content;
 using Pallasite.Game.Extensions;
@@ -135,6 +136,25 @@ public sealed class QuestDefinitionChecksTests
 
         if (right) report.Faults.Should().BeEmpty();
         else report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error && f.Pointer.StartsWith(", line 14,", StringComparison.Ordinal) && f.Message.Contains("has no end", StringComparison.Ordinal));
+    }
+
+    /// <summary>A script's 'on use' takes the place of what the item does by itself: said, for whoever writes it for a potion</summary>
+    [Theory]
+    [InlineData(27001u, EItemType.USE, 0, 300, true)] // a potion that heals
+    [InlineData(50513u, EItemType.USE, 0, 0, false)] // the same kind with nothing in its fields: the Soul Stone
+    [InlineData(22000u, EItemType.USE, 1, 1, true)] // the scroll of the city
+    [InlineData(25040u, EItemType.USE, 2, 1, false)] // works on another item: it is dragged, not used
+    [InlineData(50300u, EItemType.SKILLBOOK, 0, 1, true)]
+    [InlineData(71003u, EItemType.QUEST, 0, 0, true)] // by its number
+    [InlineData(30028u, EItemType.QUEST, 0, 0, false)]
+    public void AnOnUseThatHidesAUseOfItsOwn_IsAWarning(uint id, EItemType type, byte subtype, int value, bool warned)
+    {
+        var report = new ContentReport();
+        var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes($"// A test.\nquest q_one \"Um\" | \"One\"\nitem thing = {id}\non use thing {{\n    tell \"Olá.\" | \"Hello.\"\n}}\n"), report)!;
+
+        QuestDefinitionChecks.Check(d, null, null, new Items(new ItemData { Id = id, Type = (byte)type, Subtype = subtype, Values = [value, 0, 0, 0, 0, 0] }), new QuestLimits(), new HashSet<uint>(), report);
+
+        report.Faults.Select(f => (f.Code, f.Severity)).Should().Equal(warned ? [("hides_use", ContentFault.Warning)] : []);
     }
 
     [Fact]

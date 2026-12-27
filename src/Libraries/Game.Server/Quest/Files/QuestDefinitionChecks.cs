@@ -20,7 +20,7 @@ internal static class QuestDefinitionChecks
 
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, d.PlaceOf(pointer), code, message);
         var neverItems = limits.ItemsNeverGiven;
@@ -107,7 +107,12 @@ internal static class QuestDefinitionChecks
         foreach (var item in items is null ? [] : d.Script?.Taken ?? []) if (items!.GetItem(item) is null) Fault($"/takes/{item}", "unknown_item", $"Item {item} is not in the items' table.");
 
         foreach (var use in items is null ? [] : d.Script?.Uses ?? [])
-            if (items!.GetItem(use.Item) is { WearFlags: not 0 }) Fault($"/takes/{use.Item}", ContentCodes.BadValue, $"Item {use.Item} is put on when it is used, so 'on use {use.Name}' would never happen.");
+        {
+            if (items!.GetItem(use.Item) is not { } used) continue;
+            if (used.WearFlags != 0) Fault($"/takes/{use.Item}", ContentCodes.BadValue, $"Item {use.Item} is put on when it is used, so 'on use {use.Name}' would never happen.");
+            else if (PacketHandlers.Game.ItemUseHandler.HasOwnUse(used, game ?? new GameOptions()))
+                report.Warn(d.Source, d.PlaceOf($"/takes/{use.Item}"), "hides_use", $"Item {use.Item} has a use of its own in the server, and 'on use {use.Name}' takes its place: whoever uses it gets only what the script does.");
+        }
 
         void Paid(RewardDef reward, string at)
         {
