@@ -1,6 +1,6 @@
 # The Alchemist: old equipment into Energy Fragments
 
-Status: **spec, not built.** Owner of the code: `gameplay-engineer`. Section 7 of [client-systems.md](client-systems.md) has the energy bar and the crystal's effect (F2-13); this page is the person, and what he does with old pieces.
+Status: **built** (AL-1; the Energy Crystal is not). Owner of the code: `gameplay-engineer`. Section 7 of [client-systems.md](client-systems.md) has the energy bar and the crystal's effect (F2-13); this page is the person, and what he does with old pieces.
 
 Every number says where it is from:
 

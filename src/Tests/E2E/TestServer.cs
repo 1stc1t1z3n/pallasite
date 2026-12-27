@@ -134,6 +134,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The NPC that is the campfire in the fishing tests (an NPC of the realm: the wild dog made an NPC)</summary>
     public const uint CampfireNpc = 20_950;
 
+    /// <summary>The Alchemist (docs/design/alchemist.md), his fragment, and two swords of level 50 and 34</summary>
+    public const uint Alchemist = 27610, Fragment = 27600, Sword50 = 27601, Sword34 = 27602;
+
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
@@ -784,8 +787,19 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
+        private static readonly ItemData FragmentProto = new() { Id = Fragment, Name = "Energy Fragment", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
+        private static readonly ItemData Sword50Proto = LevelSword(Sword50, 50);
+        private static readonly ItemData Sword34Proto = LevelSword(Sword34, 34);
+
+        private static ItemData LevelSword(uint id, uint level) => new()
+        {
+            Id = id, Name = $"Sword of {level}", Size = 1, Type = (byte)EItemType.WEAPON, WearFlags = (uint)EWearFlags.WEAPON, Values = new int[6],
+            Limits = [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = level }],
+        };
+
         public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
+            Fragment => FragmentProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, SparingScroll => SparingScrollProto, SparingScrollOwnApply => SparingScrollOwnApplyProto, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
