@@ -15,13 +15,12 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 | 1 | S2-117 (the dungeon tests that fail at times), after PR 464; S2-119 (the measurements owed before the release) | qa-automation, qa-performance | Stability and performance before more is added |
 | 2 | What is in review: PR 448, 451, 453, 454, 457 to 460 and 462 to 466 | gameplay-engineer, qa-automation | Built; it needs review and merge |
 | 3 | S2-54 (the staff member who watches), and S2-114 (the classic rules still unknown) | gameplay-engineer, security-engineer, qa-automation | The hidden player is built; the design of the watching one is the same page |
-| 4 | S2-120 (own ideas still on by default) | gameplay-engineer | The defaults follow the original game |
-| 5 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
-| 6 | QM-21 (the shipped quests), QM-07 (end to end), QC-09 and QC-10 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
-| 7 | DG-04, DG-08 and DG-21 (the whole climb, after DG-18 to DG-20) | gameplay-engineer, protocol-engineer, qa-automation | The place, the connection and the load are what is left |
-| 8 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
-| 9 | CT-01: the ADR of the content format | tech-lead | Every content item after it waits for this decision |
-| 10 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
+| 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
+| 5 | QM-21 (the shipped quests), QM-07 (end to end), QC-09 and QC-10 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
+| 6 | DG-04, DG-08 and DG-21 (the whole climb, after DG-18 to DG-20) | gameplay-engineer, protocol-engineer, qa-automation | The place, the connection and the load are what is left |
+| 7 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
+| 8 | CT-01: the ADR of the content format | tech-lead | Every content item after it waits for this decision |
+| 9 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
 
 Not in the list, but near: S2-77, S2-76 and S2-93, CG-02 and CG-09, S2-90 and S2-96, CG-13 and CG-14 (P3), S2-115 (before a second channel), PF-03 and PF-06 (party finder), C2 (channels), S2-97 (a limit of the restart rules), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
 
@@ -70,7 +69,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-115 | Tech debt: a guild skill cast reaches only the members on the caster's game process, while the spirit and the wait are paid by the whole guild. Carry the cast to the other processes through `IGuildSync` before more than one channel runs | gameplay-engineer | M | A test on two processes: a member on the other one receives the effect once, and it ends with the war; with one process nothing changes | to do |
 | S2-117 | Flaky test: `DungeonRunTests` with two bots failed once locally under load and passed three repeats; it also fails at times in CI, most likely for lack of memory on the runner: look again after PR 464, then at the wait for the second bot | qa-automation | S | The cause in the PR, a test or run that shows it, and 50 green repeats in a row | to do |
 | S2-119 | Measurements owed on a quiet machine: love points (PR 426), the quest language (PR 444), monster states (PR 460, before its merge) and the respawn ceiling with walking players (PR 456, 466). The last one before the next release: if the tick p99 is over 5 ms, the ceiling of groups without a leader goes from 10 to 5 | qa-performance | M | Numbers in `docs/perf/`, against `main` in alternating runs; the ceiling decided by its number | to do |
-| S2-120 | An idea of our own still on by default: the rest between stuns of monsters (`Game:Battle:MonsterStunRestSeconds`, 3, PR 423). The default follows the original game; the option stays, off, for later | gameplay-engineer | S | The default is 0; a test with the option on and off; a release note | to do |
+| S2-121 | Docs and test leftovers of the parity page: the comments of `ClassicParityTests.cs` say where a number comes from as the page does now ("no public source, our choice", not a check of the project), and the table "WRONG and MISSING" of `docs/qa/classic-parity.md` drops what is built (horse levels, the Fishing Marble and Book, the campfire) | qa-automation | S | No comment speaks of a check of the project; every line of the table is still missing on `main`; `ClassicParityTests` green | to do |
 
 ## Performance and load
 
@@ -274,7 +273,7 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - Off until the operator brings its data: `fishing.json`, `mining.json`, `horse_tests.json`, `biologist.json`, and the Old Lady, guardian and ring of marriage (PR 399, 401, 408, 409, 416).
 - The worn special items are one list, `Game:Special:Kinds`, which replaces the item numbers that were options of their own; the gloves double the drop chance once and no longer change the dice (PR 396, 398).
 - Plugin breaks of PR 391 to 411 are in `docs/plugins/API-BREAKS.md`; among them `IPartyManager.SetAttacker` is now `SetRole`.
-- On by default: monsters' plain hits slow, poison, stun, hit critically, pierce and drain SP as the monster table says (`Game:Battle:MonsterEffectChancePercent`, `MonsterSpDrainPercent`), with a rest of 3 s between stuns (`MonsterStunRestSeconds`) (PR 423).
+- On by default: monsters' plain hits slow, poison, stun, hit critically, pierce and drain SP as the monster table says (`Game:Battle:MonsterEffectChancePercent`, `MonsterSpDrainPercent`), with a protection of ours, also on: a rest of 3 s between stuns (`MonsterStunRestSeconds`) (PR 423).
 - Monsters come back on the classic clock by default; `Game:Respawn:Classic` `false` returns to groups that come back when all of them are dead (PR 452). `MaxLeaderlessGroups` is 0 by default.
 - Berserk and Fear now act on plain hits and arrows (`Game:Battle:BerserkDamageTakenPercent`, `FearPercent`; 0 turns one off) (PR 438).
 - Quests 1 to 4 are scripts (`.quest`) now: a realm with its own files for them checks them with `--check-quests` (PR 428, 444, 455).
@@ -361,6 +360,7 @@ Where the public sources give no number, the server chose its own. Each is an op
 
 - No limits on the summed bonuses in combat: the better equipment wins (owner's decision; the proposal, PR 37, was closed).
 - Defaults follow the original game; ideas of our own are options, off by default, and wait for a later branch (owner, 27/12).
+- The rest of 3 s between monsters' stuns is a protection of ours and stays on by default, so that a group of monsters cannot hold a player for ever (27/12).
 - A map of a dungeon is not opened as a field: the Devil's Catacomb and the Red Dragon Fortress wait for the dungeon work.
 - `SecureRandom` stays in production; the injected `Random` (S1-81, S1-98) serves the tests.
 - The game stays as close as possible to the original (the owner's decision). In F2-03, element and race bonuses follow the original's formula (element only).
