@@ -60,6 +60,12 @@ internal sealed class TeleporterQuest : Quest
     private async Task TalkAsync(IPlayerEntity player, uint vid, TeleporterFile file)
     {
         if (player is not PlayerEntity p || p.Map?.GetEntity(vid) is not { } npc || !Near(p, npc)) return;
+        if (p.RefuseInQuiz()) // nobody is taken out of a quiz hall by a person who stands in it
+        {
+            Done(true);
+            return;
+        }
+
         if (file.OnlyFor != EEmpire.NEUTRAL && file.OnlyFor != p.Empire)
         {
             Text(Texts.Teleporter.OtherKingdom);

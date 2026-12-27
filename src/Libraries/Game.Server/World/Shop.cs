@@ -90,7 +90,7 @@ public class Shop : IShop
 
     public void Open(IPlayerEntity player, uint npcVid)
     {
-        if (player is not PlayerEntity p)
+        if (player is not PlayerEntity p || p.RefuseInQuiz()) // no trade in a quiz hall: its persons may keep a shop
         {
             return;
         }

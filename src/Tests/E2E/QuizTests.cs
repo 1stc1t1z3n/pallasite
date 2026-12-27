@@ -10,6 +10,8 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Teleporters;
+using Microsoft.Extensions.Logging;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
@@ -79,6 +81,65 @@ public partial class QuizTests
 
         await server.WaitOnTheTickAsync(() => Service(server).Current!.Hall.Entities.Count > 0, "the person in the hall", ct);
         await server.OnTheTickAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Select(m => m.Proto.Id).Should().Equal([Flower]));
+    }
+
+    /// <summary>A person works by its number: a shop of a person of the map's spawn file does not open in the hall</summary>
+    [Fact]
+    public async Task AShopOfAPersonInTheHall_DoesNotOpenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(persons: PersonInTheHall);
+        var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<QuizTests>>());
+        shop.AddItem(TestServer.Sword, 1, 100);
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("shop", Flower, (p, vid) =>
+        {
+            shop.Open(p, vid);
+            return Task.CompletedTask;
+        });
+        var (staff, bot, npc) = await BesideThePersonInTheHallAsync(server, "Sabio6", ct);
+        await using var _s = staff;
+        await using var _b = bot;
+
+        await bot.SendAsync(new ClickNpc { Vid = npc }, ct);
+
+        await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+        await server.OnTheTickAsync(() => Of(server, "Sabio6").Shop.Should().BeNull());
+    }
+
+    /// <summary>The same for a teleporter: nobody is taken out of the hall by it</summary>
+    [Fact]
+    public async Task ATeleporterPersonInTheHall_TakesNobodyAwayAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(persons: PersonInTheHall);
+        server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterFile.Parse("guide.json", $$"""
+            { "id": "guide", "npc": {{Flower}}, "destinations": [
+              { "id": "near", "name": { "pt": "Perto", "en": "Near" }, "map": "{{TestServer.MapName}}", "x": 700, "y": 700 } ] }
+            """)]);
+        var (staff, bot, npc) = await BesideThePersonInTheHallAsync(server, "Sabio7", ct);
+        await using var _s = staff;
+        await using var _b = bot;
+
+        await bot.SendAsync(new ClickNpc { Vid = npc }, ct);
+
+        await SaidAsync(bot, Pt(Texts.Quiz.NotHere), ct);
+        await server.OnTheTickAsync(() => Of(server, "Sabio7").InQuiz.Should().BeTrue());
+    }
+
+    private static readonly string PersonInTheHall = $"m\t620\t620\t0\t0\t0\t0\t5s\t100\t1\t{Flower}\n";
+
+    private static async Task<(HeadlessClient Staff, HeadlessClient Bot, uint Npc)> BesideThePersonInTheHallAsync(TestServer server, string name, CancellationToken ct)
+    {
+        var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        var bot = await EnterAsync(server, name, ct);
+        var keeper = await KeeperAsync(server, name, ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(staff, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, name, keeper, Texts.Quiz.Hello, ct);
+        await server.WaitOnTheTickAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Any(), "the person in the hall", ct);
+        var npc = await server.ReadAsync(() => Service(server).Current!.Hall.Entities.OfType<MonsterEntity>().Single());
+        await server.OnTheTickAsync(() => Of(server, name).Move(npc.PositionX, npc.PositionY));
+        return (staff, bot, npc.Vid);
     }
 
     private static async Task<HeadlessClient> EnterAsync(TestServer server, string name, CancellationToken ct, bool staff = false)
