@@ -389,6 +389,119 @@ public sealed class QuestScriptTests
         await s.WaitAsync(Id, "done");
     }
 
+    /// <summary>The time ended and nothing has looked at it yet: he leaves, comes back, and the next kill finds the step ended</summary>
+    [Fact]
+    public async Task ALimitThatEnded_JustBeforeHeLeaves_HoldsWhenHeIsBackAsync()
+    {
+        const string Id = "dog_race";
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = new TestServer
+        {
+            ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["dog_race.quest"] = Race.ReplaceLineEndings("\n").Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        var characterId = s.Player.Player.Id;
+        await s.TalkAsync(s.Guard, "Abate 2");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "race");
+        await s.KillAsync(Dog, 1);
+
+        clock.Ahead = TimeSpan.FromMinutes(31);
+        s.Of(Id).State.Name.Should().Be("race", "nothing has looked at the time yet");
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.Flags.Any(f => f is { Key: "dogs", Value: 1 }) == true, "the logout saved the count", ct);
+        s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await s.KillAsync(Dog, 2); // enough, had the time not ended
+
+        await s.WaitAsync(Id, "late");
+        s.Of(Id).State.GetFlag("dogs").Should().Be(1);
+    }
+
+    private const string Dice = """
+        // One roll, and a page to read after it.
+        quest one_roll "O Dado" | "The Die"
+
+        npc guard = 20354
+
+        saved rolled yes or no
+        saved won yes or no
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Um lance só." | "One roll only."
+            }
+        }
+
+        step die {
+            goal talk guard "Lançar o dado" | "Roll the die"
+
+            on talk guard {
+                if rolled {
+                    if won {
+                        pay horse_prize {
+                            horse level 1
+                            yang 5
+                        }
+                        finish {
+                            yang 7
+                        }
+                    }
+                    guard: "Já lançaste." | "You have rolled."
+                    stop
+                }
+                set rolled to yes
+                if chance 100% {
+                    set won to yes
+                }
+                guard: "O dado rola." | "The die rolls."
+                page
+                guard: "Vês?" | "Do you see?"
+            }
+        }
+        """;
+
+    /// <summary>What a roll decided is saved before the page is sent: who leaves with the page open does not roll again. And a prize does not make a horse worse</summary>
+    [Fact]
+    public async Task ARoll_IsSaved_BeforeThePageAfterItIsReadAsync()
+    {
+        const string Id = "one_roll";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["one_roll.quest"] = Dice.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        var characterId = s.Player.Player.Id;
+        await s.TalkAsync(s.Guard, "Um lance");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "die");
+        (await s.TalkAsync(s.Guard, "O dado rola")).HasNext.Should().BeTrue();
+
+        await s.Bot.DisposeAsync(); // the page is open
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.Flags.Count(f => f is { Key: "rolled" or "won", Value: 1 }) == 2, "the roll was saved", ct);
+        s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Player.GiveHorse(25));
+        var before = s.Player.Player.Gold;
+        await s.TalkAsync(s.Guard, "Já lançaste");
+        await s.WaitAsync(Id, "done");
+        s.Player.Player.Gold.Should().Be(before + 12);
+        s.Player.Player.HorseLevel.Should().Be(25);
+    }
+
     /// <summary>A text of any length is written once: it is broken between words into lines of 50 letters and pages of six, for who has the original client</summary>
     [Fact]
     public async Task ALongText_WrapsItself_OverLinesAndPagesAsync()
