@@ -42,6 +42,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
     private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
 
+    private const uint BLEACH = 70201, LAST_DYE = 70206; // the bleach, then the five dyes: the number gives the colour
+
     private static bool IsBraveryCape(uint vnum) => vnum is 70038 or 39006 or 70057 or 76007; // the cape and its kin
 
     private readonly IItemManager _itemManager;
@@ -433,6 +435,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // the bundle: the client opens its shop window, and its request is checked again; the item goes when the shop opens
             if (PrivateShop.WhyNotStart(seller, _shops) is { } refused) refused(seller);
             else seller.SendChatCommand("OpenPrivateShop");
+        }
+        else if (itemProto.Id is >= BLEACH and <= LAST_DYE && player is PlayerEntity dyer)
+        {
+            await dyer.DyeHairAsync(item, (int)(itemProto.Id - BLEACH));
         }
         else if (IsBraveryCape(itemProto.Id) && player is PlayerEntity brave)
         {
