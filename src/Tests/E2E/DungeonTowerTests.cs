@@ -117,10 +117,9 @@ public sealed class DungeonTowerTests
         await UntilAsync(server, () => (metin = open.Entities.OfType<MonsterEntity>().FirstOrDefault(m => m.Proto.Id == Metin && !m.Dead)) is not null, "the stone", ct);
         await server.OnTheTickAsync(() => metin!.Damage(P(0), EDamageType.NORMAL, 1_000_000));
         await Task.WhenAll(Enumerable.Range(0, 3).Select(i => server.FollowWarpAsync(names[i].ToLowerInvariant(), bots[i], names[i], ct)));
-        var copy = (Map)P(0).SpawnedOn!;
+        var (copy, run) = await server.RunOfAsync(P(0));
         copy.IsCopy.Should().BeTrue();
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
-        for (var i = 0; i < 3; i++) P(i).SpawnedOn.Should().BeSameAs(copy);
+        for (var i = 0; i < 3; i++) await server.OnTheTickAsync(() => P(i).SpawnedOn.Should().BeSameAs(copy));
 
         Task FloorAsync(int phase, int alive) => UntilAsync(server, () => run.Phase == phase && run.Alive >= alive, $"floor {phase + 2}", ct);
         Task KillAsync(Func<MonsterEntity, bool> which) => server.OnTheTickAsync(() =>
@@ -270,7 +269,7 @@ public sealed class DungeonTowerTests
 
         var player = (PlayerEntity)server.Player("Curto1");
         player.CopyPlace.Should().BeNull();
-        player.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName));
+        await server.OnTheTickAsync(() => player.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName)));
         await UntilAsync(server, () => world.Copies.Count == 0 && world.PlaceCount == 0, "the copy gone", ct);
         (await OnTheTickAsync(server, () => manager.OwedCharacters.Count)).Should().Be(0);
     }
