@@ -437,7 +437,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _ana.Chat.Should().Contain(Say(Texts.War.Expired, "Alpha", "Bravo"));
         _cris.Chat.Should().Contain(Say(Texts.War.Expired, "Alpha", "Bravo"));
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
-        _ana.Chat.Should().Contain(c => c.Contains("minute(s) before declaring war on Bravo"));
+        _ana.Chat.Should().Contain(c => c.Contains(" before declaring war on Bravo"));
     }
 
     [Fact]
@@ -1220,7 +1220,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         ana2.Chat.Should().Contain(Say(Texts.War.RefusedBy, "Bravo"));
         (await RowsAsync()).Should().BeEmpty();
         await core2.Wars.DeclareAsync(cris2.Entity, "Alpha", 0);
-        cris2.Chat.Should().Contain(c => c.Contains("minute(s) before declaring war on Alpha"), "core 2 cools the pair too");
+        cris2.Chat.Should().Contain(c => c.Contains(" before declaring war on Alpha"), "core 2 cools the pair too");
 
         _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclareCooldownMinutes));
         await StartWarOn2Async(core2, cris2);

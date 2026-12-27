@@ -525,6 +525,20 @@ public partial class ItemDropPersistenceTests
         (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(3);
     }
 
+    /// <summary>What a quest takes at a hand-in is written with its reason: a line with none is counted as a mistake ("movements with no reason")</summary>
+    [Fact]
+    public async Task FileHandOver_IsWrittenAsTakenByAQuestAsync()
+    {
+        var (handOver, _, item) = await FileHandOverAsync();
+        await ClearLogAsync();
+
+        await handOver();
+        await Queue.FlushAsync();
+
+        var lines = await _db.ItemMovements.AsNoTracking().ToArrayAsync(TestContext.Current.CancellationToken);
+        lines.Should().Contain(l => l.ItemId == item.Id).And.OnlyContain(l => l.Reason == (short)MoveReason.Quest);
+    }
+
     [Fact]
     public async Task FileHandOver_UnknownOutcome_PutsNothingBackAsync()
     {

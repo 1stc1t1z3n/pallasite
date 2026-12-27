@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.Game;
 
 namespace Game.Tests;
 
@@ -19,6 +20,27 @@ public class TextSingularTests
     {
         Wait.Format(Language.Pt, n).Should().Be(pt);
         Wait.Format(Language.En, n).Should().Be(en);
+    }
+
+    [Theory]
+    [InlineData(1, "Falta 1 dia, resta 1 ponto e falta cerca de 1 hora.", "1 day is left, 1 point and about 1 hour is left.")]
+    [InlineData(21, "Faltam 21 dias, restam 21 pontos e faltam cerca de 21 horas.", "21 days are left, 21 points and about 21 hours are left.")]
+    public void TheVerbAndTheWordInBrackets_FollowTheCount(int n, string pt, string en)
+    {
+        var text = new Text("test.left", "Faltam {0} dia(s), restam {0} pontos e faltam cerca de {0} horas.", "{0} day(s) are left, {0} points and about {0} hours are left.");
+        text.Format(Language.Pt, n).Should().Be(pt);
+        text.Format(Language.En, n).Should().Be(en);
+    }
+
+    [Fact]
+    public void TheHorsesTests_AreSaidForOneAndForMany()
+    {
+        Texts.Horse.TrainRideStarted.Format(Language.Pt, 1).Should().Contain("cavalga até 1 sítio sem");
+        Texts.Horse.TrainRideStarted.Format(Language.En, 1).Should().Contain("ride to 1 place without");
+        Texts.Horse.TrainRideStarted.Format(Language.Pt, 3).Should().Contain("até 3 sítios sem");
+        Texts.Horse.TestStarted.Format(Language.Pt, 1, 1).Should().Contain("1 abate em 1 minuto.");
+        Texts.Horse.SealWait.Format(Language.Pt, 1).Should().Contain("falta 1 hora.");
+        Texts.Horse.SealWait.Format(Language.En, 24).Should().Contain("24 hours left");
     }
 
     [Fact]
