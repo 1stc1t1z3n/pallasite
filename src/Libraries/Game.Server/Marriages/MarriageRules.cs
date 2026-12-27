@@ -155,26 +155,27 @@ public static class MarriageRules
     private static readonly MarriageOptions Defaults = new();
 
     /// <summary>
-    /// The units after one gain of experience while both are on the same map: 2000 x experience / level squared / 3 (twice with the feather), added to
-    /// <paramref name="current"/> and cut to 0 to <see cref="Marriage.MaxFightUnits"/>. It cannot overflow: the experience is cut first.
+    /// The units after one gain of experience while both are on the same map: <see cref="UnitsPerPoint"/> for each <paramref name="factor"/> x level squared
+    /// of experience (twice with the feather), added to <paramref name="current"/> and cut to 0 to <see cref="Marriage.MaxFightUnits"/>. It is worked out in
+    /// 128 bits, so one very large gain does not overflow.
     /// </summary>
-    public static long AddFightUnits(long current, long experience, int level, bool feather)
+    public static long AddFightUnits(long current, long experience, int level, bool feather, int factor = 1500)
     {
-        if (experience <= 0 || level < 1) return Math.Clamp(current, 0, Marriage.MaxFightUnits);
-        var exp = Math.Min(experience, long.MaxValue / (2000 * 2));
-        var gain = 2000 * exp * (feather ? 2 : 1) / (3L * level * level);
-        return (long)Math.Min((decimal)Marriage.MaxFightUnits, (decimal)Math.Clamp(current, 0, Marriage.MaxFightUnits) + gain);
+        var before = Math.Clamp(current, 0, Marriage.MaxFightUnits);
+        if (experience <= 0 || level < 1 || factor < 1) return before;
+        var gain = (Int128)experience * UnitsPerPoint * (feather ? 2 : 1) / ((Int128)factor * level * level);
+        return (long)Int128.Min(Marriage.MaxFightUnits, before + gain);
     }
 
     /// <summary>
     /// <see cref="AddFightUnits"/> with the daily limit: no more than <paramref name="pointsPerDay"/> points are gained on one day (0: no limit). A new day
     /// starts the count again; a clock that went back does not
     /// </summary>
-    public static (long Units, int Day, long DayUnits) Fight(long units, int day, long dayUnits, long experience, int level, bool feather, int today, int pointsPerDay)
+    public static (long Units, int Day, long DayUnits) Fight(long units, int day, long dayUnits, long experience, int level, bool feather, int today, int pointsPerDay, int factor = 1500)
     {
         if (today > day) (day, dayUnits) = (today, 0);
         var before = Math.Clamp(units, 0, Marriage.MaxFightUnits);
-        var gain = AddFightUnits(before, experience, level, feather) - before;
+        var gain = AddFightUnits(before, experience, level, feather, factor) - before;
         if (pointsPerDay > 0) gain = Math.Min(gain, Math.Max(0, pointsPerDay * UnitsPerPoint - dayUnits));
         return (before + gain, day, dayUnits + gain);
     }

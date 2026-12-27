@@ -93,7 +93,8 @@ rates, the caps, and that nothing but the feather's end lowers the number. Each 
 
 - **Days.** Whole days from `EngagedAt` to now by **the server's clock** (`TimeProvider`, UTC), never the client's. A clock that went back gives 0 days, never negative.
 - **Fighting together.** Each time one of the two gains monster experience while the partner is **on the same map**, with or without a party, the pair gains
-  `2000 * experience / level^2 / 3` units (the level of the one who gained). 1,000,000 units are one point: at level 50, 3,750,000 experience. The public pages say
+  `1,000,000 * experience / (LoveExperienceFactor * level^2)` units (the experience after every bonus, the level of the one who gained; `LoveExperienceFactor` 1500,
+  our number). 1,000,000 units are one point: at level 50, 3,750,000 experience. The public pages say
   the points rise faster when the two fight monsters together ("gemeinsam", [German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat); "en compagnie
   de votre époux(se)", [French wiki, Le Mariage](https://fr-wiki.metin2.gameforge.com/index.php/Le_Mariage)) and name no distance, so the same map is the rule.
 - **Stricter rules, off by default** (our choice, no public source). `LoveSideBySide` also asks for the two to be within the distance at which a party shares
@@ -104,9 +105,8 @@ rates, the caps, and that nothing but the feather's end lowers the number. Each 
   (`FightDay`, `FightDayUnits`), so a relog or a restart does not start the day again, and a clock that went back does not either.
 - **Read after the queue.** A pair is read from the database only after what this process still has queued is committed; a warp to another process commits it
   before the client is sent on.
-- **The sum cannot overflow.** The units are a `long` in `Marriages.FightUnits`. The experience is clamped to `long.MaxValue / 2000 / 2` before the
-  multiplication, and the result of the add is clamped to `[0, 40,000,000]` (the largest cap) on **every** add. So whatever the experience, the stored
-  value is valid at any moment, even if a write is lost.
+- **The sum cannot overflow.** It is worked out in 128 bits and cut to `[0, 40,000,000]` (the largest cap) on **every** add, so whatever the experience the
+  stored value is valid at any moment, even if a write is lost.
 - **The feather** (one of the two wearing it is enough) counts only while **both are in the game on this process**. Nothing is stored for it: the number
   is worked out from what is true now. When it ends the days count at 1 again and the caps go back to 30, so the number **may fall**; nothing else
   lowers it (not a death, not an absence). 100 needs the days **and** the fighting: at least 20 days without the feather, at least 5 with it.
@@ -118,7 +118,7 @@ rates, the caps, and that nothing but the feather's end lowers the number. Each 
 ### The lovers' items
 
 Six special items worn in the special places ([special-slots.md](special-slots.md), PR 398's `Game:Special:Kinds`), each a new **effect** with a tier table.
-They work only for a **married** wearer, only **against monsters**, never in PvP.
+They go only on a **married** character (our choice; one who wears one when the marriage ends keeps it on, with no effect), work only **against monsters**, never in PvP.
 
 The public pages ([English wiki, Item-Shop](https://en-wiki.metin2.gameforge.com/index.php/Item-Shop)) say that one worn item serves both, that the effect depends on
 the love points, and the most each gives (the column of 100). **The lower steps are our choice, no public source.** The pages also say each item lasts 3 hours and the

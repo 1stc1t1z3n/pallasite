@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.Game;
+using Pallasite.API;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Marriages;
@@ -275,19 +277,24 @@ public sealed class MarriageLoveTests
         await RowAsync(server, pa, pb, MarriageState.Engaged, 10, ct);
         var service = server.Services.GetRequiredService<MarriageService>();
 
-        // a wears the bracelet, b wears the feather
-        await WearAsync(server, a, pa, TestServer.ExperienceRing, ct);
+        // engaged: a lovers' item does not go on; the feather does
+        await server.GiveItemAsync(pa, TestServer.ExperienceRing);
+        var bag = await a.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ExperienceRing, HeadlessClient.DefaultTimeout, ct);
+        await a.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Marriage.OnlyMarried.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => pa.Inventory.EquipmentWindow.Unique1.Should().BeNull());
+        // b wears the feather
         await server.OnTheTickAsync(() => service.PointsOf(pa).Should().Be(60, "ten days, one a day"));
         await WearAsync(server, b, pb, TestServer.FishingBook, ct);
         await server.OnTheTickAsync(() => service.PointsOf(pa).Should().Be(70, "the partner's feather: two a day"));
 
-        // engaged: the items give nothing
-        await server.OnTheTickAsync(() => service.BonusOf(pa).Should().Be(default(LoverBonus)));
         int plain = 0;
         await server.OnTheTickAsync(() => plain = pa.ScaleExperience(1000));
 
         // married: the wearer and the partner beside him, at the step of 70 points
         await server.OnTheTickAsync(() => (pa.Marriage!.State, pb.Marriage!.State) = (MarriageState.Married, MarriageState.Married));
+        await a.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+        await a.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ExperienceRing && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
         await UntilOnTheTickAsync(server, () => pa.Lovers.Experience == 12 && pb.Lovers.Experience == 12, "both have the bracelet", ct);
         await server.OnTheTickAsync(() => pa.ScaleExperience(1000).Should().Be(plain * 112 / 100));
 

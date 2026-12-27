@@ -71,6 +71,12 @@ public class MarriageOptions
     /// <summary>Love points a day since the engagement (twice with the Feather of Lovers)</summary>
     public int LovePointsPerDay { get; set; } = 1;
 
+    /// <summary>
+    /// Our number: one love point from fighting takes this much experience times the square of the level of the one who gained it (with the Feather of
+    /// Lovers, half of it)
+    /// </summary>
+    public int LoveExperienceFactor { get; set; } = 1500;
+
     /// <summary>The most the days, and the most the fighting, each add to the love points</summary>
     public int LoveCap { get; set; } = 30;
 
@@ -92,11 +98,11 @@ public class MarriageOptions
     /// <summary>What the lovers' items give at each step of the love points</summary>
     public LoverTiers Tiers { get; set; } = new();
 
-    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LovePartnerActiveSeconds from 0 to 3600, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600 and CeremonySeconds from 60 to 86400";
+    internal const string Error = "Game:Marriage: LovePointsPerDay and LoveFightPointsPerDay go from 0 to 50, LovePartnerActiveSeconds from 0 to 3600, LoveCap and LoveFeatherCap from 0 to 40, each list of Tiers is empty or four numbers from 0 to 1000 (Guard to 99), MinLevel goes from 1 to 250, the yang from 0 to the most a character holds, LoveExperienceFactor from 1 to 1000000000, DivorceAfterHours from 0, RangeMeters from 1, RingMpPercent from 0 to 100, AnswerSeconds from 5 to 600, AskPauseSeconds from 0 to 600 and CeremonySeconds from 60 to 86400";
 
     internal bool IsValid => MinLevel is >= 1 and <= 250 && MaxLevelGap >= 0 && EngageYang is >= 0 and <= uint.MaxValue && DivorceTogetherYang is >= 0 and <= uint.MaxValue && DivorceAloneYang is >= 0 and <= uint.MaxValue &&
                              DivorceAfterHours >= 0 && RangeMeters >= 1 && RingMpPercent is >= 0 and <= 100 && AnswerSeconds is >= 5 and <= 600 && AskPauseSeconds is >= 0 and <= 600 && CeremonySeconds is >= 60 and <= 86400 &&
-                             LovePointsPerDay is >= 0 and <= 50 && LoveFightPointsPerDay is >= 0 and <= 50 && LovePartnerActiveSeconds is >= 0 and <= 3600 && LoveCap is >= 0 and <= 40 && LoveFeatherCap is >= 0 and <= 40 &&
+                             LovePointsPerDay is >= 0 and <= 50 && LoveExperienceFactor is >= 1 and <= 1_000_000_000 && LoveFightPointsPerDay is >= 0 and <= 50 && LovePartnerActiveSeconds is >= 0 and <= 3600 && LoveCap is >= 0 and <= 40 && LoveFeatherCap is >= 0 and <= 40 &&
                              Tiers is { IsValid: true };
 
     /// <summary>The rings are set, so a pair can be engaged and divorced</summary>

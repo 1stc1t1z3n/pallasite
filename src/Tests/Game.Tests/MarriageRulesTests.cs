@@ -206,6 +206,7 @@ public class MarriageRulesTests
         MarriageRules.AddFightUnits(long.MaxValue, 1, 1, false).Should().Be(Marriage.MaxFightUnits, "a bad stored value is cut first");
         MarriageRules.AddFightUnits(long.MinValue, 0, 1, false).Should().Be(0);
         MarriageRules.AddFightUnits(39_999_999, 3, 1, false).Should().Be(Marriage.MaxFightUnits);
+        MarriageRules.AddFightUnits(0, 2_500, 1, false, factor: 5_000).Should().Be(500_000, "half a point of the factor's experience");
     }
 
     // one day's gain of a level 50: 3,750,000 experience is 1,000,000 units

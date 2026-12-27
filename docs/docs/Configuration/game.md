@@ -585,6 +585,7 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:RingLevelMaps`|`map: level`|`{}`|`false`|`{}`|maps that need that level to arrive at with the Wedding Ring|
 |`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
 |`Game:Marriage:LovePointsPerDay`|`int`|`1`|`false`|`1`|love points a day since the engagement, twice with the Feather of Lovers; 0 to 50|
+|`Game:Marriage:LoveExperienceFactor`|`int`|`1500`|`false`|`1500`|our number: one love point from fighting takes this much experience times the square of the level of the one who gained it (half with the feather); 1 to 1000000000|
 |`Game:Marriage:LoveCap`|`int`|`30`|`false`|`30`|the most the days, and the most the fighting, each add to the love points; 0 to 40|
 |`Game:Marriage:LoveFeatherCap`|`int`|`40`|`false`|`40`|the same two limits while the feather counts; 0 to 40|
 |`Game:Marriage:LoveFightPointsPerDay`|`int`|`0`|`false`|`0`|the most love points fighting adds on one day (UTC); 0: no limit, as the public pages name none; 0 to 50|

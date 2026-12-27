@@ -215,7 +215,7 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         }
 
         var next = MarriageRules.Fight(units, day, dayUnits, experience, level, FeatherCounts(player, partner),
-            DateOnly.FromDateTime(Now).DayNumber, Options.LoveFightPointsPerDay);
+            DateOnly.FromDateTime(Now).DayNumber, Options.LoveFightPointsPerDay, Options.LoveExperienceFactor);
         var gained = next.Units != units;
         (view.FightUnits, view.FightDay, view.FightDayUnits) = next;
         if (other is not null) (other.FightUnits, other.FightDay, other.FightDayUnits) = next;
