@@ -42,6 +42,18 @@ public static partial class Texts
         public static readonly Text NoFreeCopy = new("dungeon.no-free-copy",
             "Não há nenhuma cópia livre agora. Tenta mais tarde.", "There is no free copy now. Try again later.");
 
+        public static readonly Text StoneStands = new("dungeon.stone-stands",
+            "Parte a pedra: o grupo de quem der o último golpe sobe.", "Break the stone: the group of the last blow goes up.");
+
+        public static readonly Text StoneBackIn = new("dungeon.stone-back-in",
+            "A pedra volta dentro de {0} min.", "The stone is back in {0} min.");
+
+        public static readonly Text StoneSooner = new("dungeon.stone-sooner",
+            "A pedra volta dentro de {0} segundos.", "The stone is back in {0} seconds.");
+
+        public static readonly Text StoneRising = new("dungeon.stone-rising",
+            "O vosso grupo sobe dentro de {0} segundos.", "Your group goes up in {0} seconds.");
+
         public static readonly Text TooSoon = new("dungeon.too-soon",
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 
