@@ -13,7 +13,7 @@ namespace E2E;
 
 /// <summary>
 /// The restart after a death waits (Game:Restart: 10 s here, 7 s in town) and says how long is left; leaving the game
-/// dead is no way around it: the next login is in town, with the life of a restart.
+/// dead counts as restarting on the spot (DeadLogoutTests: the wait goes on).
 /// </summary>
 public sealed class RestartTests(TestServer server) : IClassFixture<TestServer>
 {
@@ -36,26 +36,6 @@ public sealed class RestartTests(TestServer server) : IClassFixture<TestServer>
         await Task.Delay(TimeSpan.FromSeconds(7), ct);
         await bot.ChatAsync("/restart_town", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Dead), "the restart after the wait", ct);
-    }
-
-    [Fact]
-    public async Task LeftDead_ComesBackInTown_WithTheLifeOfARestartAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var (bot, _) = await server.EnterGameAsync("desistiu", "Desistiu", ct);
-        var player = server.Player("Desistiu");
-        await using (bot)
-        {
-            await server.OnTheTickAsync(() => player.Move(player.PositionX + 3000, player.PositionY + 2000));
-            await KillAsync(player);
-        }
-
-        var (again, _) = await server.EnterGameAsync("desistiu", "Desistiu", ct);
-        await using var __ = again;
-        var back = server.Player("Desistiu");
-        back.Dead.Should().BeFalse();
-        (back.PositionX, back.PositionY).Should().Be((TestServer.TownX, TestServer.TownY));
-        (back.Health, back.Mana).Should().Be((PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA));
     }
 
     private Task KillAsync(IPlayerEntity player) => server.OnTheTickAsync(() => new KillCommand().ExecuteAsync(

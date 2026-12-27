@@ -236,7 +236,8 @@ The short name in the Source column is a link to the page.
 | Nothing lost in town or to a player | yes | [exp] | `S/World/Entities/PlayerEntity.cs:1244` | `DeathLossTests.WhatTheRuleSpares_LosesNothingAsync` | PROVEN |
 | Chance of losing, lowest level | 1 death in 3, from level 10 | no public source | `GameOptions` | `DeathLossTests` | TESTED |
 | Reviving in town, HP, protection | 7 s; 50 HP; 5 s of protection after "here", ended by the first attack | no public source | `GameOptions` | CP `OtherConfirmedNumbers`, `RestartRulesTests` | TESTED |
-| Wait before reviving here | not on a public page | no public source | 10 s: the server's own choice; `GameOptions` | `RestartRulesTests` | UNKNOWN |
+| Wait before reviving here | 10 s | [hp] | 10 s (`Game:Restart:HereSeconds`); `S/Extensions/GameOptions.cs` | `RestartRulesTests` | CONFIRMED |
+| Logging out while dead | not on a public page | no public source | our choice: it settles the death as reviving here (the same chance of losing experience, once; 50 HP, or a war's full life), alive where he fell at the next login with the protection after reviving; what is left of the wait is served first, then he is stood up there; a copy, or a death that allows no reviving here, keeps its own return; `S/World/Entities/PlayerEntity.DeadLogout.cs` | `E2E/DeadLogoutTests` | TESTED |
 | Protection on entering the game | 5 s | no public source | after "here" and on entering (`Restart:EntryProtectSeconds`) | `E2E/ClassicBasicsTests` | TESTED |
 | Reviving by itself | in town after 180 s | no public source | 180 s, then the town by the same path as the choice; not in a copy, a match, a round or after a death a war decided; `S/Extensions/GameOptions.cs` (`AutoTownSeconds`) | `RestartRulesTests`, `E2E/ClassicBasicsTests` | TESTED |
 | The effect or item that avoids or halves the loss | an effect avoids it, a worn item halves it | [exp] | an effect avoids it; `Game:Death:HalfLossItems` lists the items (none by default) that halve it when worn in a special place, after the cap, not used up; `S/World/Entities/PlayerEntity.cs` (`SettleDeathLoss`) | `DeathLossTests`, `E2E/DeathLossTests` | TESTED |
@@ -373,6 +374,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [emotions]: https://en-wiki.metin2.gameforge.com/index.php/Emotions
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
 [status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
+[hp]: https://de-wiki.metin2.gameforge.com/index.php/Trefferpunkte
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
 [party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe

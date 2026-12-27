@@ -952,6 +952,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         var saved = questStates is null ? null : await questStates.GetAsync(Player.Id);
         _questManager.InitializePlayer(this, saved);
+        NoteLoggedOutDead(saved);
         RecalculateEquipmentBonus(); // the lasting bonuses come from the quests, which are there now
         RecalculateMaxHpSp();
         // the block of duels is kept with the character (a row of the quest states no quest owns)
@@ -2847,6 +2848,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </summary>
     private void RestartByItself()
     {
+        if (_standsAfterTheWait)
+        {
+            // back from a logout while dead: what is left of the wait is over, he stands where he fell
+            if (HitClock - _diedAt >= Restart.HereWait) Respawn(false);
+            return;
+        }
+
         if (CopyPlace is not null || InMatch || InRound || Restart != _standardRestart) return;
         if (HitClock - _diedAt >= _autoTown) Respawn(true);
     }
@@ -2887,6 +2895,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (!Dead) return;
         _lossDue = false; // a revive that is not a restart on the spot (a new floor, the town) costs nothing
+        _standsAfterTheWait = false;
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
@@ -3176,7 +3185,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 _specialGains.RankByTime, this.PositionIsAttr(EMapAttributes.NON_PVP)));
         }
 
-        if (Dead && _autoTown > TimeSpan.Zero) RestartByItself();
+        if (Dead && (_autoTown > TimeSpan.Zero || _standsAfterTheWait)) RestartByItself();
         RemoveExpired();
         if (ctx.ElapsedSince(_lastExpiryCheck) >= ExpiryCheckInterval)
         {
@@ -4116,15 +4125,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     // What the row takes from the entity at each save. The exit first: inside a copy the position is the original map's
     // coordinates, and the database must never have it. The life and the SP too, so a warp or a relogin does not heal.
-    // A dead player is saved as after a restart in town, so closing the game is no way around the wait: its town point
-    // (the exit of a copy, first) and the life of a restart
+    // A dead player is saved alive with the life of a restart: where he fell (StandsWhereHeFell; SaveLoggedOutDead keeps the
+    // wait), in the town where no restart on the spot is allowed, and at the exit of a copy
     private void SyncRow()
     {
         if (MountVnum != 0 || CalledHorse is not null) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse, riding: MountVnum != 0); // outside, ridden or beside him: a crash gives no life back
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
-            (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
+            (Dead && !Restart.HereAllowed ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
         (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead
-            ? (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
+            ? StandsWhereHeFell && Restart.HereFull
+                ? (GetPoint(EPoint.MAX_HP), GetPoint(EPoint.MAX_SP))
+                : (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
             : (Health, Mana));
     }
 
@@ -4792,7 +4803,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public async Task OnDespawnAsync()
     {
         // leaving the game dead counts as restarting on the spot; before the save, so that it writes the experience and the effect used up
-        if (Dead && WarpTo is null) SettleDeathLoss(tell: false);
+        if (Dead && WarpTo is null)
+        {
+            SettleDeathLoss(tell: false);
+            SaveLoggedOutDead();
+        }
+
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
@@ -5469,10 +5485,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _lifeToRestore = false;
         RestoreLife();
         this.SendPoints();
-        if (_entryProtectSeconds > 0 && CopyPlace is null && !Dead)
+        var protect = ComeBackFromDeath();
+        if (protect > 0 && CopyPlace is null && !Dead)
         {
             // just in the game: the monsters do not take him for a while, as after a restart on the spot
-            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, _entryProtectSeconds, 0, evenIfZero: true);
+            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, protect, 0, evenIfZero: true);
         }
     }
 
