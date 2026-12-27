@@ -7,7 +7,7 @@ What a skill's row in the operator's table already gives stays there; the server
 | Skill | From the row | Added by the server |
 |---|---|---|
 | Berserk | attack and movement speed | plain hits and arrows on the user do more: 25 % times the skill power factor, rounded down (`Game:Battle:BerserkDamageTakenPercent`). That is 1, 12, 20 and 31 % at level 1, M1, G1 and P; the page measured about 1, 10, 20 and 30 |
-| Fear | its time and its flag | plain hits and arrows on the holder do less, and arrows miss him: 30 % times the skill power factor, at most 90 (`Game:Battle:FearPercent`), which gives the page's 15, 24 and 37 % at M1, G1 and P (its 2 % at level 1 comes out as 1 %). Aggressive monsters of his level or lower do not start on him, unless immune to terror |
+| Fear | its time and its flag | plain hits and arrows on the holder do less, and arrows miss him: 30 % times the skill power factor, at most 90 (`Game:Battle:FearPercent`), which gives the page's 15, 24 and 37 % at M1, G1 and P (its 2 % at level 1 comes out as 1 %). Aggressive monsters of his level or lower do not start on him, unless immune to terror (they look again when Fear ends; one already after him goes on). With the option at 0 Fear does none of this |
 | Blessing | defence against plain hits and shots (`RESIST_NORMAL`) | nothing: adding it here would count it twice |
 
 - They count for the plain hits and arrows of monsters and players. Skills, a monster's magic shot, poison and fire are not touched.

@@ -109,7 +109,7 @@ public class AggressiveMonsterTests
     [Theory]
     [InlineData(10, 10, 0u, false)] // his level
     [InlineData(11, 10, 0u, true)] // above his
-    [InlineData(10, 10, 1u << 5, true)] // immune to terror
+    [InlineData(10, 10, Entity.ImmuneTerror, true)]
     public void WithFearOn_ItStartsOnHimOnlyWhenAboveHisLevelOrImmune(byte monsterLevel, int playerLevel, uint immune, bool attacks)
     {
         var (world, mob, player) = Setup();
@@ -117,13 +117,51 @@ public class AggressiveMonsterTests
         mob.Proto.Level = monsterLevel;
         mob.Proto.ImmuneFlag = immune;
         player.SetPoint(EPoint.LEVEL, (uint)playerLevel);
-        player.AddAffect((uint)ESkill.FEAR, EApplyType.NONE, 0, (uint)EAffectFlags.TERROR, 600, 0, evenIfZero: true);
-        player.Health = int.MaxValue; // the affect worked the points out again
+        Fear(player);
 
         player.Move(mob.PositionX + 300, mob.PositionY);
         Run(world, 3000);
 
         (mob.Target == player).Should().Be(attacks);
+    }
+
+    [Fact]
+    public void FearEndsBesideAnIdleMonster_ItStartsOnHimAsHeStands()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Proto.Level = 1;
+        Fear(player);
+        player.Move(mob.PositionX + 300, mob.PositionY);
+        Run(world, 3000);
+        mob.Target.Should().BeNull();
+
+        player.RemoveAffects((uint)ESkill.FEAR);
+        Run(world, 1000);
+
+        mob.Target.Should().Be(player);
+    }
+
+    [Fact]
+    public void FearComesOnDuringAChase_TheMonsterGoesOn()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Proto.Level = 1;
+        player.Move(mob.PositionX + 800, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(player);
+
+        Fear(player);
+        Run(world, 3000);
+
+        mob.Target.Should().Be(player);
+    }
+
+    private static void Fear(PlayerEntity player)
+    {
+        player.AddAffect((uint)ESkill.FEAR, EApplyType.NONE, 0, (uint)EAffectFlags.TERROR, 600, 0, evenIfZero: true);
+        player.Health = int.MaxValue; // the affect worked the points out again
     }
 
     [Fact]

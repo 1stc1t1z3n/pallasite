@@ -11,9 +11,6 @@ public partial class PlayerEntity
 {
     private int _berserkAtFullK, _fearAtFullK; // the options, read at login
 
-    // the terror bit of a monster's immunity flags: the one that has it starts on a feared player all the same
-    private const uint ImmuneTerror = 1 << 5;
-
     /// <summary>More would have every arrow miss at the highest levels</summary>
     private const int FearCeiling = 90;
 
@@ -29,9 +26,12 @@ public partial class PlayerEntity
     internal int BerserkTakenNow() =>
         _berserkAtFullK > 0 && HasSkillOn(ESkill.BERSERKER_FURY) ? BerserkPercentAt(_berserkAtFullK, LevelOf(ESkill.BERSERKER_FURY)) : 0;
 
-    /// <summary>With Fear on, an aggressive monster of his level or lower does not start on him, unless it is immune to terror</summary>
+    /// <summary>
+    /// With Fear on, an aggressive monster of his level or lower does not start on him, unless it is immune to terror. Not with
+    /// <c>FearPercent</c> at 0: Fear then does nothing of this
+    /// </summary>
     internal bool Frightens(MonsterData monster) =>
-        (monster.ImmuneFlag & ImmuneTerror) == 0 && monster.Level <= GetPoint(EPoint.LEVEL) && HasSkillOn(ESkill.FEAR);
+        _fearAtFullK > 0 && (monster.ImmuneFlag & ImmuneTerror) == 0 && monster.Level <= GetPoint(EPoint.LEVEL) && HasSkillOn(ESkill.FEAR);
 
     private int LevelOf(ESkill skill) => (int)(Skills[skill]?.Level ?? ESkillLevel.UNLEARNED);
 
