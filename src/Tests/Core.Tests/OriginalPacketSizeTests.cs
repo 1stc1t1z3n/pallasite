@@ -403,6 +403,20 @@ public class OriginalPacketSizeTests
         ReadsBack(packet, bytes);
     }
 
+    // the longest name, with its end byte, and a letter past ASCII: one byte each in the client's code page
+    [Theory]
+    [InlineData("Abcdefghijklmnopqrstuvwx", "4162636465666768696A6B6C6D6E6F707172737475767778")]
+    [InlineData("Jo\u00E3o", "4A6FE36F")]
+    public void LoverInfo_WritesTheNameInOneByteALetter(string name, string hex)
+    {
+        var packet = new LoverInfo { Name = name, Points = 7 };
+        var bytes = Serialize(packet, 27, header: 0x83, sequence: false);
+
+        var letters = Convert.FromHexString(hex);
+        bytes.Should().Equal(new byte[] { 0x83 }.Concat(letters).Concat(new byte[25 - letters.Length]).Append((byte)7));
+        ReadsBack(packet, bytes);
+    }
+
     // TPacketGCLovePointUpdate (GC 132): header, the love points (1)
     [Fact]
     public void LovePointUpdate_Is2()

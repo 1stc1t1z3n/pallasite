@@ -591,6 +591,7 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:RefundOnLostCeremony`|`bool`|`true`|`false`|`true`|our choice: a lost ceremony gives the yang and the rings back|
 |`Game:Marriage:EngagementRing`|`uint`|`0`|`false`|`0`|item each gives at the Old Lady; 0 closes engaging|
 |`Game:Marriage:WeddingRing`|`uint`|`0`|`false`|`0`|item each gets in return, used from the bag to go to the partner; 0 closes engaging|
+|`Game:Marriage:LoversAmulet`|`uint`|`71145`|`false`|`71145`|the amulet of the lovers' items whose putting on is shown; 0 for none|
 |`Game:Marriage:OldLadyNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the Old Lady NPCs where couples engage; empty: nobody to engage at|
 |`Game:Marriage:GuardianNpcs`|`uint[]`|`[]`|`false`|`[]`|vnums of the village guardian NPCs where a pair divorces and a leftover Wedding Ring is handed in; empty: nobody to divorce at|
 |`Game:Marriage:RingMpPercent`|`int`|`30`|`false`|`30`|percent of his maximum MP a use of the Wedding Ring costs, taken only when the use is allowed|

@@ -206,8 +206,11 @@ Two more things are shown, married or not:
 
 | What | How | When |
 |---|---|---|
-| the amulet of the lovers' items (71145) | special effect 24 (`SpecialEffect`, GC 114), to the wearer and all in sight | once, when it is put on; not at login. Only if the operator has 71145 among the lovers' items |
+| the amulet of the lovers' items (`LoversAmulet`, 71145) | special effect 24 (`SpecialEffect`, GC 114), to the wearer and all in sight | once, when it is put on; not at login. Only if the operator has 71145 among the lovers' items |
 | the time in which love grows faster (the feather) | affect 505 (`AffectAdd`, `AffectRemove`), seconds left, no bonus | when a feather goes on and at each entry into the game while it is worn; it goes when the feather does |
+
+A hidden partner reads as not in the game to whoever may not see him (`docs/design/visibility.md`). With several processes, a partner on another one reads
+as not in the game too.
 
 The client draws the heart and its grade from the points, and puts the partner under "Family" in the friend list itself. The name box and the yes or no
 are the NPC dialog. Not sent yet: the wedding map's music, night and snow.

@@ -26,9 +26,6 @@ public partial class PlayerEntity
     /// <summary>The icon of the time in which love grows faster: an affect with the seconds left and no bonus</summary>
     private const uint FeatherAffect = 505;
 
-    /// <summary>The amulet of the lovers' items, whose putting on is shown</summary>
-    private const uint LoversAmulet = 71145;
-
     private bool _featherShown;
 
     /// <summary>
@@ -65,7 +62,7 @@ public partial class PlayerEntity
     /// <summary>The amulet just went on: shown once, to the wearer and all in sight, married or not, when the operator has it among the lovers' items</summary>
     private void ShowAmulet(ItemInstance item)
     {
-        if (item.ItemId == LoversAmulet && _special.Find(item.ItemId) is { } kind && default(SpecialGains).With(kind.Effect, kind.Percent).LoverItems != 0)
+        if (item.ItemId == Services.GetRequiredService<MarriageService>().Options.LoversAmulet && _special.Find(item.ItemId) is { } kind && default(SpecialGains).With(kind.Effect, kind.Percent).LoverItems != 0)
         {
             SendSpecialEffect(ESpecialEffect.LOVERS_AMULET);
         }
@@ -98,7 +95,7 @@ public partial class PlayerEntity
             Connection.Send(new LovePointUpdate { Points = points });
         }
 
-        var where = service.OnlinePartnerOf(this) is not { LeftTheGame: false } partner ? Lover.Offline : partner.Map == Map ? Lover.Near : Lover.Far;
+        var where = service.OnlinePartnerOf(this) is not { LeftTheGame: false } partner || partner.IsHiddenFrom(this) ? Lover.Offline : partner.Map == Map ? Lover.Near : Lover.Far;
         if (where == _heart.Where) return;
         if (where == Lover.Offline)
         {

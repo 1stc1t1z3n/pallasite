@@ -72,6 +72,9 @@ public class MarriageOptions
     /// <summary>The item each gets in return; used from the bag to go to the partner (0: engaging is closed)</summary>
     public uint WeddingRing { get; set; }
 
+    /// <summary>The amulet of the lovers' items: putting it on is shown (0: none)</summary>
+    public uint LoversAmulet { get; set; } = 71145;
+
     /// <summary>The Old Lady's NPCs (none: nobody to engage at)</summary>
     public IReadOnlyList<uint> OldLadyNpcs { get; set; } = [];
 
