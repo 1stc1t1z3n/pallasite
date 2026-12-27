@@ -29,6 +29,8 @@ State: built. The rules come from the classic game; where a number is ours it sa
 | `LeaderBook` (Percent) | points of party experience, worn by the leader who shares the kill | `Entity.KillShares` |
 | `MoveSpeed` (Percent) | movement speed points | `CalculateMovement` |
 | `FishingBook` | the fish at a bite is told, and a place's `fishWithBook` list is used | `FishingService.HasBook` (`docs/design/fishing.md`) |
+| `LoveFeather` | a pair's love points grow faster (no percent) | [marriage.md](marriage.md) |
+| `LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence` | the lovers' items of a married pair, against monsters; the numbers are `Game:Marriage:Tiers` | [marriage.md](marriage.md) |
 | `EmotionMask` | with such a kind in the list, every emotion asks for a worn item of it | `docs/design/emotions.md` |
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
@@ -36,7 +38,7 @@ State: built. The rules come from the classic game; where a number is ours it sa
 - The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). Not built, because the feature behind them does not exist here: the
   **language ring** (no language feature), the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
   **fugitive's cape** (the shown rank becomes 0 for the rules of fights while the real rank rules the losses) is not small: it touches every fight rule that reads the rank,
-  so it waits (listed on the parity page). Left out on purpose: the bone jewels, the lovers' items (no marriage), the event rings, the mount seals and the versions of today's official game.
+  so it waits (listed on the parity page). Left out on purpose: the bone jewels, the event rings, the mount seals and the versions of today's official game.
 - The effects of today's official game are not here. Items whose effect the classic data does not show, and the removable-gloves group item (10002), have
   no rule: `HasUniqueGroupItemEquipped` still answers no.
 

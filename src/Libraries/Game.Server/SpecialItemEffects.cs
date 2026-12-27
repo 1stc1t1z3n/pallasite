@@ -35,8 +35,42 @@ internal enum SpecialItemEffect
     /// <summary>The Fishing Book: the fish at a bite is told, and a place's list with the Book is used (docs/design/fishing.md)</summary>
     FishingBook,
 
+    /// <summary>The Feather of Lovers: a married or engaged pair's love points grow faster (docs/design/marriage.md)</summary>
+    LoveFeather,
+
+    /// <summary>The Earrings of Harmony: piercing hit chance, for a married pair, against monsters; the number is <c>Game:Marriage:Tiers</c>, as for the five below</summary>
+    LoversPierce,
+
+    /// <summary>The Earrings of Love: critical hit chance</summary>
+    LoversCritical,
+
+    /// <summary>The Love Bracelet: more experience</summary>
+    LoversExperience,
+
+    /// <summary>The Harmony Bracelet: less damage taken from monsters</summary>
+    LoversGuard,
+
+    /// <summary>The Necklace of Love: attack</summary>
+    LoversAttack,
+
+    /// <summary>The Necklace of Harmony: defence</summary>
+    LoversDefence,
+
     /// <summary>The Emotion Mask: with a kind of this effect in the list, the emotions ask for it (docs/design/emotions.md)</summary>
     EmotionMask,
+}
+
+/// <summary>Which of the lovers' items are worn</summary>
+[Flags]
+internal enum LoverItems
+{
+    None = 0,
+    Pierce = 1,
+    Critical = 2,
+    Experience = 4,
+    Guard = 8,
+    Attack = 16,
+    Defence = 32,
 }
 
 /// <summary>What the two worn special items give, worked out when the equipment changes: one place to ask, nothing counted on a kill or a hit</summary>
@@ -61,6 +95,9 @@ internal readonly record struct SpecialGains
 
     public bool FishingBook { get; init; }
 
+    public bool LoveFeather { get; init; }
+
+    public LoverItems LoverItems { get; init; }
     public bool EmotionMask { get; init; }
 
     /// <summary>The experience after the bonuses: each on the result of the last, as one factor (no worn item: unchanged)</summary>
@@ -78,6 +115,13 @@ internal readonly record struct SpecialGains
         SpecialItemEffect.LeaderBook => this with { LeaderBook = LeaderBook + percent },
         SpecialItemEffect.MoveSpeed => this with { MoveSpeed = MoveSpeed + percent },
         SpecialItemEffect.FishingBook => this with { FishingBook = true },
+        SpecialItemEffect.LoveFeather => this with { LoveFeather = true },
+        SpecialItemEffect.LoversPierce => this with { LoverItems = LoverItems | LoverItems.Pierce },
+        SpecialItemEffect.LoversCritical => this with { LoverItems = LoverItems | LoverItems.Critical },
+        SpecialItemEffect.LoversExperience => this with { LoverItems = LoverItems | LoverItems.Experience },
+        SpecialItemEffect.LoversGuard => this with { LoverItems = LoverItems | LoverItems.Guard },
+        SpecialItemEffect.LoversAttack => this with { LoverItems = LoverItems | LoverItems.Attack },
+        SpecialItemEffect.LoversDefence => this with { LoverItems = LoverItems | LoverItems.Defence },
         SpecialItemEffect.EmotionMask => this with { EmotionMask = true },
         _ => this,
     };

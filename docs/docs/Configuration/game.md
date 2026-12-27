@@ -160,6 +160,8 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`RankByKill`|none|A negative rank gains 1.4 a kill instead of 0.7|
 |`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
+|`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
+|`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 |`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
@@ -265,6 +267,8 @@ Section: `Game:Battle`
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
+|`BerserkDamageTakenPercent`|`int`|`25`|`false`|`0`|percent more damage a player takes from plain hits and arrows while Berserk is on, at skill power factor 1 (`docs/design/berserk-fear.md`). From 0 to 200, 0 is off. Read at login|
+|`FearPercent`|`int`|`30`|`false`|`0`|Fear, at skill power factor 1: percent less damage of plain hits and arrows on its holder, and percent of the arrows that miss him, to at most 90 after the factor. From 0 to 80. 0 turns off all that the server adds to Fear, also that aggressive monsters of his level or lower do not start on him. Read at login|
 |`KillRecoverPercent`|`int`|`10`|`false`|`5`|the life and spirit recovery bonuses of a kill: when one fires, this percent of the maximum comes back. Our own choice. Cannot be negative|
 |`HitSpRecover`|`int`|`5`|`false`|`10`|the spirit recovery bonus when hit: the SP that comes back when it fires. Our own choice. Cannot be negative|
 |`ReflectPercent`|`int`|`100`|`false`|`50`|the reflect bonuses (melee and curse): when one fires, this percent of the damage of the hit goes back to the attacker. Our own choice. Cannot be negative|
@@ -586,6 +590,14 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:RingRefusedMaps`|`string[]`|`[]`|`false`|`[]`|maps where the Wedding Ring cannot be used nor used to arrive; a copy of a map always refuses|
 |`Game:Marriage:RingLevelMaps`|`map: level`|`{}`|`false`|`{}`|maps that need that level to arrive at with the Wedding Ring|
 |`Game:Marriage:Outfits`|`uint[]`|`[]`|`false`|`[]`|each of the two wears one of these items to be engaged; empty asks for none|
+|`Game:Marriage:LovePointsPerDay`|`int`|`1`|`false`|`1`|love points a day since the engagement, twice with the Feather of Lovers; 0 to 50|
+|`Game:Marriage:LoveExperienceFactor`|`int`|`1500`|`false`|`1500`|our number: one love point from fighting takes this much experience times the square of the level of the one who gained it (half with the feather); 1 to 1000000000|
+|`Game:Marriage:LoveCap`|`int`|`30`|`false`|`30`|the most the days, and the most the fighting, each add to the love points; 0 to 40|
+|`Game:Marriage:LoveFeatherCap`|`int`|`40`|`false`|`40`|the same two limits while the feather counts; 0 to 40|
+|`Game:Marriage:LoveFightPointsPerDay`|`int`|`0`|`false`|`0`|the most love points fighting adds on one day (UTC); 0: no limit, as the public pages name none; 0 to 50|
+|`Game:Marriage:LovePartnerActiveSeconds`|`int`|`0`|`false`|`0`|our choice, off by default: fighting points also need the partner to have dealt or taken a monster's hit in these last seconds; 0 to 3600|
+|`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
+|`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
 ## Features
 

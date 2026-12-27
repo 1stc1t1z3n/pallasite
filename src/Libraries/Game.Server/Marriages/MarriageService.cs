@@ -7,6 +7,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Core.Utils;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Marriages;
@@ -101,6 +102,8 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
             var id = player.Player.Id;
             // a pair that changed (a divorce, an engagement) while he was being read: the read may be from before it, so it is read again (a few times at most)
             var seen = _changes;
+            // what a session of this process still has queued for the row (points of a fight, a change of the pair) is committed before the read
+            if (player.WriteBehind is { } queue) await queue.FlushAsync();
             var view = await ReadAsync(id);
             for (var again = 0; again < 3 && seen != _changes; again++)
             {
@@ -125,7 +128,7 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         if (row is null) return null;
         var partnerId = row.PartnerOf(id);
         var name = await db.Players.AsNoTracking().Where(x => x.Id == partnerId).Select(x => x.Name).FirstOrDefaultAsync() ?? "";
-        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits);
+        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits) { FightDay = row.FightDay, FightDayUnits = row.FightDayUnits };
     }
 
     /// <summary>Counts the pairs that were made or ended on this process (on the tick): a read that began before one may be from before it</summary>
@@ -162,15 +165,62 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
     /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
     public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) as PlayerEntity;
 
-    /// <summary>Both on the same map: what the partner's items and the fighting points ask</summary>
-    public bool PartnerIsOnTheSameMap(PlayerEntity player) =>
-        OnlinePartnerOf(player) is { Map: { } map, LeftTheGame: false } partner && ReferenceEquals(map, player.Map);
+    /// <summary>
+    /// What the partner's items and the fighting points ask: in the game on the same map; with <see cref="MarriageOptions.LoveSideBySide"/>, also within the
+    /// distance at which a party shares experience
+    /// </summary>
+    private bool Beside(PlayerEntity player, PlayerEntity? partner) =>
+        partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map) &&
+        (!Options.LoveSideBySide || MathUtils.DistanceApprox(partner.PositionX - player.PositionX, partner.PositionY - player.PositionY) < PartyExperience.Range);
 
     /// <summary>The love points of the player now; 0 when he has no pair</summary>
     public int PointsOf(PlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return player.Marriage?.Points(time.GetUtcNow().UtcDateTime) ?? 0;
+        return player.Marriage?.Points(Now, FeatherCounts(player, OnlinePartnerOf(player)), Options) ?? 0;
+    }
+
+    /// <summary>The Feather of Lovers counts while both are in the game and one of the two wears it</summary>
+    private static bool FeatherCounts(PlayerEntity player, PlayerEntity? partner) =>
+        partner is { LeftTheGame: false } && (((IHasSpecialGains)player).SpecialGains.LoveFeather || ((IHasSpecialGains)partner).SpecialGains.LoveFeather);
+
+    /// <summary>
+    /// What the lovers' items give this player now: only when married. His own worn items always count; the partner's while both are on the same map. On the tick
+    /// </summary>
+    internal LoverBonus BonusOf(PlayerEntity player)
+    {
+        if (player.Marriage is not { State: MarriageState.Married } view) return default;
+        var partner = OnlinePartnerOf(player);
+        var worn = ((IHasSpecialGains)player).SpecialGains.LoverItems;
+        if (Beside(player, partner)) worn |= ((IHasSpecialGains)partner!).SpecialGains.LoverItems;
+        return worn == 0 ? default : Options.Tiers.At(worn, MarriageRules.Step(view.Points(Now, FeatherCounts(player, partner), Options)));
+    }
+
+    /// <summary>
+    /// One of a pair gained monster experience: with the partner on the same map (or as the side-by-side options ask) the pair
+    /// gains love points from it, within the daily limit, and the row is queued to be saved. Both views are set, so whichever stays in the game holds the newest numbers. On the tick
+    /// </summary>
+    internal void Fought(PlayerEntity player, long experience, int level)
+    {
+        if (experience <= 0 || player.Marriage is not { } view || OnlinePartnerOf(player) is not { } partner || !Beside(player, partner) ||
+            !partner.FoughtMonsterWithin(Options.LovePartnerActiveSeconds)) return;
+        var other = partner.Marriage is { } theirs && theirs.RowId == view.RowId ? theirs : null;
+        var (units, day, dayUnits) = (view.FightUnits, view.FightDay, view.FightDayUnits);
+        if (other is not null)
+        {
+            // one of the two may have been read before the last save of the other landed: the larger numbers are the true ones
+            units = Math.Max(units, other.FightUnits);
+            if (other.FightDay > day) (day, dayUnits) = (other.FightDay, other.FightDayUnits);
+            else if (other.FightDay == day) dayUnits = Math.Max(dayUnits, other.FightDayUnits);
+        }
+
+        var next = MarriageRules.Fight(units, day, dayUnits, experience, level, FeatherCounts(player, partner),
+            DateOnly.FromDateTime(Now).DayNumber, Options.LoveFightPointsPerDay, Options.LoveExperienceFactor);
+        var gained = next.Units != units;
+        (view.FightUnits, view.FightDay, view.FightDayUnits) = next;
+        if (other is not null) (other.FightUnits, other.FightDay, other.FightDayUnits) = next;
+
+        if (gained) player.WriteBehind?.SavePairPoints(view.RowId, next.Units, next.Day, next.DayUnits);
     }
 
     /// <summary>Whether any character of the account is engaged or married: the one question the change of kingdom asks (there is no such change yet)</summary>

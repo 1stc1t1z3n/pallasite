@@ -506,6 +506,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _reflectPercent = battle?.ReflectPercent ?? 100;
         _stealOneIn = Math.Max(1, battle?.StealOneIn ?? 10);
         _skillStealChance = Math.Clamp(battle?.SkillStealChance ?? 80, 0, 100);
+        (_berserkAtFullK, _fearAtFullK) = (battle?.BerserkDamageTakenPercent ?? 25, battle?.FearPercent ?? 30);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
@@ -688,6 +689,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
+        RefreshLoversOfThePair();
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -1452,6 +1454,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
+        if (attacker is MonsterEntity) NoteMonsterFight();
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
@@ -3147,6 +3150,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
             TickWornTime();
+            RefreshLovers();
             TickQuestArrows();
         }
 
@@ -4199,6 +4203,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100)); // each bonus on the result of the last
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
+        if (Marriage is not null && Lovers.Experience > 0) scaled = (int)Math.Min(int.MaxValue, (long)scaled * (100 + Lovers.Experience) / 100);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
         // no chance, no roll
         return chance > 0 ? PlayerUtils.BonusRules.Experience(scaled, chance, RollInclusive(1, 100), _expDoubleFactor) : scaled;
@@ -5708,6 +5713,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             ReviveProtected = false;
             PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
         }
+        else if (affect.Type == (uint)ESkill.FEAR && !affect.IsPassive) PositionChanged = true; // and those Fear held back
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
