@@ -501,6 +501,8 @@ public sealed class FishingService(ILogger<FishingService> logger, IOptions<Game
             // the affect is written in the same unit as the item it spends (a player who leaves meanwhile never pays for nothing); a unit the
             // database refuses gives the item back and takes the affect off again, putting the one he had before back
             var before = p.AffectSecondsLeft(MarbleAffect, EApplyType.NONE);
+            // a unit the database refuses ends the session's writes, so the Marble he had is saved ahead of it, with the time it has left
+            if (before is > 0) p.SaveAffects();
             var granted = await p.GrantAsync(new PlayerEntity.Grant([], Spend: item,
                 InUnit: () => p.AddAffect(MarbleAffect, EApplyType.NONE, 0, 0, marble.Minutes * 60, 0, evenIfZero: true),
                 Undo: () =>

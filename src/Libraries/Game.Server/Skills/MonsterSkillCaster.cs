@@ -222,7 +222,7 @@ internal sealed class MonsterSkillCaster
         var dealt = victim.Damage(_boss, type, damage);
         if (main && _stun > 0 && dealt >= 0 && !victim.Dead && !victim.IsStunned && !victim.IsImmune(Entity.ImmuneStun))
         {
-            victim.StartStun(TimeSpan.FromSeconds(_stun));
+            victim.StartStun(TimeSpan.FromSeconds(_stun), _boss);
         }
 
         if (_row.PushUnits > 0 && !victim.Dead)

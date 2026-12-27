@@ -568,7 +568,18 @@ public abstract partial class Entity : IEntity
         damage = resist >= 100 ? 0 : (int)Math.Max(0L, (long)damage * (100 - resist) / 100);
 
         SendProjectile(victim);
-        victim.Damage(this, EDamageType.MAGIC, damage);
+        // a monster's bolt is its plain hit, though it is dealt as a skill's damage: what a plain hit leaves goes with it
+        var monster = this as MonsterEntity;
+        if (monster is not null) monster.Bolting = true;
+        try
+        {
+            victim.Damage(this, EDamageType.MAGIC, damage);
+        }
+        finally
+        {
+            // left on, its skills and its poison would count as plain hits
+            if (monster is not null) monster.Bolting = false;
+        }
     }
 
     /// <summary>
@@ -918,13 +929,19 @@ public abstract partial class Entity : IEntity
         var isPenetrate = false;
         var reflectFrom = damage; // a plain melee hit is reflected from the damage so far, before the critical
 
+        // a monster is critical, piercing and leaves something only with its plain hit (melee, arrow, bolt), never with its skills; its chances are not capped
+        var monsterAttacker = attacker as MonsterEntity;
+        var monsterStrikes = monsterAttacker is not null && (normal || monsterAttacker.Bolting);
+        var rolls = monsterAttacker is null ? normal || skill : monsterStrikes;
+        var capped = skill && !monsterStrikes;
+
         // the lovers' items work against monsters only
         var lovers = attacker is PlayerEntity lover && this is MonsterEntity ? lover.Lovers : default;
-        var criticalPercentage = normal || skill ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) + lovers.Critical : 0;
+        var criticalPercentage = rolls ? (int)attacker.GetPoint(EPoint.CRITICAL_PERCENTAGE) + lovers.Critical : 0;
         if (criticalPercentage > 0)
         {
             // Normal hits use the raw percentage, like the original; a skill's the soft cap
-            if (skill) criticalPercentage = SoftCap(criticalPercentage);
+            if (capped) criticalPercentage = SoftCap(criticalPercentage);
             var resist = Resist(this, EPoint.RESIST_CRITICAL);
             criticalPercentage = Math.Max(0, criticalPercentage - resist);
             if (criticalPercentage > 0 && Random.Next(1, 101) <= (uint)criticalPercentage)
@@ -936,12 +953,12 @@ public abstract partial class Entity : IEntity
             }
         }
 
-        var penetratePercentage = normal || skill ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)lovers.Pierce : 0;
+        var penetratePercentage = rolls ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) + (uint)lovers.Pierce : 0;
         if (penetratePercentage > 0)
         {
             // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
             // hit's chance as it lowers a skill's
-            penetratePercentage = PenetrateChance(penetratePercentage, GetPoint(EPoint.RESIST_PENETRATE), skill);
+            penetratePercentage = PenetrateChance(penetratePercentage, GetPoint(EPoint.RESIST_PENETRATE), capped);
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;
@@ -1033,6 +1050,8 @@ public abstract partial class Entity : IEntity
         // steal, burn and the spirit when hit come from plain hits and shots only: not from skills, from the ticks of poison and fire, nor from a reflected hit
         if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)Math.Min(damage, before)); // the burn is of the damage, not of what the steal took on top
         if (normal && damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
+        // only a hit that landed comes this far (a block or a dodge returned above)
+        if (monsterStrikes && Health > 0 && victimPlayer is not null) monsterAttacker!.LeaveOnVictim(victimPlayer, (int)Math.Min(damage, before));
         // a plain melee hit reflects from the damage so far (before the critical); a magic one (reflect curse, ours) from the final damage
         var reflectBase = damageType == EDamageType.NORMAL ? reflectFrom : damage;
         if (damage > 0 && reflectBase > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, reflectBase);

@@ -71,14 +71,17 @@ public partial class PlayerEntity
     internal void BonusesOfAHit(Entity victim, int dealt)
     {
         if (Dead || dealt <= 0) return;
-        var burn = GetBonus(EApplyType.MANA_BURN_PCT);
-        if (burn > 0 && victim is PlayerEntity target && target.Mana > 0 && Random.Next(1, 101) <= burn)
-        {
-            var taken = Math.Min(target.Mana, (long)dealt * _manaBurnPercent / 100);
-            if (taken <= 0) return;
-            target.Mana -= taken;
-            target.SendPointChange(EPoint.SP, -taken);
-        }
+        if (victim is PlayerEntity target) BurnMana(this, target, dealt, GetBonus(EApplyType.MANA_BURN_PCT), _manaBurnPercent);
+    }
+
+    /// <summary>With <paramref name="chance"/> percent, <paramref name="percent"/> % of <paramref name="dealt"/> goes from the SP of <paramref name="target"/> (no draw without a chance)</summary>
+    internal static void BurnMana(Entity attacker, PlayerEntity target, int dealt, int chance, int percent)
+    {
+        if (chance <= 0 || target.Mana <= 0 || attacker.Random.Next(1, 101) > chance) return;
+        var taken = Math.Min(target.Mana, (long)dealt * percent / 100);
+        if (taken <= 0) return;
+        target.Mana -= taken;
+        target.SendPointChange(EPoint.SP, -taken);
     }
 
     /// <summary>This player was hit and took damage: with the bonus as its percent of chance, some spirit comes back</summary>
