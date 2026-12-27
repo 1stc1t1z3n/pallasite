@@ -4,13 +4,13 @@ using System.Text.Json.Serialization;
 namespace Pallasite.Game.KingdomWar;
 
 /// <summary>A point of a map, in meters from its corner</summary>
-internal sealed record WarSpot(int X, int Y);
+internal sealed record WarSpot(int X = -1, int Y = -1); // one left out is refused, as out of range
 
 /// <summary>A monster (or the person of <c>seal</c>) and where it stands</summary>
-internal sealed record WarNpc(uint Npc, int X, int Y);
+internal sealed record WarNpc(uint Npc, int X = -1, int Y = -1);
 
 /// <summary><see cref="Count"/> monsters of one kind at a point</summary>
-internal sealed record WarSpawn(uint Monster, int X, int Y, int Count = 1);
+internal sealed record WarSpawn(uint Monster, int X = -1, int Y = -1, int Count = 1);
 
 /// <summary>The access ground of one kingdom</summary>
 internal sealed record AccessGround(string? Map, WarSpot? Entry, IReadOnlyList<WarSpawn?>? Monsters, WarSpawn? Boss, WarNpc? Seal);
@@ -64,7 +64,7 @@ internal sealed record KingdomWarFile(uint Npc, uint KeyItem, KingdomSpots<Acces
             if (ground is null) return $"{name} is missing";
             if (string.IsNullOrWhiteSpace(ground.Map)) return $"{name}.map is missing";
             if (Spot($"{name}.entry", ground.Entry?.X, ground.Entry?.Y) is { } entry) return entry;
-            if (Spawns($"{name}.monsters", ground.Monsters) is { } monsters) return monsters;
+            if (ground.Monsters is not null && Spawns($"{name}.monsters", ground.Monsters) is { } monsters) return monsters; // left out: the map's own regen
             if (Spawn($"{name}.boss", ground.Boss) is { } boss) return boss;
             if (ground.Boss!.Count != 1) return $"{name}.boss is one monster: leave count out";
             if (ground.Seal is not { Npc: > 0 } seal) return $"{name}.seal.npc is missing";

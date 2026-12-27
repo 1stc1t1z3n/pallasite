@@ -57,6 +57,11 @@ public class KingdomWarFilesTests
     [InlineData("access.jinno.map", "\" \"", "access.jinno.map")]
     [InlineData("access.shinsoo.entry", null, "access.shinsoo.entry is missing")]
     [InlineData("access.shinsoo.entry.x", "-1", "access.shinsoo.entry: x and y")]
+    [InlineData("access.shinsoo.entry.x", null, "access.shinsoo.entry: x and y")]
+    [InlineData("access.shinsoo.entry.y", null, "access.shinsoo.entry: x and y")]
+    [InlineData("access.shinsoo.monsters.0.y", null, "monsters[0]: x and y")]
+    [InlineData("access.shinsoo.seal.x", null, "access.shinsoo.seal: x and y")]
+    [InlineData("holyLand.boss.y", null, "holyLand.boss: x and y")]
     [InlineData("access.shinsoo.entry.y", "100001", "access.shinsoo.entry: x and y")]
     [InlineData("access.shinsoo.monsters", "[]", "access.shinsoo.monsters has no monster")]
     [InlineData("access.shinsoo.monsters", "[null]", "monsters[0].monster is missing")]
@@ -111,7 +116,10 @@ public class KingdomWarFilesTests
     [InlineData(nameof(KingdomWarOptions.MinLevel), 100)] // above MaxLevel
     [InlineData(nameof(KingdomWarOptions.MaxLevel), 256)]
     [InlineData(nameof(KingdomWarOptions.Places), 0)]
-    [InlineData(nameof(KingdomWarOptions.Places), 1001)]
+    [InlineData(nameof(KingdomWarOptions.Places), 301)]
+    [InlineData(nameof(KingdomWarOptions.RoundPoints), 10_001)]
+    [InlineData(nameof(KingdomWarOptions.Falls), 21)]
+    [InlineData(nameof(KingdomWarOptions.ExpBonus), 201)]
     [InlineData(nameof(KingdomWarOptions.GateSeconds), -1)]
     [InlineData(nameof(KingdomWarOptions.RoundPoints), 0)]
     [InlineData(nameof(KingdomWarOptions.MonsterPoints), -1)]
@@ -123,7 +131,7 @@ public class KingdomWarFilesTests
     [InlineData(nameof(KingdomWarOptions.Falls), 0)]
     [InlineData(nameof(KingdomWarOptions.ProtectSeconds), 61)]
     [InlineData(nameof(KingdomWarOptions.ExpBonus), -1)]
-    [InlineData(nameof(KingdomWarOptions.DropBonus), 1001)]
+    [InlineData(nameof(KingdomWarOptions.DropBonus), 201)]
     [InlineData(nameof(KingdomWarOptions.BonusHours), 0)]
     public void ASettingOutOfRange_IsRefused(string name, int value)
     {
@@ -135,14 +143,16 @@ public class KingdomWarFilesTests
     [Theory]
     [InlineData(null, "there is no kingdom-war.json")]
     [InlineData("not json", "kingdom-war.json: ")]
+    [InlineData("too long", "larger than")]
     public async Task OnWithNoFileOrAWrongOne_TheStartStopsAsync(string? content, string why)
     {
         var folder = Directory.CreateTempSubdirectory("kingdom-war").FullName;
+        if (content == "too long") content = new string(' ', (1 << 20) + 1);
         if (content is not null) await File.WriteAllTextAsync(Path.Combine(folder, "kingdom-war.json"), content, TestContext.Current.CancellationToken);
         using var files = new PhysicalFileProvider(folder);
         var options = new GameOptions { KingdomWar = new() { Enabled = true } };
 
-        var load = () => new KingdomWarService(NullLogger<KingdomWarService>.Instance, Options.Create(options), files).LoadAsync(TestContext.Current.CancellationToken);
+        var load = () => new KingdomWarService(NullLogger<KingdomWarService>.Instance, Options.Create(options), files, null!).LoadAsync(TestContext.Current.CancellationToken);
 
         (await load.Should().ThrowAsync<FatalLoadException>()).WithMessage($"*{why}*");
     }

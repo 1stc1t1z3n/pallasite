@@ -17,7 +17,7 @@ public sealed partial class QuizService
     private const int WarnSeconds = 15, JudgeSeconds = 25, MoveSeconds = 30;
 
     // the walk to the stands is shared out over ticks: each one is shown again to everybody near, too much for one tick with a full hall
-    private const int MovedPerTick = 20;
+    internal const int MovedPerTick = 20; // every mass move of an event: this one and the kingdom war's end
 
     /// <summary>The question that is being asked. A skip or the end drops it, so it can never judge anything afterwards</summary>
     internal sealed class Asked(QuizQuestion question, long at)

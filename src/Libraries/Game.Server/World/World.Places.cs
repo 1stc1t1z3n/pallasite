@@ -38,9 +38,9 @@ public partial class World
     {
         if (_places.TryGetValue(player.Player.Id, out var place) && !place.Map.Closing)
         {
-            if (place.Dead && place.Map.Rules is { } rules && !rules.MayComeBack(player))
+            if (place.Map.Rules is { } rules && (!rules.Admits(player) || (place.Dead && !rules.MayComeBack(player))))
             {
-                RemovePlace(player.Player.Id); // no deaths left: the row has the exit and that is where he stands
+                RemovePlace(player.Player.Id); // not let back in (no deaths left, a level out of bounds): the row has the exit and that is where he stands
                 return Task.CompletedTask;
             }
 
@@ -124,7 +124,7 @@ public partial class World
             }
 
             if (place.AbsentSince is not { } since) place.AbsentSince = ctx.Timestamp;
-            else if (ctx.ElapsedSince(since) >= absent)
+            else if (ctx.ElapsedSince(since) >= absent && !place.Map.ForWar) // who signed up for a war stays signed up until it ends
             {
                 _logger.LogInformation("The place of character {Id} on copy {Number} of {Map} ended: absent for {Seconds} s", place.CharacterId,
                     place.Map.Number, place.Map.Name, Dungeons.AbsentSeconds);
