@@ -19,7 +19,7 @@ internal static class QuestDefinitionChecks
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
     public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null)
     {
-        void Fault(string pointer, string code, string message) => report.Error(d.Source, pointer, code, message);
+        void Fault(string pointer, string code, string message) => report.Error(d.Source, d.PlaceOf(pointer), code, message);
         var neverItems = limits.ItemsNeverGiven;
         var never = new HashSet<uint>(neverNpcs);
         never.UnionWith(limits.NpcsNeverUsed);
@@ -27,7 +27,7 @@ internal static class QuestDefinitionChecks
 
         if (dutyNpcs is not null)
         {
-            foreach (var (name, npc) in d.Npcs) if (dutyNpcs.Contains(npc)) report.Warn(d.Source, $"/npcs/{name}", ContentCodes.BadValue, $"NPC {npc} has a shop: the quest shares the person with it (his own work goes on for what the quest does not ask for).");
+            foreach (var (name, npc) in d.Npcs) if (dutyNpcs.Contains(npc)) report.Warn(d.Source, d.PlaceOf($"/npcs/{name}"), ContentCodes.BadValue, $"NPC {npc} has a shop: the quest shares the person with it (his own work goes on for what the quest does not ask for).");
         }
 
         void Reward(uint item, int count, string at)
@@ -55,7 +55,7 @@ internal static class QuestDefinitionChecks
         if (monsters is not null)
         {
             foreach (var (name, npc) in d.Npcs) if (monsters.GetMonster(npc) is not { Type: EEntityType.NPC }) Fault($"/npcs/{name}", "unknown_npc", $"NPC {npc} is not in the monsters' table, or is not an NPC.");
-            foreach (var monster in d.KillIds.Order()) if (monsters.GetMonster(monster) is null) Fault("/steps", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
+            foreach (var monster in d.KillIds.Order()) if (monsters.GetMonster(monster) is null) Fault(d.Script is null ? "/steps" : $"/monsters/{monster}", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
         }
 
         foreach (var step in d.Steps)
@@ -85,13 +85,15 @@ internal static class QuestDefinitionChecks
             }
         }
 
-        if (d.Reward is { } reward)
+        void Paid(RewardDef reward, string at)
         {
-            if (reward.Yang > limits.MaxYang) Fault("/reward/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
-            if (reward.Items.Length > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault("/reward/items", "over_limit", $"The reward gives {reward.Items.Length} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
-            if (reward.Experience > limits.MaxExperience) Fault("/reward/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
-            for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"/reward/items/{i}");
+            if (reward.Yang > limits.MaxYang) Fault($"{at}/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
+            if (reward.Items.Length > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault($"{at}/items", "over_limit", $"The reward gives {reward.Items.Length} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
+            if (reward.Experience > limits.MaxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
+            for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"{at}/items/{i}");
         }
 
+        if (d.Reward is { } last) Paid(last, "/reward");
+        for (var i = 0; i < (d.Script?.Pays.Count ?? 0); i++) Paid(d.Script!.Pays[i].Reward, $"/pays/{i}");
     }
 }

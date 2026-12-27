@@ -83,7 +83,9 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             try
             {
                 quest = registered.Definition is { } definition
-                    ? new FileQuest(state, player, definition)
+                    ? definition.Script is { } script
+                        ? new Scripts.ScriptQuest(state, player, script) { Complain = what => _logger.LogError("Quest {Id}, {What}", script.Id, what) }
+                        : new FileQuest(state, player, definition)
                     : (Quest)ActivatorUtilities.CreateInstance(_serviceProvider, registered.Type!, state, player);
             }
             catch (Exception e)
@@ -226,6 +228,8 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
                     id, player, left);
             }
 
+            if (registered.Definition?.Script is { } script) Rename(state, script);
+
             // a state the definition does not know (a step the realm's file dropped): logged once per quest and name, the player is left as he is
             if (registered.Definition is { } known && state.Name is not ("" or "done" or "rest") && known.StepNamed(state.Name) is null && _unknown.TryAdd($"{id}/{state.Name}", true))
             {
@@ -248,6 +252,14 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
         {
             entity.SaveQuestState(state.ToData(replaces));
         }
+    }
+
+    /// <summary>What a script says was called something else (<c>was</c>) is read under the old name and saved, at the first change, under the new one</summary>
+    private static void Rename(QuestState state, Scripts.ScriptDefinition script)
+    {
+        var flags = script.FlagWas.Where(w => state.GetFlag(w.Key) != 0 && !state.HasFlag(w.Value)).SelectMany(w => new[] { (w.Key, 0), (w.Value, state.GetFlag(w.Key)) }).ToArray();
+        var name = script.StepWas.GetValueOrDefault(state.Name) ?? state.Name;
+        if (flags.Length > 0 || name != state.Name) state.TryTransition(state.Name, name, flags);
     }
 
     public void RegisterQuest(Type questType)

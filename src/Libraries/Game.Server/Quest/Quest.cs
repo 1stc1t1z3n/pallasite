@@ -216,9 +216,10 @@ public abstract class Quest : IQuest
     /// as they stand, and the prizes of <paramref name="reward"/>, which must be the one that <see cref="CompleteAsync"/> pays. Nothing is sent to a client
     /// that did not ask (it gets the plain lines through <see cref="Line"/>). Call it before the lines of the page. <paramref name="reward"/> is the list that
     /// <see cref="CompleteAsync"/> is given (at most 6 prizes are shown; the reader keeps a file's reward within 6); <paramref name="fits"/> is the question the
-    /// payment asks of each item (his class and path), so that the window and the payment agree; none: every prize is his. Tick only
+    /// payment asks of each item (his class and path), so that the window and the payment agree; none: every prize is his. <paramref name="argsOf"/>: what each
+    /// line has in its own <c>{0}</c>, when the lines do not share <paramref name="args"/>. Tick only
     /// </summary>
-    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null, object?[]? args = null)
+    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null, object?[]? args = null, IReadOnlyList<object?[]>? argsOf = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
         if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is not { } files) return;
@@ -227,7 +228,7 @@ public abstract class Quest : IQuest
         var steps = (Steps ?? []).Select(s => new QuestPageStep((byte)s.Kind, (ushort)Math.Clamp(s.Done, 0, ushort.MaxValue), (ushort)Math.Clamp(s.Total, 1, ushort.MaxValue), s.Arg is null ? Say(s.Key) : Say(s.Key, s.Arg), ""));
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
         connection.Send(QuestWindow.Build(index, state, page, pages, State.QuestId, level, Say("title"), speaker,
-            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names, args), steps, reward, choose, fits));
+            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names, args, argsOf), steps, reward, choose, fits));
     }
 
     /// <summary>The names of a quest's marks: the game's for items and monsters, and a count by the step it names (<c>{count:wolves}</c> is the step <c>wolves.step</c>)</summary>
@@ -654,11 +655,12 @@ public abstract class Quest : IQuest
     /// items and the points only after it. If the database refuses, the usual dead letter ends the session, the client
     /// saw nothing, and this throws <see cref="DeadLetterException"/>.
     /// <paramref name="alongside"/> runs in the same unit, right after the state moves (the flags that must be saved with it or not at all).
+    /// <paramref name="flags"/> are set in the same change of the state as the step, so a limit they pass leaves the state as it was.
     /// An open trade does not stop it: the trade checks the bag again when it is accepted.
     /// </summary>
     // ponytail: the experience goes through AddPoint, which may show a level up to the client before the commit; the
     // session ends if the database refuses, so the next login has the old level.
-    protected async Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null, Action? alongside = null)
+    protected async Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null, Action? alongside = null, (string Flag, int Value)[]? flags = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -699,7 +701,8 @@ public abstract class Quest : IQuest
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await player.GrantAsync(new PlayerEntity.Grant(items, reward.Gold, reward.Experience, InUnit: () =>
         {
-            State.SetName(to);
+            if (flags is null) State.SetName(to);
+            else State.TryTransition(from, to, flags);
             alongside?.Invoke(); // the flags of the step: in the same unit as the state
         })); // State: queued by its own hook, it joins the unit
         return granted.Outcome switch

@@ -1,0 +1,626 @@
+using System.Security.Cryptography;
+using Pallasite.Game.Content;
+using Pallasite.Game.Quest.Files;
+
+namespace Pallasite.Game.Quest.Scripts;
+
+/// <summary>
+/// The second half of reading a script (docs/design/quests/quest-language.md): what each line means, and everything that can be known without a realm. Every
+/// fault is a sentence for somebody who does not program, with its place; none stops the reading of the others. The statements are in <c>ScriptCompiler.Events.cs</c>,
+/// the texts in <c>ScriptCompiler.Texts.cs</c>, what the whole script must hold in <c>ScriptCompiler.Whole.cs</c>
+/// </summary>
+internal sealed partial class ScriptCompiler
+{
+    public const string Suffix = ".quest";
+    public const int MaxBytes = 64 * 1024, MaxSteps = 24, MaxGoals = 6, MaxEvents = 12, MaxActs = 5000;
+
+    // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
+    private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
+    {
+        "boss", "place", "server", "use", "daily", "bring", "arrive", "buy", "wear", "win", "wait", "hand", "drop", "limit", "take", "together", "spawn", "move", "notice", "bonus",
+        "pick", "let", "forget", "chance", "has", "wears", "near", "now", "party_size", "time", "login", "lost", "take",
+    };
+
+    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
+    {
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "has", "wears", "near", "chance", "not", "and", "or", "is",
+        "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "open", "on", "by",
+        "title", "counter", "letter",
+    };
+
+    private sealed record Piece(string[] Names, Node Node);
+
+    private readonly string _file;
+    private readonly ContentReport _report;
+    private readonly HashSet<(int, int, string)> _said = [];
+    private readonly Dictionary<string, Token> _names = new(StringComparer.Ordinal); // every name of the script but the steps', with the place it was given
+    private readonly Dictionary<string, uint> _npcs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, uint[]> _monsters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, uint> _items = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScriptVariable> _saved = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (ScriptStep Step, ScriptGoal Goal)> _goals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Piece> _pieces = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _called = new(StringComparer.Ordinal);
+    private readonly List<ScriptStep> _steps = [];
+    private readonly Dictionary<string, Token> _stepAt = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _stepWas = new(StringComparer.Ordinal), _flagWas = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _places = new(StringComparer.Ordinal);
+    private readonly List<PayAct> _pays = [];
+    private int _acts;
+    private bool _tooLong, _failed;
+
+    private ScriptCompiler(string file, ContentReport report)
+    {
+        _file = file;
+        _report = report;
+    }
+
+    /// <param name="file">The name shown in a fault: <c>quests/shipped/sino_03.quest</c></param>
+    /// <param name="bytes">The file as it is</param>
+    /// <param name="report">Where the faults go</param>
+    /// <returns>The quest, or null when the file has an error</returns>
+    public static QuestDefinition? Read(string file, byte[] bytes, ContentReport report)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(report);
+        if (bytes.Length > MaxBytes)
+        {
+            report.Error(file, "", ContentCodes.TooBig, $"The file has {bytes.Length} bytes; at most {MaxBytes} are read.");
+            return null;
+        }
+
+        if (ContentFiles.Decode(file, bytes, report) is not { } text) return null;
+        var compiler = new ScriptCompiler(file, report);
+        var script = compiler.Compile(text);
+        if (script is null || compiler._failed) return null;
+        return compiler.Definition(script, Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant());
+    }
+
+    // ---- faults
+
+    private readonly HashSet<int> _unread = []; // lines the parser could not read: whatever else is wrong there follows from that
+
+    private void Fault(int line, int column, string code, string message, bool warning = false)
+    {
+        if (_unread.Contains(line)) return;
+        if (!_said.Add((line, column, message))) return; // a piece that is used twice has its faults once
+        var place = ScriptReader.Place(line, column);
+        if (warning) _report.Warn(_file, place, code, message);
+        else
+        {
+            _report.Error(_file, place, code, message);
+            _failed = true;
+        }
+    }
+
+    private void Fault(Token? at, string code, string message, bool warning = false) => Fault(at?.Line ?? 1, at?.Column ?? 1, code, message, warning);
+
+    /// <summary>Runs the reading of one statement: its fault is reported and the next one is read</summary>
+    private void Try(Action read)
+    {
+        try
+        {
+            read();
+        }
+        catch (ScriptFault e)
+        {
+            Fault(e.At, e.Code, e.Message);
+        }
+    }
+
+    /// <summary>The words of a line, read one after the other</summary>
+    private sealed class Words(List<Token> all, Token? from = null)
+    {
+        private int _at;
+
+        public Token Last => _at > 0 ? all[_at - 1] : from ?? all[0];
+
+        public Token? Peek => _at < all.Count ? all[_at] : null;
+
+        public Token? After => _at + 1 < all.Count ? all[_at + 1] : null;
+
+        public bool Take(string text)
+        {
+            if (Peek?.Is(text) != true) return false;
+            _at++;
+            return true;
+        }
+
+        public Token Next(string wanted)
+        {
+            if (Peek is not { } t) throw new ScriptFault(Last, "syntax", $"the line ends too early: {wanted} is missing.");
+            _at++;
+            return t;
+        }
+
+        public Token Of(TokenKind kind, string wanted)
+        {
+            var t = Next(wanted);
+            return t.Kind == kind ? t : throw new ScriptFault(t, "syntax", $"{wanted} should stand here.");
+        }
+
+        public void Need(string text)
+        {
+            var t = Next($"'{text}'");
+            if (!t.Is(text)) throw new ScriptFault(t, "syntax", $"'{text}' should stand here.");
+        }
+
+        public int Number(string wanted, int min, int max)
+        {
+            var t = Next(wanted);
+            if (t.Kind != TokenKind.Number) throw new ScriptFault(t, "syntax", $"a number should stand here: {wanted}.");
+            if (!int.TryParse(t.Text, out var n) || n < min || n > max) throw new ScriptFault(t, ContentCodes.OverLimit, $"{wanted} goes from {min} to {max}.");
+            return n;
+        }
+
+        public void End()
+        {
+            if (Peek is { } t) throw new ScriptFault(t, "syntax", "the line should end before this word.");
+        }
+    }
+
+    private static ScriptFault Unknown(Token word, IEnumerable<string> known, string what)
+    {
+        if (Later.Contains(word.Text)) return new ScriptFault(word, "not_built", $"'{word.Text}' is a word of the language that this server does not have yet.");
+        var near = ScriptReader.Nearest(word.Text, known);
+        return new ScriptFault(word, "unknown_name", $"{what}{(near is null ? "" : $" Did you mean '{near}'?")}");
+    }
+
+    private static T Known<T>(Dictionary<string, T> names, Token word, string what)
+    {
+        if (word.Kind != TokenKind.Word) throw new ScriptFault(word, "syntax", $"the name of {what} should stand here.");
+        return names.TryGetValue(word.Text, out var value) ? value : throw Unknown(word, names.Keys, $"there is no {what} called '{word.Text}' in this quest.");
+    }
+
+    // ---- names
+
+    private static void CheckName(Token name)
+    {
+        if (name.Text.Length > ScriptReader.MaxName) throw new ScriptFault(name, "bad_name", $"a name has {ScriptReader.MaxName} letters at most.");
+        if (name.Text[0] == '_' || name.Text.StartsWith("paid_", StringComparison.Ordinal)) throw new ScriptFault(name, "bad_name", "names that begin with '_' or 'paid_' belong to the server.");
+        if (Reserved.Contains(name.Text)) throw new ScriptFault(name, "bad_name", $"'{name.Text}' is a word of the language. Choose another name.");
+    }
+
+    private Token NewName(Words w, string what)
+    {
+        var name = w.Of(TokenKind.Word, $"the name of {what}");
+        CheckName(name);
+        if (_names.TryGetValue(name.Text, out var first)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the name '{name.Text}' is already used on line {first.Line}.");
+        _names[name.Text] = name;
+        return name;
+    }
+
+    // ---- the file
+
+    private ScriptDefinition? Compile(string text)
+    {
+        var lines = ScriptReader.Lines(text, (line, column, message) =>
+        {
+            Fault(line, column, "syntax", message);
+            _unread.Add(line);
+        });
+        if (lines.FirstOrDefault(l => l.Count > 0) is not { } top)
+        {
+            Fault(1, 1, "syntax", "the file is empty.");
+            return null;
+        }
+
+        if (top[0].Kind != TokenKind.Comment) Fault(top[0], "no_comment", "begin the file with a comment (//) that says in plain words what the quest does.", warning: true);
+        var tree = ScriptReader.Tree(lines, (at, message) => Fault(at, "syntax", message));
+        if (tree.Count == 0) return null;
+
+        string? id = null;
+        TextPair? title = null;
+        if (!tree[0].Head[0].Is("quest")) Fault(tree[0].Head[0], "syntax", "the first line is the quest: quest its_name \"título\" | \"title\".");
+        Node? start = null;
+        var steps = new List<Node>();
+        var late = new List<Node>();
+        foreach (var node in tree)
+        {
+            Try(() =>
+            {
+                var w = new Words(node.Head);
+                var first = w.Next("a word");
+                if (node.Next is { } next && first.Text != "text") throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+                switch (first.Text)
+                {
+                    case "quest":
+                        if (id is not null) throw new ScriptFault(first, ContentCodes.DuplicateName, "a file has one quest.");
+                        var name = w.Of(TokenKind.Word, "the id of the quest");
+                        id = name.Text;
+                        if (id.Length > 32 || id[0] == '_') throw new ScriptFault(name, "bad_name", "the id of a quest has up to 32 letters and does not begin with '_'.");
+                        if (Path.GetFileName(_file) is var own && own != id + Suffix) throw new ScriptFault(name, "bad_name", $"the quest '{id}' must be in a file called '{id}{Suffix}'.");
+                        title = TitleOf(w);
+                        NoBlock(node);
+                        break;
+                    case "npc" or "monster" or "item":
+                        Number(w, first.Text);
+                        NoBlock(node);
+                        break;
+                    case "saved":
+                        Saved(w);
+                        NoBlock(node);
+                        break;
+                    case "text" or "counter" or "full" or "busy":
+                        late.Add(node); // the texts name persons, monsters and variables that may stand below them
+                        break;
+                    case "piece":
+                        NewPiece(w, node);
+                        break;
+                    case "start":
+                        w.End();
+                        if (node.Body is null) throw new ScriptFault(first, "syntax", "'start' opens a block: start {");
+                        if (start is not null) throw new ScriptFault(first, ContentCodes.DuplicateName, "a quest has one 'start'.");
+                        start = node;
+                        break;
+                    case "step":
+                        steps.Add(node);
+                        break;
+                    default:
+                        throw Unknown(first, ["quest", "npc", "monster", "item", "saved", "text", "counter", "full", "busy", "piece", "start", "step"], $"'{first.Text}' cannot stand here. At the top of the file there are names, texts, 'start', steps and pieces.");
+                }
+            });
+        }
+
+        ScriptText? full = null, busy = null;
+        foreach (var node in steps) Try(() => StepHead(node));
+        foreach (var step in _steps) StepGoals(step, _bodies[step.Name]);
+        foreach (var node in late)
+        {
+            Try(() =>
+            {
+                var w = new Words(node.Head);
+                switch (w.Next("a word").Text)
+                {
+                    case "text": NamedText(w, node); break;
+                    case "counter": FixedText(w, "counter", TextUse.Counter); NoBlock(node); break;
+                    case "full": full = Speech(w); w.End(); NoBlock(node); break;
+                    default: busy = Speech(w); w.End(); NoBlock(node); break;
+                }
+            });
+        }
+
+        foreach (var step in _steps) StepEvents(step, _bodies[step.Name]);
+        if (start is null) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no 'start': who gives it, and to whom.");
+        if (_steps.Count == 0) Fault(tree[0].Head[0], ContentCodes.MissingField, "the quest has no step.");
+        if (_steps.Count > MaxSteps) Fault(_stepAt[_steps[MaxSteps].Name], ContentCodes.OverLimit, $"a quest has {MaxSteps} steps at most.");
+        if (id is null || title is null || start is null || _steps.Count == 0) return null;
+        var begin = new StartParts();
+        Try(() => Start(start, begin));
+        if (_tooLong || begin.From is null) return null;
+        var script = new ScriptDefinition
+        {
+            Id = id, Title = title, From = begin.From, FromNpc = _npcs.GetValueOrDefault(begin.From), MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
+            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
+            Names = _npcs.Select(n => KeyValuePair.Create(n.Key, new[] { n.Value })).Concat(_monsters).Concat(_items.Select(n => KeyValuePair.Create(n.Key, new[] { n.Value }))).ToDictionary(StringComparer.Ordinal),
+        };
+        foreach (var piece in _pieces.Where(p => !_called.Contains(p.Key))) Fault(piece.Value.Node.Head[0], "never_used", $"no line uses the piece '{piece.Key}', so nothing in it was checked.", warning: true);
+        Whole(script);
+        return script;
+    }
+
+    private static void NoBlock(Node node)
+    {
+        if (node.Body is not null) throw new ScriptFault(node.Head[0], "syntax", $"'{node.Head[0].Text}' does not open a block.");
+    }
+
+    private static List<Node> Block(Node node) =>
+        node.Body ?? throw new ScriptFault(node.Head[0], "syntax", $"'{node.Head[0].Text}' opens a block: end the line with '{{'.");
+
+    /// <summary><c>npc captain = 20355</c>, <c>monster prey = 105, 109</c></summary>
+    private void Number(Words w, string what)
+    {
+        var name = NewName(w, what == "npc" ? "the person" : $"the {what}");
+        w.Need("=");
+        var numbers = new List<uint>();
+        do
+        {
+            var t = w.Of(TokenKind.Number, "the number of the realm's tables");
+            if (!uint.TryParse(t.Text, out var n) || n == 0) throw new ScriptFault(t, ContentCodes.BadValue, "this is not a number of the realm's tables.");
+            numbers.Add(n);
+        }
+        while (what == "monster" && w.Take(","));
+        w.End();
+        _places[$"/{what}/{name.Text}"] = ScriptReader.Place(name.Line, name.Column);
+        if (what == "npc") _npcs[name.Text] = numbers[0];
+        else if (what == "item") _items[name.Text] = numbers[0];
+        else
+        {
+            _monsters[name.Text] = [.. numbers];
+            foreach (var n in numbers) _places.TryAdd($"/monsters/{n}", ScriptReader.Place(name.Line, name.Column));
+        }
+    }
+
+    /// <summary><c>saved tries number 0 to 9</c>, <c>saved warned yes or no</c>, <c>saved way one of force = 1, bait = 2</c>, each with <c>was old_name</c></summary>
+    private void Saved(Words w)
+    {
+        var name = NewName(w, "the saved variable");
+        var kind = w.Of(TokenKind.Word, "what it holds ('number 0 to 9', 'yes or no' or 'one of ...')");
+        switch (kind.Text)
+        {
+            case "number":
+                var min = w.Number("the lowest number", 0, int.MaxValue);
+                w.Need("to");
+                var max = w.Number("the highest number", 0, int.MaxValue);
+                if (max <= min) throw new ScriptFault(w.Last, ContentCodes.BadValue, "the highest number must be above the lowest.");
+                _saved[name.Text] = new ScriptVariable(name.Text, min, max, null);
+                break;
+            case "yes":
+                w.Need("or");
+                w.Need("no");
+                _saved[name.Text] = new ScriptVariable(name.Text, 0, 1, YesNo);
+                break;
+            case "one":
+                w.Need("of");
+                var words = new Dictionary<string, int>(StringComparer.Ordinal) { ["none"] = 0 };
+                do
+                {
+                    var word = w.Of(TokenKind.Word, "a word of the choice");
+                    if (word.Text == "none") throw new ScriptFault(word, "bad_name", "'none' is there already: it is what a choice holds before it is made.");
+                    w.Need("=");
+                    var number = w.Number("the number that is saved", 1, 1000);
+                    if (words.ContainsValue(number)) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, $"the number {number} is already another word's.");
+                    if (!words.TryAdd(word.Text, number)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"the word '{word.Text}' is there twice.");
+                }
+                while (w.Take(","));
+                _saved[name.Text] = new ScriptVariable(name.Text, 0, words.Values.Max(), words);
+                break;
+            default:
+                throw Unknown(kind, ["number", "yes", "one"], "a saved variable holds 'number 0 to 9', 'yes or no', or 'one of first = 1, second = 2'.");
+        }
+
+        if (w.Take("was")) Was(w, name.Text, _flagWas);
+        w.End();
+    }
+
+    private static readonly Dictionary<string, int> YesNo = new(StringComparer.Ordinal) { ["no"] = 0, ["yes"] = 1 };
+
+    private static void Was(Words w, string now, Dictionary<string, string> into)
+    {
+        var old = w.Of(TokenKind.Word, "the name it had before");
+        if (!into.TryAdd(old.Text, now)) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of '{into[old.Text]}'.");
+    }
+
+    private void NewPiece(Words w, Node node)
+    {
+        var name = NewName(w, "the piece");
+        w.Need("(");
+        var names = new List<string>();
+        while (!w.Take(")"))
+        {
+            if (names.Count > 0) w.Need(",");
+            var given = w.Of(TokenKind.Word, "a name that the piece takes");
+            CheckName(given);
+            if (names.Contains(given.Text)) throw new ScriptFault(given, ContentCodes.DuplicateName, $"'{given.Text}' is there twice.");
+            names.Add(given.Text);
+        }
+
+        if (names.Count > 4) throw new ScriptFault(name, ContentCodes.OverLimit, "a piece takes 4 names at most.");
+        w.End();
+        Block(node);
+        _pieces[name.Text] = new Piece([.. names], node);
+    }
+
+    // ---- the steps, without their events
+
+    private readonly Dictionary<string, List<Node>> _bodies = new(StringComparer.Ordinal);
+
+    private void StepHead(Node node)
+    {
+        var w = new Words(node.Head);
+        w.Need("step");
+        var name = w.Of(TokenKind.Word, "the name of the step");
+        CheckName(name);
+        if (_stepAt.TryGetValue(name.Text, out var first)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the step '{name.Text}' is already on line {first.Line}.");
+        if (w.Take("was")) Was(w, name.Text, _stepWas);
+        w.End();
+        _bodies[name.Text] = Block(node);
+        _stepAt[name.Text] = name;
+        _steps.Add(new ScriptStep { Name = name.Text, Index = _steps.Count });
+    }
+
+    private static readonly string[] StepWords = ["goal", "back", "letter", "on"];
+
+    private void StepGoals(ScriptStep step, List<Node> body)
+    {
+        foreach (var node in body)
+        {
+            Try(() =>
+            {
+                var w = new Words(node.Head);
+                var first = w.Next("a word");
+                if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+                switch (first.Text)
+                {
+                    case "goal":
+                        Goal(step, w);
+                        NoBlock(node);
+                        break;
+                    case "back":
+                        w.Need("to");
+                        var npc = w.Next("the name of the person");
+                        step.BackNpc = Known(_npcs, npc, "person");
+                        step.BackName = npc.Text;
+                        if (step.BackKey is not null) throw new ScriptFault(first, ContentCodes.DuplicateName, "a step has one 'back to'.");
+                        step.BackKey = StepText(w, step.Name + ".back.step");
+                        NoBlock(node);
+                        break;
+                    case "letter":
+                        FixedText(w, "letter." + step.Name, TextUse.Line);
+                        NoBlock(node);
+                        break;
+                    case "on": // read when every goal and every step is known
+                        break;
+                    default:
+                        throw Unknown(first, StepWords, $"'{first.Text}' cannot stand here. A step holds 'goal', 'back to', 'letter' and 'on ...' blocks.");
+                }
+            });
+        }
+
+        if (step.Goals.Count > MaxGoals) Fault(_stepAt[step.Name], ContentCodes.OverLimit, $"a step has {MaxGoals} goals at most.");
+        if (!body.Exists(n => n.Head[0].Is("goal"))) Fault(_stepAt[step.Name], ContentCodes.MissingField, $"the step '{step.Name}' has no goal: the player would not know what to do.");
+    }
+
+    /// <summary><c>goal wolves: kill 15 wolf "..." | "..."</c>, <c>goal skill: raise skill ...</c>, <c>goal got: count 3 ...</c>, <c>goal talk captain ...</c></summary>
+    private void Goal(ScriptStep step, Words w)
+    {
+        if (w.Peek?.Is("talk") == true && w.After?.Is(":") != true)
+        {
+            w.Next("talk");
+            var person = w.Next("the name of the person");
+            var vnum = Known(_npcs, person, "person");
+            step.Goals.Add(new ScriptGoal(GoalKind.Talk, null, 1, [], vnum, StepText(w, $"{step.Name}.{step.Goals.Count + 1}.step")));
+            return;
+        }
+
+        if (w.Peek is { Kind: TokenKind.Word } word && w.After?.Is(":") != true) throw Unknown(word, ["talk"], "a goal has a name and a colon: goal wolves: kill 10 wolf \"...\" | \"...\".");
+        var name = NewName(w, "the goal");
+        try
+        {
+            Count(step, w, name);
+        }
+        catch (ScriptFault)
+        {
+            // the goal is there all the same, so that the lines that name it are not faults too
+            var stub = new ScriptGoal(GoalKind.Count, name.Text, 1, [], 0, "");
+            step.Goals.Add(stub);
+            _goals[name.Text] = (step, stub);
+            throw;
+        }
+    }
+
+    private void Count(ScriptStep step, Words w, Token name)
+    {
+        w.Need(":");
+        var kind = w.Of(TokenKind.Word, "what to do ('kill', 'raise skill' or 'count')");
+        ScriptGoal goal;
+        switch (kind.Text)
+        {
+            case "kill":
+                var count = w.Number("how many", 1, 10_000);
+                var monster = w.Next("the name of the monster");
+                goal = new ScriptGoal(GoalKind.Kill, name.Text, count, Known(_monsters, monster, "monster"), 0, "");
+                break;
+            case "raise":
+                w.Need("skill");
+                goal = new ScriptGoal(GoalKind.RaiseSkill, name.Text, 1, [], 0, "");
+                break;
+            case "count":
+                var most = w.Number("how many", 1, 10_000);
+                goal = new ScriptGoal(GoalKind.Count, name.Text, most, [], 0, "");
+                break;
+            default:
+                throw Unknown(kind, ["kill", "raise", "count", "talk"], $"'{kind.Text}' is not something a goal can ask. There are 'kill', 'raise skill', 'count' and 'talk'.");
+        }
+
+        goal = goal with { TextKey = StepText(w, name.Text + ".step") };
+        step.Goals.Add(goal);
+        _goals[name.Text] = (step, goal);
+    }
+
+    // ---- the start
+
+    private sealed class StartParts
+    {
+        public string? From;
+        public int Min, Max;
+        public ScriptText? TooLow, Accept, Refuse, Refused;
+        public string[] Classes = [], Kingdoms = [], After = [];
+        public ScriptValue? When;
+        public Act[] Offer = [];
+        public Act[]? Accepted;
+    }
+
+    private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "offer", "accept", "refuse", "refused", "on"];
+    internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"];
+
+    private void Start(Node start, StartParts into)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // who gives it comes first whatever the order of the lines: the offer needs to know who is talking
+        foreach (var node in Block(start).OrderBy(n => n.Head[0].Is("from") ? 0 : 1))
+        {
+            Try(() =>
+            {
+                var w = new Words(node.Head);
+                var first = w.Next("a word");
+                if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+                if (!StartWords.Contains(first.Text)) throw Unknown(first, StartWords, $"'{first.Text}' cannot stand in 'start'.");
+                if (!seen.Add(first.Text)) throw new ScriptFault(first, ContentCodes.DuplicateName, $"'{first.Text}' is there twice.");
+                if (first.Text is not ("offer" or "on")) NoBlock(node);
+                switch (first.Text)
+                {
+                    case "from":
+                        var npc = w.Next("the name of the person");
+                        Known(_npcs, npc, "person");
+                        into.From = npc.Text;
+                        break;
+                    case "level":
+                        into.Min = w.Number("the level", 1, 250);
+                        if (w.Take("to")) into.Max = w.Number("the highest level", into.Min, 250);
+                        if (w.Take("otherwise")) into.TooLow = Speech(w);
+                        break;
+                    case "class": into.Classes = OneOf(w, ClassNames, "class"); break;
+                    case "kingdom": into.Kingdoms = OneOf(w, KingdomNames, "kingdom"); break;
+                    case "after":
+                        var after = new List<string>();
+                        do after.Add(w.Of(TokenKind.Word, "the id of a quest").Text); while (w.Take(","));
+                        into.After = [.. after];
+                        _places["/start/after"] = ScriptReader.Place(first.Line, first.Column);
+                        break;
+                    case "if": into.When = Condition(w, new Context(null)); break;
+                    case "accept": into.Accept = Text(w, TextUse.Option); break;
+                    case "refuse": into.Refuse = Text(w, TextUse.Option); break;
+                    case "refused": into.Refused = Speech(w); break;
+                    case "offer": into.Offer = Acts(Block(node), new Context(null) { Person = into.From, Offer = true }); break;
+                    case "on":
+                        w.Need("accept");
+                        into.Accepted = Acts(Block(node), new Context(null) { Person = into.From, Accept = true });
+                        if (!Moves(into.Accepted)) Fault(first, "dead_end", "'on accept' must enter a step whatever happens: end it with 'go'.");
+                        break;
+                }
+
+                w.End();
+            });
+        }
+
+        if (into.From is null && !seen.Contains("from")) Fault(start.Head[0], ContentCodes.MissingField, "'start' does not say who gives the quest: from captain.");
+        if (!seen.Contains("offer")) Fault(start.Head[0], ContentCodes.MissingField, "'start' has no 'offer': what is said before the player accepts.");
+    }
+
+    private static string[] OneOf(Words w, string[] names, string what)
+    {
+        var all = new List<string>();
+        do
+        {
+            var t = w.Of(TokenKind.Word, $"a {what}");
+            if (!names.Contains(t.Text)) throw Unknown(t, names, $"there is no {what} '{t.Text}'. There are {string.Join(", ", names)}.");
+            all.Add(t.Text);
+        }
+        while (w.Take(","));
+        return [.. all];
+    }
+
+    // ---- what the rest of the server sees: the same shape as a quest of a JSON file, so the checks of a realm and of a folder are one
+
+    private QuestDefinition Definition(ScriptDefinition s, string hash) => new()
+    {
+        Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
+        Npcs = _npcs,
+        Start = new StartDef([s.From], s.MinLevel, s.MaxLevel, null, s.After, []),
+        Steps = [.. s.Steps.Select(x => new StepDef { Id = x.Name, Kind = StepKind.Talk, Flag = x.Name })],
+        Reward = null,
+        TextKeys = [.. _keysOnly],
+        KillIds = [.. s.Steps.SelectMany(x => x.Goals).SelectMany(g => g.Monsters)],
+    };
+
+    /// <summary>The player is in another step, or at the end, whatever way he takes</summary>
+    private static bool Moves(Act[] acts) => acts.Any(a => a switch
+    {
+        GoAct => true,
+        PayAct pay => pay.Mark is null || pay.Go >= 0,
+        IfAct i => Moves(i.Then) && Moves(i.Else),
+        _ => false,
+    });
+}

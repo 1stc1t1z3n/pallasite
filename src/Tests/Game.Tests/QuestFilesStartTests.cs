@@ -46,6 +46,53 @@ public sealed class QuestFilesStartTests : IDisposable
         stop.Message.Should().Contain("quests/q_one.quest.json").And.Contain("unknown_field").And.Contain("over_limit", "every fault comes at once");
     }
 
+    private const string Script = """
+        // The same quest as a script.
+        quest q_one "Uma" | "One"
+
+        npc boss = 20355
+        monster dog = 106
+
+        start {
+            from boss
+            offer {
+                boss: @a "Vai." | "Go."
+            }
+        }
+
+        step run {
+            goal w: kill 5 dog "Cães" | "Dogs"
+            back to boss "Volta" | "Back"
+
+            on talk boss {
+                if done {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+        }
+        """;
+
+    [Fact]
+    public async Task AScript_StartsAlone_AndNotBesideAJsonFileOfTheSameQuest()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script, TestContext.Current.CancellationToken);
+        await LoadAsync(Good); // the realm's replaces the shipped one, whichever kind each is
+
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest"), Script, TestContext.Current.CancellationToken);
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good));
+        stop.Message.Should().Contain("The id 'q_one' is in another file of the same folder.");
+    }
+
+    [Fact]
+    public async Task AFaultyScript_StopsTheStart_AndSaysWhere()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_one.quest"), Script.Replace("5 dog", "5 dgo", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good));
+        stop.Message.Should().Contain("quests/q_one.quest, line 15, column 20: unknown_name: there is no monster called 'dgo' in this quest. Did you mean 'dog'?");
+    }
+
     [Fact]
     public async Task AFileWithEnabledFalse_MustBeRightToo()
     {

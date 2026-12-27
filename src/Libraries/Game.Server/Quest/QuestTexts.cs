@@ -80,7 +80,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         var read = new List<(string, string)>();
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return read;
-        foreach (var info in folder.Where(f => !f.IsDirectory && !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
+        foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.Ordinal) && !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             try
             {
@@ -277,6 +277,26 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
 
     /// <summary>There is a file <c>quests/&lt;quest id&gt;.json</c>, read at the start</summary>
     internal bool HasFile(string quest) => _quests.Contains(quest);
+
+    /// <summary>
+    /// The texts written inside a script, under their keys: the texts file of the quest, when it has one, replaces them key by key. They were checked when the
+    /// script was compiled. At the start only, when the files are read
+    /// </summary>
+    internal void AddScript(string quest, IReadOnlyDictionary<string, TextPair> texts)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        _quests.Add(quest);
+        foreach (var (key, pair) in texts)
+        {
+            if (_texts.ContainsKey((quest, key))) continue;
+            var marked = QuestMarks.HasMarks(pair.Pt) || QuestMarks.HasMarks(pair.En);
+            if (marked && QuestMarks.Parse(pair.Pt, []) is { } pt && QuestMarks.Parse(pair.En, []) is { } en) _rich[(quest, key)] = (pt, en);
+            var id = $"quest.{quest}.{key}";
+            _texts[(quest, key)] = new Text(id, marked ? "." : pair.Pt, marked ? "." : pair.En);
+        }
+    }
+
+    internal static bool NamesACommand(string text) => Command().IsMatch(text);
 
     /// <summary>The text of a quest in a language; null when the quest has no such key</summary>
     internal Text? Find(string quest, string key) => _texts.GetValueOrDefault((quest, key));

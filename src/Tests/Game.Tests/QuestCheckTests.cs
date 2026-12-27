@@ -141,4 +141,60 @@ public sealed class QuestCheckTests : IDisposable
 
         faults.EnumerateArray().Select(f => (f.GetProperty("code").GetString(), f.GetProperty("pointer").GetString())).Should().Contain(("bad_value", "/reward/serverFlag"));
     }
+
+    private const string Script = """
+        // Two hunts and a prize that this realm does not allow.
+        quest q_script "Uma" | "One"
+
+        npc boss = 20355
+        monster dog = 106
+
+        start {
+            from boss
+            level 5
+            offer {
+                boss: @go "Vai." | "Go."
+            }
+        }
+
+        step run {
+            goal w: kill 5 dog "Cães" | "Dogs"
+            back to boss "Volta" | "Back"
+
+            on talk boss {
+                if done {
+                    finish {
+                        yang 999999999
+                    }
+                }
+            }
+        }
+
+        """;
+
+    private static async Task<(int? Code, string Text)> CommandAsync(params string[] args)
+    {
+        using var output = new StringWriter();
+        var code = await QuestCheck.RunAsync(args, output, TestContext.Current.CancellationToken);
+        return (code, output.ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task AScript_IsCheckedTidiedAndTold()
+    {
+        Write("q_script.quest", Script.ReplaceLineEndings("\n"));
+        Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." } }""");
+
+        var (code, text) = await CommandAsync("--check-quests", _folder, "--text");
+        code.Should().Be(1);
+        text.Should().StartWith("q_script.quest, line 21, column 13: The reward gives 999999999 yang");
+
+        (await CommandAsync("--format-quests", _folder, "--verify")).Should().Be((0, ""));
+        Write("q_script.quest", Script.ReplaceLineEndings("\n").Replace("    level 5", "  level   5", StringComparison.Ordinal));
+        (await CommandAsync("--format-quests", _folder, "--verify")).Code.Should().Be(1);
+        (await CommandAsync("--format-quests", _folder)).Should().Be((0, "q_script.quest: written\n"));
+        (await File.ReadAllTextAsync(Path.Combine(_folder, "q_script.quest"), TestContext.Current.CancellationToken)).Should().Be(Script.ReplaceLineEndings("\n"));
+
+        (await CommandAsync("--describe-quests", _folder, "--language", "pt")).Text.Should().Be("Uma (q_script)\n  Quem: boss (20355), nível 5+\n  run: matar 5 dog (106). Depois voltar a boss (20355)\n  Prémio: 999999999 yang\n\n");
+    }
 }

@@ -1,0 +1,159 @@
+using System.Text;
+using AwesomeAssertions;
+using Pallasite.API;
+using Core.Persistence;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.Content;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Quest.Scripts;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+using Xunit;
+
+#pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
+
+namespace Game.Tests;
+
+/// <summary>What a quest script pays, on the real player and database: once, with its state and its mark, whatever stops in the middle</summary>
+public partial class ItemDropPersistenceTests
+{
+    private const string PaysTwice = """
+        // Pays a potion, then yang.
+        quest reward_test "Teste" | "Test"
+
+        npc smith = 20016
+        item potion = 27001
+
+        saved visits number 0 to 9
+
+        start {
+            from smith
+            offer {
+                smith: "Olá." | "Hello."
+            }
+        }
+
+        step first {
+            goal talk smith "Falar" | "Talk"
+
+            on talk smith {
+                add 1 to visits
+                pay potion {
+                    item 1 potion
+                    yang 100
+                    add 2 to visits
+                    go second
+                }
+            }
+        }
+
+        step second {
+            goal talk smith "Falar" | "Talk"
+
+            on talk smith {
+                if visits is 9 {
+                    go first
+                }
+                finish {
+                    yang 500
+                }
+            }
+        }
+        """;
+
+    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null)
+    {
+        var report = new ContentReport();
+        var script = ScriptCompiler.Read(REWARD_ID + ".quest", Encoding.UTF8.GetBytes(PaysTwice), report)?.Script;
+        script.Should().NotBeNull(report.ToText());
+        var state = new QuestState(REWARD_ID);
+        state.TryTransition("", saved?.State ?? "first", [.. (saved?.Flags ?? []).Select(f => (f.Key, f.Value))]);
+        state.Changed += changed => player.SaveQuestState(changed.ToData());
+        if (saved is null) player.SaveQuestState(state.ToData());
+        var quest = new ScriptQuest(state, player, script!);
+        quest.Init();
+        return (() => quest.NpcClickEvents.Single().Callback(player, 1), state);
+    }
+
+    [Fact]
+    public async Task AScript_PaysWithItsStateItsNamesAndItsMark_InOneWriteAsync()
+    {
+        var (talk, state) = NewScriptQuest(_player);
+        var gold = _player.Player.Gold;
+
+        await talk();
+
+        state.Name.Should().Be("second");
+        _player.Player.Gold.Should().Be(gold + 100);
+        (await RowsAsync()).Should().ContainSingle();
+        var saved = (await SavedQuestsAsync()).Should().ContainSingle().Subject;
+        saved.State.Should().Be("second");
+        saved.Flags.Should().BeEquivalentTo([new KeyValuePair<string, int>("paid_potion", 1), new KeyValuePair<string, int>("visits", 3)]);
+
+        await talk();
+        state.Name.Should().Be("done");
+        await talk();
+        _player.Player.Gold.Should().Be(gold + 600, "a quest that is done pays nothing");
+    }
+
+    /// <summary>The player is back in the step that paid (the script was edited, or a way leads back): what goes with the payment runs, the payment does not</summary>
+    [Fact]
+    public async Task AScript_ThatPaidAlready_GoesOnWithoutPayingAsync()
+    {
+        var (talk, state) = NewScriptQuest(_player, new QuestStateData(REWARD_ID, "first", [new("paid_potion", 1)]));
+        var gold = _player.Player.Gold;
+
+        await talk();
+
+        state.Name.Should().Be("second");
+        state.GetFlag("visits").Should().Be(3);
+        _player.Player.Gold.Should().Be(gold);
+        (await RowsAsync()).Should().BeEmpty();
+    }
+
+    /// <summary>The server stops between the prize and its save: nothing of it was written, so after the next login it is paid, once</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AScript_StoppedBetweenThePrizeAndTheSave_PaysOnceAsync(DatabaseProvider provider)
+    {
+        var (talk, _) = NewScriptQuest(_player);
+        await Queue.FlushAsync();
+        var gold = await DbGoldAsync();
+        await FailOnAsync(FAIL_INSERT);
+
+        await talk.Should().ThrowAsync<DeadLetterException>();
+        await Queue.FlushAsync();
+        var saved = (await SavedQuestsAsync()).Should().ContainSingle().Subject;
+        saved.State.Should().Be("first");
+        saved.Flags.Should().BeEmpty("neither the mark nor the names of an unpaid payment are saved");
+        (await RowsAsync()).Should().BeEmpty();
+        (await DbGoldAsync()).Should().Be(gold);
+        await StopFailingAsync();
+
+        using var again = EntityOfSelection(await SelectAsync()); // the next login
+        again.Player.Gold = 50; // the seed's yang is near the most a purse holds
+        await again.LoadAsync();
+        var (talkAgain, state) = NewScriptQuest(again, saved);
+        await talkAgain();
+        state.Name.Should().Be("second");
+        (await SavedQuestsAsync()).Single().Flags.Should().Contain(new KeyValuePair<string, int>("paid_potion", 1));
+        (await RowsAsync()).Should().ContainSingle();
+        (await DbGoldAsync()).Should().Be(150);
+    }
+
+    [Fact]
+    public async Task AScript_WithAFullBag_ChangesNothingAsync()
+    {
+        var (talk, state) = NewScriptQuest(_player);
+        for (var i = 0; i < _player.Bag.Size; i++) _player.Bag.TryPlaceFirstFree(new ItemInstance { ItemId = VNUM, Count = 200 });
+        var gold = _player.Player.Gold;
+
+        await talk();
+
+        state.Name.Should().Be("first");
+        state.Flags.Should().BeEmpty("the visit was not counted either: what an event changes is saved together");
+        _player.Player.Gold.Should().Be(gold);
+    }
+}

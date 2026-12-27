@@ -23,15 +23,11 @@ public sealed class TwoPathsQuestTests
 
     private static TestServer NewServer()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_03.json"))) dir = dir.Parent;
-        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_03.json"), "content", "quests");
         return new TestServer
         {
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_03.json"] = File.ReadAllText(Path.Combine(root, "sino_03.json")),
-                ["shipped/sino_03.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_03.quest.json")),
+                ["shipped/sino_03.quest"] = Newcomer.Shipped("sino_03.quest"),
                 ["shipped/sino_02.json"] = WellEquipped.StubTexts,
                 ["shipped/sino_02.quest.json"] = WellEquipped.StubFile, // M2 must be on to be done
             },
