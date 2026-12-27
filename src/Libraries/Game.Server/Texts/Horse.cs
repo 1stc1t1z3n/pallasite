@@ -104,6 +104,7 @@ public static partial class Texts
         public static readonly Text TrainClose = new("horse.train.close", "Fechar", "Close");
 
         public static readonly Text TrainNoTest = new("horse.train.no-test", "Não há teste para o próximo nível do teu cavalo.", "There is no test for the next level of your horse.");
+        public static readonly Text TrainNoRideHere = new("horse.train.no-ride-here", "Não há nenhum percurso para este nível neste mapa. Fala com o Rapaz do Estábulo de outro mapa.", "There is no ride for this level on this map. Talk to the Stable Boy of another map.");
 
         public static readonly Text TrainNeedMedal = new("horse.train.need-medal", "Precisas de uma Medalha de Cavalo.", "You need a Horse Medal.");
 

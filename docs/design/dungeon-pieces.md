@@ -34,7 +34,7 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 | P1 | The true one among false ones | S |
 | P11 | A phase with a clock: the run is lost at its end | S, with P1 |
 | P2 | Key items and seals | M |
-| P3 | Waves that end by something else than kills | S, with P2 |
+| P3 | Monsters that come back, line by line, and a higher limit at once | S, with P2 |
 | P6 | A floor where the players say when to go on, and a level is asked of one of them | S |
 | P10 | A smith inside, one try for each | M |
 | P12 | A first floor shared by everybody | M |
@@ -88,6 +88,7 @@ A **key** is an item that falls inside, goes to the bag, and is **dragged from t
 "objects": [{ "npc": 101, "x": 10, "y": 10 }, { "npc": 101, "x": 30, "y": 10 }],
 "keys": [{ "item": 1, "from": [102, 103], "everyKills": [15, 25] },
          { "item": 2, "from": [102], "everyKills": [8, 12], "false": true }],
+"mostInBag": 5,
 "until": { "used": { "item": 1, "on": 101 } }
 ```
 
@@ -103,22 +104,22 @@ the copy, with a click instead of the drag. This is both: **the key is a real ce
 | The danger | What stops it |
 |---|---|
 | A change of the bag outside the tick | the cell is taken by `TryPlaceFirstFree` and freed by `RemoveItem`, both in memory in the tick. The roads that write take their cell before they wait, so two items never get one cell |
-| A key outside the copy | **the keys leave the bag in the same step of the tick that begins the way out** (`DespawnPlayerAsync`, a warp, the restart in town, staff), before any save is queued. **The sweep**, once a tick, takes every key whose holder is not inside, or whose copy has ended or is gone, out of the bag. It runs on the player's side too, so it needs no living copy, and for a holder who is dead, in another form, or whose connection is being replaced. At a login the bag is read from the rows, where no key ever was: **no sweep, also after a stop of the server** |
+| A key outside the copy | **the keys leave the bag in the same step of the tick that begins the way out** (`DespawnPlayerAsync`, a warp, the restart in town, staff), before any save is queued. **The sweep**, once a tick, walks one list of who holds a key now: with nobody on it, it is one test and costs players without a key nothing. It takes every key whose holder is not inside, or whose copy has ended or is gone, out of the bag. The list is the world's and not the copy's, so it needs no living copy, and for a holder who is dead, in another form, or whose connection is being replaced. At a login the bag is read from the rows, where no key ever was: **no sweep, also after a stop of the server** |
 | A second source | nothing else can make one: a shop, a box or a command makes an item without the mark, and an object refuses that. The start also refuses a key item that a drop table, shop, box, quest or prize gives, or that anything asks for (below) |
 | A row by mistake | **whatever writes items skips a key, and never throws**: the saves of the repository, `SetAsync`, and the queue of the write unit (`QueueItem`, `QueueItemDelete`, the grant, the move of a cell). Inside a unit the key is **left out and the rest is written**, with at most a line of debug log. A throw would break the whole save and end the session of who carries a key. An operation that means to move a key was refused before, by `IsHeld` |
 
 **The rules:**
 
-- **It falls** from the monsters of `from`, on the ground, for anybody. How many of them it takes is drawn between the two numbers of `everyKills`, again after each key: luck, with a longest wait. Keys go on falling while the phase runs, so **no lost key can block the floor** and nothing has to be brought back.
+- **It falls** from the monsters of `from`, on the ground, for anybody. How many of them it takes is drawn between the two numbers of `everyKills`, again after each key: luck, with a longest wait. **Two equal numbers are a plain count with no luck**: `[5, 5]` is a key at every fifth. The copy counts, all the monsters of `from` together, whoever kills them; the count starts with the phase. Keys go on falling while the phase runs, so **no lost key can block the floor** and nothing has to be brought back.
 - **It lies there 5 minutes**, as any item. At most 20 lie on one copy; more wait for room.
-- **Picking up** needs a free cell. Each takes one cell and never stacks. With a full bag the usual line is said and it stays for another member. **At most 5 of one key in one bag**: the sixth stays on the ground.
+- **Picking up** needs a free cell. Each takes one cell and never stacks. With a full bag the usual line is said and it stays for another member. **At most `mostInBag` of one key in one bag** (1 to 45, 5 by default; our choice): one more stays on the ground.
 - **Giving it to a friend:** drop it on the ground. The trade window refuses it.
 - **Dragged onto an open object**, within the reach of `ItemGive`: the key goes, the object closes and goes away, and all read "2 of 5". Any object, any order. An object that wants another key says so and nothing is lost.
 - **A false key** (`"false": true`) on the object is lost, with a line. It has another item, so another name.
 - **Used with a right click:** `"until": { "used": { "item": 3 } }` with no `on` ends the phase. `"opensInto": 3, "everyOpened": [1, 3]` on a key turns it into item 3 in the same cell, at the first to third one opened (drawn); the others are empty and go. That is a chest with a map in it.
 - **Who leaves, loses the connection, is taken away by staff or restarts in town:** his keys fall on the ground where he stood, before his save. If the copy is closing they only end.
 - With the phase, its clock, or the copy (closed, won, or left by the last member) all keys end, on the ground and in the bags.
-- **A member who keeps keys and never uses them does not stop the floor**, with a clock or without one: what is in a bag does not count for the 20 on the ground, more go on falling, and he can hold no more than 5. So a key does not fall from a bag after a while: nothing would be gained. Where there is a P11 clock, it ends his too.
+- **A member who keeps keys and never uses them does not stop the floor**, with a clock or without one: what is in a bag does not count for the 20 on the ground, more go on falling, and he can hold no more than `mostInBag`. So a key does not fall from a bag after a while: nothing would be gained. Where there is a P11 clock, it ends his too.
 - Objects cannot be hurt and are no monster of the phase.
 
 **What the player sees, with packets that exist:** `GroundItemAdd`, `ItemPickup`, `SetItem` in the bag, `ItemGive` for the drag, `RemoveCharacter` for the seal, a line of chat. The flags on the wire are the table's own, so that a client does not stop the drag by itself; the server refuses the rest.
@@ -131,11 +132,26 @@ At each road the server asks again: the key is of **this** copy and the copy is 
 
 Closing an object counts as one cast on a member for [taking part](party-taking-part.md), where a prize asks for it.
 
-`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; and **a phase with keys and no waves**, for its keys could run out.
+`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; `mostInBag` outside 1 to 45; and **a phase with a key of which no `from` comes back** (P3 or `waves`), for its keys could run out.
 
-### P3. Waves that end by something else
+### P3. Monsters that come back
 
-Today a phase with waves can only end by a number of kills. It may also end by `used`, because P2 puts something that can end it. The start checks that at least one kind of `from` comes in the waves, so that keys can go on falling. Everything else about waves stays. A classic tower sets `drops: true` and `experiencePercent: 100`, fields of today, and its `balance-designer` looks at what that gives.
+```jsonc
+"spawn": [{ "group": 201, "x": 10, "y": 10, "backAfterSeconds": 180 }, { "monster": 105, "x": 20, "y": 10, "backAfterSeconds": 10 }]
+```
+
+Our choice for a floor that never empties: **each line of `spawn` comes back by itself**, `backAfterSeconds` (1 to 3600) after the last monster it put has fallen, at its own place and with its own time.
+Without the field a line is put once, as today. `waves` stay as they are, for the dungeons that have them.
+
+- What comes back is an ordinary monster: its drops, its experience, and quests count it. The clock of P11 or of the run is what ends it.
+- Never more alive than the phase put at the start, so there is no field to be full.
+- Such a phase ends by `used`, by `killed` with the vnum of a line that does not come back, or by `kills`. `Why()` refuses it with `killed: all`.
+- **For the build:** one deadline for each line, looked at in the run's own once-a-second update; nothing goes on the event queue, for a line or for a monster.
+- A monster knows its line by an index, and its death lowers that line's count of the living, with no lookup.
+- A place with no free ground at that moment moves the line's deadline 5 seconds later.
+
+**The limit of 60 monsters at once** (`MaxMonstersAtOnce`, groups counted) is too low for a floor of 40 to 50 groups. It becomes an option of the server, `Game:Dungeons:MaxMonstersAtOnce`, 60 by default
+and 300 at most. A realm passes test 28 with its own number before it raises it.
 
 ### P4. Parts (later)
 
@@ -225,7 +241,8 @@ One of the list is drawn when the phase begins, and stands at `goOn`'s place. **
 | One try for each member, in each run | |
 | The try is spent when the upgrade is confirmed, before anything waits, and comes back only if the write was refused | asking, reading the window or having too little yang costs nothing; confirming twice does nothing |
 | It lives on the place, not on the connection | a relog gives no second try |
-| A piece that is not his kind: he says what he takes, no try spent | |
+| `takes`: `weapon`; `armor` is body armour, helmet and shield; `jewel` is every other piece that is worn. A piece of another kind, or one that the smith of the town refuses: he says so, no try spent | |
+| He is never locked to one player: each has his own offer, and closing the window leaves nothing behind | several may stand at him at once |
 | Only on a rest phase; off unless the file has it | it takes materials out of the economy's sinks: the realm decides |
 
 ### P12. A first floor shared by everybody
@@ -237,7 +254,8 @@ One of the list is drawn when the phase begins, and stands at `goOn`'s place. **
 The first floor is the open map itself, with its monsters and its stone in the ordinary spawn files; the copies of the same map begin at the next floor.
 
 - **The guard** asks only the level, of the one who clicks, and puts him there. No party, no question, no copy yet.
-- **When the stone falls**, everybody inside `area` goes up to **one** copy together, in a party or not; the dead stand up. It is **a move inside the core**, for a copy lives on the core of its map: no warp to another one. All of it, for up to 32 players, is one step of the tick by the road of `Go`, which awaits nothing: copy, places, moves, or nothing at all.
+- **6 seconds after the stone falls** (our choice: time to pick things up and to see it), everybody inside `area` at that moment goes up to **one** copy together, in a party or not; the dead stand up. It is **a move inside the core**, for a copy lives on the core of its map: no warp to another one. All of it, for up to 32 players, is one step of the tick by the road of `Go`, which awaits nothing: copy, places, moves, or nothing at all.
+- **Nobody joins a tower later**; who comes after waits for the next stone.
 - **Whoever was taken up may leave** by any way out of a copy, as from any other.
 - **More than `mostTogether`** (2 to 32): first who hurt the stone and their parties, then by who is nearest. Who stays is told. Shops of players, staff that is hidden and who is already leaving do not go.
 - **No free copy:** all stay, one line, and the stone is back after 60 seconds instead of its own time. Nobody broke it for nothing.
@@ -262,7 +280,7 @@ Without the field the guard makes the copy at once, as today: a realm that wants
 |---|---|
 | P1, P11 | `true one of 7 stone at ... `, `on false { tell ... }`, `within 15 minutes` |
 | P2 | `key`, `seal`, `drop key from ... every 15 to 25 kills`, `until every seal has key`, `until key used` |
-| P3 | none: `waves` with those ends |
+| P3 | `put imp group at ... back after 180 seconds` |
 | P4 | `part`, `level 60`, `deaths 3`, `prize { }` |
 | P5 | none: it is saving |
 | P6, P10 | `rest up to 10 minutes`, `go on with ... from level 60`, `one smith of ... 1 try` |
@@ -277,7 +295,8 @@ floor seals at 10, 10 {
     tell "Arrastem 1 Pedra para cada Selo" | "Drag 1 Stone onto each Seal"
     within 20 minutes
     put seal at 12, 12 and 30, 12 and 30, 30
-    waves of 6 imp, 2 shaman every 20 seconds up to 30
+    put 4 imp group at 14, 14 back after 60 seconds
+    put 2 shaman group at 28, 28 back after 60 seconds
     drop keystone from imp, shaman every 15 to 25 kills
     until every seal has keystone
 }
@@ -318,10 +337,12 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 8 | P2 | two members on one object in one tick; a repeated packet; from too far; dead; from another copy; after the phase ended; a cell with another item; another window; the cell changed in the same tick; a drop with a count of 2; an object of another copy | one close; the others change nothing |
 | 9 | P2 | each way out of a cell with a key: move, wear, sort, clear the bag, trade (adding and accepting), own shop, storage, market, sash, sell, destroy, use on an item (both sides), upgrade (piece, scroll, material), split, join, a reward that joins a stack, quest, death | refused; the key is where it was |
 | 10 | P2 | property, fixed seeds: pick up, drop, use, buy, trade, leave, login, death in random order, 100,000 steps | every key is in one place only; no two items in one cell; the rows never hold a key |
-| 11 | P2 | a false key on the object; an item of the same number made by a command; a full bag; a sixth of one key | the key gone, the object open; refused; the key stays on the ground, twice |
+| 11 | P2 | a false key on the object; an item of the same number made by a command; a full bag; a sixth of one key, and a third with `mostInBag` 2 | the key gone, the object open; refused; the key stays on the ground each time |
 | 11b | P2 | a chest key used 3 times with the draw at 3; the map used | two empty, then the map in that cell; the phase ends |
 | 11c | P2 | a member holds 5 and uses none, no clock | keys go on falling, the others win the floor |
-| 12 | P3 | waves with `used`, the field full | the wave waits; the phase ends with the last object and the rest of the wave goes |
+| 11d | P2 | nobody holds a key, 300 players | the sweep looks at no player and allocates nothing |
+| 12 | P3 | a group and a stone with their own times; one of the group left alive; the phase ends | each back at its time, the group only after its last one; nothing comes after the end |
+| 12b | P3 | files: `backAfterSeconds` with `killed: all`; 61 monsters with the option at 60 and at 300 | refused; refused, good |
 | 13 | P4 | a party of 60, 60 and 59, `partMinLevel` 60 | all three are paid the first part; the third is at the exit; the other two go up |
 | 14 | P4 | nobody of 60; one who reaches 60 in the part before | the run ends as won; he goes up |
 | 15 | P4 | works only in the first part; only in the second | paid for that one alone |
@@ -338,13 +359,13 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 25 | P9 | all had the prize today; one had it yesterday; the day changes at the question | offered; refused with his name; refused |
 | 26 | P10 | confirm twice; relog after the try; no yang; refused write; a piece of another smith; 95 % with 10 more | one upgrade; no try; try kept; try back; refused, try kept; 100 % |
 | 27 | all | E2E: three bots, two in a party and a stranger, climb nine small floors with every piece of the classic tower; one relogs with a key | all go up from the first floor; the key on the ground; copy gone |
-| 28 | all | 30 copies in waves with keys, against `main` | no allocation in the tick; within 5 % |
+| 28 | all | 30 copies of 260 monsters alive, with keys and monsters that come back, 8 players in each; the same at 60 is the baseline | tick p99 below 20 ms, half of the 40 ms between two ticks at 25 Hz (the target of the [ROADMAP](../plan/ROADMAP.md)); no allocation in the tick. **The gate for raising `MaxMonstersAtOnce`** |
 | 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | the run is lost, everybody outside; won |
 | 30 | P11 | the time said, for limits of 900, 600, 90 and 30 | at the start and at 10, 5 and 1 minutes left, those that fit |
 | 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience; the same |
 | 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
 | 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
-| 34 | P12 | the stone falls: strangers, a dead one, one outside the area, one with a shop, 33 people | one copy, all in one step of the tick; stands up; stays; stays; 32 go and one is told |
+| 34 | P12 | 6 s after the stone falls: strangers, a dead one, one outside the area, one with a shop, 33 people | one copy, all in one step of the tick; stands up; stays; stays; 32 go and one is told |
 | 34b | P12 | a stranger taken up leaves by each way out | he is out, the others go on |
 | 35 | P12 | no free copy | nobody moves; the stone is back in 60 s |
 | 36 | P12 | logs out on the first floor; a portal, a scroll and a teleporter to it | at the exit; refused |
@@ -368,7 +389,7 @@ Those of one order can go side by side. They need 1 only because they change the
 
 ## 7. For others
 
-- **balance-designer:** draws of keys, what waves with full drops and experience give, the chests of the bosses, and the smith's effect on the sinks of materials. The ceiling stays 1.25 times hunting in the same band.
+- **balance-designer:** draws of keys, what monsters that come back with full drops and experience give, the chests of the bosses, and the smith's effect on the sinks of materials. The ceiling stays 1.25 times hunting in the same band.
 - **quest-designer:** the final lines of each floor.
 - **security-engineer:** the three roads of P2 and the mark in `IsHeld`; the going up of P12.
 - **tech-lead:** P2 as items of the bag without a row (section P2 says what stops each danger); and when the quest language has been in `main` long enough for section 3.
