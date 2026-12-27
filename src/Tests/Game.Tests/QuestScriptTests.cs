@@ -96,7 +96,7 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
     [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
@@ -105,7 +105,9 @@ public sealed class QuestScriptTests
     [InlineData("    back to captain", "    drop potion from wolf 0% up to 5\n    back to captain", "hunt.quest, line 24, column 27: the chance goes from 1 to 100.")]
     [InlineData("    back to captain", "    drop potion from wolf 20%\n    back to captain", "hunt.quest, line 24, column 29: the line ends too early: 'up' is missing.")]
     [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman.")]
-    [InlineData("kill 10 wolf", "win 10 wolf", "hunt.quest, line 23, column 18: 'win' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
+    [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
     [InlineData("kill 10 wolf", "kill 0 wolf", "hunt.quest, line 23, column 23: how many goes from 1 to 10000.")]
     [InlineData("if not done {", "fi not done {", "hunt.quest, line 27, column 9: 'fi' is not something an event does. Did you mean 'if'?")]
     [InlineData("\"Abate lobos.\" | \"Slay wolves.\"", "\"Abate lobos.\"", "hunt.quest, line 18, column 18: the English text is missing: \"português\" | \"english\".")]
@@ -211,6 +213,9 @@ public sealed class QuestScriptTests
 
         Compile(unguarded).Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
         Compile(unguarded.Replace("experience 100", "experience 100\n                            set tries to 1")).Faults.Should().BeEmpty();
+        // asked beside the way to the prize: it guards nothing
+        Compile(Good.Replace("if not done {", "if tries is 0 {").Replace("            stop\n", "").Replace("experience 100", "experience 100\n                            set tries to 1"))
+            .Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
     }
 
     [Fact]

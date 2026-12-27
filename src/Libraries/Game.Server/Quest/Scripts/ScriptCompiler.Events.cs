@@ -18,6 +18,9 @@ internal sealed partial class ScriptCompiler
         public ScriptScope? Scope { get; init; }
         public string[] Pieces { get; init; } = [];
         public Asked Asked { get; init; } = new();
+
+        /// <summary>The saved names asked on the way to this line: by the <c>if</c>s it stands in, and by those before it that end the event. A <c>pay</c> that sets one marks itself as given</summary>
+        public string[] Guards { get; init; } = [];
     }
 
     /// <summary>Whether an event looked at what the player did, before it pays</summary>
@@ -26,7 +29,7 @@ internal sealed partial class ScriptCompiler
         public bool Done;
         public Token? Paid;
 
-        /// <summary>The saved names a condition asked for: a <c>pay</c> that sets one of them marks itself as given</summary>
+        /// <summary>The saved names of the condition that is read now</summary>
         public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
     }
 
@@ -110,6 +113,7 @@ internal sealed partial class ScriptCompiler
 
             var finished = context.Finished || acts.Exists(a => a is PayAct { Mark: null });
             Try(() => Statement(node, context with { Finished = finished }, acts));
+            if (acts.Count > 0 && acts[^1] is IfAct asks && (Ends(asks.Then) || Ends(asks.Else))) context = context with { Guards = [.. context.Guards, .. asks.Asks] };
             if (_acts > MaxActs && !_tooLong)
             {
                 _tooLong = true;
@@ -370,7 +374,10 @@ internal sealed partial class ScriptCompiler
     private IfAct If(Words w, Node node, Context c, int links)
     {
         var line = w.Last.Line;
+        c.Asked.Names.Clear();
         var when = Condition(w, c);
+        string[] asks = [.. c.Asked.Names];
+        c = c with { Guards = [.. c.Guards, .. asks] };
         w.End();
         var then = Acts(Block(node), c);
         Act[] otherwise = [];
@@ -391,7 +398,7 @@ internal sealed partial class ScriptCompiler
             }
         }
 
-        return new IfAct(line, when, then, otherwise);
+        return new IfAct(line, when, then, otherwise) { Asks = asks };
     }
 
     private (int Step, bool Talk) Go(Words w, Context c)
@@ -517,7 +524,7 @@ internal sealed partial class ScriptCompiler
             if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
         }
 
-        if (!sets.Exists(s => c.Asked.Names.Contains(s.Flag))) c.Asked.Paid ??= first;
+        if (!sets.Exists(s => c.Guards.Contains(s.Flag))) c.Asked.Paid ??= first;
         var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", ""), [.. sets], go, otherwise);
         if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
