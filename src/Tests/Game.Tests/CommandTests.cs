@@ -1321,6 +1321,8 @@ public class CommandTests : IAsyncLifetime
         var world = _services.GetRequiredService<IWorld>();
         await world.LoadAsync();
         await world.InitAsync();
+        var logout = _services.GetRequiredService<IOptions<GameOptions>>().Value.Logout;
+        (logout.Seconds, logout.FightSeconds) = (0, 0); // the commands that leave, at once; LogoutWaitTests (E2E) has the wait
         return world;
     }
 

@@ -39,6 +39,22 @@ public static partial class Texts
             "A voltar à escolha de personagem. Aguarda um momento.",
             "Going back to character selection. Please wait.");
 
+        public static readonly Text LeavingIn = new("commands.leaving-in",
+            "Sais dentro de {0} s.",
+            "Leaving in {0} s.");
+
+        public static readonly Text LeaveCancelled = new("commands.leave-cancelled",
+            "Saída cancelada.",
+            "Leaving cancelled.");
+
+        public static readonly Text LeaveCancelledByHit = new("commands.leave-cancelled-by-hit",
+            "A luta cancelou a saída.",
+            "The fight cancelled your leaving.");
+
+        public static readonly Text LeaveBusy = new("commands.leave-busy",
+            "Não podes sair com uma troca, uma loja, o armazém ou uma melhoria em curso.",
+            "You cannot leave with a trade, a shop, the storage or an upgrade under way.");
+
         public static readonly Text SkillGroupLevel = new("commands.skill-group-level",
             "Tens de chegar ao nível {0} para escolheres o teu caminho de habilidades.",
             "You must reach level {0} to choose a skill path.");

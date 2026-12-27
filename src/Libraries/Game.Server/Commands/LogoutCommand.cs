@@ -1,5 +1,7 @@
 using Pallasite.API.Game;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
@@ -14,12 +16,17 @@ public class LogoutCommand : ICommandHandler
         _world = world;
     }
 
-    public async Task ExecuteAsync(CommandContext context)
+    public Task ExecuteAsync(CommandContext context)
     {
         context.Player.SendText(Texts.Commands.LoggingOut);
-        if (context.Player.Connection is GameConnection game) game.LeftOnPurpose = true; // its place in a full channel is not kept
-        await _world.DespawnPlayerAsync(context.Player);
+        return context.Player is PlayerEntity player ? player.AskToLeaveAsync(() => LogOutAsync(player)) : LogOutAsync(context.Player);
+    }
+
+    private async Task LogOutAsync(IPlayerEntity player)
+    {
+        if (player.Connection is GameConnection game) game.LeftOnPurpose = true; // its place in a full channel is not kept
+        await _world.DespawnPlayerAsync(player);
         // the close ends the session: it frees the account key only while the key is this session's
-        context.Player.Disconnect();
+        player.Disconnect();
     }
 }

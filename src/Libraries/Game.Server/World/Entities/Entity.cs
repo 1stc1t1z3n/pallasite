@@ -875,6 +875,13 @@ public abstract partial class Entity : IEntity
         }
 
         (this as PlayerEntity)?.NoteFight();
+        if (damageType == EDamageType.NORMAL)
+        {
+            // a plain close-range hit ends the wait to leave of who gives it and of who takes it; arrows and skills do not
+            (attacker as PlayerEntity)?.CancelLeavingForAHit();
+            (this as PlayerEntity)?.CancelLeavingForAHit();
+        }
+
         // one reading of the clock for the whole hit: the player's (the attacker's, else the victim's), for the pvp mark, the recovery state and the record of the hit
         var clock = attacker is PlayerEntity clockOf ? clockOf.HitClock : (this as PlayerEntity)?.HitClock ?? default;
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
