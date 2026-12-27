@@ -16,10 +16,16 @@ public partial class MonsterEntity
     private int _calls; // of this fight
     private List<MonsterEntity>? _helpers;
 
+    // called by a monster, not by a stone: it neither stands again nor calls, so nothing goes round the limit and the first 3
+    private bool IsHelper => CalledBy is { IsStone: false };
+
+    /// <summary>What stands up in the place of a dead one goes on with its fight's count</summary>
+    internal void TakeOverCalls(MonsterEntity dead) => _calls = dead._calls;
+
     /// <summary>One thought of a fight: maybe one helper joins the group and goes for <paramref name="target"/></summary>
     internal void TryCallHelper(TickContext ctx, IEntity target)
     {
-        if (ctx.TotalElapsed < _thinkAt || _map is not Map map) return;
+        if (IsHelper || IsStunned || Skills is { Casting: true } || ctx.TotalElapsed < _thinkAt || _map is not Map map) return;
         _thinkAt = ctx.TotalElapsed + ThinkEvery;
         if (Random.Next(1, 101) > CallChance || _calls >= _effects.Battle.MonsterHelpersPerFight) return;
         if (map.Rules is { } rules && !rules.MayCall(1)) return;
@@ -45,10 +51,16 @@ public partial class MonsterEntity
         if (helper.Behaviour is SimpleBehaviour ai) ai.Target = target;
     }
 
-    /// <summary>The caller died or gave up: the helpers still alive leave with it, and the next fight counts from nothing</summary>
-    internal void SendHelpersAway()
+    /// <summary>The caller gave up: the helpers leave and the next fight counts from nothing</summary>
+    internal void EndHelperFight()
     {
+        DismissHelpers();
         _calls = 0;
+    }
+
+    /// <summary>The caller died or gave up: the helpers still alive leave with it</summary>
+    private void DismissHelpers()
+    {
         if (_helpers is null) return;
         foreach (var helper in _helpers)
         {

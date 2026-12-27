@@ -18,6 +18,12 @@ internal interface ICopyRules
 
     void MonsterDied(Entities.MonsterEntity monster);
 
+    /// <summary>Another monster stands in the place of one that is dying, told before its death: it is counted as that one was</summary>
+    void Reborn(Entities.MonsterEntity dead, Entities.MonsterEntity next) { }
+
+    /// <summary>How many phases of the copy have ended: a body that lay through the end of one is not revived</summary>
+    int PhasesOver => 0;
+
     void PlayerDied(Entities.PlayerEntity player);
 
     /// <summary>

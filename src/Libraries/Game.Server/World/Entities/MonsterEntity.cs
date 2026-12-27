@@ -318,6 +318,10 @@ public sealed partial class MonsterEntity : Entity
             {
                 _diedAt = ctx.Timestamp;
             }
+            else if (_lie > TimeSpan.Zero && ctx.ElapsedSince(_diedAt.Value) >= _lie && TryBeRevived())
+            {
+                return;
+            }
             else if (ctx.ElapsedSince(_diedAt.Value) >= TimeSpan.FromSeconds(5))
             {
                 Map.DespawnEntity(this);
@@ -837,7 +841,8 @@ public sealed partial class MonsterEntity : Entity
 
         Wake();
         base.Die();
-        SendHelpersAway();
+        BeforeTheBodyFalls(); // before the rules hear of the death: what stands in its place is counted first
+        DismissHelpers(); // a caller that dies keeps the count of its fight: what stands up in its place goes on with it
         if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
@@ -856,6 +861,8 @@ public sealed partial class MonsterEntity : Entity
         if (LastAttacker is null || NoKill) return;
         if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = KillOwner = DropOwner()!;
+        // experience and the quest kill are still given: the one that stands in its place carries the yang and the items
+        if (Resurrects) return;
 
         var drops = new List<ItemInstance>();
 

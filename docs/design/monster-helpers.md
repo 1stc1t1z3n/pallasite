@@ -13,6 +13,11 @@ for the caller's target. A dead helper can be replaced.
 
 - At most `Game:Battle:MonsterHelpersPerFight` helpers in one fight (default 10; 0 calls none).
 - Only the first 3 give experience, yang, items and quest kills; the later ones give nothing.
-- The helpers leave when the caller dies or gives up; the next fight counts from nothing.
+- The helpers leave when the caller dies or gives up; after giving up, the next fight counts from nothing.
+- A caller that dies and stands up again, by a reviver or as another monster (resurrection number), loses its helpers and goes on with the count of
+  its fight.
+- A helper neither stands up again (resurrection number or reviver) nor calls helpers of its own. A reviver among the helpers may bring back one that
+  is no helper; what it brings back gives nothing, as always.
+- A caller that is stunned or in the middle of a skill calls nobody.
 - In a dungeon a helper is a call as any other: no drops, the experience of a call, no kill in the count, and the limit of monsters of the copy holds.
 - The draws come from the map's random numbers.

@@ -292,7 +292,7 @@ public class SimpleBehaviour : IBehaviour
             return;
         }
 
-        if (Target is not null && _entity is MonsterEntity { Proto.SummonId: not 0, Dead: false } caller) caller.TryCallHelper(ctx, Target);
+        if (Target is not null && _monster is { Proto.SummonId: not 0, Dead: false } caller) caller.TryCallHelper(ctx, Target);
 
         if (Target is not null)
         {
@@ -701,7 +701,7 @@ public class SimpleBehaviour : IBehaviour
     {
         _weights.Clear();
         (_peak, _peakVid) = (0, 0);
-        (_entity as MonsterEntity)?.SendHelpersAway();
+        _monster?.EndHelperFight();
         _monster?.EndStates();
     }
 
