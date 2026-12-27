@@ -1172,7 +1172,7 @@ public sealed class QuestScriptTests
 
     // ---- the use of an item
 
-    private const string Stone = """
+    private static readonly string Stone = """
         // a stone that trains
         quest hunt "A Pedra" | "The Stone"
 
@@ -1190,12 +1190,12 @@ public sealed class QuestScriptTests
             }
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void AnItemThatIsUsed_IsAWholeQuest_ReadAndTold()
     {
-        var script = Stone.ReplaceLineEndings("\n");
+        var script = Stone;
         var (quest, faults) = Compile(script);
 
         faults.Should().BeEmpty();
@@ -1226,7 +1226,7 @@ public sealed class QuestScriptTests
     [InlineData("if trained {", "if trained > 1 {", "")]
     public void AWrongUse_IsSaid(string from, string to, string fault)
     {
-        var script = Stone.ReplaceLineEndings("\n");
+        var script = Stone;
         script.Should().Contain(from);
         Compile(script.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
     }

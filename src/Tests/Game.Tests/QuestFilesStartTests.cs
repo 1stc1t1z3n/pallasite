@@ -29,10 +29,12 @@ public sealed class QuestFilesStartTests : IDisposable
 
     private Task WriteAsync(string name, string content) => File.WriteAllTextAsync(Path.Combine(_root, "quests", name), content, TestContext.Current.CancellationToken);
 
-    [Fact]
-    public async Task AGoodFile_Starts()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")] // written on Windows
+    public async Task AGoodFile_Starts(string lineEnd)
     {
-        await LoadAsync(Script);
+        await LoadAsync(Script.Replace("\n", lineEnd, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -50,15 +52,17 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Messages.Where(l => l.Contains("Game:Quests:Off", StringComparison.Ordinal)).Should().ContainSingle().Which.Should().Contain("'q_onne'");
     }
 
-    [Fact]
-    public async Task AFaultyRealmFile_StopsTheStart_TheShippedOneDoesNotRunInItsPlace()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task AFaultyRealmFile_StopsTheStart_TheShippedOneDoesNotRunInItsPlace(string lineEnd)
     {
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script, Script.Replace("from boss", "from bos", StringComparison.Ordinal).Replace("5 dog", "5 dgo", StringComparison.Ordinal)));
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script, Script.Replace("from boss", "from bos", StringComparison.Ordinal).Replace("5 dog", "5 dgo", StringComparison.Ordinal).Replace("\n", lineEnd, StringComparison.Ordinal)));
 
         stop.Message.Should().Contain("quests/q_one.quest, line 8").And.Contain("quests/q_one.quest, line 15", "every fault comes at once");
     }
 
-    private const string Script = """
+    private static readonly string Script = """
         // A hunt and a prize.
         quest q_one "Uma" | "One"
 
@@ -84,7 +88,7 @@ public sealed class QuestFilesStartTests : IDisposable
                 }
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>A quest in JSON, the form before the scripts, never goes missing without a word: the start stops, names every such file at once and says what to do, whatever the file holds</summary>
     [Fact]
@@ -176,7 +180,7 @@ public sealed class QuestFilesStartTests : IDisposable
         said.Should().StartWith($"{old} is no longer read").And.Contain($"quests/{quest}.quest").And.Contain($"take {old} away");
     }
 
-    private const string TwoOfOne = """
+    private static readonly string TwoOfOne = """
         // What was one step is two now, told by a number that was saved with it.
         quest q_one "Uma" | "One"
 
@@ -232,7 +236,7 @@ public sealed class QuestFilesStartTests : IDisposable
                 go start
             }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>An old step goes on in the new one its numbers name, with its count and its time; who is in no step of a quest that repeats begins again with what it saves from one time to the next</summary>
     [Theory]
