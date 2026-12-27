@@ -39,7 +39,7 @@ internal sealed class ScriptRun(ScriptQuest quest, string? person)
     public bool Moved { get; set; }
 
     /// <summary>The yang that went back to him in this event, for the words that follow: it is not saved any more</summary>
-    public int GivenBack { get; set; }
+    public (string Name, int Yang)? GivenBack { get; set; }
 
     public int Get(string flag) => Pending.TryGetValue(flag, out var value) ? value : quest.State.GetFlag(flag);
 }
