@@ -88,6 +88,10 @@ The short name in the Source column is a link to the page.
 | The ruler's blessing of the kingdom (+10 % attacker's, -10 % victim's) | taken after the 90 % rule | no public source | not there | - | MISSING |
 | Poison | never kills | no public source | a last tick leaves 1 life, burning still kills; `S/World/Entities/Entity.Status.cs:194` | `PoisonTests` | CONFIRMED |
 | Poison on a monster | once in its life; less likely on a higher level | no public source | `S/World/Entities/Entity.Status.cs:106` | `SkillDamageTests` | CONFIRMED |
+| A monster's plain hit: slow, poison, stun, critical, piercing, SP drain | each kind of monster has its own chances; how a value counts is not said anywhere public | no public source | the value of the monster table is the percent of the plain hits that land (melee, arrow, bolt; not its skills), scaled by `Game:Battle:MonsterEffectChancePercent` (100); the effects, resistances, immunities and lengths are those of a player's hit, and after a monster's stun no monster stuns that player for `Game:Battle:MonsterStunRestSeconds` (3; our own improvement); our choice, no public source; `S/World/Entities/MonsterEntity.HitEffects.cs` | `MonsterHitEffectsTests`, `E2E/MonsterHitEffectsTests` | TESTED |
+| Poison from a monster | 10 ticks of 5 % of the maximum, never kills, none from a monster 8 or more levels below the player | [status-effects] | the same; `S/Skills/PlayerSkills.Attack.cs` (`Afflict`), `S/World/Entities/Entity.Status.cs` | `MonsterHitEffectsTests.PoisonOfAMonster_IsTenTicksOfFivePercent_AndNoneEightLevelsAbove`, `.ThePoisonOfAMonster_NeverKills` | PROVEN |
+| SP drain by a monster: how much | not said | no public source | the whole damage of the hit is taken from the SP (`Game:Battle:MonsterSpDrainPercent`, 100), as the mana burn bonus does; our choice | `MonsterHitEffectsTests.SpiritDrain_TakesItsShareOfTheDamage` | UNKNOWN |
+| A monster's curse | some monsters have a chance to curse | no public source | the value of the table is read and does nothing | - | MISSING |
 | Guild war revival with full HP and SP | 50 HP after a death; full only on war maps | no public source | `S/World/RestartRule.cs:13` | `GuildWarTests` | DIFFERENT ON PURPOSE |
 | Two arrows of a double shot | each a hit of its own | - | share one hit (owner's decision); `S/World/Entities/Entity.cs:881` | `SkillHitsInTimeTests` | DIFFERENT ON PURPOSE |
 | No cap on combat bonuses | - | - | no cap; `docs/plan/BACKLOG.md` "Decisions" (owner) | `AttackBonusTests` | DIFFERENT ON PURPOSE |
@@ -331,14 +335,14 @@ The short name in the Source column is a link to the page.
 
 | State | Rows |
 |---|---:|
-| PROVEN | 37 |
+| PROVEN | 38 |
 | CONFIRMED | 77 |
-| TESTED | 51 |
+| TESTED | 52 |
 | DIFFERENT ON PURPOSE | 30 |
 | WRONG | 0 |
-| MISSING | 11 |
-| UNKNOWN | 9 |
-| All | 215 |
+| MISSING | 12 |
+| UNKNOWN | 10 |
+| All | 219 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
@@ -352,11 +356,13 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
 | 5 | Belt, guild land, Lycan, the wedding ceremony, love points and the lovers' items, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
+| 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
 [fear]: https://en-wiki.metin2.gameforge.com/index.php/Fear
 [berserk]: https://en-wiki.metin2.gameforge.com/index.php/Berserk
 [blessing]: https://en-wiki.metin2.gameforge.com/index.php/Blessing
 [status]: https://ro-wiki.metin2.gameforge.com/index.php/Status
+[status-effects]: https://de-wiki.metin2.gameforge.com/index.php/Statusver%C3%A4nderung
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
 [party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe

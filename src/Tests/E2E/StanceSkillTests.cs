@@ -81,6 +81,11 @@ public sealed class StanceSkillTests(TestServer server) : IClassFixture<TestServ
         var plain = await HitsAsync(player, dog, 200);
         plain.Distinct().Should().BeEquivalentTo([0L, 63L], "37 % of the plain hits miss and the rest are 37 % weaker");
         (await HitsAsync(player, dog, 50, EDamageType.MELEE)).Should().AllBeEquivalentTo(63L, "a skill does not miss");
+
+        dog.Bolting = true; // a monster's bolt is its plain hit, dealt as magic
+        var bolts = await HitsAsync(player, dog, 200, EDamageType.MAGIC);
+        dog.Bolting = false;
+        bolts.Distinct().Should().BeEquivalentTo([0L, 63L]);
     }
 
     [Fact]

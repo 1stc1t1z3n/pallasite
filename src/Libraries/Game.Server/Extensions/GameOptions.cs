@@ -747,6 +747,24 @@ public class BattleOptions
     public int ManaBurnPercent { get; set; } = 100;
 
     /// <summary>
+    /// Percent of the monster table's chances (slow, poison, stun, critical, piercing, SP drain) a monster's plain hit has: at 100 the value of the table is
+    /// the percent of the hits. Our own reading, no public source says how the values count. 0: monsters leave nothing. Between 0 and 1000. Read at start
+    /// </summary>
+    public int MonsterEffectChancePercent { get; set; } = 100;
+
+    /// <summary>
+    /// When a monster drains SP, this percent of the damage of the hit is taken from the player's SP, as the mana burn bonus does. Our own choice, no public
+    /// source. Cannot be negative. Read at start
+    /// </summary>
+    public int MonsterSpDrainPercent { get; set; } = 100;
+
+    /// <summary>
+    /// Seconds after a monster's stun on a player ends in which no monster (its hits or its skills) stuns him again, so a pack cannot hold him for good. Our own
+    /// improvement over the classic game, our choice. 0: off. Between 0 and 60. Read at start
+    /// </summary>
+    public int MonsterStunRestSeconds { get; set; } = 3;
+
+    /// <summary>
     /// Life and spirit steal (the item bonuses) work on one plain hit or shot in this many, each of the two on its own draw; the bonus is the share of the damage taken
     /// (not the chance). 10 is the classic's number; 1 steals on every hit. Read at login. Cannot be under 1
     /// </summary>
