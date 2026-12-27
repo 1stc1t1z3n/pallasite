@@ -290,6 +290,49 @@ public sealed class ArenaCopyTests
         }
     }
 
+    // a death in a round is the match's: who logs out dead is not held at the next login (nor at a restart of the server)
+    [Fact]
+    public async Task WhoLogsOutDeadInARound_IsNotHeldDeadAtTheNextLoginAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Restart.HereSeconds = 60 };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("arena11", "Arena11", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("arena12", "Arena12", ct);
+        var service = server.Services.GetRequiredService<ArenaService>();
+        var registry = server.Services.GetRequiredService<MatchRegistry>();
+        var result = default(MatchStartResult);
+        Match match = null!;
+        await server.OnTheTickAsync(() =>
+        {
+            var (idA, idB) = (server.Player("Arena11").Player.Id, server.Player("Arena12").Player.Id);
+            result = service.TryStart([idA], [idB], 60, Site);
+            match = registry.Of(idA)!;
+        });
+        result.Started.Should().BeTrue($"{result.Why}");
+        await Task.WhenAll(server.FollowWarpAsync("arena11", a, "Arena11", ct), server.FollowWarpAsync("arena12", b, "Arena12", ct));
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the first round", TimeSpan.FromSeconds(30), ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var dead = (PlayerEntity)server.Player("Arena12");
+            dead.Damage((PlayerEntity)server.Player("Arena11"), EDamageType.NORMAL, int.MaxValue);
+            dead.Dead.Should().BeTrue();
+        });
+
+        await b.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.World.GetPlayer("Arena12") is null), "he left", ct);
+        var (again, _) = await server.EnterGameAsync("arena12", "Arena12", ct);
+        await using var _b = again;
+        var back = (PlayerEntity)server.Player("Arena12");
+
+        await server.OnTheTickAsync(() =>
+        {
+            back.Dead.Should().BeFalse();
+            (back.PositionX, back.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        });
+    }
+
     // /arena leave in a match gives it up: it counts as lost for him, the other wins, and both are out
     [Theory]
     [InlineData("waiting")]
