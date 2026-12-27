@@ -203,6 +203,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         Call();
         LetFalseOnesGo();
         StepPhases(ctx);
+        GiveLifeBack(ctx);
         WatchPresence(ctx);
         if (Broken is not null || _lost) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
@@ -520,7 +521,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         var floor = DungeonManager.Corner(Copy, phase.At.X, phase.At.Y);
         Phase = index;
         Now = Stage.Fighting;
-        _since = _lastWave = ctx.Timestamp;
+        _since = _lastWave = _lastLifeBack = ctx.Timestamp;
         _kills = 0;
         _life = 0;
         _called.Clear();
@@ -673,6 +674,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private void Track(MonsterEntity monster)
     {
         if (!_alive.Add(monster)) return;
+        if (Held is { } held && held.Until.Vnum == monster.Proto.Id) monster.AidedBy = this; // whatever put it: a line, a call, one standing up again
         _life += monster.MaxHealth; // the real life: grown for the party, if it was
         _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
     }

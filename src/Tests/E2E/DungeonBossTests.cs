@@ -1,3 +1,8 @@
+using Pallasite.Game.World;
+using Pallasite.Game.Dungeons;
+using Pallasite.API.Packets.Quest;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -157,5 +162,117 @@ public sealed class DungeonBossTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("dia1", a, "Dia1", ct);
         (await server.ReadAsync(() => ((PlayerEntity)server.Player("Dia1")).CopyPlace)).Should().NotBeNull();
+    }
+
+    private const uint Whistle = TestServer.UselessItem, FirstBoss = 21_101, SecondBoss = 21_102, ShieldStone = 21_103, LifeStone = 21_104, Egg = 21_105;
+
+    // the first boss leaves what calls the second one; two stones shield her, one gives life back, and each broken egg leaves her weaker and fiercer
+    private static readonly string Nest = $$"""
+        {
+          "id": "test_nest", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600, "noDrops": [{{ShieldStone}}],
+          "phases": [
+            { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": {{FirstBoss}}, "x": 812, "y": 812 } ],
+              "keys": [ { "item": {{Whistle}}, "from": [{{FirstBoss}}], "everyKills": [1, 1] } ], "until": { "used": { "item": {{Whistle}} } } },
+            { "at": { "x": 800, "y": 800 }, "limitSeconds": 600, "until": { "killed": {{SecondBoss}} },
+              "spawn": [ { "monster": {{SecondBoss}}, "x": 812, "y": 812 },
+                         { "monster": {{ShieldStone}}, "x": 820, "y": 800, "count": 2, "backAfterSeconds": 8 },
+                         { "monster": {{LifeStone}}, "x": 800, "y": 820 },
+                         { "monster": {{Egg}}, "x": 825, "y": 825, "count": 2 } ],
+              "bossAids": [ { "monster": {{ShieldStone}}, "shields": true },
+                            { "monster": {{LifeStone}}, "lifeBackPercent": 10 },
+                            { "monster": {{Egg}}, "fallen": true, "defencePercent": -100, "damagePercent": 100 } ] }
+          ]
+        }
+        """;
+
+    [Fact]
+    public async Task AThingFromTheFirstBossCallsTheSecond_WhomStonesAndEggsHoldUpAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["test_nest.json"] = Nest },
+            Copies = [FirstBoss, SecondBoss, ShieldStone, LifeStone, Egg],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Dungeons.WonSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 30, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("ninho1", "Ninho1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Ninho1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("ninho1", a, "Ninho1", ct);
+        var player = (PlayerEntity)server.Player("Ninho1");
+        var (_, run) = await server.RunOfAsync(player);
+        Task UntilAsync(Func<bool> holds, string what) => TestServer.WaitUntilAsync(async () => await server.ReadAsync(holds), what, ct);
+        List<MonsterEntity> Standing(uint vnum) => run.AliveMonsters.Where(m => m.Proto.Id == vnum && !m.Dead).ToList();
+        void Kill(uint vnum)
+        {
+            foreach (var monster in Standing(vnum)) monster.Damage(player, EDamageType.NORMAL, 1_000_000);
+        }
+
+        await UntilAsync(() => run is { Phase: 0, Alive: 1 }, "the first boss");
+        await server.OnTheTickAsync(() => Kill(FirstBoss));
+        var down = await a.WaitForAsync<GroundItemAdd>(g => g.ItemId == Whistle, Timeout, ct);
+        await server.OnTheTickAsync(() => player.Move(down.PositionX, down.PositionY));
+        await a.SendAsync(new ItemPickup { Vid = down.Vid }, ct);
+        var got = await a.WaitForAsync<SetItem>(i => i.ItemId == Whistle, Timeout, ct);
+        (await server.ReadAsync(() => run.Phase)).Should().Be(0, "nothing calls her before the thing is used");
+        await a.SendAsync(new ItemUse { Window = got.Window, Position = got.Position }, ct);
+        await UntilAsync(() => run is { Phase: 1, Alive: 6 }, "the second boss with her stones and eggs");
+        (await server.ReadAsync(() => player.Inventory.Items.Any(i => i.IsKey))).Should().BeFalse("once: it went with its phase");
+
+        var boss = await server.ReadAsync(() => Standing(SecondBoss).Single());
+        var whole = await server.ReadAsync(() => boss.Health);
+
+        // the shield: nothing while a stone stands, also with one of the two left
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 10));
+        await a.WaitForAsync<DamageInfo>(d => d.Vid == boss.Vid && d.DamageFlags == EDamageFlags.BLOCKED, Timeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Standing(ShieldStone)[0].Damage(player, EDamageType.NORMAL, 1_000_000);
+            boss.Damage(player, EDamageType.NORMAL, 10);
+        });
+        (await server.ReadAsync(() => boss.Health)).Should().Be(whole);
+
+        // both broken: a blow counts; one egg broken: twice as much, and hers too
+        var (plain, weaker, hers) = await server.ReadAsync(() =>
+        {
+            Kill(ShieldStone);
+            var before = boss.Health;
+            boss.Damage(player, EDamageType.NORMAL, 10);
+            var first = before - boss.Health;
+            Standing(Egg)[0].Damage(player, EDamageType.NORMAL, 1_000_000);
+            before = boss.Health;
+            boss.Damage(player, EDamageType.NORMAL, 10);
+            var life = player.Health;
+            player.Damage(boss, EDamageType.NORMAL, 10);
+            return (first, before - boss.Health, life - player.Health);
+        });
+        (plain, weaker, hers).Should().Be((10L, 20L, 20L));
+
+        // life back while the stone for it stands
+        var hurt = await server.ReadAsync(() => boss.Health);
+        await UntilAsync(() => boss.Health > hurt, "her life back");
+
+        // the stones come back, and the shield with them
+        await UntilAsync(() => Standing(ShieldStone).Count == 2, "the stones again");
+        var (held, after) = await server.ReadAsync(() =>
+        {
+            var before = boss.Health;
+            boss.Damage(player, EDamageType.NORMAL, 10);
+            return (before, boss.Health);
+        });
+        after.Should().Be(held);
+
+        await server.OnTheTickAsync(() =>
+        {
+            Kill(ShieldStone);
+            Kill(SecondBoss);
+        });
+        await UntilAsync(() => run.Now == DungeonRun.Stage.Won, "the win");
     }
 }
