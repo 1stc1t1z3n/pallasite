@@ -463,7 +463,7 @@ public abstract partial class Entity : IEntity
         var attackRating = AttackRating(victim, ignoreTargetRating);
         var attack = AttackBeforeVictim(Random.Next(GetMinDamage(), GetMaxDamage() + 1), attackRating);
         attack = CalculateAttackBonus(victim, attack);
-        if (this is MonsterEntity monster) attack = (int)(attack * monster.Proto.DamageMultiply);
+        if (this is MonsterEntity monster) attack = (int)(attack * monster.DamageMultiplier);
         return attack;
     }
 
@@ -517,7 +517,7 @@ public abstract partial class Entity : IEntity
         var defence = DefenceOf(victim, this);
         if (this is MonsterEntity thisMonster)
         {
-            attack = (int)(attack * thisMonster.Proto.DamageMultiply);
+            attack = (int)(attack * thisMonster.DamageMultiplier);
         }
 
         var damage = Math.Max(0, attack - defence);
@@ -1004,6 +1004,13 @@ public abstract partial class Entity : IEntity
 
         // a hit from a skill can leave less than nothing (the defence of a melee skill): no healing from it
         damage = Math.Max(0, damage);
+
+        // the states of a monster short of life and its death blow (docs/design/monster-states.md)
+        if (this is MonsterEntity { StoneSkinned: true }) damage /= 2;
+        if (monsterAttacker is not null && this is PlayerEntity blown && damageType is not (EDamageType.POISON or EDamageType.FIRE))
+        {
+            damage = monsterAttacker.DeathBlow(blown, damage);
+        }
 
         // Fear and Berserk, with the other percent steps: after the critical, the piercing and the steal (which take their share of the hit
         // itself), and before the mana shield, so the spirit takes its share of what really arrives. Only plain hits and arrows: not skills,

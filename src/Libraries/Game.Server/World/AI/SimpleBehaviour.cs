@@ -367,6 +367,8 @@ public class SimpleBehaviour : IBehaviour
                     // Check if we can potentially attack or not; the step may give the monster to one in reach
                     var outOfReach = HitRange < _entity.DistanceTo(Target);
                     if (outOfReach && Chase(ctx)) outOfReach = HitRange < _entity.DistanceTo(Target);
+                    // in reach and about to hit: what its life has come to begins (before a skill or the hit)
+                    if (!outOfReach && _nextBlowAt <= ctx.TotalElapsed) (_entity as MonsterEntity)?.EnterStates();
                     if (outOfReach)
                     {
                         MoveTo(Target, ctx);
@@ -677,6 +679,7 @@ public class SimpleBehaviour : IBehaviour
     {
         _weights.Clear();
         (_peak, _peakVid) = (0, 0);
+        (_entity as MonsterEntity)?.EndStates();
     }
 
     /// <summary>The weight of <paramref name="vid"/> in this fight, for the tests</summary>
