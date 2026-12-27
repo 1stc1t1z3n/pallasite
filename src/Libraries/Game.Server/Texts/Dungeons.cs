@@ -143,6 +143,17 @@ public static partial class Texts
 
         public static readonly Text RestStay = new("dungeon.rest-stay", "Ainda não", "Not yet");
 
+        public static readonly Text SmithAsks = new("dungeon.smith-asks",
+            "O ferreiro tem {0} % de hipóteses. Se falhar, a peça é destruída.", "The smith has a {0} % chance. If it fails, the piece is destroyed.");
+
+        public static readonly Text SmithNoTry = new("dungeon.smith-no-try",
+            "Já usaste a tua tentativa com o ferreiro nesta dungeon.", "You have used your try with the smith in this dungeon.");
+
+        public static readonly Text SmithNotHisKind = new("dungeon.smith-not-his-kind",
+            "Este ferreiro não trabalha este tipo de peça.", "This smith does not work this kind of piece.");
+
+        public static readonly Text SmithGone = new("dungeon.smith-gone", "O ferreiro já se foi.", "The smith is gone.");
+
         public static readonly Text AskLine = new("dungeon.ask-line",
             "{0} abre a entrada: {1}. Entras com o grupo?", "{0} opens the entrance: {1}. Do you go in with the party?");
 

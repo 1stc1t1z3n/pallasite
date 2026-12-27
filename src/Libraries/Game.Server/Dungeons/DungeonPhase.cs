@@ -11,7 +11,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
-    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null)
+    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null)
 {
     public const int MaxTrueOnePlaces = 12;
 
@@ -28,6 +28,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (Say?.Why() is { } sayWhy) return $"say: {sayWhy}";
         if (RestSeconds is < 0 or > DungeonFile.MaxRestSeconds) return $"restSeconds is 0 to {DungeonFile.MaxRestSeconds}";
         if (GoOn is not null) return WhyRest(GoOn);
+        if (Smiths is not null) return "smiths stand on a rest phase (goOn) only";
         if (Until is null) return "until is missing";
         foreach (var s in (IEnumerable<PhaseSpawn>)(Spawn ?? []).Concat(Waves?.Spawn ?? []))
         {
@@ -91,7 +92,11 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
     /// <summary>A rest phase puts nothing and ends by its NPC or its pause, so it may hold nothing else</summary>
     private string? WhyRest(PhaseGoOn goOn)
     {
-        if (goOn.Npc == 0 || goOn.X < 0 || goOn.Y < 0 || goOn.MinLevel is < 0 or > 250) return "goOn needs an npc, a place that is not negative and a minLevel of 0 to 250";
+        if (goOn.X < 0 || goOn.Y < 0 || goOn.MinLevel is < 0 or > 250) return "goOn needs a place that is not negative and a minLevel of 0 to 250";
+        if ((goOn.Npc == 0) != (Smiths is not null)) return "goOn needs an npc, or smiths one of whom stands there: not both";
+        if (Smiths is { } s && (s.DrawnFrom is not { Count: >= 1 and <= 10 } || s.DrawnFrom.Any(w => w is null || w.Npc == 0 || w.Takes is not ("weapon" or "armor" or "jewel"))))
+            return "smiths.drawnFrom is 1 to 10, each an npc and what he takes: weapon, armor or jewel";
+        if (Smiths is { TriesEach: < 1 or > 10 } or { ChancePlus: < 0 or > 100 }) return "smiths.triesEach is 1 to 10 and chancePlus 0 to 100";
         if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
         return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null
             ? null
@@ -127,6 +132,15 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 
 /// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
 internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0);
+
+/// <summary>One of <c>drawnFrom</c> stands at the place of <c>goOn</c> and raises a piece of his kind for each member</summary>
+/// <param name="ChancePlus">Points on top of the chance of the refine table</param>
+/// <param name="Materials">False: the materials of the table are not asked</param>
+/// <param name="Yang">False: the yang of the table is not asked</param>
+internal sealed record PhaseSmiths(IReadOnlyList<PhaseSmith>? DrawnFrom, int TriesEach = 1, int ChancePlus = 0, bool Materials = true, bool Yang = true);
+
+/// <param name="Takes">weapon, armor (body, helmet, shield) or jewel (every other piece that is worn)</param>
+internal sealed record PhaseSmith(uint Npc, string? Takes);
 
 /// <summary>An NPC of the copy that takes keys (a seal), at (x, y)</summary>
 internal sealed record PhaseObject(uint Npc, int X, int Y);

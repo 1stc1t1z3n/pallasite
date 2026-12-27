@@ -298,6 +298,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private bool End()
     {
         EndKeys();
+        EndSmith();
         Copy.Closing = true;
         return true;
     }
@@ -507,7 +508,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         if (phase.GoOn is { } rest)
         {
             _lines = [];
-            BeginRest(rest, phase.RestSeconds);
+            BeginRest(rest, phase);
             return;
         }
 

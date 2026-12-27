@@ -6,6 +6,8 @@ using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
+using Pallasite.API.Packets.Refine;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets.Party;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.World;
@@ -554,6 +556,67 @@ public sealed class DungeonRunTests
         """;
 
     /// <summary>A key falls, is picked up and dragged onto a seal; with the next one in the bag he leaves by the guard, and a relog brings none back</summary>
+    private static readonly string SmithFile = $$"""
+        {
+          "id": "smith_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "restSeconds": 600, "goOn": { "x": 803, "y": 800 },
+                        "smiths": { "drawnFrom": [ { "npc": {{Seal}}, "takes": "weapon" } ], "chancePlus": 100, "yang": false } },
+                      { "at": { "x": 815, "y": 815 }, "spawn": [ { "monster": 101, "x": 825, "y": 815 } ], "until": { "killed": "all" } } ]
+        }
+        """;
+
+    /// <summary>A sword is raised by the smith of a rest floor through the ordinary window; after a relog he has no second try</summary>
+    [Fact]
+    public async Task TheSmithOfARestFloor_RaisesAPieceOnce_AlsoAfterARelogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["smith_cave.json"] = SmithFile },
+            Npcs = [Seal],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.WarpSeconds) = (0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("malho1", "Malho1", ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Malho1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("malho1", a, "Malho1", ct);
+        var player = (PlayerEntity)server.Player("Malho1");
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)player.SpawnedOn!)!;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.GoOnNpc is not null), "the smith", ct);
+        var smith = await OnTheTickAsync(server, () => run.GoOnNpc!);
+        var sword = await server.GiveItemAsync(player, TestServer.RefineSword);
+        await server.GiveItemAsync(player, TestServer.RefineMaterial, s => s.Count = 5);
+        var plain = sword.ItemId;
+
+        await a.SendAsync(new ItemGive { TargetVid = smith.Vid, Window = sword.Window, Position = (ushort)sword.Position, Count = 1 }, ct);
+        var offer = await a.WaitForAsync<RefineInformation>(null, Timeout, ct);
+        await a.SendAsync(new RefineRequest { Position = offer.Position, Type = offer.Type }, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => sword.ItemId == offer.ResultVnum && !player.IsHeld(sword)), "the raise", ct);
+        offer.ResultVnum.Should().NotBe(plain);
+        var cell = (ushort)sword.Position;
+
+        var accountId = player.Player.AccountId;
+        await a.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var session = await server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{accountId}");
+            return server.World.GetPlayer("Malho1") is null && session == 0;
+        }, "he left and was saved", ct);
+        var (b, _) = await server.EnterGameAsync("malho1", "Malho1", ct);
+        await using var _b = b;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Malho1").Map?.GetEntity(smith.Vid) is not null), "back beside the smith", ct);
+
+        await b.SendAsync(new ItemGive { TargetVid = smith.Vid, Window = WindowType.INVENTORY, Position = cell, Count = 1 }, ct);
+
+        await b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("ferreiro", StringComparison.Ordinal) || m.Message.Contains("smith", StringComparison.Ordinal), Timeout, ct);
+        b.TryTake<RefineInformation>(_ => true, out _).Should().BeFalse("one try for each in the run");
+    }
+
     private static readonly string RestFile = $$"""
         {
           "id": "rest_cave", "map": "metin2_map_a1", "riseOnTheSpot": true,

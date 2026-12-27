@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 
@@ -14,19 +15,27 @@ internal sealed partial class DungeonRun
 {
     private MonsterEntity? _goOnNpc;
     private bool _goOn; // somebody said yes: the step of this tick goes on
+    private DungeonSmith? _smith;
+    private readonly Dictionary<uint, int> _smithTries = new(); // of the whole run, by character
 
     internal MonsterEntity? GoOnNpc => _goOnNpc;
+
+    /// <summary>The smith, when that is him and his rest lasts</summary>
+    internal DungeonSmith? SmithAt(IEntity npc) => _smith is { Gone: false } smith && ReferenceEquals(smith.Npc, npc) ? smith : null;
 
     private PhaseGoOn? Rest => Now == Stage.Resting && !_lost && !Copy.Closing ? File.PhaseList[Phase].GoOn : null;
 
     private static bool HasLevel(PlayerEntity player, PhaseGoOn goOn) => player.GetPoint(EPoint.LEVEL) >= goOn.MinLevel;
 
-    private void BeginRest(PhaseGoOn goOn, int seconds)
+    private void BeginRest(PhaseGoOn goOn, DungeonPhase phase)
     {
         Now = Stage.Resting;
-        _goOnNpc = Copy.SpawnMonster(goOn.Npc, goOn.X, goOn.Y);
-        if (_goOnNpc is null) Broken = $"the npc {goOn.Npc} of a rest phase could not be put";
-        var minutes = (seconds + 59) / 60;
+        var smith = phase.Smiths is { DrawnFrom: { } list } ? Among(dice, list) : null; // one of them stands where the NPC would
+        var npc = smith?.Npc ?? goOn.Npc;
+        _goOnNpc = Copy.SpawnMonster(npc, goOn.X, goOn.Y);
+        if (_goOnNpc is null) Broken = $"the npc {npc} of a rest phase could not be put";
+        else if (smith is not null) _smith = new DungeonSmith(phase.Smiths!, smith.Takes!, _goOnNpc, _smithTries);
+        var minutes = (phase.RestSeconds + 59) / 60;
         if (goOn.MinLevel > 0) Tell(Texts.Dungeons.RestLevelClock, minutes, goOn.MinLevel);
         else Tell(Texts.Dungeons.RestClock, minutes);
     }
@@ -45,10 +54,17 @@ internal sealed partial class DungeonRun
         }
 
         _goOn = false;
+        EndSmith();
         if (_goOnNpc is not null) world.DespawnEntity(_goOnNpc);
         _goOnNpc = null;
         foreach (var place in world.PlacesOn(Copy)) (place.Work, place.Casts, place.Acts) = (0, 0, 0); // a rest is no part of the floor that comes
         Begin(Phase + 1, ctx);
+    }
+
+    private void EndSmith()
+    {
+        if (_smith is not null) _smith.Gone = true;
+        _smith = null;
     }
 
     private bool SomebodyHasLevel(PhaseGoOn goOn)

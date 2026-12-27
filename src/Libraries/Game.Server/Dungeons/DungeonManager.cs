@@ -350,8 +350,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
                 if (phase.GoOn is { } goOn)
                 {
-                    if (monsters is not null && monsters.GetMonster(goOn.Npc) is not { Type: EEntityType.NPC })
-                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has the goOn npc {goOn.Npc}, which is no NPC of mob_proto");
+                    foreach (var npc in phase.Smiths?.DrawnFrom?.Select(s => s.Npc) ?? [goOn.Npc])
+                    {
+                        if (monsters is not null && monsters.GetMonster(npc) is not { Type: EEntityType.NPC })
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has the npc {npc} on its rest, which is no NPC of mob_proto");
+                    }
+
                     CheckGround(map, Corner(map, goOn.X, goOn.Y), dungeon, $"phases[{i}].goOn");
                     continue;
                 }
