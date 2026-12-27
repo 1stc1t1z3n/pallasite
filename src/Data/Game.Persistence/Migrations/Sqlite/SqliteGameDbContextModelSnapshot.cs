@@ -916,6 +916,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("FromDeletion")
+                    .HasColumnType("INTEGER");
+
                 b.Property<uint>("PlayerId")
                     .HasColumnType("INTEGER");
 

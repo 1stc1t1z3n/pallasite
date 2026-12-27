@@ -79,7 +79,7 @@ Planner is not married; the preparations cost 1,000,000 yang. What we add is for
 - **Restart.** The copies are gone. Another process may hold the hall of a row, so a row is annulled only by the **time rule**: once `CeremonyUntil` is over
   (the process that ends a hall early does it at once). Until then the Old Lady says the wedding is still booked.
 - **A deleted character** (or account): what is owed to him goes with him; what is owed to the other stays. With a wedding booked or going on, the other is
-  owed his ring and the yang he paid, as for a lost ceremony (also with `RefundOnLostCeremony` off: the deletion may run where the game's options are not).
+  owed his ring and the yang he paid, as for a lost ceremony: with `RefundOnLostCeremony` off they are noted and dropped when they would be paid.
 - **No harm** (our choice): no player can hurt another in a hall.
 - **Death.** A copy has no town: who restarts in town goes where he came from.
 
@@ -211,7 +211,7 @@ Two more things are shown, married or not:
 | the amulet of the lovers' items (`LoversAmulet`, 71145) | special effect 24 (`SpecialEffect`, GC 114), to the wearer and all in sight | once, when it is put on; not at login. Only if the operator has 71145 among the lovers' items |
 | the time in which love grows faster (the feather) | affect 505 (`AffectAdd`, `AffectRemove`), seconds left, no bonus | when a feather goes on and at each entry into the game while it is worn; it goes when the feather does |
 
-The partner follows the friends list of `docs/design/visibility.md`: a hidden player stays in the game; an invisible staff member, when that is built, reads as
+A hidden partner reads as far, never near, as the Wedding Ring answers "away" for one. The partner follows the friends list of `docs/design/visibility.md`: a hidden player stays in the game; an invisible staff member, when that is built, reads as
 not in it. With several processes, a partner on another one reads
 as not in the game too.
 

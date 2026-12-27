@@ -211,15 +211,8 @@ public sealed partial class WriteBehindQueue
                 await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteUpdateAsync(s => s.SetProperty(x => x.CeremonyUntil, (DateTime?)null), token);
                 break;
             case PairChangeKind.Annul:
-                if (pair.Value != 0)
-                {
-                    var lost = await db.Marriages.AsNoTracking().SingleAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token);
-#pragma warning disable VSTHRD103 // use async overload - no because efcore
-                    foreach (var one in new[] { low, high }) db.MarriageRefunds.AddRange(MarriageRefund.Owed(lost, one));
-#pragma warning restore VSTHRD103
-                }
-
-                await db.Marriages.Where(x => x.LowPlayerId == low && x.HighPlayerId == high).ExecuteDeleteAsync(token);
+                if (await db.Marriages.AsNoTracking().SingleOrDefaultAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token) is { } lost)
+                    await MarriageRefund.RemoveAndOweAsync(db, lost, pair.Value != 0 ? [low, high] : [], fromDeletion: false, token);
                 break;
             case PairChangeKind.Claim:
                 await db.MarriageRefunds.Where(x => x.Id == (uint)pair.Value).ExecuteDeleteAsync(token);

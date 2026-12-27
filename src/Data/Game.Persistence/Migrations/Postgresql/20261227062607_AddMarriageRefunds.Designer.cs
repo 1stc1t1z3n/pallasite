@@ -938,6 +938,9 @@ partial class _20261227062607_AddMarriageRefunds
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<bool>("FromDeletion")
+                    .HasColumnType("boolean");
+
                 b.Property<long>("PlayerId")
                     .HasColumnType("bigint");
 

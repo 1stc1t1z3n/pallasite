@@ -937,6 +937,9 @@ partial class _20261227062543_AddMarriageRefunds
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
 
+                b.Property<bool>("FromDeletion")
+                    .HasColumnType("tinyint(1)");
+
                 b.Property<uint>("PlayerId")
                     .HasColumnType("int unsigned");
 

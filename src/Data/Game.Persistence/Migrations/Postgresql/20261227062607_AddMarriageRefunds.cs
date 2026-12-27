@@ -33,7 +33,8 @@ public partial class _20261227062607_AddMarriageRefunds : Migration
                     .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                 PlayerId = table.Column<long>(type: "bigint", nullable: false),
                 Yang = table.Column<long>(type: "bigint", nullable: false),
-                Ring = table.Column<bool>(type: "boolean", nullable: false)
+                Ring = table.Column<bool>(type: "boolean", nullable: false),
+                FromDeletion = table.Column<bool>(type: "boolean", nullable: false)
             },
             constraints: table =>
             {

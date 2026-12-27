@@ -20,14 +20,17 @@ namespace Game.Tests;
 /// <summary>CG-10 (M8): what a wedding that did not happen owes, and that each thing owed is paid once (docs/design/marriage.md)</summary>
 public partial class ItemDropPersistenceTests
 {
-    private MarriageService Marriages(params PlayerEntity[] online)
+    private MarriageService Marriages(params PlayerEntity[] online) => Marriages(new GameOptions { Marriage = Open }, true, online);
+
+    private MarriageService Marriages(GameOptions options, bool refund, params PlayerEntity[] online)
     {
+        options.Marriage.RefundOnLostCeremony = refund;
         var world = Substitute.For<IWorld>();
         foreach (var player in online) world.GetPlayerByPid(player.Player.Id).Returns(player);
         _itemManager.GetItem(ENGAGEMENT_RING).Returns(new ItemData { Id = ENGAGEMENT_RING, Size = 1 });
         _itemManager.CreateItem(Arg.Any<ItemData>(), 1).Returns(call => new ItemInstance { ItemId = call.Arg<ItemData>().Id, Count = 1 });
         return new MarriageService(NullLogger<MarriageService>.Instance, _services.GetRequiredService<IServiceScopeFactory>(), world, TimeProvider.System,
-            Options.Create(new GameOptions { Marriage = Open }), _events, _services);
+            Options.Create(options), _events, _services);
     }
 
     /// <summary>Two engaged, their wedding's hour over: A paid the fee, each holds a Wedding Ring</summary>
@@ -238,6 +241,45 @@ public partial class ItemDropPersistenceTests
         await Marriages(p.A, p.B).EnterAsync(p.B);
 
         (await PairRowsAsync()).Should().BeEmpty();
+        (await OwedRowsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AnActionOnAPairThatIsGone_CostsNothing_KeepsTheSession_AndTheNextReadPaysAsync()
+    {
+        using var p = await WeddingOverAsync();
+        await _db.Marriages.ExecuteDeleteAsync(TestContext.Current.CancellationToken); // gone behind the game's back
+        _db.MarriageRefunds.Add(new MarriageRefund { PlayerId = PLAYER_ID, Yang = FEE });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var gold = p.A.Player.Gold;
+        var counts = await CountsAsync(PLAYER_ID);
+        foreach (var kind in new[] { PairChangeKind.Divorce, PairChangeKind.Marry, PairChangeKind.Ceremony, PairChangeKind.Annul, PairChangeKind.Vacate })
+        {
+            (await PlayerEntity.PairUnitAsync(p.A, new PlayerEntity.PairPart([], Yang: kind == PairChangeKind.Divorce ? 1u : 0), p.B, default, kind, PairNow))
+                .Should().Be(PlayerEntity.PairOutcome.Refused, kind.ToString());
+        }
+
+        p.A.Player.Gold.Should().Be(gold);
+        (await CountsAsync(PLAYER_ID)).Should().Be(counts);
+        _connection.DidNotReceive().Close(Arg.Any<bool>());
+
+        await Marriages(p.A).EnterAsync(p.A);
+        p.A.Player.Gold.Should().Be(gold + FEE);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhatADeletionNotes_IsGivenOnlyWithTheRefundOptionOnAsync(bool refund)
+    {
+        using var p = await TwoWithRingsAsync();
+        _db.MarriageRefunds.Add(new MarriageRefund { PlayerId = PLAYER_ID, Yang = FEE, FromDeletion = true });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var gold = p.A.Player.Gold;
+
+        await Marriages(new GameOptions { Marriage = Open }, refund, p.A).EnterAsync(p.A);
+
+        p.A.Player.Gold.Should().Be(refund ? gold + FEE : gold);
         (await OwedRowsAsync()).Should().BeEmpty();
     }
 

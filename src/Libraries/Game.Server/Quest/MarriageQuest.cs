@@ -256,6 +256,8 @@ public class MarriageQuest : Quest
             {
                 asker.SendText(Texts.Marriage.NotDone);
                 partner.SendText(Texts.Marriage.NotDone);
+                await service.EnterAsync(asker); // the row moved or is gone: each reads again, and is paid what is owed
+                await service.EnterAsync(partner);
             }
         }
         finally

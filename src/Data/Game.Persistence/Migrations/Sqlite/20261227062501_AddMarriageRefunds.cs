@@ -32,7 +32,8 @@ public partial class _20261227062501_AddMarriageRefunds : Migration
                     .Annotation("Sqlite:Autoincrement", true),
                 PlayerId = table.Column<uint>(type: "INTEGER", nullable: false),
                 Yang = table.Column<long>(type: "INTEGER", nullable: false),
-                Ring = table.Column<bool>(type: "INTEGER", nullable: false)
+                Ring = table.Column<bool>(type: "INTEGER", nullable: false),
+                FromDeletion = table.Column<bool>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
             {

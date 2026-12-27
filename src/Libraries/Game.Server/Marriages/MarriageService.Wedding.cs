@@ -164,6 +164,9 @@ internal sealed partial class MarriageService
             if (outcome == PlayerEntity.PairOutcome.Unknown) return;
             asker.SendText(Texts.Marriage.NotDone);
             partner.SendText(Texts.Marriage.NotDone);
+            if (outcome != PlayerEntity.PairOutcome.Refused) return;
+            await EnterAsync(asker); // the row moved or is gone: each reads again, and is paid what is owed
+            await EnterAsync(partner);
             return;
         }
 
@@ -380,8 +383,9 @@ internal sealed partial class MarriageService
         foreach (var row in owed)
         {
             if (player.LeftTheGame) return;
-            var part = new PlayerEntity.PairPart([], Gain: (uint)Math.Clamp(row.Yang, 0, uint.MaxValue));
-            if (row.Ring)
+            var dropped = row.FromDeletion && !Options.RefundOnLostCeremony; // the option is off: the row goes, nothing is given
+            var part = new PlayerEntity.PairPart([], Gain: dropped ? 0 : (uint)Math.Clamp(row.Yang, 0, uint.MaxValue));
+            if (row.Ring && !dropped)
             {
                 // only for a character with no pair, whose Wedding Ring is in the bag: otherwise the row waits
                 if (player.Marriage is not null || player.RingOf(Options.WeddingRing) is not { } wedding ||
@@ -395,6 +399,7 @@ internal sealed partial class MarriageService
             }
 
             var outcome = await PlayerEntity.PairUnitAsync(player, part, null, default, PairChangeKind.Claim, Now, id, row.Id);
+            if (dropped) continue;
             if (outcome == PlayerEntity.PairOutcome.Done) player.SendText(row.Ring ? Texts.Marriage.RingBack : Texts.Marriage.YangBack);
             else if (outcome is PlayerEntity.PairOutcome.NoSpace or PlayerEntity.PairOutcome.Unavailable) waits = true; // a full bag, too much yang, busy
         }

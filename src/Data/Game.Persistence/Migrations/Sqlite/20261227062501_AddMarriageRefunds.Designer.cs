@@ -914,6 +914,9 @@ partial class _20261227062501_AddMarriageRefunds
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("FromDeletion")
+                    .HasColumnType("INTEGER");
+
                 b.Property<uint>("PlayerId")
                     .HasColumnType("INTEGER");
 

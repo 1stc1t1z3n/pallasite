@@ -940,6 +940,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<bool>("FromDeletion")
+                    .HasColumnType("boolean");
+
                 b.Property<long>("PlayerId")
                     .HasColumnType("bigint");
 

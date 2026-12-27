@@ -296,7 +296,7 @@ public sealed class MarriageLoveTests
     }
 
     [Fact]
-    public async Task TheHeartSaysAStateOnce_AHiddenPartnerStaysInTheGame_AndADivorceIsSaidOnceAsync()
+    public async Task TheHeartSaysAStateOnce_AHiddenPartnerIsFar_AndADivorceIsSaidOnceAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = Server();
@@ -338,8 +338,10 @@ public sealed class MarriageLoveTests
         });
 
         await server.OnTheTickAsync(() => pb.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
-        await SilentAsync("lover_logout"); // as in the friends list (docs/design/visibility.md)
+        await SaidAsync("lover_far"); // in the game, as in the friends list, and never near
+        await SilentAsync("lover_logout");
         await server.OnTheTickAsync(() => pb.RemoveAffects((uint)ESkill.STEALTH));
+        await SaidAsync("lover_near");
 
         await server.OnTheTickAsync(() => pa.Marriage = null);
         await SaidAsync("lover_divorce");

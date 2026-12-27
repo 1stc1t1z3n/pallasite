@@ -95,7 +95,7 @@ public partial class PlayerEntity
             Connection.Send(new LovePointUpdate { Points = points });
         }
 
-        var where = service.OnlinePartnerOf(this) is not { LeftTheGame: false } partner ? Lover.Offline : partner.Map == Map ? Lover.Near : Lover.Far;
+        var where = service.OnlinePartnerOf(this) is not { LeftTheGame: false } partner ? Lover.Offline : !partner.Hidden && partner.Map == Map ? Lover.Near : Lover.Far; // hidden is never near, as the ring answers away
         if (where == _heart.Where) return;
         if (where == Lover.Offline)
         {

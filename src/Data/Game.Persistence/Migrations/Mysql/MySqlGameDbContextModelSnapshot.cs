@@ -939,6 +939,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
 
+                b.Property<bool>("FromDeletion")
+                    .HasColumnType("tinyint(1)");
+
                 b.Property<uint>("PlayerId")
                     .HasColumnType("int unsigned");
 

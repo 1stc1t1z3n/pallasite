@@ -33,7 +33,8 @@ public partial class _20261227062543_AddMarriageRefunds : Migration
                     .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
                 PlayerId = table.Column<uint>(type: "int unsigned", nullable: false),
                 Yang = table.Column<long>(type: "bigint", nullable: false),
-                Ring = table.Column<bool>(type: "tinyint(1)", nullable: false)
+                Ring = table.Column<bool>(type: "tinyint(1)", nullable: false),
+                FromDeletion = table.Column<bool>(type: "tinyint(1)", nullable: false)
             },
             constraints: table =>
             {

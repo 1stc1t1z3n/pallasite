@@ -60,28 +60,37 @@ public class MarriageRefund
     /// <summary>True: a Wedding Ring turns back into an Engagement Ring</summary>
     public bool Ring { get; set; }
 
+    /// <summary>Noted because the other one was deleted: whether it is given is the game's option, looked at when it is paid</summary>
+    public bool FromDeletion { get; set; }
+
     public Player Player { get; set; } = null!;
 
-    /// <summary>What a ceremony that will not happen owes to one of the two: his ring back, and the yang to the one who paid it</summary>
-    internal static IEnumerable<MarriageRefund> Owed(Marriage lost, uint playerId)
+    /// <summary>
+    /// Takes away the row of a ceremony that will not happen and notes what it owes to <paramref name="owedTo"/>: his ring back, and the yang to the one
+    /// who paid it. Nothing is noted unless this delete is the one that removed the row, so two that do this at the same moment note it once. In the
+    /// caller's transaction; the caller saves
+    /// </summary>
+    internal static async Task RemoveAndOweAsync(GameDbContext db, Marriage lost, IReadOnlyList<uint> owedTo, bool fromDeletion, CancellationToken token = default)
     {
-        yield return new MarriageRefund { PlayerId = playerId, Ring = true };
-        if (lost.PaidYang > 0 && lost.AskerId == playerId) yield return new MarriageRefund { PlayerId = playerId, Yang = lost.PaidYang };
+        var removed = await db.Marriages.Where(x => x.Id == lost.Id && x.State == MarriageState.Engaged && x.CeremonyUntil != null).ExecuteDeleteAsync(token);
+        if (removed != 1) return;
+        foreach (var one in owedTo)
+        {
+            db.MarriageRefunds.Add(new MarriageRefund { PlayerId = one, Ring = true, FromDeletion = fromDeletion });
+            if (lost.PaidYang > 0 && lost.AskerId == one) db.MarriageRefunds.Add(new MarriageRefund { PlayerId = one, Yang = lost.PaidYang, FromDeletion = fromDeletion });
+        }
     }
 
     /// <summary>
     /// Before characters are deleted: a pair whose wedding is booked or going on loses it with them, so the one who stays is owed what a lost ceremony
-    /// owes. Adds the rows; the caller saves them in the transaction that deletes (the pair's row goes with either character)
+    /// owes. In the transaction that deletes; the caller saves
     /// </summary>
     internal static async Task OweThoseLeftAsync(GameDbContext db, List<uint> deleted, CancellationToken token = default)
     {
         foreach (var lost in await db.Marriages.AsNoTracking().Where(x => x.State == MarriageState.Engaged && x.CeremonyUntil != null &&
                      (deleted.Contains(x.LowPlayerId) || deleted.Contains(x.HighPlayerId))).ToListAsync(token))
         {
-            foreach (var one in new[] { lost.LowPlayerId, lost.HighPlayerId })
-            {
-                if (!deleted.Contains(one)) db.MarriageRefunds.AddRange(Owed(lost, one));
-            }
+            await RemoveAndOweAsync(db, lost, [.. new[] { lost.LowPlayerId, lost.HighPlayerId }.Where(x => !deleted.Contains(x))], fromDeletion: true, token);
         }
     }
 
