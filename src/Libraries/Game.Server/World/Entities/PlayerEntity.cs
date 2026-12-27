@@ -700,6 +700,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Array.Clear(_equipmentBonus, ApplyTypes.FirstOwn, _equipmentBonus.Length - ApplyTypes.FirstOwn); // the server's own types come from skills, never from what is worn
         _maxDirty = true; // the bonuses are final now
         _specialGains = WornSpecialGains(); // the one place that asks what the two special places give, here and not on a kill or a hit
+        RefreshLoversOfThePair();
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -1464,6 +1465,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the one place an accepted hit marks its attacker (CanAttack only answers)
         if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
+        if (attacker is MonsterEntity) NoteMonsterFight();
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
@@ -3159,6 +3161,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
             TickWornTime();
+            RefreshLovers();
             TickQuestArrows();
         }
 
@@ -4211,6 +4214,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100)); // each bonus on the result of the last
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
+        if (Marriage is not null && Lovers.Experience > 0) scaled = (int)Math.Min(int.MaxValue, (long)scaled * (100 + Lovers.Experience) / 100);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
         // no chance, no roll
         return chance > 0 ? PlayerUtils.BonusRules.Experience(scaled, chance, RollInclusive(1, 100), _expDoubleFactor) : scaled;

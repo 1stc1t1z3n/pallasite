@@ -268,6 +268,15 @@ public class QuestStateTests
         }
     }
 
+    /// <summary>MySQL would take it for "alpha"</summary>
+    [Quest("Alpha")]
+    public sealed class AlphaInCapitals(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init()
+        {
+        }
+    }
+
     [Quest("alpha")]
     public sealed class SameIdAsAlpha(QuestState state, IPlayerEntity player) : Quest(state, player)
     {
@@ -400,7 +409,7 @@ public class QuestStateTests
     public void Register_BadIdOrAnIdAnotherQuestHas_IsRefused()
     {
         var manager = Manager(typeof(Alpha));
-        foreach (var bad in new[] { typeof(BadId), typeof(SameIdAsAlpha), typeof(AliasOfAlpha), typeof(Alpha) })
+        foreach (var bad in new[] { typeof(BadId), typeof(AlphaInCapitals), typeof(SameIdAsAlpha), typeof(AliasOfAlpha), typeof(Alpha) })
         {
             manager.Invoking(x => x.RegisterQuest(bad)).Should().Throw<InvalidOperationException>()
                 .WithMessage($"*{bad.Name}*");

@@ -57,7 +57,7 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         await server.OnTheTickAsync(() =>
         {
             marriages.OnlinePartnerOf(Pl("Noiva1")).Should().BeSameAs(Pl("Noivo1"));
-            marriages.PartnerIsOnTheSameMap(Pl("Noiva1")).Should().BeTrue();
+            marriages.OnlinePartnerOf(Pl("Noiva1"))!.Map.Should().BeSameAs(Pl("Noiva1").Map);
         });
         Pl("Noivo1").Marriage.Should().BeNull("Noivo1 entered before the row was there and has not read it");
 

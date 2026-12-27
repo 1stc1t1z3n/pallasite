@@ -204,7 +204,7 @@ internal sealed class MonsterSkillCaster
 
         damage = _skill.SkillType switch
         {
-            ESkillType.MELEE => SkillDamage.Mitigate(damage, ESkillType.MELEE, 0, (int)victim.GetPoint(EPoint.DEFENCE_GRADE), false),
+            ESkillType.MELEE => SkillDamage.Mitigate(damage, ESkillType.MELEE, 0, (int)victim.GetPoint(EPoint.DEFENCE_GRADE) + victim.Lovers.Defence, false),
             ESkillType.RANGE => SkillDamage.Mitigate(damage, ESkillType.RANGE, Entity.Resist(victim, EPoint.RESIST_BOW), 0, true),
             ESkillType.MAGIC => SkillDamage.Mitigate(_boss.CalculateAttackBonus(victim, damage), ESkillType.MAGIC,
                 Entity.Resist(victim, EPoint.RESIST_MAGIC), 0, true),
