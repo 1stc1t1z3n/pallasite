@@ -147,7 +147,7 @@ public sealed class SpecialEffectsTests
     public void AnOldKeyOfTheConfiguration_IsNamedAtTheStart()
     {
         using var log = new Lines();
-        var settings = new Dictionary<string, string?> { ["Game:Horse:FirstPrice"] = "5000", ["Game:Horse:SealHours"] = "2", ["Game:Horse:ManualItem"] = "50060", ["Game:Horse:MedalItem"] = "50050", ["Game:Special:DoubleDropItem"] = "71001" };
+        var settings = new Dictionary<string, string?> { ["Game:Horse:FirstPrice"] = "5000", ["Game:Horse:SealHours"] = "2", ["Game:Horse:ManualItem"] = "50060", ["Game:Horse:MedalItem"] = "50050", ["Game:Skills:SoulStoneId"] = "50513", ["Game:Special:DoubleDropItem"] = "71001" };
         using var services = new ServiceCollection()
             .AddCoreServices(new ConfigurationBuilder().Build())
             .AddGameServices()
@@ -161,7 +161,8 @@ public sealed class SpecialEffectsTests
             l => l.Should().StartWith("Game:Special:DoubleDropItem is no longer read"),
             l => l.Should().StartWith("Game:Horse:FirstPrice is no longer read: copy quests/shipped/horse.quest"),
             l => l.Should().StartWith("Game:Horse:SealHours is no longer read"),
-            l => l.Should().StartWith("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest"));
+            l => l.Should().StartWith("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest"),
+            l => l.Should().StartWith("Game:Skills:SoulStoneId is no longer read: copy quests/shipped/soul_stone.quest"));
     }
 
     private sealed class Lines : ILoggerFactory, ILogger

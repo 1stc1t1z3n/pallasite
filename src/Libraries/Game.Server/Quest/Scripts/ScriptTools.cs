@@ -176,6 +176,8 @@ internal static class ScriptTools
         }
 
         into.Append(c, $"{(pt ? s.Title.Pt : s.Title.En)} ({s.Id})\n");
+        foreach (var use in s.Uses) into.Append(c, $"  {(pt ? "Ao usar" : "On use")}: {Called(use.Item, MarkKind.Item)}\n");
+        if (s.Uses.Length > 0) return into.ToString();
         into.Append(c, $"  {(pt ? "Quem" : "Who")}: {Called(s.Names[s.From][0], MarkKind.Npc)}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
@@ -262,6 +264,19 @@ internal static class ScriptTools
                         break;
                     case OpenPathAct open: Otherwise(open.Otherwise, deep); break;
                     case SetPathAct path: Otherwise(path.Otherwise, deep); break;
+                    case InputAct input:
+                        Line(deep, $"({(pt ? "escreve" : "writes")} \"{input.Word}\")");
+                        Otherwise(input.Otherwise, deep);
+                        break;
+                    case ChooseSkillAct skill:
+                        Line(deep, Said(skill.Question));
+                        Line(deep, pt ? "> (as habilidades que pode treinar)" : "> (the skills he can train)");
+                        Otherwise(skill.Otherwise, deep);
+                        break;
+                    case TrainSkillAct train:
+                        Line(deep, pt ? "(treina a habilidade)" : "(trains the skill)");
+                        Otherwise(train.Otherwise, deep);
+                        break;
                 }
             }
         }
@@ -304,6 +319,7 @@ internal static class ScriptTools
         One("refuse", s.Refuse);
         One("refused", s.Refused);
         Event("on accept", s.Accepted);
+        foreach (var use in s.Uses) Event($"on use {named.NameOf(MarkKind.Item, use.Item.ToString(CultureInfo.InvariantCulture))}", use.Acts);
         foreach (var step in s.Steps)
         {
             Line(0, "");

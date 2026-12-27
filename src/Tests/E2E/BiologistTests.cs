@@ -99,6 +99,30 @@ public sealed class BiologistTests
         }
     }
 
+    /// <summary>The line that counts down is looked at each second, and the panel is built again only when it says something else</summary>
+    [Fact]
+    public async Task TheNote_BuildsThePanelAgain_OnlyWhenItSaysSomethingElseAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var s = await StartAsync(1, ct);
+        await using var server = s.Server;
+        await using var bot = s.Bot;
+        List<bool> built = [];
+        await server.OnTheTickAsync(() =>
+        {
+            s.Player.QuestStepsAsked = true;
+            s.Quest.State.SetFlag("ready_at", s.Quest.Now + 90 * 60 - 1); // the panel says 2 h, and the minutes in the last hour
+            foreach (var wait in (int[])[0, 1, 1, 30 * 60, 1, 60, 60 * 60])
+            {
+                s.Clock.Ahead += TimeSpan.FromSeconds(wait);
+                s.Player.QuestStepsDirty = false;
+                s.Quest.TickArrow();
+                built.Add(s.Player.QuestStepsDirty);
+            }
+        });
+        built.Should().Equal(true, false, false, true, false, true, true);
+    }
+
     private static Task QuietAsync(Scene s, CancellationToken ct) => TestServer.WaitUntilAsync(() => Task.FromResult(!s.Player.RewardPending && s.Player.CurrentQuest is null), "the talk before is over", ct);
 
     private static async Task GiveAsync(Scene s, uint item, CancellationToken ct, int count = 1)
@@ -126,7 +150,7 @@ public sealed class BiologistTests
         var s = await StartAsync(roll: 1, ct);
         await using var _ = s.Server;
         await using var __ = s.Bot;
-        var speed = s.Player.GetBonus(EApplyType.MOV_SPEED);
+        var speed = await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED));
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
@@ -146,7 +170,7 @@ public sealed class BiologistTests
         await SaysAsync(s, "O bónus do nível 30 é teu para sempre", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioBox1))).Should().Be(1);
         (s.Quest.State.Name, s.Quest.State.GetFlag("got_40")).Should().Be(("level_40", 0), "he has the level for the next one");
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(speed + 10);
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(speed + 10);
     }
 
     [Fact]
@@ -250,14 +274,14 @@ public sealed class BiologistTests
         var ct = TestContext.Current.CancellationToken;
         var s = await StartAsync(roll: 1, ct, open: false);
         await using var _ = s.Server;
-        var before = s.Player.GetBonus(EApplyType.MOV_SPEED);
+        var before = await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED));
         await s.Server.OnTheTickAsync(() =>
         {
             s.Quest.State.SetName("before_40");
             s.Quest.State.SetFlag("paid_stone_30", 1); // the first level is done
             s.Player.RefreshLastingBonuses();
         });
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(before + 10);
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(before + 10);
 
         s = await RelogAsync(s, ct);
         await using var __ = s.Bot;
@@ -280,7 +304,7 @@ public sealed class BiologistTests
         var s = await StartAsync(roll: 1, ct, open: false);
         await using var _ = s.Server;
         await using var __ = s.Bot;
-        var defence = s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS);
+        var defence = await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS));
         await s.Server.OnTheTickAsync(() => s.Quest.State.SetName("level_40_stone"));
 
         await GiveAsync(s, TestServer.BioStone2, ct);
@@ -290,7 +314,7 @@ public sealed class BiologistTests
         await SaysAsync(s, "O bónus é teu para sempre.", ct);
 
         (s.Quest.State.Name, s.Quest.State.GetFlag("paid_life_40"), s.Quest.State.GetFlag("paid_defence_40")).Should().Be(("done", 0, 1));
-        s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS).Should().Be(defence + 120);
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS))).Should().Be(defence + 120);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioStone2))).Should().Be(0);
     }
 
@@ -414,14 +438,15 @@ public sealed class BiologistTests
             s.Player.RefreshLastingBonuses();
             s.Player.Health = s.Player.GetPoint(EPoint.MAX_HP);
         });
-        var full = s.Player.GetPoint(EPoint.MAX_HP);
+        var full = await s.Server.ReadAsync(() => s.Player.GetPoint(EPoint.MAX_HP));
         full.Should().BeGreaterThan(1000);
 
         s = await RelogAsync(s, ct);
         await using var __ = s.Bot;
 
-        s.Player.GetPoint(EPoint.MAX_HP).Should().Be(full);
-        s.Player.Health.Should().Be(full, "the life was not clamped to the maximum before the quests were loaded");
+        var (most, health) = await s.Server.ReadAsync(() => (s.Player.GetPoint(EPoint.MAX_HP), s.Player.Health));
+        most.Should().Be(full);
+        health.Should().Be(full, "the life was not clamped to the maximum before the quests were loaded");
     }
 
     /// <summary>What was saved before it was a script is read as it is: each player goes on where he was, and nobody loses a bonus</summary>
@@ -432,7 +457,7 @@ public sealed class BiologistTests
         var s = await StartAsync(roll: 1, ct, open: false);
         await using var _ = s.Server;
         var now = s.Quest.Now;
-        var none = (Speed: s.Player.GetBonus(EApplyType.MOV_SPEED), Life: s.Player.GetBonus(EApplyType.MAX_HP), Defence: s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS));
+        var none = await s.Server.ReadAsync(() => (Speed: s.Player.GetBonus(EApplyType.MOV_SPEED), Life: s.Player.GetBonus(EApplyType.MAX_HP), Defence: s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS)));
 
         async Task SavedAsync(string state, string expected, (int Speed, int Life, int Defence) more, params (string, int)[] flags)
         {
@@ -445,7 +470,7 @@ public sealed class BiologistTests
             s = await RelogAsync(s, ct);
             var why = $"'{state}' with {string.Join(", ", flags)}";
             s.Quest.State.Name.Should().Be(expected, why);
-            (s.Player.GetBonus(EApplyType.MOV_SPEED) - none.Speed, s.Player.GetBonus(EApplyType.MAX_HP) - none.Life, s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS) - none.Defence).Should().Be(more, why);
+            (await s.Server.ReadAsync(() => (s.Player.GetBonus(EApplyType.MOV_SPEED) - none.Speed, s.Player.GetBonus(EApplyType.MAX_HP) - none.Life, s.Player.GetBonus(EApplyType.DEF_GRADE_BONUS) - none.Defence))).Should().Be(more, why);
             foreach (var old in (string[])["step", "part", "got", "wait", "boost", "c2"]) s.Quest.State.HasFlag(old).Should().BeFalse($"{old} is read once: {why}");
         }
 
@@ -464,7 +489,7 @@ public sealed class BiologistTests
         await SavedAsync("open", "level_30_stone", default, ("step", 1), ("got", 2), ("part", 1));
         await GiveAsync(s, TestServer.BioStone1, ct);
         await SaysAsync(s, "O bónus do nível 30 é teu para sempre", ct);
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(none.Speed + 10);
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(none.Speed + 10);
 
         // the second level: the first one's bonus is his in all of them
         await SavedAsync("open", "before_40", (10, 0, 0), ("step", 2));
@@ -479,7 +504,7 @@ public sealed class BiologistTests
 
         // and at the login after that, from what the script saved itself
         s = await RelogAsync(s, ct);
-        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(none.Speed + 10);
+        (await s.Server.ReadAsync(() => s.Player.GetBonus(EApplyType.MOV_SPEED))).Should().Be(none.Speed + 10);
         await s.Bot.DisposeAsync();
     }
 }

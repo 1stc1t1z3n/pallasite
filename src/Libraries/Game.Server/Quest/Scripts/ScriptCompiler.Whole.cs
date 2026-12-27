@@ -23,6 +23,9 @@ internal sealed partial class ScriptCompiler
                 PayAct p => p.Otherwise ?? [],
                 OpenPathAct o => o.Otherwise,
                 SetPathAct s => s.Otherwise ?? [],
+                InputAct i => i.Otherwise ?? [],
+                ChooseSkillAct k => k.Otherwise ?? [],
+                TrainSkillAct t => t.Otherwise ?? [],
                 _ => [],
             };
             foreach (var a in All(inner)) yield return a;
@@ -75,6 +78,10 @@ internal sealed partial class ScriptCompiler
             foreach (var (flag, _, _) in when) if (IsSaved(flag)) Fault(1, 1, ContentCodes.DuplicateName, $"'{flag}' stands after 'was paid when' and is still a name of this quest.");
 
         if (_failed) return; // what is below follows from the script being right
+
+        foreach (var use in s.Uses)
+            if (Way(use.Acts, "", 0, []) is var most and > MaxWay) Fault(1, 1, ContentCodes.OverLimit, $"'on use {use.Name}' does {most} things on its longest way; {MaxWay} is the most.");
+        if (s.Uses.Length > 0) return; // it has no step
 
         var first = s.Accepted is null ? [0] : Goes(All(s.Accepted)).ToArray();
         var next = _steps.Select(x => Goes(EventsOf(x)).ToHashSet()).ToArray();
@@ -155,6 +162,9 @@ internal sealed partial class ScriptCompiler
                 ChooseAct c => c.Options.Length == 0 ? 0 : c.Options.Max(o => Way(o.Then, person, entered, known)),
                 OpenPathAct o => Way(o.Otherwise, person, entered, known),
                 SetPathAct s => Way(s.Otherwise ?? [], person, entered, known),
+                InputAct i => Way(i.Otherwise ?? [], person, entered, known),
+                ChooseSkillAct k => Way(k.Otherwise ?? [], person, entered, known),
+                TrainSkillAct t => Way(t.Otherwise ?? [], person, entered, known),
                 PayAct p => p.Sets.Length + Math.Max(Way(p.Otherwise ?? [], person, entered, known), p.Go < 0 ? 0 : (p.Talks && person is not null ? Way(p.Go, person, entered + 1, known) : 0) + Way(p.Go, "", entered + 1, known)),
                 GoAct g => (g.Talk && person is not null ? Way(g.Step, person, entered + 1, known) : 0) + Way(g.Step, "", entered + 1, known),
                 _ => 0,

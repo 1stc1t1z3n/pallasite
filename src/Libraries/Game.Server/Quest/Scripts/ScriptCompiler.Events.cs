@@ -18,6 +18,12 @@ internal sealed partial class ScriptCompiler
 
         /// <summary>He got off, was put somewhere or leaves: nothing in it may wait</summary>
         public bool Broken { get; init; }
+
+        /// <summary>An <c>on use</c>: nobody is there and nothing is saved</summary>
+        public bool Use { get; init; }
+
+        /// <summary>A <c>choose skill</c> stands before this line</summary>
+        public bool Skill { get; init; }
         public bool Accept { get; init; }
         public bool InOption { get; init; }
         public bool Finished { get; init; }
@@ -153,6 +159,23 @@ internal sealed partial class ScriptCompiler
         }
     }
 
+    private readonly List<ScriptUse> _uses = [];
+
+    /// <summary><c>on use stone { }</c>: what the item does, in the place of its own use</summary>
+    private void Use(Node node)
+    {
+        var w = new Words(node.Head);
+        w.Need("on");
+        var use = w.Of(TokenKind.Word, "'use'");
+        if (!use.Is("use")) throw new ScriptFault(use, ContentCodes.BadValue, $"only 'on use' stands at the top of the file. Put 'on {use.Text}' inside a step.");
+        var name = w.Next("the name of the item");
+        var item = OneItemOf(name, "used");
+        w.End();
+        if (_uses.Exists(u => u.Item == item)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"the quest has an 'on use {name.Text}' already.");
+        if (_taken.Add(item)) _places[$"/takes/{item}"] = ScriptReader.Place(name.Line, name.Column);
+        _uses.Add(new ScriptUse(item, name.Text, Acts(Block(node), new Context(null) { Person = "", Use = true })));
+    }
+
     private string HandedTo(Words w)
     {
         w.Need("to");
@@ -175,7 +198,7 @@ internal sealed partial class ScriptCompiler
         Closed(w, node);
     }
 
-    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open"];
+    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open", "input", "train"], UseWords = ["tell", "page", "choose", "again", "if", "stop", "input", "train"];
 
     /// <summary>The statements of a block. A fault in one leaves it out and the others are read</summary>
     private Act[] Acts(List<Node> nodes, Context context)
@@ -193,6 +216,7 @@ internal sealed partial class ScriptCompiler
             var finished = context.Finished || acts.Exists(a => a is PayAct { Finishes: true });
             Try(() => Statement(node, context with { Finished = finished }, acts));
             if (acts.Count > 0 && acts[^1] is IfAct asks && (Ends(asks.Then) || Ends(asks.Else))) context = context with { Guards = [.. context.Guards, .. Ends(asks.Then) ? Otherwise(asks.Asks) : asks.Asks] };
+            if (acts.Count > 0 && acts[^1] is ChooseSkillAct) context = context with { Skill = true };
             if (_acts > MaxActs && !_tooLong)
             {
                 _tooLong = true;
@@ -243,9 +267,12 @@ internal sealed partial class ScriptCompiler
         throw new ScriptFault(at, ContentCodes.OverLimit, $"the quest is too long: with its pieces filled in it has more than {MaxWords} words.");
     }
 
+    private bool _skill; // the line that is read may say {skill}: one was chosen before it
+
     private void Statement(Node node, Context c, List<Act> into)
     {
         _acts++;
+        _skill = c.Skill;
         var w = new Words(Given(node.Head, c.Scope), node.Head[0]);
         var first = w.Next("a word");
         if (first.Kind != TokenKind.Word) throw new ScriptFault(first, "syntax", "a line begins with a word, or with the name of who speaks: captain: \"...\" | \"...\".");
@@ -255,6 +282,7 @@ internal sealed partial class ScriptCompiler
         {
             Known(_npcs, first, "person");
             w.Need(":");
+            if (c.Use) throw new ScriptFault(first, "no_talk", "nobody is there when he uses an item: write 'tell'.");
             if (c.Person is { } person && person != first.Text) throw new ScriptFault(first, "wrong_person", $"the player is talking to '{person}' here, not to '{first.Text}'.");
             into.Add(new SayAct(line, Speech(w)));
             Closed(w, node);
@@ -272,6 +300,7 @@ internal sealed partial class ScriptCompiler
         if (c.Offer && first.Text is not ("tell" or "page" or "if" or "stop")) throw new ScriptFault(first, ContentCodes.BadValue, "an offer only says things, and 'stop' ends it with no question. What happens when the player accepts goes in 'on accept'.");
         if (c.Counted && first.Text is not ("tell" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "'on counted' happens at every kill, so it only says things: 'tell' and 'if'. What happens at the last one goes in 'on done'.");
         if (c.Broken && first.Text is not ("tell" or "if" or "set" or "add" or "go" or "stop")) throw new ScriptFault(first, ContentCodes.BadValue, "nothing is paid or asked when he gets off, is put somewhere or leaves: there are 'tell', 'set', 'add', 'go', 'if' and 'stop'.");
+        if (c.Use && !UseWords.Contains(first.Text)) throw new ScriptFault(first, ContentCodes.BadValue, $"'{first.Text}' cannot stand in an 'on use'. There are {string.Join(", ", UseWords.Select(x => $"'{x}'"))}.");
         switch (first.Text)
         {
             case "tell":
@@ -291,6 +320,22 @@ internal sealed partial class ScriptCompiler
                 if (!c.InOption) throw new ScriptFault(first, ContentCodes.BadValue, "'again' asks a question again: it stands inside an 'option'.");
                 into.Add(new AgainAct(line));
                 Closed(w, node);
+                break;
+            case "choose" when w.Take("skill"):
+                if (!c.Use) throw new ScriptFault(first, ContentCodes.BadValue, "'choose skill' stands in an 'on use': the training takes the item he used.");
+                if (c.Skill) throw new ScriptFault(first, ContentCodes.DuplicateName, "he chose a skill already.");
+                into.Add(new ChooseSkillAct(line, Speech(w), Otherwise(w, node, c)));
+                break;
+            case "train":
+                w.Need("skill");
+                if (!c.Skill) throw new ScriptFault(first, ContentCodes.MissingField, NoSkill);
+                into.Add(new TrainSkillAct(line, Otherwise(w, node, c)));
+                break;
+            case "input":
+                NeedsTalk(first, c);
+                var typed = w.Of(TokenKind.Text, "the word he has to write, between quotes");
+                if (typed.Text.Length > QuestTexts.OptionMax || string.IsNullOrWhiteSpace(typed.Text)) throw new ScriptFault(typed, ContentCodes.BadValue, $"the word he has to write has 1 to {QuestTexts.OptionMax} letters.");
+                into.Add(new InputAct(line, typed.Text, Otherwise(w, node, c)));
                 break;
             case "choose":
                 Choose(first, w, node, c, into);
@@ -334,6 +379,22 @@ internal sealed partial class ScriptCompiler
                 into.Add(new OpenPathAct(line, Acts(Block(node), c)));
                 break;
         }
+    }
+
+    private const string NoSkill = "no skill was chosen before this line: write 'choose skill' above it.";
+
+    /// <summary><c>otherwise { }</c> at the end of a line, or nothing</summary>
+    private Act[]? Otherwise(Words w, Node node, Context c)
+    {
+        if (!w.Take("otherwise"))
+        {
+            Closed(w, node);
+            return null;
+        }
+
+        w.End();
+        if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
+        return Acts(Block(node), c);
     }
 
     /// <summary>The name of a payment, and what is saved of it, so that it is paid once</summary>
@@ -450,6 +511,7 @@ internal sealed partial class ScriptCompiler
                 var word = o.Next("'option'");
                 if (!word.Is("option")) throw Unknown(word, ["option"], "a 'choose' holds only options: option \"...\" | \"...\" {");
                 if (line.Next is { } after) throw new ScriptFault(after.Head[0], "syntax", $"'{after.Head[0].Text}' does not belong here.");
+                _skill = c.Skill;
                 var text = Text(o, TextUse.Option);
                 ScriptValue? when = null;
                 if (o.Peek is { } at && o.Take("if"))
@@ -476,7 +538,7 @@ internal sealed partial class ScriptCompiler
         {
             var found = act switch
             {
-                SetAct or GoAct or PayAct or SetPathAct or OpenPathAct => act.Line,
+                SetAct or GoAct or PayAct or SetPathAct or OpenPathAct or TrainSkillAct => act.Line,
                 IfAct i => Changes(i.Then) ?? Changes(i.Else),
                 ChooseAct ch => ch.Options.Select(o => Changes(o.Then)).FirstOrDefault(l => l is not null),
                 _ => (int?)null,
@@ -783,7 +845,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "horse_health", "horse_stamina", "mounted"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "alignment", "skill_grade", "training_ready", "training_allowed", "training_cost", "trained"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -953,6 +1015,17 @@ internal sealed partial class ScriptCompiler
             case "horse_stamina": return new Holds((q, _) => q.HorsePercent.Stamina);
             case "mounted": return new Holds((q, _) => q.Rides ? 1 : 0, YesNo: true);
             case "now": return new Holds((q, _) => q.Now, Time: true);
+            case "alignment": return new Holds((q, _) => q.Alignment);
+            case "training_ready": return new Holds((q, _) => q.TrainingReady ? 1 : 0, YesNo: true);
+            case "skill_grade" or "training_allowed" or "training_cost" or "trained":
+                if (!c.Skill) throw new ScriptFault(name, ContentCodes.MissingField, NoSkill);
+                return name.Text switch
+                {
+                    "skill_grade" => new Holds((q, r) => q.GradeOf(r)),
+                    "training_cost" => new Holds((_, r) => r?.Skill?.Cost?.Need ?? 0),
+                    "training_allowed" => new Holds((_, r) => r?.Skill?.Cost is null ? 0 : 1, YesNo: true),
+                    _ => new Holds((_, r) => r?.Trained == true ? 1 : 0, YesNo: true),
+                };
             case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);
             case "done":
                 if (c.Step is not { } step) throw new ScriptFault(name, ContentCodes.BadValue, "'done' is about the goals of a step, and there is no step here.");
