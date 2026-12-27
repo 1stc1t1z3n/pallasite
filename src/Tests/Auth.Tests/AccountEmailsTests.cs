@@ -26,6 +26,7 @@ namespace Auth.Tests;
 public class AccountEmailsTests(TestDatabases databases)
 {
     private const string MIGRATION = "_UniqueAccountEmails";
+    private static readonly string[] Racers = ["first", "second"];
 
     public static TheoryData<DatabaseProvider> All => TestDatabases.All;
 
@@ -74,7 +75,7 @@ public class AccountEmailsTests(TestDatabases databases)
         }
 
         using var gate = new Barrier(2);
-        var attempts = new[] { "first", "second" }.Select(name => Task.Run(async () =>
+        var attempts = Racers.Select(name => Task.Run(async () =>
         {
             await using var scope = services.CreateAsyncScope();
             var repository = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
