@@ -98,40 +98,44 @@ A **key** is an item that falls inside, goes to the bag, and is **dragged from t
 **The keys came back to the bag. How, without the old dangers.** The first plan made real items: rows in the database, taken back at every login. The second made them a state of
 the copy, with a click instead of the drag. This is both: **the key is a real cell of the bag in memory, and never a row.**
 
-- `ItemInstance` gets one more mark that lives only in memory, as `SplitFrom` does: the copy it belongs to.
-- **`IsHeld` answers yes for it.** That is the one question that every way out of a cell asks already: move, drop, destroy, use, sell, trade, shop, storage, sash, upgrade, stack, quest, death. So all of them refuse it with no new code, and the test that tries each way covers it.
-- **Whatever counts the bag by item number without asking `IsHeld` must not count a key**: the counters of what a quest wants carried, a delivery, a plugin. The start refuses a key item that a quest asks for, and the bag's list shows the mark to plugins ([API-BREAKS.md](../plugins/API-BREAKS.md)).
+- **The player has a set of the keys in his bag, compared by reference**, as the bag's own marks of what is being written are. A field on the item alone could be lost by a copy or a serialization, and the key would become an ordinary item.
+- `ItemInstance` also gets a mark that lives only in memory, as `SplitFrom` does. It is the second line, for who sees the item and not the player: the writers and plugins.
+- **`IsHeld` reads the set and answers yes for a key**, also for one whose copy has ended. That is the one question that every way out of a cell asks already: move, drop, destroy, use, sell, trade, shop, storage, sash, upgrade, stack, quest, death. So all of them refuse it with no new code, and the test that tries each way covers it.
+- **Whatever counts the bag by item number without asking `IsHeld` must not count a key**: the counters of what a quest wants carried, a delivery, a plugin. The start refuses such a number (below), and the bag's list shows the mark to plugins ([API-BREAKS.md](../plugins/API-BREAKS.md)).
 - **Three roads let it through, each asked before `IsHeld`, each whole in one step of the tick with no await:** give (`ItemGive`, on an object), use (`ItemUse`), drop (`ItemDrop`). They go to the copy and never on to the road of real items. Its pick up goes the same way.
 
 | The danger | What stops it |
 |---|---|
 | A change of the bag outside the tick | the cell is taken by `TryPlaceFirstFree` and freed by `RemoveItem`, both in memory in the tick. The roads that write take their cell before they wait, so two items never get one cell |
-| A key outside the copy | **the keys leave the bag in the same step of the tick that begins the way out** (`DespawnPlayerAsync`, a warp, the restart in town, staff), before any save is queued. The copy holds the list of its keys and looks once a tick for one it missed. At a login the bag is read from the rows, where no key ever was: **no sweep, also after a stop of the server** |
-| A second source | nothing else can make one: a shop, a box or a command makes an item without the mark, and an object refuses that. The start also refuses a key item that a drop table, shop, box, quest or prize gives, or that a quest asks for |
-| A row by mistake | **whatever writes items skips one with the mark, and never throws**: at most a line of debug log. A throw would break the whole save and end the session of who carries a key |
+| A key outside the copy | **the keys leave the bag in the same step of the tick that begins the way out** (`DespawnPlayerAsync`, a warp, the restart in town, staff), before any save is queued. **The sweep**, once a tick, takes every key whose holder is not inside, or whose copy has ended or is gone, out of the bag. It runs on the player's side too, so it needs no living copy, and for a holder who is dead, in another form, or whose connection is being replaced. At a login the bag is read from the rows, where no key ever was: **no sweep, also after a stop of the server** |
+| A second source | nothing else can make one: a shop, a box or a command makes an item without the mark, and an object refuses that. The start also refuses a key item that a drop table, shop, box, quest or prize gives, or that anything asks for (below) |
+| A row by mistake | **whatever writes items skips a key, and never throws**: the saves of the repository, `SetAsync`, and the queue of the write unit (`QueueItem`, `QueueItemDelete`, the grant, the move of a cell). Inside a unit the key is **left out and the rest is written**, with at most a line of debug log. A throw would break the whole save and end the session of who carries a key. An operation that means to move a key was refused before, by `IsHeld` |
 
 **The rules:**
 
 - **It falls** from the monsters of `from`, on the ground, for anybody. How many of them it takes is drawn between the two numbers of `everyKills`, again after each key: luck, with a longest wait. Keys go on falling while the phase runs, so **no lost key can block the floor** and nothing has to be brought back.
 - **It lies there 5 minutes**, as any item. At most 20 lie on one copy; more wait for room.
-- **Picking up** needs a free cell. Each takes one cell and never stacks. With a full bag the usual line is said and it stays for another member.
+- **Picking up** needs a free cell. Each takes one cell and never stacks. With a full bag the usual line is said and it stays for another member. **At most 5 of one key in one bag**: the sixth stays on the ground.
 - **Giving it to a friend:** drop it on the ground. The trade window refuses it.
 - **Dragged onto an open object**, within the reach of `ItemGive`: the key goes, the object closes and goes away, and all read "2 of 5". Any object, any order. An object that wants another key says so and nothing is lost.
 - **A false key** (`"false": true`) on the object is lost, with a line. It has another item, so another name.
 - **Used with a right click:** `"until": { "used": { "item": 3 } }` with no `on` ends the phase. `"opensInto": 3, "everyOpened": [1, 3]` on a key turns it into item 3 in the same cell, at the first to third one opened (drawn); the others are empty and go. That is a chest with a map in it.
 - **Who leaves, loses the connection, is taken away by staff or restarts in town:** his keys fall on the ground where he stood, before his save. If the copy is closing they only end.
-- With the phase (or its clock) all keys end, on the ground and in the bags.
+- With the phase, its clock, or the copy (closed, won, or left by the last member) all keys end, on the ground and in the bags.
+- **A member who keeps keys and never uses them does not stop the floor**, with a clock or without one: what is in a bag does not count for the 20 on the ground, more go on falling, and he can hold no more than 5. So a key does not fall from a bag after a while: nothing would be gained. Where there is a P11 clock, it ends his too.
 - Objects cannot be hurt and are no monster of the phase.
 
 **What the player sees, with packets that exist:** `GroundItemAdd`, `ItemPickup`, `SetItem` in the bag, `ItemGive` for the drag, `RemoveCharacter` for the seal, a line of chat. The flags on the wire are the table's own, so that a client does not stop the drag by itself; the server refuses the rest.
 
+A later road for items (mail, a storage of the guild) asks `IsHeld` where it starts, as the others do.
+
 **One thing that is not as with other items:** a key cannot be moved to another cell, and the sort of the bag waits while one is in it.
 
-At each road the server asks again: alive, inside this copy, in the phase that runs, within reach, the object open, and the key **this very one** at that cell. Two members on one key or one object in one tick: the first gets it, the second changes nothing.
+At each road the server asks again: the key is of **this** copy and the copy is alive, he is alive, inside it, in the phase that runs, within reach, the object open, and the key **this very one** at that cell. Two members on one key or one object in one tick: the first gets it, the second changes nothing.
 
 Closing an object counts as one cast on a member for [taking part](party-taking-part.md), where a prize asks for it.
 
-`Why()` and the start refuse: an item that does not exist or is larger than one cell, or that a quest asks for; a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; and **a phase with keys and no waves**, for its keys could run out.
+`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; and **a phase with keys and no waves**, for its keys could run out.
 
 ### P3. Waves that end by something else
 
@@ -310,12 +314,17 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 6 | P2 | the holder disconnects, leaves by the guard, is warped by staff, restarts in town | all his keys on the ground where he stood, in the step that begins the way out and before his save is queued; none in his bag when he is back |
 | 7 | P2 | the server stops with keys in three bags and starts | no key in any bag; no row was ever written |
 | 7b | P2 | a logout save and a periodic save with keys still in the bag, put there by the test | both succeed, the other items and the character are written, no row for a key, the session goes on |
-| 7c | P2 | a quest that wants 5 of an item carried, a delivery, with a key of that number in the bag; the same at the start | not counted, not taken; the start refuses the file |
-| 8 | P2 | two members on one object in one tick; a repeated packet; from too far; dead; from another copy; after the phase ended; a cell with another item | one close; the others change nothing |
-| 9 | P2 | each way out of a cell with a key: move, sort, trade, shop, storage, market, sell, destroy, upgrade, stack, quest, death | refused; the key is where it was |
+| 7c | P2 | a quest that wants 5 of an item carried, a delivery, with a key of that number in the bag; at the start, a key number that a quest, a recipe, a scroll or material, the horse, the Biologist or the return scroll asks for | not counted, not taken; the start refuses each file |
+| 7d | P2 | a key through every copy and serialization of an item (cache, ground, snapshot, clone); the mark taken off by the test | still held, still no row |
+| 7e | P2 | the copy ends by a close, by a win, by its last member leaving; the holder dead, in another form, or with his connection being replaced | no key in any bag at the next tick |
+| 7f | P2 | a write unit with a key and two other items | the two are written, the key is not, nothing thrown |
+| 7g | P2 | a key in a quick slot: used by the slot; then a restart of the server | the road of use; the slot points at an empty cell and does nothing |
+| 8 | P2 | two members on one object in one tick; a repeated packet; from too far; dead; from another copy; after the phase ended; a cell with another item; another window; the cell changed in the same tick; a drop with a count of 2; an object of another copy | one close; the others change nothing |
+| 9 | P2 | each way out of a cell with a key: move, wear, sort, clear the bag, trade (adding and accepting), own shop, storage, market, sash, sell, destroy, use on an item (both sides), upgrade (piece, scroll, material), split, join, a reward that joins a stack, quest, death | refused; the key is where it was |
 | 10 | P2 | property, fixed seeds: pick up, drop, use, buy, trade, leave, login, death in random order, 100,000 steps | every key is in one place only; no two items in one cell; the rows never hold a key |
-| 11 | P2 | a false key on the object; an item of the same number made by a command; a full bag | the key gone, the object open; refused; the key stays on the ground |
+| 11 | P2 | a false key on the object; an item of the same number made by a command; a full bag; a sixth of one key | the key gone, the object open; refused; the key stays on the ground, twice |
 | 11b | P2 | a chest key used 3 times with the draw at 3; the map used | two empty, then the map in that cell; the phase ends |
+| 11c | P2 | a member holds 5 and uses none, no clock | keys go on falling, the others win the floor |
 | 12 | P3 | waves with `used`, the field full | the wave waits; the phase ends with the last object and the rest of the wave goes |
 | 13 | P4 | a party of 60, 60 and 59, `partMinLevel` 60 | all three are paid the first part; the third is at the exit; the other two go up |
 | 14 | P4 | nobody of 60; one who reaches 60 in the part before | the run ends as won; he goes up |
