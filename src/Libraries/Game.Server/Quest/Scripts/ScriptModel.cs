@@ -30,6 +30,12 @@ internal sealed record ScriptLevel(int Max, uint[] Monsters, ScriptText? Words)
 /// <summary>What stands in a place of a text: a number, or another text</summary>
 internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
 {
+    /// <summary>With <see cref="Number"/>: not the number is shown but a word, one for 1 and one for every other count, 0 too</summary>
+    public (string One, string Many)? Words { get; init; }
+
+    /// <summary>What stands between the braces in the script</summary>
+    public string Name { get; init; } = "";
+
     /// <summary>The name of an item that is another one for each class and path: four times <c>none, a, b</c></summary>
     public uint[]? Item { get; init; }
 
@@ -139,6 +145,9 @@ internal sealed class ScriptDefinition
     public required string Id { get; init; }
     public required TextPair Title { get; init; }
     public required IReadOnlyDictionary<string, uint[]> Names { get; init; }
+
+    /// <summary>The ones of <see cref="Names"/> that are persons</summary>
+    public required string[] Persons { get; init; }
     public required string From { get; init; }
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }

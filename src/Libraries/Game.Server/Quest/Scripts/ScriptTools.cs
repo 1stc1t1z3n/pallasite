@@ -11,7 +11,7 @@ namespace Pallasite.Game.Quest.Scripts;
 /// </summary>
 internal static class ScriptTools
 {
-    public const string FormatOption = "--format-quests", DescribeOption = "--describe-quests", JoinOption = "--join";
+    public const string FormatOption = "--format-quests", DescribeOption = "--describe-quests", JoinOption = "--join", TextsOption = "--texts";
 
     /// <summary>
     /// The script in the one form: four spaces for each block, one space between words, one empty line between the blocks of the top and between the events of a
@@ -180,6 +180,135 @@ internal static class ScriptTools
         return into.ToString();
     }
 
+    /// <summary>
+    /// Everything the player can read, in one language and in the order of the script, with the game's names filled in. What changes stands between &lt; and &gt;, a
+    /// condition is the line of the script itself, and first come the persons with all their numbers
+    /// </summary>
+    /// <param name="source">The script, for its conditions</param>
+    public static string Tell(ScriptDefinition s, bool pt, IMarkNames names, string source)
+    {
+        var lines = source.Split('\n');
+        var into = new StringBuilder();
+        var named = new NamesOfTheScript(names, s);
+        string Words(string key, object?[] args)
+        {
+            if (!s.Texts.TryGetValue(key, out var pair)) return $"<{key}>"; // it stands in the texts file of the realm
+            var written = pt ? pair.Pt : pair.En;
+            return QuestMarks.Parse(written, []) is { } pieces ? QuestMarks.RenderPlain(pieces, named, args) : written;
+        }
+
+        string Case(ScriptText[] each, string[] cases) => $"({string.Join(" / ", each.Select((one, i) => $"[{cases[i]}] {Said(one)}"))})";
+        string Hunted(ScriptLevel level) => level.Words is { } words ? Said(words) : string.Join(pt ? " ou " : " or ", level.Monsters.Select(m => named.NameOf(MarkKind.Monster, m.ToString(CultureInfo.InvariantCulture))));
+        string Said(ScriptText t) => t.ByClass is { } classes ? Case(classes, ScriptCompiler.ClassNames)
+            : t.ByKingdom is { } kingdoms ? Case(kingdoms, ScriptCompiler.KingdomCases)
+            : Words(t.Key, [.. t.Args.Select(a => a.Text is { } inner ? Said(inner) : a.Levels is { } levels
+                ? "(" + string.Join(" / ", levels.Select(l => $"[{(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até {l.Max}" : $"to {l.Max}")}] {Hunted(l)}")) + ")" : a.Item is { } items ? string.Join("/", items.Distinct().Select(i => named.NameOf(MarkKind.Item, i.ToString(CultureInfo.InvariantCulture)))) : a.Words is { } words ? $"<{words.One}|{words.Many}>" : $"<{a.Name}>")]);
+        string Person(uint vnum) => names.NameOf(MarkKind.Npc, vnum.ToString(CultureInfo.InvariantCulture)) is { } called ? $"{vnum} ({called})" : $"{vnum}";
+        void Line(int deep, string text) => into.Append(' ', 2 * deep).Append(text).Append('\n');
+        string Asked(int line) => line >= 1 && line <= lines.Length ? lines[line - 1].Trim().TrimStart('}').TrimEnd('{').Trim() : "if";
+
+        void Acts(IEnumerable<Act> acts, int deep)
+        {
+            foreach (var act in acts)
+            {
+                switch (act)
+                {
+                    case SayAct say: Line(deep, Said(say.Text)); break;
+                    case PageAct: Line(deep, "---"); break;
+                    case GoAct go: Line(deep, $"({(pt ? "passo" : "step")} {s.Steps[go.Step].Name})"); break;
+                    case StopAct: Line(deep, pt ? "(fim da conversa)" : "(the talk ends)"); break;
+                    case AgainAct: Line(deep, pt ? "(pergunta outra vez)" : "(asks again)"); break;
+                    case IfAct branch:
+                        Line(deep, Asked(branch.Line) + ":");
+                        Acts(branch.Then, deep + 1);
+                        if (branch.Else is [IfAct]) Acts(branch.Else, deep);
+                        else if (branch.Else.Length > 0)
+                        {
+                            Line(deep, "else:");
+                            Acts(branch.Else, deep + 1);
+                        }
+
+                        break;
+                    case ChooseAct choose:
+                        foreach (var option in choose.Options)
+                        {
+                            Line(deep, $"> {Said(option.Text)}{(option.When is null ? "" : pt ? " (com uma condição)" : " (on a condition)")}");
+                            Acts(option.Then, deep + 1);
+                        }
+
+                        break;
+                    case PayAct pay:
+                        if (pay.Notice is { } notice) Line(deep, $"{(pt ? "aviso no mapa" : "notice on the map")}: {Said(notice)}");
+                        Otherwise(pay.Otherwise, deep);
+                        break;
+                    case OpenPathAct open: Otherwise(open.Otherwise, deep); break;
+                    case SetPathAct path: Otherwise(path.Otherwise, deep); break;
+                }
+            }
+        }
+
+        void Otherwise(Act[]? acts, int deep)
+        {
+            if (acts is not { Length: > 0 }) return;
+            Line(deep, "otherwise:");
+            Acts(acts, deep + 1);
+        }
+
+        void Event(string title, IEnumerable<Act>? acts)
+        {
+            if (acts is null) return;
+            var before = into.Length;
+            Line(1, title + ":");
+            var began = into.Length;
+            Acts(acts, 2);
+            if (into.Length == began) into.Length = before; // an event with no words
+        }
+
+        void One(string title, ScriptText? text)
+        {
+            if (text is not null) Line(1, $"{title}: {Said(text)}");
+        }
+
+        foreach (var (name, numbers) in s.Names)
+        {
+            if (!s.Persons.Contains(name)) continue;
+            Line(1, $"{name} = {string.Join(", ", numbers.Select(Person))}");
+        }
+
+        if (s.Texts.ContainsKey("counter")) Line(1, $"counter: {Words("counter", [])}");
+        One("full", s.Full);
+        One("busy", s.Busy);
+        One("level", s.TooLow);
+        One("daily", s.Rest);
+        Event("offer", s.Offer);
+        One("accept", s.Accept);
+        One("refuse", s.Refuse);
+        One("refused", s.Refused);
+        Event("on accept", s.Accepted);
+        foreach (var step in s.Steps)
+        {
+            Line(0, "");
+            Line(1, $"step {step.Name}");
+            foreach (var goal in step.Goals) Line(1, $"goal: {Words(goal.TextKey, [])}");
+            if (step.BackKey is { } back) Line(1, $"back: {Words(back, [])}");
+            if (s.Texts.ContainsKey($"letter.{step.Name}")) Line(1, $"letter: {Words($"letter.{step.Name}", [])}");
+            foreach (var (person, acts) in step.Talks) Event($"on talk {person}", acts);
+            Event("on done", step.Done);
+            Event("on path chosen", step.PathChosen);
+        }
+
+        return into.ToString();
+    }
+
+    /// <summary>The game's names and, without the realm's tables, the names of the script</summary>
+    private sealed class NamesOfTheScript(IMarkNames game, ScriptDefinition s) : IMarkNames
+    {
+        public string? NameOf(MarkKind kind, string arg) =>
+            game.NameOf(kind, arg) ?? (uint.TryParse(arg, NumberStyles.None, CultureInfo.InvariantCulture, out var vnum) ? s.Names.FirstOrDefault(n => n.Value.Contains(vnum)).Key : null);
+
+        public uint IdOf(MarkKind kind, string arg) => game.IdOf(kind, arg);
+    }
+
     /// <summary>The two commands: the exit code, or null when the command line holds neither</summary>
     public static async Task<int?> RunAsync(string[] args, TextWriter output, IMarkNames names, CancellationToken token)
     {
@@ -205,7 +334,8 @@ internal static class ScriptTools
             if (ContentFiles.Read(Path.GetDirectoryName(file)!, file, ScriptCompiler.MaxBytes, report) is not { } bytes) continue;
             if (describe >= 0)
             {
-                if (ScriptCompiler.Read(name, bytes, report) is { Script: { } script }) await output.WriteLineAsync(Describe(script, pt, names).AsMemory(), token);
+                if (ScriptCompiler.Read(name, bytes, report) is { Script: { } script })
+                    await output.WriteLineAsync((Describe(script, pt, names) + (args.Contains(TextsOption) ? "\n" + Tell(script, pt, names, ContentFiles.Decode(name, bytes, report) ?? "") : "")).AsMemory(), token);
                 continue;
             }
 

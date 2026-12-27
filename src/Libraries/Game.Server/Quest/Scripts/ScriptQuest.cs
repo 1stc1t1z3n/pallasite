@@ -470,6 +470,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         {
             args[i] = text.Args[i] switch
             {
+                { Number: { } number, Words: { } words } => number(this, run) == 1 ? words.One : words.Many,
                 { Number: { } number } => number(this, run),
                 { Item: { } each } => NameOf(MarkKind.Item, Mine(each)),
                 { Levels: { } levels } => Hunted(levels, run, language),

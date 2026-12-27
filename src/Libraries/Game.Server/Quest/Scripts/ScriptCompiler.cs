@@ -311,6 +311,7 @@ internal sealed partial class ScriptCompiler
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Rest = begin.Rest, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
+            Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
         foreach (var piece in _pieces.Where(p => !_called.Contains(p.Key))) Fault(piece.Value.Node.Head[0], "never_used", $"no line uses the piece '{piece.Key}', so nothing in it was checked.", warning: true);
@@ -734,7 +735,7 @@ internal sealed partial class ScriptCompiler
 
     private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "offer", "accept", "refuse", "refused", "on"];
     internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
-    private static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
+    internal static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 
     private void Start(Node start, StartParts into)
     {

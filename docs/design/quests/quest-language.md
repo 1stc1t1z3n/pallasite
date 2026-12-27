@@ -283,7 +283,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 
 - **`--check-quests <folder|file> [--data <folder>]`**: exists, learns scripts. `--text` gives the lines above, for a person and for the editor; JSON stays the default and has the stable codes (`unknown_name`, `text_too_long`, `dead_end`, `over_limit`). With `--data` it prints each number of the top of the file with the realm's name of it.
 - **`--format-quests <folder|file>`**: writes every script in the one form (four spaces, one space between words, one empty line between blocks). Comments stay. A script with a fault is not touched. `--join` also makes one text of the lines that one person says in a row. In CI, `--verify` only says which files are not in form.
-- **`--describe-quests <folder|file> [--language pt|en] [--data <folder>]`**: the summary.
+- **`--describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]`**: the summary; `--texts` adds the persons with their numbers and everything the player reads.
 
   ```
   The First Hunt (first_hunt)

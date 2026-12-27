@@ -8,7 +8,10 @@ After a change, check it, tidy it and read what it became:
 Pallasite.Game --check-quests data/quests --text --data data
 Pallasite.Game --format-quests data/quests
 Pallasite.Game --describe-quests data/quests --language pt
+Pallasite.Game --describe-quests data/quests/wolf_hunt.quest --texts --language pt --data data
 ```
+
+The last one is for reading a quest aloud: all its talks, letters and answers in one language, with the names of the game in them, and every number of each person. What changes while it is played stands between `<` and `>`.
 
 The check says the line, the column and what to do. A quest with a fault stops the start of the server, with all the faults at once. A change needs a restart.
 
@@ -67,8 +70,9 @@ The check says the line, the column and what to do. A quest with a fault stops t
 | | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
+| | `{left:wolves\|wolf\|wolves}` | One of two words: the first when the count is 1, the second for every other count, 0 too. It shows the word, not the number: `"{left:wolves\|Falta\|Faltam} {left:wolves} {left:wolves\|lobo\|lobos}." \| "{left:wolves} {left:wolves\|wolf\|wolves} to go."`. Also `{wolves\|...\|...}` and `{tries\|...\|...}` |
 | | `{tries}`, `{wait}` | A saved number, a named text |
-| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name |
+| | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name, which is for one: the check warns about "os {monster:wolf}" |
 
 **Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 

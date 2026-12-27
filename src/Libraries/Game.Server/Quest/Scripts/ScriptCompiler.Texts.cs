@@ -131,12 +131,22 @@ internal sealed partial class ScriptCompiler
         if (_texts.TryGetValue(key, out var there) && there != pair) throw new ScriptFault(pt, ContentCodes.DuplicateName, $"the key '{key}' is already another text's, on line {_keyAt[key].Line}.");
         _texts[key] = pair;
         _keyAt[key] = pt;
+        foreach (var at in new[] { pt, en })
+        {
+            if (PluralBeforeAName().Match(at.Text) is { Success: true } plural)
+                Fault(at, "plural", $"'{plural.Groups[1].Value}' stands before a name of the game, and those are for one. Write your own words: {{{plural.Groups[2].Value}|...}}.", warning: true);
+        }
+
         foreach (var mark in ptMarks.Except(enMarks)) Fault(en, "one_language", $"the English text does not have {mark}, which the Portuguese one has. Is it on purpose?", warning: true);
         foreach (var mark in enMarks.Except(ptMarks)) Fault(pt, "one_language", $"the Portuguese text does not have {mark}, which the English one has. Is it on purpose?", warning: true);
         _length[key] = (Shown(pt, ptTemplate, "Portuguese", text.Args, 0), Shown(en, enTemplate, "English", text.Args, 1));
         Room(text, use, pt, en);
         return text;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\p{L})(os|as|uns|umas|dos|das|nos|nas|aos|às|pelos|pelas|estes|estas|esses|essas|aqueles|aquelas|these|those|many|several)\s+\*?\{((?:monster|item|npc):[^}|]+)\}",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex PluralBeforeAName();
 
     /// <summary>The text must fit where it is shown; the fault stands where the text is written, or where it is used when it has a name</summary>
     private void Room(ScriptText text, TextUse use, Token pt, Token? en = null)
@@ -156,7 +166,7 @@ internal sealed partial class ScriptCompiler
         if (string.IsNullOrWhiteSpace(template)) throw new ScriptFault(at, ContentCodes.MissingField, $"the {language} text is empty.");
         var errors = new List<string>();
         if (QuestMarks.Parse(template, errors) is not { } pieces) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text: {errors[0]}");
-        var shown = QuestMarks.RenderPlain(pieces, NoNames.One, []);
+        var shown = QuestMarks.RenderPlain(pieces, NoNames.One, [.. args.Select((a, i) => a.Words is { } w ? $"{w.One} {w.Many}" : $"{{{i}}}")]);
         if (shown.IndexOfAny(['[', ']', ';', '|']) >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text has one of [ ] ; | which the client cannot show.");
         if (QuestTexts.NamesACommand(shown)) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text names a command. A player does everything through the interface.");
         if (SerializerExtensions.FirstUnwritable(shown) is var bad and >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text has the sign '{shown[bad]}', which the client cannot show.");
@@ -166,6 +176,8 @@ internal sealed partial class ScriptCompiler
             // a number counts as 3 letters, another text as what it is
             if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var i && i < args.Length && args[i].Text is { } inner)
                 length += Longest(inner) - 3;
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var c && c < args.Length && args[c].Words is { } choice)
+                length += Math.Max(choice.One.Length, choice.Many.Length) - 3;
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var l && l < args.Length && args[l].Levels is { } levels)
                 length += levels.Max(e => e.Words is { } words ? Longest(words) : e.Monsters.Length * (24 + 4)) - 3; // 24 letters for a name, 4 for " or "
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && args[n].Item is not null)
@@ -220,7 +232,9 @@ internal sealed partial class ScriptCompiler
             var colon = body.IndexOf(':', StringComparison.Ordinal);
             if (colon < 0)
             {
-                Place(body, ArgOf(at, body, token.Scope));
+                var split = body.IndexOf('|', StringComparison.Ordinal);
+                if (split < 0) Place(body, ArgOf(at, body, token.Scope));
+                else Choose(at, ArgOf(at with { Text = body[..split] }, body[..split], token.Scope), body[(split + 1)..]);
                 continue;
             }
 
@@ -250,7 +264,9 @@ internal sealed partial class ScriptCompiler
                 case "count": into.Append(Known(_goals, word, "goal").Goal.Count); break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
-                    Place(body, new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null));
+                    var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null);
+                    if (bar < 0) Place(body, left);
+                    else Choose(at, left, words[1..]);
                     break;
                 default: throw new ScriptFault(at, "unknown_name", $"'{{{kind}:...}}' is not a mark. There are item, monster, npc, key, count and left.");
             }
@@ -258,16 +274,25 @@ internal sealed partial class ScriptCompiler
 
         return (into.ToString(), names, marks);
 
-        void Place(string name, ScriptArg arg)
+        // one language may need a word for 1 where the other does not, so it is not looked for in both
+        void Choose(Token at, ScriptArg count, string words)
+        {
+            if (count.Number is null) throw new ScriptFault(at, ContentCodes.BadValue, "only a number chooses between two words: {left:wolves|wolf|wolves}.");
+            if (words.Split('|') is not [{ Length: > 0 and <= QuestMarks.MaxWords } one, { Length: > 0 and <= QuestMarks.MaxWords } many])
+                throw new ScriptFault(at, ContentCodes.BadValue, $"after the count come two words, for 1 and for all others: {{left:wolves|wolf|wolves}}. Each has 1 to {QuestMarks.MaxWords} letters.");
+            Place(at.Text, count with { Words = (one, many) }, both: false);
+        }
+
+        void Place(string name, ScriptArg arg, bool both = true)
         {
             var index = args.FindIndex(a => a.Name == name);
             if (index < 0)
             {
                 index = args.Count;
-                args.Add((name, arg));
+                args.Add((name, arg with { Name = name }));
             }
 
-            names.Add(name);
+            if (both) names.Add(name);
             into.Append('{').Append(index).Append('}');
         }
     }
