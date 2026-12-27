@@ -194,6 +194,7 @@ The short name in the Source column is a link to the page.
 | The two special places | slots 7 and 8, equal: the first if it is empty, otherwise the second; a third item swaps with the second; only the special type with the special mark is worn | no public source | `S/PlayerUtils/Equipment.cs`, `S/World/Entities/PlayerEntity.Special.cs` | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Skill Reset Document (71003, 39009) | one chosen skill is forgotten, at most 17 points come back, book levels are lost; any rank; the next Master at 17 is certain after it and not after the paid reset | [reset], [resetpt], [resetde], [oldlady] | the same, in a window with two questions; class skills that points raise only, no lowest level, no wait, the Master goes to the first skill at 17, once (no public source); `S/World/Entities/PlayerEntity.SkillReset.cs`, `docs/design/skill-reset-document.md` | `E2E/SkillResetDocumentTests` | CONFIRMED |
 | Bravery Cape (70038, 39006, 70057, 76007) | pulls the idle monsters around; bosses come, metin stones and those already fighting do not; one spent for each use, no wait; not in a safe zone | no public source | the same, within 50 m and each with 80 %; `S/World/Entities/PlayerEntity.BraveryCape.cs`, `docs/design/bravery-cape.md` | `E2E/BraveryCapeTests` | TESTED |
 | Hair dyes: the wait and the end of a dye | a dye again only 3 levels later; a dye ends with the bleach or when a hair style is put on | [dye] | the same; `S/World/Entities/PlayerEntity.HairDye.cs`, `docs/design/hair-dye.md` | `E2E/HairDyeTests` | CONFIRMED |
 | Hair dyes (70201 to 70206): the rest | one spent for each use, no lowest level; the bleach ends the wait; refused with a hair style worn | no public source | the same | `E2E/HairDyeTests` | TESTED |
@@ -398,6 +399,10 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
 [horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
 [dye]: https://en-wiki.metin2.gameforge.com/index.php/White_Hair_Dye
+[reset]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Reset_Document
+[resetpt]: https://pt-wiki.metin2.gameforge.com/index.php/Pergaminho_da_Habilidade
+[resetde]: https://de-wiki.metin2.gameforge.com/index.php/Fertigkeit-Neuverteilung
+[oldlady]: https://de-wiki.metin2.gameforge.com/index.php/Fertigkeiten_zur%C3%BCcksetzen
 [fishing]: https://en-wiki.metin2.gameforge.com/index.php/Fishing
 [mining]: https://en-wiki.metin2.gameforge.com/index.php/Mining
 [biologist]: https://en-wiki.metin2.gameforge.com/index.php/Biologist_Quests
