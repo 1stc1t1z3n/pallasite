@@ -359,6 +359,85 @@ public sealed class QuestScriptTests
         s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count).Should().Be(1, "the last claw was not taken");
     }
 
+    /// <summary>A payment on the way is made once a round: the talk after it does not pay again, a new day does</summary>
+    [Fact]
+    public async Task ADailyQuest_PaysOnTheWayAgain_InANewRoundAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("    level 5\n", "    level 5\n    daily \"Volta amanhã.\" | \"Come back tomorrow.\"\n", StringComparison.Ordinal)
+                    .Replace("        if not done {\n", "        pay early {\n            yang 100\n        }\n        if not done {\n", StringComparison.Ordinal),
+            },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        var state = s.Of(Id).State;
+        var gold = s.Player.Player.Gold;
+
+        for (var round = 1; round <= 2; round++)
+        {
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain("qualquer portão");
+            await s.Bot.AnswerQuestAsync(0, ct);
+            await s.WaitAsync(Id, "gather");
+            state.GetFlag("claws").Should().Be(0);
+            for (var talk = 0; talk < 2; talk++)
+            {
+                (await s.TalkAsync(s.Guard)).Text.Should().Contain("Falta 2");
+                await s.Bot.ContinueQuestAsync(ct);
+                s.Player.Player.Gold.Should().Be(gold + 100, "once in the round");
+            }
+
+            await server.OnTheTickAsync(() => state.SetFlag("claws", 2));
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain("Está pago.");
+            await s.Bot.ContinueQuestAsync(ct);
+            state.Name.Should().Be("rest");
+            s.Player.Player.Gold.Should().Be(gold += 800);
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain("Volta amanhã.");
+            await s.Bot.ContinueQuestAsync(ct);
+            await server.OnTheTickAsync(() => state.SetFlag("day", s.Player.QuestDay - 1)); // the next day
+        }
+    }
+
+    /// <summary>Two goals of one step want the same item: the question splits what he has between them, and one yes gives both what it said</summary>
+    [Fact]
+    public async Task TwoGoalsForOneItem_ShareWhatHeBringsAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("\"Garras\" | \"Claws\"\n", "\"Garras\" | \"Claws\"\n    goal more: bring 3 claw to keeper \"Mais garras\" | \"More claws\"\n", StringComparison.Ordinal),
+            },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetName("gather"));
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 4);
+
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain(": 2", Exactly.Twice()).And.NotContain(": 3").And.NotContain(": 4");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Falta 0", "the talk goes on: nothing was too late");
+
+        (s.Of(Id).State.GetFlag("claws"), s.Of(Id).State.GetFlag("more")).Should().Be((2, 2));
+        s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw);
+    }
+
     /// <summary>Two quests want the same item from him: the person asks which, and the one he chose answers in that window, with no page in between that closes it</summary>
     [Fact]
     public async Task AnItemThatTwoQuestsAskFor_AMenuChooses_AndTheQuestAnswersInItsWindowAsync()

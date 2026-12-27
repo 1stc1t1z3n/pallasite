@@ -57,6 +57,7 @@ Section: `Game:Skills`
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
 |`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
 |`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
+|`MiningGuideId`|`uint`|`50600`|`false`|`50600`|The Mining Guide, the only book of the Mining skill. 0: none|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
@@ -263,7 +264,7 @@ Section: `Game:Battle`
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`ManaBurnPercent`|`int`|`100`|`false`|`50`|the mana burn bonus: when it fires, this percent of the damage of the hit is taken from the SP of a player. Our own choice. Cannot be negative|
 |`MonsterEffectChancePercent`|`int`|`100`|`false`|`50`|percent of the monster table's chances (slow, poison, stun, critical, piercing, SP drain) a monster's plain hit has; at 100 the value of the table is the percent of the hits. Our own choice. 0: none. Between 0 and 1000|
-|`MonsterSpDrainPercent`|`int`|`100`|`false`|`50`|when a monster drains SP, this percent of the damage of the hit is taken from the SP of the player. Our own choice. Cannot be negative|
+|`MonsterSpDrainPercent`|`int`|`0`|`false`|`100`|above 0, the plain hit of a monster with SP drain also takes this percent of its damage from the SP of the player. Our own addition, off by default. The other drain (each hit a player lands on such a monster costs him the table's value in SP) is always on. Cannot be negative|
 |`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
@@ -555,7 +556,10 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
 |`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `deliver`) of its step asks for|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
-|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give as an amount|
+|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses is paid up to it|
+|`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience in one reward of a quest from a file (a file holds 1 to 50)|
+|`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, all its payments together|
+|`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file may give, all its payments together|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
 |`Game:Quests:Limits:MaxItemsPerReward`|`int`|`6`|`false`|`6`|The most items in one reward of a quest from a file|

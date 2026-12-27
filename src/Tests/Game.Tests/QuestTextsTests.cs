@@ -285,7 +285,7 @@ public class QuestTextsTests
             }
         }
 
-        checkedKeys.Should().BeGreaterThan(50);
+        checkedKeys.Should().BeGreaterThan(10, "the quests that are not scripts: the arguments of a script are put there by its compiler");
     }
 
     [Theory]

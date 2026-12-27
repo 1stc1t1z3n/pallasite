@@ -3,7 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
@@ -297,6 +300,17 @@ public sealed class MarriageWeddingTests
         await c.EngageAsync(ct);
         await c.ArriveAsync(ct);
         await using var first = await AttendingAsync(server, c, "Conviva1", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var service = server.Services.GetRequiredService<MarriageService>();
+            var hidden = (PlayerEntity)server.Player("Cheio1");
+            var asker = (PlayerEntity)server.Player("Noivo1");
+            service.OpenWeddings(asker).Should().ContainSingle();
+            hidden.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true);
+            service.OpenWeddings(asker).Should().BeEmpty("one of the two is hidden from who asks");
+            hidden.EndStealth();
+        });
 
         var (late, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
         await using var _late = late;

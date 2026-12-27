@@ -23,7 +23,8 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 {
-    private const byte USE_SCROLL = 1, USE_ABILITY_UP = 7, USE_AFFECT = 8; // the item_proto use subtypes
+    private const byte USE_SCROLL = 1, USE_AFFECT = 8; // the item_proto use subtypes
+    internal const byte USE_ABILITY_UP = 7;
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
@@ -46,11 +47,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
     private readonly Alchemist.AlchemistService? _alchemist;
+    private readonly Brewing.BrewingService? _brewing;
 
     public ItemUseHandler(IItemManager itemManager, ILogger<ItemUseHandler> logger, IOptions<GameOptions> gameOptions,
-        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null, Alchemist.AlchemistService? alchemist = null)
+        SpecialItemGroups? boxes = null, Fishing.FishingService? fishing = null, Alchemist.AlchemistService? alchemist = null,
+        Brewing.BrewingService? brewing = null)
     {
         _alchemist = alchemist;
+        _brewing = brewing;
         _boxes = boxes;
         _fishing = fishing;
         _itemManager = itemManager;
@@ -290,7 +294,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     var experience = entity.Player.Experience;
                     skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
-                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0); // a Combo book carries its own, in percent
+                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0, // a Combo book carries its own, in percent
+                        guide: support is { Skill: ESkill.MINING });
                     spent = experience - entity.Player.Experience;
                     var delay = entity.Random.Next(_skillsOptions.SkillBookDelayMin,
                         _skillsOptions.SkillBookDelayMax + 1);
@@ -324,9 +329,16 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             }
 
             var (value, duration) = (itemProto.Values[2], itemProto.Values[3]);
-            await user.UseOneAsync(item,
-                [.. user.AffectsToSave(), new AffectData(type, (byte)applyOn, value, 0, Math.Max(0, duration), 0)]);
-            user.AddAffect(type, applyOn, value, 0, duration, 0, evenIfZero: true);
+            await user.UseForAffectAsync(item,
+                [.. user.AffectsToSave(), new AffectData(type, (byte)applyOn, value, 0, Math.Max(0, duration), 0)],
+                () => user.AddAffect(type, applyOn, value, 0, duration, 0, evenIfZero: true));
+        }
+        else if (_brewing is { } cellar && cellar.IsDrink(itemProto) && player is PlayerEntity sipper)
+        {
+            // what the realm brews (docs/design/potion-brewing.md): the item table's level, then the instant ones as any instant potion
+            if (!Brewing.BrewingService.OldEnough(sipper, itemProto)) return;
+            if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY) await DrinkAsync(sipper, item, itemProto);
+            else await cellar.DrinkLastingAsync(sipper, item, itemProto);
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_ABILITY_UP && player is PlayerEntity drinker &&
                  ((EApplyType)itemProto.Values[0] is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED ||
@@ -342,12 +354,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 _ => (ItemEffects.AbilityUpAffectBase + (uint)applyOn, (EAffectFlags)0), // food and drink: strength, dexterity, the grades
             };
             var (duration, value) = (itemProto.Values[1], itemProto.Values[2]);
-            await drinker.UseOneAsync(item,
+            await drinker.UseForAffectAsync(item,
             [
                 .. drinker.AffectsToSave().Where(a => a.Type != type || a.ApplyOn != (byte)applyOn),
                 new AffectData(type, (byte)applyOn, value, (uint)flag, Math.Max(0, duration), 0)
-            ]);
-            drinker.AddAffect(type, applyOn, value, (uint)flag, duration, 0);
+            ], () => drinker.AddAffect(type, applyOn, value, (uint)flag, duration, 0));
         }
         else if (HorseRules.IsSeal(itemProto.Id) && player is PlayerEntity caller)
         {
@@ -428,6 +439,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var item = proto.Id;
         return item - _skillsOptions.LeadershipBookStartId < 3 ? (ESkill.LEADERSHIP, item - _skillsOptions.LeadershipBookStartId) // below the first wraps to a big number
             : item - _skillsOptions.ComboBookStartId < 3 ? (ESkill.COMBO, item - _skillsOptions.ComboBookStartId)
+            : item != 0 && item == _skillsOptions.MiningGuideId ? (ESkill.MINING, 0u)
             : null;
     }
 

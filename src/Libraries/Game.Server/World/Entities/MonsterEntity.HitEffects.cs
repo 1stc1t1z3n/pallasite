@@ -1,3 +1,4 @@
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Skills;
 
@@ -29,5 +30,14 @@ public partial class MonsterEntity
     {
         PlayerSkills.Afflict(this, victim, EffectChance(PoisonColumn), EffectChance(StunColumn), EffectChance(SlowColumn), _effects.Skills);
         PlayerEntity.BurnMana(this, victim, dealt, Scaled(Proto.DrainSp), _effects.Battle.MonsterSpDrainPercent);
+    }
+
+    /// <summary>A monster of the table with SP drain: each hit a player lands on it costs him that much SP, down to none (no draw, no setting)</summary>
+    internal void DrainSpiritOf(PlayerEntity attacker)
+    {
+        var taken = Math.Min(attacker.Mana, Proto.DrainSp);
+        if (taken <= 0) return;
+        attacker.Mana -= taken;
+        attacker.SendPointChange(EPoint.SP, (int)-taken);
     }
 }

@@ -49,7 +49,14 @@ internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(L
 /// <c>finish</c> (<paramref name="Mark"/> null) and <c>pay</c>: what is given and what is saved with it, in one write unit. <paramref name="Go"/> is the step a
 /// <c>pay</c> goes to, or -1
 /// </summary>
-internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line);
+internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line)
+{
+    /// <summary>What is added to the numbers of the server, in the unit of the payment</summary>
+    public (string Number, int By)[] Adds { get; init; } = [];
+
+    /// <summary>What the players of the map read when it was paid, each in his language</summary>
+    public ScriptText? Notice { get; init; }
+}
 
 internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel }
 
@@ -59,6 +66,18 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
 {
     /// <summary>What is to be worn: one number, or one for each class and path (<see cref="ScriptArg.Item"/>)</summary>
     public uint[] Worn { get; init; } = [];
+
+    /// <summary>For a hunt whose monsters the level chooses: the entries, rising, the last with a <c>Max</c> of 0. The first monster of each is no other entry's</summary>
+    public (int Max, uint[] Monsters)[] Levels { get; init; } = [];
+
+    /// <summary>The monsters that count for a player whose entry was saved as <paramref name="kind"/>; by his level when that is none of them. It allocates nothing</summary>
+    public uint[] Wanted(int kind, int level)
+    {
+        if (Levels.Length == 0) return Monsters;
+        foreach (var entry in Levels) if (entry.Monsters[0] == (uint)kind) return entry.Monsters;
+        foreach (var entry in Levels) if (entry.Max == 0 || level <= entry.Max) return entry.Monsters;
+        return [];
+    }
 
     /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
     public int Party { get; init; }
@@ -94,6 +113,10 @@ internal sealed class ScriptStep
 /// <summary>A saved variable, for the texts and the checks</summary>
 internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words);
 
+/// <summary>A number of the whole server, or of a kingdom when its name ends in <c>{kingdom}</c> (<see cref="ServerFlags"/>)</summary>
+/// <param name="Shared">Another quest may add to it too, when both say so</param>
+internal sealed record ScriptServerNumber(string Number, bool Shared);
+
 /// <summary>A quest compiled from <c>&lt;id&gt;.quest</c>: made once at the start, shared by every player, never changed</summary>
 internal sealed class ScriptDefinition
 {
@@ -119,6 +142,13 @@ internal sealed class ScriptDefinition
     public required ScriptText? Accept { get; init; }
     public required ScriptText? Refuse { get; init; }
     public required ScriptText? Refused { get; init; }
+
+    /// <summary>What a daily quest answers when it was done today; null: the quest is done once</summary>
+    public required ScriptText? Rest { get; init; }
+
+    /// <summary>By their names in the script</summary>
+    public required IReadOnlyDictionary<string, ScriptServerNumber> ServerNumbers { get; init; }
+
     public required ScriptText? Full { get; init; }
     public required ScriptText? Busy { get; init; }
     public required ScriptStep[] Steps { get; init; }

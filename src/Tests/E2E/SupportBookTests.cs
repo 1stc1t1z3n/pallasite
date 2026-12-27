@@ -14,7 +14,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The books of the Leadership and the Combo: who reads which, what a read costs and gives, and the longer attack chain</summary>
+/// <summary>The books of the Leadership, the Combo and the Mining: who reads which, what a read costs and gives, and the longer attack chain</summary>
 public sealed class SupportBookTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
@@ -22,7 +22,7 @@ public sealed class SupportBookTests
     private static string Row(int id, string name, int max) =>
         $"{id}\t{name}\t0\t1\t{max}\t0\tNONE\t0\t0\t0\t0\t0\t0\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0";
 
-    private static TestServer NewServer() => new() { SkillRows = [Row(121, "Leadership", 40), Row(122, "Combo", 2)] };
+    private static TestServer NewServer() => new() { SkillRows = [Row(121, "Leadership", 40), Row(122, "Combo", 2), Row(124, "Mining", 40)] };
 
     private static async Task<(HeadlessClient Bot, PlayerEntity Player)> EnterAsync(TestServer server, string name, CancellationToken ct)
     {
@@ -43,7 +43,7 @@ public sealed class SupportBookTests
     {
         await server.OnTheTickAsync(() =>
         {
-            foreach (var id in new[] { ESkill.LEADERSHIP, ESkill.COMBO })
+            foreach (var id in new[] { ESkill.LEADERSHIP, ESkill.COMBO, ESkill.MINING })
             {
                 if (player.Skills[id] is Pallasite.API.Game.Skills.Skill skill) skill.NextReadTime = 0; // the wait is its own test
             }
@@ -193,6 +193,57 @@ public sealed class SupportBookTests
         await server.OnTheTickAsync(() => player.Random = new LowRandom());
         (await ReadFailingAsync(server, bot, player, WeiLiaoZi, ct)).Should().BeTrue();
         Level(player, ESkill.LEADERSHIP).Should().Be(30);
+    }
+
+    [Fact]
+    public async Task TheMiningGuide_GivesOneLevelASuccess_AndTakesNoExperienceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, player) = await EnterAsync(server, "Mineiro", ct);
+        await using var _ = bot;
+        const uint Guide = TestServer.MiningGuide;
+        Task RollAsync(int roll) => server.OnTheTickAsync(() => player.Random = new FixedRandom(roll));
+        await server.OnTheTickAsync(() => player.Player.Level = 3); // below the test table's last level, where no experience is asked for
+
+        // half the time, from level 0
+        await RollAsync(51);
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
+        Level(player, ESkill.MINING).Should().Be(1);
+        player.Player.Experience.Should().Be(100_000, "it is asked for, not taken");
+
+        await RollAsync(50);
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.BookFailed, ct, sure: false)).Should().BeFalse("ReadAsync only waits for a success");
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Any(i => i.ItemId == Guide)), "the guide is used up", ct);
+        Level(player, ESkill.MINING).Should().Be(1);
+
+        // three in four with the reading scroll
+        await RollAsync(26);
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.Learned, ct)).Should().BeTrue();
+        Level(player, ESkill.MINING).Should().Be(2);
+
+        // past M1 still one level a success, not a count of reads
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.MINING, (ESkillLevel)25));
+        await RollAsync(51);
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
+        Level(player, ESkill.MINING).Should().Be(27);
+
+        await server.OnTheTickAsync(() => player.Player.Experience = 19_999);
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.NotEnoughExperience, ct)).Should().BeFalse();
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Experience = 100_000;
+            player.Skills.SetLevel(ESkill.MINING, ESkillLevel.PERFECT_MASTER_P);
+        });
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.CannotLearn, ct)).Should().BeFalse("forty is the most");
+    }
+
+    private sealed class FixedRandom(int roll) : Random
+    {
+        public override int Next(int minValue, int maxValue) => Math.Clamp(roll, minValue, maxValue - 1);
     }
 
     private sealed class LowRandom : Random

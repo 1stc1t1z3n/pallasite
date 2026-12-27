@@ -51,6 +51,29 @@ public sealed class QuestDefinitionChecksTests
         Check(Definition("\"yang\": 10", drops), items, ordinary: new HashSet<uint> { 27001 }).Faults.Should().BeEmpty();
     }
 
+    /// <summary>A reward has a limit for the part of the experience, and a daily quest lower ones for the yang and for that part</summary>
+    [Theory]
+    [InlineData("\"yang\": 20000", true, null)]
+    [InlineData("\"yang\": 20001", true, "20001 yang; Game:Quests:Limits:MaxYangDaily is 20000")]
+    [InlineData("\"yang\": 20001", false, null)]
+    [InlineData("\"xp\": { \"percentOfMissing\": 10 }", true, null)]
+    [InlineData("\"xp\": { \"percentOfMissing\": 11 }", true, "11 % of the missing experience; Game:Quests:Limits:MaxExperiencePercentDaily is 10")]
+    [InlineData("\"xp\": { \"percentOfMissing\": 50 }", false, null)]
+    public void ADailyQuest_HasLowerLimits(string reward, bool daily, string? fault)
+    {
+        var json = Definition(reward);
+        if (daily) json = json.Replace("\"start\": {", "\"start\": { \"repeat\": \"daily\", \"rest\": \"t\",", StringComparison.Ordinal);
+
+        var faults = Check(json, new Items()).Faults;
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
+    [Fact]
+    public void ThePartOfTheExperience_IsHeldToItsOption() =>
+        Check(Definition("\"xp\": { \"percentOfMissing\": 31 }"), new Items(), new QuestLimits { MaxExperiencePercent = 30 }).Faults.Should().ContainSingle().Which.Message.Should().Contain("MaxExperiencePercent is 30");
+
     /// <summary>Above 25 % (a setting) a drop needs a hand-over of its step that asks for it: that is what ends it</summary>
     [Theory]
     [InlineData(25, false, 25, true)]

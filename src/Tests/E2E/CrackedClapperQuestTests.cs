@@ -216,11 +216,12 @@ public sealed class CrackedClapperQuestTests
         s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
     }
 
-    /// <summary>The question stays open and he walks away, or the claws leave the bag: his yes takes nothing</summary>
+    /// <summary>The question stays open and he walks away, the claws leave the bag, or another window holds them: his yes takes nothing</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AYesThatComesTooLate_TakesNothingAsync(bool walks)
+    [InlineData("walks")]
+    [InlineData("gone")]
+    [InlineData("held")]
+    public async Task AYesThatComesTooLate_TakesNothingAsync(string what)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
@@ -231,14 +232,16 @@ public sealed class CrackedClapperQuestTests
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 5);
         await TalkAsync(s, "Queres entregar-mo?", ct);
 
-        if (walks) await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + 5_000, s.Player.PositionY));
-        else await server.OnTheTickAsync(async () => await s.Player.TakeItemAsync(s.Player.Inventory.Items.Single(i => i.ItemId == TestServer.QuestClaw), 5));
+        var claws = s.Player.Inventory.Items.Single(i => i.ItemId == TestServer.QuestClaw);
+        if (what == "walks") await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + 5_000, s.Player.PositionY));
+        else if (what == "held") await server.OnTheTickAsync(() => s.Player.Bag.Mark(claws));
+        else await server.OnTheTickAsync(async () => await s.Player.TakeItemAsync(claws, 5));
         await s.Bot.AnswerQuestAsync(0, ct);
         await s.Bot.ReadQuestAsync(Timeout, ct);
 
         s.Quest.State.Name.Should().Be("gather");
         s.Quest.State.GetFlag("claws").Should().Be(0);
-        Claws(s.Player).Should().Be(walks ? 5 : 0);
+        Claws(s.Player).Should().Be(what == "gone" ? 0 : 5);
     }
 
     [Fact]
