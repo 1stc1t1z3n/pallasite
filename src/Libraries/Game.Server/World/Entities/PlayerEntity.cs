@@ -646,7 +646,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>Equipment bonus plus affect bonus for one apply type</summary>
-    internal int GetBonus(EApplyType applyOn) => _equipmentBonus[(byte)applyOn] + GetAffectBonus(applyOn);
+    internal int GetBonus(EApplyType applyOn) => _equipmentBonus[(byte)applyOn] +
+        (applyOn == EApplyType.MALL_EXP_BONUS ? TimedExperienceBonus() : GetAffectBonus(applyOn));
+
+    /// <summary>The timed experience bonuses as they count: cut to the limit when read, so the sum kept stays true (docs/design/experience-fish.md)</summary>
+    private int TimedExperienceBonus()
+    {
+        var sum = GetAffectBonus(EApplyType.MALL_EXP_BONUS);
+        if (sum <= _rates.TimedExpBonusCap) return sum;
+        var largest = 0;
+        foreach (var affect in _activeAffects)
+        {
+            if (affect.ApplyOn == EApplyType.MALL_EXP_BONUS) largest = Math.Max(largest, affect.Value);
+        }
+
+        return Math.Min(sum, Math.Max(_rates.TimedExpBonusCap, largest));
+    }
 
     /// <summary>
     /// Full recalculation of <see cref="_equipmentBonus"/> from what is worn now, then of the

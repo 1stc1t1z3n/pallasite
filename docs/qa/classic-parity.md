@@ -194,6 +194,8 @@ The short name in the Source column is a link to the page.
 | The two special places | slots 7 and 8, equal: the first if it is empty, otherwise the second; a third item swaps with the second; only the special type with the special mark is worn | no public source | `S/PlayerUtils/Equipment.cs`, `S/World/Entities/PlayerEntity.Special.cs` | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Two special items that exclude each other | the same item twice, or two of one kind, is refused with a message | no public source | the same; the kinds are lists in `Game:Special:Kinds` (none by default) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Putting on a special item | refused within 1.5 s of the own last attack or skill, and while transformed; taking off is allowed | no public source | the same (`Game:Special:PutOnAfterAttackMs`) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
+| Grilled Sweetfish and Goldfish | +10 % and +50 % experience for 30 minutes, one fish at a time | [fishing], [goldfish] | the same; beside the 30-minute ring or potion, added to it; `docs/design/experience-fish.md` | `E2E/ExperienceFishTests` | CONFIRMED |
+| Timed experience bonuses together | +100 % at most (no public source); one that alone gives more keeps its own (our choice: [combination] lists a +150 % potion) | no public source | `Game:Rates:TimedExpBonusCap`; worn items are not counted; `docs/design/experience-fish.md` | `E2E/ExperienceFishTests` | TESTED |
 | Skill Reset Document (71003, 39009) | one chosen skill is forgotten, at most 17 points come back, book levels are lost; any rank; the next Master at 17 is certain after it and not after the paid reset | [reset], [resetpt], [resetde], [oldlady] | the same, in a window with two questions; class skills that points raise only, no lowest level, no wait, the Master goes to the first skill at 17, once (no public source); `S/World/Entities/PlayerEntity.SkillReset.cs`, `docs/design/skill-reset-document.md` | `E2E/SkillResetDocumentTests` | CONFIRMED |
 | Bravery Cape (70038, 39006, 70057, 76007) | pulls the idle monsters around; bosses come, metin stones and those already fighting do not; one spent for each use, no wait; not in a safe zone | no public source | the same, within 50 m and each with 80 %; `S/World/Entities/PlayerEntity.BraveryCape.cs`, `docs/design/bravery-cape.md` | `E2E/BraveryCapeTests` | TESTED |
 | Hair dyes: the wait and the end of a dye | a dye again only 3 levels later; a dye ends with the bleach or when a hair style is put on | [dye] | the same; `S/World/Entities/PlayerEntity.HairDye.cs`, `docs/design/hair-dye.md` | `E2E/HairDyeTests` | CONFIRMED |
@@ -400,6 +402,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
 [horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
+[goldfish]: https://en-wiki.metin2.gameforge.com/index.php/Grilled_Goldfish
 [dye]: https://en-wiki.metin2.gameforge.com/index.php/White_Hair_Dye
 [reset]: https://en-wiki.metin2.gameforge.com/index.php/Skill_Reset_Document
 [resetpt]: https://pt-wiki.metin2.gameforge.com/index.php/Pergaminho_da_Habilidade
@@ -417,3 +420,4 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [goldchest]: https://en-wiki.metin2.gameforge.com/index.php/Gold_Treasure_Chest
 [silverchest]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Treasure_Chest
 [goldkeyde]: https://de-wiki.metin2.gameforge.com/index.php/Goldener_Schl%C3%BCssel
+[combination]: https://en-wiki.metin2.gameforge.com/index.php/Combination_of_Buffing_Items

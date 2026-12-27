@@ -14,6 +14,9 @@ public partial class PlayerEntity
 {
     private const string MasterPromiseFlag = "master";
 
+    /// <summary>A reset is being written: the points it gave back cannot be spent before they are safe</summary>
+    internal bool SkillResetInFlight { get; private set; }
+
     private QuestState? ResetFlags => GetQuestInstance<SkillResetQuest>()?.Flags;
 
     /// <summary>
@@ -48,7 +51,8 @@ public partial class PlayerEntity
         }
 
         var (level, master, next, reads, points, promised) = (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired, 0, 0);
-        await UseOneAsync(document,
+        SkillResetInFlight = true;
+        var written = UseOneAsync(document,
             effect: () =>
             {
                 (level, master, next, reads) = (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired);
@@ -67,6 +71,15 @@ public partial class PlayerEntity
                 SetPoint(EPoint.SKILL, (uint)Math.Max(0, (int)GetPoint(EPoint.SKILL) - points));
                 skills.Send();
             });
+        try
+        {
+            await written;
+        }
+        finally
+        {
+            SkillResetInFlight = false;
+        }
+
         this.SendPoints();
     }
 }
