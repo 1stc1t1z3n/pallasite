@@ -17,3 +17,4 @@ Items 71003 and 39009, used from the bag. A window opens: one class skill is cho
 - Where the item table forbids it, the document cannot be traded, sold, dropped or put into a private shop; it can be stored.
 - At the last yes the document and the skill are looked at again; the document, the skill, the points and the promise are one write.
   Cancelling keeps the document.
+  While that write is under way no skill is raised with a point.

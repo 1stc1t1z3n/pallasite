@@ -19,7 +19,7 @@ public class SkillFormulaTests
     [InlineData("(1+2)*3", 9)]
     [InlineData("10-4-3", 3)]
     [InlineData("64/4/2", 8)]
-    [InlineData("2^3^2", 64)] // left associative, as the original
+    [InlineData("2^3^2", 64)] // left associative
     [InlineData("2^-1", 0.5)]
     [InlineData("-2^2", -4)]
     [InlineData("-(1+9*k)", -5.5)]
@@ -85,19 +85,26 @@ public class SkillFormulaTests
         value.Should().Be(1);
     }
 
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 0.05)]
-    [InlineData(20, 0.5)] // M1
-    [InlineData(30, 0.82)] // G1
-    [InlineData(40, 1.25)] // P
-    public void ClassSkillKFollowsPowerTable(int level, double expected)
+    // https://de-wiki.metin2.gameforge.com/index.php/Vorlage:Fähigkeitskonstante
+    // gives levels 1 to 19, M1 to M10, G1 to G10 and P; level 0 is a skill not learnt
+    [Fact]
+    public void ClassSkillKFollowsPowerTable()
     {
-        SkillFormula.ClassSkillK(level, 1).Should().BeApproximately(expected, 1e-9);
+        double[] page =
+        [
+            0,
+            0.05, 0.06, 0.08, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.32, 0.34, 0.36, 0.38, 0.40,
+            0.50, 0.52, 0.54, 0.56, 0.58, 0.60, 0.63, 0.66, 0.69, 0.72, // M1 to M10
+            0.82, 0.85, 0.88, 0.91, 0.94, 0.98, 1.02, 1.06, 1.10, 1.15, // G1 to G10
+            1.25, // P
+        ];
+
+        page.Should().HaveCount(41);
+        Enumerable.Range(0, page.Length).Select(level => SkillFormula.ClassSkillK(level, 1)).Should().Equal(page);
     }
 
-    // Formulas from the original skill_proto; expected values as the original server gives them
-    // (docs/qa/reference-client-validation.md), truncated to integers.
+    // Skill formulas in the shape of the skill table, with the whole number each gives at a skill level, rider level, STR
+    // and INT (no public source)
     [Theory]
     // Berserk (vnum 3) M1: ATT_SPEED, MOV_SPEED, duration, SP, cooldown
     [InlineData("50*k", 20, 0, 0, 0, 25)]
@@ -119,7 +126,7 @@ public class SkillFormulaTests
     [InlineData("(iq*0.3+5)*(2*k+0.5)/(k+1.5)", 20, 0, 0, 60, 17)]
     [InlineData("60+200*k", 20, 0, 0, 60, 160)]
     [InlineData("40+160*k", 20, 0, 0, 60, 120)]
-    public void MatchesOriginalServer(string formula, int skillLevel, int lv, int str, int iq, int expected)
+    public void SkillFormulasGiveTheseNumbers(string formula, int skillLevel, int lv, int str, int iq, int expected)
     {
         var vars = new SkillFormulaVariables { K = SkillFormula.ClassSkillK(skillLevel, 1), Lv = lv, Str = str, Iq = iq };
 

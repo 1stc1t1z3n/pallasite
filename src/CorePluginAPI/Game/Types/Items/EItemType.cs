@@ -13,6 +13,9 @@ public enum EItemType
     SKILLBOOK = 17,
     QUEST = 18,
     POLYMORPH = 19,
+    /// <summary>A chest that opens only with its key, dragged onto it; the two have the same first value</summary>
+    TREASURE_BOX = 20,
+    TREASURE_KEY = 21,
     PICK = 24,
     /// <summary>What carries its effect in its three fields: the energy crystal (docs/design/alchemist.md)</summary>
     BLEND = 27,

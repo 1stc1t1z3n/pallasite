@@ -1,4 +1,4 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -58,5 +58,37 @@ public sealed class ShopTests(TestServer server) : IClassFixture<TestServer>
 
         player.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
         player.GetPoint(EPoint.GOLD).Should().Be(100);
+    }
+
+    /// <summary>A sale whose price would take the seller to the yang limit is refused with a line, and the item stays</summary>
+    [Fact]
+    public async Task ASaleThatPassesTheYangLimit_IsRefused_AndTheItemStaysAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("rico", "Rico", ct);
+        await using var __ = bot;
+        var player = server.Player("Rico");
+        var key = await server.GiveItemAsync(player, TestServer.GoldKey, i => i.Count = 2); // it sells for yang
+        var shop = new Shop(server.Services.GetRequiredService<IItemManager>(),
+            server.Services.GetRequiredService<ILogger<ShopTests>>());
+        shop.AddItem(TestServer.Sword, 1, Price);
+        var keeper = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == keeper.Vid, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.GOLD, 1_999_999_900);
+            shop.Open(player, keeper.Vid);
+        });
+        await bot.WaitForAsync<ShopOpen>(o => o.Vid == keeper.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await server.OnTheTickAsync(() => _ = shop.SellAsync(player, (byte)key.Position));
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Shops.SellTooMuchYang.Format(player.Language),
+            HeadlessClient.DefaultTimeout, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            key.Count.Should().Be(2);
+            player.GetPoint(EPoint.GOLD).Should().Be(1_999_999_900);
+        });
     }
 }
