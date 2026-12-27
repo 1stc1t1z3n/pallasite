@@ -126,7 +126,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `server bells = "bell_{kingdom}"` | A number of the whole server, or of each kingdom. A prize adds to it; a quest cannot ask for it yet. When two quests add to the same one, both end the line with `shared` |
 | | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class. `text village = by kingdom { shinsoo "..." \| "..." ... else "..." \| "..." }`: one for each kingdom, and `else` for who has none |
-| | `saved tries number 0 to 9`, `saved warned yes or no`, `saved way one of force = 1, bait = 2`, `saved ready_at time` | What the quest remembers of the player: a number, a yes or no, one of some words, or a moment. Do not change the numbers later |
+| | `saved tries number 0 to 9`, `saved warned yes or no`, `saved way one of force = 1, bait = 2`, `saved ready_at time`, `saved paid yang` | What the quest remembers of the player: a number, a yes or no, one of some words, a moment, or yang that was taken from him. Do not change the numbers later |
 | | `counter`, `full`, `busy` and a text | The name of the count in the quest page; what he reads with a full bag, and when he walked away. **Leave `full` and `busy` out** when the server's own lines will do ("Não tens espaço para o que te quero dar.", "Acaba o que estás a fazer e fala comigo de novo."): a realm changes those once for all its quests, in the file `realm.json` that stands below this table |
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)`. What is given to it may be a text, `greet("..." \| "...")`, as long as fits where the piece shows it |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
@@ -136,6 +136,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
+| | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, or talks to him with them in the bag, all at once or not. The person asks, and takes them only on a yes. What is needed is taken, then the person says his `on talk` |
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
@@ -148,6 +149,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `limit until: 30 minutes { ... go late }` | The step lasts so long, also in `hours` and `days`, and the time goes on while the player is away. When it ends and a goal is not reached, the block happens: it must end in a `go` or a `finish`. Goals reached in time stay reached. `until` is a name of yours: `{left:until}` in a talk says how long there is |
 | | `letter "..." \| "..."` | What a click on the quest page says |
 | | `on talk captain { }`, `on done { }`, `on path chosen { }` | What happens then |
+| | `on counted wolves { }` | At each kill that counts for that hunt. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
 | In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
 | | `tell "..." \| "..."` | A text that nobody says |
 | | `choose { option "..." \| "..." { } }` | Two to five answers. `option ... if tries < 3 {` hides one. The last is what closing the window answers, so it changes nothing |
@@ -156,16 +158,18 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `set way to bait`, `add 1 to tries` | Changes what is remembered |
 | | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, and `set ready_at to now` for this one. The clock is the server's and goes on while the player is away |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
-| | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
-| | `pay helmet { }` | Pays in the middle, once ever (in a `daily` quest, once a round). It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, or do the `go` after the words |
+| | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
+| | `pay helmet { }` | Pays in the middle, once ever (in a `daily` quest, once a round). It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, and with `go hunt and talk` he reads it at once |
 | | `take 2 claw`, `take 500 yang` | Inside `finish`, `pay` or `together`, in a talk: takes it from the bag, together with what else stands there. If he lacks any of it, nothing is taken, nothing is given and the talk ends: he reads the `otherwise { }` that follows the block, or the server's own line. Say in the talk what will be taken before you take it |
 | | `together { }` | Takes something without giving a prize, as often as he comes: `take` and, with it, `set`, `add` and `go`. All of it happens or none |
+| | `take 500 yang into paid`, `give back paid` | The first, inside `together`, remembers what was taken in a `saved paid yang`, and `{paid}` says it. The second, inside `finish`, gives that back, once, whatever the price is by then. Nothing else sets it |
 | | `finish { } otherwise { }` | What happens when it cannot be paid. Without it he reads `full` or `busy` |
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
-| | `has helmet`, `has 3 claw` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
+| | `horse_level > 0` | The level of his horse, 0 when he has none |
+| | `has helmet`, `has 3 claw`, `has 500 yang` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
 | | `now < ready_at`, `now >= ready_at` | If a moment is still to come, or has come. One that was never set has come |
-| | `chance 30%` | True so many times in a hundred. Only in the `if` of an event, which is where it is rolled. Take first and roll after: put a `together { take ... }` before the `if`, so that nobody walks away from a bad roll with his things |
+| | `chance 30%` | True so many times in a hundred. Only in the `if` of an event, which is where it is rolled. Take first and roll after: put a `together { take ... }` before the `if`, so that nobody walks away from a bad roll with his things. **A roll that fails and changes nothing saves nothing**: he comes back and rolls again. For one try only, write it down before the `if`: `set rolled to yes`, and ask `if rolled` first |
 | | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
 | In a text | `{wolves}`, `{left:wolves}`, `{count:wolves}` | How many are done, are left, are asked for |
@@ -191,7 +195,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 }
 ```
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

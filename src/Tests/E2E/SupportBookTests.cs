@@ -59,7 +59,8 @@ public sealed class SupportBookTests
         for (var i = 0; i < 50 && !used; i++)
         {
             await server.OnTheTickAsync(() => used = !player.Inventory.Items.Contains(item));
-            if (answer != Texts.Skills.Learned && answer != Texts.Skills.BookRead) break;
+            // the line of a read goes out before the book leaves the bag (it goes with the commit): wait for that, on a failure too
+            if (answer != Texts.Skills.Learned && answer != Texts.Skills.BookRead && answer != Texts.Skills.BookFailed) break;
             if (!used) await Task.Delay(100, ct);
         }
 
@@ -214,8 +215,7 @@ public sealed class SupportBookTests
         player.Player.Experience.Should().Be(100_000, "it is asked for, not taken");
 
         await RollAsync(50);
-        (await ReadAsync(server, bot, player, Guide, Texts.Skills.BookFailed, ct, sure: false)).Should().BeFalse("ReadAsync only waits for a success");
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Any(i => i.ItemId == Guide)), "the guide is used up", ct);
+        (await ReadAsync(server, bot, player, Guide, Texts.Skills.BookFailed, ct, sure: false)).Should().BeTrue("a failed read uses the guide up too");
         Level(player, ESkill.MINING).Should().Be(1);
 
         // three in four with the reading scroll

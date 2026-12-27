@@ -394,6 +394,8 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 
 The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
 
+The test of the first horse is a quest, `quests/shipped/horse.quest`: the level, the monster, how many, the minutes, the price and the hours of the wait stand there and no longer here (`FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are not read, and the start says so when one is set). To change them, copy the file to `quests/horse.quest` and change the copy ([Writing a quest](../Guides/writing-quests.md)). A realm that gave the Stable Boy another number (`StableBoyVnum`) writes it there too. In `Game:Quests:Off`, `horse` is this test and `stable` is the ticket and the revival.
+
 |Name|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
 |`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
@@ -405,12 +407,6 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|
 |`TicketPrice`|`int`|`2000`|`false`|`Game:Horse:TicketPrice=2000`|yang for one ticket|
 |`TicketSeconds`|`int`|`600`|`false`|`Game:Horse:TicketSeconds=600`|seconds a ticket lasts from the hire|
-|`FirstLevel`|`int`|`25`|`false`|`Game:Horse:FirstLevel=25`|the character level from which the Stable Boy offers the test of the first horse|
-|`FirstTestMonster`|`uint`|`503`|`false`|`Game:Horse:FirstTestMonster=503`|the monster of the test (Savage Archer); only the player's own kills count, a party member's do not|
-|`FirstTestKills`|`int`|`20`|`false`|`Game:Horse:FirstTestKills=20`|kills of that monster the test asks for|
-|`FirstTestMinutes`|`int`|`30`|`false`|`Game:Horse:FirstTestMinutes=30`|minutes to do them in, counted from the start of the test (a saved time, a logout does not stop it)|
-|`FirstPrice`|`int`|`100000`|`false`|`Game:Horse:FirstPrice=100000`|yang taken when the test is passed and the seal is ordered; there is no medal|
-|`SealHours`|`int`|`24`|`false`|`Game:Horse:SealHours=24`|hours the Stable Boy needs to make the seal; ready or not, the seal waits for room in the bag|
 |`NameItem`|`uint`|`39034`|`false`|`Game:Horse:NameItem=39034`|the item that names the horse (Horse Sugar); a number that is not in the item table is logged at the start|
 |`NameDays`|`int`|`30`|`false`|`Game:Horse:NameDays=30`|real days a name lasts, 1 to 365; a new name costs another item and starts them again|
 |`MedalItem`|`uint`|`50050`|`false`|`Game:Horse:MedalItem=50050`|the Horse Medal the steps of the horse's levels look for and take (`horse_tests.json`)|

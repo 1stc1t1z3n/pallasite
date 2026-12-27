@@ -29,7 +29,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []).Concat(step.Limit?.Then ?? []));
+    private static IEnumerable<Act> EventsOf(ScriptStep step) => All(step.Talks.Values.SelectMany(a => a).Concat(step.Done ?? []).Concat(step.PathChosen ?? []).Concat(step.Limit?.Then ?? []).Concat(step.Counted.Values.SelectMany(a => a)));
 
     private static IEnumerable<int> Goes(IEnumerable<Act> acts) => acts.Select(a => a switch { GoAct g => g.Step, PayAct p => p.Go, _ => -1 }).Where(s => s >= 0);
 
@@ -85,6 +85,7 @@ internal sealed partial class ScriptCompiler
         {
             foreach (var (person, _) in step.Talks) TooFar(Way(step.Index, person, 0, ways), step, $"on talk {person}");
             if (step.Done is not null) TooFar(Way(step.Index, "", 0, ways), step, "on done");
+            foreach (var (goal, said) in step.Counted) TooFar(Way(said, null, 0, ways), step, $"on counted {goal}");
             if (step.Limit is { } limit) TooFar(Way(limit.Then, null, 0, ways), step, "limit");
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }
@@ -118,7 +119,7 @@ internal sealed partial class ScriptCompiler
                 ChooseAct c => c.Options.Length == 0 ? 0 : c.Options.Max(o => Way(o.Then, person, entered, known)),
                 OpenPathAct o => Way(o.Otherwise, person, entered, known),
                 SetPathAct s => Way(s.Otherwise ?? [], person, entered, known),
-                PayAct p => p.Sets.Length + Math.Max(Way(p.Otherwise ?? [], person, entered, known), p.Go < 0 ? 0 : Way(p.Go, "", entered + 1, known)),
+                PayAct p => p.Sets.Length + Math.Max(Way(p.Otherwise ?? [], person, entered, known), p.Go < 0 ? 0 : (p.Talks && person is not null ? Way(p.Go, person, entered + 1, known) : 0) + Way(p.Go, "", entered + 1, known)),
                 GoAct g => (g.Talk && person is not null ? Way(g.Step, person, entered + 1, known) : 0) + Way(g.Step, "", entered + 1, known),
                 _ => 0,
             };

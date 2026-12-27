@@ -742,7 +742,7 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | `sino_07` | a script | `server`, `notice` | 4 | moved |
 | `sino_d1` | a script | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | moved |
 | New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |
-| `horse`: the first horse's test | C# | `limit`, `time`, `kill ... alone`, `cost`, `give horse level 1` | 9 | to move |
+| `horse`: the first horse's test | a script | `limit`, `time`, `kill ... alone`, `take ... into` and `give back`, `horse level 1`, `on counted` | 9 | moved |
 | `horse_training`: levels 2 to 21 | C# | `ride`, `hunt`, `chance`, `limit`, `time`, `on dismount`, `on placed`, `on logout`, `read` (the realm's rides and hunts), `raise horse level` | 10 | to move |
 | The Soul Stone (grand master) | C#, no saved state | `on use item`, `choose skill`, `input`, `train skill` as one action of the engine (its cost, chance and wait stay in C#) | 9 | to move |
 | `biologist` | C#, and the operator's `biologist.json` | `hand`, `take`, `drop`, `chance`, `time`, `bonus`, `was ... when` | 11 | to move |
@@ -765,6 +765,6 @@ are the realm's script in `data/quests/`, because no game table is in this repos
 | `MarriageQuest` | Engagement, wedding, divorce | No: two players answer, and both are written together |
 | `DungeonQuest` | The dungeon's prizes of one player, no talk | No: the dungeon runs it |
 | `RidingSkillsQuest` | Two numbers of the riding skills, no talk and no task | No: it is storage, not a quest |
-| `HorseStableQuest`, the ticket, the revival and the horse's name | Services inside the class of the horse's first test | They leave that class for one of their own in PR 9, with the same buttons |
+| `HorseStableQuest`, the ticket, the revival and the horse's name | Services inside the class of the horse's first test | They keep the class, under the id `stable`; the test left it |
 | `InternalQuest` | The menu of a person with several quests | No: it is the engine's |
 | `TestQuest`, `LevelUpQuest` | An example that is not registered, and an empty class | Deleted in PR 7 |
