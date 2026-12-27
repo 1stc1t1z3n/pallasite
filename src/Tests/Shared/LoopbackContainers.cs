@@ -61,32 +61,79 @@ internal static class LoopbackContainers
             });
     }
 
+    private const int StartTries = 3;
+
     /// <summary>
-    /// Starts the container; when it does not start, throws with its log (a MySQL out of kernel AIO only says so
-    /// there, a few seconds after it started) and removes it.
+    /// Starts the container; when it does not start, throws with the reason and its log (a MySQL out of kernel AIO only says so
+    /// there, a few seconds after it started) and removes it. When the image did not come (the registry answers 502 now and
+    /// then) there is no container and no log: it is asked for again.
     /// </summary>
     public static async Task StartWithLogAsync(this IContainer container, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(container);
-        try
+        for (var attempt = 1;; attempt++)
         {
-            await container.StartAsync(cancellationToken);
-        }
-        catch (Exception e) when (e is not OperationCanceledException and not DockerUnavailableException)
-        {
-            string log;
             try
             {
-                var (stdout, stderr) = await container.GetLogsAsync(ct: CancellationToken.None);
-                log = stdout + stderr;
+                await container.StartAsync(cancellationToken);
+                return;
             }
-            catch (Exception)
+            catch (Exception e) when (e is not OperationCanceledException and not DockerUnavailableException)
             {
-                log = "(no log: the container is gone)";
+                var created = IsCreated(container);
+                if (!created && attempt < StartTries)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+                    continue;
+                }
+
+                var log = created ? await LogOfTheEndedAsync(container, e) : "(no log: the container was never created)";
+                await container.DisposeAsync();
+                throw new InvalidOperationException($"The {container.Image.FullName} container did not start: {e.Message}\nIts log:\n{log}", e);
+            }
+        }
+    }
+
+    private static bool IsCreated(IContainer container)
+    {
+        try
+        {
+            _ = container.Id;
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The start can fail while the container is still ending (a command in it is refused), before its last lines are in the log: Docker
+    /// says when it has ended. One that was only too slow (a timeout) still runs, and its log is read as it is.
+    /// </summary>
+    private static async Task<string> LogOfTheEndedAsync(IContainer container, Exception failure)
+    {
+        try
+        {
+            if (failure is not TimeoutException)
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10)); // it may be alive after all
+                try
+                {
+                    await container.GetExitCodeAsync(limit.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // read what there is
+                }
             }
 
-            await container.DisposeAsync();
-            throw new InvalidOperationException($"The {container.Image.FullName} container did not start. Its log:\n{log}", e);
+            var (stdout, stderr) = await container.GetLogsAsync(ct: CancellationToken.None);
+            return stdout + stderr;
+        }
+        catch (Exception)
+        {
+            return "(no log: the container is gone)";
         }
     }
 
