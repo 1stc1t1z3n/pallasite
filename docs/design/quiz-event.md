@@ -27,21 +27,27 @@ tool). Questions are drawn at random, none repeats in one event, and the list is
 **The prize is checked:** the item exists, the count fits one stack, only after a judged question and with none running, once for each event and account,
 through the reward unit, and written down.
 
-**Options, off:** a level range, a number of places (it counts who is in, not who ever came), one player for each address. Also off: an automatic run by
-the calendar (it ends at 5 left or after 25 questions, and a question everybody gets wrong does not count); its calendar is empty.
+**One character for each account** in the event, on by default. Staff who lead it never take part and never win.
+
+**Who leads:** the commands go by the normal command permissions: by default only the `Operator` group has them, and an operator may give them to another.
+
+**Options, off:** a level range, a number of places (it counts who is in, not who ever came), one player for each address (players of one house share an
+address). Also off: an automatic run by the calendar, with an empty calendar. It ends at 5 left or after 25 questions, and a question everybody gets wrong
+does not count (all three our choice).
 
 **Held always:** the list of players is emptied at every end; a stopped question never judges the next one; a place in the event is given by the server,
 never by where somebody stands; no prize outside the event.
 
 ## 2. In the hall
 
-Refused for everybody, watchers too (the German wiki forbids them by rule): mounts and horses, transformation, private shops, using and dropping items,
-skills and hiding, fights.
+Refused for everybody, watchers too: mounts and horses, transformation, private shops, using and dropping items, skills and hiding, fights (the German wiki
+forbids these by rule), and trade, since items may not be used or dropped either (our choice).
 
 ## 3. The operator's files
 
 - **Ground** (`Game:Quiz`): `Map`, `Entry` and the rectangles `AreaO`, `AreaX` and `Stands` (a list: an outer ring is four strips), in meters from the
-  corner of the map. No default. Checked at the start: all set, inside the map, not overlapping, the entry walkable. The map goes in `Game:Maps:Closed`
+  corner of the map. No default. An area holds its near edges and not its far ones: from `X` up to the last of the map's units before `X + Width`, and the
+  same for `Y`. Checked at the start: all set, inside the map, not overlapping, the entry walkable and in neither O nor X. The map goes in `Game:Maps:Closed`
   (a warning otherwise).
 - **Questions** (`quiz.json` in the data folder): `pt`, `en` and `yes` (true: O), each text one line of at most 200 characters, checked at the start.
   `content/quiz.example.json` has 10 invented examples. The answer is never sent to a client.

@@ -23,19 +23,18 @@ public sealed class QuizService(ILogger<QuizService> logger, IOptions<GameOption
         if (!Options.Enabled) return;
         var info = files.GetFileInfo("quiz.json");
         if (!info.Exists) throw new FatalLoadException("Game:Quiz is enabled and there is no quiz.json in the data folder");
-        string text;
+        QuizFile file;
         try
         {
             await using var stream = info.CreateReadStream();
             using var reader = new StreamReader(stream);
-            text = await reader.ReadToEndAsync(token);
+            if (!QuizFile.TryParse(await reader.ReadToEndAsync(token), out file, out var error)) throw new FatalLoadException($"quiz.json: {error}");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is not (FatalLoadException or OperationCanceledException))
         {
             throw new FatalLoadException($"quiz.json: the file cannot be read: {e.Message}");
         }
 
-        if (!QuizFile.TryParse(text, out var file, out var error)) throw new FatalLoadException($"quiz.json: {error}");
         File = file;
         logger.LogInformation("Quiz: {Questions} questions", file.Questions.Count);
     }

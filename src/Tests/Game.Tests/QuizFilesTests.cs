@@ -37,6 +37,28 @@ public class QuizFilesTests
     }
 
     [Fact]
+    public void AnEntryInOOrInX_IsRefused_OnTheStripBetweenThemItIsFine()
+    {
+        var options = Ground();
+        (options.Entry.X, options.Entry.Y) = (10, 10);
+        options.IsValid.Should().BeFalse("in O");
+        (options.Entry.X, options.Entry.Y) = (35, 15);
+        options.IsValid.Should().BeFalse("in X");
+        (options.Entry.X, options.Entry.Y) = (25, 15);
+        options.IsValid.Should().BeTrue("between them");
+        (options.Entry.X, options.Entry.Y) = (20, 10);
+        options.IsValid.Should().BeTrue("the far edge of O is out of it");
+    }
+
+    [Theory]
+    [InlineData(1000, 1000, true)] // the near corner
+    [InlineData(1999, 1999, true)] // the last unit
+    [InlineData(2000, 1500, false)] // the far edge
+    [InlineData(1500, 2000, false)]
+    [InlineData(999, 1500, false)]
+    public void AnAreaHoldsItsNearEdgesAndNotItsFarOnes(int x, int y, bool inside) => Area(10, 10).Holds(x, y).Should().Be(inside);
+
+    [Fact]
     public void TheShippedExample_HasTenQuestions_WithBothAnswers()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -55,6 +77,7 @@ public class QuizFilesTests
     [InlineData("""{ "questions": [ { "pt": "a\nb", "en": "b", "yes": true } ] }""")]
     [InlineData("""{ "questions": [ { "pt": "a", "en": "b", "yes": true, "points": 3 } ] }""")]
     [InlineData("""{ "questions": [ null ] }""")]
+    [InlineData("""{ "questions": [ { "pt": "\u4e00", "en": "b", "yes": true } ] }""")] // a sign the client cannot write
     [InlineData("not json")]
     public void AWrongFile_SaysWhy(string text)
     {

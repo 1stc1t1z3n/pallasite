@@ -628,8 +628,8 @@ Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main
 |---|---|---|---|---|---|
 |`Enabled`|`bool`|`false`|`false`|`true`|off: the server has no quiz|
 |`Map`|`string`|empty|with `Enabled`|`metin2_map_oxevent`|the quiz map; put it in `Game:Maps:Closed` too|
-|`Entry:X`, `Entry:Y`|`int`|none|with `Enabled`|`100`|where a player arrives, in meters from the corner of the map|
-|`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters|
+|`Entry:X`, `Entry:Y`|`int`|none|with `Enabled`|`100`|where a player arrives, in meters from the corner of the map; not inside O or X (between them is fine)|
+|`AreaO`, `AreaX`|`X`, `Y`, `Width`, `Height`|none|with `Enabled`|`{"X":10,"Y":10,"Width":20,"Height":20}`|the ground of yes and of no, in meters; an area holds its near edges, not its far ones|
 |`Stands:N`|as above|empty|with `Enabled`||where those who are out watch; O, X and the stands do not overlap|
 
 ## Features
