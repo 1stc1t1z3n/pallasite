@@ -104,6 +104,14 @@ public static partial class Texts
             "Só podes voltar a pintar o cabelo no nível {0}.",
             "You can dye your hair again at level {0}.");
 
+        public static readonly Text FlagNotNow = new("items.flag-not-now",
+            "Não podes levantar a bandeira branca no meio de uma luta com jogadores, num duelo, numa guerra ou numa troca.",
+            "You cannot raise the white flag in a fight with players, in a duel, in a war or in a trade.");
+
+        public static readonly Text FlagWait = new("items.flag-wait",
+            "Espera {0} s para voltar a levantar a bandeira.",
+            "Wait {0} s before you raise the flag again.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");
