@@ -895,4 +895,141 @@ public sealed class DungeonRunTests
         await using var _b = b;
         (await OnTheTickAsync(server, () => server.Player("Selo1").Inventory.Items.Any(i => i.ItemId == Key))).Should().BeFalse("a key is never a row");
     }
+
+    /// <summary>A member dies with a key in the bag. He rises and uses it; or he lies there and the others close the seals with new ones</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheKeyOfAFallenMember_IsUsedAfterTheRestart_AndTheFloorCanBeFinishedWithoutItAsync(bool rises)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["seal_cave.json"] = KeyFile },
+            Npcs = [Seal],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.WarpSeconds, o.Restart.HereSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var (a, b, pa, pb) = await EnterInAPartyAsync(server, "chave1", "chave2", ct);
+        await using var _a = a;
+        await using var _b = b;
+        var copy = (Map)pa.SpawnedOn!;
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var seen = new HashSet<uint>();
+
+        async Task<ItemInstance> GetAKeyAsync(HeadlessClient bot, PlayerEntity player)
+        {
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 1 }), "a monster", ct);
+            await server.OnTheTickAsync(() => run.AliveMonsters.First().Damage(pa, EDamageType.NORMAL, 1_000_000));
+            var down = await bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == Key && !seen.Contains(g.Vid), Timeout, ct);
+            seen.Add(down.Vid);
+            await server.OnTheTickAsync(() => player.Move(down.PositionX, down.PositionY));
+            await bot.SendAsync(new ItemPickup { Vid = down.Vid }, ct);
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => player.Inventory.Items.Any(i => i.IsKey)), "the key in the bag", ct);
+            return await OnTheTickAsync(server, () => player.Inventory.Items.Single(i => i.IsKey));
+        }
+
+        async Task CloseASealAsync(HeadlessClient bot, PlayerEntity player, ItemInstance key)
+        {
+            var seal = await OnTheTickAsync(server, () => copy.Entities.OfType<MonsterEntity>().First(m => m.Proto.Id == Seal && !m.Dead));
+            await server.OnTheTickAsync(() => player.Move(seal.PositionX, seal.PositionY));
+            await bot.SendAsync(new ItemGive { TargetVid = seal.Vid, Window = key.Window, Position = (ushort)key.Position, Count = 1 }, ct);
+            await bot.WaitForAsync<RemoveCharacter>(r => r.Vid == seal.Vid, Timeout, ct);
+        }
+
+        var held = await GetAKeyAsync(b, pb);
+        await server.OnTheTickAsync(() => pb.Die());
+        await CloseASealAsync(a, pa, await GetAKeyAsync(a, pa));
+        (await OnTheTickAsync(server, () => (pb.Dead, pb.Inventory.Items.Count(i => i.IsKey), run.Now))).Should().Be((true, 1, DungeonRun.Stage.Fighting));
+
+        if (rises)
+        {
+            await b.ChatAsync("/restart_here", ct);
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => !pb.Dead), "up again", ct);
+            await CloseASealAsync(b, pb, held);
+        }
+        else await CloseASealAsync(a, pa, await GetAKeyAsync(a, pa));
+
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), "the win", ct);
+        (await OnTheTickAsync(server, () => pa.Inventory.Items.Concat(pb.Inventory.Items).Any(i => i.IsKey))).Should().BeFalse("keys end with the phase");
+    }
+
+    private static readonly string SmithAboveFile = $$"""
+        {
+          "id": "smith_above", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 815, "y": 815 } ], "until": { "killed": "all" } },
+                      { "at": { "x": 800, "y": 800 }, "restSeconds": 600, "goOn": { "x": 803, "y": 800 },
+                        "smiths": { "drawnFrom": [ { "npc": {{Seal}}, "takes": "weapon" } ], "chancePlus": 10 } },
+                      { "at": { "x": 830, "y": 830 }, "spawn": [ { "monster": 101, "x": 840, "y": 830 } ], "until": { "killed": "all" } } ]
+        }
+        """;
+
+    /// <summary>A member still lies dead when the party says yes to the smith: he arrives on the next floor standing, walks and hits there</summary>
+    [Fact]
+    public async Task TheDeadMember_GoesUpFromTheSmith_StandsAtTheNextFloor_AndPlaysOnAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["smith_above.json"] = SmithAboveFile },
+            Npcs = [Seal],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.WarpSeconds) = (0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var (a, b, pa, pb) = await EnterInAPartyAsync(server, "ferro1", "ferro2", ct);
+        await using var _a = a;
+        await using var _b = b;
+        var copy = (Map)pa.SpawnedOn!;
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 1 }), "the first floor", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            pb.Die();
+            run.AliveMonsters.Single().Damage(pa, EDamageType.NORMAL, 1_000_000);
+        });
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.GoOnNpc is { } npc && copy.GetEntity(npc.Vid) is not null), "the smith", ct);
+        var smith = await OnTheTickAsync(server, () => run.GoOnNpc!);
+        (await OnTheTickAsync(server, () => pb.Dead)).Should().BeTrue("a rest on the same floor stands nobody up");
+
+        await server.OnTheTickAsync(() => pa.Move(smith.PositionX, smith.PositionY));
+        await a.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
+        await a.WaitForAsync<QuestScript>(q => q.Source.Contains("andar", StringComparison.Ordinal) || q.Source.Contains("floor", StringComparison.Ordinal), Timeout, ct);
+        await a.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 2, Alive: 1 }), "the next floor", ct);
+
+        var floor = DungeonManager.Corner(copy, 830, 830);
+        var at = await OnTheTickAsync(server, () => DungeonManager.Spread(copy, floor, pb.CopyPlace!.Slot));
+        (await OnTheTickAsync(server, () => (pb.Dead, pb.PositionX, pb.PositionY))).Should().Be((false, at.X, at.Y));
+        await b.SyncAsync(ct);
+        b.Position.Should().Be(at, "his client was told where he stands");
+        (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue("his steps are accepted");
+
+        var monster = await OnTheTickAsync(server, () => run.AliveMonsters.Single());
+        await server.OnTheTickAsync(() => pb.Move(monster.PositionX, monster.PositionY));
+        var life = await OnTheTickAsync(server, () => monster.Health);
+        await b.SendAsync(new Attack { Vid = monster.Vid }, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => monster.Health < life), "his blow lands", ct);
+    }
+
+    private static async Task<(HeadlessClient A, HeadlessClient B, PlayerEntity PlayerA, PlayerEntity PlayerB)> EnterInAPartyAsync(
+        TestServer server, string leader, string member, CancellationToken ct)
+    {
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (first, second) = (char.ToUpperInvariant(leader[0]) + leader[1..], char.ToUpperInvariant(member[0]) + member[1..]);
+        var (a, _) = await server.EnterGameAsync(leader, first, ct);
+        var (b, _) = await server.EnterGameAsync(member, second, ct);
+        var (pa, pb) = ((PlayerEntity)server.Player(first), (PlayerEntity)server.Player(second));
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await Task.WhenAll(server.FollowWarpAsync(leader, a, first, ct), server.FollowWarpAsync(member, b, second, ct));
+        return (a, b, (PlayerEntity)server.Player(first), (PlayerEntity)server.Player(second));
+    }
 }
