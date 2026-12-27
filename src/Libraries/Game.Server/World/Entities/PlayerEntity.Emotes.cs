@@ -1,9 +1,12 @@
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Marriages;
 using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.World.Entities;
@@ -72,7 +75,17 @@ public partial class PlayerEntity
     {
         if (Dead) this.SendText(Texts.Refusal.Dead);
         else if (IsPolymorphed) this.SendText(Texts.Polymorph.NotNow);
+        else if (Map is Pallasite.Game.World.Map { ForWedding: true }) return MayEmoteAtAWedding();
         else if (_special.AsksEmotionMask && !_specialGains.EmotionMask) this.SendText(Texts.Emotes.NeedsMask);
+        else return !IsDisabled;
+        return false;
+    }
+
+    // no mask is asked at a wedding; a guest below the level only watches
+    private bool MayEmoteAtAWedding()
+    {
+        var options = Services.GetRequiredService<MarriageService>().Options;
+        if (Marriage is null && GetPoint(EPoint.LEVEL) < options.GuestLevel) this.SendText(Texts.Marriage.OnlyWatching);
         else return !IsDisabled;
         return false;
     }

@@ -3172,6 +3172,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             RefreshLovers();
             TellTheHeart();
             TellTheFeather();
+            TellTheMood();
             TickQuestArrows();
         }
 

@@ -333,7 +333,8 @@ The short name in the Source column is a link to the page.
 | Marriage: the two of one sex | a man and a woman | [marriage] | any two characters; `Game:Marriage:RequireOppositeSex` turns it back; `docs/design/marriage.md` | DIFFERENT ON PURPOSE |
 | Marriage: a ceremony that is lost | the rings and the yang are not returned | [marriage] | returned, once, also to who was offline; `Game:Marriage:RefundOnLostCeremony`; `E2E/MarriageWeddingTests` | DIFFERENT ON PURPOSE |
 | Marriage: the ceremony | the wedding map, the Wedding Planner, the yes of the partner; it lasts until one of the two ends it | [marriage] | a copy of `Game:Marriage:WeddingMap` for each pair, with an hour's limit of ours; `E2E/MarriageWeddingTests` | TESTED |
-| Marriage: the guests of a wedding | any player may come in from any Old Lady; emotions need no mask there | [marriage] | none (second part of M8) | MISSING |
+| Marriage: the guests of a wedding | any player may come in from any Old Lady; emotions need no mask there | [marriage] | the list of weddings at the Old Lady; our choice: the ceiling of guests, the first 20 weddings listed, the gift asking for the vows; no public source: the watcher below level 10 and the 5 potions, both options; `Game:Marriage:MaxGuests`; `E2E/MarriageWeddingTests` | TESTED |
+| Marriage: the hall's music, night and snow | set at the Wedding Planner | [marriage] [marriage-fr] | either of the two, free (no public source for both); the march needs `Game:Marriage:WeddingMusic`, empty by default; `E2E/MarriageWeddingTests` | TESTED |
 | Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
 | Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only; `E2E/MarriageLoveTests` | TESTED |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
@@ -351,7 +352,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining's guild smelter and change of kind, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild land, Lycan, the wedding guests, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 5 | Belt, guild land, Lycan, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 
