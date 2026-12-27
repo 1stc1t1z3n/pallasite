@@ -592,8 +592,9 @@ public sealed class QuestScriptTests
     [InlineData("if level < now", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
     [InlineData("if now is ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
     [InlineData("if ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
-    [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "write 'set ready_at to now'")]
+    [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "'set ready_at to now' or 'set ready_at to none'")]
     [InlineData("if now < ready_at", "add 1 to ready_at", "{left:ready_at}", "write 'set ready_at to now + 2 hours'")]
+    [InlineData("if now < ready_at", "set ready_at to none", "{left:ready_at}", null)]
     [InlineData("if now < ready_at", "set ready_at to now + 12 to 24 hours", "{left:ready_at}", null)]
     [InlineData("if now < ready_at", "set ready_at to now + 24 to 12 hours", "{left:ready_at}", "the longest time comes last")]
     [InlineData("if now < ready_at", "set ready_at to now + 1 to 61 days", "{left:ready_at}", "60 days at most")]
@@ -952,7 +953,7 @@ public sealed class QuestScriptTests
 
     // ---- the pages for writers
 
-    private static string Repository()
+    internal static string Repository()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;

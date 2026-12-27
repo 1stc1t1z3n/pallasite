@@ -394,7 +394,9 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 
 The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
 
-The test of the first horse is a quest, `quests/shipped/horse.quest`: the level, the monster, how many, the minutes, the price and the hours of the wait stand there and no longer here (`FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are not read, and the start says so when one is set). To change them, copy the file to `quests/horse.quest` and change the copy ([Writing a quest](../Guides/writing-quests.md)). A realm that gave the Stable Boy another number (`StableBoyVnum`) writes it there too. In `Game:Quests:Off`, `horse` is this test and `stable` is the ticket and the revival.
+The test of the first horse is a quest, `quests/shipped/horse.quest`: the level, the monster, how many, the minutes, the price and the hours of the wait stand there and no longer here (`FirstLevel`, `FirstTestMonster`, `FirstTestKills`, `FirstTestMinutes`, `FirstPrice` and `SealHours` are not read, and the start says so when one is set). To change them, copy the file to `quests/horse.quest` and change the copy ([Writing a quest](../Guides/writing-quests.md)). A realm that gave the Stable Boy another number (`StableBoyVnum`) writes it there too. In `Game:Quests:Off`, `horse` is this test, `horse_training` the levels 2 to 21 and `stable` is the ticket and the revival.
+
+The levels after the first are a quest too, `quests/shipped/horse_training.quest`: the big tests of the levels 11 and 21, with their monsters, minutes, prices and the medal (`MedalItem` is not read any more, and the start says so when it is set). The rides and hunts of the other levels are the realm's own: [Training the horse](../Guides/horse-training.md).
 
 |Name|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
@@ -409,7 +411,6 @@ The test of the first horse is a quest, `quests/shipped/horse.quest`: the level,
 |`TicketSeconds`|`int`|`600`|`false`|`Game:Horse:TicketSeconds=600`|seconds a ticket lasts from the hire|
 |`NameItem`|`uint`|`39034`|`false`|`Game:Horse:NameItem=39034`|the item that names the horse (Horse Sugar); a number that is not in the item table is logged at the start|
 |`NameDays`|`int`|`30`|`false`|`Game:Horse:NameDays=30`|real days a name lasts, 1 to 365; a new name costs another item and starts them again|
-|`MedalItem`|`uint`|`50050`|`false`|`Game:Horse:MedalItem=50050`|the Horse Medal the steps of the horse's levels look for and take (`horse_tests.json`)|
 |`ManualItem`|`uint`|`50060`|`false`|`Game:Horse:ManualItem=50060`|the Horse Riding Manual the military horse brings with the big test of the level 21|
 |`ManualMinLevel`|`int`|`50`|`false`|`Game:Horse:ManualMinLevel=50`|the rider's level to read the manual (our choice)|
 |`ManualChance`|`int`|`50`|`false`|`Game:Horse:ManualChance=50`|percent chance that a read gives 1 riding point (our choice)|

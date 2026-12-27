@@ -52,6 +52,8 @@ public static class ServiceExtensions
             {
                 if (horse?[key] is not null) log?.LogWarning("Game:Horse:{Key} is no longer read: copy quests/shipped/horse.quest to quests/ and change the number there (docs/docs/Configuration/game.md)", key);
             }
+
+            if (horse?["MedalItem"] is not null) log?.LogWarning("Game:Horse:MedalItem is no longer read: copy quests/shipped/horse_training.quest to quests/ and change the number there (docs/docs/Guides/horse-training.md)");
         });
         services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
@@ -206,8 +208,6 @@ public static class ServiceExtensions
         services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Biologist.BiologistService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Biologist.BiologistService>());
-        services.AddSingleton<Horse.HorseTestsService>();
-        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Horse.HorseTestsService>());
         services.AddSingleton<Jewellery.JewelleryOres>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Jewellery.JewelleryOres>());
         services.AddSingleton<Mining.MiningService>();

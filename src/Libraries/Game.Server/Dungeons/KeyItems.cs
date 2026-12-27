@@ -27,7 +27,7 @@ internal static class KeyItems
             all.UnionWith(options.Special.InUse.SelectMany(k => k.Items));
             all.UnionWith(options.NewCharacter.Items.Values.SelectMany(l => l).Select(i => i.Vnum));
             all.Add(ChatTags.Prism);
-            all.UnionWith([options.PrivateShops.RequiredItem, options.Horse.NameItem, options.Horse.MedalItem, options.Horse.ManualItem]);
+            all.UnionWith([options.PrivateShops.RequiredItem, options.Horse.NameItem, options.Horse.ManualItem]);
             foreach (byte level in (byte[])[1, 11, 21]) all.UnionWith([HorseRules.FoodOf(level), HorseRules.HerbOf(level), HorseRules.SealOf(level)]);
         }
 

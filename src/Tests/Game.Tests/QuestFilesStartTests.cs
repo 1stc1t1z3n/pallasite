@@ -131,6 +131,24 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Warnings.Should().ContainSingle().Which.Should().Contain("q_one").And.Contain("'gone'");
     }
 
+    /// <summary>The file of the horse's rides and hunts became a script. The start says so, and does not go on before the realm wrote it: players may be in the middle of one</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnOldFileOfTheHorsesTests_IsNamedAtTheStart_WithWhatReplacesIt(bool written)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "horse_tests.json"), "{}", TestContext.Current.CancellationToken);
+        if (written) await File.WriteAllTextAsync(Path.Combine(_root, "quests", "horse_training.quest"), Script.Replace("q_one", "horse_training", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_root);
+        var log = new Recorder();
+        var load = () => new QuestManager(new ServiceCollection().AddSingleton<IFileProvider>(files).BuildServiceProvider(), log).LoadAsync(TestContext.Current.CancellationToken);
+
+        if (written) await load();
+        var said = written ? log.Warnings.Should().ContainSingle().Which : (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message;
+
+        said.Should().StartWith("horse_tests.json is no longer read").And.Contain("quests/horse_training.quest").And.Contain("take horse_tests.json away");
+    }
+
     private const string TwoOfOne = """
         // What was one step is two now, told by a number that was saved with it.
         quest q_one "Uma" | "One"

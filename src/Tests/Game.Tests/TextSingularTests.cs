@@ -33,17 +33,6 @@ public class TextSingularTests
     }
 
     [Fact]
-    public void TheHorsesTests_AreSaidForOneAndForMany()
-    {
-        Texts.Horse.TrainRideStarted.Format(Language.Pt, 1).Should().Contain("cavalga até 1 sítio sem");
-        Texts.Horse.TrainRideStarted.Format(Language.En, 1).Should().Contain("ride to 1 place without");
-        Texts.Horse.TrainRideStarted.Format(Language.Pt, 3).Should().Contain("até 3 sítios sem");
-        Texts.Horse.TrainBigStarted.Format(Language.Pt, 1, 1).Should().Contain("1 abate em 1 minuto.");
-        Texts.Horse.TrainWait.Format(Language.Pt, 1).Should().Contain("falta cerca de 1 hora.");
-        Texts.Horse.TrainWait.Format(Language.En, 24).Should().Contain("24 hours are left");
-    }
-
-    [Fact]
     public void EachArgumentIsLookedAt_AndTheLinesToo()
     {
         Far.Format(Language.Pt, 1, 5).Should().Be("Afasta-te 1 metro e 5 minutos.");

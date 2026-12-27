@@ -500,6 +500,7 @@ internal sealed partial class ScriptCompiler
         w.Need("to");
         if (variable.Time)
         {
+            if (w.Take("none")) return new SetAct(first.Line, name.Text, 0, false, 0, int.MaxValue);
             var (low, high, unit) = AfterNow(w, name.Text);
             return new SetAct(first.Line, name.Text, low * unit, false, 0, int.MaxValue) { FromNow = true, Draw = high > low ? (low, high, unit) : null };
         }
@@ -519,7 +520,7 @@ internal sealed partial class ScriptCompiler
     private static (int Low, int High, int Unit) AfterNow(Words w, string name)
     {
         var now = w.Next("'now'");
-        if (!now.Is("now")) throw new ScriptFault(now, ContentCodes.BadValue, $"'{name}' is a moment: write 'set {name} to now' or 'set {name} to now + 2 hours'.");
+        if (!now.Is("now")) throw new ScriptFault(now, ContentCodes.BadValue, $"'{name}' is a moment: write 'set {name} to now + 2 hours', 'set {name} to now' or 'set {name} to none'.");
         return w.Take("+") ? Durations(w) : default;
     }
 

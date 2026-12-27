@@ -161,7 +161,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `again` | In an option: asks the same question again |
 | | `if way is bait { } else if tries >= 2 { } else { }` | With `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=` |
 | | `set way to bait`, `add 1 to tries` | Changes what is remembered |
-| | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, and `set ready_at to now` for this one. The clock is the server's and goes on while the player is away. `now + 12 to 24 hours` draws a whole number of hours each time |
+| | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, `set ready_at to now` for this one, and `set ready_at to none` to forget it: then it has come. The clock is the server's and goes on while the player is away. `now + 12 to 24 hours` draws a whole number of hours each time |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
 | | `go start` | He gives up, or failed: the quest is as if he had not begun and is offered again. What `saved` holds and what was paid stay |
 | | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `horse level next` (his horse goes up one level, with full bars; who has none, or one of level 30, is not paid), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
@@ -478,4 +478,4 @@ step gather {
 
 ## More
 
-The reasons for the language, and the words still to come, are in [quest-language.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quests/quest-language.md). What a prize may be at most, and what those limits do not look at, is in [quests-from-files.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quests/quests-from-files.md).
+A longer script, with rides to places, hunts in the saddle and tests against the clock, is in [Training the horse](horse-training.md). The reasons for the language, and the words still to come, are in [quest-language.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quests/quest-language.md). What a prize may be at most, and what those limits do not look at, is in [quests-from-files.md](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quests/quests-from-files.md).

@@ -29,6 +29,14 @@ internal sealed partial class QuestManager
         var shipped = await ReadDefinitionsAsync(files, "quests/shipped", report, token);
         var realm = await ReadDefinitionsAsync(files, "quests", report, token);
         if (report.HasErrors) throw Stop(report);
+        if (files.GetFileInfo("horse_tests.json") is { Exists: true })
+        {
+            // players may be in a ride or hunt that only the old file knew: without the realm's script they would lose their wait and what they finished
+            const string Replaced = "horse_tests.json is no longer read: its rides, hunts and big tests stand in quests/horse_training.quest now (docs/docs/Guides/horse-training.md).";
+            if (!realm.ContainsKey("horse_training")) throw new FatalLoadException($"{Replaced} Write that script for this realm, then take horse_tests.json away");
+            _logger.LogWarning(Replaced + " The realm has that script: take horse_tests.json away");
+        }
+
         _loaded.Clear();
         foreach (var id in shipped.Keys.Concat(realm.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {

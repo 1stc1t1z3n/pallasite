@@ -6,18 +6,25 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
-using Pallasite.Game.Horse;
+using Pallasite.Game.Quest;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
+using QuestPage = Pallasite.HeadlessClient.QuestPage;
 using Xunit;
 
 namespace E2E;
 
-/// <summary>The horse's levels: a ride and a hunt of the normal steps, the 50 % roll, a failed test, and the big test of the level 11</summary>
+/// <summary>The horse's levels: a ride and a hunt of the guide's script, the 50 % roll, a failed test, and the big tests of the script that is shipped</summary>
 public sealed class HorseTrainingTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
-    private const uint Boy = 20349;
+    private const uint Boy = 20349, Wolf = 102;
+    private const int Gate = TestServer.StartX + 2000, Mill = TestServer.StartX + 2600, Bridge = TestServer.StartX + 3200;
+
+    private const string NeedRide = "Tens de estar montado.", NeedMedal = "Precisas de uma Medalha de Cavalo.", Offered = "Queres treinar o teu cavalo?",
+        Won = "O teu cavalo subiu para o nível", Lost = "Não foi desta.", Failed = "O teste falhou.",
+        Moved = "Foste levado para outro sítio: o teste terminou.", Late = "O tempo acabou. A medalha perdeu-se.";
 
     private sealed class Scene(TestServer server, HeadlessClient bot, PlayerEntity p, MonsterEntity boy, CancellationToken ct) : IAsyncDisposable
     {
@@ -25,24 +32,51 @@ public sealed class HorseTrainingTests
 
         /// <summary>After a warp: the character is a new entity</summary>
         public void Rebind(PlayerEntity next) => p = next;
-        public TestServer Server => server;
         public ValueTask DisposeAsync() => bot.DisposeAsync();
 
-        public async Task ClickAsync(byte answer)
+        /// <summary>A click on the Stable Boy: the page that says <paramref name="expected"/></summary>
+        public async Task<QuestPage> TalkAsync(string expected)
         {
+            await TestServer.WaitUntilAsync(() => Task.FromResult(!p.RewardPending), "the payment before is written", ct);
             if (Math.Abs(p.PositionX - boy.PositionX) > 500 || Math.Abs(p.PositionY - boy.PositionY) > 500)
-                await server.OnTheTickAsync(() => p.Move(boy.PositionX - 100, boy.PositionY)); // back from the ride: the server puts him by the Stable Boy
+                await server.OnTheTickAsync(() => p.PlaceAt(boy.PositionX - 100, boy.PositionY, notify: false)); // back from the ride
             await bot.SendAsync(new ClickNpc { Vid = boy.Vid }, ct);
-            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[QUESTION", StringComparison.Ordinal), Timeout, ct);
-            await bot.SendAsync(new QuestAnswer { Answer = answer }, ct);
+            return await SaysAsync(expected);
         }
 
-        public Task<ChatOutcoming> SaidAsync(Text text, params object[] args) => SaidWithinAsync(Timeout, text, args);
+        public async Task<QuestPage> SaysAsync(string expected)
+        {
+            var read = new List<string>();
+            try
+            {
+                while (true)
+                {
+                    var page = await bot.ReadQuestAsync(Timeout, ct);
+                    if (page.Text.ReplaceLineEndings(" ").Contains(expected, StringComparison.Ordinal)) return page;
+                    read.Add($"{page.Text} [{string.Join(", ", page.Choices)}]");
+                }
+            }
+            catch (TimeoutException e)
+            {
+                throw new TimeoutException($"'{expected}' was not said; read: {string.Join(" // ", read)}", e);
+            }
+        }
 
-        public Task<ChatOutcoming> SaidWithinAsync(TimeSpan within, Text text, params object[] args) =>
-            bot.WaitForAsync<ChatOutcoming>(m => m.Message == text.Format(Language.Pt, args), within, ct);
+        /// <summary>The offer, a yes, and the step it goes to</summary>
+        public async Task AcceptAsync(string offer, string step)
+        {
+            await TalkAsync(offer);
+            await bot.AnswerQuestAsync(0, ct);
+            await WaitAsync(step);
+        }
 
-        public Pallasite.Game.Quest.Quest Quest => p.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "horse_training");
+        public Task AnswerAsync(byte answer) => bot.AnswerQuestAsync(answer, ct);
+
+        public Task WaitAsync(string step) => TestServer.WaitUntilAsync(() => Task.FromResult(Quest.State.Name == step), $"the quest is in '{step}', it is in '{Quest.State.Name}'", ct);
+
+        public Task<ChatOutcoming> SaidAsync(string text, TimeSpan? within = null) => bot.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith(text, StringComparison.Ordinal), within ?? Timeout, ct);
+
+        public ScriptQuest Quest => (ScriptQuest)p.QuestOf("horse_training");
 
         public Task SetFlagAsync(string flag, int value) => server.OnTheTickAsync(() => Quest.State.SetFlag(flag, value));
 
@@ -73,7 +107,8 @@ public sealed class HorseTrainingTests
         {
             // the server puts him a step short of the place (a walk of thousands of units is not what is tested), then the client's own step goes in:
             // only the validated step of a client counts as arriving
-            await server.OnTheTickAsync(() => p.PlaceAt(x - 150, y, notify: false));
+            await server.OnTheTickAsync(() => p.PlaceAt(x, y - 350, notify: false));
+            await bot.MoveToAsync(x, y - 320, ct); // a step outside it: he is not inside any more
             await bot.MoveToAsync(x, y, ct);
             await bot.SyncAsync(ct);
         }
@@ -96,25 +131,56 @@ public sealed class HorseTrainingTests
         }
     }
 
+    /// <summary>The whole script of the guide (docs/docs/Guides/horse-training.md), with short numbers</summary>
+    private static string Guide()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var script = File.ReadAllText(Path.Combine(dir!.FullName, "docs", "docs", "Guides", "horse-training.md")).ReplaceLineEndings("\n").Split("```quest\n")[1].Split("```")[0];
+        return Changed(script, ("kill 5 wild_dog", "kill 3 wild_dog"), ("kill 20 wolf", "kill 2 wolf"), ("wild_dog = 101", $"wild_dog = {TestServer.WildDog}"), ("archer = 2105, 2107", $"archer = {Wolf}"), ("kill 100 archer", "kill 4 archer"), ("demon = 1002", $"demon = {TestServer.WildDog}"), ("kill 300 demon", "kill 4 demon"));
+    }
+
+    /// <summary>The script that is shipped, with 2 kills of a monster the test has, and 1,000 yang</summary>
+    private static string Shipped() => Changed(Newcomer.Shipped("horse_training.quest").ReplaceLineEndings("\n"),
+        ("archer = 2105, 2107", $"archer = {TestServer.WildDog}, {Wolf}"), ("demon = 1002", $"demon = {TestServer.WildDog}"), ("kill 100 archer", "kill 2 archer"), ("kill 300 demon", "kill 2 demon"),
+        ("500000", "1000"), ("500.000", "1.000"), ("500,000", "1,000"));
+
+    private static string Changed(string script, params (string From, string To)[] changes)
+    {
+        foreach (var (from, to) in changes)
+        {
+            script.Should().Contain(from);
+            script = script.Replace(from, to, StringComparison.Ordinal);
+        }
+
+        return script;
+    }
+
 #pragma warning disable CA2000 // the caller owns the server it gets back
-    private static async Task<(TestServer Server, Scene Scene)> StartAsync(string account, Func<(int X, int Y), HorseTestsFile> makeFile, byte horse, Action<GameOptions>? settings = null, CancellationToken ct = default)
+    private static async Task<(TestServer Server, Scene Scene)> StartAsync(string account, byte horse, string script, string file = "horse_training.quest", string shinsoo = TestServer.MapName, CancellationToken ct = default)
     {
         var server = new TestServer
         {
             Npcs = [Boy],
+            Copies = [Wolf],
             MoreMaps = ["metin2_map_base 0 0 4 4"], // somewhere to warp to
+            QuestTexts = new Dictionary<string, string> { [file] = script },
             GameSettings = o =>
             {
                 o.Quests.Off = ["stable"]; // the ticket and the revival are not under test: one quest at the Stable Boy, no menu
-                o.Horse.MedalItem = TestServer.HorseMedal;
-                settings?.Invoke(o);
+                o.Quests.RefuseBadTexts = true;
+                foreach (var (name, x) in ((string, int)[])[("gate", Gate), ("mill", Mill), ("bridge", Bridge)])
+                    foreach (var kingdom in (string[])["shinsoo", "chunjo", "jinno"])
+                        o.Quests.Places[$"training_{name}_{kingdom}"] = new() { Map = kingdom == "shinsoo" ? shinsoo : "metin2_map_base", X = x, Y = TestServer.StartY, Radius = 300 };
             },
         };
         await server.InitializeAsync();
-        var (probe, _) = await server.EnterGameAsync(account + "p", account + "p", ct); // where a new character stands: the places of the file are put around it
-        await using var _probe = probe;
-        var here = server.Player(account + "p");
-        server.Services.GetRequiredService<HorseTestsService>().Set(makeFile((here.PositionX, here.PositionY))); // before he enters: his quest asks the file when it starts
+        return (server, await EnterAsync(server, account, horse, ct));
+    }
+#pragma warning restore CA2000
+
+    private static async Task<Scene> EnterAsync(TestServer server, string account, byte horse, CancellationToken ct)
+    {
         var (bot, _) = await server.EnterGameAsync(account, account, ct);
         var p = (PlayerEntity)server.Player(account);
         await server.OnTheTickAsync(() =>
@@ -125,79 +191,67 @@ public sealed class HorseTrainingTests
         });
         var boy = server.SpawnGuard(TestServer.WildDog, p.PositionX + 100, p.PositionY, Boy);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == boy.Vid, Timeout, ct);
-        return (server, new Scene(server, bot, p, boy, ct));
+        return new Scene(server, bot, p, boy, ct);
     }
-#pragma warning restore CA2000
 
     [Fact]
     public async Task ARide_MedalLookedAtNotTaken_DismountFails_OutOfOrderDoesNotCount_TheRollPaysOrClearsTheWaitAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train1", at => new HorseTestsFile
-        {
-            Rides = [new() { Levels = [2], Map = TestServer.MapName, Ordered = true, Radius = 300, Points = [new() { X = at.X + 2000, Y = at.Y }, new() { X = at.X + 2600, Y = at.Y }] }],
-        }, 1, ct: ct);
+        var (server, s) = await StartAsync("Train1", 5, Guide(), ct: ct);
         await using var _s = server;
         await using var _b = s;
-        var (x0, y0) = (s.P.PositionX, s.P.PositionY);
+        const int Y = TestServer.StartY;
 
         // no medal, then not riding: refused, nothing starts
-        var noRide = s.SaidAsync(Texts.Horse.TrainNeedRide);
-        await s.ClickAsync(0);
-        await noRide;
+        await s.TalkAsync(NeedRide);
         await s.MountAsync();
-        var noMedal = s.SaidAsync(Texts.Horse.TrainNeedMedal);
-        await s.ClickAsync(0);
-        await noMedal;
+        await s.TalkAsync(NeedMedal);
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
-        var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 2);
-        await s.ClickAsync(0);
-        await started;
-        s.Quest.State.Name.Should().Be("ride");
-        s.P.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseMedal, "the medal is looked at, not taken");
+        await s.AcceptAsync(Offered, "ride_6");
+        s.Has(TestServer.HorseMedal).Should().BeTrue("the medal is looked at, not taken");
         var wait = s.Flag("wait");
-        wait.Should().BeGreaterThan(0, "the next wait starts at once");
+        wait.Should().BeGreaterThan(s.Quest.Now + 11 * 3600, "the next wait starts at once");
 
         // getting off fails the test: the medal and the wait stay
+        var failed = s.SaidAsync(Failed);
         await server.OnTheTickAsync(() => s.P.GetOffHorse());
-        (await s.UntilAsync(() => string.IsNullOrEmpty(s.Quest.State.Name))).Should().BeTrue();
+        await failed;
+        await s.WaitAsync("");
         s.Flag("wait").Should().Be(wait);
-        s.P.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseMedal);
+        s.Has(TestServer.HorseMedal).Should().BeTrue();
         await s.MountAsync();
-        var waits = s.SaidAsync(Texts.Horse.TrainWait, (wait - (int)(s.P.UtcNow - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalSeconds + 3599) / 3600);
-        await s.ClickAsync(0);
-        await waits;
+        await s.TalkAsync("Ainda não podes fazer outro teste. Tempo que falta: ");
 
-        // the wait is over: again; the second point first does not count, then in order
+        // the wait is over: again; the second place first does not count, then in order
         await s.SetFlagAsync("wait", 0);
         await s.RollAsync(100); // a lost roll later
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "ride")).Should().BeTrue();
-        await s.GoToAsync(x0 + 2600, y0);
-        s.Flag("got").Should().Be(0);
-        await s.GoToAsync(x0 + 2000, y0);
-        (await s.UntilAsync(() => s.Flag("got") == 1)).Should().BeTrue();
-        await s.GoToAsync(x0 + 2600, y0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "back")).Should().BeTrue();
+        await s.AcceptAsync(Offered, "ride_6");
+        await s.GoToAsync(Bridge, Y);
+        s.Flag("course").Should().Be(0);
+        await s.GoToAsync(Gate, Y);
+        (await s.UntilAsync(() => s.Flag("course") == 1)).Should().BeTrue();
+        await s.GoToAsync(Bridge, Y);
+        await s.GoToAsync(Mill, Y);
+        await s.WaitAsync("back");
 
         // a lost roll: nothing is taken, the wait is cleared, the level stays
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => string.IsNullOrEmpty(s.Quest.State.Name))).Should().BeTrue();
+        await s.TalkAsync(Lost);
+        await s.WaitAsync("");
         s.Flag("wait").Should().Be(0);
-        s.P.Player.HorseLevel.Should().Be(1);
-        s.P.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseMedal);
+        s.P.Player.HorseLevel.Should().Be(5);
+        s.Has(TestServer.HorseMedal).Should().BeTrue();
 
-        // a won roll: the medal is taken and the horse has level 2; the new wait stays
+        // a won roll: the medal is taken and the horse has level 6; the new wait stays
         await s.RollAsync(1);
-        await s.MountAsync();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "ride")).Should().BeTrue();
-        await s.GoToAsync(x0 + 2000, y0);
-        await s.GoToAsync(x0 + 2600, y0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "back")).Should().BeTrue();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.P.Player.HorseLevel == 2 && !s.Has(TestServer.HorseMedal))).Should().BeTrue(); // the level is in the unit, the medal goes after its commit
-        s.P.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseMedal);
+        await s.AcceptAsync(Offered, "ride_6");
+        await s.GoToAsync(Gate, Y);
+        await s.GoToAsync(Bridge, Y);
+        await s.GoToAsync(Mill, Y);
+        await s.WaitAsync("back");
+        await s.TalkAsync($"{Won} 6.");
+        await s.WaitAsync("");
+        (await s.UntilAsync(() => s.P.Player.HorseLevel == 6 && !s.Has(TestServer.HorseMedal))).Should().BeTrue();
         s.Flag("wait").Should().BeGreaterThan(0);
     }
 
@@ -205,103 +259,113 @@ public sealed class HorseTrainingTests
     public async Task ARide_EndsWhenTheServerPlacesHim_AndALogoutInARideKeepsTheWaitAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train5", at => new HorseTestsFile
-        {
-            Rides = [new() { Levels = [2], Map = TestServer.MapName, Ordered = false, Radius = 300, Points = [new() { X = at.X + 2000, Y = at.Y }] }],
-        }, 1, ct: ct);
+        var (server, s) = await StartAsync("Train5", 1, Guide(), ct: ct);
         await using var _s = server;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.MountAsync();
-        var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
-        await s.ClickAsync(0);
-        await started;
+        await s.AcceptAsync(Offered, "ride_2");
         var wait = s.Flag("wait");
 
         // a place counts only when ridden to: a move of the server's ends the test like getting off, and the wait stays
-        var moved = s.SaidAsync(Texts.Horse.TrainMoved);
+        var moved = s.SaidAsync(Moved);
         await server.OnTheTickAsync(() => s.P.Move(s.P.PositionX + 40, s.P.PositionY));
         await moved;
-        s.Quest.State.Name.Should().BeEmpty();
+        await s.WaitAsync("");
         s.Flag("wait").Should().Be(wait);
 
         // a logout in a ride: the wait is still there at the next login
         await s.SetFlagAsync("wait", 0);
-        started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
-        await s.ClickAsync(0);
-        await started;
+        await s.AcceptAsync(Offered, "ride_2");
         wait = s.Flag("wait");
         wait.Should().BeGreaterThan(0);
         await s.DisposeAsync();
         (await s.UntilAsync(() => s.P.LeftTheGame)).Should().BeTrue();
-        var (again, _) = await server.EnterGameAsync("Train5", "Train5", ct);
-        await using var _again = again;
-        var back = (PlayerEntity)server.Player("Train5");
-        var quest = back.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "horse_training");
-        quest.State.Name.Should().BeEmpty();
-        quest.State.GetFlag("wait").Should().Be(wait, "a new ride cannot start at once");
+        await using var again = await EnterAsync(server, "Train5", 1, ct);
+        await again.WaitAsync("");
+        again.Flag("wait").Should().Be(wait, "a new ride cannot start at once");
+        again.Has(TestServer.HorseMedal).Should().BeTrue();
+    }
+
+    /// <summary>He gets off and, in the same moment, somebody of the staff puts him elsewhere: the test failed when he got off, and the call takes nothing more</summary>
+    [Fact]
+    public async Task ACallJustAfterGettingOff_TakesNothingMoreAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Train10", 1, Guide(), ct: ct);
+        await using var _s = server;
+        await using var _b = s;
+        await server.GiveItemAsync(s.P, TestServer.HorseMedal);
+        await s.MountAsync();
+        await s.AcceptAsync(Offered, "ride_2");
+        await s.GoToAsync(Mill, TestServer.StartY);
+        (await s.UntilAsync(() => s.Flag("places") == 2)).Should().BeTrue();
+        var wait = s.Flag("wait");
+        var failed = s.SaidAsync(Failed);
+
+        await server.OnTheTickAsync(() =>
+        {
+            s.P.GetOffHorse();
+            s.P.MountVnum.Should().Be(0u);
+            s.Quest.State.Name.Should().BeEmpty("nobody is on foot in a ride: getting off ended it at once");
+            var saved = s.Quest.State.Flags.ToArray();
+            s.P.Move(s.P.PositionX - 500, s.P.PositionY);
+            s.Quest.State.Name.Should().BeEmpty();
+            s.Quest.State.Flags.Should().BeEquivalentTo(saved, "the call finds no ride to end");
+        });
+
+        await failed;
+        s.Flag("wait").Should().Be(wait);
+        s.Has(TestServer.HorseMedal).Should().BeTrue();
+        s.P.Player.HorseLevel.Should().Be(1);
+
+        // and the next ride begins as any other
+        await s.SetFlagAsync("wait", 0);
+        await s.MountAsync();
+        await s.AcceptAsync(Offered, "ride_2");
+        s.Flag("places").Should().Be(0);
     }
 
     [Fact]
     public async Task ARide_APlaceReachedByAPushDoesNotCount_ButRidingIntoItDoesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train6", at => new HorseTestsFile
-        {
-            Rides = [new() { Levels = [2], Map = TestServer.MapName, Ordered = false, Radius = 300, Points = [new() { X = at.X + 2000, Y = at.Y }] }],
-        }, 1, ct: ct);
+        var (server, s) = await StartAsync("Train6", 1, Guide(), ct: ct);
         await using var _s = server;
         await using var _b = s;
-        var (x0, y0) = (s.P.PositionX, s.P.PositionY);
+        const int Y = TestServer.StartY;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.MountAsync();
-        var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 1);
-        var arrow = s.WaitForAsync<TargetUpdate>(t => t.X == x0 + 2000 && t.Y == y0); // an arrow to the place, with the packets the quests already use
-        await s.ClickAsync(0);
-        await started;
+        var arrow = s.WaitForAsync<TargetUpdate>(t => t.X == Gate && t.Y == Y); // an arrow to the place, with the packets the quests already use
+        await s.AcceptAsync(Offered, "ride_2");
         await arrow;
 
-        await server.OnTheTickAsync(() => s.P.PushTo(x0 + 2000, y0)); // a monster's blow, a sync: into the circle
-        await s.GoToAsync(x0 + 2010, y0); // his own step inside it
-        s.Flag("got").Should().Be(0);
-        s.Quest.State.Name.Should().Be("ride");
+        await server.OnTheTickAsync(() =>
+        {
+            s.P.PlaceAt(Gate - 400, Y, notify: false);
+            s.P.PushTo(Gate, Y); // a monster's blow, a sync: into the circle
+        });
+        await s.Bot.MoveToAsync(Gate + 10, Y, ct); // his own step inside it
+        await s.Bot.SyncAsync(ct);
+        s.Flag("places").Should().Be(0);
+        s.Quest.State.Name.Should().Be("ride_2");
 
-        await s.GoToAsync(x0 + 2700, y0); // out of it
-        await s.GoToAsync(x0 + 2000, y0); // and into it again
-        (await s.UntilAsync(() => s.Quest.State.Name == "back")).Should().BeTrue();
+        await s.GoToAsync(Mill, Y); // out of it
+        await s.GoToAsync(Gate, Y); // and into it again
+        await s.WaitAsync("back");
     }
 
     [Fact]
-    public async Task ARide_IsDrawnOnlyAmongTheRidesOfTheMapHeStandsOn_AndWithNoneThereHeIsToldAsync()
+    public async Task ARide_BeginsOnlyOnTheMapOfItsPlaces_AndElsewhereHeIsToldAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train7", at => new HorseTestsFile
-        {
-            Rides =
-            [
-                new() { Levels = [2, 3], Map = "metin2_map_elsewhere", Radius = 300, Points = [new() { X = 1000, Y = 1000 }] },
-                new() { Levels = [2], Map = TestServer.MapName, Radius = 300, Points = [new() { X = at.X + 2000, Y = at.Y }, new() { X = at.X + 2600, Y = at.Y }] },
-            ],
-        }, 1, ct: ct);
+        var (server, s) = await StartAsync("Train7", 2, Guide(), shinsoo: "metin2_map_base", ct: ct); // the places of his kingdom are on another map
         await using var _s = server;
         await using var _b = s;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
-        await s.RollAsync(1); // the draw takes the first of those it has
         await s.MountAsync();
-        var started = s.SaidAsync(Texts.Horse.TrainRideStarted, 2);
-        await s.ClickAsync(0);
-        await started;
-        s.Flag("route").Should().Be(2, "the ride of this map, not the one of another");
 
-        // level 3 has a ride only on another map: he is told, and nothing starts or is taken
-        await server.OnTheTickAsync(() =>
-        {
-            s.Quest.State.SetName("");
-            s.Quest.State.SetFlag("wait", 0);
-            s.P.SetHorseData(2);
-        });
-        var none = s.SaidAsync(Texts.Horse.TrainNoRideHere);
-        await s.ClickAsync(0);
-        await none;
+        await s.TalkAsync("O percurso para este nível não é neste mapa.");
+
         s.Quest.State.Name.Should().BeEmpty();
         s.Flag("wait").Should().Be(0);
         s.Has(TestServer.HorseMedal).Should().BeTrue();
@@ -311,62 +375,55 @@ public sealed class HorseTrainingTests
     public async Task AHunt_GoesOnOverAMapChange_HeArrivesInTheSaddle_AndALogoutStillFailsItAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train8", _ => new HorseTestsFile { Hunts = [new() { Level = 12, Monster = TestServer.WildDog, Count = 3 }] }, 11, ct: ct);
+        var (server, s) = await StartAsync("Train8", 11, Guide(), ct: ct);
         await using var _s = server;
         await using var _b = s;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.MountAsync();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "hunt")).Should().BeTrue();
+        await s.AcceptAsync(Offered, "hunt_12");
+        var one = s.SaidAsync("Feito: 1 de 3.");
         await s.KillOneAsync();
-        (await s.UntilAsync(() => s.Flag("kills") == 1)).Should().BeTrue();
+        await one;
 
         await server.OnTheTickAsync(() => s.P.Teleport(50_000, 60_000));
         await server.FollowWarpAsync("Train8", s.Bot, "Train8", ct);
         s.Rebind((PlayerEntity)server.Player("Train8"));
 
         (await s.UntilAsync(() => s.P.MountVnum != 0)).Should().BeTrue("a map change does not take the rider off");
-        s.Quest.State.Name.Should().Be("hunt");
-        s.Flag("kills").Should().Be(1);
+        s.Quest.State.Name.Should().Be("hunt_12");
+        s.Flag("dogs").Should().Be(1);
         await s.KillOneAsync();
-        (await s.UntilAsync(() => s.Flag("kills") == 2)).Should().BeTrue();
+        (await s.UntilAsync(() => s.Flag("dogs") == 2)).Should().BeTrue();
 
         // on foot a kill never counts, whatever left the hunt open
         await server.OnTheTickAsync(() =>
         {
-            var quest = s.Quest;
-            var (kills, need, monster) = (quest.State.GetFlag("kills"), quest.State.GetFlag("need"), quest.State.GetFlag("monster"));
             s.P.GetOffHorse();
-            (quest.State.GetFlag("kills"), quest.State.GetFlag("need")).Should().Be((0, 0), "getting off still fails it");
-            quest.State.SetFlag("monster", monster);
-            quest.State.SetFlag("need", need);
-            quest.State.SetFlag("kills", kills);
-            quest.State.SetName("hunt");
+            s.Quest.State.Name.Should().BeEmpty("getting off still fails it");
+            s.Quest.State.SetFlag("dogs", 2);
+            s.Quest.State.SetName("hunt_12");
         });
         await s.KillOneAsync();
-        s.Flag("kills").Should().Be(2);
+        s.Flag("dogs").Should().Be(2);
 
         // a logout in the saddle is no map change: it fails as before, and he arrives on foot
         await s.MountAsync();
         await s.DisposeAsync();
         (await s.UntilAsync(() => s.P.LeftTheGame)).Should().BeTrue();
-        var (again, _) = await server.EnterGameAsync("Train8", "Train8", ct);
-        await using var _again = again;
-        var back = (PlayerEntity)server.Player("Train8");
-        back.MountVnum.Should().Be(0u);
-        back.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "horse_training").State.Name.Should().BeEmpty();
+        await using var again = await EnterAsync(server, "Train8", 11, ct);
+        again.P.MountVnum.Should().Be(0u);
+        await again.WaitAsync("");
     }
 
     [Fact]
     public async Task AWarpThatNeverCompletes_IsNoArrival_TheNextLoginIsOnFootAndTheHuntIsOverAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train9", _ => new HorseTestsFile { Hunts = [new() { Level = 12, Monster = TestServer.WildDog, Count = 3 }] }, 11, ct: ct);
+        var (server, s) = await StartAsync("Train9", 11, Guide(), ct: ct);
         await using var _s = server;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.MountAsync();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "hunt")).Should().BeTrue();
+        await s.AcceptAsync(Offered, "hunt_12");
 
         // the Warp reaches the client, which goes away instead of following it
         var warp = s.WaitForAsync<Warp>(_ => true);
@@ -378,35 +435,33 @@ public sealed class HorseTrainingTests
         // the account stays taken for the core the Warp named until its time is out; that time passes here
         await server.Services.GetRequiredService<Pallasite.API.ICacheManager>().Shared.DelAsync($"account:token:{account}");
 
-        var (again, _) = await server.EnterGameAsync("Train9", "Train9", ct);
-        await using var _again = again;
+        var (bot, _) = await server.EnterGameAsync("Train9", "Train9", ct);
+        await using var _again = bot;
         var back = (PlayerEntity)server.Player("Train9");
-        await server.OnTheTickAsync(() =>
-        {
-            back.MountVnum.Should().Be(0u, "a login is on foot");
-            back.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(q => q.State.QuestId == "horse_training").State.Name.Should().BeEmpty("the hunt is over, as at a logout");
-        });
+        back.MountVnum.Should().Be(0u, "a login is on foot");
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((Quest)back.QuestOf("horse_training")).State.Name.Length == 0), "the hunt is over, as at a logout", ct);
     }
 
     [Fact]
     public async Task AHunt_CountsHisOwnKillsInTheSaddle_AndLevel20ClearsTheWaitAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train2", _ => new HorseTestsFile { Hunts = [new() { Level = 20, Monster = TestServer.WildDog, Count = 2 }] }, 19, ct: ct);
+        var (server, s) = await StartAsync("Train2", 19, Guide(), ct: ct);
         await using var _s = server;
         await using var _b = s;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await s.RollAsync(1);
         await s.MountAsync();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "hunt")).Should().BeTrue();
-        await server.OnTheTickAsync(() => s.P.RaiseQuestEvent(new Pallasite.Game.Quest.QuestEventArgs(Pallasite.Game.Quest.QuestEventKind.Kill, TestServer.WildDog, Own: false)));
-        s.Flag("kills").Should().Be(0, "a friend's kill is not his own");
-        await s.KillOneAsync();
-        await s.KillOneAsync();
-        (await s.UntilAsync(() => s.Quest.State.Name == "back")).Should().BeTrue();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.P.Player.HorseLevel == 20)).Should().BeTrue();
+        await s.AcceptAsync(Offered, "hunt_20");
+        s.Flag("wait").Should().BeGreaterThan(s.Quest.Now + 15 * 3600, "16 to 32 hours");
+        await server.OnTheTickAsync(() => s.P.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Wolf, Own: false)));
+        s.Flag("wolves").Should().Be(0, "a friend's kill is not his own");
+        await s.KillOneAsync(Wolf);
+        await s.KillOneAsync(Wolf);
+        await s.WaitAsync("back");
+        await s.TalkAsync($"{Won} 20.");
+        await s.WaitAsync("");
+        s.P.Player.HorseLevel.Should().Be(20);
         s.Flag("wait").Should().Be(0, "at the levels 10 and 20 the wait is cleared");
     }
 
@@ -414,53 +469,117 @@ public sealed class HorseTrainingTests
     public async Task TheBigTest_TakesTheMedalAtTheStart_CountsKills_ReportsWaitsThenPaysAndGivesTheBookAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train3", _ => new HorseTestsFile { Tests = [new() { Level = 11, Monsters = [TestServer.WildDog], Count = 2, Minutes = 30, Price = 1_000, RiderLevel = 35 }] }, 10, ct: ct);
+        var (server, s) = await StartAsync("Train3", 10, Shipped(), "shipped/horse_training.quest", ct: ct);
         await using var _s = server;
         await using var _b = s;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
-        var noPicture = s.SaidAsync(Texts.Horse.TrainNeedItem, TestServer.HorseSeal);
-        await s.ClickAsync(0);
-        await noPicture;
+        await s.TalkAsync("Falta-te a Miniatura do Cavalo.");
         await server.GiveItemAsync(s.P, TestServer.HorseSeal); // the Picture
         await s.RollAsync(1);
-        await s.ClickAsync(0);
+        await s.AcceptAsync("O grande teste: abate 2", "big_11");
         // the state is set inside the write unit; the medal, held meanwhile, leaves the bag after its commit
-        (await s.UntilAsync(() => s.Quest.State.Name == "big" && !s.Has(TestServer.HorseMedal))).Should().BeTrue();
-        s.P.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseMedal, "the big test takes the medal at its start");
+        (await s.UntilAsync(() => !s.Has(TestServer.HorseMedal))).Should().BeTrue("the big test takes the medal at its start");
         await s.KillOneAsync();
-        await s.KillOneAsync();
-        (await s.UntilAsync(() => s.Quest.State.Name == "bigdone")).Should().BeTrue();
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "bigwait")).Should().BeTrue();
-        s.Flag("ready").Should().BeGreaterThan(s.Flag("until") - 31 * 60 + 7 * 3600, "8 to 16 hours");
+        await server.OnTheTickAsync(() => s.P.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Wolf, Own: false))); // another of its monsters, by the party: both count
+        await s.WaitAsync("bigdone");
+        await s.TalkAsync("O teu cavalo ainda precisa de "); // the roll above gave the lowest: 8 hours
+        await s.WaitAsync("bigwait");
+        s.Flag("ready").Should().BeInRange(s.Quest.Now + 8 * 3600 - 60, s.Quest.Now + 8 * 3600, "8 to 16 hours");
 
-        var early = s.SaidAsync(Texts.Horse.TrainBigWaiting, 8);
-        await s.ClickAsync(0);
-        await early; // the roll above gave the lowest: 8 hours
         await s.SetFlagAsync("ready", 1);
         var before = s.P.Player.Gold;
-        await s.ClickAsync(0);
+        await s.TalkAsync($"{Won} 11.");
         (await s.UntilAsync(() => s.P.Player.HorseLevel == 11 && s.Has(TestServer.HorseBook) && !s.Has(TestServer.HorseSeal))).Should().BeTrue();
         s.P.Player.Gold.Should().Be(before - 1_000);
-        s.P.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseBook).And.NotContain(i => i.ItemId == TestServer.HorseSeal);
-        s.Quest.State.Name.Should().BeEmpty();
+        await s.WaitAsync("");
     }
 
     [Fact]
     public async Task TheBigTest_EndsByItself_ByTheServersClock_AndTheMedalIsLostAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, s) = await StartAsync("Train4", _ => new HorseTestsFile { Tests = [new() { Level = 11, Monsters = [TestServer.WildDog], Count = 5, Minutes = 1, Price = 0, RiderLevel = 35 }] }, 10, ct: ct);
+        var (server, s) = await StartAsync("Train4", 10, Changed(Shipped(), ("30 minutes {", "1 minute {")), "shipped/horse_training.quest", ct: ct);
         await using var _s = server;
         await using var _b = s;
         await server.GiveItemAsync(s.P, TestServer.HorseMedal);
         await server.GiveItemAsync(s.P, TestServer.HorseSeal);
-        await s.ClickAsync(0);
-        (await s.UntilAsync(() => s.Quest.State.Name == "big")).Should().BeTrue();
-        var late = s.SaidWithinAsync(TimeSpan.FromSeconds(100), Texts.Horse.TrainBigLate);
-        await late; // no kill, no talk: the clock alone ends it
-        s.Quest.State.Name.Should().BeEmpty();
-        s.P.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseMedal);
-        s.P.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseSeal, "nothing else is lost");
+        await s.AcceptAsync("O grande teste: abate 2", "big_11");
+        await s.SaidAsync(Late, TimeSpan.FromSeconds(100)); // no kill, no talk: the clock alone ends it
+        await s.WaitAsync("");
+        s.Has(TestServer.HorseMedal).Should().BeFalse();
+        s.Has(TestServer.HorseSeal).Should().BeTrue("nothing else is lost");
+    }
+
+    /// <summary>What the quest saved before it was a script is read as it is: each player goes on where he was. A ride and a hunt end at any login, as they did</summary>
+    [Fact]
+    public async Task EverySavedState_OfTheQuestBeforeItWasAScript_PlaysOnAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Train11", 5, Guide(), ct: ct);
+        await using var _s = server;
+        var now = s.Quest.Now;
+
+        async Task SavedAsync(string state, byte horse, params (string, int)[] flags)
+        {
+            await server.OnTheTickAsync(() =>
+            {
+                foreach (var flag in s.Quest.State.Flags.Keys.ToArray()) s.Quest.State.SetFlag(flag, 0);
+                foreach (var (flag, value) in flags) s.Quest.State.SetFlag(flag, value);
+                s.Quest.State.SetName(state);
+            });
+            await s.DisposeAsync();
+            await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Train11") is null), "he left", ct);
+            s = await EnterAsync(server, "Train11", horse, ct);
+        }
+
+        await server.GiveItemAsync(s.P, TestServer.HorseMedal);
+        foreach (var open in (string[])["ride", "hunt"])
+        {
+            await SavedAsync(open, 5, ("route", 2), ("got", 1), ("monster", 101), ("need", 5), ("kills", 1), ("target", 6), ("wait", now + 40_000));
+            await s.WaitAsync("");
+            s.Flag("wait").Should().Be(now + 40_000);
+            s.Has(TestServer.HorseMedal).Should().BeTrue();
+        }
+
+        await SavedAsync("", 5, ("wait", now + 40_000));
+        await s.MountAsync();
+        await s.TalkAsync("Ainda não podes fazer outro teste.");
+
+        await SavedAsync("big", 10, ("target", 11), ("need", 4), ("kills", 3), ("until", now + 1_500), ("wait", now + 40_000));
+        await s.WaitAsync("big_11");
+        await s.TalkAsync("3 de 4. Tempo que resta: 2"); // 24 min
+        await s.AnswerAsync(1);
+        await s.KillOneAsync(Wolf);
+        await s.WaitAsync("bigdone");
+
+        await SavedAsync("big", 20, ("target", 21), ("need", 4), ("kills", 2), ("until", now + 1_500));
+        await s.WaitAsync("big_21");
+        s.Flag("demons").Should().Be(2);
+
+        await SavedAsync("big", 10, ("target", 11), ("need", 4), ("kills", 3), ("until", now - 60)); // the time ended while he was away
+        await s.WaitAsync("");
+
+        await SavedAsync("bigdone", 10, ("target", 11), ("need", 4), ("kills", 4), ("until", now - 60));
+        await s.TalkAsync("O teu cavalo ainda precisa de ");
+        await s.WaitAsync("bigwait");
+
+        await SavedAsync("bigwait", 20, ("target", 21), ("ready", now + 7_300));
+        await s.TalkAsync("O teu cavalo ainda precisa de 2 h");
+
+        await SavedAsync("bigwait", 20, ("target", 21), ("ready", now - 1), ("wait", now + 40_000));
+        await server.GiveItemAsync(s.P, TestServer.HorseBook);
+        await s.TalkAsync($"{Won} 21.");
+        (await s.UntilAsync(() => s.P.Player.HorseLevel == 21 && s.Has(TestServer.MilitaryBook) && s.Has(TestServer.RidingManual) && !s.Has(TestServer.HorseBook))).Should().BeTrue();
+        s.P.Player.Gold.Should().Be(4_000_000u);
+        s.Flag("wait").Should().Be(0);
+
+        await SavedAsync("back", 5, ("target", 6), ("wait", now + 40_000));
+        await s.RollAsync(1);
+        await s.TalkAsync($"{Won} 6.");
+        await s.WaitAsync("");
+        s.P.Player.HorseLevel.Should().Be(6);
+        s.Flag("wait").Should().Be(now + 40_000);
+        (await s.UntilAsync(() => !s.Has(TestServer.HorseMedal))).Should().BeTrue();
+        await s.DisposeAsync();
     }
 }
