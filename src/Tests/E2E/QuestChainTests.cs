@@ -421,6 +421,7 @@ public sealed class QuestChainTests
             for (var turn = 0; turn < 40; turn++)
             {
                 Pallasite.HeadlessClient.QuestPage page;
+                if (turn > 0) await bot.SyncAsync(ct); // the server has seen the answer: on a busy machine the wait below is too short for that
                 try { page = await bot.ReadQuestAsync(TimeSpan.FromSeconds(turn == 0 ? 4 : 0.7), ct); }
                 catch (TimeoutException) when (turn > 0) { break; } // the dialog ended with the last answer
                 if (page.Text.Length > 0 || page.Choices.Count > 0) pages.Add(page);

@@ -13,7 +13,7 @@ namespace Game.Tests;
 /// <summary>S2-68: who shares the experience of a party's kill: the ones that took part in the last minutes (docs/design/party-taking-part.md)</summary>
 public class PartyTakingPartTests
 {
-    private static TickWorld Party(int members = 3)
+    internal static TickWorld Party(int members = 3)
     {
         var world = new TickWorld(mobs: 1, players: members);
         var mob = (MonsterEntity)world.AnyMonster;
