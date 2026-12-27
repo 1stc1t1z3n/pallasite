@@ -56,6 +56,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly PrivateShopOptions _shops;
     private readonly uint _manualItem;
     private readonly uint _zenBean;
+    private readonly SpecialItemsOptions _special;
     private readonly SpecialItemGroups? _boxes;
     private readonly Fishing.FishingService? _fishing;
     private readonly Alchemist.AlchemistService? _alchemist;
@@ -76,6 +77,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _shops = gameOptions.Value.PrivateShops;
         _manualItem = gameOptions.Value.Horse.ManualItem;
         _zenBean = gameOptions.Value.ZenBeanItem;
+        _special = gameOptions.Value.Special;
     }
 
     public async Task ExecuteAsync(GamePacketContext<ItemUse> ctx, CancellationToken token = default)
@@ -480,6 +482,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             await yielding.RaiseWhiteFlagAsync(item, itemProto);
         }
+        else if (_special.FireworkOf(itemProto.Id) is { } fly && player is PlayerEntity reveller)
+        {
+            await reveller.SetOffFireworkAsync(item, fly);
+        }
         else if (IsBraveryCape(itemProto.Id) && player is PlayerEntity brave)
         {
             await brave.UseBraveryCapeAsync(item);
@@ -512,6 +518,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         int Value(int i) => v is not null && v.Length > i ? v[i] : 0;
         if (id == 0) return false;
         if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0) return true;
+        if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
         if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
         if (proto.IsType(EItemType.SKILLBOOK) || proto.IsType(EItemType.SKILLFORGET) || proto.IsType(EItemType.POLYMORPH) || proto.IsType(EItemType.BLEND) || proto.Type == TYPE_GIFTBOX) return true;

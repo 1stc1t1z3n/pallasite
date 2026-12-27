@@ -1891,7 +1891,31 @@ public class SpecialItemsOptions
     public IReadOnlyList<SpecialKind> Kinds { get; set; } = [];
 
     /// <summary>
-    /// One switch for the three lists that are classic when empty: <see cref="Kinds"/>, <see cref="DeathOptions.HalfLossItems"/> and
+    /// The items that are fireworks and the kind of each (docs/design/fireworks.md). Empty (the default): the classic seven
+    /// (<see cref="ClassicFireworks"/>). A list here replaces them
+    /// </summary>
+    public IReadOnlyList<FireworkItem> Fireworks { get; set; } = [];
+
+    /// <summary>Six colours (purple, yellow, sky blue, red, green, white) and the one of Christmas</summary>
+    public static readonly IReadOnlyList<FireworkItem> ClassicFireworks =
+        [new(50100, 7), new(50101, 8), new(50102, 9), new(50103, 10), new(50104, 11), new(50105, 12), new(50106, 13)];
+
+    /// <summary>The least time between two fireworks of one player (0: none)</summary>
+    public int FireworkWaitMs { get; set; } = 1000;
+
+    /// <summary>The kind of the firework that the item is, or null</summary>
+    internal byte? FireworkOf(uint item)
+    {
+        foreach (var firework in Fireworks.Count > 0 || !ClassicItems ? Fireworks : ClassicFireworks)
+        {
+            if (firework.Item == item) return firework.Kind;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// One switch for the four lists that are classic when empty: <see cref="Fireworks"/>, <see cref="Kinds"/>, <see cref="DeathOptions.HalfLossItems"/> and
     /// <see cref="DeathItemsOptions.GuardItems"/>. False: an empty list means no item does it. A list of the operator counts either way
     /// </summary>
     public bool ClassicItems { get; set; } = true;
@@ -1968,6 +1992,9 @@ public class SpecialItemsOptions
         if (PutOnAfterAttackMs is < 0 or > 60_000) return "Game:Special:PutOnAfterAttackMs goes from 0 to 60000";
         if (WarnMinutes is < 0 or > 1440) return "Game:Special:WarnMinutes goes from 0 to 1440";
         if (SaveMinutes is < 1 or > 1440) return "Game:Special:SaveMinutes goes from 1 to 1440";
+        if (FireworkWaitMs is < 0 or > 60_000) return "Game:Special:FireworkWaitMs goes from 0 to 60000";
+        if (Fireworks is null || Fireworks.Count > 100 || Fireworks.Any(f => f is null || f.Item == 0 || f.Kind is < 7 or > 13) || Fireworks.DistinctBy(f => f.Item).Count() != Fireworks.Count)
+            return "Game:Special:Fireworks has up to 100 entries, each an Item (not 0, no two the same) and a Kind from 7 to 13";
         var seen = new Dictionary<uint, string>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kind in InUse)
@@ -2004,6 +2031,12 @@ public class SpecialItemsOptions
         if (a == b) return true;
         return Find(a) is { } x && Find(b) is { } y && x.Kind == y.Kind;
     }
+}
+
+/// <summary>An item that is a firework, and the kind the client draws for it</summary>
+public sealed record FireworkItem(uint Item, byte Kind)
+{
+    public FireworkItem() : this(0, 0) { }
 }
 
 /// <summary>A kind of special item: the numbers of the items, and what they do</summary>
