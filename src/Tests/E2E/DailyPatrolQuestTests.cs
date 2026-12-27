@@ -28,8 +28,8 @@ public sealed class DailyPatrolQuestTests
     private static TestServer NewServer(Clock clock)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_d1.quest.json"))) dir = dir.Parent;
-        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_d1.json"), "content", "quests");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_d1.quest"))) dir = dir.Parent;
+        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_d1.quest"), "content", "quests");
         return new TestServer
         {
             ExtraExperience = string.Concat(Enumerable.Range(6, 14).Select(i => $"{i * 1000}\n")),
@@ -37,8 +37,7 @@ public sealed class DailyPatrolQuestTests
             Copies = [DailyPatrol.GreyAlpha, 105, 106, 109],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_d1.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.json")),
-                ["shipped/sino_d1.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.quest.json")),
+                ["shipped/sino_d1.quest"] = File.ReadAllText(Path.Combine(root, "sino_d1.quest")),
                 ["shipped/sino_07.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""", // M7 must be on to be done: a quest of its own id, the smallest that is valid
                 ["shipped/sino_07.quest.json"] = """{ "format": 1, "id": "sino_07", "npcs": { "captain": 20355 }, "start": { "npc": "captain", "ask": false }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [107], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
                 ["shipped/sino_06.json"] = "{}",
@@ -124,8 +123,8 @@ public sealed class DailyPatrolQuestTests
 
     /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>
     [Theory]
-    [InlineData("run", 0, 0, "Faltam 30")]
-    [InlineData("run", 29, 0, "Faltam 1")]
+    [InlineData("run", 0, 0, "que faltam: 30")]
+    [InlineData("run", 29, 0, "que faltam: 1")]
     [InlineData("rest", 0, 0, "30 Lobos")] // never done: open
     [InlineData("rest", 0, -1, "Já fizeste a ronda de hoje")] // done today (-1: the day of the server's today)
     [InlineData("done", 0, 0, "Já fizeste a ronda de hoje")] // saved as done before it was daily: his day is today

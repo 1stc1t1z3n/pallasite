@@ -84,9 +84,9 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | `npc`, `monster`, `item` | `monster prey = 105, 109` | A name for a number of the tables. A monster may be several kinds, and a person have several numbers (another guardian in each kingdom) |
 | `boss` | `boss old_grey = 107` | A monster that this quest puts in the world itself (3.6). An ordinary 107 is not `old_grey` |
 | `place` | `place mill = "old_mill"` | A place by its name in the realm's options (`Game:Quests:Places`: map, x, y, radius, whether a quest may move a player there). A script never holds a coordinate |
-| `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server |
+| `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server. `shared` at the end when another script adds to it too: without it in both, the server does not start |
 | `text` | `text wait = "..." \| "..."` | A text used more than once |
-| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `else`). Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
+| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `above`). Today `by level` stands in a `monster` only. Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
 | `saved` | `saved tries number 0 to 9` | A variable that is kept (3.3) |
 | `counter`, `full`, `busy` | `busy "..." \| "..."` | The counter of the quest page; what is said with a full bag, and when the player cannot do it now. Without them, the server's own lines |
 | `piece`, `use` | `use "common"` | Reusable pieces (3.7) |
@@ -739,8 +739,8 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | `sino_02` | a script | `buy`, `wear`, `has` | 4 | moved |
 | `sino_04` | script | `bring`, `drop`, `item ... for` by class and path | 1 | moved |
 | `sino_05`, `sino_06` | a script | `kill ... with party of`, `finish duel` | 4 | moved |
-| `sino_07` | JSON | `server`, `notice` | 4 | to move |
-| `sino_d1` | JSON | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | to move |
+| `sino_07` | a script | `server`, `notice` | 4 | moved |
+| `sino_d1` | a script | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | moved |
 | New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |
 | `horse`: the first horse's test | C# | `limit`, `time`, `kill ... alone`, `cost`, `give horse level 1` | 9 | to move |
 | `horse_training`: levels 2 to 21 | C# | `ride`, `hunt`, `chance`, `limit`, `time`, `on dismount`, `on placed`, `on logout`, `read` (the realm's rides and hunts), `raise horse level` | 10 | to move |

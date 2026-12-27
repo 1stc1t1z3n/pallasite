@@ -201,6 +201,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Jewellery.JewelleryOres>());
         services.AddSingleton<Mining.MiningService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Mining.MiningService>());
+        services.AddSingleton<Brewing.BrewingService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Brewing.BrewingService>());
         services.AddSingleton<Alchemist.AlchemistService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Alchemist.AlchemistService>());
         services.AddSingleton<Fishing.FishingService>();

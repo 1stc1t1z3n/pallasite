@@ -134,7 +134,7 @@ public class MarriageRulesTests
     public void DivorceTogether_ReadsBoth_EachNeedsHisRingAndHisHalfOfTheYang()
     {
         var o = Options();
-        MarriageRules.DivorceTogether(Row(), Ok(1), Ok(2) with { HasWeddingRing = false }, Now, o).Should().Be(new MarriageVerdict(MarriageRefusal.NoRing, true));
+        MarriageRules.DivorceTogether(Row(), Ok(1), Ok(2) with { HasWeddingRing = false }, Now, o).Allowed.Should().BeTrue("no ring is asked: a lost ring holds nobody");
         MarriageRules.DivorceTogether(Row(), Ok(1) with { Yang = 499_999 }, Ok(2), Now, o).Should().Be(new MarriageVerdict(MarriageRefusal.NoYang, false));
         MarriageRules.DivorceTogether(Row(), Ok(1), Ok(2) with { Yang = 499_999 }, Now, o).Should().Be(new MarriageVerdict(MarriageRefusal.NoYang, true));
         MarriageRules.DivorceTogether(Row(), Ok(1), Ok(2) with { Near = false }, Now, o).Should().Be(new MarriageVerdict(MarriageRefusal.TooFar, true));
@@ -146,7 +146,14 @@ public class MarriageRulesTests
     {
         var o = Options();
         MarriageRules.DivorceAlone(Row(), Ok(1) with { Yang = 999_999 }, Now, o).Reason.Should().Be(MarriageRefusal.NoYang);
-        MarriageRules.DivorceAlone(Row(), Ok(1) with { HasWeddingRing = false }, Now, o).Reason.Should().Be(MarriageRefusal.NoRing);
+        MarriageRules.DivorceAlone(Row(), Ok(1) with { HasWeddingRing = false }, Now, o).Allowed.Should().BeTrue();
+
+        // for a married pair the day counts from the wedding, not from the engagement
+        var married = Row(1000);
+        (married.State, married.MarriedAt) = (MarriageState.Married, Now.AddHours(-23.9));
+        MarriageRules.DivorceAlone(married, Ok(1), Now, o).Reason.Should().Be(MarriageRefusal.TooSoon);
+        married.MarriedAt = Now.AddHours(-24);
+        MarriageRules.DivorceAlone(married, Ok(1), Now, o).Allowed.Should().BeTrue();
         MarriageRules.DivorceAlone(Row(), Ok(9), Now, o).Reason.Should().Be(MarriageRefusal.NotPaired, "a stranger cannot end the pair");
         MarriageRules.DivorceAlone(Row(), Ok(2) with { Yang = 1_000_000 }, Now, o).Allowed.Should().BeTrue("either of the two");
     }

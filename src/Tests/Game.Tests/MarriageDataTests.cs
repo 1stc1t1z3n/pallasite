@@ -57,6 +57,42 @@ public class MarriageDataTests(TestDatabases databases)
 
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TwoThatLoseTheSameCeremonyAtOnce_NoteWhatIsOwedOnceAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await OpenAsync(provider);
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var row = Marriage.Engage(9001, 9002, Now);
+            (row.CeremonyUntil, row.AskerId, row.PaidYang) = (Now.AddHours(1), 9002u, 100);
+            db.Marriages.Add(row);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // both have read the row before either removes it: the order that must not note it twice
+        await using var first = services.CreateAsyncScope();
+        await using var second = services.CreateAsyncScope();
+        var contexts = new[] { first, second }.Select(x => x.ServiceProvider.GetRequiredService<GameDbContext>()).ToList();
+        var read = new List<Marriage>();
+        foreach (var db in contexts) read.Add(await db.Marriages.AsNoTracking().SingleAsync(ct));
+
+        await Task.WhenAll(contexts.Zip(read).Select(x => Task.Run(async () =>
+        {
+            var (db, lost) = x;
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await MarriageRefund.RemoveAndOweAsync(db, lost, [9002], fromDeletion: false, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }, ct)));
+
+        await using var after = services.CreateAsyncScope();
+        var owed = await after.ServiceProvider.GetRequiredService<GameDbContext>().MarriageRefunds.AsNoTracking().ToListAsync(ct);
+        owed.Select(x => (x.PlayerId, x.Ring, x.Yang)).Should().BeEquivalentTo([(9002u, true, 0L), (9002u, false, 100L)]);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task ARow_IsSavedWithEveryColumn_AndEachCharacterIsInOneRowAtMostAsync(DatabaseProvider provider)
     {
         var ct = TestContext.Current.CancellationToken;

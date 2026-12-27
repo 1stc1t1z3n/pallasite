@@ -1042,6 +1042,7 @@ public abstract partial class Entity : IEntity
             {
                 attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
                 attackerPlayer.Worked(Math.Min(damage, Health));
+                if (normal || skill) ((MonsterEntity)this).DrainSpiritOf(attackerPlayer); // a hit, not a tick of poison or what is reflected
             }
 
             // the damage and the life the steal takes on top are one tally, up to the life he had: a steal that makes the kill is the killing hit
@@ -1123,7 +1124,7 @@ public abstract partial class Entity : IEntity
     /// S2-37: the effect of a critical or a penetration on this victim, to it (a player) and to the players in view.
     /// One packet object for all of them, as the attack broadcast.
     /// </summary>
-    private void SendSpecialEffect(ESpecialEffect effect)
+    private protected void SendSpecialEffect(ESpecialEffect effect)
     {
         var packet = new SpecialEffect { Effect = effect, Vid = Vid };
         (this as PlayerEntity)?.Connection.Send(packet);

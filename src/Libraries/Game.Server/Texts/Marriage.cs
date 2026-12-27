@@ -11,6 +11,79 @@ public static partial class Texts
             "Por agora não há noivados.",
             "There are no engagements for now.");
 
+        public static readonly Text WeddingsClosed = new("marriage.weddings-closed",
+            "Por agora não há casamentos.",
+            "There are no weddings for now.");
+
+        public static readonly Text ChoiceWedding = new("marriage.choice-wedding", "Ir ao casamento", "Go to the wedding");
+
+        public static readonly Text EngagedHello = new("marriage.engaged-hello",
+            "O vosso casamento espera.",
+            "Your wedding awaits.");
+
+        public static readonly Text ToWedding = new("marriage.to-wedding",
+            "Vais para o casamento dentro de 5 segundos.",
+            "You leave for the wedding in 5 seconds.");
+
+        public static readonly Text NoHall = new("marriage.no-hall",
+            "Não há lugar para mais um casamento agora. Volta mais tarde.",
+            "There is no room for another wedding now. Come back later.");
+
+        public static readonly Text NotReady = new("marriage.not-ready",
+            "{0} não pode ir agora.",
+            "{0} cannot go now.");
+
+        public static readonly Text PlannerHello = new("marriage.planner-hello",
+            "Bem-vindos ao casamento.",
+            "Welcome to the wedding.");
+
+        public static readonly Text ChoiceMarry = new("marriage.choice-marry", "Casar", "Get married");
+
+        public static readonly Text ChoiceEndWedding = new("marriage.choice-end-wedding", "Terminar o casamento", "End the wedding");
+
+        public static readonly Text MarryQuestion = new("marriage.marry-question",
+            "{0} quer casar contigo. Aceitas?",
+            "{0} wants to marry you. Do you accept?");
+
+        public static readonly Text WrongName = new("marriage.wrong-name",
+            "Esse não é o nome do teu par.",
+            "That is not your partner's name.");
+
+        public static readonly Text Married = new("marriage.married",
+            "Estás casado com {0}. Felicidades!",
+            "You are married to {0}. Congratulations!");
+
+        public static readonly Text WeddingEnds = new("marriage.wedding-ends",
+            "O casamento termina dentro de 5 segundos.",
+            "The wedding ends in 5 seconds.");
+
+        public static readonly Text WeddingLost = new("marriage.wedding-lost",
+            "O casamento não se realizou e o noivado terminou.",
+            "The wedding did not happen and the engagement is over.");
+
+        public static readonly Text RingBack = new("marriage.ring-back",
+            "O teu anel de noivado foi devolvido.",
+            "Your engagement ring was given back.");
+
+        public static readonly Text YangBack = new("marriage.yang-back",
+            "O yang do noivado foi devolvido.",
+            "The yang of the engagement was given back.");
+
+        public static readonly Text NoRoomForRefund = new("marriage.no-room-for-refund",
+            "Há algo por te devolver: fala com a Old Lady quando tiveres espaço e o anel de casamento na mochila.",
+            "Something is still owed to you: talk to the Old Lady when you have room and the Wedding Ring in your bag.");
+
+        public static readonly Text HallEmpty = new("marriage.hall-empty",
+            "O salão ficou vazio e fechou. O noivado mantém-se.",
+            "The hall stood empty and closed. You are still engaged.");
+
+        public static readonly Text HallPause = new("marriage.hall-pause",
+            "Esperem uns minutos antes de abrir outro salão.",
+            "Wait a few minutes before opening another hall.");
+
+        public static readonly Text StillBooked = new("marriage.still-booked",
+            "O vosso casamento ainda está marcado. Voltem quando a hora acabar.",
+            "Your wedding is still booked. Come back when its hour is over.");
         public static readonly Text OnlyMarried = new("marriage.only-married",
             "Só quem é casado pode usar este item.",
             "Only a married character can wear this item.");
@@ -104,8 +177,8 @@ public static partial class Texts
             "You are engaged to {0}. Congratulations!");
 
         public static readonly Text GuardianHello = new("marriage.guardian-hello",
-            "Queres desfazer o par? Só é possível {0} horas depois do noivado.",
-            "Do you want to end the pair? It is only possible {0} hours after the engagement.");
+            "Queres desfazer o par? Só é possível {0} horas depois do casamento.",
+            "Do you want to end the pair? It is only possible {0} hours after the wedding.");
 
         public static readonly Text LovePoints = new("marriage.love-points",
             "Pontos de amor: {0}.",

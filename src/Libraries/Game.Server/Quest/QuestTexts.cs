@@ -26,7 +26,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     public const int LineMax = 50, TitleMax = 28, CounterMax = 16, OptionMax = 30, TargetMax = 32, StepMax = 32, KeyMax = 48;
 
     /// <summary>In a script: a text of a talk, which wraps itself over lines and pages, and the letter of a step, which is one page</summary>
-    public const int TalkMax = 600, LetterMax = 200;
+    public const int TalkMax = 600, LetterMax = 200, NoticeMax = 100;
 
     /// <summary>The quests whose file is a script: their texts have the room of a script. Set before the texts are read</summary>
     internal HashSet<string> ScriptIds { get; set; } = [];

@@ -6,7 +6,7 @@ namespace Pallasite.Game.Quest.Scripts;
 internal sealed partial class ScriptCompiler
 {
     /// <summary>Where a text is shown: it has room for so many letters there</summary>
-    private enum TextUse { Talk, Letter, Title, Counter, Option, Step }
+    private enum TextUse { Talk, Letter, Title, Counter, Option, Step, Notice }
 
     private static (int Max, string What, string Suffix) RoomOf(TextUse use) => use switch
     {
@@ -14,6 +14,7 @@ internal sealed partial class ScriptCompiler
         TextUse.Counter => (QuestTexts.CounterMax, "A counter", ""),
         TextUse.Option => (QuestTexts.OptionMax, "An option", ".option"),
         TextUse.Step => (QuestTexts.StepMax, "A line of the panel", ".step"),
+        TextUse.Notice => (QuestTexts.NoticeMax, "A notice", ""),
         TextUse.Letter => (QuestTexts.LetterMax, "A letter", ""),
         _ => (QuestTexts.TalkMax, "A text of a talk", ""),
     };
@@ -229,6 +230,7 @@ internal sealed partial class ScriptCompiler
                     Place(body, new ScriptArg(null, null) { Item = each });
                     break;
                 case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")[0]}{words}}}"); break;
+                case "monster" when _byLevel.ContainsKey(name): throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another monster for each level. Say which with 'if level <= 12 {{ ... }}' and a text for each.");
                 case "monster": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{monster:{Known(_monsters, word, "monster")[0]}{words}}}"); break;
                 case "npc":
                     var person = Known(_npcs, word, "person")[0];

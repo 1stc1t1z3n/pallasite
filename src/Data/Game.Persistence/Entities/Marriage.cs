@@ -30,7 +30,75 @@ public enum PairChangeKind : byte
     Marry = 2,
 
     /// <summary>The row goes</summary>
-    Divorce = 3
+    Divorce = 3,
+
+    /// <summary>The ceremony of an engaged row starts: it has until the given time</summary>
+    Ceremony = 4,
+
+    /// <summary>A ceremony that ended with no wedding: the engaged row goes, and what is owed to each is noted (<see cref="MarriageRefund"/>)</summary>
+    Annul = 5,
+
+    /// <summary>One owed row is paid and goes</summary>
+    Claim = 6,
+
+    /// <summary>A hall that stood empty: the engaged row loses its ceremony time, and nothing else</summary>
+    Vacate = 7
+}
+
+/// <summary>
+/// What a lost ceremony owes to one character (docs/design/marriage.md): written in the unit that deletes the pair, and deleted in the unit that pays it,
+/// so it is paid once, whoever is in the game and whatever stops in between
+/// </summary>
+public class MarriageRefund
+{
+    public uint Id { get; set; }
+    public uint PlayerId { get; set; }
+
+    /// <summary>The yang to give back (0 for the ring)</summary>
+    public long Yang { get; set; }
+
+    /// <summary>True: a Wedding Ring turns back into an Engagement Ring</summary>
+    public bool Ring { get; set; }
+
+    /// <summary>Noted because the other one was deleted: whether it is given is the game's option, looked at when it is paid</summary>
+    public bool FromDeletion { get; set; }
+
+    public Player Player { get; set; } = null!;
+
+    /// <summary>
+    /// Takes away the row of a ceremony that will not happen and notes what it owes to <paramref name="owedTo"/>: his ring back, and the yang to the one
+    /// who paid it. Nothing is noted unless this delete is the one that removed the row, so two that do this at the same moment note it once. In the
+    /// caller's transaction; the caller saves
+    /// </summary>
+    internal static async Task RemoveAndOweAsync(GameDbContext db, Marriage lost, IReadOnlyList<uint> owedTo, bool fromDeletion, CancellationToken token = default)
+    {
+        var removed = await db.Marriages.Where(x => x.Id == lost.Id && x.State == MarriageState.Engaged && x.CeremonyUntil != null).ExecuteDeleteAsync(token);
+        if (removed != 1) return;
+        foreach (var one in owedTo)
+        {
+            db.MarriageRefunds.Add(new MarriageRefund { PlayerId = one, Ring = true, FromDeletion = fromDeletion });
+            if (lost.PaidYang > 0 && lost.AskerId == one) db.MarriageRefunds.Add(new MarriageRefund { PlayerId = one, Yang = lost.PaidYang, FromDeletion = fromDeletion });
+        }
+    }
+
+    /// <summary>
+    /// Before characters are deleted: a pair whose wedding is booked or going on loses it with them, so the one who stays is owed what a lost ceremony
+    /// owes. In the transaction that deletes; the caller saves
+    /// </summary>
+    internal static async Task OweThoseLeftAsync(GameDbContext db, List<uint> deleted, CancellationToken token = default)
+    {
+        foreach (var lost in await db.Marriages.AsNoTracking().Where(x => x.State == MarriageState.Engaged && x.CeremonyUntil != null &&
+                     (deleted.Contains(x.LowPlayerId) || deleted.Contains(x.HighPlayerId))).ToListAsync(token))
+        {
+            await RemoveAndOweAsync(db, lost, [.. new[] { lost.LowPlayerId, lost.HighPlayerId }.Where(x => !deleted.Contains(x))], fromDeletion: true, token);
+        }
+    }
+
+    internal static void Configure(EntityTypeBuilder<MarriageRefund> builder)
+    {
+        builder.HasOne(x => x.Player).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => x.PlayerId);
+    }
 }
 
 /// <summary>
@@ -54,8 +122,13 @@ public class Marriage
 
     public DateTime? MarriedAt { get; set; }
 
-    /// <summary>Set while the ceremony copy is open. A row that still has it at the start of the server is deleted</summary>
+    /// <summary>Set from the start of the ceremony until the wedding. A row that has it with no ceremony open is annulled</summary>
     public DateTime? CeremonyUntil { get; set; }
+
+    /// <summary>Who asked for the engagement, and the yang he paid for it: what a lost ceremony gives back</summary>
+    public uint AskerId { get; set; }
+
+    public long PaidYang { get; set; }
 
     /// <summary>What the pair gained fighting together, 0 to <see cref="MaxFightUnits"/></summary>
     public long FightUnits { get; set; }

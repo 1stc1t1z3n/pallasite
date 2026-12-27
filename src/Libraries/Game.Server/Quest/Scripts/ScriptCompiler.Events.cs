@@ -425,6 +425,7 @@ internal sealed partial class ScriptCompiler
     /// <summary><c>set way to bait</c>, <c>add 1 to tries</c></summary>
     private SetAct Set(Token first, Words w)
     {
+        if (w.Peek is { } peek && _server.ContainsKey((first.Text == "add" ? w.Third : peek)?.Text ?? "")) throw new ScriptFault(first, ContentCodes.BadValue, "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.");
         if (first.Text == "add")
         {
             var by = w.Number("how many", 1, 10_000);
@@ -468,11 +469,17 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    private static readonly string[] PayWords = ["experience", "yang", "item", "set", "add", "go"];
+    private static readonly string[] PayWords = ["experience", "yang", "item", "set", "add", "notice", "go"];
+
+    /// <summary>The most one payment adds to a number of the server</summary>
+    private const int MaxServerAdd = 10;
 
     private PayAct Paid(Token first, string? mark, Node node, Context c)
     {
         uint yang = 0, experience = 0;
+        var percent = 0;
+        ScriptText? notice = null;
+        var adds = new List<(string, int)>();
         var items = new List<ItemDef>();
         var sets = new List<SetAct>();
         var go = -1;
@@ -490,6 +497,13 @@ internal sealed partial class ScriptCompiler
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
                         var amount = (uint)w.Number($"the {word.Text}", 1, int.MaxValue);
                         if (word.Text == "yang") yang = amount;
+                        else if (w.Take("%"))
+                        {
+                            w.Need("of");
+                            w.Need("missing");
+                            if (amount > 50) throw new ScriptFault(word, ContentCodes.OverLimit, "a part of the missing experience goes from 1 to 50%.");
+                            percent = (int)amount;
+                        }
                         else experience = amount;
                         break;
                     case "item":
@@ -507,6 +521,16 @@ internal sealed partial class ScriptCompiler
                         }
 
                         break;
+                    case "add" when _server.TryGetValue(w.Third?.Text ?? "", out var number):
+                        var by = w.Number("what is added to a number of the server", 1, MaxServerAdd);
+                        w.Need("to");
+                        w.Next("the name of the number");
+                        adds.Add((number.Number, by));
+                        break;
+                    case "notice":
+                        if (notice is not null) throw new ScriptFault(word, ContentCodes.DuplicateName, "'notice' is there twice.");
+                        notice = Text(w, TextUse.Notice);
+                        break;
                     case "set" or "add":
                         sets.Add(Set(word, w));
                         break;
@@ -517,7 +541,7 @@ internal sealed partial class ScriptCompiler
                         if (talk) throw new ScriptFault(word, ContentCodes.BadValue, "inside 'pay' write 'go' without 'and talk'.");
                         break;
                     default:
-                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang' and 'item'.");
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'set', 'add', 'notice' and 'go'.");
                 }
 
                 Closed(w, line);
@@ -535,7 +559,7 @@ internal sealed partial class ScriptCompiler
         }
 
         if (!sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", ""), [.. sets], go, otherwise);
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice };
         if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);

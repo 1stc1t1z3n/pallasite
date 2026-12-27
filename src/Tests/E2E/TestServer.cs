@@ -143,6 +143,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The Alchemist (docs/design/alchemist.md), his fragment, and two swords of level 50 and 34</summary>
     public const uint Alchemist = 27610, Fragment = 27600, Sword50 = 27601, Sword34 = 27602, Sword55 = 27603, Crystal = 27604;
 
+    /// <summary>Brewing (docs/design/potion-brewing.md), all invented: a brewer, two herbs, a bottle, a juice, a water from level 32 and a dew</summary>
+    public const uint Brewer = 27620, Herb = 27621, Lilac = 27622, Bottle = 27623, Juice = 27624, Water = 27625, Dew = 27626;
+
     /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
     public const uint PrizeBox = 27060;
 
@@ -167,7 +170,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint HalvingCharm = 72001, FasterRankRing = 70051;
 
     /// <summary>A ring of +50 % experience and a medal of +20 % (kinds written by the test: <c>Game:Special:Kinds</c>)</summary>
-    public const uint ExperienceRing = 72101, ExperienceMedal = 72102;
+    public const uint ExperienceRing = 72101, ExperienceMedal = 72102, LoveAmulet = 71145, TimedFeather = 71199;
 
     /// <summary>The refine table of the tests (<c>refine_proto.txt</c>): set 7, 10 000 yang, 60 %, 2 of the material</summary>
     public const string RefineProto = "7 10000 60 9001 2\n";
@@ -669,7 +672,8 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData HorseCarrotProto = UseProto(HorseCarrot, 10);
         private static readonly ItemData HorseHerbProto = UseProto(HorseHerb, 10);
         private static ItemData SpecialProto(uint id) => new() { Id = id, Name = "Special", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = new int[6] };
-        private static readonly ItemData HalvingCharmProto = SpecialProto(HalvingCharm), FasterRankRingProto = SpecialProto(FasterRankRing), ExperienceRingProto = SpecialProto(ExperienceRing), ExperienceMedalProto = SpecialProto(ExperienceMedal);
+        private static readonly ItemData HalvingCharmProto = SpecialProto(HalvingCharm), FasterRankRingProto = SpecialProto(FasterRankRing), ExperienceRingProto = SpecialProto(ExperienceRing), ExperienceMedalProto = SpecialProto(ExperienceMedal), LoveAmuletProto = SpecialProto(LoveAmulet);
+        private static readonly ItemData TimedFeatherProto = new() { Id = TimedFeather, Name = "Feather", Size = 1, Type = (byte)EItemType.UNIQUE, WearFlags = (uint)EWearFlags.UNIQUE, Values = [30, 0, 0, 0, 0, 0] };
 
         private static readonly ItemData RedPotionProto = new()
         {
@@ -838,6 +842,19 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData FragmentProto = new() { Id = Fragment, Name = "Energy Fragment", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
         private static readonly ItemData CrystalProto = new() { Id = Crystal, Name = "Energy Crystal", Size = 1, Type = (byte)EItemType.BLEND, Flags = 1 << 2 };
+        private static readonly ItemData HerbProto = new() { Id = Herb, Name = "Herb", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
+        private static readonly ItemData LilacProto = new() { Id = Lilac, Name = "Lilac", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
+        private static readonly ItemData BottleProto = new() { Id = Bottle, Name = "Bottle", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, Flags = 1 << 2 };
+        private static readonly ItemData DewProto = new() { Id = Dew, Name = "Dew", Size = 1, Type = (byte)EItemType.BLEND, Flags = 1 << 2 };
+        private static readonly ItemData JuiceProto = Drunk(Juice, "Juice", EApplyType.MOV_SPEED, 15, 0);
+        private static readonly ItemData WaterProto = Drunk(Water, "Water", EApplyType.PENETRATE_PCT, 10, 32);
+
+        private static ItemData Drunk(uint id, string name, EApplyType apply, int value, uint level) => new()
+        {
+            Id = id, Name = name, Size = 1, Type = (byte)EItemType.USE, Subtype = 7, Flags = 1 << 2, Values = [(int)apply, 180, value, 0, 0, 0],
+            Limits = level == 0 ? [] : [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = level }],
+        };
+
         private static readonly ItemData Sword50Proto = LevelSword(Sword50, 50);
         private static readonly ItemData Sword34Proto = LevelSword(Sword34, 34);
         private static readonly ItemData Sword55Proto = LevelSword(Sword55, 55);
@@ -850,6 +867,7 @@ public sealed class TestServer : IAsyncLifetime
 
         public ItemData? GetItem(uint id) => id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
+            Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
             Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, SkillBook => SkillBookProto,
@@ -864,7 +882,7 @@ public sealed class TestServer : IAsyncLifetime
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
-            HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto,
+            HalvingCharm => HalvingCharmProto, FasterRankRing => FasterRankRingProto, ExperienceRing => ExperienceRingProto, ExperienceMedal => ExperienceMedalProto, LoveAmulet => LoveAmuletProto, TimedFeather => TimedFeatherProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseMedal => HorseMedalProto, HorseBook => HorseBookProto, MilitaryBook => MilitaryBookProto, RidingManual => RidingManualProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };

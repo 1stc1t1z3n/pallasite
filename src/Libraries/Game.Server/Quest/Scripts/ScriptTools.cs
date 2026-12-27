@@ -130,12 +130,13 @@ internal static class ScriptTools
         var c = CultureInfo.InvariantCulture;
         string One(string text) => QuestMarks.Parse(text, []) is { } pieces ? QuestMarks.RenderPlain(pieces, names, []) : text;
         string Called(uint vnum, MarkKind kind) => $"{names.NameOf(kind, vnum.ToString(c)) ?? s.Names.First(n => n.Value.Contains(vnum)).Key} ({vnum})";
+        string Any(uint[] monsters) => string.Join(pt ? " ou " : " or ", monsters.Select(m => Called(m, MarkKind.Monster)));
         string Goal(ScriptGoal g)
         {
             var shown = s.Texts.TryGetValue(g.TextKey, out var t) ? One(pt ? t.Pt : t.En) : g.TextKey;
             return g.Kind switch
             {
-                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {string.Join(pt ? " ou " : " or ", g.Monsters.Select(m => Called(m, MarkKind.Monster)))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}",
+                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {(g.Levels.Length == 0 ? Any(g.Monsters) : string.Join(", ", g.Levels.Select(l => $"{Any(l.Monsters)} {(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até ao nível {l.Max}" : $"to level {l.Max}")}")))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
@@ -152,6 +153,7 @@ internal static class ScriptTools
         {
             var parts = new List<string>();
             if (p.Reward.Experience > 0) parts.Add($"{p.Reward.Experience} {(pt ? "de experiência" : "experience")}");
+            if (p.Reward.PercentOfMissing > 0) parts.Add(pt ? $"{p.Reward.PercentOfMissing}% da experiência que falta" : $"{p.Reward.PercentOfMissing}% of the missing experience");
             if (p.Reward.Yang > 0) parts.Add($"{p.Reward.Yang} yang");
             parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}{Whose(i)}"));
             return parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts);
@@ -162,6 +164,7 @@ internal static class ScriptTools
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
+        if (s.Rest is not null) into.Append(pt ? ", todos os dias" : ", every day");
         if (s.When is not null) into.Append(pt ? ", com uma condição" : ", on a condition");
         into.Append('\n');
         foreach (var step in s.Steps)

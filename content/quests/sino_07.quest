@@ -1,0 +1,71 @@
+// The end of the village chain. The Blacksmith gives the new clapper, the player slays 15 Alpha Grey Wolves on
+// the way, and the Captain rings the bell: the players of the map read it, and the bells of the kingdom are counted.
+quest sino_07 "O Sino Volta a Tocar" | "The Bell Rings Again"
+
+npc smith = 20016
+npc captain = 20355
+monster alpha_wolf = 107
+item red_potion = 27002
+item blue_potion = 27005
+
+server bells = "sino_tocado_{kingdom}"
+
+saved new_clapper yes or no
+
+counter "Lobos Alfa" | "Alpha Wolves"
+
+start {
+    from smith
+    after sino_06
+    level 16 otherwise @smith.green "Ainda és verde para isto. Volta no nível 16." | "Still too green for this. Come back at level 16."
+
+    offer {
+        smith: @smith.hello "Aqui está. Ainda quente, cuidado com os dedos. Leva-o ao Capitão, mas olha: os {monster:alpha_wolf|Lobos Alfa Cinza} juntaram-se à saída da aldeia. Sentem que o sino vai voltar a tocar. Abate {count:wolves} antes que cheguem às casas." |
+            "Here it is. Still hot, mind your fingers. Take it to the Captain, but look: the {monster:alpha_wolf|Alpha Grey Wolves} have gathered at the village gate. They sense the bell will ring again. Slay {count:wolves} before they reach the houses."
+    }
+
+    on accept {
+        set new_clapper to yes
+        go hunt
+    }
+}
+
+step hunt {
+    goal wolves: kill 15 alpha_wolf "Lobos Alfa" | "Alpha Wolves"
+    back to captain "Voltar ao Capitão" | "Return to the Captain"
+    letter "Abate Lobos Alfa Cinza e fala com o Capitão." | "Slay Alpha Grey Wolves and talk to the Captain."
+
+    on talk captain {
+        if not done {
+            captain: @captain.left "{monster:alpha_wolf|Lobos Alfa Cinza} que faltam: *{left:wolves}*. Termina a ronda." |
+                "{monster:alpha_wolf|Alpha Grey Wolves} left: *{left:wolves}*. Finish the round."
+            stop
+        }
+        if kingdom is shinsoo {
+            ring("Yongan" | "Yongan")
+        } else if kingdom is chunjo {
+            ring("Joan" | "Joan")
+        } else if kingdom is jinno {
+            ring("Pyungmoo" | "Pyungmoo")
+        } else {
+            ring("a aldeia" | "the village")
+        }
+        captain: @captain.fits "É este. Pesa como deve pesar. Afasta-te, que o sino é velho e o som é forte." |
+            "This is it. It weighs as it should. Stand back: the bell is old and loud."
+        page
+        captain: @captain.heard "Ouviste? Os lobos também ouviram. A aldeia fica a dever-te. Eu também. Volta ao anoitecer, quando quiseres: há sempre uma ronda para fazer." |
+            "Did you hear? The wolves heard it too. The village owes you. So do I. Come back at dusk, whenever you like: there is always a round to make."
+    }
+}
+
+// The prize, and the bell for everybody on the map
+piece ring(village) {
+    finish {
+        experience 70000
+        yang 25000
+        item 20 red_potion
+        item 10 blue_potion
+        add 1 to bells
+        notice @notice "O sino de {village} voltou a tocar." | "The bell of {village} rang again."
+    }
+}
