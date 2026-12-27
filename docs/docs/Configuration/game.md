@@ -536,6 +536,8 @@ Section: `Game:Quests`
 
 Section: `Game:Marriage`. The rules are in [docs/design/marriage.md](../../design/marriage.md).
 
+Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) and no rings (`EngagementRing`, `WeddingRing` = 0) in the operator's data, nothing changes for anyone. No NPC offers marriage, no item does anything, and no row is ever written.
+
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Game:Marriage:Enabled`|`bool`|`true`|`false`|`true`|false: the Old Lady and the guardian say marriage is closed|

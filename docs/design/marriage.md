@@ -1,6 +1,6 @@
 # Marriage (CG-10)
 
-State: **design, nothing built**. Author: `server-core-engineer`. The rules are the classic game's, as the public player wikis describe them. Where a
+State: **M1 to M4 and M7 built** (the table, the rules, the view, the engagement, the divorce and the Wedding Ring). The ceremony (M8), love points (M5), the lovers' items (M6) and the client packets (M9) are not built. Author: `server-core-engineer`. The rules are those of the public player wikis ([German wiki, Heirat](https://de-wiki.metin2.gameforge.com/index.php/Heirat), [English wiki, Engagement Ring](https://en-wiki.metin2.gameforge.com/index.php/Engagement_Ring)). Where a
 number or a rule is ours it says **our choice** and why. A rule with no public page says **no public source**.
 
 **In short**
@@ -8,7 +8,7 @@ number or a rule is ours it says **our choice** and why. A rule with no public p
 - A pair is **one row** (`Marriages`). Everything that costs something (yang, rings) goes in **one write unit** with that row.
 - Love points are **computed** from the engagement day, the experience gained together and a feather worn right now. They are not counted up.
 - The six lovers' items are **effects of the special items** ([special-slots.md](special-slots.md)). The Wedding Ring takes one partner to the other.
-- The client needs a few packets and windows (section 5). Their numbers and bytes have **no public source** and wait for a capture.
+- The client needs a few packets and windows (section 5). Their numbers and bytes have **no public source** and come later (M9).
 
 ## 1. The states, and the ways between them
 
@@ -159,9 +159,7 @@ One migration, **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages`, 
 
 ## 5. Packets and the client
 
-The classic marriage packets are **not documented in any public source this repository may use**. Their header numbers and bytes must come from a
-capture of the real client (the `client-engineer`, as for the other packets in [client-packets.md](client-packets.md)). Rule 4 asks for a byte-for-byte
-test and the matching C++ struct before a packet is written, so **no marriage packet is written before the capture**. What the client needs, by role:
+The marriage packets have **no public source**. No marriage packet is written yet; they come later, with the client part (M9), each with its byte test. What the client needs, by role:
 
 | Direction | Role | Fields we expect |
 |---|---|---|
@@ -180,9 +178,9 @@ the divorce notice; the wedding map's music, night and snow switches. The name b
 ## 6. Our choices
 
 - **Any two characters may marry, whatever the sex** (our choice; the public pages describe a man and a woman). `Game:Marriage:RequireOppositeSex` (default **false**)
-  turns the classic rule back on. The outfits follow it: each wears **one of** the outfits in `Game:Marriage:Outfits` (the tuxedo and the wedding dress
+  turns that rule back on. The outfits follow it: each wears **one of** the outfits in `Game:Marriage:Outfits` (the tuxedo and the wedding dress
   by default, 2,000,000 and 2,500,000 yang in the shop, not a cost of the marriage), whatever the sex, as far as the item's own sex limit lets him wear it.
-- **Same kingdom, level 25 or more, at most 15 apart, one ring each** are the classic rules, unchanged. They are options with those numbers
+- **Same kingdom, level 25 or more, at most 15 apart, one ring each** are the rules of the public pages, unchanged. They are options with those numbers
   (`RequireSameKingdom`, `MinLevel`, `MaxLevelGap`) so the owner can change them.
 - **A lost ceremony gives the rings and the yang back** (our choice: a lost connection must not cost both their rings and yang). `RefundOnLostCeremony` (default **on**) can be turned off to keep the public pages' rule that nothing is returned.
 - The partner's items work on the **same map**, not just the same process.
@@ -203,12 +201,12 @@ Each is one PR. Each that touches the game has a headless E2E scenario.
 | **M6** The lovers' items | the six effects, the tiers, one item serving both, monsters only | M5 | E2E: damage and experience with the item, with the partner on another map, in PvP |
 | **M7** The Wedding Ring | the teleport and every refusal asked before the cost | M2 | E2E: each refusal leaves the MP; success; the refused places both ways |
 | **M8** The ceremony | the copy of the wedding map, the Planner, guests, the end, the potions, the restart cleanup | M3 and the map data | E2E: engage, go, marry; leaving, dying and a lost connection; the hour ending; a guest |
-| **M9** The client | the captured packets, their byte tests and the windows | the capture, M2, M5 | `ClientPacketTests`; a headless scenario that reads them |
+| **M9** The client | the packets, their byte tests and the windows | M2, M5 | `ClientPacketTests`; a headless scenario that reads them |
 
 M1 to M4 and M7 need no map and no client. M5 and M6 are right without the client; M9 only makes them visible.
 
 ## 8. To confirm
 
-- The header numbers and bytes of the packets in section 5 (capture).
+- The packets of section 5 (M9).
 - Whether the Wedding Ring's "same channel" needs more than the same process once there are several channels. Today there is one.
 - A refund that does not fit in a full bag: the pair unit is refused and retried at the next login of either (M8 decides how).
