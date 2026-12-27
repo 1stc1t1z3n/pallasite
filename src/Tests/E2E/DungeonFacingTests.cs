@@ -56,7 +56,7 @@ public sealed class DungeonFacingTests
         await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("face1", bot, "Face1", ct);
         var player = (PlayerEntity)server.Player("Face1");
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)player.SpawnedOn!)!;
+        var (_, run) = await server.RunOfAsync(player);
 
         // east of the entry: 90 degrees, as the server sends it with the character that is shown
         float AngleSent() => bot.PacketLog.Select(e => e.Packet).OfType<SpawnCharacter>().Last(s => s.Vid == player.Vid).Angle;

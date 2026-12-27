@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using Pallasite.Game.World;
+using Pallasite.Game.Dungeons;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -1144,6 +1146,13 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
     public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
         WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
+
+    /// <summary>The copy a player is in and its run, read on the tick: <c>RunOf</c> walks the list of the running dungeons</summary>
+    internal Task<(Map Copy, DungeonRun Run)> RunOfAsync(IPlayerEntity player) => ReadAsync(() =>
+    {
+        var copy = (Map)((PlayerEntity)player).SpawnedOn!;
+        return (copy, Services.GetRequiredService<DungeonManager>().RunOf(copy)!);
+    });
 
     /// <inheritdoc cref="OnTheTickAsync(Action)"/>
     public Task OnTheTickAsync(Func<Task> change) => Services.GetRequiredService<SimulationThread>().RunAsync(change);

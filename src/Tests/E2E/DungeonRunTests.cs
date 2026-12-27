@@ -84,8 +84,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await Task.WhenAll(server.FollowWarpAsync("fase1", a, "Fase1", ct), server.FollowWarpAsync("fase2", b, "Fase2", ct));
         (pa, pb) = ((PlayerEntity)server.Player("Fase1"), (PlayerEntity)server.Player("Fase2"));
-        var copy = (Map)pa.SpawnedOn!;
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var (copy, run) = await server.RunOfAsync(pa);
 
         // everybody is in: the first phase begins, and a wave comes
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 3 }), "the first phase and a wave", ct);
@@ -138,7 +137,7 @@ public sealed class DungeonRunTests
         await using var _b2 = b2;
         var again = (PlayerEntity)server.Player("Fase2");
         again.CopyPlace.Should().BeNull("the place ended");
-        again.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "he is not in the copy");
+        await server.OnTheTickAsync(() => again.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "he is not in the copy"));
         again.Dead.Should().BeFalse();
         await server.OnTheTickAsync(() => (again.PositionX, again.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), "at the exit"));
 
@@ -152,7 +151,7 @@ public sealed class DungeonRunTests
         foreach (var name in new[] { "Fase1" })
         {
             var p = (PlayerEntity)server.Player(name);
-            p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
+            await server.OnTheTickAsync(() => p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name));
             p.CopyPlace.Should().BeNull(name);
             await server.OnTheTickAsync(() => (p.PositionX, p.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), name));
         }
@@ -228,7 +227,7 @@ public sealed class DungeonRunTests
             await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
             await server.FollowWarpAsync("premio1", a, "Premio1", ct);
             pa = (PlayerEntity)server.Player("Premio1");
-            var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+            var (_, run) = await server.RunOfAsync(pa);
             await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 1 }), $"the phase of round {round}", ct);
             await server.OnTheTickAsync(() =>
             {
@@ -272,7 +271,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("sala1", a, "Sala1", ct);
         var pa = (PlayerEntity)server.Player("Sala1");
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+        var (_, run) = await server.RunOfAsync(pa);
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 1 }), "the phase", ct);
         await server.OnTheTickAsync(() =>
         {
@@ -359,7 +358,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("aviso1", a, "Aviso1", ct);
         var pa = (PlayerEntity)server.Player("Aviso1");
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+        var (_, run) = await server.RunOfAsync(pa);
         (await AskAsync()).Should().Be((true, "test_cave", 1));
 
         // a new floor: told without an ask
@@ -449,8 +448,7 @@ public sealed class DungeonRunTests
         {
             await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
             await Task.WhenAll(server.FollowWarpAsync("pedra1", a, "Pedra1", ct), server.FollowWarpAsync("pedra2", b, "Pedra2", ct));
-            var copy = (Map)((PlayerEntity)server.Player("Pedra1")).SpawnedOn!;
-            var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+            var (copy, run) = await server.RunOfAsync(server.Player("Pedra1"));
             await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 7 }), "the seven stones", ct);
             return run;
         }
@@ -462,7 +460,7 @@ public sealed class DungeonRunTests
             {
                 var p = (PlayerEntity)server.Player(name);
                 p.CopyPlace.Should().BeNull(name);
-                p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
+                await server.OnTheTickAsync(() => p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name));
             }
         }
 
@@ -531,11 +529,13 @@ public sealed class DungeonRunTests
         await server.OnTheTickAsync(() => stone!.Damage((PlayerEntity)server.Player("Torre2"), EDamageType.NORMAL, 1_000_000));
 
         await Task.WhenAll(server.FollowWarpAsync("torre1", a, "Torre1", ct), server.FollowWarpAsync("torre2", b, "Torre2", ct));
-        var copy = (Map)((PlayerEntity)server.Player("Torre1")).SpawnedOn!;
-        copy.IsCopy.Should().BeTrue();
-        ((PlayerEntity)server.Player("Torre2")).SpawnedOn.Should().BeSameAs(copy);
-        ((PlayerEntity)server.Player("Torre3")).SpawnedOn.Should().BeSameAs(floor, "the others wait for the next stone");
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var (copy, run) = await server.RunOfAsync(server.Player("Torre1"));
+        await server.OnTheTickAsync(() =>
+        {
+            copy.IsCopy.Should().BeTrue();
+            ((PlayerEntity)server.Player("Torre2")).SpawnedOn.Should().BeSameAs(copy);
+            ((PlayerEntity)server.Player("Torre3")).SpawnedOn.Should().BeSameAs(floor, "the others wait for the next stone");
+        });
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 1 }), "the floor above", ct);
     }
 
@@ -576,9 +576,12 @@ public sealed class DungeonRunTests
 
         await Task.WhenAll(server.FollowWarpAsync("andar1", a, "Andar1", ct), server.FollowWarpAsync("andar2", b, "Andar2", ct));
         await server.OnTheTickAsync(() => (P(2).Dead, P(2).GetPoint(EPoint.HP) < P(2).GetPoint(EPoint.MAX_HP)).Should().Be((false, true)));
-        P(1).SpawnedOn.Should().BeSameAs(P(2).SpawnedOn);
-        ((Map)P(1).SpawnedOn!).IsCopy.Should().BeTrue();
-        P(3).SpawnedOn.Should().BeSameAs(floor, "below the level of the dungeon");
+        await server.OnTheTickAsync(() =>
+        {
+            P(1).SpawnedOn.Should().BeSameAs(P(2).SpawnedOn);
+            ((Map)P(1).SpawnedOn!).IsCopy.Should().BeTrue();
+            P(3).SpawnedOn.Should().BeSameAs(floor, "below the level of the dungeon");
+        });
     }
 
     /// <summary>A rider goes in by the guard, out by the close of the copy, in the saddle; a dungeon that refuses horses puts him on foot</summary>
@@ -610,7 +613,7 @@ public sealed class DungeonRunTests
         });
 
         await server.FollowWarpAsync("cavalo1", a, "Cavalo1", ct);
-        var copy = (Map)P().SpawnedOn!;
+        var copy = await OnTheTickAsync(server, () => (Map)P().SpawnedOn!);
         copy.IsCopy.Should().BeTrue();
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => noHorses || P().MountVnum != 0), "in the saddle", ct);
         if (noHorses)
@@ -641,7 +644,7 @@ public sealed class DungeonRunTests
 
         await server.FollowWarpAsync("cavalo1", a, "Cavalo1", ct);
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => P().MountVnum != 0), "in the saddle outside", ct);
-        P().SpawnedOn.Should().BeSameAs(floor);
+        await server.OnTheTickAsync(() => P().SpawnedOn.Should().BeSameAs(floor));
         (await OnTheTickAsync(server, () => (P().CalledHorse, floor.Entities.OfType<HorseEntity>().Count()))).Should().Be(((HorseEntity?)null, 0));
     }
 
@@ -673,7 +676,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("volta1", a, "Volta1", ct);
         var pa = (PlayerEntity)server.Player("Volta1");
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+        var (_, run) = await server.RunOfAsync(pa);
 
         async Task<List<uint>> KillTheTwoAsync()
         {
@@ -742,7 +745,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("malho1", a, "Malho1", ct);
         var player = (PlayerEntity)server.Player("Malho1");
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)player.SpawnedOn!)!;
+        var (_, run) = await server.RunOfAsync(player);
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.GoOnNpc is not null), "the smith", ct);
         var smith = await OnTheTickAsync(server, () => run.GoOnNpc!);
         var sword = await server.GiveItemAsync(player, TestServer.RefineSword);
@@ -803,8 +806,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("piso1", a, "Piso1", ct);
         var player = (PlayerEntity)server.Player("Piso1");
-        var copy = (Map)player.SpawnedOn!;
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var (copy, run) = await server.RunOfAsync(player);
 
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.GoOnNpc is { } npc && copy.GetEntity(npc.Vid) is not null), "the NPC of the rest", ct);
         var keeper = await OnTheTickAsync(server, () => run.GoOnNpc!);
@@ -846,8 +848,7 @@ public sealed class DungeonRunTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("selo1", a, "Selo1", ct);
         var pa = (PlayerEntity)server.Player("Selo1");
-        var copy = (Map)pa.SpawnedOn!;
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var (copy, run) = await server.RunOfAsync(pa);
 
         var seen = new HashSet<uint>();
 
@@ -913,8 +914,7 @@ public sealed class DungeonRunTests
         var (a, b, pa, pb) = await EnterInAPartyAsync(server, "chave1", "chave2", ct);
         await using var _a = a;
         await using var _b = b;
-        var copy = (Map)pa.SpawnedOn!;
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var (copy, run) = await server.RunOfAsync(pa);
         var seen = new HashSet<uint>();
 
         async Task<ItemInstance> GetAKeyAsync(HeadlessClient bot, PlayerEntity player)
@@ -982,8 +982,7 @@ public sealed class DungeonRunTests
         var (a, b, pa, pb) = await EnterInAPartyAsync(server, "ferro1", "ferro2", ct);
         await using var _a = a;
         await using var _b = b;
-        var copy = (Map)pa.SpawnedOn!;
-        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        var (copy, run) = await server.RunOfAsync(pa);
 
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 1 }), "the first floor", ct);
         await server.OnTheTickAsync(() =>
