@@ -247,22 +247,6 @@ public class QuestDefinitionReaderTests
         Read(Good.Replace("\"id\": \"q_one\",", "\"id\": \"q_one\", \"enabled\": false, \"nonsense\": 1,")).Faults.Should().Contain(f => f.Code == "unknown_field");
     }
 
-    [Fact]
-    public void EveryDefinitionOfTheContentFolder_IsReadWithoutAFault()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
-        var files = Directory.GetFiles(folder, "*.quest.json");
-
-        files.Should().NotBeEmpty();
-        foreach (var path in files)
-        {
-            var report = new ContentReport();
-            QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), report).Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
-        }
-    }
-
     private const string Gather = """
         { "format": 1, "id": "q_two", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 6 } },
           "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" },

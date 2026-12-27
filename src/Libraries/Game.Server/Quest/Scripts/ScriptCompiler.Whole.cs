@@ -87,7 +87,7 @@ internal sealed partial class ScriptCompiler
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }
 
-        var flags = _saved.Count + _goals.Count + _marks.Count;
+        var flags = _saved.Count + _goals.Count + _marks.Count + (s.Rest is null ? 0 : 1) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done, the monsters of the round
         if (flags > API.Core.Models.QuestState.MaxFlagsPerQuest) Fault(1, 1, ContentCodes.OverLimit, $"the quest saves {flags} names; {API.Core.Models.QuestState.MaxFlagsPerQuest} is the most.");
     }
 

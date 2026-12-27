@@ -105,6 +105,14 @@ public sealed class QuestScriptTests
     [InlineData("    back to captain", "    drop potion from wolf 0% up to 5\n    back to captain", "hunt.quest, line 24, column 27: the chance goes from 1 to 100.")]
     [InlineData("    back to captain", "    drop potion from wolf 20%\n    back to captain", "hunt.quest, line 24, column 29: the line ends too early: 'up' is missing.")]
     [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n    to 12: 103\n    above: 101\n}", "hunt.quest, line 8, column 8: the levels must rise: 'to 12' comes after 'to 12'.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n}", "hunt.quest, line 6, column 9: 'wolf' has nothing for the highest levels. End it with 'above: 107', so that no level is left out.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    above: 102\n    to 12: 103\n}", "hunt.quest, line 8, column 5: nothing comes after 'above': it takes every level that is left.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n    above: 102, 103\n}", "hunt.quest, line 8, column 5: another line begins with 102 too. The first number of each line is what the server remembers, so it must be another one.")]
+    [InlineData("experience 100", "experience 51% of missing", "hunt.quest, line 35, column 21: a part of the missing experience goes from 1 to 50%.")]
+    [InlineData("experience 100", "add 1 to bells", "hunt.quest, line 35, column 30: there is no variable called 'bells' in this quest.")]
+    [InlineData("saved tries number 0 to 9", "server tries = \"Bells\"", "hunt.quest, line 9, column 16: a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.")]
+    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once' or 'daily', not both.")]
     [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
     [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
     [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
@@ -121,7 +129,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang' and 'item'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -204,6 +212,62 @@ public sealed class QuestScriptTests
         Good.Should().Contain(from);
         Compile(Good.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Equal(fault);
     }
+
+    /// <summary>The words of a round: the monsters of the level, a number of the server, a notice, a part of the experience</summary>
+    [Fact]
+    public void ADailyRound_IsReadWhole()
+    {
+        var (quest, faults) = Compile(Round("hunt"));
+
+        faults.Should().BeEmpty();
+        var script = quest!.Script!;
+        script.Rest.Should().NotBeNull();
+        quest.Start.Daily.Should().BeTrue();
+        quest.KillIds.Should().BeEquivalentTo([102u, 103u, 101u]);
+        var goal = script.Steps[0].Goals.Single();
+        goal.Wanted(0, 12).Should().Equal(102u, 103u);
+        goal.Wanted(0, 13).Should().Equal(101u);
+        goal.Wanted(102, 99).Should().Equal([102u, 103u], "what was chosen when the round began stays");
+        goal.Wanted(7, 99).Should().Equal([101u], "a round of an older script: his level chooses");
+        var pay = script.Pays.Single();
+        (pay.Reward.PercentOfMissing, pay.Reward.Experience).Should().Be((5, 0u));
+        pay.Adds.Should().Equal(("bell_{kingdom}", 2));
+        pay.Notice.Should().NotBeNull();
+        ScriptTools.Describe(script, pt: false, Substitute.For<IMarkNames>()).Should().Contain("every day").And.Contain("to level 12").And.Contain("5% of the missing experience");
+    }
+
+    [Theory]
+    [InlineData("add 2 to bells", "add 11 to bells", "what is added to a number of the server goes from 1 to 10.")]
+    [InlineData("add 2 to bells", "set bells to 2", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
+    [InlineData("captain: \"Queres já", "add 1 to bells\n        captain: \"Queres já", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
+    [InlineData("Abate lobos.", "Abate {monster:wolf}.", "'wolf' is another monster for each level. Say which with 'if level <= 12 { ... }' and a text for each.")]
+    public void WhatARoundCannotDo_IsSaid(string from, string to, string fault)
+    {
+        var round = Round("hunt");
+        round.Should().Contain(from);
+        Compile(round.Replace(from, to, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith(fault);
+    }
+
+    /// <summary>A number of the server belongs to one quest: another that writes it is a fault, unless both say that it is shared</summary>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public void TwoScriptsWithOneNumberOfTheServer_BothSayShared(bool first, bool second, bool wrong)
+    {
+        QuestDefinition Quest(string id, bool shared) => Compile(shared ? Round(id).Replace("_{kingdom}\"", "_{kingdom}\" shared", StringComparison.Ordinal) : Round(id), id + ".quest").Quest!;
+        var report = new ContentReport();
+
+        QuestCheck.ServerFlagClashes([Quest("hunt", first), Quest("patrol", second)], report);
+
+        report.HasErrors.Should().Be(wrong);
+        report.Faults.Should().HaveCount(wrong ? 1 : 0);
+    }
+
+    private static string Round(string id) => Good.Replace("quest hunt", "quest " + id, StringComparison.Ordinal)
+        .Replace("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102, 103\n    above: 101\n}\nserver bells = \"bell_{kingdom}\"", StringComparison.Ordinal)
+        .Replace("    level 5\n", "    level 5\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", StringComparison.Ordinal)
+        .Replace("experience 100", "experience 5% of missing\nadd 2 to bells\nnotice \"O sino tocou.\" | \"The bell rang.\"", StringComparison.Ordinal);
 
     /// <summary>A prize in a step with goals asks whether they are done, or sets the saved name that was asked for: then it is given once</summary>
     [Fact]
@@ -558,6 +622,23 @@ public sealed class QuestScriptTests
         kill.Condition(other with { Id = 102, Called = true }).Should().BeFalse();
         quest.State.SetFlag("wolves", 10);
         kill.Condition(other with { Id = 102 }).Should().BeFalse("the goal is reached");
+    }
+
+    [Fact]
+    public void AKillOfAGoalByLevel_AllocatesNothing()
+    {
+        using var world = PartyTakingPartTests.Party();
+        var quest = new ScriptQuest(new QuestState("hunt"), world.Players[0], Compile(Round("hunt")).Quest!.Script!);
+        quest.Init();
+        quest.State.SetName("field");
+        quest.State.SetFlag("kind", 102);
+        var kill = quest.Events.Single(e => e.Kind == QuestEventKind.Kill);
+        var (other, his) = (new QuestEventArgs(QuestEventKind.Kill, 101), new QuestEventArgs(QuestEventKind.Kill, 103));
+        (kill.Condition!(other), kill.Condition(his)).Should().Be((false, true));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++) kill.Condition(i % 2 == 0 ? other : his);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
     }
 
     [Fact]
