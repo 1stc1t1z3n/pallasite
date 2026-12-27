@@ -37,7 +37,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     internal IEnumerable<uint> GuardNpcs => _byNpc.Keys;
 
     /// <summary>The items the prizes of the dungeons give, those of a dungeon that is off too: what waits is still paid</summary>
-    internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item);
+    internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item)
+        .Concat(_all.Values.Select(d => d.Entry.Takes?.Item ?? 0).Where(i => i != 0));
     private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
     private readonly List<Waiting> _waiting = [];
@@ -261,6 +262,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     // the prize and the exit of a dungeon are used while it is off too (what waits is paid, a player saved inside comes out)
     private void CheckPrizeItems(DungeonFile dungeon)
     {
+        if (dungeon.Entry.Takes is { } takes && items is not null && items.GetItem(takes.Item) is null)
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: entry.takes has the item {takes.Item}, which is not in item_proto");
+
         foreach (var item in dungeon.Prize?.ItemList ?? [])
         {
             if (items is null) continue;
@@ -711,9 +715,26 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             }
         }
 
+        TakeAtEntry(leader, dungeon, made);
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
     }
+
+    /// <summary>
+    /// What the entry takes, only of those who are on their way up, in one write: the database gets all of it or none. Nothing waits between
+    /// the check and this, so what was there is there
+    /// </summary>
+    private static void TakeAtEntry(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> made)
+    {
+        if (dungeon.Entry.Takes is not { } takes || !made.Exists(m => m.WarpTo is not null)) return;
+        using var unit = leader.BeginWriteUnit();
+        foreach (var member in made)
+        {
+            if (takes.LeaderOnly ? member == leader : member.WarpTo is not null) member.Spend(takes.Item, takes.Count);
+        }
+    }
+
+    private string NameOfItem(uint item) => items?.GetItem(item)?.TranslatedName ?? item.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static List<PlayerEntity>? Members(World.World real, PlayerEntity leader, DungeonFile dungeon)
     {
@@ -788,6 +809,10 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
             leader.SendText(Texts.Dungeons.MemberWhy, member.Name, why.Text?.Format(leader.Language, why.Argument) ?? Texts.Dungeons.Busy.Format(leader.Language, member.Name));
+        }
+        else if (entry.Takes is { } takes && (member == leader || !takes.LeaderOnly) && member.SpendableOf(takes.Item) < takes.Count)
+        {
+            leader.SendText(Texts.Dungeons.Lacks, member.Name, takes.Count, NameOfItem(takes.Item));
         }
         else
         {

@@ -1,0 +1,114 @@
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Party;
+using Pallasite.HeadlessClient;
+using Pallasite.Game;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>
+/// The pieces two short group bosses need (docs/design/dungeon-pieces.md, P13 to P15), on a made-up dungeon: the guard is the Wild Dog of the seed
+/// </summary>
+public sealed class DungeonBossTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    private static string File(string entryExtra) => $$"""
+        {
+          "id": "boss_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 2, "maxPlayers": 8, "x": 800, "y": 800{{entryExtra}} },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600
+        }
+        """;
+
+    private static async Task<TestServer> NewServerAsync(string file)
+    {
+        var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = file },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private sealed record Two(HeadlessClient A, HeadlessClient B, PlayerEntity Leader, PlayerEntity Member, uint Guard) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await A.DisposeAsync();
+            await B.DisposeAsync();
+        }
+    }
+
+    /// <summary>Two bots in a party beside the guard</summary>
+    private static async Task<Two> PartyByTheGuardAsync(TestServer server, string leader, string member, CancellationToken ct)
+    {
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (first, second) = (char.ToUpperInvariant(leader[0]) + leader[1..], char.ToUpperInvariant(member[0]) + member[1..]);
+        var (a, _) = await server.EnterGameAsync(leader, first, ct);
+        var (b, _) = await server.EnterGameAsync(member, second, ct);
+        var (pa, pb) = ((PlayerEntity)server.Player(first), (PlayerEntity)server.Player(second));
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => pa.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        return new Two(a, b, pa, pb, guard.Vid);
+    }
+
+    private static async Task<int> InTheDatabaseAsync(TestServer server, uint player, uint item, CancellationToken ct)
+    {
+        using var scope = server.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<GameDbContext>().Items.AsNoTracking().Where(x => x.PlayerId == player && x.ItemId == item).SumAsync(x => (int)x.Count, ct);
+    }
+
+    private static Task WaitForRowsAsync(TestServer server, PlayerEntity player, int count, CancellationToken ct) =>
+        TestServer.WaitUntilAsync(async () => await InTheDatabaseAsync(server, player.Player.Id, TestServer.RefineMaterial, ct) == count, $"{count} in the database for {player.Name}", ct);
+
+    /// <summary>The member is one short: nobody goes and nothing is taken; with it, both go and the database loses 5 of each</summary>
+    [Fact]
+    public async Task TheEntryTakesAThingFromEach_AllOrNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await NewServerAsync(File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 5 }}"));
+        await using var two = await PartyByTheGuardAsync(server, "paga1", "paga2", ct);
+        await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 6);
+        await server.GiveItemAsync(two.Member, TestServer.RefineMaterial, i => i.Count = 4);
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        var name = await server.ReadAsync(() => server.Services.GetRequiredService<IItemManager>().GetItem(TestServer.RefineMaterial)!.TranslatedName);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Lacks.Format(Language.Pt, "Paga2", 5, name), Timeout, ct);
+        (await server.ReadAsync(() => (two.Leader.SpendableOf(TestServer.RefineMaterial), two.Member.SpendableOf(TestServer.RefineMaterial), two.Leader.CopyPlace)))
+            .Should().Be((6, 4, null));
+
+        await server.GiveItemAsync(two.Member, TestServer.RefineMaterial);
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("paga1", two.A, "Paga1", ct), server.FollowWarpAsync("paga2", two.B, "Paga2", ct));
+        await WaitForRowsAsync(server, two.Leader, 1, ct);
+        await WaitForRowsAsync(server, two.Member, 0, ct);
+        var (leader, member) = ((PlayerEntity)server.Player("Paga1"), (PlayerEntity)server.Player("Paga2"));
+        (await server.ReadAsync(() => (leader.SpendableOf(TestServer.RefineMaterial), member.SpendableOf(TestServer.RefineMaterial)))).Should().Be((1, 0));
+    }
+
+    [Fact]
+    public async Task TheEntryTakesFromTheLeaderAloneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await NewServerAsync(File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 2, \"from\": \"leader\" }}"));
+        await using var two = await PartyByTheGuardAsync(server, "chefe1", "chefe2", ct);
+        await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 3);
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("chefe1", two.A, "Chefe1", ct), server.FollowWarpAsync("chefe2", two.B, "Chefe2", ct));
+        await WaitForRowsAsync(server, two.Leader, 1, ct);
+    }
+}
