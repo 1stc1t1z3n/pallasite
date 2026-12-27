@@ -260,6 +260,7 @@ public partial class PlayerSkills : IPlayerSkills
         skill.Level = ESkillLevel.UNLEARNED;
         skill.MasterType = ESkillMasterType.NORMAL;
         skill.NextReadTime = 0;
+        skill.ReadsRequired = 0; // counted anew when it is a Master again
 
         SendSkillLevelsPacket();
     }
@@ -406,7 +407,16 @@ public partial class PlayerSkills : IPlayerSkills
                 case ESkillMasterType.NORMAL:
                     if (GetSkillLevel(proto.Id) >= MINIMUM_SKILL_LEVEL_UPGRADE)
                     {
-                        //todo: implement reset scroll quest flag
+                        // after a Skill Reset Document the first class skill raised to 17 with a point is a Master for certain
+                        if (method == ESkillLevelMethod.POINT && GetSkillLevel(proto.Id) == MINIMUM_SKILL_LEVEL_UPGRADE &&
+                            proto.Type is ESkillCategoryType.WARRIOR_SKILLS or ESkillCategoryType.NINJA_SKILLS or ESkillCategoryType.SURA_SKILLS
+                                or ESkillCategoryType.SHAMAN_SKILLS && _player.HasMasterPromise)
+                        {
+                            SetLevel(proto.Id, ESkillLevel.MASTER_M1);
+                            _player.KeepPromised((Skill)skill);
+                            break;
+                        }
+
                         var effectiveLevel = Min(ESkillLevel.MASTER_M1, GetSkillLevel(proto.Id));
                         var levelsUnder = ESkillLevel.MASTER_M2 - effectiveLevel;
                         var random = _player.Random.Next(1, levelsUnder + 1);
@@ -1210,6 +1220,26 @@ public partial class PlayerSkills : IPlayerSkills
     private int JobIndex => (int)_player.Player.PlayerClass.GetClass();
 
     internal bool HasSkillGroup => _player.Player.SkillGroup is ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B;
+
+    /// <summary>The class skills of his path that have a level: what a Skill Reset Document can give back</summary>
+    internal List<ESkill> Forgettable()
+    {
+        var known = new List<ESkill>(SKILL_COUNT);
+        if (!HasSkillGroup) return known;
+        for (var i = 0; i < SKILL_COUNT; i++)
+        {
+            var id = SkillList[JobIndex, (byte)_player.Player.SkillGroup - 1, i];
+            if (id != 0 && _skills.TryGetValue(id, out var skill) && skill.Level != ESkillLevel.UNLEARNED &&
+                // only what points raise gives points back
+                ((_skillManager.GetSkill(id)?.Flags ?? 0) & ESkillFlags.DISABLE_BY_POINT_UP) == 0) known.Add(id);
+        }
+
+        return known;
+    }
+
+    /// <summary>The name in the skill table, without the marks of a dialog script</summary>
+    internal string NameOf(ESkill id) =>
+        (_skillManager.GetSkill(id)?.Name is { Length: > 0 } name ? name : id.ToString()).Replace(';', ' ').Replace('|', ' ').Replace(']', ' ');
 
     private void AssignDefaultActiveSkills()
     {
