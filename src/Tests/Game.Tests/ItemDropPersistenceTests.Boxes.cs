@@ -178,6 +178,28 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task Chest_AndKey_AreNotStoredWhileTheWriteWaits()
+    {
+        StorageScene();
+        var (box, key) = (await BoxAsync(2), await KeyAsync(2));
+        await OpenStorageAsync();
+        var hold = HoldWrites("INSERT", "Items"); // the prize
+
+        var open = _player.OpenBoxAsync(box, Group(BoxRule.Special, new BoxEntry(BoxKind.Item, PRIZE, 1, 1)), key);
+        await ReachedAsync(hold);
+        await CheckinAsync(box, 0);
+        await CheckinAsync(key, 5);
+        hold.Gate.Set();
+
+        (await open).Should().Be(PlayerEntity.BoxResult.Opened);
+        await Queue.FlushAsync();
+        (await StoredAsync()).Should().BeEmpty();
+        (await DbCountsAsync(BOX)).Should().Equal(1);
+        (await DbCountsAsync(KEY)).Should().Equal(1);
+        (await DbCountsAsync(PRIZE)).Should().Equal(1);
+    }
+
+    [Fact]
     public async Task Box_HeldOrNotInTheBag_IsNotOpened()
     {
         var box = await BoxAsync();

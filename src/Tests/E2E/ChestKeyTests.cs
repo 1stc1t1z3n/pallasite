@@ -1,9 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
-using Pallasite.API.Packets.Shop;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
@@ -11,7 +9,6 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.Game;
-using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -89,6 +86,7 @@ public sealed class ChestKeyTests
 
     [Theory]
     [InlineData("the wrong key")]
+    [InlineData("first value 0")]
     [InlineData("no chest")]
     [InlineData("a full bag")]
     [InlineData("too much yang")]
@@ -100,8 +98,9 @@ public sealed class ChestKeyTests
     {
         var ct = TestContext.Current.CancellationToken;
         var yang = what == "too much yang";
-        await using var s = await StartAsync(ct, what == "the wrong key" || yang ? TestServer.SilverKey : TestServer.GoldKey,
-            yang ? TestServer.SilverChest : TestServer.GoldChest);
+        var blank = what == "first value 0";
+        await using var s = await StartAsync(ct, what == "the wrong key" || yang ? TestServer.SilverKey : blank ? TestServer.BlankKey : TestServer.GoldKey,
+            yang ? TestServer.SilverChest : blank ? TestServer.BlankChest : TestServer.GoldChest);
         var (other, _) = await s.Server.EnterGameAsync("parceiro", "Parceiro", ct);
         await using var _o = other;
         var partner = s.Server.Player("Parceiro");
@@ -109,7 +108,7 @@ public sealed class ChestKeyTests
         ItemInstance? from = null, onto = null;
         switch (what)
         {
-            case "the wrong key":
+            case "the wrong key" or "first value 0":
                 line = Texts.Boxes.WrongKey;
                 break;
             case "no chest":
@@ -181,29 +180,15 @@ public sealed class ChestKeyTests
     }
 
     [Fact]
-    public async Task ASaleThatPassesTheYangLimit_IsRefused_AndTheItemStaysAsync()
+    public async Task ADoubleClickOnAKey_NeverOpensIt_EvenWithABoxGroupAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var s = await StartAsync(ct);
-        var keeper = s.Server.SpawnMonster(TestServer.WildDog, s.Player.PositionX + 100, s.Player.PositionY);
-        await s.Bot.WaitForAsync<SpawnCharacter>(x => x.Vid == keeper.Vid, Wait, ct);
-        var shop = new Shop(s.Server.Services.GetRequiredService<Pallasite.API.IItemManager>(),
-            s.Server.Services.GetRequiredService<ILogger<ChestKeyTests>>());
-        shop.AddItem(TestServer.Sword, 1, 100);
-        await s.Server.OnTheTickAsync(() =>
-        {
-            s.Player.Player.Gold = 1_999_999_900;
-            shop.Open(s.Player, keeper.Vid);
-        });
-        await s.Bot.WaitForAsync<ShopOpen>(o => o.Vid == keeper.Vid, Wait, ct);
 
-        await s.Server.OnTheTickAsync(() => _ = shop.SellAsync(s.Player, (byte)s.Key.Position));
-        await s.ToldAsync(Texts.Shops.SellTooMuchYang, ct);
+        await s.Bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)s.Key.Position }, ct);
+        await s.ToldAsync(Texts.Items.NoUseAlone, ct);
+        await s.HandledAsync(ct);
 
-        await s.Server.OnTheTickAsync(() =>
-        {
-            s.Key.Count.Should().Be(2);
-            s.Player.Player.Gold.Should().Be(1_999_999_900u);
-        });
+        await s.NothingSpentAsync();
     }
 }

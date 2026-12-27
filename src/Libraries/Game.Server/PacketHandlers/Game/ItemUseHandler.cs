@@ -397,6 +397,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             player.SendText(Texts.Boxes.NeedsKey); // only its key opens it (ItemUseToItemHandler), box group or not
         }
+        else if (itemProto.IsType(EItemType.TREASURE_KEY))
+        {
+            player.SendText(Texts.Items.NoUseAlone); // never a box, even with a group for it
+        }
         else if (_boxes?.Get(itemProto.Id) is { } boxGroup && player is PlayerEntity opener)
         {
             // A box with prizes (S2-68): one use of the item, the prizes in the same write unit

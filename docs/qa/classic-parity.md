@@ -205,7 +205,8 @@ The short name in the Source column is a link to the page.
 | Leader's book | worn by the leader: +30 points of party experience | no public source | `Entity.LeaderBookPoints`, effect `LeaderBook` (30 is written in the kind) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Third hand | the yang of a kill goes straight to the purse | no public source | `PlayerEntity.TryTakeYangAtOnce`, effect `ThirdHand`; a purse that cannot take it leaves the pile on the ground | `ItemDropPersistenceTests.SpecialItems` | TESTED |
 | Wind shoes | +30 movement speed | no public source | effect `MoveSpeed` (30 is written in the kind) | `ItemDropPersistenceTests.SpecialItems` | TESTED |
-| Treasure chests and keys | a chest opens with its key, one of each is used up | [goldkey], [silverkey], [goldchest], [silverchest] | the key dragged onto its chest, matched by the item table, no chance to fail; a double-click only asks for the key (the lines: no public source); `S/PacketHandlers/Game/ItemUseToItemHandler.cs`, `docs/design/item-boxes.md` | `E2E/ChestKeyTests`, `ItemDropPersistenceTests.Boxes` | CONFIRMED |
+| Treasure chests and keys | a chest opens with its key, dragged onto it | [goldkey], [silverkey], [goldchest], [silverchest], [goldkeyde] | the two matched by the first value of the item table; `S/PacketHandlers/Game/ItemUseToItemHandler.cs`, `docs/design/item-boxes.md` | `E2E/ChestKeyTests` | CONFIRMED |
+| Opening a chest: what it costs | one key and one chest are used up, and it never fails | no public source | one unit with the prize; a double-click only asks for the key | `E2E/ChestKeyTests`, `ItemDropPersistenceTests.Boxes` | TESTED |
 
 ## 9. Monsters and metin stones
 
@@ -415,3 +416,4 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [silverkey]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Key
 [goldchest]: https://en-wiki.metin2.gameforge.com/index.php/Gold_Treasure_Chest
 [silverchest]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Treasure_Chest
+[goldkeyde]: https://de-wiki.metin2.gameforge.com/index.php/Goldener_Schl%C3%BCssel

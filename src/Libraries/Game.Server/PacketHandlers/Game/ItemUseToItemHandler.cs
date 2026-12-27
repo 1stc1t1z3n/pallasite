@@ -165,7 +165,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
     private async Task OpenChestAsync(PlayerEntity player, ItemInstance key, ItemData keyProto, ItemInstance chest)
     {
         if (itemManager.GetItem(chest.ItemId) is not { } chestProto || !chestProto.IsType(EItemType.TREASURE_BOX) ||
-            chestProto.Values.ElementAtOrDefault(0) != keyProto.Values.ElementAtOrDefault(0))
+            keyProto.Values.ElementAtOrDefault(0) is var opens && (opens == 0 || chestProto.Values.ElementAtOrDefault(0) != opens)) // 0 opens nothing
         {
             player.SendText(Texts.Boxes.WrongKey);
             return;
