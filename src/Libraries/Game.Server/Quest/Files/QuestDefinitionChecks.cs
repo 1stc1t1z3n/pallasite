@@ -104,11 +104,17 @@ internal static class QuestDefinitionChecks
             }
         }
 
-        // it falls without an end for who gives it away, so a price at a shop's person would be yang without an end
+        // it falls without an end for who gives it away, so a price at a shop's person would be yang without an end. A quest that is done once ends some day, with
+        // its step: a warning. One that can be done again never does: a fault
         void Tradeable(API.Core.Models.ItemData proto, string pointer)
         {
             if ((proto.AntiFlags & (uint)EAntiFlags.GIVE) != 0) report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"The drop of item {proto.Id} is 'tradeable', and the items' table of this realm does not let anybody give it away.");
-            if ((proto.AntiFlags & (uint)EAntiFlags.SELL) == 0 && World.Shop.SellPrice(proto, 1) is > 0 and var price) report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"The drop of item {proto.Id} is 'tradeable' and every shop pays {price} yang for it: whoever sells it finds another, as often as he likes.");
+            if ((proto.AntiFlags & (uint)EAntiFlags.SELL) == 0 && World.Shop.SellPrice(proto, 1) is > 0 and var price)
+            {
+                var why = $"The drop of item {proto.Id} is 'tradeable' and every shop pays {price} yang for it: whoever sells it finds another, as often as he likes";
+                if (d.Script.Repeats || d.Script.Rest is not null) Fault(pointer, ContentCodes.BadValue, $"{why}, and this quest can be done again and again. Leave out 'tradeable', or choose an item that no shop buys.");
+                else report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"{why}.");
+            }
         }
 
         foreach (var place in places is null ? [] : d.Script.AllPlaces)

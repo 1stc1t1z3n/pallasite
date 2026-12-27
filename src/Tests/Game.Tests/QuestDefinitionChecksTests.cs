@@ -193,6 +193,23 @@ public sealed class QuestDefinitionChecksTests
         else report.Faults.Should().ContainSingle().Which.Message.Should().Contain(warning);
     }
 
+    /// <summary>Yang without an end: a quest that can be done again may not drop what every shop buys and he may sell</summary>
+    [Theory]
+    [InlineData("once", true, 50u, ContentFault.Warning)]
+    [InlineData("repeats", true, 50u, ContentFault.Error)]
+    [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"", true, 50u, ContentFault.Error)]
+    [InlineData("repeats", true, 0u, null)]
+    [InlineData("repeats", false, 50u, null)]
+    public void ATradeableDropThatAShopBuys_IsAFault_WhenTheQuestCanBeDoneAgain(string again, bool tradeable, uint price, string? severity)
+    {
+        var item = Item(30028, anti: tradeable ? 0 : QuestDefinitionChecks.QuestPropertyMask);
+        item.SellPrice = price;
+        var script = Definition("take 1 claw\nitem 1 third", drops: true).Replace("from boss\n", $"from boss\n    {again}\n", StringComparison.Ordinal);
+        if (tradeable) script = script.Replace("up to 5", "up to 5 tradeable", StringComparison.Ordinal);
+
+        Check(script, new Items(item, Item(3))).Faults.Select(f => f.Severity).Should().Equal(severity is null ? [] : [severity]);
+    }
+
     [Fact]
     public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
     {

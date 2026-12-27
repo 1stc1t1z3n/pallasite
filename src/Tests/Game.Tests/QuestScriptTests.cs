@@ -1349,6 +1349,28 @@ public sealed class QuestScriptTests
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
     }
 
+    /// <summary><c>with party of 3</c>: the three are near what fell, alive, and took part. A kill where one is not counts for nobody</summary>
+    [Theory]
+    [InlineData("near", 1)]
+    [InlineData("far", 0)]
+    [InlineData("dead", 0)]
+    [InlineData("idle", 0)]
+    public void AKillOfAParty_CountsOnlyWithAllOfThemThere(string third, int counted)
+    {
+        using var world = PartyTakingPartTests.Party();
+        foreach (var player in world.Players) if (third != "idle" || player != world.Players[2]) player.TookPart();
+        if (third == "far") world.Players[2].PositionX += 10_000;
+        if (third == "dead") world.Players[2].Damage(world.AnyMonster, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, int.MaxValue);
+        world.Players[2].Dead.Should().Be(third == "dead");
+        var quest = new ScriptQuest(new QuestState("hunt"), world.Players[0], Compile(Good.Replace("kill 10 wolf", "kill 10 wolf with party of 3", StringComparison.Ordinal)).Quest!.Script!);
+        quest.Init();
+        quest.State.SetName("field");
+
+        _ = quest.Events.Single(e => e.Kind == QuestEventKind.Kill).Callback(new QuestEventArgs(QuestEventKind.Kill, 102, Victim: world.AnyMonster));
+
+        quest.State.GetFlag("wolves").Should().Be(counted);
+    }
+
     [Fact]
     public void AKillThatCountsForAParty_AllocatesNothing()
     {

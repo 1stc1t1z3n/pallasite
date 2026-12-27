@@ -211,6 +211,48 @@ public class QuestEventsTests
         Seen(loser).Should().Equal(new QuestEventArgs(QuestEventKind.DuelEnd, Other: winner));
     }
 
+    /// <summary>Who runs away from a duel gives nothing to the other, and gets nothing: only a duel that somebody won counts for a quest</summary>
+    [Fact]
+    public void ADuelThatEndsBecauseOneLeaves_ReachesNobody()
+    {
+        using var world = new TickWorld(mobs: 0, players: 2);
+        var (stays, leaves) = (world.Players[0], world.Players[1]);
+        stays.Player.Id = 1;
+        leaves.Player.Id = 2;
+        var quests = Quests(typeof(Probe));
+        quests.InitializePlayer(stays);
+        quests.InitializePlayer(leaves);
+        var pvp = new PvpManager(world.World, new Pallasite.Core.Event.EventSystem(), TimeProvider.System);
+        pvp.Request(stays, leaves);
+        pvp.Request(leaves, stays);
+        pvp.InDuel(stays, leaves).Should().BeTrue();
+
+        pvp.Leave(leaves);
+
+        pvp.InDuel(stays, leaves).Should().BeFalse();
+        Seen(stays).Should().BeEmpty();
+        Seen(leaves).Should().BeEmpty();
+        pvp.Died(leaves, stays).Should().BeFalse("a death after it is no longer the duel's");
+        Seen(stays).Should().BeEmpty();
+    }
+
+    /// <summary>Two of a party hit the same monster, and one hits it again when it is dead: each of them hears one kill</summary>
+    [Fact]
+    public void AMonsterThatDies_IsOneKill_ForEachOfTheParty()
+    {
+        using var world = Party(Quests(typeof(Probe)), members: 2);
+        var mob = Mob(world);
+        mob.Damage(world.Players[0], Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1);
+        mob.Damage(world.Players[1], Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 1);
+
+        mob.Damage(world.Players[0], Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, int.MaxValue);
+        mob.Damage(world.Players[1], Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, int.MaxValue);
+        world.Tick(100);
+
+        mob.Dead.Should().BeTrue();
+        foreach (var player in world.Players) Seen(player).Count(e => e.Kind == QuestEventKind.Kill).Should().Be(1);
+    }
+
     [Fact]
     public void WhenNobodyListens_AKillAllocatesNothing_AloneOrInAParty()
     {
