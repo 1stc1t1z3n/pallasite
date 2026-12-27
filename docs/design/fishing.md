@@ -7,7 +7,7 @@ from its own clock and one draw made when the line goes out; the client only sho
 ## 1. The flow
 
 1. **The rod.** 20 rods, +1 to +20, level 30, worn as the weapon (item type `ROD`). With a rod in the hand the normal hit does nothing. Strength of rod n is 10 x n.
-2. **The bait.** Used from the bag onto the worn rod (`ItemUseToItem`, the target is the rod). One piece goes from the stack; the rod keeps its strength
+2. **The bait.** Used from the bag onto the worn rod (`ItemUseToItem`, the target is the rod), or with a double-click on the bait (`ItemUse`). One piece goes from the stack; the rod keeps its strength
    (socket 1, our choice; socket 0 holds the training points). A second bait replaces the first and the first is lost. Not while a line is out.
 3. **The cast** (CG 82 with no line out; the byte is the rotation in steps of 5 degrees). Checked in this order: fishing on, level 30, nothing busy
    (`WhyNot(Activity.Fish)`: dead, in a match, a window open, a request in flight, on a horse), a rod worn with bait on it, the pace limit, water in front,
