@@ -368,7 +368,7 @@ public sealed class HorseTrainingTests
 
         s.Quest.State.Name.Should().BeEmpty();
         s.Flag("wait").Should().Be(0);
-        (await s.Server.ReadAsync(() => s.Has(TestServer.HorseMedal))).Should().BeTrue();
+        (await server.ReadAsync(() => s.Has(TestServer.HorseMedal))).Should().BeTrue();
     }
 
     [Fact]
