@@ -589,8 +589,7 @@ public partial class PlayerSkills : IPlayerSkills
     private bool SwitchCombo()
     {
         if ((int)GetSkillLevel(ESkill.COMBO) == 0 || _player.CannotUse(ESkill.COMBO)) return false;
-        _player.SetCombo(!_player.ComboOn);
-        return true;
+        return _player.TrySwitchCombo();
     }
 
     public bool UseActiveSkill(ESkill skillId, IEntity? target = null)

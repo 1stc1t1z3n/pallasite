@@ -112,9 +112,25 @@ public partial class PlayerEntity
     /// </summary>
     internal bool ComboOn { get; private set; }
 
+    /// <summary>The shortest time between two switches by use: a second one sooner is dropped</summary>
+    private const int ComboSwitchGapMs = 300;
+
+    private double _comboSwitchedAt = double.NegativeInfinity;
+
+    /// <summary>The use of the skill: switches, unless it only just did</summary>
+    internal bool TrySwitchCombo()
+    {
+        var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
+        if (now - _comboSwitchedAt < ComboSwitchGapMs) return false;
+        _comboSwitchedAt = now;
+        SetCombo(!ComboOn);
+        return true;
+    }
+
     /// <summary>Switches it and tells the client, which keeps a state of its own</summary>
     internal void SetCombo(bool on)
     {
+        Refill(Connection.Server.Clock.Elapsed.TotalMilliseconds); // the time gone by is paid at the pace it had
         ComboOn = on;
         this.SendChatCommand(on ? "combo 1" : "combo 0");
     }

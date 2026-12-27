@@ -19,8 +19,9 @@ public sealed class ComboSwitchTests
             .Select(m => m.Message),
     ];
 
-    private static async Task UseAsync(HeadlessClient bot, CancellationToken ct)
+    private static async Task UseAsync(HeadlessClient bot, CancellationToken ct, bool wait = true)
     {
+        if (wait) await Task.Delay(350, ct); // past the shortest gap between two switches
         await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.COMBO, TargetVid = 0 }, ct);
         await bot.SyncAsync(ct);
     }
@@ -50,11 +51,20 @@ public sealed class ComboSwitchTests
         await UseAsync(bot, ct);
         Commands(bot).Should().Equal("combo 1", "combo 0", "combo 1");
 
+        // a use on the heels of a switch is dropped with no word
+        await UseAsync(bot, ct);
+        await UseAsync(bot, ct, wait: false);
+        Commands(bot).Should().Equal("combo 1", "combo 0", "combo 1", "combo 0");
+        await UseAsync(bot, ct);
+
         // a map change: the client is told it is off, and the next use switches it on again
+        var before = Player();
         await server.OnTheTickAsync(() => Player().Teleport(Player().PositionX + 500, Player().PositionY));
         await server.FollowWarpAsync("alterna", bot, "Alterna", ct);
         await bot.SyncAsync(ct);
         Commands(bot)[^1].Should().Be("combo 0");
+        Player().Should().NotBeSameAs(before, "a map change makes the character anew");
+        Player().ComboOn.Should().BeFalse();
         await UseAsync(bot, ct);
         Commands(bot)[^1].Should().Be("combo 1");
 
