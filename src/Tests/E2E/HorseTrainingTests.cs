@@ -105,7 +105,7 @@ public sealed class HorseTrainingTests
             MoreMaps = ["metin2_map_base 0 0 4 4"], // somewhere to warp to
             GameSettings = o =>
             {
-                o.Quests.Off = ["horse"]; // the first horse's quest is not under test: one quest at the Stable Boy, no menu
+                o.Quests.Off = ["stable"]; // the ticket and the revival are not under test: one quest at the Stable Boy, no menu
                 o.Horse.MedalItem = TestServer.HorseMedal;
                 settings?.Invoke(o);
             },

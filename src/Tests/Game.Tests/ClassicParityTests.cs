@@ -15,6 +15,7 @@ using Pallasite.Game.Commands;
 using Pallasite.Tests;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.Skills;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
@@ -186,9 +187,11 @@ public class ClassicParityTests
     [Fact]
     public void TheFirstHorse()
     {
-        var horse = new HorseOptions();
+        var script = QuestScriptTests.Shipped("horse");
 
-        (horse.FirstLevel, horse.FirstTestKills, horse.FirstTestMinutes, horse.FirstPrice).Should().Be((25, 20, 30, 100_000));
+        var test = script.StepNamed("testing")!;
+        (script.MinLevel, test.Goals[0].Monsters[0], test.Goals[0].Count, test.Goals[0].Alone, test.Limit!.Seconds).Should().Be((25, 503u, 20, true, 30 * 60));
+        ((ChooseAct)test.Talks["boy"][^1]).Options[0].Then.OfType<PayAct>().Single().Cost.Should().Be(100_000);
     }
 
     // https://de-wiki.metin2.gameforge.com/index.php/Angriffsgeschwindigkeit (a player's attack speed is 100 by default)

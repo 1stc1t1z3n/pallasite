@@ -144,7 +144,7 @@ internal static class ScriptTools
             var shown = s.Texts.TryGetValue(g.TextKey, out var t) ? One(pt ? t.Pt : t.En) : g.TextKey;
             return g.Kind switch
             {
-                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {(g.Levels.Length == 0 ? Any(g.Monsters) : string.Join(", ", g.Levels.Select(l => $"{Any(l.Monsters)} {(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até ao nível {l.Max}" : $"to level {l.Max}")}")))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}",
+                GoalKind.Kill => $"{(pt ? "matar" : "kill")} {g.Count} {(g.Levels.Length == 0 ? Any(g.Monsters) : string.Join(", ", g.Levels.Select(l => $"{Any(l.Monsters)} {(l.Max == 0 ? pt ? "acima" : "above" : pt ? $"até ao nível {l.Max}" : $"to level {l.Max}")}")))}{(g.Party == 0 ? "" : pt ? $" em grupo de {g.Party}" : $" with a party of {g.Party}")}{(!g.Alone ? "" : pt ? " sozinho" : " alone")}",
                 GoalKind.Talk => $"{(pt ? "falar com" : "talk to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Bring => $"{(pt ? "levar" : "bring")} {g.Count} {Called(g.Item, MarkKind.Item)} {(pt ? "a" : "to")} {Called(g.Npcs[0], MarkKind.Npc)}",
                 GoalKind.Buy => $"{(pt ? "comprar" : "buy")} {g.Count} {Called(g.Item, MarkKind.Item)}",
@@ -163,6 +163,8 @@ internal static class ScriptTools
             if (p.Reward.Experience > 0) parts.Add($"{p.Reward.Experience} {(pt ? "de experiência" : "experience")}");
             if (p.Reward.PercentOfMissing > 0) parts.Add(pt ? $"{p.Reward.PercentOfMissing}% da experiência que falta" : $"{p.Reward.PercentOfMissing}% of the missing experience");
             if (p.Reward.Yang > 0) parts.Add($"{p.Reward.Yang} yang");
+            if (p.Horse > 0) parts.Add(pt ? $"um cavalo de nível {p.Horse}" : $"a horse of level {p.Horse}");
+            if (p.GivesBack is { } back) parts.Add(pt ? $"o yang de '{back}', de volta" : $"the yang of '{back}', back");
             parts.AddRange(p.Reward.Items.Select(i => $"{i.Count} {Called(i.Item, MarkKind.Item)}{Whose(i)}"));
             return (parts.Count == 0 ? pt ? "nada" : "nothing" : string.Join(", ", parts)) + (Taken(p, pt, n => Called(n, MarkKind.Item)) is { } taken ? $" ({taken})" : "");
         }
@@ -303,6 +305,7 @@ internal static class ScriptTools
             if (s.Texts.ContainsKey($"letter.{step.Name}")) Line(1, $"letter: {Words($"letter.{step.Name}", [])}");
             foreach (var (person, acts) in step.Talks) Event($"on talk {person}", acts);
             if (step.Limit is { } limit) Event($"limit, {ScriptQuest.Lasting(limit.Seconds)}", limit.Then);
+            foreach (var (goal, acts) in step.Counted) Event($"on counted {goal}", acts);
             Event("on done", step.Done);
             Event("on path chosen", step.PathChosen);
         }
