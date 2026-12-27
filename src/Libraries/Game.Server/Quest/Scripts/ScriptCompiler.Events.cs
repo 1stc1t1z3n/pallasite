@@ -57,7 +57,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
     private readonly List<(Token At, int Step, string Person)> _talksOn = [];
 
-    private static readonly string[] EventWords = ["talk", "hand", "done", "path", "counted", "dismount", "placed", "logout"], BrokenWords = ["dismount", "placed", "logout"];
+    internal static readonly string[] EventWords = ["talk", "hand", "done", "path", "counted", "dismount", "placed", "logout"], BrokenWords = ["dismount", "placed", "logout"];
 
     private void StepEvents(ScriptStep step, List<Node> body)
     {
@@ -198,7 +198,7 @@ internal sealed partial class ScriptCompiler
         Closed(w, node);
     }
 
-    private static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open", "input", "train"], UseWords = ["tell", "page", "choose", "again", "if", "stop", "input", "train"];
+    internal static readonly string[] ActWords = ["tell", "page", "choose", "again", "if", "set", "add", "go", "stop", "finish", "pay", "together", "open", "input", "train"], UseWords = ["tell", "page", "choose", "again", "if", "stop", "input", "train"];
 
     /// <summary>The statements of a block. A fault in one leaves it out and the others are read</summary>
     private Act[] Acts(List<Node> nodes, Context context)
@@ -684,7 +684,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    private static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "bonus", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
+    internal static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "bonus", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
 
     /// <summary>The most of one item that one payment takes</summary>
     private const int MaxTaken = 255;
@@ -845,7 +845,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "alignment", "skill_grade", "training_ready", "training_allowed", "training_cost", "trained"];
+    internal static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "horse_health", "horse_stamina", "mounted", "alignment", "skill_grade", "training_ready", "training_allowed", "training_cost", "trained"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);

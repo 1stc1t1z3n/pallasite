@@ -666,7 +666,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
-    private static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
+    internal static readonly string[] StepWords = ["goal", "back", "letter", "drop", "limit", "note", "on"];
 
     private void StepGoals(ScriptStep step, List<Node> body)
     {
@@ -856,7 +856,7 @@ internal sealed partial class ScriptCompiler
         public Act[]? Accepted;
     }
 
-    private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "repeats", "offer", "accept", "refuse", "refused", "on"];
+    internal static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "repeats", "offer", "accept", "refuse", "refused", "on"];
     internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
     internal static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 

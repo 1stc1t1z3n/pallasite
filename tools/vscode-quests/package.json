@@ -1,0 +1,49 @@
+{
+  "name": "pallasite-quests",
+  "displayName": "Pallasite quests",
+  "description": "Colours, brackets and comments of the quest scripts (*.quest), and the faults of --check-quests in the Problems list",
+  "version": "1.0.0",
+  "publisher": "pallasite",
+  "private": true,
+  "license": "MPL-2.0",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      { "id": "pallasite-quest", "aliases": ["Pallasite quest"], "extensions": [".quest"], "configuration": "./language-configuration.json" }
+    ],
+    "grammars": [
+      { "language": "pallasite-quest", "scopeName": "source.pallasite-quest", "path": "./syntaxes/quest.tmLanguage.json" }
+    ],
+    "configurationDefaults": {
+      "[pallasite-quest]": { "editor.insertSpaces": true, "editor.tabSize": 4, "files.encoding": "utf8" }
+    },
+    "problemMatchers": [
+      {
+        "name": "pallasite-quest",
+        "label": "A fault of a quest, with its line",
+        "owner": "pallasite-quest",
+        "source": "quests",
+        "severity": "error",
+        "fileLocation": ["search", { "include": ["${workspaceFolder}"] }],
+        "pattern": {
+          "regexp": "^([^,:]+\\.quest), line (\\d+), column (\\d+): (?:\\((warning)\\) )?(.+)$",
+          "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5
+        }
+      },
+      {
+        "name": "pallasite-quest-file",
+        "label": "A fault of a whole file",
+        "owner": "pallasite-quest-file",
+        "source": "quests",
+        "severity": "error",
+        "fileLocation": ["search", { "include": ["${workspaceFolder}"] }],
+        "pattern": {
+          "kind": "file",
+          "regexp": "^([^,:/]+\\.(?:quest|json))(?:/[^:]*)?: (?:\\((warning)\\) )?(.+)$",
+          "file": 1, "severity": 2, "message": 3
+        }
+      }
+    ]
+  }
+}

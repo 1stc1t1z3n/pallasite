@@ -95,6 +95,10 @@ When you are not sure of a number, write it and let the server tell you whose it
 
 With `--data` it prints the name of the game next to each number, such as `captain = 20355 (...)`. If it is somebody else, try another number.
 
+### Colours and red lines in the editor
+
+With Visual Studio Code, the folder `tools/vscode-quests` of the source gives colours to the scripts and a key, `Ctrl+Shift+B`, that runs the check of step 2 and marks each fault in its line. Its `README.md` says how to put it in.
+
 ### Play it without a server
 
 This plays the quest in the terminal. There is no server, no client and no database: the player exists only there, and it is the same code of the server that answers him, so what he reads is what a player reads in the game.
