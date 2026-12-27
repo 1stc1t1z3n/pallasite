@@ -8,10 +8,10 @@ namespace Pallasite.Game.World.Entities;
 // return of its own (a copy), or one that allows no restart on the spot, keeps its rule and none of this applies
 public partial class PlayerEntity
 {
-    /// <summary>The server's own row in the quest states: the time (Unix seconds) the wait ends, and whether he stands with all his life</summary>
-    private const string DeadLogoutRow = "_dead_logout", UntilFlag = "until", FullFlag = "full";
+    /// <summary>The server's own row in the quest states: the time (Unix seconds) the wait ends, the wait of that death, and whether he stands with all his life</summary>
+    private const string DeadLogoutRow = "_dead_logout", UntilFlag = "until", WaitFlag = "wait", FullFlag = "full";
 
-    private (DateTimeOffset Until, bool Full)? _loggedOutDead; // read at the load, used once when he is in the game
+    private (DateTimeOffset Until, TimeSpan Wait, bool Full)? _loggedOutDead; // read at the load, used once when he is in the game
     private bool _standsAfterTheWait;
 
     private bool StandsWhereHeFell => CopyPlace is null && Restart.HereAllowed;
@@ -22,7 +22,9 @@ public partial class PlayerEntity
         var left = Restart.HereWait - (HitClock - _diedAt);
         // 1: no wait left, only the protection after a restart is due
         var until = left > TimeSpan.Zero ? (int)Math.Ceiling((UtcNow + left - DateTimeOffset.UnixEpoch).TotalSeconds) : 1;
-        SaveQuestState(new QuestStateData(DeadLogoutRow, "", [new(UntilFlag, until), new(FullFlag, Restart.HereFull ? 1 : 0)]));
+        SaveQuestState(new QuestStateData(DeadLogoutRow, "", [
+            new(UntilFlag, until), new(WaitFlag, (int)Restart.HereWait.TotalSeconds), new(FullFlag, Restart.HereFull ? 1 : 0),
+        ]));
     }
 
     private void NoteLoggedOutDead(IReadOnlyCollection<QuestStateData>? saved)
@@ -30,7 +32,8 @@ public partial class PlayerEntity
         var flags = saved?.FirstOrDefault(s => s.QuestId == DeadLogoutRow)?.Flags;
         if (flags is not { Count: > 0 }) return;
         var until = flags.FirstOrDefault(f => f.Key == UntilFlag).Value;
-        _loggedOutDead = (DateTimeOffset.FromUnixTimeSeconds(until), flags.Any(f => f.Key == FullFlag && f.Value > 0));
+        var wait = TimeSpan.FromSeconds(flags.FirstOrDefault(f => f.Key == WaitFlag).Value);
+        _loggedOutDead = (DateTimeOffset.FromUnixTimeSeconds(until), wait, flags.Any(f => f.Key == FullFlag && f.Value > 0));
     }
 
     /// <summary>
@@ -43,9 +46,11 @@ public partial class PlayerEntity
         _loggedOutDead = null;
         SaveQuestState(new QuestStateData(DeadLogoutRow, "", [])); // used up
 
-        var rule = _standardRestart with { HereFull = death.Full };
+        // a war's wait is longer than the server's own and holds for both restarts: it stays the wait of this death
+        var rule = _standardRestart with { HereWait = death.Wait, HereFull = death.Full };
+        if (death.Wait > _standardRestart.HereWait) rule = rule with { TownWait = death.Wait };
         var left = death.Until - UtcNow;
-        if (left > rule.HereWait) left = rule.HereWait; // the clock went back, or the wait was configured shorter since
+        if (left > rule.HereWait) left = rule.HereWait; // the clock went back
         if (left <= TimeSpan.Zero || CopyPlace is not null) return Math.Max(_protectSeconds, _entryProtectSeconds);
 
         Restart = rule;

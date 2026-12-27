@@ -1,9 +1,12 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -67,6 +70,23 @@ public sealed class DeadLogoutTests
             });
             await LeaveAsync(server, again, "Tarde", ct);
         }
+    }
+
+    /// <summary>A death with a longer wait than the server's own (a war's) keeps it through the relog</summary>
+    [Fact]
+    public async Task ALongerWaitOfTheDeath_IsKeptThroughTheRelogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(hereSeconds: 30);
+        await DieAndLeaveAsync(server, "longe", "Longe", ct);
+        server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Restart.HereSeconds = 1; // the standard one, shorter than the death's
+
+        var (again, _) = await server.EnterGameAsync("longe", "Longe", ct);
+        await using var _ = again;
+        var back = (PlayerEntity)server.Player("Longe");
+        await Task.Delay(TimeSpan.FromSeconds(2), ct);
+
+        (await server.ReadAsync(() => back.Dead)).Should().BeTrue();
     }
 
     private static async Task<TestServer> StartAsync(int hereSeconds)
