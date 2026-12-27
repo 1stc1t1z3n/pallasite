@@ -345,7 +345,7 @@ The short name in the Source column is a link to the page.
 | WRONG | 0 |
 | MISSING | 10 |
 | UNKNOWN | 10 |
-| All | 221 |
+| All | 222 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
