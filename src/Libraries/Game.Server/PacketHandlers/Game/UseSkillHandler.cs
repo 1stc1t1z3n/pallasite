@@ -38,7 +38,7 @@ public class UseSkillHandler : IGamePacketHandler<PlayerUseSkill>
 
         // the target the client aimed at, on the player's map (none, or not found: no distance to check)
         var target = packet.TargetVid == 0 ? null : PlayerEntity.Known(player.Map?.GetEntity((uint)packet.TargetVid), player);
-        if (target is HorseEntity) target = null; // a called horse is no target
+        if (target is HorseEntity or GroundItem) target = null; // a called horse or a thing on the ground is no target
         player.Skills.UseActiveSkill((ESkill)(byte)packet.SkillId, target);
     }
 }
