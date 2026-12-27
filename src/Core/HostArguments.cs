@@ -12,7 +12,10 @@ public static class HostArguments
     // the environment variables of the same names are not looked at here: Aspire and Docker give the settings that way
     private static readonly HashSet<string> Known = new(StringComparer.OrdinalIgnoreCase)
     {
-        "environment", "contentRoot", "applicationName", "urls", "http_ports", "https_ports", "webroot", "preferHostingUrls", "detailedErrors", "AllowedHosts", "BufferSize",
+        "environment", "contentRoot", "applicationName", "AllowedHosts", "BufferSize",
+        // what only a web host reads: the auth server, and the management one
+        "urls", "http_ports", "https_ports", "https_port", "webroot", "preferHostingUrls", "detailedErrors", "shutdownTimeoutSeconds", "captureStartupErrors", "suppressStatusMessages",
+        "startupAssembly", "hostingStartupAssemblies", "hostingStartupExcludeAssemblies", "preventHostingStartup",
     };
 
     /// <param name="args">The command line</param>
@@ -39,7 +42,7 @@ public static class HostArguments
                 if (!Array.Exists(commands, c => string.Equals(c.TrimStart('-'), name.TrimStart('-', '\u2013', '\u2014', '/'), StringComparison.OrdinalIgnoreCase))) continue;
             }
             else if (name.Length == 2) continue;
-            else if (name.Contains(':', StringComparison.Ordinal) || Known.Contains(name[2..]) || name.StartsWith("--OTEL_", StringComparison.Ordinal))
+            else if (name.Contains(':', StringComparison.Ordinal) || Known.Contains(name[2..]) || name.StartsWith("--OTEL_", StringComparison.OrdinalIgnoreCase))
             {
                 if (name.Length == args[i].Length) i++; // its value is the next one, whatever it looks like: .NET reads it so
                 continue;

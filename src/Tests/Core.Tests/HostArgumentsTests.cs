@@ -44,14 +44,18 @@ public sealed class HostArgumentsTests
     [InlineData("--Game:Quests:Off:0=sino_01", "--game:quests:refusebadtexts", "true", "--maps:0=metin2_map_a1")]
     [InlineData("--urls", "http://127.0.0.1:5000")]
     [InlineData("--URLS=http://127.0.0.1:5000", "--contentRoot=/srv", "--applicationName", "Pallasite.Game", "--http_ports=5000")]
+    [InlineData("--shutdownTimeoutSeconds", "60", "--HTTPS_PORT=443")] // only a web host reads these
+    [InlineData("--otel_service_name=game")]
     [InlineData("--OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317")]
     [InlineData("--", "word", "-x", "/Game:X=1")] // .NET has never said anything of these
     public void ASettingOfTheServer_GoesOn(params string[] args) => Check(args).Should().Be((null, ""));
 
-    [Fact]
-    public void ARefusal_DoesNotSayTheValue()
+    [Theory]
+    [InlineData("--pasword=secret")]
+    [InlineData("--pasword", "secret")]
+    public void ARefusal_DoesNotSayTheValue(params string[] args)
     {
-        Check("--pasword=secret").Said.Should().Contain("--pasword").And.NotContain("secret");
+        Check(args).Said.Should().Contain("--pasword").And.NotContain("secret");
     }
 
     [Theory]

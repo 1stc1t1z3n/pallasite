@@ -20,7 +20,9 @@ All the numbers of the script are invented.
 { "Game": { "Quests": { "Limits": { "LastingBonuses": { "life": 600, "defence": 50 } } } } }
 ```
 
-**To add a level.** Copy `before_40`, `level_40` and `level_40_stone`, and give the steps, the goals, the items and the payments new names. The last level ends in `finish`, every other one in `pay` with a `go`. A script has room for 16 levels. Add the new steps to the two `steps` blocks.
+**To add a level before anybody has finished.** Copy `before_40`, `level_40` and `level_40_stone`, and give the steps, the goals, the items and the payments new names. The last level ends in `finish`, every other one in `pay` with a `go`. A script has room for 16 levels. Add the new steps to the two `steps` blocks.
+
+**To add a level later.** Write it as a script of its own, such as `biologist_50.quest`, with `after biologist` in its `start`, and the next one `after biologist_50`. Whoever has finished this script is done with it for good, so he would never see a level that is added here. The new script has the same person, its own pieces and its own `finish` with a name; its bonuses count with these in `LastingBonuses`.
 
 **A server that had `biologist.json`.** That file is no longer read. The start stops while it is there and the realm has no `biologist.quest`, because players may have pieces and bonuses that only the file knew. Write the script, then take the file away. Each part of the file has its place in the script:
 
