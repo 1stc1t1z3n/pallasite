@@ -208,7 +208,8 @@ internal sealed partial class QuestManager
 
     /// <summary>
     /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
-    /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound
+    /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound.
+    /// It must stay: the "up to" of a drop counts what he carries, so with an item that could be given away or stored a quest would drop it without an end
     /// </summary>
     private void BindDrops()
     {

@@ -23,7 +23,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     private string? _stepName;
     private ScriptStep? _step;
-    private uint _talkingTo;
+    internal uint TalkingTo { get; private set; }
     private bool _choosing; // the script itself sets the skill path now: it does not hear its own act
 
     /// <summary>A line for the log of the server when an event was cut by the fuse; set by the quest manager</summary>
@@ -95,7 +95,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private async Task HandOverAsync(string person, uint npc, ItemInstance item)
     {
         if (Wants(npc, item.ItemId) is not { } goal) return;
-        if (await TakeInAsync(goal.Flag!, item, Math.Min(item.Count, goal.Count - State.GetFlag(goal.Flag!)))) await TalkAsync(person, (Player as PlayerEntity)?.GivingTo ?? 0);
+        var to = (Player as PlayerEntity)?.GivingTo ?? 0; // read now: while the take is written he may drag something onto somebody else
+        if (await TakeInAsync(goal.Flag!, item, Math.Min(item.Count, goal.Count - State.GetFlag(goal.Flag!)))) await TalkAsync(person, to);
         else Done();
     }
 
@@ -223,7 +224,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     private async Task TalkAsync(string person, uint vid)
     {
-        _talkingTo = vid;
+        TalkingTo = vid;
         if (State.Name.Length != 0) await SettleAsync(); // what he did before the step began, or while the server stopped
         var run = new ScriptRun(this, person);
         if (State.Name.Length == 0) await OfferAsync(run);
@@ -311,7 +312,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// At the end of the quest only words are left, and they need nothing
     /// </summary>
     private bool StillThere(ScriptRun run) =>
-        State.Name == run.At && (run.At == "done" || Player is PlayerEntity { CanReceiveReward: true } p && p.Map?.GetEntity(_talkingTo) is { } npc && p.IsNear(npc));
+        State.Name == run.At && (run.At == "done" || Player is PlayerEntity { CanReceiveReward: true } p && p.Map?.GetEntity(TalkingTo) is { } npc && p.IsNear(npc));
 
     private async Task BusyAsync(ScriptRun run)
     {
@@ -436,7 +437,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
                     if (await PayAsync(run, pay) == Flow.End) return Flow.End;
                     break;
                 case OpenPathAct open:
-                    if (Player is PlayerEntity client && client.OfferSkillPath(_talkingTo)) break; // the window takes the choice
+                    if (Player is PlayerEntity client && client.OfferSkillPath(TalkingTo)) break; // the window takes the choice
                     if (await DoAsync(run, open.Otherwise) is var asked and not Flow.On) return asked;
                     break;
                 case SetPathAct path:
@@ -495,7 +496,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>What it gives to this player: some items are for a class or a path only</summary>
-    private QuestReward RewardOf(PayAct pay) => new(pay.Reward.Yang, pay.Reward.Experience, [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], ScriptCompiler.PathNames[(int)Player.Player.SkillGroup])).Select(i => new QuestRewardItem(i.Item, i.Count))]);
+    private QuestReward RewardOf(PayAct pay) => new(pay.Reward.Yang, pay.Reward.Experience, [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], FileQuest.PathName(Player.Player.SkillGroup))).Select(i => new QuestRewardItem(i.Item, i.Count))]);
 
     /// <summary>
     /// <c>finish</c> and <c>pay</c>: the prize, the state, its flags and the mark are one write unit (<see cref="Quest.CompleteAsync"/>). A payment that was paid

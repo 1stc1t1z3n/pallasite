@@ -438,7 +438,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         _ => "warrior",
     };
 
-    private static string PathName(ESkillGroup path) => path switch
+    internal static string PathName(ESkillGroup path) => path switch
     {
         ESkillGroup.BRANCH_A => "a",
         ESkillGroup.BRANCH_B => "b",

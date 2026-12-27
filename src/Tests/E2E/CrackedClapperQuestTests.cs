@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
@@ -204,6 +205,7 @@ public sealed class CrackedClapperQuestTests
     [Theory]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapper.Dagger, false)]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapper.LongBow, true)]
+    [InlineData((Pallasite.API.Game.Types.Skills.ESkillGroup)3, CrackedClapper.Dagger, false)] // no path that the game knows (a row edited by hand): paid like who has none
     public async Task TheNinja_GetsTheDaggerOnTheBladePath_AndTheBowWithTwoHundredArrowsOnTheBowPathAsync(
         Pallasite.API.Game.Types.Skills.ESkillGroup path, uint weapon, bool arrows)
     {
@@ -265,6 +267,73 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
         s.Quest.State.GetFlag("claws").Should().Be(claws, "what he had stays");
+    }
+
+    /// <summary>
+    /// The rows that the JSON file saved for this quest (the step "gather" and "claws" = 3, and nothing else), read from the database at a login, with one claw in the
+    /// bag: the script plays on from them and pays once
+    /// </summary>
+    [Fact]
+    public async Task ThePlayerOfTheOldFile_FinishesWithTheScript_AndIsPaidOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var before = await EnterAsync(server, ct);
+        await server.GiveItemAsync(before.Player, TestServer.QuestClaw, i => i.Count = 1);
+        await server.OnTheTickAsync(() =>
+        {
+            before.Quest.State.SetName("gather");
+            before.Quest.State.SetFlag("claws", 3);
+        });
+        await before.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Badalo") is null), "the logout", ct);
+
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        s.Quest.Should().NotBeSameAs(before.Quest);
+        s.Quest.State.ToData().Flags.ToArray().Should().BeEquivalentTo([KeyValuePair.Create("claws", 3)]);
+        (s.Quest.State.Name, Claws(s.Player)).Should().Be(("gather", 1));
+        var gold = s.Player.Player.Gold;
+        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 1 }, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 1");
+        await s.Bot.ContinueQuestAsync(ct);
+        await HandOverAsync(server, s, 1, 1, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
+        await s.Bot.ContinueQuestAsync(ct);
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct); // nothing more to be had
+        await s.Bot.SyncAsync(ct);
+
+        s.Quest.State.Name.Should().Be("done");
+        Claws(s.Player).Should().Be(0);
+        s.Player.Player.Gold.Should().Be(gold + 5000, "paid once");
+        s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
+    }
+
+    /// <summary>While the claws are written as taken he drags something onto somebody else: the talk is still with the Smith</summary>
+    [Fact]
+    public async Task ASecondDragOntoAnother_WhileTheFirstIsTaken_DoesNotMoveTheTalkAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+        var claw = s.Player.Inventory.Items.Single(i => i.ItemId == TestServer.QuestClaw);
+        var events = server.Services.GetRequiredService<GameEventManager>();
+
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("gather");
+            s.Player.GivingTo = s.Smith.Vid;
+            GameEventManager.RunWithoutWaiting(events.OnNpcGiveAsync(CrackedClapper.Smith, s.Player, claw, 1), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            s.Player.GivingTo = s.Smith.Vid + 1; // the write of the first is still on its way
+        });
+
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 4");
+        ((Pallasite.Game.Quest.Scripts.ScriptQuest)s.Quest).TalkingTo.Should().Be(s.Smith.Vid);
     }
 
     [Fact]
