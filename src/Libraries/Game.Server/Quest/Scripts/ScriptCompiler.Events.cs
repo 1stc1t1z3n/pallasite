@@ -824,7 +824,7 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
         if (!together && _paidAs.Add($"{pay.Line} {mark} {yang} {experience} {percent} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))} {string.Join(',', bonuses)}"))
         {

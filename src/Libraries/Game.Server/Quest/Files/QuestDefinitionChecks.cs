@@ -58,21 +58,22 @@ internal static class QuestDefinitionChecks
         if (monsters is not null)
         {
             foreach (var (name, npc) in d.Npcs) if (monsters.GetMonster(npc) is not { Type: EEntityType.NPC }) Fault($"/npcs/{name}", "unknown_npc", $"NPC {npc} is not in the monsters' table, or is not an NPC.");
-            foreach (var monster in d.KillIds.Order()) if (monsters.GetMonster(monster) is null) Fault(d.Script is null ? "/steps" : $"/monsters/{monster}", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
+            foreach (var monster in d.KillIds.Order()) if (monsters.GetMonster(monster) is null) Fault($"/monsters/{monster}", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
         }
 
-        foreach (var step in d.Steps)
+        for (var s = 0; s < d.Script.Steps.Length; s++)
         {
-            var at = $"/steps/{Array.IndexOf(d.Steps, step)}";
-            foreach (var part in step.Parts)
+            var step = d.Script.Steps[s];
+            var at = $"/steps/{s}";
+            foreach (var part in step.Goals)
             {
-                if (part.Kind != StepKind.Deliver) continue;
+                if (part.Kind is not (Scripts.GoalKind.Bring or Scripts.GoalKind.Hand)) continue;
                 if (part.Count > limits.MaxItemCount) Fault(at, "over_limit", $"{part.Count} of an item asked; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
                 if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
             }
 
-            // what a script asks to buy or to wear; what it asks to bring is among the parts above
-            foreach (var goal in d.Script?.StepNamed(step.Id)?.Goals ?? [])
+            // what it asks to buy or to wear
+            foreach (var goal in step.Goals)
             {
                 if (items is null || goal.Kind is not (Scripts.GoalKind.Buy or Scripts.GoalKind.Wear)) continue;
                 foreach (var item in goal.Kind == Scripts.GoalKind.Buy ? [goal.Item] : goal.Worn.Distinct())
@@ -82,13 +83,12 @@ internal static class QuestDefinitionChecks
                 }
             }
 
-            for (var i = 0; i < step.Gives.Length; i++) Reward(step.Gives[i].Item, step.Gives[i].Count, $"{at}/gives/{i}");
-            if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
-            for (var i = 0; i < step.Drops.Length; i++)
+            if (step.Drops.Count > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Count} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
+            for (var i = 0; i < step.Drops.Count; i++)
             {
                 var drop = step.Drops[i];
                 if (drop.Percent > limits.MaxDropPercent) Fault($"{at}/drops/{i}/percent", "over_limit", $"A drop of {drop.Percent} %; Game:Quests:Limits:MaxDropPercent is {limits.MaxDropPercent}.");
-                else if (drop.Percent > limits.MaxDropPercentWithoutBring && !step.Parts.Any(p => p.Kind == StepKind.Deliver && p.Item == drop.Item))
+                else if (drop.Percent > limits.MaxDropPercentWithoutBring && !step.Goals.Exists(g => g.Kind is Scripts.GoalKind.Bring or Scripts.GoalKind.Hand && g.Item == drop.Item))
                     Fault($"{at}/drops/{i}/percent", "over_limit", $"This falls {drop.Percent} % of the time and nobody in this step asks for it, so it has no end. Add a goal that brings it to somebody, or write {limits.MaxDropPercentWithoutBring} % or less (Game:Quests:Limits:MaxDropPercentWithoutBring).");
                 if (drop.Max > limits.MaxItemCount) Fault($"{at}/drops/{i}/max", "over_limit", $"A drop up to {drop.Max} of an item; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
                 if (items is not null)
@@ -101,12 +101,12 @@ internal static class QuestDefinitionChecks
             }
         }
 
-        foreach (var place in places is null ? [] : d.Script?.AllPlaces ?? [])
+        foreach (var place in places is null ? [] : d.Script.AllPlaces)
             if (!places!.ContainsKey(place)) Fault($"/places/{place}", UnknownPlaceCode, $"The realm has no place '{place}'. Write where it is in its options: Game:Quests:Places:{place} with Map, X, Y and Radius.");
 
-        foreach (var item in items is null ? [] : d.Script?.Taken ?? []) if (items!.GetItem(item) is null) Fault($"/takes/{item}", "unknown_item", $"Item {item} is not in the items' table.");
+        foreach (var item in items is null ? [] : d.Script.Taken) if (items!.GetItem(item) is null) Fault($"/takes/{item}", "unknown_item", $"Item {item} is not in the items' table.");
 
-        foreach (var use in items is null ? [] : d.Script?.Uses ?? [])
+        foreach (var use in items is null ? [] : d.Script.Uses)
         {
             if (items!.GetItem(use.Item) is not { } used) continue;
             if (used.WearFlags != 0) Fault($"/takes/{use.Item}", ContentCodes.BadValue, $"Item {use.Item} is put on when it is used, so 'on use {use.Name}' would never happen.");
@@ -124,12 +124,11 @@ internal static class QuestDefinitionChecks
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"{at}/items/{i}");
         }
 
-        if (d.Reward is { } last) Paid(last, "/reward");
-        for (var i = 0; i < (d.Script?.Pays.Count ?? 0); i++) Paid(d.Script!.Pays[i].Reward, $"/pays/{i}");
+        for (var i = 0; i < d.Script.Pays.Count; i++) Paid(d.Script.Pays[i].Reward, $"/pays/{i}");
         if (!d.Start.Daily) return;
 
         // a round pays each payment on the way once and one of the ways to its end: the most of each, together
-        var pays = d.Script?.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray() ?? (d.Reward is { } only ? [("", only, "/reward")] : []);
+        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
         Round(r => r.Yang, limits.MaxYangDaily, "yang", "yang", "MaxYangDaily");
         Round(r => r.PercentOfMissing, limits.MaxExperiencePercentDaily, "xp", "% of the missing experience", "MaxExperiencePercentDaily");
 

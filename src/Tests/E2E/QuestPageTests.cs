@@ -222,8 +222,7 @@ public sealed class QuestPageTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_03.quest"] = Newcomer.Shipped("sino_03.quest"),
-                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
-                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
+                ["shipped/sino_02.quest"] = WellEquipped.Stub,
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [WellEquipped.Store, TwoPaths.OldWoman],

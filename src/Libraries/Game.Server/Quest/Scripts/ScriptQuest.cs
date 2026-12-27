@@ -968,7 +968,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     /// <summary>What it gives to this player: some items are for a class or a path only</summary>
     internal QuestReward RewardOf(PayAct pay, int back = 0) => new(pay.Reward.Yang + (uint)back, ExperienceOf(pay.Reward),
-        [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], FileQuest.PathName(Player.Player.SkillGroup))).Select(i => new QuestRewardItem(i.Item, i.Count))]);
+        [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], ScriptCompiler.PathNames[(int)Player.Player.SkillGroup is var group and <= 2 ? group : 0])).Select(i => new QuestRewardItem(i.Item, i.Count))]);
 
     /// <summary>
     /// <c>finish</c> and <c>pay</c>: the prize, the state, its flags and the mark are one write unit (<see cref="Quest.CompleteAsync"/>). A payment that was paid

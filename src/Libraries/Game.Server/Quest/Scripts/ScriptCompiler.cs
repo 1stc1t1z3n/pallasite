@@ -938,7 +938,7 @@ internal sealed partial class ScriptCompiler
         return [.. all];
     }
 
-    // ---- what the rest of the server sees: the same shape as a quest of a JSON file, so the checks of a realm and of a folder are one
+    // ---- what the rest of the server sees: what the checks of a realm and of a folder ask
 
     /// <summary>A person of several numbers is one name for each here: <c>guardian</c>, <c>guardian/1</c>, ...</summary>
     private static string NumberOf(string person, int i) => i == 0 ? person : $"{person}/{i}";
@@ -947,14 +947,7 @@ internal sealed partial class ScriptCompiler
     {
         Id = s.Id, Source = _file, Hash = hash, Script = s, Places = _places,
         Npcs = _npcs.SelectMany(n => n.Value.Select((vnum, i) => KeyValuePair.Create(NumberOf(n.Key, i), vnum))).ToDictionary(StringComparer.Ordinal),
-        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, null, s.After, [], Daily: s.Rest is not null),
-        // what is brought and what falls is there for the checks of the realm's items; the rest of a step is the script's own
-        Steps = [.. s.Steps.Select(x => new StepDef
-        {
-            Id = x.Name, Kind = StepKind.All, Flag = x.Name, Drops = [.. x.Drops],
-            Steps = [.. x.Goals.Where(g => g.Kind is GoalKind.Bring or GoalKind.Hand).Select(g => new StepDef { Id = g.Flag!, Kind = StepKind.Deliver, Flag = g.Flag!, Item = g.Item, Count = g.Count })],
-        })],
-        Reward = null,
+        Start = new StartDef([.. s.Names.GetValueOrDefault(s.From, []).Select((_, i) => NumberOf(s.From, i))], s.MinLevel, s.MaxLevel, s.After, s.Rest is not null),
         TextKeys = [.. _keysOnly],
         KillIds = [.. s.Steps.SelectMany(x => x.Goals).SelectMany(g => g.Monsters)],
     };

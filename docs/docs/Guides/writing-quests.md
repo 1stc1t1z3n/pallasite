@@ -252,6 +252,43 @@ If you take a step out, whoever was in it is offered the quest again from the st
 
 **A server that wants other words for a line** of a quest it did not write puts them in the texts file of the quest, under the name of the text. Write `@captain.hello` before a text to give it a name: `captain: @captain.hello "..." | "..."`. A text without a name cannot be replaced from outside.
 
+## From a quest in JSON
+
+Before the scripts a quest was a file `<id>.quest.json`. The server no longer reads one: the start stops, and it names each file. There is no command that converts it, because a quest is short and the texts move into the script. Write `<id>.quest` with the same id, check it, and take away the JSON file. A texts file `<id>.json` may go too, once its texts stand in the script; if it stays, it may hold only texts with a name that the script has.
+
+A shipped quest that was switched off by a file with `"enabled": false` is a line in the options of the server now: `Game:Quests:Off`.
+
+**Players keep what they saved** when three things keep their names: the id of the quest, the `id` of each step of the list `steps`, and the `flag` of each count (where there was no `flag`, the `id`), which is the name of the goal. Whoever was in the step `gather` with 3 claws is in `step gather` with 3 claws. To give one a better name, say the old one after `was`, as in [To change a quest that players are in](#to-change-a-quest-that-players-are-in).
+
+| In JSON | In the script |
+|---|---|
+| `"npcs": { "smith": 20016 }`, and the numbers of monsters and items further down | `npc smith = 20016`, `monster wolf = 102`, `item claw = 30028`, at the top. Monsters and items had no names: choose them |
+| the texts `title`, `counter`, `letter.<step>` | after the id in the line `quest`; `counter "..." \| "..."`; `letter "..." \| "..."` in the step |
+| `start`: `npc`, `level` with `tooLow`, `after`, `repeat` with `rest` | `from smith`, `level 5 otherwise "..." \| "..."`, `after first_hunt`, `daily "..." \| "..."` |
+| `pages`, `accept`, `notNow`, `declined` | `offer { }`, `accept`, `refuse`, `refused` |
+| `"ask": false` | nothing: a script always asks before the quest begins |
+| `start.flags` | a `saved` name that is set in `on accept` |
+| a step of the kind `all`, with steps inside | one `step` with a `goal` for each of them. Only the name of the outer one is a step |
+| `kill`, `partyKill`, `duel` | `goal wolves: kill 15 wolf`, `kill 1 metin with party of 2`, `finish duel level 10 other account` |
+| `monstersByLevel` | `monster prey = by level { }`. A player in the middle of it keeps the monsters he had when the first monster of each line is the same |
+| `deliver` | `goal claws: bring 5 claw to smith` |
+| `talk`, `buy`, `equip`, `skillUp` | `goal talk smith`, `goal potion: buy 1 potion`, `goal worn: wear helmet`, `goal point: raise skill` |
+| the `flag` of an `equip`, which says that the item was given once more | `saved replaced yes or no was old_flag`, a `pay` with a name for the second one, and `has helmet` to ask if he still holds it |
+| `choose` with `options` | `choose { option ... { } }` in an `on talk`, or `open skill_path window` for the skill path |
+| `called`, `own` | nothing: a monster that a boss called does not count. `alone` for his own kills only |
+| `shows`, `turnIn` with `text` | the text at the end of the `goal`; `back to smith "..." \| "..."` |
+| `left`, `missing`, `where` | what he says in `on talk smith { if not done { ... stop } }`. `{0}` is `{left:wolves}` |
+| `auto` with `tell` | `on done { tell "..." \| "..." go next_step }` |
+| `gives` with `pages`, `full`, `busy` in a step | `pay helmet { item helmet go next_step }` |
+| `drops` | `drop claw from wolf 20% up to 5` |
+| `reward`: `xp`, `yang`, `items` with `classes` and `paths` | `finish { }` with `experience 3000` or `experience 5% of missing`, `yang 3000`, `item 1 bow for ninja, sura path b` |
+| `serverFlag` | `server bells = "bell_{kingdom}"` at the top, and `add 1 to bells` in the `finish`. The word between the braces was `empire`; the number itself goes on |
+| `notice` | `notice "..." \| "..."` in the `finish` |
+| `late` | `if level < 5 { }` after the `finish` |
+| `full`, `busy` | leave them out, or the lines `full` and `busy` at the top |
+
+Try it with a character that was in the middle of the old quest: make a copy of your database first.
+
 ## A choice that is remembered
 
 He chooses how to do it, the quest remembers, and the prize is another one. `way` is asked in a later talk, perhaps on another day.

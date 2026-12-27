@@ -37,7 +37,6 @@ internal static class ContentCodes
     public const string DuplicateId = "duplicate_id";
     public const string UnknownItem = "unknown_item";
     public const string UnknownMonster = "unknown_monster";
-    public const string UnknownText = "unknown_text_key";
 }
 
 /// <summary>
