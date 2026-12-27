@@ -256,11 +256,11 @@ One of the list is drawn when the phase begins, and stands at `goOn`'s place, so
 The first floor is the guard's map itself (`entry.map`, or `map`), an ordinary open map with its own rules; `x` and `y` are of that map. The stone is the dungeon's own, not a spawn line.
 
 - **The stone comes** at the start and then every `everySeconds` from that start, as the classic respawn. One stands at most.
-- **6 seconds after it falls** (`afterSeconds`, our choice: time to pick things up), the group of the **last blow** goes up into a copy of its own. Everybody else stays and waits for the next one; two groups on one stone are one winner, once.
-- **The group** is the party of the breaker, those who could enter at the guard now: level, alive, within 30 m of the breaker, no window open, no duel or war enemy. Who is not stays and the breaker reads why. Alone, he goes alone. No question, no leader needed.
-- **Nobody can go** (no free copy, fewer than `minPlayers`): the group is told and the stone is back after `retrySeconds`; the clock keeps its own turns. The same, without a word, when the breaker left the game.
+- **6 seconds after it falls** (`afterSeconds`, our choice: time to pick things up), the group of the **last blow** goes up into a copy of its own; the party is told so at once, with no question. Everybody else stays and waits for the next one; two groups on one stone are one winner, once. A stone that no player's blow broke takes nobody up.
+- **The group** is the party of the breaker at the going up (who joins in those seconds goes too): those who could enter at the guard now, of the level, alive, within 30 m of the breaker, no window open, no duel or war enemy, and no hit from or on another player in the last `Game:Portals:FightSeconds` (monsters and the stone hold nobody). Who is not stays and the breaker reads why. A breaker outside the level range still opens the way for his party and stays. Alone, he goes alone. No leader needed.
+- **No free copy:** the group is told and the stone is back after `retrySeconds`; the clock keeps its own turns. **Anything else** that keeps them down (fewer than `minPlayers`, nobody ready, the breaker gone, the limit of live copies): the stone keeps its time. A turn that falls while a group waits to go up is served right after.
 - **The guard** lets nobody in: he says that the stone stands, or how many minutes are missing.
-- The limit of copies of an account or an address does not count at the going up. The way out is the ordinary one of a copy.
+- The limits of live copies of an account and of an address hold here as at the guard; `Game:Dungeons:EntryEverySeconds` is not asked here (the clock of the stone is the pause), and the copy made here counts for that pause at any guard. The way out is the ordinary one of a copy.
 - Nothing is saved: after a restart a stone stands at once.
 
 Without the field the guard makes the copy at once, as today.
@@ -365,7 +365,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
 | 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
 | 34 | P12 | the stone falls: the party of the last blow, a stranger; two groups in one tick; a dead, a far, a low member | one copy 6 s later, the last blow only; who is not ready stays |
-| 35 | P12 | no free copy; fewer than `minPlayers` | nobody moves, all told; the stone is back in `retrySeconds` |
+| 35 | P12 | no free copy; fewer than `minPlayers`, breaker gone, nobody of the level, limit of account or address; a hit between players; a kill by command | back in `retrySeconds` only with no free copy; who was hit by a player stays; nobody moves |
 | 36 | P12 | the clock; a restart before the group went up; a click on the guard | every `everySeconds` from the start; a stone at once, nobody moves; no copy |
 
 ## 6. The steps
