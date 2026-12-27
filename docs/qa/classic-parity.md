@@ -325,13 +325,14 @@ The short name in the Source column is a link to the page.
 | Biologist: our numbers | the real chances and waits are the operator's | no public source | 60 % accepted, 90 % with the raising item, 22 h wait, drops 5 % and 1 %: suggestions in `S/Biologist/BiologistFile.cs` | `BiologistRulesTests` | UNKNOWN |
 | Biologist: where the bonus is given | not settled by a public page | no public source | at the Biologist, when the soul stone of the step is handed in (no second NPC); the bonus is kept in a transformation and counts as its own, with no limit | `E2E/BiologistTests` | DIFFERENT ON PURPOSE |
 | Marriage: the engagement | at the Old Lady, both level 25 or more and at most 15 apart, one kingdom, one Engagement Ring each; the asker pays 1,000,000 yang; the partner has 30 s to say yes; each gets a Wedding Ring | [marriage] [ring] | `Marriages/MarriageRules.cs`, `PlayerEntity.EngageAsync` in one write unit for both; `MarriageRulesTests`, `ItemDropPersistenceTests.Pair*`, `E2E/MarriageEngageTests` (every condition fails once with nothing spent) | TESTED |
-| Marriage: the divorce | the village guardian, 24 h after the engagement; together 500,000 yang each, alone 1,000,000 yang from the one who asks; a leftover ring is taken for nothing | [marriage] | `PlayerEntity.DivorceTogetherAsync`, `DivorceAloneAsync`, `HandInRingAsync`; `E2E/MarriageDivorceTests` | TESTED |
+| Marriage: the divorce | the village guardian, after 24 h; together 500,000 yang each, alone 1,000,000 yang from the one who asks; the rings stay in the bag; a leftover ring is taken for nothing | [marriage] | `PlayerEntity.DivorceTogetherAsync`, `DivorceAloneAsync`, `HandInRingAsync`; `E2E/MarriageDivorceTests` | TESTED |
 | Marriage: the Wedding Ring | takes its user to his partner, for a part of his MP | [marriage] | `PlayerEntity.UseWeddingRing`; `Game:Marriage:RingMpPercent` (30 %); `E2E/MarriageRingTests` (each refusal leaves the MP) | TESTED |
 | Marriage: the two of one sex | a man and a woman | [marriage] | any two characters; `Game:Marriage:RequireOppositeSex` turns it back; `docs/design/marriage.md` | DIFFERENT ON PURPOSE |
-| Marriage: a ceremony that is lost | the rings and the yang are not returned | [marriage] | returned; `Game:Marriage:RefundOnLostCeremony`; `docs/design/marriage.md` (the ceremony itself is not built) | DIFFERENT ON PURPOSE |
-| Marriage: the ceremony | the wedding map, the Wedding Planner, the yes in 30 s | [marriage] | none (M8) | MISSING |
+| Marriage: a ceremony that is lost | the rings and the yang are not returned | [marriage] | returned, once, also to who was offline; `Game:Marriage:RefundOnLostCeremony`; `E2E/MarriageWeddingTests` | DIFFERENT ON PURPOSE |
+| Marriage: the ceremony | the wedding map, the Wedding Planner, the yes of the partner; it lasts until one of the two ends it | [marriage] | a copy of `Game:Marriage:WeddingMap` for each pair, with an hour's limit of ours; `E2E/MarriageWeddingTests` | TESTED |
+| Marriage: the guests of a wedding | any player may come in from any Old Lady; emotions need no mask there | [marriage] | none (second part of M8) | MISSING |
 | Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
-| Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only (no ceremony yet makes one); `E2E/MarriageLoveTests` | TESTED |
+| Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only; `E2E/MarriageLoveTests` | TESTED |
 | Kingdom war and the quiz event | - | - | none (CG-13) | MISSING |
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
@@ -347,7 +348,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 2 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | an operator's file with the numbers of the game |
 | 3 | Fishing: the Marble and the Book, the campfire, the Fisherman's quests | MISSING | S | E2E: the Marble tells the fish at the bite; a campfire grills a stack |
 | 4 | Mining's guide, guild smelter, change of kind and use of ores, the special items of features we lack | MISSING | M | A table or E2E each |
-| 5 | Belt, guild land, Lycan, the wedding ceremony, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 5 | Belt, guild land, Lycan, the wedding guests, kingdom war, quiz, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 6 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 | 7 | A monster's curse does nothing | MISSING | S | E2E: a cursed player |
 

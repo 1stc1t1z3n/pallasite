@@ -55,6 +55,7 @@ public abstract class GameDbContext : DbContext
     public DbSet<GuildNews> GuildNews { get; set; }
     public DbSet<GuildWar> GuildWars { get; set; } = null!;
     public DbSet<Marriage> Marriages { get; set; } = null!;
+    public DbSet<MarriageRefund> MarriageRefunds { get; set; } = null!;
     public DbSet<PendingNameScrub> PendingNameScrubs { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -94,6 +95,7 @@ public abstract class GameDbContext : DbContext
         Entities.Guilds.GuildNews.Configure(modelBuilder.Entity<GuildNews>(), Database);
         GuildWar.Configure(modelBuilder.Entity<GuildWar>(), Database);
         Marriage.Configure(modelBuilder.Entity<Marriage>(), Database);
+        MarriageRefund.Configure(modelBuilder.Entity<MarriageRefund>());
     }
 
     /// <summary>

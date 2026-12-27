@@ -7,6 +7,8 @@ using Pallasite.Game.Extensions;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Services;
+using Pallasite.API;
 using Pallasite.Core.Utils;
 using Pallasite.Game.World.Entities;
 
@@ -16,8 +18,8 @@ namespace Pallasite.Game.Marriages;
 /// The pairs of the characters in the game (docs/design/marriage.md, part M2). A player who enters gets his <see cref="MarriageView"/> (read off the tick,
 /// set on it); one who leaves loses it. The partner is found by character id in the world of this process, never by a stored player object.
 /// </summary>
-internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceScopeFactory scopes, IWorld world, TimeProvider time,
-    IOptions<GameOptions> gameOptions, EventSystem events, SimulationThread? simulation = null)
+internal sealed partial class MarriageService(ILogger<MarriageService> logger, IServiceScopeFactory scopes, IWorld world, TimeProvider time,
+    IOptions<GameOptions> gameOptions, EventSystem events, IServiceProvider services, SimulationThread? simulation = null)
 {
     /// <summary>The Old Ladies that are serving a couple now (by the vid of the NPC), with the asker's character id. Only the tick reads and writes it</summary>
     private readonly Dictionary<uint, uint> _serving = [];
@@ -112,7 +114,9 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
             }
 
             // back on the tick: a player who left meanwhile must not keep the view (nothing would drop it)
-            if (!player.LeftTheGame) player.Marriage = view;
+            if (player.LeftTheGame) return;
+            player.Marriage = view;
+            await SettleAsync(player); // a lost ceremony, or what one still owes him
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -128,7 +132,8 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         if (row is null) return null;
         var partnerId = row.PartnerOf(id);
         var name = await db.Players.AsNoTracking().Where(x => x.Id == partnerId).Select(x => x.Name).FirstOrDefaultAsync() ?? "";
-        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits) { FightDay = row.FightDay, FightDayUnits = row.FightDayUnits };
+        return new MarriageView(row.Id, partnerId, name, row.State, row.EngagedAt, row.FightUnits)
+        { FightDay = row.FightDay, FightDayUnits = row.FightDayUnits, CeremonyUntil = row.CeremonyUntil, MarriedAt = row.MarriedAt };
     }
 
     /// <summary>Counts the pairs that were made or ended on this process (on the tick): a read that began before one may be from before it</summary>
@@ -144,7 +149,10 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         NotePairChanged();
         foreach (var other in world.GetPlayers())
         {
-            if (other is PlayerEntity { Marriage: { } view } online && view.PartnerId == deletedId) online.Marriage = null;
+            if (other is not PlayerEntity { Marriage: { } view } online || view.PartnerId != deletedId) continue;
+            online.Marriage = null;
+            CloseWedding(view.RowId); // a hall of theirs closes
+            _ = SettleAsync(online); // and what that owes him is paid
         }
     }
 

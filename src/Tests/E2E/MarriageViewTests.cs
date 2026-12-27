@@ -113,14 +113,14 @@ public sealed class MarriageViewTests(TestServer server) : IClassFixture<TestSer
         await using var _ = ana;
         var scopes = new HookedScopes(server.Services.GetRequiredService<IServiceScopeFactory>());
         var marriages = new MarriageService(NullLogger<MarriageService>.Instance, scopes, server.World, TimeProvider.System,
-            server.Services.GetRequiredService<IOptions<GameOptions>>(), server.Services.GetRequiredService<EventSystem>());
+            server.Services.GetRequiredService<IOptions<GameOptions>>(), server.Services.GetRequiredService<EventSystem>(), server.Services);
         scopes.DuringTheFirst = () => marriages.PartnerDeleted(4_000_000);
 
         var read = Task.CompletedTask;
         await server.OnTheTickAsync(() => read = marriages.EnterAsync(Pl("Leitora1")));
         await read;
 
-        scopes.Count.Should().Be(2);
+        scopes.Count.Should().Be(3, "the pair read, read again, then what a lost ceremony owes him");
     }
 
     [Fact]

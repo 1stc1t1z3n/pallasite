@@ -3164,6 +3164,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             CheckExpiry();
             TickWornTime();
             RefreshLovers();
+            TellTheHeart();
+            TellTheFeather();
             TickQuestArrows();
         }
 
@@ -5093,6 +5095,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         try
         {
             await SetItemAtAsync(item, window, position);
+            if (position >= Inventory.Size && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
