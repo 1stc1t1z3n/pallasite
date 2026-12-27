@@ -22,7 +22,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     public static readonly Meter Meter = new Meter("Pallasite:Game");
 
     /// <summary>The server the gauges read: the one running (a test that builds several reads the latest)</summary>
-    private static GameServer? _live;
+    private static volatile GameServer? _live;
 
     // once for the process: a gauge is never removed, and one that reads an instance would keep it, with its world, for ever
     static GameServer()
