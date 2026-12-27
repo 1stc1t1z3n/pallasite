@@ -174,6 +174,29 @@ public sealed class BellRingsQuestTests
         await server.OnTheTickAsync(() => flags.Get(BellRings.BellFlag(one.Player.Empire)).Should().Be(2));
     }
 
+    /// <summary>A quest with no texts says nothing to the map, not the name of a text, and does not use up the minute of the others</summary>
+    [Fact]
+    public async Task AQuestWithNoTexts_SaysNothingToTheMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var one = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
+        await using var a = one.Bot;
+        var two = await EnterAsync(server, "beta", "Beta", BellRings.MinimumLevel, ct);
+        await using var b = two.Bot;
+        await server.OnTheTickAsync(() => one.Quest.Files = null);
+
+        foreach (var (s, says) in new[] { (one, "captain.fits"), (two, "É este") })
+        {
+            await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRings.Wolves); });
+            (await TalkAsync(s, s.Captain, says, ct)).Should().NotBeNull();
+        }
+
+        var heard = await b.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE, Timeout, ct);
+        heard.Message.Should().Contain("voltou a tocar", "it is the first notice of the map");
+    }
+
     [Fact]
     public async Task AFullBag_RingsNothing_AndWithRoomOneClickRingsOnceAsync()
     {
