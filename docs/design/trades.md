@@ -10,6 +10,7 @@ Packets: CG 0x1B (`ExchangeRequest`) and GC 0x2A (`ExchangeReply`). Code: `Playe
 - Each player opens at most one trade per second.
 - It only opens at a distance under 1000, on the same map, with both alive and with no shop, quest window, sash window or other trade.
 - It does not open within `Game:Portals:FightSeconds` of a hit given or taken, by either of the two. The one who asks is told; when it is the other who fought, he reads that the other cannot trade now.
+- A hit given or taken after the window has opened does not close it.
 - Only items from the bag go, without the `GIVE` flag and outside any other window. An item in the window does not move, get used, dropped, destroyed, sold or equipped (`IsHeld`). An item with a write in progress (being used, dropped, sold or placed) does not go either; if one starts after the offer, the final step cancels the trade.
 - The yang offered does not go over what the player has. A player who would end up with 2,000,000,000 or more, and with more than they had, is refused; one who only gives, or is already at the limit and receives nothing, is not.
 - A death closes it before the items lost at a death are drawn (`docs/design/pvp-modes.md`), so what was offered is drawn as the rest of the bag.

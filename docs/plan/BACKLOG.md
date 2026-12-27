@@ -8,22 +8,22 @@ Code PRs do not touch this file: the owner says the item and its status in the P
 
 ## Next two weeks (server)
 
-Goal: finish what is in review, open the way for the first quests and the first dungeon, and build the two designs that are ready (hidden players, the party's experience). Stability comes first in each week. Sizes as in the tables below.
+Goal: finish what is in review, close the ends of the quests and the first dungeon, and prove what is built before more is added. Stability comes first in each week. Sizes as in the tables below.
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | S2-54 (the staff member who watches), and S2-114 (the open questions of the classic rules) | gameplay-engineer, security-engineer, qa-automation | The hidden player is built; the design of the watching one is the same page |
-| 2 | CG-02 (what is left of the use items), CG-05 (the levels of the horse) and CG-08 (the polymorph design page) | gameplay-engineer | What a player meets in the first ten hours |
+| 1 | PR 419 (marriage follow-ups) and PR 420 (a test) | gameplay-engineer, qa-automation | In review |
+| 2 | S2-54 (the staff member who watches), and S2-114 (the classic rules still unknown) | gameplay-engineer, security-engineer, qa-automation | The hidden player is built; the design of the watching one is the same page |
 | 3 | QM-07 (end to end), QC-09 (the letters and arrows of the whole chain) and QC-10 (the limit for the first rewards) | gameplay-engineer, protocol-engineer | Quests 1 to 7 and the daily one are files, and a bot plays them in a row on three maps |
 | 4 | DG-04 and DG-08 | gameplay-engineer, protocol-engineer | A whole run by three players has been played; the place and the connection are what is left |
-| 5 | CT-01: the ADR of the content format | tech-lead | Every content item after it waits for this decision |
-| 6 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
+| 5 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
+| 6 | CT-01: the ADR of the content format | tech-lead | Every content item after it waits for this decision |
 | 7 | S2-90 (the tick aim of the market) and S2-96 (the ADR, then the write) | qa-performance, persistence-engineer | The market stays off until it is proved |
-| 8 | CG-06 to CG-09: fishing, mining, polymorph, belts | gameplay-engineer | The second ten hours; each one is small and has its own test |
-| 9 | S2-77 (allocation per hit), S2-76 (skills of the bosses) and S2-93 (the builder) | server-core-engineer, gameplay-engineer, devops-sre | Performance of the hot path first; bosses are off by default |
-| 10 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
+| 8 | S2-77 (allocation per hit), S2-76 (skills of the bosses) and S2-93 (the builder) | server-core-engineer, gameplay-engineer, devops-sre | Performance of the hot path first; bosses are off by default |
+| 9 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
+| 10 | CG-02 (what is left of the use items), CG-09 (belts) and CG-10 (love points, the lovers' items, the ceremony) | gameplay-engineer | What is left of the gaps of the second ten hours |
 
-Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-03 and PF-06 (party finder), C2 (channels), S2-97 (a limit of the restart rules), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
+Not in the list, but near: CG-13 and CG-14 (P3), S2-115 (before a second channel), PF-03 and PF-06 (party finder), C2 (channels), S2-97 (a limit of the restart rules), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
 
 ### For the owner to decide
 
@@ -31,8 +31,8 @@ Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-
 - S2-11 / CT-10: when the option for monster skills may be turned on (it changes combat).
 - DG-11: the first dungeon's spec, lines and balance; a first design waits for the owner.
 - S2-97: which rule for a player who logs in dead (wait for the rest of the time, or come back at once).
-- CG-04: items lost at death with a negative alignment (it changes what dying costs).
 - S2-108: the first arena season: its length and its end.
+- CG-05: whether horse levels 22 to 30 are built (a proposal is in `docs/design/horse.md`).
 - The classic respawn clock (`Game:Respawn:Classic`, built and off): when to turn it on, and its two departures from the classic (the limit of groups without a leader and the spread clocks), in `docs/design/classic-pace-2.md`.
 - S1-07: keep or drop the proposal to the upstream project.
 - S2-58: the contact address for the documents.
@@ -71,6 +71,7 @@ Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-
 | S2-58 | Contact address in `docs/` (security and conduct documents): put in the real one | devops-sre | S | No placeholder address left in the repository | to do (needs the address from the owner) |
 | S2-70 | The CI check that starts the Docker image starts the auth image too, not only the game's | devops-sre | S | CI starts both images and fails if either ends at once; a deliberately broken auth image turns the job red | to do |
 | S2-71 | A test that refuses a plain `BindConfiguration` in the options of the server: every options class goes through `BindOptions`, so a list in the configuration replaces its default | qa-automation | S | The test fails on a class that uses `BindConfiguration` directly and passes on the current ones | to do |
+| S2-115 | Tech debt: a guild skill cast reaches only the members on the caster's game process, while the spirit and the wait are paid by the whole guild. Carry the cast to the other processes through `IGuildSync` before more than one channel runs | gameplay-engineer | M | A test on two processes: a member on the other one receives the effect once, and it ends with the war; with one process nothing changes | to do |
 
 ## Performance and load
 
@@ -83,7 +84,7 @@ Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-
 | S1-92 | **Low priority.** Each mob movement allocates a `CharacterMoveOut` (40 B) that cannot be reused, because `Send` serializes later. Requires changing the network layer; joins S2-01. **Tried (branch `pf/mob-moves`, kept unpublished):** the packet came from a pool and went back once every connection had written it (one release per connection, the sender's count set once after its loop). It reached 0 B per move, but `MonsterMoveBenchmark` (13 alternated pairs against main) measured +40 % time at 10 players (median 195 to 272 ns) and +42 % at 50 (657 to 931 ns): one atomic operation per receiver costs more than 40 B of short-lived garbage. To try again, one of these must hold: the broadcast serializes the packet once for all its receivers (a shared byte buffer, S2-01), or the connections copy the bytes at `Send` time, so no object outlives the tick | server-core-engineer | M | Mob movement benchmark without the per-packet allocation, and no more than 5 % slower; the byte-by-byte tests of `CharacterMoveOut` stay green | dropped for now (+40 % time) |
 | S1-122 | **Low priority.** Reuse the `DamageInfo` and the `AttackBroadcast` (ownership of the packets goes to the `Connection`) | server-core-engineer | S | Attack benchmark without per-hit allocations; byte-by-byte tests of the two packets green | to do |
 | S2-01 | Batched sending per tick, coalescing by VID (only the last state of each entity) and output throttling; end of the per-connection send thread. Reading: one read per batch with a fixed buffer per connection, instead of the planned `PipeReader`: a backpressure cap (e.g. 64 KiB / 32 KiB) and the maximum of 4096 checked before asking for the body; sending with one write per connection per tick | server-core-engineer (with protocol-engineer) | M | Bytes/CPU per player measured before and after; the client lag stops growing with play time; the S1-06 tests stay green with buffered reading | in progress: done the batched sending per tick in a single write per connection (`Hosting:MaxQueuedSendBytes`) and the reading with one buffer per connection (64 movements together from 3.37 to 0.46 us per packet). `System.IO.Pipelines` was not used: the prototype gained little. Missing: coalescing by VID (postponed until the load test), throttling and measurement under real load. Batched sending worsens the p99 at 20 × 200 (from ~127 to ~190 us) and the mean at 20 × 50 (from ~15 to ~28 us), with an exception to the 5 % rule accepted by the project owner; the measurement with bots is missing |
-| S2-02 | Dictionary by VID and sectree; AI near players; configurable tick | server-core-engineer | L | 500 bots, tick p99 < 20 ms | in progress: done the sleep of idle monsters, the dictionary by VID (`GetEntity` with 4000 monsters from 1.47 us to 2.9 ns), the configurable tick (`Game:TickRate`, 25 to 100, 100 by default) and the timer fallback. Respawn only near players was measured and dropped (under 1 % of the tick). Missing: the measurement with 500 bots (S2-59) |
+| S2-02 | Dictionary by VID and sectree; AI near players; configurable tick | server-core-engineer | L | 500 bots, tick p99 < 20 ms | in progress: done the sleep of idle monsters, the dictionary by VID (`GetEntity` with 4000 monsters from 1.47 us to 2.9 ns), the configurable tick (`Game:TickRate`, 25 to 100, 100 by default) and the timer fallback. Respawn only near players was measured and dropped (under 1 % of the tick). An empty map now costs almost nothing (PR 397). Missing: the measurement with 500 bots (S2-59) |
 | S2-15 | Try the .NET 11 async runtime in a PR that only touches `Directory.Build.props` (`docs/research/technologies-2026-12.md`, section 1). The report uses two different switches: `<Features>runtime-async=on</Features>` to turn it on and `<UseRuntimeAsync>false</UseRuntimeAsync>` to go back. The PR confirms which one the `global.json` SDK accepts and uses the same one both ways | qa-performance | S | LoadTest before/after with allocation/s and GC; the switch used is confirmed in the PR and turning it off goes back to the previous behavior; decision in the PR | to do |
 | S2-46 | Repeat the cipher-on benchmark (`CipherBenchmark`) with an idle machine; the values taken so far come from a short noisy run | qa-performance | S | Table with the cipher on and off, in alternating pairs, with a 95 % interval; no regression above 5 % with the cipher off | to do |
 | S2-59 | Load test on a quiet machine, with the owner away from it: 50/100/250/500 bots, cipher off and on, one run each. Gives the pending numbers of S1-59, S2-01, S2-02 and S2-46 | qa-performance | S | Report in `docs/qa/` with tick period p50/p99/max, `TickDuration`, `TicksLate`, bytes and CPU per player; tick p99 below 20 ms with 500 bots | to do |
@@ -102,6 +103,7 @@ Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-
 | S2-31 | **Priority P3.** Crash reports: receive and store the reports sent by the client | devops-sre | M | Documented endpoint; the reports are stored without personal data; size and cadence limit | to do (see S2-69 for the user name) |
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/qa/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
+| S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
 
 ## Player texts and languages
 
@@ -188,25 +190,15 @@ What a player of the classic game meets and the server does not have yet, in the
 
 | ID | Title | Owner | Est. | Acceptance | Status |
 |---|---|---|---|---|---|
-| CG-02 | **Priority P1.** Items whose use does nothing: potions for attributes, scrolls of return and travel, the item that protects against the loss at death, and the other use subtypes that the count will show. Changing and adding bonuses, the rare bonuses and the refine scrolls work already (`ItemUseToItemHandler`) and are not part of this row. An item with no effect is not spent | gameplay-engineer | L | A table of every use subtype with its effect, made from the count; a used item does its effect and is spent in one write unit, and one that cannot do it is not spent; a test per subtype; a count of how many shop and drop items have a working use | in progress: the potions for a time, the scroll to the village and the scroll of return are done (PR 260, 271, 269); left: the item that protects against the loss at death and the rest that the count shows |
-| CG-04 | **Priority P2.** Items lost at death with a negative alignment (the chance and the number of items by the alignment, never the equipped ones unless the design says so). Needs CG-03 and CG-01 (a negative alignment only exists once the killer mode makes it) | gameplay-engineer (with balance-designer) | M | A design page with the numbers first; then a test per alignment band with a seeded draw; the item goes to the ground with an owner, or is destroyed, in one write unit with the movement log | to do (waits for the owner) |
-| CG-05 | **Priority P1.** The horse: the quest, summoning, levels, riding skills and the speed of a ride. Today `HorseLevel` is 0 and the riding skills are only in the table; F2-06 is the mount costume, not the horse. Needs the horse data of the realm, CG-02 (the horse is summoned by using an item) and a change of the movement check | gameplay-engineer (with game-designer; security-engineer reviews; protocol-engineer for what others see) | L | The design page first (levels, food, the skills, the speed, what a mounted fight does); then E2E: a bot gets the horse, mounts, rides at the speed of its level, fights mounted and dismounts; the movement check accepts the speed of the horse's level and no more; the mounted state in the character packets has byte tests (rule 4); every refusal tested | in progress: the state (238), the speed (244), the rules of the saddle (261), the ticket (270), the fight in the saddle (273), the seal that calls the horse (279), the hired horse's time (284), hunger, food and the revival (293), the first horse from the stable quest (297) and the horse's step time (305) are done; what is left of the ten pieces of the design is the levels |
-| CG-06 | **Priority P2.** Fishing: the rod, the bait, the minigame timing checked on the server, the fish and what they give. Today the packet is read and ignored | gameplay-engineer | M | The server decides the catch from its own clock and a seeded draw; a bot with a rod and a bait catches within the table; no catch without a rod, bait or water; a rate limit | to do |
-| CG-07 | **Priority P2.** Mining: the pick, the ore veins, refining the ore into stones. Needs the data of the realm | gameplay-engineer | M | A vein gives its ore only to a player with a pick, after a time that the server counts; each ore refines to what its table says in one write unit; a test per refusal | to do |
-| CG-08 | **Priority P2.** Polymorph: using a ball turns the player into the monster, with its looks, speed and attack, for a time. Today the balls drop and do nothing. Needs CG-02 (the ball is a use item) and the same change of the movement check as CG-05; after CG-05 in the design | gameplay-engineer (security-engineer reviews the movement check; protocol-engineer for the look that others see) | M | Tests: the ball is spent, the form ends by the clock and on death or logout, the damage and the speed follow the form, and the skills that a form forbids are refused; the form is saved right or not at all; the look goes to the other players in a packet with a byte test; a mounted player cannot take a form (or the rule the design picks), tested once both exist | in progress: the balls turn their user into the monster, and the form of a monster that shoots can shoot (PR 289, 303); the rule for a mounted player stands on `docs/design/polymorph.md`, which is ours to write |
+| CG-02 | **Priority P1.** Items whose use does nothing: potions for attributes, scrolls of return and travel, the item that protects against the loss at death, and the other use subtypes that the count will show. Changing and adding bonuses, the rare bonuses and the refine scrolls work already (`ItemUseToItemHandler`) and are not part of this row. An item with no effect is not spent | gameplay-engineer | L | A table of every use subtype with its effect, made from the count; a used item does its effect and is spent in one write unit, and one that cannot do it is not spent; a test per subtype; a count of how many shop and drop items have a working use | in progress: the potions for a time, the scroll to the village and the scroll of return are done (PR 260, 271, 269), and worn special items can avoid or halve the loss at a death (PR 395, 396, 398); left: the table of the use subtypes and the rest that the count shows |
 | CG-09 | **Priority P2.** Belts and the later equipment slots. Today a belt cannot be worn. The classic belt also opens slots of its own in the inventory: if the design keeps that it is closer to L | gameplay-engineer | M, L if the belt has its own bag | The slot and its bonuses exist; a belt is worn, checked by level and type, and its bonuses count; a test per refusal; the slot count is in the character packets only for connections that know it | to do |
-| CG-10 | **Priority P3.** Marriage and rings: the proposal, the wedding, love points, the ring bonuses and the wedding map. Today a wedding bonus is not in the damage (F2-20) | gameplay-engineer (with game-designer) | L | A design page first; then E2E: two bots marry, the bonus counts in the damage, a divorce ends it; the rings use the use rules of CG-02 | to do |
-| CG-11 | **Priority P3.** The biologist and the long quests of the levels 30 to 90 (a timer, a count of the items, a reward by step). Builds on the quest engine and QM-08 | quest-designer (with gameplay-engineer) | L | A spec in `docs/design/quests/` with the steps, the numbers and the timer; one step built as a bot scenario; the timer is a server timer that survives a restart | to do |
-| CG-12 | **Priority P2.** Guild skills and points (the packets are read and ignored today). Needs nothing above, so it can go first of the guild pieces. Land and buildings are CG-14 (`docs/design/guilds.md` lists it as missing) | gameplay-engineer (with game-designer) | M | A design page for the skills and the points, then tests per skill: points are earned and spent in one write unit, a skill needs its level and the leader's right; an E2E with two members | to do |
+| CG-10 | **Priority P3.** Marriage and rings: the proposal, the wedding, love points, the ring bonuses and the wedding map. Today a wedding bonus is not in the damage (F2-20) | gameplay-engineer (with game-designer) | L | A design page first; then E2E: two bots marry, the bonus counts in the damage, a divorce ends it; the rings use the use rules of CG-02 | in progress: the engagement, the divorce and the Wedding Ring are done (PR 416); their follow-ups are in review (PR 419); left: the ceremony, love points, the lovers' items and the client packets (`docs/design/marriage.md`) |
 | CG-13 | **Priority P3.** Kingdom war and the quiz event (OX): the wars between the kingdoms, the contest with its map, the questions and the prizes. Part of the events of the ROADMAP | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: an event starts by the calendar, a wrong answer sends a player out, the winners are paid once; the war has its rules and its limits tested | to do |
 | CG-14 | **Priority P3.** Guild land and buildings: the land, the buildings and what they give. Map objects with their own tables and packets. Needs CG-12. Every piece after the design gets its own row | gameplay-engineer (with persistence-engineer for the tables and protocol-engineer for the packets) | L | A design page first, split in pieces of one pull request each; byte tests of the new packets (rule 4); a migration on the three databases; an E2E where a guild takes land and puts up a building | to do |
 | CG-16 | **Priority P3.** The fifth class of today's game (Lycan) (`docs/qa/classic-parity.md`) | game-designer (with gameplay-engineer) | L | A design page first, with the owner's yes or no; then an E2E | to do |
-| CG-17 | **Priority P3.** A modifier of a hit that is not there: the horse's armour floor while riding | gameplay-engineer | M | A table test of the floor, taken at its step of `docs/design/classic-hit-order.md` | to do |
-| CG-18 | **Priority P2.** Drops and death: more drops with a positive rank (+1 % to +5 %), and a worn item that halves the experience lost at a death (the items lost with a negative rank are CG-04) | gameplay-engineer | M | A table test of the rank bonus and of the halving item | to do |
-| CG-19 | **Priority P2.** The party: the roles that the leader gives by Leadership besides the attacker, and no leaving inside a dungeon | gameplay-engineer (with game-designer) | M | A test per role; leaving is refused inside a dungeon copy, with a text | to do |
 | CG-20 | **Priority P3.** The classic dungeons (tower, caves, dragon): the engine exists, not these | quest-designer (with gameplay-engineer) | L | A design page per dungeon; each gets its own row, for the gameplay-engineer; an E2E from the entry to the prize | to do |
 | CG-21 | **Priority P3.** The ruler's blessing of a kingdom (+10 % for the attacker's side, -10 % for the victim's). It needs a ruler of a kingdom, which is not built | game-designer (with gameplay-engineer) | M | A design page of the ruler first; then a table test of the +10 % and -10 % after the 90 % rule | to do |
-| S2-114 | The 12 rules of `docs/qa/classic-parity.md` marked UNKNOWN: a second point spent by one command, immunity to stun and slow, skill power by level, the starting potions, a scroll that keeps the level, the chances of refining, the pages of the bag, monster sight, how long a body stays, the wait to revive, the wait after leaving a guild, members by guild level | qa-automation (with game-designer) | M | Each row has a source and a new state, or says that the server keeps its own choice, with a test that pins it | to do |
+| S2-114 | The 12 rules of `docs/qa/classic-parity.md` marked UNKNOWN: a second point spent by one command, immunity to stun and slow, skill power by level, the starting potions, a scroll that keeps the level, the chances of refining, the pages of the bag, monster sight, how long a body stays, the wait to revive, the wait after leaving a guild, members by guild level | qa-automation (with game-designer) | M | Each row has a source and a new state, or says that the server keeps its own choice, with a test that pins it | in progress: immunity, the scroll that keeps the level, monster sight, the wait after a guild, members by level and the points spent at once have a new state (PR 391 and the parity page); left: skill power, starting potions, refining chances, pages of the bag, how long a body stays, the wait to revive, and the newer unknown rows (horse 22 to 30, strength of the riding skills, the biologist's numbers) |
 
 ## Quests
 
@@ -251,6 +243,8 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 
 ### What changes for who updates a realm
 
+- **Before you update:** account names and account e-mails are now unique ignoring case. If two accounts differ only in case, the server does not start (the login server, also in `Single`): it lists the account ids and changes nothing. Decide which account keeps the name or e-mail, then start again (PR 415, 418).
+
 - `Game:Skills` is a new section: `CastWindowMs` (3500 ms by default) is the time in which the hits of a skill count, an optional file `skill_motions.csv` gives each skill its own, and `Leaps` says which skills put their user behind the victim and how far (PR 277, 287).
 - `Game:Battle:SpeedHackLimitBonus` is gone. A settings file that still has it starts, and the value is ignored. `Game:Battle:HitBudgetSwings` and `HitBudgetMarginPercent` are new: the pace of plain hits and shots is a budget of swings (PR 315). `Game:Battle:MinAttackIntervalMs` is the pace of the monsters' blows (PR 281).
 - Bow skills do damage again: every projectile of a skill hurts, and the target named just before its use is kept (PR 298, 313).
@@ -265,6 +259,11 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - Migrations: `AddStorageFeePaid` (existing storages count as paid, PR 379) and `AddItemBound` (one column, false for the items that exist, PR 386). Going back from PR 386 does not keep the potions bound.
 - Enchanted Blade buffs saved before the update keep the old rule until they run out, some minutes (PR 383).
 - `Game:Battle:Aggro:WanderRadius` 0 also turns off the monsters' way home: a monster led away stays where it was left.
+- Migrations: `UniqueAccountNames`, `UniqueAccountEmails` (PR 415, 418), `AddGuildSkills` (an existing guild starts with full spirit and no skill, PR 400) and `AddMarriages` (PR 416).
+- On by default: `Game:Death:Items`, a death with a negative rank from level 50 leaves items on the ground (PR 411); `Game:Drops:RankBonus`, more drops with a positive rank (PR 395); the party's bonus of 5 % after 60 minutes together (PR 394).
+- Off until the operator brings its data: `fishing.json`, `mining.json`, `horse_tests.json`, `biologist.json`, and the Old Lady, guardian and ring of marriage (PR 399, 401, 408, 409, 416).
+- The worn special items are one list, `Game:Special:Kinds`, which replaces the item numbers that were options of their own; the gloves double the drop chance once and no longer change the dice (PR 396, 398).
+- Plugin breaks of PR 391 to 411 are in `docs/plugins/API-BREAKS.md`; among them `IPartyManager.SetAttacker` is now `SetRole`.
 
 ### What players notice
 
@@ -293,6 +292,9 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - Classic rules: support skill points and defence follow the level; a shop takes a bundle and opens on any open map; the first storage opening costs yang; the dead are restarted in town after a time; experience lost at death goes by level; duels and entry protection; the starting potions are bound (PR 378, 379, 381, 382, 386).
 - Combat: recovery by what the player does and by class, poison leaves 1 life, steal on one hit in ten, the lengths of stun and slow, a slow in the arena with diminishing length, and the damage on another kingdom's map (PR 383).
 - Monsters: they give up a chase and walk back; experience, items and alignment go by damage, as in the classic (PR 384).
+- New: fishing, mining, guild skills, the horse's name, levels 2 to 21 and riding skills, the Biologist, party roles and calling a member, marriage, the two special equipment places (PR 394, 396, 399 to 402, 406, 408, 409, 412, 416).
+- A death with a negative rank can cost items (PR 411); no trade opens right after a hit (PR 417); a monster whose data gives it no sight never attacks first (PR 391).
+- A server download that is ready to use, with a `create-account` command (PR 410).
 
 ### The server's own choices
 
@@ -319,6 +321,7 @@ Where the public sources give no number, the server chose its own. Each is an op
 
 - The client must have the window of the skill path: a server with PR 314 sends a client that asked for notices no dialog, only the notice.
 - The client must have the duel and arena buttons (notices of PR 304 and 312).
+- The client must handle what is new: the fishing packet, the dig motion and the guild skills (PR 399, 400, 401), checked with a real client.
 - One run of a real client at the highest attack speed of each class, on foot and riding, with `HitBudgetDryInLastMinute` at 0.
 - A real client, the classic rules: a character faces the floor on entering a dungeon and each floor, and other players face the way they stand (PR 372, 374, 375); the support skill points in the window (378); the yang after the storage fee, a shop with its bundle and the town restart (379, 381, 382); a refusal to pass on a bound potion (386); the magic attack and defence in the character window (381).
 - A real client, monsters: a monster gives up and walks back; a poisoned monster does not give up while the poison lasts; a kill by a reflected hit counts for the player who reflected it (383, 384).
@@ -334,7 +337,6 @@ Where the public sources give no number, the server chose its own. Each is an op
 - Watch: `DungeonRunTests` with two bots failed once locally under load, and was green in three repeats. If it fails in the pipeline, look at the wait for the second bot first.
 - QM-07: the end-to-end criterion.
 - The `AwayQuestsBenchmark` pair (0 against 5) from a quiet run.
-- The rule for a mounted player who takes a form: it stands on `docs/design/polymorph.md`.
 - S2-101 (the teleport scroll) is closed without being built: no item asks for it. A new row if one is ever added.
 
 ## Decisions
@@ -586,8 +588,27 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (classic) | The design of the classic pace; recovery, status effects, steal and hit order; chase, rewards and the respawn clock (off) | 380, 383, 384 |
 | (items) | Items bound to a character, used for the starting potions; item data cannot use the server's own apply types | 386, 387 |
 | (tests) | Test players have a row, so the write queue does not retry | 385 |
+| (tests) | The property test of persistence checks that its database is clean between samples | 388 |
+| (fixes) | Texts and a stuck question found by a played trial; ending a dialog keeps the question its script asks next; a line above the buttons of an NPC with several events; the count of a hand-over goes back only when the write is not done | 390, 393, 403, 414 |
+| (classic) | The magic stone, and the open rules of guilds and monsters | 391 |
+| (items) | The client is told what an item refuses | 392 |
+| CG-19 | Party: the six roles, the time bonus, calling a member, no leaving inside a dungeon | 394 |
+| CG-17, CG-18 | The horse's armour and stats, drops by rank, half the loss at a death | 395, 396 |
+| (items) | The two special equipment places and what the worn special items do | 396, 398 |
+| (perf) | An empty map costs almost nothing | 397 |
+| CG-06 | Fishing: rod, bait and catch; the Book, the Marble and the campfire | 399, 402 |
+| CG-12 | Guild skills, points and spirit | 400, 405 |
+| CG-07 | Mining: veins, the dig, the pickaxe and the smelting | 401 |
+| CG-05 | The horse: levels 2 to 21, its name, the riding manual and the riding skills, the points on getting on and off (with PR 238 to 305; levels 22 to 30 are a proposal, not built) | 404, 406, 408, 412 |
+| CG-08 | Polymorph balls; a mounted player cannot take a form | 289, 303 |
+| (tests) | The party's links after a change of map; the container helper says why a container did not start | 407, 413 |
+| CG-11 | The Biologist, driven by the operator's file (no table ships) | 409 |
+| (release) | A server download that is ready to use | 410 |
+| CG-04 | A death with a negative rank leaves items on the ground | 411 |
+| (accounts) | Account names and e-mails are unique ignoring case in the database | 415, 418 |
+| (trade) | No trade opens right after a hit; a death draws from what was offered | 417 |
 
-In review now: PR 388 (tests only).
+In review now: PR 419 (marriage follow-ups) and PR 420 (a test).
 
 ## Done before the move
 
