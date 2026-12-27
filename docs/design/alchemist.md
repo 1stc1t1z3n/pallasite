@@ -71,6 +71,7 @@ They keep what is public: only the listed amounts, never more than 15, and a bet
 |---|---|---|
 | `ask` | Isto é {0}. Se o desfizer, perde-se para sempre. | This is {0}. If I take it apart, it is gone for good. |
 | `ask_2` | Pode dar fragmentos, ou não sobrar nada. | It may give fragments, or leave nothing. |
+| `stones` (only when the piece holds some) | As pedras dentro dela também se perdem. | The stones in it are lost too. |
 | `yes` / `no` | Desfazer / Agora não | Take it apart / Not now |
 | `got` | Aqui tens: {0} fragmentos de energia. | Here you are: {0} energy fragments. |
 | `failed` | Desfez-se em pó. Não sobrou nada. | It fell to dust. Nothing is left. |
@@ -88,7 +89,7 @@ Twice: when the piece is given and again after the answer, because time passes i
 | The person | `ItemGiveHandler` has it: an NPC on his map, within reach, the player alive and not in a match. **After the answer the distance and the map are asked again** |
 | Nothing else going on | `WhyNot`: trade, shop, storage, sash window, warp, a write in flight. No new list of our own |
 | The player's level | 35 (de `Energiesplitter`) |
-| The same piece | By its own id, not by its cell: after the answer it must still be his, in the bag and not moved into another's hands |
+| The same piece | By its own id, not by its cell: after the answer it must still be his, in the bag and not moved into another's hands, and as it was at the question (number, so the +, stones and bonuses) |
 | Not worn | Only the bag. A worn piece is refused, never taken off by the server |
 | Not held | `IsHeld`: expired, or in the sash window |
 | Not bound | `Bound`, or the flag `GIVE` in the item table, is refused (our choice). Fragments can be traded, so a piece that cannot would become one that can |

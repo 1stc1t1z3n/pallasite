@@ -13,6 +13,10 @@ public static partial class Texts
         public static readonly Text Ask2 = new("alchemist.ask-2",
             "Pode dar fragmentos, ou não sobrar nada.", "It may give fragments, or leave nothing.");
 
+        /// <summary>Only when the piece holds stones</summary>
+        public static readonly Text Stones = new("alchemist.stones",
+            "As pedras dentro dela também se perdem.", "The stones in it are lost too.");
+
         public static readonly Text Yes = new("alchemist.yes", "Desfazer", "Take it apart");
 
         public static readonly Text No = new("alchemist.no", "Agora não", "Not now");

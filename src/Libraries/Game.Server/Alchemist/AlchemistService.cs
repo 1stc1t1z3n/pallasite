@@ -16,6 +16,23 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Alchemist;
 
+/// <summary>The piece as he saw it at the question: the number (the upgrade is in it), the stones and the bonuses</summary>
+internal sealed class AskedPiece
+{
+    private readonly uint _itemId;
+    private readonly int[] _sockets;
+    private readonly ItemAttribute[] _attributes;
+
+    private AskedPiece(ItemInstance piece) => (Id, _itemId, _sockets, _attributes) = (piece.Id, piece.ItemId, [.. piece.Sockets], [.. piece.Attributes]);
+
+    public Guid Id { get; }
+
+    public static AskedPiece Of(ItemInstance piece) => new(piece);
+
+    public bool IsStill(ItemInstance piece) =>
+        piece.ItemId == _itemId && piece.Sockets.AsSpan().SequenceEqual(_sockets) && piece.Attributes.AsSpan().SequenceEqual(_attributes);
+}
+
 /// <summary>
 /// The Alchemist takes old pieces for Energy Fragments (docs/design/alchemist.md): the file, the checks and the exchange. The question is in
 /// <see cref="Quest.AlchemistQuest"/>. All on the tick; the client only names a cell.
@@ -76,7 +93,8 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(piece);
-        if (p.WhyNot(Activity.Sort) is { } why) // the bag is his own: the same list as the sort
+        // Activity.Sort: both mean "his own bag, nobody else in it"; if sorting is ever loosened, the Alchemist needs an activity of his own
+        if (p.WhyNot(Activity.Sort) is { } why)
         {
             if (why.Text is { } text) p.SendText(text);
             return false;
@@ -112,15 +130,15 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
 
     /// <summary>
     /// The answer was yes: the person (still on the map where the piece was given, and in reach) and the piece (by its id) are looked at again, then one roll, and in one
-    /// write unit the piece goes and the fragments come. A refused write leaves the piece.
+    /// write unit the piece goes and the fragments come. A refused write leaves the piece. A piece that is not as it was at the question is refused.
     /// </summary>
-    internal async Task DismantleAsync(PlayerEntity p, uint npc, IMap map, Guid pieceId)
+    internal async Task DismantleAsync(PlayerEntity p, uint npc, IMap map, AskedPiece asked)
     {
         ArgumentNullException.ThrowIfNull(p);
         var near = ReferenceEquals(p.Map, map) && p.NearbyEntities.Any(e => e is MonsterEntity && e.EntityClass == npc && ReferenceEquals(e.Map, map) &&
                                                                            p.DistanceTo(e) <= ItemGiveHandler.GIVE_MAX_DISTANCE);
-        var piece = p.Inventory.Items.FirstOrDefault(i => i.Id == pieceId);
-        if (!near || piece is null)
+        var piece = p.Inventory.Items.FirstOrDefault(i => i.Id == asked.Id);
+        if (!near || piece is null || !asked.IsStill(piece))
         {
             p.SendText(Texts.Digging.Busy);
             return;
@@ -148,6 +166,8 @@ public sealed class AlchemistService(ILogger<AlchemistService> logger, IFileProv
                 throw;
             }
         }
+
+        if (p.LeftTheGame) return; // nobody is there to read it
 
         if (!granted.Done)
         {

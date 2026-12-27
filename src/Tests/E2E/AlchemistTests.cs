@@ -3,12 +3,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Features;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Packets.Shop;
 using Pallasite.Game;
 using Pallasite.Game.Alchemist;
+using Pallasite.Game.Matches;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
@@ -171,16 +173,20 @@ public sealed class AlchemistTests
         var ct = TestContext.Current.CancellationToken;
         await using var s = await StartAsync(ct);
         var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
-        await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
-        await GiveAsync(s, sword, ct);
+        var other = await s.Server.GiveItemAsync(s.Player, TestServer.Sword55);
         await GiveAsync(s, sword, ct);
         await AskedAsync(s, ct);
+        await GiveAsync(s, other, ct); // ignored: one dialog at a time
+        await GiveAsync(s, sword, ct);
+        await s.Bot.SyncAsync(ct);
+        s.Bot.PacketLog.Count(e => !e.Sent && e.Packet is QuestScript q && q.Source.Contains("[QUESTION", StringComparison.Ordinal)).Should().Be(1);
         await s.Bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
         await AnswerAsync(s, 0, ct);
         await SaysAsync(s, Texts.Dismantle.Got, ct, 4);
 
         s.Draws.Should().HaveCount(1);
-        Count(s.Player, TestServer.Sword50).Should().Be(1);
+        Count(s.Player, TestServer.Sword50).Should().Be(0, "the piece asked about");
+        Count(s.Player, TestServer.Sword55).Should().Be(1);
         Count(s.Player, TestServer.Fragment).Should().Be(4);
     }
 
@@ -262,5 +268,110 @@ public sealed class AlchemistTests
         });
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
         await s.Bot.WaitForAsync<ShopOpen>(o => o.Vid == s.Npc.Vid, Wait, ct);
+    }
+
+    [Theory]
+    [InlineData("upgraded")]
+    [InlineData("a stone")]
+    [InlineData("a bonus")]
+    public async Task APieceThatIsNotWhatWasAskedAbout_IsRefusedAsync(string what)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
+        await GiveAsync(s, sword, ct);
+        await AskedAsync(s, ct);
+        await s.Server.OnTheTickAsync(() =>
+        {
+            if (what == "upgraded") sword.ItemId = TestServer.Sword55;
+            else if (what == "a stone") sword.Sockets[0] = (int)TestServer.PenetrationStone;
+            else sword.Attributes[0] = new ItemAttribute(1, 5);
+        });
+        await AnswerAsync(s, 0, ct);
+        await SaysAsync(s, Texts.Digging.Busy, ct);
+
+        s.Draws.Should().BeEmpty();
+        s.Player.Inventory.Items.Should().Contain(sword);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)] // an open socket
+    [InlineData((int)TestServer.PenetrationStone, true)]
+    public async Task TheQuestion_SaysThatTheStonesAreLost_OnlyWhenThePieceHoldsSomeAsync(int socket, bool says)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50, i => i.Sockets[0] = socket);
+        await GiveAsync(s, sword, ct);
+
+        (await AskedAsync(s, ct)).Source.Contains(Texts.Dismantle.Stones.Format(Language.Pt), StringComparison.Ordinal).Should().Be(says);
+    }
+
+    [Fact]
+    public async Task DeadAtTheAnswer_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
+        var service = s.Server.Services.GetRequiredService<AlchemistService>();
+        Task? answering = null;
+        await s.Server.OnTheTickAsync(() =>
+        {
+            s.Player.Die(); // the death closes the question too; this is the answer that would still get through
+            answering = service.DismantleAsync(s.Player, TestServer.Alchemist, s.Player.Map!, AskedPiece.Of(sword));
+        });
+        await answering!;
+        await SaysAsync(s, Texts.Refusal.Dead, ct);
+
+        s.Draws.Should().BeEmpty();
+        Count(s.Player, TestServer.Sword50).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task InAMatchAtTheAnswer_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var (other, _) = await s.Server.EnterGameAsync("rival", "Rival", ct);
+        await using var _other = other;
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
+        var service = s.Server.Services.GetRequiredService<AlchemistService>();
+        var arena = s.Server.Services.GetRequiredService<ArenaService>();
+        var site = new ArenaSite(TestServer.MapName, [(800, 800)], [(810, 800)]);
+        var started = default(MatchStartResult);
+        await s.Server.OnTheTickAsync(() => started = arena.TryStart([s.Player.Player.Id], [s.Server.Player("Rival").Player.Id], 20, site));
+        started.Started.Should().BeTrue($"{started.Why}");
+        await Task.WhenAll(s.Server.FollowWarpAsync("alchemy", s.Bot, "Alchemy", ct), s.Server.FollowWarpAsync("rival", other, "Rival", ct));
+        var player = (PlayerEntity)s.Server.Player("Alchemy"); // in the match now
+        var taken = true;
+        await s.Server.OnTheTickAsync(() => taken = service.MayTake(player, player.Inventory.Items.Single(i => i.Id == sword.Id)));
+
+        taken.Should().BeFalse();
+        await SaysAsync(s, Texts.Refusal.Match, ct);
+    }
+
+    [Theory]
+    [InlineData("before the write")]
+    [InlineData("during the write")]
+    public async Task ForAPlayerWhoLeft_ThereIsNoTextAsync(string when)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50);
+        var service = s.Server.Services.GetRequiredService<AlchemistService>();
+        Task? exchange = null;
+        await s.Server.OnTheTickAsync(() =>
+        {
+            if (when == "before the write") s.Player.LeftTheGame = true;
+            exchange = service.ExchangeAsync(s.Player, sword);
+            s.Player.LeftTheGame = true;
+        });
+        await exchange!;
+        await s.Server.OnTheTickAsync(() => s.Player.LeftTheGame = false); // so that the bot can still be heard
+        await s.Bot.SyncAsync(ct);
+
+        string[] texts = [Texts.Digging.Busy.Format(Language.Pt), Texts.Dismantle.Got.Format(Language.Pt, 4)];
+        s.Bot.PacketLog.Should().NotContain(e => !e.Sent && e.Packet is ChatOutcoming && texts.Contains(((ChatOutcoming)e.Packet).Message));
     }
 }
