@@ -118,7 +118,8 @@ a busy item).
 ## Data: `refine_proto.txt` and `refine_scrolls.txt` (optional)
 
 The server reads two optional files from the data folder; without the first nothing is refined, without the second only the blacksmith works.
-`#` starts a comment; an invalid line (also a cost above 2,147,483,647) is ignored and logged; for a repeated set the last line wins.
+`#` starts a comment; in `refine_proto.txt` an invalid line (also a cost above 2,147,483,647) is ignored and logged, in
+`refine_scrolls.txt` it stops the start with a message naming the line; for a repeated set the last line wins.
 
 `refine_proto.txt`, one line per set, separated by spaces or tabs:
 
@@ -136,7 +137,13 @@ The set is the `refine_set` of the item's `item_proto` (`UpgradeSet`). `refine_s
 9105  stone                         # table chance; failure: the item stays as it was
 9102  fixed 100 0 3                 # own chance 100 %, only at levels 0 to 3 (the two levels are optional)
 9104  levels 100 90 80 70 60 50 40 30 20   # nine chances, one per level 0 to 8
+9106  table 10                      # table chance + 10 points, at most 100 (1 to 100); failure: goes down one level
 ```
+
+`table` fits the Dragon Scroll of the public wikis: 10 % more than the smith, and a failure takes one grade without destroying
+the item ([Dragon Scroll](https://en-wiki.metin2.gameforge.com/index.php/Dragon_Scroll)); the
+[Blacksmith's Handbook](https://en-wiki.metin2.gameforge.com/index.php/Blacksmith_Handbook) raises the chance further, with no
+number given. Reading "10 % more" as 10 points is our choice. The server ships no scrolls file.
 
 The tests only use invented data like this.
 

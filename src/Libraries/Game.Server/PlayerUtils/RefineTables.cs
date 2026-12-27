@@ -30,6 +30,9 @@ public enum RefineScrollKind : byte
 
     /// <summary>The magic stone: the chance of the table; a failure leaves the item as it was (not destroyed, not lowered)</summary>
     Stone = 5,
+
+    /// <summary>The table's chance plus the scroll's points, never above 100; a failure takes one level off</summary>
+    Table = 6,
 }
 
 /// <summary>One refine scroll of <c>refine_scrolls.txt</c>; <paramref name="Chances"/> is empty (the table's), one (fixed) or one per level</summary>
@@ -81,7 +84,9 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
 
         if (await ReadAsync("refine_scrolls.txt", token) is { } scrolls)
         {
-            Scrolls = ParseScrolls(scrolls, Skipped("refine_scrolls.txt"));
+            // a scroll read wrong would change what an item is risked at, so the start stops instead
+            Scrolls = ParseScrolls(scrolls, (line, text) => throw new InvalidDataException(
+                $"refine_scrolls.txt line {line} is not a scroll rule: '{text}'. The format is in docs/design/item-upgrading.md"));
         }
     }
 
@@ -185,6 +190,8 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
                     : new RefineScroll(RefineScrollKind.Fixed, [numbers[0]], numbers[1], numbers[2]);
             case "levels" when numbers.Count == 9 && numbers.All(Chance):
                 return new RefineScroll(RefineScrollKind.Levels, [.. numbers]);
+            case "table" when numbers.Count == 1 && Chance(numbers[0]):
+                return new RefineScroll(RefineScrollKind.Table, [numbers[0]]);
             default:
                 return null;
         }
