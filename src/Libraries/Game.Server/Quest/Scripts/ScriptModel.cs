@@ -147,6 +147,9 @@ internal sealed class ScriptStep
     /// <summary><c>on talk</c>, by the name of the person</summary>
     public Dictionary<string, Act[]> Talks { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The time the step lasts, or null</summary>
+    public ScriptLimit? Limit { get; set; }
+
     public Act[]? Done { get; set; }
     public Act[]? PathChosen { get; set; }
 
@@ -154,11 +157,22 @@ internal sealed class ScriptStep
     public bool Counts => Goals.Exists(g => g.Kind != GoalKind.Talk);
 }
 
+/// <summary><c>limit until: 30 minutes { }</c></summary>
+/// <param name="Flag">Where the moment it ends is saved, from when the step begins</param>
+internal sealed record ScriptLimit(string Flag, int Seconds)
+{
+    /// <summary>What happens when it ends with a goal not reached: it always leaves the step</summary>
+    public Act[] Then { get; set; } = [];
+}
+
 /// <summary>A saved variable, for the texts and the checks</summary>
 internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words)
 {
     /// <summary>It holds a moment: seconds since the start of 2026 by the clock of the server, 0 when it was never set</summary>
     public bool Time { get; init; }
+
+    /// <summary>The end of a <c>limit</c>: the step sets it, and no event does</summary>
+    public bool Limit { get; init; }
 }
 
 /// <summary>A number of the whole server, or of a kingdom when its name ends in <c>{kingdom}</c> (<see cref="ServerFlags"/>)</summary>

@@ -423,6 +423,38 @@ public sealed class QuestScriptTests
         faults.Should().Contain(f => f.Contains("nobody is talking to the player here", StringComparison.Ordinal));
     }
 
+    /// <summary>A time that ends must lead somewhere, and its end is not for a script to move</summary>
+    [Theory]
+    [InlineData("limit until: 30 minutes {\n    go field\n}", null)]
+    [InlineData("limit until: 30 minutes {\n    captain: wait\n    go field\n}", null)]
+    [InlineData("limit until: 30 minutes {\n    captain: wait\n}", "'limit' must leave the step")]
+    [InlineData("limit until: 61 days {\n    go field\n}", "60 days at most")]
+    [InlineData("limit until: 30 minutes {\n    choose {\n        option wait {\n        }\n        option wait {\n        }\n    }\n    go field\n}", "nobody is talking")]
+    [InlineData("limit until: 30 minutes {\n    set until to now\n    go field\n}", "is the end of a 'limit'")]
+    [InlineData("limit tries: 30 minutes {\n    go field\n}", "already used")]
+    [InlineData("limit until: 30 minutes {\n    go field\n}\nlimit other: 30 minutes {\n    go field\n}", "one 'limit'")]
+    public void ALimit_LeavesTheStep(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("    on talk captain {", $"    {line}\n\n    on talk captain {{", StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("if chance 30% {\n    set tries to 1\n} else {\n    set tries to 2\n}", null)]
+    [InlineData("if tries < 1 and chance 30% {\n    set tries to 1\n}", null)]
+    [InlineData("if chance 0% {\n    set tries to 1\n}", "the chance goes from 1")]
+    [InlineData("if chance 30 {\n    set tries to 1\n}", "'%'")]
+    [InlineData("choose {\n    option wait if chance 30% {\n        set tries to 1\n    }\n    option wait {\n    }\n}", "rolled again and again")]
+    public void AChance_IsRolledInTheIfOfAnEvent(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", line, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(-5, "0 min")]
     [InlineData(0, "0 min")]
@@ -445,7 +477,7 @@ public sealed class QuestScriptTests
     [InlineData("if ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
     [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "write 'set ready_at to now'")]
     [InlineData("if now < ready_at", "add 1 to ready_at", "{left:ready_at}", "write 'set ready_at to now + 2 hours'")]
-    [InlineData("if now < ready_at", "set ready_at to now + 61 days", "{left:ready_at}", "60 days from now at most")]
+    [InlineData("if now < ready_at", "set ready_at to now + 61 days", "{left:ready_at}", "60 days at most")]
     [InlineData("if now < ready_at", "set ready_at to now + 2 weeks", "{left:ready_at}", "'minutes', 'hours' or 'days'")]
     [InlineData("if now < ready_at", "set ready_at to now + 0 hours", "{left:ready_at}", "how long goes from 1")]
     [InlineData("if now < ready_at", "set tries to now", "{left:ready_at}", "a number should stand here")]

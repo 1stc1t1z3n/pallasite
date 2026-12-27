@@ -302,6 +302,7 @@ internal static class ScriptTools
             if (step.BackKey is { } back) Line(1, $"back: {Words(back, [])}");
             if (s.Texts.ContainsKey($"letter.{step.Name}")) Line(1, $"letter: {Words($"letter.{step.Name}", [])}");
             foreach (var (person, acts) in step.Talks) Event($"on talk {person}", acts);
+            if (step.Limit is { } limit) Event($"limit, {ScriptQuest.Lasting(limit.Seconds)}", limit.Then);
             Event("on done", step.Done);
             Event("on path chosen", step.PathChosen);
         }

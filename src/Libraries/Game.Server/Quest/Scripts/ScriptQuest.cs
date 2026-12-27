@@ -27,6 +27,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private ScriptStep? _step;
     internal uint TalkingTo { get; private set; }
     private PlayerEntity?[]? _near; // made at the first kill that counts for a party, and used again
+    private IDisposable? _limit;
     private bool _choosing; // the script itself sets the skill path now: it does not hear its own act
 
     /// <summary>A line for the log of the server when an event was cut by the fuse; set by the quest manager</summary>
@@ -64,7 +65,28 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         if (goals.Any(g => g.Kind == GoalKind.Buy)) RegisterEvent(QuestEventKind.ShopBuy, BoughtAsync, e => Step?.Goals.Exists(g => g.Kind == GoalKind.Buy && g.Item == e.Id) == true);
         if (goals.Any(g => g.Kind == GoalKind.Wear)) RegisterEvent(QuestEventKind.Equip, _ => SettleAsync(), e => Step?.Goals.Exists(g => g.Kind == GoalKind.Wear && Mine(g.Worn) == e.Id) == true);
         if (script.Steps.Any(s => s.PathChosen is not null)) RegisterEvent(QuestEventKind.SkillGroup, _ => EventAsync(Step!.PathChosen!), _ => !_choosing && Step?.PathChosen is not null);
-        if (script.Steps.Any(s => s.Done is not null)) RegisterEvent(QuestEventKind.Login, _ => SettleAsync()); // the server stopped between the last goal and the step after it
+        if (script.Steps.Any(s => s.Done is not null || s.Limit is not null)) RegisterEvent(QuestEventKind.Login, _ => BackAsync()); // the server stopped between the last goal and the step after it
+    }
+
+    // ---- the time of a step
+
+    /// <summary>The step's time ended with something left to do. What was done in time stays done, whenever he comes to say so</summary>
+    private bool TooLate => Step is { Limit: { } limit } step && State.GetFlag(limit.Flag) is > 0 and var end && Now > end && !(step.Counts && AllReached(this, null, step));
+
+    private Task BackAsync()
+    {
+        if (Step?.Limit is { } limit && State.GetFlag(limit.Flag) == 0) State.SetFlag(limit.Flag, Now + limit.Seconds); // the step had no limit when he began it
+        ArmLimit();
+        return SettleAsync();
+    }
+
+    /// <summary>The time ends by itself while he plays. It goes on while he is away: at his return, and before anything counts, it is looked at again</summary>
+    private void ArmLimit()
+    {
+        _limit?.Dispose();
+        _limit = null;
+        if (Step?.Limit is not { } limit || Player is not PlayerEntity p || State.GetFlag(limit.Flag) - Now + 1 is var left && left <= 0) return;
+        _limit = After(TimeSpan.FromSeconds(left), () => p.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Login), this)); // as if he came back: what fails there is logged
     }
 
     // ---- goals
@@ -83,6 +105,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     private Task KilledAsync(QuestEventArgs e)
     {
+        if (TooLate) return SettleAsync();
         foreach (var goal in Step!.Goals)
             if (goal.Kind == GoalKind.Kill && Hunts(goal, e.Id) && State.GetFlag(goal.Flag!) < goal.Count && (goal.Party == 0 || Together(e.Victim) >= goal.Party)) State.AddFlag(goal.Flag!, 1);
         return SettleAsync();
@@ -100,6 +123,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>A duel that ended in a death counts, whoever won</summary>
     private Task FoughtAsync(QuestEventArgs e)
     {
+        if (TooLate) return SettleAsync();
         foreach (var goal in Step!.Goals)
             if (goal.Kind == GoalKind.Duel && e.Other!.Player.Level >= goal.OtherLevel && (!goal.OtherAccount || e.Other.Player.AccountId != Player.Player.AccountId)) State.SetFlag(goal.Flag!, 1);
         return SettleAsync();
@@ -139,12 +163,14 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     private Task RaisedAsync()
     {
+        if (TooLate) return SettleAsync();
         foreach (var goal in Step!.Goals) if (goal.Kind == GoalKind.RaiseSkill) State.SetFlag(goal.Flag!, 1);
         return SettleAsync();
     }
 
     private Task BoughtAsync(QuestEventArgs e)
     {
+        if (TooLate) return SettleAsync();
         foreach (var goal in Step!.Goals)
             if (goal.Kind == GoalKind.Buy && goal.Item == e.Id) State.SetFlag(goal.Flag!, (int)Math.Min(goal.Count, State.GetFlag(goal.Flag!) + e.Count));
         return SettleAsync();
@@ -165,9 +191,10 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             if (goal.Kind is GoalKind.RaiseSkill or GoalKind.Wear && State.GetFlag(goal.Flag!) == 0 && (goal.Kind == GoalKind.Wear ? Wears(Mine(goal.Worn)) : HasPathPoint())) State.SetFlag(goal.Flag!, 1);
     }
 
-    /// <summary>Runs <c>on done</c> of the step when its goals are reached</summary>
+    /// <summary>Runs what the step's <c>limit</c> says when its time ended, or <c>on done</c> when its goals are reached</summary>
     private Task SettleAsync(int entered = 0)
     {
+        if (TooLate) return entered < ScriptCompiler.MaxEntered ? EventAsync(Step!.Limit!.Then, entered) : Task.CompletedTask;
         SeeWhatIsThere();
         return Step is { Done: { } done, Counts: true } step && AllReached(this, null, step) && entered < ScriptCompiler.MaxEntered ? EventAsync(done, entered) : Task.CompletedTask;
     }
@@ -421,6 +448,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         if (!State.TryTransition(run.At, to, Flags(run))) return false;
         run.Pending.Clear();
         run.At = to;
+        if (goes >= 0) ArmLimit();
         return true;
     }
 
@@ -436,6 +464,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private void ClearGoals(ScriptRun run, int step)
     {
         foreach (var goal in script.Steps[step].Goals) if (goal.Flag is { } flag) run.Pending[flag] = 0;
+        if (script.Steps[step].Limit is { } limit) run.Pending[limit.Flag] = Now + limit.Seconds;
     }
 
     private static (string, int)[] Flags(ScriptRun run) => [.. run.Pending.Select(p => (p.Key, p.Value))];
@@ -550,6 +579,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private async Task<bool> NextPageAsync(ScriptRun run)
     {
         if (run.Page.Count == 0) return true;
+        if (run.Rolled && !Save(run)) return false;
         Show(run, more: true);
         await NextAsync();
         run.Acts = 0;
@@ -700,6 +730,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             if (pay.Finishes) run.Shows = QuestPageState.Ready;
             if (pay.Notice is { } notice && !paidBefore) Ring(notice, run);
             if (pay.Go < 0) return Flow.On;
+            ArmLimit();
             run.Entered++;
             return Flow.End;
         }
