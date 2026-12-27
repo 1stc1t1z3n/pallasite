@@ -56,12 +56,12 @@ public sealed class QuestDefinitionChecksTests
         }
         """.ReplaceLineEndings("\n");
 
-    private static ContentReport Check(string script, IItemManager items, QuestLimits? limits = null, IReadOnlySet<uint>? ordinary = null, params uint[] neverNpcs)
+    private static ContentReport Check(string script, IItemManager items, QuestLimits? limits = null, IReadOnlySet<uint>? ordinary = null, Pallasite.Game.Alchemist.AlchemistFile? alchemist = null, params uint[] neverNpcs)
     {
         var report = new ContentReport();
         var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(script), report);
         d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
-        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report, null, ordinary);
+        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report, null, ordinary, null, null, alchemist);
         return report;
     }
 
@@ -210,6 +210,26 @@ public sealed class QuestDefinitionChecksTests
         Check(script, new Items(item, Item(3))).Faults.Select(f => f.Severity).Should().Equal(severity is null ? [] : [severity]);
     }
 
+    /// <summary>Fragments without an end: the Alchemist takes an old weapon by its kind and level, from the first level of his file on. What is bound he never takes</summary>
+    [Theory]
+    [InlineData("once", true, 35u, ContentFault.Warning)]
+    [InlineData("repeats", true, 35u, ContentFault.Error)]
+    [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"", true, 35u, ContentFault.Error)]
+    [InlineData("repeats", true, 34u, null)]
+    [InlineData("repeats", false, 35u, null)]
+    public void ATradeableDropThatTheAlchemistTakes_IsAFault_WhenTheQuestCanBeDoneAgain(string again, bool tradeable, uint level, string? severity)
+    {
+        var item = new ItemData { Id = 30028, AntiFlags = tradeable ? 0 : QuestDefinitionChecks.QuestPropertyMask, Type = (byte)EItemType.WEAPON, Limits = [new() { Type = (byte)ELimitType.LEVEL, Value = level }] };
+        var alchemist = new Pallasite.Game.Alchemist.AlchemistFile { Bands = [new() { FromLevel = 35, Percent = [50] }] };
+        var script = Definition("take 1 claw\nitem 1 third", drops: true).Replace("from boss\n", $"from boss\n    {again}\n", StringComparison.Ordinal);
+        if (tradeable) script = script.Replace("up to 5", "up to 5 tradeable", StringComparison.Ordinal);
+
+        var faults = Check(script, new Items(item, Item(3)), alchemist: alchemist).Faults;
+
+        faults.Select(f => f.Severity).Should().Equal(severity is null ? [] : [severity]);
+        faults.Should().OnlyContain(f => f.Message.Contains("the Alchemist gives fragments for it"));
+    }
+
     /// <summary>Whoever can do it again at once sells the prize: a shop may not pay more for it than the same finish takes. One potion is 97 yang at a shop</summary>
     [Theory]
     [InlineData("take 194 yang\nitem 2 potion", null)]
@@ -314,7 +334,7 @@ public sealed class QuestDefinitionChecksTests
         Check(Definition("experience 2000000"), new Items()).Faults.Should().ContainSingle(f => f.Code == "over_limit");
         Check(Definition("item 1 second"), new Items(Item(2)), new QuestLimits { ItemsNeverGiven = [2] }).Faults.Should().ContainSingle(f => f.Code == "bad_value");
         Check(Definition("item 1 second"), new Items(Item(2, type: 0))).Faults.Should().ContainSingle(f => f.Message.Contains("money"));
-        Check(Definition("yang 1"), new Items(), null, null, 20355).Faults.Should().ContainSingle(f => f.Pointer.StartsWith(", line 3,", StringComparison.Ordinal));
+        Check(Definition("yang 1"), new Items(), null, null, null, 20355).Faults.Should().ContainSingle(f => f.Pointer.StartsWith(", line 3,", StringComparison.Ordinal));
         Check(Definition("yang 1"), new Items(), new QuestLimits { NpcsNeverUsed = [20355] }).Faults.Should().ContainSingle(f => f.Pointer.StartsWith(", line 3,", StringComparison.Ordinal));
     }
 }

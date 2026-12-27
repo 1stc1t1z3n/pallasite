@@ -25,7 +25,7 @@ internal static class QuestDefinitionChecks
 
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, d.PlaceOf(pointer), code, message);
         var neverItems = limits.ItemsNeverGiven;
@@ -113,9 +113,15 @@ internal static class QuestDefinitionChecks
         {
             if ((proto.AntiFlags & (uint)EAntiFlags.GIVE) != 0) report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"The drop of item {proto.Id} is 'tradeable', and the items' table of this realm does not let anybody give it away.");
             if ((proto.AntiFlags & (uint)EAntiFlags.SELL) == 0 && World.Shop.SellPrice(proto, 1) is > 0 and var price)
+                Endless($"every shop pays {price} yang for it: whoever sells it", "no shop buys");
+            // he does not take what is bound, so this is for a tradeable one only: a quest's own weapon may be dropped
+            if (alchemist is not null && (proto.AntiFlags & PlayerUtils.WayOut.Trade) == 0 && Alchemist.AlchemistRules.Takes(alchemist, proto))
+                Endless("the Alchemist gives fragments for it (its kind and level are among those he takes): whoever hands it over", "he does not take");
+
+            void Endless(string who, string other)
             {
-                var why = $"The drop of item {proto.Id} is 'tradeable' and every shop pays {price} yang for it: whoever sells it finds another, as often as he likes";
-                if (d.Script.Repeats || d.Script.Rest is not null) Fault(pointer, ContentCodes.BadValue, $"{why}, and this quest can be done again and again. Leave out 'tradeable', or choose an item that no shop buys.");
+                var why = $"The drop of item {proto.Id} is 'tradeable' and {who} finds another, as often as he likes";
+                if (d.Script.Repeats || d.Script.Rest is not null) Fault(pointer, ContentCodes.BadValue, $"{why}, and this quest can be done again and again. Leave out 'tradeable', or choose an item that {other}.");
                 else report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"{why}.");
             }
         }
