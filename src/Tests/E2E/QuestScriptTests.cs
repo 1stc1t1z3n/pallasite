@@ -99,6 +99,296 @@ public sealed class QuestScriptTests
         }
         """;
 
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+        public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2030, 3, 1, 12, 0, 0, TimeSpan.Zero) + Ahead;
+    }
+
+    private const string Blade = """
+        // The blade is ready two hours after it was ordered.
+        quest the_blade "A Lâmina" | "The Blade"
+
+        npc guard = 20354
+
+        saved ready_at time
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Faço-te uma lâmina." | "I can make you a blade."
+            }
+            on accept {
+                set ready_at to now + 2 hours
+                go cooling
+            }
+        }
+
+        step cooling {
+            goal talk guard "Buscar a lâmina" | "Fetch the blade"
+
+            on talk guard {
+                if now < ready_at {
+                    guard: "Volta daqui a {left:ready_at}." | "Come back in {left:ready_at}."
+                    stop
+                }
+                finish {
+                    yang 70
+                }
+                guard: "Está pronta." | "It is ready."
+            }
+        }
+        """;
+
+    /// <summary>A saved moment runs on the clock of the server while the player is away, and is still there when he comes back</summary>
+    [Fact]
+    public async Task ASavedMoment_IsWaitedFor_AlsoWhileHeIsAwayAsync()
+    {
+        const string Id = "the_blade";
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = new TestServer
+        {
+            ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_blade.quest"] = Blade.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        var characterId = s.Player.Player.Id;
+        await s.TalkAsync(s.Guard, "Faço-te uma lâmina");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "cooling");
+        (await s.TalkAsync(s.Guard, "Volta")).Text.Should().Contain("Volta daqui a 2 h.");
+        var readyAt = s.Of(Id).State.GetFlag("ready_at");
+        readyAt.Should().Be((int)(clock.GetUtcNow() - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalSeconds + 7200, "seconds since 2026, as the server's own quests save them");
+
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.Flags.Any(f => f.Key == "ready_at" && f.Value == readyAt) == true, "the logout saved the moment", ct);
+        clock.Ahead = TimeSpan.FromMinutes(119);
+        s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        (await s.TalkAsync(s.Guard, "Volta")).Text.Should().Contain("Volta daqui a 1 min.");
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Of(Id).State.Name.Should().Be("cooling");
+
+        clock.Ahead = TimeSpan.FromHours(2);
+        var gold = s.Player.Player.Gold;
+        await s.TalkAsync(s.Guard, "Está pronta");
+        await s.WaitAsync(Id, "done");
+        s.Player.Player.Gold.Should().Be(gold + 70);
+    }
+
+    private const string Forge = """
+        // The Guard has a blade made, for yang and claws.
+        quest the_forge "A Forja" | "The Forge"
+
+        npc guard = 20354
+        item claw = 30028
+        item potion = 27001
+
+        saved handed yes or no
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Custa 500 yang." | "It costs 500 yang."
+            }
+            on accept {
+                together {
+                    take 500 yang
+                    go gather
+                } otherwise {
+                    guard: "Não tens 500 yang." | "You do not have 500 yang."
+                }
+            }
+        }
+
+        step gather {
+            goal talk guard "Levar as garras" | "Take the claws"
+
+            on talk guard {
+                if not handed {
+                    together {
+                        take 3 claw
+                        set handed to yes
+                    }
+                    guard: "Agora mais uma." | "Now one more."
+                    stop
+                }
+                finish {
+                    take 1 claw
+                    item 2 potion
+                    yang 70
+                }
+                guard: "Está pronta." | "It is ready."
+            }
+        }
+        """;
+
+    /// <summary>A script takes yang and items, from as many stacks as it needs, all or nothing; without them he reads so and stays where he was</summary>
+    [Fact]
+    public async Task WhatAScriptTakes_GoesWithWhatItChanges_OrNothingDoesAsync()
+    {
+        const string Id = "the_forge";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_forge.quest"] = Forge.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        int Claws() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => i.Count);
+
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.GOLD, 499));
+        await s.TalkAsync(s.Guard, "Custa 500");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Não tens 500 yang.");
+        await s.Bot.ContinueQuestAsync(ct);
+        (s.Of(Id).State.Name, s.Player.Player.Gold).Should().Be(("", 499u));
+
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.GOLD, 600));
+        await s.TalkAsync(s.Guard, "Custa 500");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "gather");
+        s.Player.Player.Gold.Should().Be(100);
+
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
+        await s.TalkAsync(s.Guard, "Não tens contigo o que é preciso.");
+        await s.Bot.ContinueQuestAsync(ct);
+        (Claws(), s.Of(Id).State.GetFlag("handed")).Should().Be((2, 0), "two of three are not taken");
+
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
+        s.Player.Inventory.Items.Count(i => i.ItemId == TestServer.QuestClaw).Should().Be(2, "they are two stacks");
+        await s.TalkAsync(s.Guard, "Agora mais uma.");
+        await s.Bot.ContinueQuestAsync(ct);
+        (Claws(), s.Of(Id).State.GetFlag("handed")).Should().Be((1, 1));
+
+        await s.TalkAsync(s.Guard, "Está pronta.");
+        await s.WaitAsync(Id, "done");
+        (Claws(), s.Player.Player.Gold).Should().Be((0, 170u));
+        s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(2);
+    }
+
+    private const string Race = """
+        // Two dogs in half an hour, or from the beginning.
+        quest dog_race "A Corrida" | "The Race"
+
+        npc guard = 20354
+        monster dog = 101
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Abate 2 cães em meia hora." | "Slay 2 dogs in half an hour."
+            }
+        }
+
+        step race {
+            goal dogs: kill 2 dog "Cães" | "Dogs"
+            limit until: 30 minutes {
+                tell "O tempo acabou." | "The time is over."
+                go late
+            }
+
+            on talk guard {
+                if not done {
+                    guard: "Restam {left:until}." | "{left:until} left."
+                    stop
+                }
+                if chance 100% {
+                    finish {
+                        yang 70
+                    }
+                }
+                guard: "A tempo!" | "In time!"
+            }
+        }
+
+        step late {
+            goal talk guard "Tentar outra vez" | "Try again"
+
+            on talk guard {
+                guard: "Outra vez, então." | "Again, then."
+                go race
+            }
+        }
+        """;
+
+    /// <summary>The time of a step ends by itself, while he is away too; what was done in time stays done</summary>
+    [Fact]
+    public async Task ALimit_EndsTheStep_UnlessWhatItAsksWasDoneInTimeAsync()
+    {
+        const string Id = "dog_race";
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = new TestServer
+        {
+            ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["dog_race.quest"] = Race.ReplaceLineEndings("\n").Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        var characterId = s.Player.Player.Id;
+        await s.TalkAsync(s.Guard, "Abate 2");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "race");
+        (await s.TalkAsync(s.Guard, "Restam")).Text.Should().Contain("Restam 30 min.");
+        await s.Bot.ContinueQuestAsync(ct);
+        await s.KillAsync(Dog, 1);
+        var until = s.Of(Id).State.GetFlag("until");
+
+        // a kill after the time does not count: it only shows that the time is over
+        clock.Ahead = TimeSpan.FromMinutes(31);
+        await server.OnTheTickAsync(() => s.Player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Dog, Own: true)));
+        await s.WaitAsync(Id, "late");
+        s.Of(Id).State.GetFlag("dogs").Should().Be(1);
+
+        // the step begins again with all of its time, and with nothing done
+        await s.TalkAsync(s.Guard, "Outra vez");
+        await s.WaitAsync(Id, "race");
+        (s.Of(Id).State.GetFlag("dogs"), s.Of(Id).State.GetFlag("until")).Should().Be((0, until + 31 * 60));
+
+        // it ends while he is away
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State == "race", "the logout saved the step", ct);
+        clock.Ahead = TimeSpan.FromMinutes(90);
+        s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await s.WaitAsync(Id, "late");
+
+        // it ends by itself while he plays: the moment is put near, and the quest looks at it as at a login
+        await s.TalkAsync(s.Guard, "Outra vez");
+        await s.WaitAsync(Id, "race");
+        await server.OnTheTickAsync(() =>
+        {
+            s.Of(Id).State.SetFlag("until", ((Pallasite.Game.Quest.Scripts.ScriptQuest)s.Of(Id)).Now);
+            s.Player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Login));
+            clock.Ahead += TimeSpan.FromSeconds(2); // the timer of one second runs on the clock of the machine
+        });
+        await s.WaitAsync(Id, "late");
+
+        // done in time: he comes to say so when he likes
+        await s.TalkAsync(s.Guard, "Outra vez");
+        await s.WaitAsync(Id, "race");
+        await s.KillAsync(Dog, 2);
+        clock.Ahead += TimeSpan.FromHours(5);
+        await s.TalkAsync(s.Guard, "A tempo!");
+        await s.WaitAsync(Id, "done");
+    }
+
     /// <summary>A text of any length is written once: it is broken between words into lines of 50 letters and pages of six, for who has the original client</summary>
     [Fact]
     public async Task ALongText_WrapsItself_OverLinesAndPagesAsync()

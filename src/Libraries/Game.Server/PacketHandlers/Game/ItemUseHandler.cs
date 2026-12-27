@@ -14,6 +14,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Quest;
+using Pallasite.Game.Shops;
 using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 
@@ -45,6 +46,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
     private readonly Marriages.MarriageOptions _marriage;
+    private readonly PrivateShopOptions _shops;
     private readonly uint _manualItem;
     private readonly uint _zenBean;
     private readonly SpecialItemGroups? _boxes;
@@ -64,6 +66,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         _logger = logger;
         _skillsOptions = gameOptions.Value.Skills;
         _marriage = gameOptions.Value.Marriage;
+        _shops = gameOptions.Value.PrivateShops;
         _manualItem = gameOptions.Value.Horse.ManualItem;
         _zenBean = gameOptions.Value.ZenBeanItem;
     }
@@ -94,7 +97,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
-        if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: no items are used
+        if (player is PlayerEntity { OwnShop: not null })
+        {
+            player.SendText(Texts.Items.CloseShopFirst); // a shop is open: no items are used
+            return;
+        }
 
         if (player is PlayerEntity holder && holder.KeyRunOf(item) is { } run)
         {
@@ -418,6 +425,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                  player is PlayerEntity returner)
         {
             await returner.ReadReturnScrollAsync(item);
+        }
+        else if (itemProto.Id != 0 && (itemProto.Id == _shops.RequiredItem || itemProto.Id == _shops.KeptItem) && player is PlayerEntity seller)
+        {
+            // the bundle: the client opens its shop window, and its request is checked again; the item goes when the shop opens
+            if (PrivateShop.WhyNotStart(seller, _shops) is { } refused) refused(seller);
+            else seller.SendChatCommand("OpenPrivateShop");
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY &&
                  player is PlayerEntity potion)

@@ -131,7 +131,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'set', 'add', 'notice' and 'go'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -392,6 +392,104 @@ public sealed class QuestScriptTests
 
         faults.Should().BeEmpty();
         quest!.Script!.BareNames.Should().HaveCount(bare);
+    }
+
+    /// <summary>What a script takes stands in a payment or in a <c>together</c>, in a talk</summary>
+    [Theory]
+    [InlineData("together {\n    take 2 potion\n    take 500 yang\n    set tries to 1\n}", null)]
+    [InlineData("together {\n    take 2 potion\n    go field\n} otherwise {\n    captain: wait\n}", null)]
+    [InlineData("pay early {\n    take 500 yang\n    item 1 potion\n}", null)]
+    [InlineData("together {\n    set tries to 1\n}", "'together' takes something")]
+    [InlineData("together {\n    take 1 potion\n    yang 50\n}", "Prizes are in 'pay' and 'finish'")]
+    [InlineData("together {\n    take 1 potion\n    take 2 potion\n}", "is there twice")]
+    [InlineData("together {\n    take 256 potion\n}", "255 of an item")]
+    [InlineData("together {\n    take 0 yang\n}", "how many goes from 1")]
+    [InlineData("together {\n    take 1 stone\n}", "stone")]
+    [InlineData("together {\n    take 1 potion\n    go field and talk\n}", "without 'and talk'")]
+    [InlineData("take 1 potion", "'take'")]
+    public void WhatIsTaken_StandsInAPayment(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", line.Contains("go field", StringComparison.Ordinal) ? $"if tries < 1 {{\n{line}\n}}" : line, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void WhatIsTaken_OutsideATalk_IsAFault()
+    {
+        var (_, faults) = Compile(Good.Replace("    on talk captain {", "    on done {\n        finish {\n            take 1 potion\n        }\n    }\n\n    on talk captain {", StringComparison.Ordinal));
+
+        faults.Should().Contain(f => f.Contains("nobody is talking to the player here", StringComparison.Ordinal));
+    }
+
+    /// <summary>A time that ends must lead somewhere, and its end is not for a script to move</summary>
+    [Theory]
+    [InlineData("limit until: 30 minutes {\n    go field\n}", null)]
+    [InlineData("limit until: 30 minutes {\n    captain: wait\n    go field\n}", null)]
+    [InlineData("limit until: 30 minutes {\n    captain: wait\n}", "'limit' must leave the step")]
+    [InlineData("limit until: 61 days {\n    go field\n}", "60 days at most")]
+    [InlineData("limit until: 30 minutes {\n    choose {\n        option wait {\n        }\n        option wait {\n        }\n    }\n    go field\n}", "nobody is talking")]
+    [InlineData("limit until: 30 minutes {\n    set until to now\n    go field\n}", "is the end of a 'limit'")]
+    [InlineData("limit tries: 30 minutes {\n    go field\n}", "already used")]
+    [InlineData("limit until: 30 minutes {\n    go field\n}\nlimit other: 30 minutes {\n    go field\n}", "one 'limit'")]
+    public void ALimit_LeavesTheStep(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("    on talk captain {", $"    {line}\n\n    on talk captain {{", StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("if chance 30% {\n    set tries to 1\n} else {\n    set tries to 2\n}", null)]
+    [InlineData("if tries < 1 and chance 30% {\n    set tries to 1\n}", null)]
+    [InlineData("if chance 0% {\n    set tries to 1\n}", "the chance goes from 1")]
+    [InlineData("if chance 30 {\n    set tries to 1\n}", "'%'")]
+    [InlineData("choose {\n    option wait if chance 30% {\n        set tries to 1\n    }\n    option wait {\n    }\n}", "rolled again and again")]
+    public void AChance_IsRolledInTheIfOfAnEvent(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", line, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(-5, "0 min")]
+    [InlineData(0, "0 min")]
+    [InlineData(1, "1 min")]
+    [InlineData(3540, "59 min")]
+    [InlineData(3541, "1 h")]
+    [InlineData(3661, "1 h 2 min")]
+    [InlineData(79200, "22 h")]
+    public void ATime_IsSaidRoundedUpToAMinute(long seconds, string expected) => ScriptQuest.Lasting(seconds).Should().Be(expected);
+
+    /// <summary>A moment is only compared with a moment, and set from now: a number in its place would let him in at once, or never</summary>
+    [Theory]
+    [InlineData("if now < ready_at", "set ready_at to now + 22 hours", "{left:ready_at}", null)]
+    [InlineData("if ready_at <= now", "set ready_at to now", "{left:ready_at}", null)]
+    [InlineData("if now < ready_at", "set ready_at to now + 1 day", "{left:ready_at}", null)]
+    [InlineData("if now < 5", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
+    [InlineData("if ready_at > level", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
+    [InlineData("if level < now", "set ready_at to now", "{left:ready_at}", "and with nothing else")]
+    [InlineData("if now is ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
+    [InlineData("if ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
+    [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "write 'set ready_at to now'")]
+    [InlineData("if now < ready_at", "add 1 to ready_at", "{left:ready_at}", "write 'set ready_at to now + 2 hours'")]
+    [InlineData("if now < ready_at", "set ready_at to now + 61 days", "{left:ready_at}", "60 days at most")]
+    [InlineData("if now < ready_at", "set ready_at to now + 2 weeks", "{left:ready_at}", "'minutes', 'hours' or 'days'")]
+    [InlineData("if now < ready_at", "set ready_at to now + 0 hours", "{left:ready_at}", "how long goes from 1")]
+    [InlineData("if now < ready_at", "set tries to now", "{left:ready_at}", "a number should stand here")]
+    [InlineData("if now < ready_at", "set ready_at to now", "{ready_at}", "Say how long it is until then")]
+    [InlineData("if now < ready_at", "set ready_at to now", "{left:ready_at|a|b}", "takes no words")]
+    public void AMoment_IsSetFromNow_AndComparedWithAMoment(string condition, string set, string mark, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("saved tries", "saved ready_at time\nsaved tries", StringComparison.Ordinal)
+            .Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", $"{condition} {{\n    captain: \"Espera {mark}.\" | \"Wait {mark}.\"\n    stop\n}}\n{set}", StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle().Which.Should().Contain(fault);
     }
 
     /// <summary>"os Lobo": the game's names are for one</summary>
