@@ -65,4 +65,22 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold.Should().Be(5000);
         tried.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task MakingACrystal_WithAnUnknownOutcome_KeepsTheMarkOfTheFirstTryAsync()
+    {
+        _itemManager.GetItem(FRAGMENT_ITEM).Returns(new ItemData { Id = FRAGMENT_ITEM, Size = 1, Flags = 1 << 2 });
+        using var entity = EntityOfSelection(await SelectAsync());
+        var fragments = new ItemInstance { ItemId = FRAGMENT_ITEM, Count = 40 };
+        (await entity.Inventory.PlaceItemAsync(fragments)).Should().BeTrue();
+        await Queue.FlushAsync();
+        LoseTheNextCommit();
+        var tried = false;
+
+        var making = () => entity.PayForCrystalAsync([(fragments, 30)], 0, null, () => tried = true, () => tried = false);
+
+        await making.Should().ThrowExactlyAsync<WriteOutcomeUnknownException>();
+        tried.Should().BeTrue("the row may be stored: nothing is put back");
+        fragments.Count.Should().Be(10);
+    }
 }

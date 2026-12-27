@@ -183,7 +183,7 @@ No packet changes, so no byte test.
 | The pieces that count | Body, head, shoes, bracelet, weapon, necklace, earrings, shield | **our choice** |
 | What counts of them | The bonuses 1 to 5. Not the 6th and 7th, the item's own values, stones or costumes | **our choice** |
 | The sum | The share is of the sum of each kind over the pieces, the fraction cut towards zero: 5 and 5 at 10 % give +1, one 5 alone gives 0 | **our choice** |
-| Worn changes | Count at once. At the end all of it is taken away. The limits of the game's bonuses apply after the share | **our choice** |
+| Worn changes | Count at once. At the end all of it is taken away. The limits of the game's bonuses (the speeds, the soft cap of the critical and piercing hits) apply after the share; a bonus with no limit (the strong-against ones) has none with the crystal either | **our choice** |
 | What the item carries | Three fields, set when it is made: the kind of bonus (energy, 82), the strength in percent, the time in seconds | **our choice** |
 
 The client gets the ordinary `AffectAdd` (affect 531, point 128) and `AffectRemove`; no new packet. The time left is saved with the other affects and goes on after a logout or a death.

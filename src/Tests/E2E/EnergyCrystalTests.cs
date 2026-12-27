@@ -124,6 +124,25 @@ public sealed class EnergyCrystalTests
         Crystals(s.Player).Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task TwoQuickAnswers_MakeOnlyTheSureOneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct); // a second try would fail, and take its price
+        await s.Server.GiveItemAsync(s.Player, TestServer.Fragment, i => i.Count = 60);
+
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Npc.Vid }, ct);
+        await s.Bot.WaitForAsync<QuestScript>(q => q.Source.Contains("[QUESTION", StringComparison.Ordinal), Wait, ct);
+        await s.Bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await s.Bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await SaysAsync(s, Texts.Crystal.Made, ct, 10);
+        await s.Bot.SyncAsync(ct);
+
+        Count(s.Player, TestServer.Fragment).Should().Be(30);
+        s.Player.GetPoint(EPoint.GOLD).Should().Be(4000);
+        Crystals(s.Player).Should().ContainSingle();
+    }
+
     [Theory]
     [InlineData("few fragments")]
     [InlineData("little yang")]
@@ -208,19 +227,78 @@ public sealed class EnergyCrystalTests
     }
 
     [Theory]
-    [InlineData(200)] // no strength of the file
-    [InlineData(0)]
-    public async Task AForgedStrength_DoesNothing_AndIsKeptAsync(int percent)
+    [InlineData(200, 7200)] // no strength of the file
+    [InlineData(0, 7200)]
+    [InlineData(5, 0)] // a listed strength with no time
+    public async Task AForgedCrystal_DoesNothing_AndIsKeptAsync(int percent, int seconds)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var s = await StartAsync(ct);
-        var crystal = await GiveCrystalAsync(s, percent);
+        var crystal = await GiveCrystalAsync(s, percent, seconds: seconds);
 
         await UseAsync(s, crystal, ct);
         await SaysAsync(s, Texts.Items.NoEffectYet, ct);
 
         Crystals(s.Player).Should().ContainSingle();
         s.Player.HasAffect(Affect).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ATimeLongerThanTheFiles_IsCutToItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var crystal = await GiveCrystalAsync(s, 5, seconds: 1_000_000);
+
+        await UseAsync(s, crystal, ct);
+
+        (await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == Affect, Wait, ct)).Duration.Should().Be(7200);
+    }
+
+    [Fact]
+    public async Task TheTimeRunsInTheGameOnly_ALogoutStopsTheClockAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        await UseAsync(s, await GiveCrystalAsync(s, 5), ct);
+        await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == Affect, Wait, ct);
+        await Task.Delay(TimeSpan.FromSeconds(3), ct); // in the game: these count
+
+        var accountId = s.Player.Player.AccountId;
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var session = await s.Server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{accountId}");
+            return s.Server.World.GetPlayer("Crystal") is null && session == 0;
+        }, "he left and was saved", ct);
+        await Task.Delay(TimeSpan.FromSeconds(10), ct); // away: these do not
+        (s.Bot, _) = await s.Server.EnterGameAsync("crystal", "Crystal", ct);
+
+        (await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == Affect, Wait, ct)).Duration.Should().BeInRange(7192, 7197);
+    }
+
+    [Fact]
+    public async Task TheGamesLimits_HoldWithTheShareOnTopAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await StartAsync(ct);
+        var sword = await s.Server.GiveItemAsync(s.Player, TestServer.Sword50, i =>
+        {
+            i.Attributes[0] = new ItemAttribute((byte)EApplyType.MOV_SPEED, 250);
+            i.Attributes[1] = new ItemAttribute((byte)EApplyType.ATTACK_SPEED, 250);
+            i.Attributes[2] = new ItemAttribute((byte)EApplyType.CRITICAL_PCT, 50);
+        });
+        await UseAsync(s, sword, ct);
+
+        await UseAsync(s, await GiveCrystalAsync(s, 10), ct);
+        await s.Bot.WaitForAsync<AffectAdd>(a => a.Type == Affect, Wait, ct);
+        await s.Bot.SyncAsync(ct);
+
+        s.Player.GetBonus(EApplyType.MOV_SPEED).Should().Be(275, "the sum has the share");
+        ((int)s.Player.MovementSpeed, (int)s.Player.AttackSpeed).Should()
+            .Be((Entity.PLAYER_MOVEMENT_SPEED_LIMIT, Entity.PLAYER_ATTACK_SPEED_LIMIT));
+        // the critical and the piercing are cut where a hit reads them (the soft cap), after the share
+        s.Player.GetPoint(EPoint.CRITICAL_PERCENTAGE).Should().Be(55);
     }
 
     [Fact]
