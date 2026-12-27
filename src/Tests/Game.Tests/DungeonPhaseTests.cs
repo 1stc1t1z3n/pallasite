@@ -20,7 +20,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>DG-05: the phases of a dungeon, its three ends, the floors, the deaths, the percent of experience and the monsters that drop nothing</summary>
-public sealed class DungeonPhaseTests : IDisposable
+public sealed partial class DungeonPhaseTests : IDisposable
 {
     private const string Head = """
         { "id": "cave", "map": "test_map",
@@ -728,6 +728,34 @@ public sealed class DungeonPhaseTests : IDisposable
                           "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 600, "maxAlive": 1 }, "until": { "kills": [1000, 1000] } },
                         { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 } } ]
             """));
+        Player(copy);
+        Step(run);
+        for (var i = 0; i < 50; i++) Step(run); // warm: the jitter and the first calls allocate
+        // the step alone is counted, inside a no GC region; the lowest of the runs is the answer (a GC beside it only adds)
+        var allocated = long.MaxValue;
+        AllocationProbe.Bytes(() =>
+        {
+            long sum = 0;
+            for (var i = 0; i < 100; i++)
+            {
+                _tick.Tick(100, ctx =>
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    run.Step(ctx);
+                    sum += GC.GetAllocatedBytesForCurrentThread() - before;
+                });
+            }
+
+            allocated = Math.Min(allocated, sum);
+        });
+
+        allocated.Should().Be(0, "the step of a copy where nothing happens costs no garbage");
+    }
+
+    [Fact]
+    public void AStepWithNothingToDo_AllocatesNothing_WithATrueOneAndAClockThatRuns()
+    {
+        var (run, copy) = Make(File($"\"timeLimitSeconds\": 3600, \"phases\": [ {Stones(", \"limitSeconds\": 3600")} ]"));
         Player(copy);
         Step(run);
         for (var i = 0; i < 50; i++) Step(run); // warm: the jitter and the first calls allocate

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.Game.World;
@@ -31,6 +32,14 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private ServerTimestamp _lastAct = start; // the last act of a character while a phase was under way (or the start of the phase)
     private bool _acted, _noActWarned;
     private long _life; // the life of the monsters put in the phase that runs
+    private readonly List<(MonsterEntity Monster, int Place)> _places = []; // trueOne: what was put, and at which place of the file
+    private (MonsterEntity Monster, int Place)? _true;
+    private readonly List<MonsterEntity> _going = []; // false ones that lost enough life: noted at the hit, taken away at the end of the tick
+    private static readonly int[] LeftMarks = [600, 300, 60]; // the seconds left of a phase that are said
+    private int _mark; // the next of them
+    private bool _falseFell, _lost;
+
+    public ILogger? Log { get; init; }
 
     /// <summary>The share of a phase's monster life, in percent, that one character must have dealt, taken or healed to have taken part in the phase (<c>Game:Dungeons:PhaseWorkPercent</c>)</summary>
     public int WorkPercent { get; init; } = 1;
@@ -72,6 +81,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     internal PlayerEntity? PlayerOf(uint character) => world.GetPlayerByPid(character) as PlayerEntity;
 
+    internal MonsterEntity? TrueOne => _true?.Monster;
+
+    /// <summary>The draw of the true one, among what was really put</summary>
+#pragma warning disable CA5394 // a game draw, not a secret key
+    internal static T Among<T>(Random dice, IReadOnlyList<T> put) => put[dice.Next(put.Count)];
+#pragma warning restore CA5394
+
     public int Alive => _alive.Count;
 
     internal IEnumerable<MonsterEntity> AliveMonsters => _alive;
@@ -87,7 +103,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
-        _first.Remove(monster);
+        if (_first.Remove(monster) && _true is { } real && real.Monster != monster) _falseFell = true; // only noted: Step says it
         Untrack(monster);
         if (!_summoned.Remove(monster)) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
     }
@@ -126,9 +142,10 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         if (Broken is not null) return End();
         Call();
+        LetFalseOnesGo();
         StepPhases(ctx);
         WatchPresence(ctx);
-        if (Broken is not null) return End();
+        if (Broken is not null || _lost) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
         if (left <= TimeSpan.Zero)
@@ -281,8 +298,32 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 if (Finished(phase.Until))
                 {
                     Finish(ctx);
+                    break;
                 }
-                else if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
+
+                if (phase.LimitSeconds is { } limit)
+                {
+                    var left = TimeSpan.FromSeconds(limit) - ctx.ElapsedSince(_since);
+                    if (left <= TimeSpan.Zero)
+                    {
+                        Lose();
+                        break;
+                    }
+
+                    if (_mark < LeftMarks.Length && left <= TimeSpan.FromSeconds(LeftMarks[_mark]))
+                    {
+                        Tell(Texts.Dungeons.PhaseLeft, LeftMarks[_mark] / 60);
+                        _mark++;
+                    }
+                }
+
+                if (_falseFell)
+                {
+                    _falseFell = false;
+                    Announce(phase.TrueOne!.SayFalse);
+                }
+
+                if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
                     if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
                     {
@@ -304,6 +345,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         PhaseEnd.EndKind.All => _first.Count == 0,
         PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
         PhaseEnd.EndKind.Kills => _kills >= _target,
+        PhaseEnd.EndKind.True => _true is { } real && !_alive.Contains(real.Monster),
         _ => false,
     };
 
@@ -311,10 +353,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         ClosePhase();
         _since = ctx.Timestamp;
-        foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
-        _alive.Clear();
-        _first.Clear();
-        _byVnum.Clear();
+        LogTrueOne();
+        TakeAway(); // what the waves left does not walk into the next phase
         if (Phase + 1 >= File.PhaseList.Count)
         {
             Now = Stage.Won;
@@ -326,6 +366,46 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             Now = Stage.Resting;
         }
+    }
+
+    /// <summary>The clock of the phase ran out before its end: one line, and the run is lost (the copy closes and everybody goes out)</summary>
+    private void Lose()
+    {
+        _lost = true;
+        LogTrueOne();
+        if (File.SayLost is { } line) Announce(line);
+        else Tell(Texts.Dungeons.PhaseLost);
+    }
+
+    private void TakeAway()
+    {
+        foreach (var left in _alive.ToList()) world.DespawnEntity(left);
+        _alive.Clear();
+        _first.Clear();
+        _byVnum.Clear();
+    }
+
+    /// <summary>The false ones that lost enough life go: no kill, no loot, no experience. One that a later blow of the tick killed is gone already</summary>
+    private void LetFalseOnesGo()
+    {
+        foreach (var monster in _going)
+        {
+            if (!_alive.Remove(monster)) continue;
+            _first.Remove(monster);
+            Untrack(monster);
+            world.DespawnEntity(monster);
+            _falseFell = true;
+        }
+
+        _going.Clear();
+    }
+
+    /// <summary>Only when the phase has ended: until then nothing says which one it was, not to the players and not to the staff</summary>
+    private void LogTrueOne()
+    {
+        if (_true is not { } real) return;
+        var at = File.PhaseList[Phase].TrueOne!.Places![real.Place];
+        Log?.LogInformation("Dungeon {Id}: copy {Number}, phase {Phase}: the true one was at place {Place} ({X}, {Y})", File.Id, Copy.Number, Phase + 1, real.Place + 1, at.X, at.Y);
     }
 
     private int _party = 1; // the members in the copy when this floor began (at least 1)
@@ -348,6 +428,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _first.Clear();
         _alive.Clear();
         _byVnum.Clear();
+        _places.Clear();
+        _true = null;
+        _going.Clear();
+        _falseFell = false;
+        _mark = 0;
         _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
         _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
@@ -358,8 +443,16 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
-        Put(phase.Spawn ?? [], first: true);
-        if ((phase.Spawn?.Count ?? 0) > 0 && _alive.Count == 0)
+        if (phase.LimitSeconds is { } limit)
+        {
+            Tell(Texts.Dungeons.PhaseClock, (limit + 59) / 60);
+            while (_mark < LeftMarks.Length && LeftMarks[_mark] >= limit) _mark++; // only those that fit
+        }
+
+        var start = phase.AtStart();
+        Put(start, first: true);
+        if (_places.Count > 0) DrawTrueOne(phase.TrueOne!); // after they are all put: the order of the making says nothing
+        if (start.Count > 0 && _alive.Count == 0)
         {
             // not one monster found free ground: a phase that ends at once with nothing killed would be a win that nobody played
             Broken = $"phase {index} put no monster: no free ground near its points";
@@ -367,10 +460,33 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         }
     }
 
+    private void DrawTrueOne(PhaseTrueOne floor)
+    {
+        _true = Among(dice, _places);
+        if (floor.FalseGoesAtPercent is null) return;
+        foreach (var (monster, _) in _places)
+        {
+            if (monster == _true.Value.Monster) continue;
+            (monster.NoLoot, monster.NoKill, monster.HelpPercent, monster.Watch) = (true, true, 0, this); // marks of the server alone: killed by one blow, it is as one that goes
+        }
+    }
+
     /// <summary>The boss is hurt and lives: every threshold it is below and has not called yet calls its help, once</summary>
     public void Hurt(MonsterEntity boss)
     {
-        if (Phase < 0 || File.PhaseList[Phase].Thresholds is not { } thresholds) return;
+        if (Phase < 0) return;
+        if (File.PhaseList[Phase].TrueOne is { FalseGoesAtPercent: { } goes })
+        {
+            if (boss.Health * 100L <= boss.MaxHealth * (100L - goes)) // only a false one is watched here
+            {
+                _going.Add(boss);
+                boss.Watch = null; // once is enough
+            }
+
+            return;
+        }
+
+        if (File.PhaseList[Phase].Thresholds is not { } thresholds) return;
         var life = boss.HealthPercentage;
         for (var i = 0; i < thresholds.Count; i++)
         {
@@ -402,8 +518,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private void Put(IReadOnlyList<PhaseSpawn> list, bool first)
     {
-        foreach (var s in list)
+        for (var n = 0; n < list.Count; n++)
         {
+            var s = list[n];
             for (var i = 0; i < s.Count; i++)
             {
                 // no free ground: one less
@@ -412,7 +529,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 {
                     if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
                     Track(monster);
-                    if (first) _first.Add(monster);
+                    if (first)
+                    {
+                        _first.Add(monster);
+                        if (Phase >= 0 && File.PhaseList[Phase].TrueOne is not null) _places.Add((monster, n));
+                    }
                     else if (Phase >= 0)
                     {
                         (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
