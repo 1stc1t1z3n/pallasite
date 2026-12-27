@@ -189,6 +189,37 @@ public class MonsterHelperTests
         Helpers(world).Should().BeEmpty();
     }
 
+    private sealed class Counting : ICopyRules
+    {
+        public HashSet<MonsterEntity> Waited { get; } = [];
+        public int ExperiencePercentOf(MonsterEntity monster) => 100;
+        public bool NoDrops(MonsterEntity monster) => false;
+        public void MonsterDied(MonsterEntity monster) => Waited.Remove(monster);
+        public void PlayerDied(PlayerEntity player) { }
+        public bool MayComeBack(PlayerEntity player) => true;
+        public void Acted() { }
+        public bool MayCall(int count) => true;
+        public void Called(MonsterEntity monster) => Waited.Add(monster);
+        public void Gone(MonsterEntity monster) => Waited.Remove(monster);
+    }
+
+    [Fact]
+    public void TheRulesOfACopy_AreTold_WhenHelpersLeaveAlive()
+    {
+        var (world, caller) = Fight();
+        using var _ = world;
+        var rules = new Counting();
+        ((Map)caller.Map!).Rules = rules;
+        Think(world, 6);
+        rules.Waited.Should().NotBeEmpty();
+
+        world.Players[0].Health = 0;
+        world.Players[0].Die();
+        Think(world, 2);
+
+        rules.Waited.Should().BeEmpty();
+    }
+
     [Fact]
     public void TheHelpers_LeaveWhenTheCallerGivesUp()
     {

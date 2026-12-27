@@ -102,6 +102,23 @@ public sealed partial class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void AMonsterThatLeavesTheMapAlive_IsNotWaitedFor_AndIsNoKill()
+    {
+        var (run, copy) = Make(File($$""" "timeLimitSeconds": 600, "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ] """));
+        Player(copy).SpawnedOn = copy;
+        Step(run, 100);
+        Step(run, 100);
+        var helper = copy.SpawnMonster(42, 500, 500)!;
+        run.Called(helper);
+        run.Alive.Should().Be(2);
+
+        copy.DespawnEntity(helper);
+        _tick.Tick();
+
+        (run.Alive, run.Kills).Should().Be((1, 0));
+    }
+
+    [Fact]
     public void AFileWithPhases_IsRead_AndAWrongOneStopsTheStart()
     {
         var file = DungeonFile.Parse("cave.json", File($$"""
