@@ -30,7 +30,7 @@ public class AccountManager : IAccountManager
 
         if (existing is not null)
         {
-            throw new InvalidOperationException($"Account with \"{userName}\" already exists");
+            throw new AccountNameTakenException(userName);
         }
 
         var account = new AccountData
