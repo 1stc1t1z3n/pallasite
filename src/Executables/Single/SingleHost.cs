@@ -93,6 +93,7 @@ public static class SingleHost
         await gameDb.Database.MigrateAsync(cancellationToken);
         await gameDb.LogAsync(logger, cancellationToken);
         await gameDb.RevokeSeedOperatorOutsideDevelopmentAsync(cancellationToken);
+        await AccountNames.EnsureNoDuplicatesAsync(accountDb, cancellationToken); // names that differ only in case: stop with their ids before anything changes
         await accountDb.Database.MigrateAsync(cancellationToken);
         await accountDb.LockSeedAccountOutsideDevelopmentAsync(
             serviceScope.ServiceProvider.GetRequiredService<IHostEnvironment>(), cancellationToken);

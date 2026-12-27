@@ -77,7 +77,16 @@ public static class CreateAccountCommand
         }
 
         var deleteCode = RandomNumberGenerator.GetInt32(10_000_000).ToString("D7", System.Globalization.CultureInfo.InvariantCulture);
-        await accounts.CreateAsync(name, password, $"{name}@localhost", deleteCode);
+        try
+        {
+            await accounts.CreateAsync(name, password, $"{name}@localhost", deleteCode);
+        }
+        catch (AccountNameTakenException)
+        {
+            await output.WriteLineAsync($"The account {name} already exists. Nothing was changed."); // another one made it between the look and the insert
+            return 1;
+        }
+
         await output.WriteLineAsync($"Account {name} created.");
         await output.WriteLineAsync($"Character delete code: {deleteCode} (write it down, the client asks for it to delete a character)");
         return 0;
