@@ -119,6 +119,12 @@ public enum MoveReason : short
 
     /// <summary>The yang and the rings of an engagement or a divorce (docs/design/marriage.md): the yang leaves the game, the rings are made and used up here</summary>
     Marriage = 42,
+
+    /// <summary>A piece of equipment taken apart by the Alchemist (docs/design/alchemist.md): the piece is destroyed and the fragments, if any, are made, in one operation</summary>
+    Dismantled = 43,
+
+    /// <summary>The Alchemist made an energy crystal, or failed: the fragments and the yang go</summary>
+    Crystal = 44,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

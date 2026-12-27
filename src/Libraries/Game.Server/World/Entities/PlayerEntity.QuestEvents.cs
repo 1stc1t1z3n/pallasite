@@ -14,8 +14,22 @@ public partial class PlayerEntity
     /// <summary>Bit per <see cref="QuestEventKind"/>: some quest of this player listens to it. 0 while none does, and then raising costs this one test</summary>
     internal int QuestListens { get; set; }
 
-    /// <summary>Some quest of this player has a quest drop (QM-05): when none has, a death costs this one test</summary>
-    internal bool HasQuestDrops { get; set; }
+    /// <summary>The quest drops (QM-05) of all his quests by the monster they fall from: a death looks up its own monster, however many quests he has. Null: none has any</summary>
+    private Dictionary<uint, List<Quest.QuestDrop>>? _questDrops;
+
+    /// <summary>His quests are made anew: their drops are named again (<see cref="AddQuestDrops"/>)</summary>
+    internal void ForgetQuestDrops() => _questDrops = null;
+
+    /// <summary>The drops this quest named in its <c>Init</c>; the order of the quests is the order of the rolls</summary>
+    internal void AddQuestDrops(Quest.Quest quest)
+    {
+        foreach (var drop in quest.Drops)
+        {
+            _questDrops ??= [];
+            if (!_questDrops.TryGetValue(drop.Monster, out var of)) _questDrops[drop.Monster] = of = [];
+            of.Add(drop);
+        }
+    }
 
     /// <summary>
     /// QM-05: what the monster that this player owns the kill of drops because of his quests: for each drop of a quest that is active, one roll,
@@ -23,21 +37,16 @@ public partial class PlayerEntity
     /// </summary>
     internal List<ItemInstance>? RollQuestDrops(MonsterEntity monster)
     {
-        if (!HasQuestDrops || monster.CalledOrEmpty) return null;
-        var kind = _questOptions.KindOf(monster.Proto.Id); // once, not for each drop
+        if (_questDrops is null || !_questDrops.TryGetValue(_questOptions.KindOf(monster.Proto.Id), out var drops) || monster.CalledOrEmpty) return null;
         List<ItemInstance>? found = null;
-        foreach (var quest in Quests.Values)
+        foreach (var drop in drops)
         {
-            if (quest is not Quest.Quest q) continue;
-            foreach (var drop in q.Drops)
-            {
-                if (drop.Monster != kind || (drop.Condition is not null && !drop.Condition())) continue;
-                var held = Inventory.Items.CountOf(drop.Item);
+            if (drop.Condition is not null && !drop.Condition()) continue;
+            var held = Bag.ItemList.CountOf(drop.Item);
 #pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
-                if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
+            if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
 #pragma warning restore CA5394
-                (found ??= []).Add(new ItemInstance { ItemId = drop.Item, Count = 1 });
-            }
+            (found ??= []).Add(new ItemInstance { ItemId = drop.Item, Count = 1 });
         }
 
         return found;
@@ -48,6 +57,9 @@ public partial class PlayerEntity
 
     /// <inheritdoc />
     public bool NoticesAsked => QuestStepsAsked && Connection is IKnowsNewerPackets { KnowsNewerPackets: true };
+
+    /// <summary>The vid of the NPC he gave an item to last: a quest that goes on talking looks at whether he is still near it</summary>
+    internal uint GivingTo { get; set; }
 
     /// <summary>The vid of the NPC whose talk opened the window of the skill path for this player (0: none). The choice is accepted only while it holds</summary>
     internal uint SkillPathOfferedBy { get; private set; }

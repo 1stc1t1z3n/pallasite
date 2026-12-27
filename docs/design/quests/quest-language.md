@@ -81,12 +81,12 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | Word | Example | Meaning |
 |---|---|---|
 | `quest` | `quest sino_03 "..." \| "..."` | The id (the name of the file) and the title. First line |
-| `npc`, `monster`, `item` | `monster prey = 105, 109` | A name for a number of the tables. A monster may be several kinds |
+| `npc`, `monster`, `item` | `monster prey = 105, 109` | A name for a number of the tables. A monster may be several kinds, and a person have several numbers (another guardian in each kingdom) |
 | `boss` | `boss old_grey = 107` | A monster that this quest puts in the world itself (3.6). An ordinary 107 is not `old_grey` |
 | `place` | `place mill = "old_mill"` | A place by its name in the realm's options (`Game:Quests:Places`: map, x, y, radius, whether a quest may move a player there). A script never holds a coordinate |
 | `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server |
 | `text` | `text wait = "..." \| "..."` | A text used more than once |
-| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `else`). Every case must be there |
+| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `else`). Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
 | `saved` | `saved tries number 0 to 9` | A variable that is kept (3.3) |
 | `counter`, `full`, `busy` | `busy "..." \| "..."` | The counter of the quest page; what is said with a full bag, and when the player cannot do it now. Without them, the server's own lines |
 | `piece`, `use` | `use "common"` | Reusable pieces (3.7) |
@@ -153,7 +153,7 @@ at the next login if the server stopped before the quest moved on.
 
 | Word | Meaning |
 |---|---|
-| `captain: text` | The person says a line. In a talk it is the person the player is talking to: another one is a fault. Six lines are a page; `page` begins the next |
+| `captain: text` | The person says a line. In a talk it is the person the player is talking to: another one is a fault. A text breaks itself into lines of 50 letters and pages of six lines, 600 letters at most; `{p}` begins a line, `page` a page |
 | `tell text` | A line that nobody says: what the player sees or notices |
 | `choose { option text { ... } }` | Two to five options. `option text if condition { }` hides one. The last one is what Esc answers, so it must change nothing |
 | `again` | Inside an option: asks the same question again, after the player reads. At most 20 answers in one talk |
@@ -256,7 +256,7 @@ script reads a refusal in `otherwise`. It goes when its time ends, when its owne
 The check compares names with an older folder (`--shipped`, as today). The server does better: at the start it asks the database once which steps of each quest have players in them, and
 warns with the count: `mill_wolf: 12 players are in the step 'chase', which the script does not have. Add 'was chase' to a step.`
 
-**Saved names in use**: at most 64 for a quest, and 256 for a player over all his quests. Counters stay after a quest ends (the tests of today's quests ask for it), so the check adds what all quests leave behind and warns from 200; `forget` in a `finish` frees them.
+**Saved names in use**: at most 64 for a quest, and 1024 for a player over all his quests. Counters stay after a quest ends (the tests of today's quests ask for it), so the check adds what all quests leave behind and warns from 200; `forget` in a `finish` frees them.
 
 ## 6. Faults
 
@@ -264,7 +264,7 @@ As today: **every fault of every file at once**, at the start and in `--check-qu
 
 ```
 mill_wolf.quest, line 41, column 12: there is no person called 'captian' in this quest. Did you mean 'captain'?
-mill_wolf.quest, line 58, column 9: the Portuguese text is 56 letters long. A line of a talk has room for 50.
+mill_wolf.quest, line 58, column 9: the Portuguese text is 611 letters long. A text of a talk has room for 600.
 mill_wolf.quest, line 73, column 1: a player who enters the step 'hunt' can never leave it. Add a 'go' or a 'finish'.
 mill_wolf.quest, line 90, column 17: this prize gives 120000 yang. This realm allows 100000 (Game:Quests:Limits:MaxYang).
 ```
@@ -282,7 +282,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 ## 8. Tools
 
 - **`--check-quests <folder|file> [--data <folder>]`**: exists, learns scripts. `--text` gives the lines above, for a person and for the editor; JSON stays the default and has the stable codes (`unknown_name`, `text_too_long`, `dead_end`, `over_limit`). With `--data` it prints each number of the top of the file with the realm's name of it.
-- **`--format-quests <folder|file>`**: writes every script in the one form (four spaces, one space between words, one empty line between blocks). Comments stay. A script with a fault is not touched. In CI, `--verify` only says which files are not in form.
+- **`--format-quests <folder|file>`**: writes every script in the one form (four spaces, one space between words, one empty line between blocks). Comments stay. A script with a fault is not touched. `--join` also makes one text of the lines that one person says in a row. In CI, `--verify` only says which files are not in form.
 - **`--describe-quests <folder|file> [--language pt|en] [--data <folder>]`**: the summary.
 
   ```
@@ -735,9 +735,10 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | Quest | Today | Words it needs beyond PR 1 | PR | State |
 |---|---|---|---|---|
 | `sino_03` The Two Paths | a script | none | 1 | moved |
-| `sino_01` | JSON | none | 4 | to move |
-| `sino_02` | JSON | `buy`, `wear`, `has`, `item` and `item ... for` by class | 4 | to move |
-| `sino_04`, `sino_05`, `sino_06` | JSON | `bring`, `drop`, `kill ... with party of`, `win duel`, `item ... for` by class and path | 4 | to move |
+| `sino_01` | a script | `map` | 4 | moved |
+| `sino_02` | a script | `buy`, `wear`, `has` | 4 | moved |
+| `sino_04` | script | `bring`, `drop`, `item ... for` by class and path | 1 | moved |
+| `sino_05`, `sino_06` | JSON | `kill ... with party of`, `win duel`, `item ... for` by class and path | 4 | to move |
 | `sino_07` | JSON | `server`, `notice` | 4 | to move |
 | `sino_d1` | JSON | `daily`, a goal whose monsters `by level` chooses, `experience 5% of missing` | 4 | to move |
 | New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |

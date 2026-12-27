@@ -2,6 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Pallasite.Game.Extensions;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Services;
@@ -32,6 +33,16 @@ public class ClassicRespawnTests
         ["Game:Respawn:MaxLeaderlessGroups"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["Game:Respawn:Dynamic"] = dynamic ? "true" : "false",
     };
+
+    private static readonly Dictionary<string, string?> Off = new() { ["Game:Respawn:Classic"] = "false" };
+
+    [Fact]
+    public void TheDefaults_AreTheClassicClockWithNoLimitAndNoSpread()
+    {
+        var defaults = new RespawnOptions();
+
+        (defaults.Classic, defaults.MaxLeaderlessGroups, defaults.SpreadClocks).Should().Be((true, 0, false));
+    }
 
     private static TickWorld Ground(int places, Dictionary<string, string?>? settings, int seconds = 60, bool group = true) =>
         new(places, 0, settings: settings, groups: Groups(), respawnTime: seconds, spawnGroup: group ? GROUP : 0, dice: new Random(7));
@@ -77,7 +88,7 @@ public class ClassicRespawnTests
     [Fact]
     public void WithTheSettingOff_ALeaderGone_BringsNothingBack_OnlyAWholeGroupDoes()
     {
-        using var world = Ground(1, null);
+        using var world = Ground(1, Off);
         var point = world.Monsters[0].Group!.SpawnPoint!;
 
         KillLeader(world, point.CurrentGroup!);
@@ -162,7 +173,7 @@ public class ClassicRespawnTests
     [Fact]
     public void WithTheSettingOff_NoClockRuns_AndTheGroundIsAsAlways()
     {
-        using var world = Ground(3, null, group: false);
+        using var world = Ground(3, Off, group: false);
         foreach (var mob in world.Monsters.ToList()) mob.Die();
 
         Seconds(world, 30);

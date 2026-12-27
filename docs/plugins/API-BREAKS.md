@@ -689,3 +689,11 @@ Breaking (behaviour): the core now handles `GuildUseSkill` (0x50/9) and `GuildCh
 ## Mining
 
 Not breaking: `MoveReason.Mined` (39) and `MoveReason.Smelted` (40) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.
+
+## The Alchemist
+
+Not breaking: `MoveReason.Dismantled` (43) is new (a piece destroyed and the fragments made, in one operation). A plugin that switches on every `MoveReason` value needs a case for it.
+
+## The energy crystal
+
+Not breaking: `MoveReason.Crystal` (44, the price of a crystal), `EPoint.ENERGY` (128) and `EItemType.BLEND` (27) are new. Two piles now join only when their sockets are equal, and items of the type `BLEND` stack with equal sockets that are not zero.

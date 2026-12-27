@@ -7,7 +7,7 @@ namespace Pallasite.Game.World.Entities;
 public partial class PlayerEntity
 {
     /// <summary>What the lovers' items give him, as of the last second: a hit reads it and works nothing out</summary>
-    internal LoverBonus Lovers { get; private set; }
+    internal LoverBonus Lovers { get; set; }
 
     private TimeSpan _monsterFightAt = Never;
 
