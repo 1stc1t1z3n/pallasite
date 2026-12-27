@@ -25,7 +25,7 @@ internal static class QuestDefinitionChecks
 
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, d.PlaceOf(pointer), code, message);
         var neverItems = limits.ItemsNeverGiven;
@@ -74,7 +74,11 @@ internal static class QuestDefinitionChecks
             {
                 if (part.Kind is not (Scripts.GoalKind.Bring or Scripts.GoalKind.Hand)) continue;
                 if (part.Count > limits.MaxItemCount) Fault(at, "over_limit", $"{part.Count} of an item asked; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
-                if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
+                if (items is null) continue;
+                if (items.GetItem(part.Item) is not { } asked) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
+                // what is left after a feast counts at the next one, so it must be his own: what this quest drops is bound at the start, another item is what the table says
+                else if (d.Script is { During: not null, Repeats: false } && (d.Script.Rounds || d.Script.Grace is not null) && (asked.AntiFlags & PlayerUtils.WayOut.Trade) == 0 && !d.Script.Steps.Any(x => x.Drops.Any(o => o.Item == part.Item && !o.Tradeable)))
+                    Fault(at, "tradeable_goal", $"Item {part.Item} can be given away, and this quest comes back with its period: what is left of one could be gathered or bought for the next. Ask for an item that the items' table of this realm does not let anybody give, or for one that the quest itself drops.");
             }
 
             // what it asks to buy or to wear
@@ -121,13 +125,16 @@ internal static class QuestDefinitionChecks
             void Endless(string who, string other)
             {
                 var why = $"The drop of item {proto.Id} is 'tradeable' and {who} finds another, as often as he likes";
-                if (d.Script.Repeats || d.Script.Rest is not null) Fault(pointer, ContentCodes.BadValue, $"{why}, and this quest can be done again and again. Leave out 'tradeable', or choose an item that {other}.");
+                if (d.Script.Repeats || d.Script.Rounds) Fault(pointer, ContentCodes.BadValue, $"{why}, and this quest can be done again and again. Leave out 'tradeable', or choose an item that {other}.");
                 else report.Warn(d.Source, d.PlaceOf(pointer), ContentCodes.BadValue, $"{why}.");
             }
         }
 
         foreach (var place in places is null ? [] : d.Script.AllPlaces)
             if (!places!.ContainsKey(place)) Fault($"/places/{place}", UnknownPlaceCode, $"The realm has no place '{place}'. Write where it is in its options: Game:Quests:Places:{place} with Map, X, Y and Radius.");
+
+        foreach (var period in periods is null ? [] : d.Script.Periods)
+            if (!periods!.Dates.ContainsKey(period)) Fault($"/periods/{period}", "unknown_period", $"The realm has no period '{period}'. It has {(periods.Dates.Count == 0 ? "none" : string.Join(", ", periods.Dates.Keys.Order(StringComparer.OrdinalIgnoreCase)))}. Write its dates in the options: Game:Periods:Dates:{period} with Start and End. One of last year stays there with its old dates.");
 
         foreach (var item in items is null ? [] : d.Script.Taken) if (items!.GetItem(item) is null) Fault($"/takes/{item}", "unknown_item", $"Item {item} is not in the items' table.");
 
@@ -155,25 +162,32 @@ internal static class QuestDefinitionChecks
         if (!d.Start.Daily) return;
 
         // a round pays each payment on the way once and one of the ways to its end: the most of each, together
+        // A round of 'each time' has the limits of a day, or the part of them that a shorter period is of a day: the next one may begin the same day
+        var ofDay = d.Script.EachTime && periods?.LengthOf(d.Script.During!) is { } length && length < TimeSpan.FromDays(1) ? (decimal)length.Ticks / TimeSpan.TicksPerDay : 1;
+        var (mostYang, mostPercent) = ((long)(limits.MaxYangDaily * ofDay), (long)(limits.MaxExperiencePercentDaily * ofDay));
+        var round = d.Script.EachTime ? "A round of this quest, once 'each time'," : "A round of this daily quest";
+        var shrunk = ofDay < 1 ? $", and for a period of {Scripts.ScriptQuest.Lasting((long)(ofDay * 86400))} its part of a day is {{0}}" : "";
         var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
         RoundOfYang();
-        Round(r => r.PercentOfMissing + r.PercentOfLevel, limits.MaxExperiencePercentDaily, "xp", pays.Any(p => p.Reward.PercentOfLevel > 0) ? "% of the experience of a level" : "% of the missing experience", "MaxExperiencePercentDaily");
+        Round(r => r.PercentOfMissing + r.PercentOfLevel, mostPercent, limits.MaxExperiencePercentDaily, "xp", pays.Any(p => p.Reward.PercentOfLevel > 0) ? "% of the experience of a level" : "% of the missing experience", "MaxExperiencePercentDaily");
 
-        void Round(Func<RewardDef, long> of, long most, string field, string what, string limit)
+        string Limit(string name, long whole, long most) => $"Game:Quests:Limits:{name} is {whole}{string.Format(System.Globalization.CultureInfo.InvariantCulture, shrunk, most)}.";
+
+        void Round(Func<RewardDef, long> of, long most, long whole, string field, string what, string limit)
         {
             var sum = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => of(p.Reward)));
-            if (sum > most) Fault($"{pays.MaxBy(p => of(p.Reward)).At}/{field}", "over_limit", $"A round of this daily quest gives {sum} {what}; Game:Quests:Limits:{limit} is {most}.");
+            if (sum > most) Fault($"{pays.MaxBy(p => of(p.Reward)).At}/{field}", "over_limit", $"{round} gives {sum} {what}; {Limit(limit, whole, most)}");
         }
 
         // the yang of a round with what a shop pays for its items, for the class and path that get the most
         void RoundOfYang()
         {
             var yang = Players().Max(who => pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => p.Reward.Yang + Prize(p.Reward, who))));
-            if (yang <= limits.MaxYangDaily) return;
+            if (yang <= mostYang) return;
             var alone = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => (long)p.Reward.Yang));
             var at = pays.MaxBy(p => p.Reward.Yang + Players().Max(who => Prize(p.Reward, who))).At;
-            if (alone > limits.MaxYangDaily) Fault($"{at}/yang", "over_limit", $"A round of this daily quest gives {alone} yang; Game:Quests:Limits:MaxYangDaily is {limits.MaxYangDaily}.");
-            else Fault($"{at}/items", PrizeWorthCode, $"A round of this daily quest gives {Up(yang)} yang, with what a shop pays for its items; Game:Quests:Limits:MaxYangDaily is {limits.MaxYangDaily}. Give less, or an item that no shop buys.");
+            if (alone > mostYang) Fault($"{at}/yang", "over_limit", $"{round} gives {alone} yang; {Limit("MaxYangDaily", limits.MaxYangDaily, mostYang)}");
+            else Fault($"{at}/items", PrizeWorthCode, $"{round} gives {Up(yang)} yang, with what a shop pays for its items; {Limit("MaxYangDaily", limits.MaxYangDaily, mostYang)} Give less, or an item that no shop buys.");
         }
 
         // yang without an end: who can do it again at once sells the prize and pays for the next one with it

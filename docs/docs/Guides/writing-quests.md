@@ -118,7 +118,7 @@ Then type what the player does, and read what changes: his step, what is saved o
 > talk captain
 ```
 
-`0` is the first answer of the question. `help` lists the rest: `hand claw to smith`, `arrive mill`, `wear`, `buy`, `use`, `duel`, `ride`, `wait 2 hours`, `roll 10` (what the dice give next), `bag full` or `bag full 2` (two places stay free), `leave` (he walks away with the window open), `state`, and `back`, which takes the last command back.
+`0` is the first answer of the question. `help` lists the rest: `hand claw to smith`, `arrive mill`, `wear`, `buy`, `use`, `duel`, `ride`, `wait 2 hours`, `period feast over` and `period feast on`, `roll 10` (what the dice give next), `bag full` or `bag full 2` (two places stay free), `leave` (he walks away with the window open), `state`, and `back`, which takes the last command back.
 
 - **A quest with a test.** Write the commands in a file, one on each line, with `expect` and the words that must have been shown, and give it with `--commands try.txt`. It ends with a fault at the first command that cannot be done and at the first words that are not there.
 - **Everything at once.** `--all-ways` tries every answer, both ends of every draw and every step, with things in the bag and without, and prints all the talks and what each payment gives and takes; what gives an item is tried with a full bag too. The same talk with other numbers is one line: `1..20 to go`. It is the quickest way to proofread a quest. At the end it names the steps that the player never came to, and that is a fault (exit code 1): give him what he needs, or write `skip` and the names of the steps that are for somebody else. When the quest is only for a player who has something first, say it in the file of `--commands`: `level 40` and `horse 10`, or `path a`; `ride` puts him in the saddle for a ride.
@@ -156,6 +156,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `npc captain = 20355`, `npc guardian = 11000, 11002, 11004` (another one in each kingdom), `monster wolf = 102, 103`, `item potion = 27001` | Names for numbers |
 | | `monster prey = by level { to 12: 105, 109` ... `above: 107 }`, one line for each | Other monsters for each level, for a `kill` goal. The levels rise and `above` is the last. His level chooses when the quest begins, and it stays so to the end of the round. `{monster:prey}` in a text says which: the names of the game, or your own words at the end of each line: `to 12: 105, 109 "Lobos ou Javalis" \| "Wolves or Boars"`. One in a quest |
 | | `place mill = "old_mill"` | A place of the realm. Where it is stands in the options of the server and not here: `Game:Quests:Places:old_mill` with `Map`, `X`, `Y` and `Radius`. `place gate = "gate_{kingdom}"` is another place for each kingdom, `gate_shinsoo`, `gate_chunjo` and `gate_jinno` in the options; who has no kingdom has no such place |
+| | `period feast = "halloween"` | A period of the server's options, `Game:Periods:Dates:halloween`, which has the dates: the script has none. See [A quest of a season](#a-quest-of-a-season) |
 | | `server bells = "bell_{kingdom}"` | A number of the whole server, or of each kingdom. A prize adds to it; a quest cannot ask for it yet. When two quests add to the same one, both end the line with `shared` |
 | | `item weapon = by class { warrior 20 ... }` | Another item for each class. All 4 must be there. `ninja 1003, path b 2003`: another one for who is on that path |
 | | `text wait = "..." \| "..."` | A text to use more than once. `text art = by class { warrior "..." \| "..." ... }`: one for each class. `text village = by kingdom { shinsoo "..." \| "..." ... else "..." \| "..." }`: one for each kingdom, and `else` for who has none |
@@ -166,6 +167,8 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `by itself` | Nobody gives it, in the place of `from`. It is a line of his quest page from its level on, and a click on that is the offer: see [A hunt for each level](#a-hunt-for-each-level). Such a quest is done once |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
 | | `daily "Volta amanhã." \| "Come back tomorrow."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again. What `saved` holds stays from one day to the next. If he should choose anew every day, clear it when he accepts: `set way to none` in `on accept` |
+| | `during feast` | He gives it only while the period is on. `during feast otherwise "..." \| "..."` is what he says outside it. Who has begun may go on after the end; with `during feast and 3 days after` he may do so for three more days (or `hours`), and is then as if he had not begun: what he gathered stays in his bag |
+| | `each time`, `each time "..." \| "..."` | With `during`: once in each period, so again next year. The text is what he reads until then. Payments on the way open with it, and a round has the limits of a `daily` quest. `daily` with `during` is another quest each day of the feast |
 | | What a prize is worth | A shop turns a prize into yang, so the check counts what a shop pays for the items. `daily`: all the yang of a round, in every `pay` on the way and in its `finish`, with what a shop pays for its items, is at most `Game:Quests:Limits:MaxYangDaily`; what the quest takes is not taken off. `repeats`: what a shop pays for the items of a `finish` is at most what that `finish` takes, the yang and what a shop pays for the items it takes. An item that no shop buys counts as nothing, given or taken; so does one that this quest drops without `tradeable`. Players may still sell it to each other: that moves yang from one to the other and makes none. A horse and a number of the server are not counted, nor what is inside a box that is given |
 | | `repeats` | He can do it again as soon as it ends, so the quest is never done. It gives neither yang nor experience, and an item, a horse or a number of the server only when the same `finish` takes something from him; there is no `pay`. What `saved` holds stays. He sees no arrow to the person who gives it |
 | | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no. `stop` in an offer ends the talk with no question: `if now < ready_at { captain: "..." \| "..." stop }`, each on its line |
@@ -180,6 +183,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `goal claws: hand 5 claw to smith "..." \| "..."` | The same line in the panel, but the script says what happens: `on hand claw to smith` takes the thing and raises the count with `add 1 to claws`. For what may be refused, spoiled or made to wait |
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` or `hand` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops, sells or crafts with is refused |
 | | `drop stone from wolf 1% up to 1 tradeable` | The same, but not bound: he may give it to somebody, sell it, store it or let it lie, as far as the realm's items table lets him. It still falls only for who is in the step, and `up to 1` is what he has in his bag at that moment: whoever sells it finds another, so the chance is all that holds it back. Every drop of one item, in all the scripts, has the word or none has it; what players carry already follows the word when it is added or taken away. The check warns when a shop pays for the item, or when the Alchemist takes it apart (an old weapon or piece of armour of a level in his file), and refuses it in a quest that is `daily` or `repeats`: that would be yang, or fragments, without an end |
+| | `drop wax from wolf 20% up to 5 during feast` | The same as the first, only while the period is on. It cannot be `tradeable`: what everybody may find at a feast is a drop of the period, in the options |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
 | | `goal worn: wear helmet "..." \| "..."` | Put on. The goal is met at once when he wears it already, also in a quest that can be done again |
 | | `goal duel: finish duel level 10 other account "..." \| "..."` | A duel fought until one dies, won or lost. The other player must have level 10 or more and be of another account; both may be left out. A quest that can be done again should pay little for a duel or for a hunt with a party |
@@ -226,6 +230,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `trained` | After a `train skill`: whether the grade went up |
 | | `has helmet`, `has 3 claw`, `has 500 yang` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
 | | `now < ready_at`, `now >= ready_at` | If a moment is still to come, or has come. One that was never set has come |
+| | `feast is on`, `feast is not on` | Whether the period is on |
 | | `chance 30%` | True so many times in a hundred. Only in the `if` of an event, which is where it is rolled. Take first and roll after: put a `together { take ... }` before the `if`, so that nobody walks away from a bad roll with his things. **A roll that fails and changes nothing saves nothing**: he comes back and rolls again. For one try only, write it down before the `if`: `set rolled to yes`, and ask `if rolled` first |
 | | `map is metin2_map_a1` | The map he is on, by its name in the realm's files. The check with `--data` says when there is no such map. With the name of a `place` of the script, `map is mill`, the map that place is on |
 | | `done`, `done wolves`, `wolves`, `quest first_hunt is done` | The goals of the step, one of them, its count, another quest |
@@ -233,6 +238,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `{left:wolves\|wolf\|wolves}` | One of two words: the first when the count is 1, the second for every other count, 0 too. It shows the word, not the number: there is an example below this table. Also `{wolves\|...\|...}` and `{tries\|...\|...}` |
 | | `{tries}`, `{wait}` | A saved number, a named text |
 | | `{left:ready_at}` | How long it is until a saved moment: `22 h`, `1 h 5 min`, and `0 min` when it has come |
+| | `{left:feast}` | How long the period still lasts, `0 min` when it is not on |
 | | `{item:potion}`, `{monster:wolf\|Lobos}`, `{npc:captain\|Capitão}`, `{key:skills\|...}`, `*strong*` | A name, with your own word for it after the `\|`. Without one it is the game's own name, which is for one: the check warns about `os {monster:wolf}`. It is also the same name in every language, so an English text wants its own words; with `--data` the check says which name would show |
 
 **One or many.** A count can choose the word beside it, the first for 1 and the second for the rest:
@@ -252,7 +258,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 }
 ```
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `horse_health`, `horse_stamina`, `mounted`, `alignment`, `skill_grade`, `training_ready`, `training_allowed`, `training_cost`, `trained`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `horse_health`, `horse_stamina`, `mounted`, `alignment`, `skill_grade`, `training_ready`, `training_allowed`, `training_cost`, `trained`, `round_at`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 
@@ -608,6 +614,60 @@ hunt 5: kill 5 wolf {
 - While players are in it you may change the prize, the count, the words and which kind stands first. A new hunt **below** the last one that somebody finished does not come to him, and one above it does, also when he had done them all. When you take a kind of monster out of a hunt, who was hunting it chooses again.
 
 To try it: `--play-quest level_hunts.quest --data data`, then `letter`, `0`, `kill dog 3`, `level 4`. Without `--data` the terminal knows no experience table, and a part of a level is only a big number.
+
+## A quest of a season
+
+At a feast the Guard wants wax for his lanterns. The quest comes with the feast and goes with it, and next year it is there again. The dates are not in the script: they are in the [options of the server](../Configuration/game.md#periods), under the name `halloween`. To have the feast next year, the operator changes the dates there and starts the server again.
+
+```quest
+// The lanterns of the feast. The period 'halloween' and its dates are in the options of the realm.
+quest night_lanterns "As Lanternas da Vila" | "The Village Lanterns"
+
+npc guard = 20354
+monster wolf = 102
+item wax = 30028
+item potion = 27001
+period feast = "halloween"
+
+start {
+    from guard
+    level 10
+    during feast and 3 days after
+    each time "Este ano já tens a tua parte feita." | "You have done your part for this year."
+    offer {
+        guard: "As lanternas estão quase sem cera. Trazes-me {count:pieces} pedaços? Os lobos roubaram-na." | "The lanterns are almost out of wax. Will you bring me {count:pieces} pieces? The wolves stole it."
+    }
+}
+
+step gather {
+    goal pieces: bring 5 wax to guard "Cera para o Guarda" | "Wax for the Guard"
+    drop wax from wolf 20% up to 5 during feast
+    note "A festa acaba em {left:feast}" | "The feast ends in {left:feast}" if feast is on
+
+    on talk guard {
+        if done {
+            finish {
+                yang 5000
+                item 5 potion
+            }
+            guard: "Esta noite ninguém anda às escuras." | "Nobody walks in the dark tonight."
+        } else if feast is on {
+            guard: "Ainda faltam {left:pieces}." | "There are {left:pieces} to go."
+        } else {
+            guard: "A festa acabou e os lobos já não têm cera. Se tens a que falta, ainda a aceito." | "The feast is over and the wolves have no more wax. If you have what is missing, I still take it."
+        }
+    }
+}
+```
+
+- **Before and after the feast** the Guard says nothing of it, and there is no arrow over him. Both come within a second of its start and go at its end. To have him say something, write `during feast and 3 days after otherwise "..." | "..."`.
+- **Who has begun when the feast ends** keeps the quest for three more days. He may hand in what he has, and is paid. After that he is as if he had not begun, and reads "O tempo desta missão acabou". Without `and 3 days after` he would stay in it all year, with a line in his quest page.
+- **What he gathered stays in his bag** and counts next year. So it has to be his own work: ask for an item that the quest itself drops, or for one that the items' table lets nobody give away. The check refuses another one, except in a quest that `repeats`, which only exchanges one thing for another.
+- **Once in each feast.** A restart opens nothing, and neither does another end date. A start date that is put later than the moment somebody accepted opens the quest again for him, with its prize.
+- **A name that the options do not have stops the start of the server**, so leave last year's dates there. The quest rests until you write new ones.
+- An item that every player may find during the feast is not a `drop` of a quest: write it in the options, in `Game:Periods:Drops`.
+
+To try it: `--play-quest night_lanterns.quest --level 10`. The feast is on from the beginning. `period feast over` ends it, `wait 3 days` passes the days after it, and `period feast on` is the next year. `--check-quests data/quests --config appsettings.json` says whether the options have the period.
 
 ## More
 

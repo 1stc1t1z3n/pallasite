@@ -124,7 +124,7 @@ public sealed class QuestScriptTests
     [InlineData("experience 100", "experience 51% of missing", "hunt.quest, line 35, column 21: a part of the missing experience goes from 1 to 50%.")]
     [InlineData("experience 100", "add 1 to bells", "hunt.quest, line 35, column 30: there is no variable called 'bells' in this quest.")]
     [InlineData("saved tries number 0 to 9", "server tries = \"Bells\"", "hunt.quest, line 9, column 16: a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.")]
-    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once', 'daily' or it 'repeats': only one of them.")]
+    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once', 'daily', 'each time' or it 'repeats': only one of them.")]
     [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
     [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
     [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
@@ -1131,7 +1131,7 @@ public sealed class QuestScriptTests
     public void TheExamplesOfThePageForWriters_AreRightAndInForm()
     {
         var all = Documented();
-        all.Should().HaveCount(5);
+        all.Should().HaveCount(6);
         foreach (var (name, script) in all)
         {
             Compile(script, name).Faults.Should().BeEmpty(name);

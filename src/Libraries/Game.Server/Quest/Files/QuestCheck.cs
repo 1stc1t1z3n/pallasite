@@ -55,7 +55,8 @@ public static class QuestCheck
         var early = new ContentReport();
         var (monsters, items, ordinary, alchemist) = data is null ? (null, null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
-        var options = OptionsOf(config, early);
+        var (options, periods) = OptionsOf(config, early);
+        if (periods is not null && ordinary is not null) ordinary = ordinary.Union(periods.Drops.Select(d => d.Item)).ToHashSet();
         var maps = data is null ? null : await MapsAsync(data, token);
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
@@ -63,7 +64,7 @@ public static class QuestCheck
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist);
+            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -77,8 +78,8 @@ public static class QuestCheck
           --text    a line for each fault, for a person, in the place of the JSON.
           --data    the server's data folder (item_proto, mob_proto, the drop tables, the chests and what the crafts take): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
           --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
-          --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used, and whose Game:Quests:Places the places of the scripts;
-                    without it the limits are the built-in defaults and no place is looked for.
+          --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used, whose Game:Quests:Places the places of the scripts and
+                    whose Game:Periods:Dates their periods; without it the limits are the built-in defaults and no place and no period is looked for.
           What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
         --format-quests <folder|file> [--verify]
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
@@ -98,23 +99,29 @@ public static class QuestCheck
         return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
     }
 
-    private static QuestOptions OptionsOf(string? config, ContentReport report)
+    /// <returns>The periods are null without a file that can be read: then none is looked for</returns>
+    private static (QuestOptions Quests, Periods.PeriodsOptions? Periods) OptionsOf(string? config, ContentReport report)
     {
         var options = new QuestOptions();
-        if (config is null) return options;
+        if (config is null) return (options, null);
         try
         {
-            new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build().GetSection("Game:Quests").Bind(options);
+            var read = new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build();
+            read.GetSection("Game:Quests").Bind(options);
+            var periods = new Periods.PeriodsOptions();
+            read.GetSection("Game:Periods").Bind(periods);
+            if (periods.Problem() is { } problem) report.Error(Path.GetFileName(config), "", ContentCodes.BadValue, problem);
+            return (options, periods);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
         {
             report.Error(Path.GetFileName(config), "", ContentCodes.FileUnreadable, $"The config file cannot be read: {e.Message}");
         }
 
-        return options;
+        return (options, null);
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinition.IsQuest(f.Name)))
@@ -126,7 +133,7 @@ public static class QuestCheck
 
         var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist, periods);
         if (maps is not null)
         {
             foreach (var d in definitions)
@@ -283,7 +290,7 @@ public static class QuestCheck
             }
 
             foreach (var asked in d.Script.Reads)
-                if (byId.TryGetValue(asked, out var never) && never.Script.Repeats) report.Warn(d.Source, d.PlaceOf("/start/after"), "never_reached", $"the quest '{asked}' 'repeats', so it is never done: whoever waits for that waits for ever.");
+                if (byId.TryGetValue(asked, out var never) && (never.Script.Repeats || never.Script.Rounds)) report.Warn(d.Source, d.PlaceOf("/start/after"), "never_reached", $"the quest '{asked}' {(never.Script.Repeats ? "'repeats'" : never.Script.EachTime ? "is 'each time'" : "is 'daily'")}, so it is never done: whoever waits for that waits for ever.");
 
             if (Reaches(d, d, byId, [])) report.Error(d.Source, d.PlaceOf("/start/after"), "circular_after", "The quests that come after each other make a circle.");
         }

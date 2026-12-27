@@ -40,6 +40,11 @@ public class PeriodsOptions
         return null;
     }
 
+    /// <summary>How long a period lasts, or null when there is none of this name or its dates cannot be read</summary>
+    internal TimeSpan? LengthOf(string name) =>
+        Dates.TryGetValue(name, out var dates) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out var zone) &&
+        TryParse(dates.Start, zone, out var start) && TryParse(dates.End, zone, out var end) ? end - start : null;
+
     /// <summary>
     /// The instant of a wall clock time of the zone, read as the daily event reads its hours: of the hour that happens
     /// twice the second one, and the hour that is skipped counts as the one after it

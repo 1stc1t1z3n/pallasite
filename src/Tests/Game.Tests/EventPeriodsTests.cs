@@ -1,7 +1,7 @@
 using System.Globalization;
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -22,9 +22,31 @@ public class EventPeriodsTests
 {
     private const uint Box = 50011;
 
-    private readonly FakeTimeProvider _time = new(Utc("2027-10-01 00:00"));
+    private readonly Time _time = new(Utc("2027-10-01 00:00"));
     private readonly List<string> _heard = [];
+    private readonly LogLines _log = new();
     private Action _check = () => { };
+
+    /// <summary>Its hour can be set without time passing, as an operator or a time server does</summary>
+    private sealed class Time(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        public TimeSpan Set { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Set;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => base.GetUtcNow().UtcTicks;
+    }
+
+    private sealed class LogLines : ILogger<EventPeriods>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning) Warnings.Add(formatter(state, exception));
+        }
+    }
 
     private static DateTimeOffset Utc(string time) => DateTimeOffset.Parse(time + "Z", CultureInfo.InvariantCulture);
 
@@ -49,14 +71,14 @@ public class EventPeriodsTests
         var items = Substitute.For<IItemManager>();
         items.GetItem(Box).Returns(itemExists ? new ItemData { Id = Box } : null);
         var periods = new EventPeriods(Microsoft.Extensions.Options.Options.Create(new GameOptions { Periods = options }),
-            _time, NullLogger<EventPeriods>.Instance);
+            _time, _log);
         periods.Start(world, timers, items);
         return periods;
     }
 
     private void At(string utc)
     {
-        _time.SetUtcNow(Utc(utc));
+        _time.Advance(Utc(utc) - _time.GetUtcNow());
         _check();
     }
 
@@ -81,6 +103,33 @@ public class EventPeriodsTests
         At("2027-11-02 00:00:00");
         periods.Drops.Should().BeEmpty();
         _heard.Should().HaveCount(2).And.HaveElementAt(1, "O evento especial acabou.");
+    }
+
+    /// <summary>A clock that is set anew ends a period early: the log says so. Time that passes says nothing, however long the server had to wait</summary>
+    [Fact]
+    public void AClockThatIsSetAnew_IsSaidOnceInTheLog()
+    {
+        Start(Options("2027-10-25 00:00", "2027-11-02 00:00"));
+        void Look(TimeSpan passed, TimeSpan set)
+        {
+            _time.Advance(passed);
+            _time.Set += set;
+            _check();
+        }
+
+        List<string> Said() => _log.Warnings;
+
+        Look(TimeSpan.FromSeconds(1), TimeSpan.Zero);
+        Look(TimeSpan.FromMinutes(10), TimeSpan.Zero);
+        Look(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(59));
+        Said().Should().BeEmpty();
+
+        Look(TimeSpan.FromSeconds(1), TimeSpan.FromDays(40));
+        Said().Should().ContainSingle().Which.Should().StartWith("The clock of the server moved by 40.00:00:00");
+        Look(TimeSpan.FromSeconds(1), TimeSpan.Zero);
+        Said().Should().ContainSingle("once for each jump");
+        Look(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(-5));
+        Said().Should().HaveCount(2).And.ContainSingle(m => m.Contains("moved by -00:05:00", StringComparison.Ordinal));
     }
 
     [Fact]

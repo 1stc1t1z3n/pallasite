@@ -557,8 +557,8 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
 |`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses, or of what a level needs, is paid up to it|
 |`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience, or of a level's, in one reward of a quest from a file (a file holds 1 to 50)|
-|`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, all its payments together|
-|`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file may give, all its payments together, with what a shop pays for their items|
+|`Game:Quests:Limits:MaxExperiencePercentDaily`|`int`|`10`|`false`|`10`|The same for one round of a daily quest, or of one that is once `each time`, all its payments together. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
+|`Game:Quests:Limits:MaxYangDaily`|`uint`|`20000`|`false`|`20000`|The most yang one round of a daily quest from a file, or of one that is once `each time`, may give, all its payments together, with what a shop pays for their items. In a period shorter than a day an `each time` round has only the part of it that the period is of a day|
 |`Game:Quests:Limits:LastingBonuses`|`map of string to int`|`{}`|`false`|`{ "life": 1000, "attack_speed": 5 }`|The bonuses that scripts may give for good (`bonus life 100`), by their names in [the language](../Guides/writing-quests.md), each with the most that all the scripts of the realm give together, 1 to 100000. A bonus that is not named here is a fault and stops the start. Taking a name away later stops the start too, until the script no longer gives it|
 |`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
 |`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
@@ -641,6 +641,13 @@ Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main
 Section: `Game:Periods`
 
 Named periods with a start and an end, and the items every monster may also drop in them (see `docs/design/event-periods.md`). None by default. They begin and end while the server runs, and every player online reads a notice; changing the configuration needs a restart. A bad date or time zone, an end that is not after the start, a drop of a period or of an item that does not exist, or a chance or level range out of bounds stops the start with a line that says which.
+
+Quests may name a period too (see [A quest of a season](../Guides/writing-quests.md#a-quest-of-a-season)). What to know then:
+
+- **Leave a period that a quest names here, with its old dates**, when it is over. A quest that names a period which is not here stops the start.
+- A quest that is done once `each time` opens again when a period of its name **starts after the moment the player accepted**. Next year's dates do that, and so does a `Start` that is moved to later while the period runs: whoever had accepted before it can do the quest, and be paid, again. The server cannot tell the two apart and does not warn. Another `End` opens nothing.
+- With more than one game process, give each **the same dates** and keep the clocks of the machines synchronised. Otherwise a quest is open on one and shut on another.
+- A clock that jumps ahead ends a period early, and a quest that closes some days after it as well. The server writes a warning when its clock moves by a minute or more against the time that passed.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|

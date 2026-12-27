@@ -4,8 +4,13 @@ using Pallasite.Game.Quest.Scripts;
 namespace Pallasite.Game.Quest.Files;
 
 /// <summary>Monsters that drop an item for the player who is in the step</summary>
-internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max, bool Tradeable = false);
+internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max, bool Tradeable = false)
+{
+    /// <summary>The period of the realm's options it falls in, or null: always</summary>
+    public string? During { get; init; }
+}
 
+/// <param name="Daily">It is done again and again, in rounds: <c>daily</c> or <c>each time</c></param>
 internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string[] After, bool Daily);
 
 internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths)

@@ -404,14 +404,17 @@ public abstract class Quest : IQuest
     /// </summary>
     private protected virtual IReadOnlyList<string>? ArrowReads => null;
 
-    /// <summary>Grows with every change that may move the arrow. The states only count up, so the sum is another one after each</summary>
+    /// <summary>What the hour changes of <see cref="ArrowNpc"/>, for a quest that has <see cref="ArrowReads"/>: another number is a reason to work it out again</summary>
+    private protected virtual byte ArrowClock => 0;
+
+    /// <summary>Another one after every change that may move the arrow. The states only count up, so the sum is another one after each</summary>
     private long ArrowChanges(PlayerEntity player)
     {
         if (ArrowReads is not { } ids) return player.QuestChanges;
         _arrowReads ??= new Quest?[ids.Count];
         long sum = State.Changes;
         for (var i = 0; i < _arrowReads.Length; i++) sum += (_arrowReads[i] ??= QuestOf(ids[i]))?.State.Changes ?? 0;
-        return sum << 2 | (byte)((byte)player.Player.SkillGroup & 3); // the path is no state of a quest, and both the start and a step ask for it
+        return (sum << 8 | ArrowClock) << 2 | (byte)((byte)player.Player.SkillGroup & 3); // the path is no state of a quest, and both the start and a step ask for it
     }
 
     /// <summary>How far inside the view the person must come before the arrow changes over from the place to him: a player at the edge does not flip it every second</summary>
@@ -466,8 +469,14 @@ public abstract class Quest : IQuest
     /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
     internal void TickArrow()
     {
+        SecondPassed();
         if (CountsWhatIsCarried || PanelMoved()) SendLetter(); // the counter follows the bag: nothing tells the quest that an item came or went
         else SendArrow();
+    }
+
+    /// <summary>Once a second while he plays: what ends by the clock</summary>
+    private protected virtual void SecondPassed()
+    {
     }
 
     /// <summary>A line of the panel that follows the clock says something else than the last time this was asked</summary>

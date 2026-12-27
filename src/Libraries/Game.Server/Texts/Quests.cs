@@ -35,6 +35,10 @@ public static partial class Texts
             "Isto já não está disponível para ti.",
             "This is no longer available to you.");
 
+        public static readonly Text SeasonOver = new("quests.season-over",
+            "O tempo desta missão acabou: {0}. O que juntaste continua contigo.",
+            "The time of this quest is over: {0}. What you gathered stays with you.");
+
         public static readonly Text Full = new("quests.full",
             "Não tens espaço para o que te quero dar.",
             "You have no room for what I want to give you.");

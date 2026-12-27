@@ -24,6 +24,7 @@ internal sealed class EventPeriods : IEventPeriods
     private readonly TimeProvider _time;
     private readonly ILogger<EventPeriods> _logger;
     private IWorld? _world;
+    private (DateTimeOffset Now, long At)? _checked;
 
     public EventPeriods(IOptions<GameOptions> options, TimeProvider time, ILogger<EventPeriods> logger)
     {
@@ -69,9 +70,19 @@ internal sealed class EventPeriods : IEventPeriods
         Check();
     }
 
+    /// <summary>A clock that is set anew begins or ends a period early, and nothing else would say why</summary>
+    private void WatchClock(DateTimeOffset now)
+    {
+        var at = _time.GetTimestamp();
+        if (_checked is var (last, then) && now - last - _time.GetElapsedTime(then, at) is var jump && jump.Duration() >= TimeSpan.FromMinutes(1))
+            _logger.LogWarning("The clock of the server moved by {Jump}, to {Now}: a period may have begun or ended by it", jump, now);
+        _checked = (now, at);
+    }
+
     private void Check()
     {
         var now = _time.GetUtcNow();
+        WatchClock(now);
         var changed = false;
         foreach (var (name, (start, end)) in _periods)
         {
