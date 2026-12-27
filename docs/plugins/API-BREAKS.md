@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Questions to the player: `InternalQuest.AskAsync` has a plain no, and returns `QuestionAnswer?`
+
+Breaking for code that calls it (the class is public in `Pallasite.Game.Quest`, outside `CorePluginAPI`). `InternalQuest.AskAsync(lines, params string[] options)` returned `byte?`, the index of the chosen option. It is now `Task<QuestionAnswer?> AskAsync(IEnumerable<string> lines, string yes, string no, string? never = null)`. The new enum `QuestionAnswer` is `Yes`, `No` or `Never`. The server shows `yes`, then `never` if given, then `no`: the plain no is the last option, which is the one the client answers on Esc. The result is still null if `CloseAsk` cancelled the question. A caller that compared the index with 0 compares with `QuestionAnswer.Yes`.
+
 ## Items lost at death: `MoveReason.DroppedAtDeath`, `EAntiFlags.PK_DROP`, `EItemType.QUEST`
 
 New enum members only; no plugin has to change. `MoveReason.DroppedAtDeath` (41) is the operation of the items a negative rank loses at a death, and yang or items under it are only moved,
