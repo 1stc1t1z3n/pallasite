@@ -131,6 +131,20 @@ internal sealed class QuestDefinition
     /// <summary>The monsters that any kill step asks for (the first test of a kill event)</summary>
     public required HashSet<uint> KillIds { get; init; }
 
+    /// <summary>The quest is a script (<c>&lt;id&gt;.quest</c>): this runs, and the rest of the definition is what the checks and the other quests need to know of it</summary>
+    public Scripts.ScriptDefinition? Script { get; init; }
+
+    /// <summary>For a script: where in the file the things are that <see cref="QuestDefinitionChecks"/> names by a pointer</summary>
+    public IReadOnlyDictionary<string, string>? Places { get; init; }
+
+    /// <summary>The place of a fault as the author of the file knows it: the pointer itself, or the line and column of a script</summary>
+    public string PlaceOf(string pointer)
+    {
+        if (Places is null) return pointer;
+        for (var at = pointer; at.Length > 0; at = at[..at.LastIndexOf('/')]) if (Places.TryGetValue(at, out var place)) return place;
+        return "";
+    }
+
     public StepDef? StepNamed(string name)
     {
         foreach (var step in Steps) if (step.Id == name) return step;

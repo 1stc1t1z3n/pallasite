@@ -109,6 +109,46 @@ public sealed class QuestCheckTests : IDisposable
         code.Should().Be(0, "it is a warning");
     }
 
+    /// <summary>A payment is paid once by its name: under a new name it would be paid again to whoever had it</summary>
+    [Fact]
+    public async Task AScriptThatDropsAPaymentOfTheShippedOne_IsAWarning()
+    {
+        const string Pays = "            pay toll {\n                yang 5\n            }\n";
+        var shipped = Path.Combine(_folder, "shipped");
+        Directory.CreateDirectory(shipped);
+        var ours = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal);
+        var finish = ours[ours.IndexOf("            finish {", StringComparison.Ordinal)..];
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Text.Should().Contain("the payment saved as 'paid_toll'");
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays.Replace("toll", "toll saved as old_mark", StringComparison.Ordinal) + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Text.Should().Contain("write 'pay new_name was saved as old_mark {'");
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate was saved as old_mark", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Should().Be((0, ""));
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate was toll", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Should().Be((0, ""));
+    }
+
+    /// <summary>The key of a text with no name is its place in the file: one line more above it and the words of a realm would be said by another line</summary>
+    [Fact]
+    public async Task ATextWithNoKey_IsNotReplacedByTheTextsFile()
+    {
+        var script = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal).Replace("    back to boss", "    goal talk boss \"Falar\" | \"Talk\"\n    back to boss", StringComparison.Ordinal);
+        Write("q_script.quest", script);
+        Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." }, "w.step": { "pt": "Cão", "en": "Dog" }, "run.2.step": { "pt": "Fala", "en": "Speak" }, "l21.13": { "pt": "Outra.", "en": "Another." } }""");
+
+        var (code, text) = await CommandAsync("--check-quests", _folder, "--text");
+
+        code.Should().Be(1);
+        text.Should().Contain("'l21.13'").And.NotContain("'go'").And.NotContain("'w.step'").And.NotContain("'run.2.step'");
+        text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().ContainSingle();
+        Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_script.quest", System.Text.Encoding.UTF8.GetBytes(script), new Pallasite.Game.Content.ContentReport())!.Script!.Texts.Keys
+            .Should().Contain(["w.step", "run.2.step"], "a goal and a talk have names, so their texts are replaced");
+    }
+
     [Fact]
     public async Task TheShippedQuests_PassTheCheck()
     {
@@ -140,5 +180,61 @@ public sealed class QuestCheckTests : IDisposable
         var (_, faults) = await RunAsync(_folder);
 
         faults.EnumerateArray().Select(f => (f.GetProperty("code").GetString(), f.GetProperty("pointer").GetString())).Should().Contain(("bad_value", "/reward/serverFlag"));
+    }
+
+    private const string Script = """
+        // Two hunts and a prize that this realm does not allow.
+        quest q_script "Uma" | "One"
+
+        npc boss = 20355
+        monster dog = 106
+
+        start {
+            from boss
+            level 5
+            offer {
+                boss: @go "Vai." | "Go."
+            }
+        }
+
+        step run {
+            goal w: kill 5 dog "Cães" | "Dogs"
+            back to boss "Volta" | "Back"
+
+            on talk boss {
+                if done {
+                    finish {
+                        yang 999999999
+                    }
+                }
+            }
+        }
+
+        """;
+
+    private static async Task<(int? Code, string Text)> CommandAsync(params string[] args)
+    {
+        using var output = new StringWriter();
+        var code = await QuestCheck.RunAsync(args, output, TestContext.Current.CancellationToken);
+        return (code, output.ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task AScript_IsCheckedTidiedAndTold()
+    {
+        Write("q_script.quest", Script.ReplaceLineEndings("\n"));
+        Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." } }""");
+
+        var (code, text) = await CommandAsync("--check-quests", _folder, "--text");
+        code.Should().Be(1);
+        text.Should().StartWith("q_script.quest, line 21, column 13: The reward gives 999999999 yang");
+
+        (await CommandAsync("--format-quests", _folder, "--verify")).Should().Be((0, ""));
+        Write("q_script.quest", Script.ReplaceLineEndings("\n").Replace("    level 5", "  level   5", StringComparison.Ordinal));
+        (await CommandAsync("--format-quests", _folder, "--verify")).Code.Should().Be(1);
+        (await CommandAsync("--format-quests", _folder)).Should().Be((0, "q_script.quest: written\n"));
+        (await File.ReadAllTextAsync(Path.Combine(_folder, "q_script.quest"), TestContext.Current.CancellationToken)).Should().Be(Script.ReplaceLineEndings("\n"));
+
+        (await CommandAsync("--describe-quests", _folder, "--language", "pt")).Text.Should().Be("Uma (q_script)\n  Quem: boss (20355), nível 5+\n  run: matar 5 dog (106). Depois voltar a boss (20355)\n  Prémio: 999999999 yang\n\n");
     }
 }

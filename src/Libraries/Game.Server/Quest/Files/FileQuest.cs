@@ -169,6 +169,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     /// The arrow, with no word in the file: over the giver while the quest is offered to this player, over the person who takes the step in once all of it is done
     /// (the way back is then the last line of the panel); nothing while the step still counts
     /// </summary>
+    private protected override IReadOnlyList<string> ArrowReads => definition.Start.After;
+
     protected override uint? ArrowNpc
     {
         get

@@ -83,7 +83,9 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             try
             {
                 quest = registered.Definition is { } definition
-                    ? new FileQuest(state, player, definition)
+                    ? definition.Script is { } script
+                        ? new Scripts.ScriptQuest(state, player, script) { Complain = what => _logger.LogError("Quest {Id}, {What}", script.Id, what) }
+                        : new FileQuest(state, player, definition)
                     : (Quest)ActivatorUtilities.CreateInstance(_serviceProvider, registered.Type!, state, player);
             }
             catch (Exception e)
@@ -226,10 +228,15 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
                     id, player, left);
             }
 
-            // a state the definition does not know (a step the realm's file dropped): logged once per quest and name, the player is left as he is
-            if (registered.Definition is { } known && state.Name is not ("" or "done" or "rest") && known.StepNamed(state.Name) is null && _unknown.TryAdd($"{id}/{state.Name}", true))
+            if (registered.Definition?.Script is { } script) Rename(state, script);
+
+            // a state the definition does not know (a step the realm's file dropped): logged once per quest and name. A script begins again for him; with a file he is left as he is
+            if (registered.Definition is { } known && state.Name is not ("" or "done" or "rest") && known.StepNamed(state.Name) is null)
             {
-                _logger.LogWarning("Quest {Id} of {Player}: the saved state '{State}' is not a step of {Source}; the quest does nothing for him until the file knows it again", id, player, state.Name, known.Source);
+                if (_unknown.TryAdd($"{id}/{state.Name}", true))
+                    _logger.LogWarning("Quest {Id} of {Player}: the saved state '{State}' is not a step of {Source}; {Then}", id, player, state.Name, known.Source,
+                        known.Script is null ? "the quest does nothing for him until the file knows it again" : "it is offered to him again from the start, and what was paid to him is not paid again. If the step has a new name, write 'step new_name was old_name' in the script");
+                if (known.Script is { } dropped) BeginAgain(state, dropped);
             }
         }
 
@@ -248,6 +255,21 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
         {
             entity.SaveQuestState(state.ToData(replaces));
         }
+    }
+
+    /// <summary>
+    /// As if he had not begun, but for the marks of what was paid. In memory only, until the quest changes for him: if the script is put right before that, he is
+    /// back in his step
+    /// </summary>
+    private static void BeginAgain(QuestState state, Scripts.ScriptDefinition script) =>
+        state.TryTransition(state.Name, "", [.. state.Flags.Keys.Where(f => !f.StartsWith("paid_", StringComparison.Ordinal) && !script.Pays.Any(p => p.Mark == f)).Select(f => (f, 0))]);
+
+    /// <summary>What a script says was called something else (<c>was</c>) is read under the old name and saved, at the first change, under the new one</summary>
+    private static void Rename(QuestState state, Scripts.ScriptDefinition script)
+    {
+        var flags = script.FlagWas.Where(w => state.GetFlag(w.Key) != 0 && !state.HasFlag(w.Value)).SelectMany(w => new[] { (w.Key, 0), (w.Value, state.GetFlag(w.Key)) }).ToArray();
+        var name = script.StepWas.GetValueOrDefault(state.Name) ?? state.Name;
+        if (flags.Length > 0 || name != state.Name) state.TryTransition(state.Name, name, flags);
     }
 
     public void RegisterQuest(Type questType)

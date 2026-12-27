@@ -1,0 +1,296 @@
+using Pallasite.Networking;
+using Pallasite.Game.Content;
+
+namespace Pallasite.Game.Quest.Scripts;
+
+internal sealed partial class ScriptCompiler
+{
+    /// <summary>Where a text is shown: it has room for so many letters there</summary>
+    private enum TextUse { Line, Title, Counter, Option, Step }
+
+    private static (int Max, string What, string Suffix) RoomOf(TextUse use) => use switch
+    {
+        TextUse.Title => (QuestTexts.TitleMax, "A title", ""),
+        TextUse.Counter => (QuestTexts.CounterMax, "A counter", ""),
+        TextUse.Option => (QuestTexts.OptionMax, "An option", ".option"),
+        TextUse.Step => (QuestTexts.StepMax, "A line of the panel", ".step"),
+        _ => (QuestTexts.LineMax, "A line of a talk", ""),
+    };
+
+    private readonly Dictionary<string, TextPair> _texts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Token> _keyAt = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _keysOnly = new(StringComparer.Ordinal); // keys the script names and the texts file must have
+    private readonly Dictionary<string, (ScriptText Text, Token At)> _named = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (int Pt, int En)> _length = new(StringComparer.Ordinal); // as shown, at the most
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^l\d+\.\d+(\.[a-z]+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex PositionKey();
+
+    /// <summary>
+    /// The key of a text that has no name is its line and column, so it changes with the next line somebody writes above it: nothing outside the script may use it.
+    /// <c>@key</c> is a name, and so are the title, the counter, a letter, a goal and a <c>text</c>
+    /// </summary>
+    internal static bool IsPositionKey(string key) => PositionKey().IsMatch(key);
+
+    private ScriptText Speech(Words w) => Text(w, TextUse.Line);
+
+    /// <summary>The text of a goal or of the way back: it names nothing that changes, and its key ends in <c>.step</c></summary>
+    private string StepText(Words w, string? key = null)
+    {
+        var at = w.Peek;
+        var text = Text(w, TextUse.Step, key);
+        w.End();
+        if (text.Args.Length > 0 || text.ByClass is not null) throw new ScriptFault(at, ContentCodes.BadValue, "a line of the panel cannot hold a variable: the panel shows the count itself.");
+        if (!text.Key.EndsWith(".step", StringComparison.Ordinal)) throw new ScriptFault(at, "bad_name", "the key of a line of the panel ends in '.step'.");
+        return text.Key;
+    }
+
+    /// <summary>A text whose key the server knows (the title, the counter, the letter of a step)</summary>
+    private void FixedText(Words w, string key, TextUse use)
+    {
+        var at = w.Peek;
+        if (at is { Kind: TokenKind.Key }) throw new ScriptFault(at, "bad_name", $"this text has its key already: '{key}'.");
+        var text = Text(w, use, key);
+        w.End();
+        if (text.Key != key || text.Args.Length > 0) throw new ScriptFault(at, ContentCodes.BadValue, "write the text itself here, with no variable.");
+    }
+
+    private TextPair TitleOf(Words w)
+    {
+        FixedText(w, "title", TextUse.Title);
+        return _texts["title"];
+    }
+
+    /// <summary><c>text wait = "..." | "..."</c>, <c>text first = by class { warrior "..." | "..." }</c></summary>
+    private void NamedText(Words w, Node node)
+    {
+        var name = NewName(w, "the text");
+        w.Need("=");
+        if (!w.Take("by"))
+        {
+            NoBlock(node);
+            _named[name.Text] = (Text(w, TextUse.Line, name.Text), name);
+            w.End();
+            return;
+        }
+
+        var what = w.Next("'class'");
+        if (!what.Is("class")) throw new ScriptFault(what, "not_built", "a text can be 'by class' only, for now.");
+        w.End();
+        var each = new ScriptText?[ClassNames.Length];
+        foreach (var line in Block(node))
+        {
+            var words = new Words(line.Head);
+            var of = words.Of(TokenKind.Word, "a class");
+            var index = Array.IndexOf(ClassNames, of.Text);
+            if (index < 0) throw Unknown(of, ClassNames, $"there is no class '{of.Text}'. There are {string.Join(", ", ClassNames)}.");
+            if (each[index] is not null) throw new ScriptFault(of, ContentCodes.DuplicateName, $"'{of.Text}' is there twice.");
+            each[index] = Text(words, TextUse.Line, $"{name.Text}.{of.Text}");
+            words.End();
+        }
+
+        if (Array.IndexOf(each, null) is var missing and >= 0) throw new ScriptFault(name, ContentCodes.MissingField, $"'{name.Text}' has no text for {ClassNames[missing]}. Every class must be there.");
+        _named[name.Text] = (new ScriptText(name.Text, [], each!), name);
+    }
+
+    /// <summary>A text where one is wanted: <c>"pt" | "en"</c>, with its key before it or not, a key alone, or the name of a text</summary>
+    private ScriptText Text(Words w, TextUse use, string? key = null)
+    {
+        var first = w.Next("a text (\"português\" | \"english\")");
+        if (first.Kind == TokenKind.Word)
+        {
+            if (!_named.TryGetValue(first.Text, out var named))
+            {
+                throw Unknown(first, _named.Keys, _names.ContainsKey(first.Text) ? $"'{first.Text}' is not a text." : $"there is no text called '{first.Text}' in this quest.");
+            }
+
+            Room(named.Text, use, first);
+            return named.Text;
+        }
+
+        var given = first.Kind == TokenKind.Key ? first : null;
+        if (given is not null)
+        {
+            if (IsPositionKey(given.Text)) throw new ScriptFault(given, "bad_name", "keys such as 'l12.5' are the ones the server gives to the texts that have none.");
+            if (given.Text.Length > QuestTexts.KeyMax) throw new ScriptFault(given, "bad_name", $"a key has {QuestTexts.KeyMax} letters at most.");
+            if (w.Peek?.Kind != TokenKind.Text)
+            {
+                if (!_texts.ContainsKey(given.Text)) _keysOnly.Add(given.Text); // the texts file of the quest has it: checked when both are there
+                return new ScriptText(given.Text, []);
+            }
+
+            first = w.Next("the text");
+        }
+
+        if (first.Kind != TokenKind.Text) throw new ScriptFault(first, "syntax", "a text should stand here: \"português\" | \"english\".");
+        if (w.Peek?.Is("|") != true) throw new ScriptFault(first, "syntax", "the English text is missing: \"português\" | \"english\".");
+        w.Need("|");
+        var second = w.Of(TokenKind.Text, "the English text");
+        return Pair(first, second, given?.Text ?? key ?? $"l{first.Line}.{first.Column}{RoomOf(use).Suffix}", use);
+    }
+
+    private ScriptText Pair(Token pt, Token en, string key, TextUse use)
+    {
+        if (pt.Scope is not null) Spend(8 + (pt.Text.Length + en.Text.Length) / 4, pt); // a text in a piece may hold another, and that one another
+        var args = new List<(string Name, ScriptArg Arg)>();
+        var (ptTemplate, ptNames) = Template(pt, args);
+        var (enTemplate, enNames) = Template(en, args);
+        foreach (var name in ptNames.Except(enNames)) throw new ScriptFault(en, ContentCodes.BadValue, $"the English text does not have '{{{name}}}', which the Portuguese one has.");
+        foreach (var name in enNames.Except(ptNames)) throw new ScriptFault(pt, ContentCodes.BadValue, $"the Portuguese text does not have '{{{name}}}', which the English one has.");
+        var text = new ScriptText(key, [.. args.Select(a => a.Arg)]);
+        var pair = new TextPair(ptTemplate, enTemplate);
+        if (_texts.TryGetValue(key, out var there) && there != pair) throw new ScriptFault(pt, ContentCodes.DuplicateName, $"the key '{key}' is already another text's, on line {_keyAt[key].Line}.");
+        _texts[key] = pair;
+        _keyAt[key] = pt;
+        _length[key] = (Shown(pt, ptTemplate, "Portuguese", text.Args, 0), Shown(en, enTemplate, "English", text.Args, 1));
+        Room(text, use, pt, en);
+        return text;
+    }
+
+    /// <summary>The text must fit where it is shown; the fault stands where the text is written, or where it is used when it has a name</summary>
+    private void Room(ScriptText text, TextUse use, Token pt, Token? en = null)
+    {
+        var (max, what, _) = RoomOf(use);
+        foreach (var one in text.ByClass ?? [text])
+        {
+            var (p, e) = _length.GetValueOrDefault(one.Key);
+            if (p > max) Fault(pt, "text_too_long", $"the Portuguese text is {p} letters long. {what} has room for {max}.");
+            if (e > max) Fault(en ?? pt, "text_too_long", $"the English text is {e} letters long. {what} has room for {max}.");
+        }
+    }
+
+    /// <summary>How many letters it shows, at the most, after what no text may hold was refused</summary>
+    private int Shown(Token at, string template, string language, ScriptArg[] args, int side)
+    {
+        if (string.IsNullOrWhiteSpace(template)) throw new ScriptFault(at, ContentCodes.MissingField, $"the {language} text is empty.");
+        var errors = new List<string>();
+        if (QuestMarks.Parse(template, errors) is not { } pieces) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text: {errors[0]}");
+        var shown = QuestMarks.RenderPlain(pieces, NoNames.One, []);
+        if (shown.IndexOfAny(['[', ']', ';', '|']) >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text has one of [ ] ; | which the client cannot show.");
+        if (QuestTexts.NamesACommand(shown)) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text names a command. A player does everything through the interface.");
+        if (SerializerExtensions.FirstUnwritable(shown) is var bad and >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text has the sign '{shown[bad]}', which the client cannot show.");
+        var length = QuestMarks.ShownLength(pieces, new Dictionary<MarkKind, int>());
+        foreach (var piece in pieces)
+        {
+            // a number counts as 3 letters, another text as what it is
+            if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var i && i < args.Length && args[i].Text is { } inner)
+                length += (inner.ByClass ?? [inner]).Max(t => side == 0 ? _length.GetValueOrDefault(t.Key).Pt : _length.GetValueOrDefault(t.Key).En) - 3;
+        }
+
+        return length;
+    }
+
+    private sealed class NoNames : IMarkNames
+    {
+        public static readonly NoNames One = new();
+
+        public string? NameOf(MarkKind kind, string arg) => null;
+
+        public uint IdOf(MarkKind kind, string arg) => 0;
+    }
+
+    /// <summary>
+    /// The text as the server keeps it: the names of the script in its marks become numbers (<c>{item:claw}</c> is <c>{item:30028}</c>), and what changes becomes
+    /// <c>{0}</c>, <c>{1}</c>... of <paramref name="args"/>
+    /// </summary>
+    private (string Template, HashSet<string> Names) Template(Token token, List<(string Name, ScriptArg Arg)> args)
+    {
+        var text = token.Text;
+        var into = new System.Text.StringBuilder(text.Length);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '{' || i + 1 < text.Length && text[i + 1] == '{')
+            {
+                into.Append(text[i]);
+                if (text[i] == '{') into.Append(text[++i]);
+                continue;
+            }
+
+            var close = text.IndexOf('}', i);
+            if (close < 0) throw new ScriptFault(token, ContentCodes.BadValue, "a '{' of the text is never closed.");
+            var body = text[(i + 1)..close];
+            var at = token with { Column = token.Column + 1 + i, Text = body };
+            i = close;
+            if (body is "|" or "*" or "p")
+            {
+                into.Append('{').Append(body).Append('}');
+                continue;
+            }
+
+            var colon = body.IndexOf(':', StringComparison.Ordinal);
+            if (colon < 0)
+            {
+                Place(body, ArgOf(at, body, token.Scope));
+                continue;
+            }
+
+            var (kind, rest) = (body[..colon], body[(colon + 1)..]);
+            var bar = rest.IndexOf('|', StringComparison.Ordinal);
+            var (name, words) = bar < 0 ? (rest, "") : (rest[..bar], rest[bar..]);
+            var word = at with { Text = name, Kind = TokenKind.Word };
+            switch (kind)
+            {
+                case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")}{words}}}"); break;
+                case "monster": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{monster:{Known(_monsters, word, "monster")[0]}{words}}}"); break;
+                case "npc":
+                    Known(_npcs, word, "person");
+                    if (words.Length < 2) throw new ScriptFault(at, ContentCodes.BadValue, $"say how the person is called: {{npc:{name}|Capitão}}.");
+                    into.Append('{').Append(body).Append('}');
+                    break;
+                case "key": into.Append('{').Append(body).Append('}'); break;
+                case "count": into.Append(Known(_goals, word, "goal").Goal.Count); break;
+                case "left":
+                    var (_, goal) = Known(_goals, word, "goal");
+                    Place(body, new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null));
+                    break;
+                default: throw new ScriptFault(at, "unknown_name", $"'{{{kind}:...}}' is not a mark. There are item, monster, npc, key, count and left.");
+            }
+        }
+
+        return (into.ToString(), names);
+
+        void Place(string name, ScriptArg arg)
+        {
+            var index = args.FindIndex(a => a.Name == name);
+            if (index < 0)
+            {
+                index = args.Count;
+                args.Add((name, arg));
+            }
+
+            names.Add(name);
+            into.Append('{').Append(index).Append('}');
+        }
+    }
+
+    /// <summary><c>{name}</c> of a text: what a piece was given under that name, a variable, the count of a goal, or a text</summary>
+    private ScriptArg ArgOf(Token at, string name, ScriptScope? scope)
+    {
+        if (scope?.Given.TryGetValue(name, out var given) == true)
+        {
+            // worked out once for the call, however often its texts say it: four texts in each of four texts, eight deep, are 65 thousand otherwise
+            return scope.Known.TryGetValue(name, out var known) ? known : scope.Known[name] = Worked(given);
+        }
+
+        ScriptArg Worked(List<Token> given)
+        {
+            if (given is [{ Kind: TokenKind.Number } number]) return int.TryParse(number.Text, out var n) ? new ScriptArg((_, _) => n, null) : throw new ScriptFault(at, ContentCodes.OverLimit, "this number is too big.");
+            if (given is [{ Kind: TokenKind.Word } word]) return ArgOf(word, word.Text, null);
+            var words = new Words(given);
+            var text = Text(words, TextUse.Option);
+            words.End();
+            return new ScriptArg(null, text);
+        }
+
+        if (_named.TryGetValue(name, out var named)) return new ScriptArg(null, named.Text);
+        if (_saved.TryGetValue(name, out var variable))
+        {
+            if (variable.Words is not null) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is not a number. Say it with 'if {name} ...' and a line for each.");
+            return new ScriptArg((q, run) => run?.Get(name) ?? q.State.GetFlag(name), null);
+        }
+
+        if (_goals.TryGetValue(name, out var goal)) return new ScriptArg((q, run) => run?.Get(goal.Goal.Flag!) ?? q.State.GetFlag(goal.Goal.Flag!), null);
+        throw Unknown(at with { Text = name }, _named.Keys.Concat(_saved.Keys).Concat(_goals.Keys), $"'{{{ContentText.Clean(name, 24)}}}': there is no text, variable or goal with this name.");
+    }
+}

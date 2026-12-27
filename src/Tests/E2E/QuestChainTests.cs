@@ -54,13 +54,16 @@ public sealed class QuestChainTests
         Npcs = [Captain, Guard, Store, Armor, OldWoman, Smith],
         Copies = [Wolf, 172, AlphaWolf, BlueWolf, GreyWolf, GreyAlpha, Stone],
         // every shipped quest of the first chain as the folder has it: a class has its text file only, a file has its own too
-        QuestTexts = Directory.GetFiles(ContentRoot(), "sino_0*.json")
+        QuestTexts = Directory.GetFiles(ContentRoot(), "sino_0*")
             .ToDictionary(f => "shipped/" + Path.GetFileName(f), f => File.ReadAllText(f, Encoding.UTF8)),
         GameSettings = o => o.Quests.RefuseBadTexts = true,
     };
 
     private static string TitleOf(string quest)
     {
+        var script = Path.Combine(ContentRoot(), quest + ".quest");
+        if (File.Exists(script)) // quest sino_03 "Os Dois Caminhos" | "The Two Paths"
+            return File.ReadLines(script, Encoding.UTF8).First(l => l.StartsWith("quest ", StringComparison.Ordinal)).Split('"')[1];
         using var texts = JsonDocument.Parse(File.ReadAllText(Path.Combine(ContentRoot(), quest + ".json"), Encoding.UTF8));
         return texts.RootElement.GetProperty("title").GetProperty("pt").GetString()!;
     }
