@@ -10,7 +10,9 @@ using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest.Files;
+using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest.Scripts;
@@ -53,7 +55,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     public override void Init()
     {
         if (script.Repeats && State.Name is "done" or "rest") State.SetName(""); // it ended before the script said 'repeats'
-        foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Append(script.From).Distinct(StringComparer.Ordinal))
+        foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Concat(script.Uses.Length > 0 ? [] : [script.From]).Distinct(StringComparer.Ordinal))
             foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name));
 
         var goals = script.Steps.SelectMany(s => s.Goals).ToArray();
@@ -276,7 +278,21 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return !asked;
     }
 
-    protected override bool CountsWhatIsCarried => Step is { } step && (step.Notes.Count > 0 || step.Goals.Exists(g => g.Kind == GoalKind.Bring)); // a note comes and goes with the clock
+    protected override bool CountsWhatIsCarried => Step is { } step && step.Goals.Exists(g => g.Kind == GoalKind.Bring);
+
+    private long _notes; // what the notes last showed
+
+    /// <summary>A note comes, goes and counts down with the clock: the panel is built again only when one of them says something else</summary>
+    private protected override bool PanelMoved()
+    {
+        if (Step is not { Notes.Count: > 0 } step) return false;
+        long shows = State.Changes;
+        foreach (var note in step.Notes)
+            shows = shows * 1_000_003 + (note.When(this, null) == 0 ? -1 : note.Text.Args is not [var arg] ? 0 : arg.Until is { } moment ? Minutes(AboutSeconds((long)moment(this, null) - Now)) : arg.Number?.Invoke(this, null) ?? 0);
+        if (shows == _notes) return false;
+        _notes = shows;
+        return true;
+    }
 
     private Task RaisedAsync()
     {
@@ -346,7 +362,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         get
         {
-            if (State.Name.Length == 0) return !script.Repeats && Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
+            if (State.Name.Length == 0) return !script.Repeats && script.Uses.Length == 0 && Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
             if (Step is not { } step) return null;
             foreach (var goal in step.Goals)
             {
@@ -506,6 +522,100 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return true;
     }
 
+    // ---- the use of an item
+
+    /// <summary>What the script says of the use of this item, if anything</summary>
+    internal ScriptUse? UseOf(uint item)
+    {
+        foreach (var use in script.Uses) if (use.Item == item) return use;
+        return null;
+    }
+
+    /// <summary>What the script does when he uses this stack (<c>on use</c>). The dialog waits for his answers, so nobody waits for the task</summary>
+    internal async Task UseAsync(ItemInstance item)
+    {
+        if (Player.CurrentQuest is not null || UseOf(item.ItemId) is not { Acts: var acts }) return;
+        var run = new ScriptRun(this, "") { Used = item };
+        try
+        {
+            await DoAsync(run, acts);
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        {
+            Done(silent: true); // the client's dialog closes; the refusal itself is logged by who started this
+            throw;
+        }
+
+        var silent = run.Page.Count == 0;
+        Show(run, more: false);
+        Done(silent);
+    }
+
+    internal int Alignment => Player is PlayerEntity p ? GrandMasterTraining.AlignmentOf(p) : 0;
+
+    internal bool TrainingReady => Player is PlayerEntity p && GrandMasterTraining.Ready(p);
+
+    /// <summary>The grade of the chosen skill as it is now; 0 when none was chosen</summary>
+    internal int GradeOf(ScriptRun? run) => run?.Skill is { } chosen && Player.Skills[chosen.Skill] is { } skill ? GrandMasterTraining.GradeOf(skill.Level) : 0;
+
+    /// <summary>The skills he can train, and a way out that is always the last. A no ends the event</summary>
+    private async Task<Flow> ChooseSkillAsync(ScriptRun run, ChooseSkillAct choose)
+    {
+        var skills = Player is PlayerEntity { Skills: PlayerSkills known } ? known.GrandMasterSkills() : [];
+        if (skills.Count == 0)
+        {
+            if (choose.Otherwise is { } none) await DoAsync(run, none);
+            return Flow.End;
+        }
+
+        if (!await SayAsync(run, choose.Question))
+        {
+            await BusyAsync(run);
+            return Flow.End;
+        }
+
+        Show(run, more: false);
+        var answer = await ChoiceAsync(false, [.. skills.Select(GrandMasterTraining.NameOf), Say(Texts.Quests.Cancel)]);
+        run.Acts = 0;
+        if (answer >= skills.Count) return Flow.End;
+        if (!StillThere(run) || Player.Skills[skills[answer]] is null)
+        {
+            await BusyAsync(run);
+            return Flow.End;
+        }
+
+        run.Skill = GrandMasterTraining.Choose((PlayerEntity)Player, skills[answer]);
+        return Flow.On;
+    }
+
+    private async Task<Flow> InputAsync(ScriptRun run, InputAct input)
+    {
+        if (!Save(run)) return Flow.End;
+        Show(run, more: false);
+        var typed = await InputAsync();
+        run.Acts = 0;
+        if (!input.Is(typed))
+        {
+            if (input.Otherwise is { } otherwise) await DoAsync(run, otherwise);
+            return Flow.End;
+        }
+
+        if (StillThere(run)) return Flow.On;
+        await BusyAsync(run);
+        return Flow.End;
+    }
+
+    /// <summary>The engine's training of a grand master skill (<see cref="GrandMasterTraining"/>): once for each use, with the stack he used</summary>
+    private async Task<Flow> TrainSkillAsync(ScriptRun run, TrainSkillAct train)
+    {
+        if (run is { Skill: { } chosen, Used: { } stone, Trained: null } && Player is PlayerEntity p && StillThere(run)) run.Trained = await GrandMasterTraining.TrainAsync(p, stone, chosen);
+        else run.Trained = null;
+        if (run.Trained is not null) return Flow.On;
+        if (train.Otherwise is { } otherwise) await DoAsync(run, otherwise);
+        else await BusyAsync(run);
+        return Flow.End;
+    }
+
     private async Task OfferAsync(ScriptRun run)
     {
         if (Player.Player.Level < script.MinLevel)
@@ -606,7 +716,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// What an answer took time to change, looked at again before anything else happens: he is alive and not on his way out, near the person, in the same step.
     /// At the end of the quest only words are left, and they need nothing
     /// </summary>
-    private bool StillThere(ScriptRun run) =>
+    private bool StillThere(ScriptRun run) => run.Used is { } used ? Player is PlayerEntity { CanReceiveReward: true } user && GrandMasterTraining.Usable(user, used) :
         State.Name == run.At && (run.Shows == QuestPageState.Ready || Player is PlayerEntity { CanReceiveReward: true } p && p.Map?.GetEntity(TalkingTo) is { } npc && p.IsNear(npc));
 
     private async Task BusyAsync(ScriptRun run)
@@ -635,6 +745,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
                 { Number: { } number, Words: { } words } => number(this, run) == 1 ? words.One : words.Many,
                 { Number: { } number } => number(this, run),
                 { Item: { } each } => NameOf(MarkKind.Item, Mine(each)),
+                { Skill: true } => run?.Skill is { } chosen ? GrandMasterTraining.NameOf(chosen.Skill) : "",
                 { Until: { } moment } => Lasting((long)moment(this, run) - Now),
                 { Levels: { } levels } => Hunted(levels, run, language),
                 var a => ReadIn(language, a.Text!, run),
@@ -756,6 +867,15 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
                 case ChooseAct choose:
                     if (await ChooseAsync(run, choose) is var chosen and not Flow.On) return chosen;
                     break;
+                case InputAct input:
+                    if (await InputAsync(run, input) == Flow.End) return Flow.End;
+                    break;
+                case ChooseSkillAct skill:
+                    if (await ChooseSkillAsync(run, skill) == Flow.End) return Flow.End;
+                    break;
+                case TrainSkillAct train:
+                    if (await TrainSkillAsync(run, train) == Flow.End) return Flow.End;
+                    break;
                 case PayAct pay:
                     if (await PayAsync(run, pay) == Flow.End) return Flow.End;
                     break;
@@ -795,12 +915,16 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>How long that is, as both languages write it, rounded up to a minute: <c>22 h</c>, <c>1 h 5 min</c>, and <c>0 min</c> when it is over</summary>
     internal static string Lasting(long seconds)
     {
-        var minutes = Math.Max(0, (seconds + 59) / 60);
+        var minutes = Minutes(seconds);
         return minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
     }
 
+    private static long Minutes(long seconds) => Math.Max(0, (seconds + 59) / 60);
+
     /// <summary>The same for the panel, which is not a clock: whole hours, rounded up, until the last one</summary>
-    private static string About(long seconds) => Lasting(seconds > 3600 ? (seconds + 3599) / 3600 * 3600 : seconds);
+    private static string About(long seconds) => Lasting(AboutSeconds(seconds));
+
+    private static long AboutSeconds(long seconds) => seconds > 3600 ? (seconds + 3599) / 3600 * 3600 : seconds;
 
     private async Task<Flow> ChooseAsync(ScriptRun run, ChooseAct choose)
     {

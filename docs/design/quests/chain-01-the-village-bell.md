@@ -34,7 +34,7 @@ The `gameplay-engineer` confirms that the spawns are in our data.
 | Vnum | Name in the client | a1 (Shinsoo) | b1 (Chunjo) | c1 (Jinno) | Role in the chain |
 |---|---|---|---|---|---|
 | 20355 | Capitão | 573, 531 | 772, 682 | 286, 639 | Gives the chain, M5, M6, end, daily |
-| 20354 | Guarda da Cidade | 605, 663 | 571, 558 | 468, 714 | M1 (already used by the `TestQuest`, which is not registered) |
+| 20354 | Guarda da Cidade | 605, 663 | 571, 558 | 468, 714 | M1 |
 | 9003 | Loja Geral | 678, 565 | 590, 689 | 383, 693 | M2 (it is also a shop) |
 | 9002 | Vendedor de Armaduras | 596, 605 | 676, 617 | 403, 586 | M2 (it is also a shop) |
 | 9006 | Idosa | 633, 622 | 588, 633 | 417, 671 | M3 |

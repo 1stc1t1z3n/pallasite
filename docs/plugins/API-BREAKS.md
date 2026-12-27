@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The Soul Stone is a script
+
+Breaking for configuration: `Game:Skills:SoulStoneId` (`SkillsOptions.SoulStoneId`) is no longer read; the start logs a warning while it is set. The item is named in `quests/shipped/soul_stone.quest`: a realm with another number copies that file to `quests/` and changes it there. The texts `quests.soul-stone-*` stand in the same file. The training itself (its cost in alignment, its chance, its wait) is still the engine's, and the grades, the reads and the wait that players have saved go on.
+
+Breaking for code: the quest classes `GrandMasterQuest`, `TestQuest` (an example) and `LevelUpQuest` (empty) and the fields `Texts.Quests.SoulStone*` are removed.
+
 ## The Biologist is a script
 
 Breaking for configuration: `biologist.json` is no longer read. Its levels stand in `quests/biologist.quest`, which the realm writes (`docs/docs/Guides/biologist.md` has a whole script and says where each field went), and the bonuses must be allowed in `Game:Quests:Limits:LastingBonuses`. The start stops while the old file is there and the realm has no such script, and logs a warning when it has both. What players have saved in the quest `biologist` goes on, bonuses included. The types under `Pallasite.Game.Biologist`, `BiologistQuest` and `Texts.Biologist` are gone. `CorePluginAPI` is untouched.

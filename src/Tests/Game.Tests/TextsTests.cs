@@ -80,7 +80,6 @@ public class TextsTests
         ("CommandManager.cs", "$\"- /{handler.Key}\"", "a command's name in /help's list"),
         ("GotoCommand.cs", "$\"- {map.Name}\"", "a map's name in /goto's list"),
         ("StateCommand.cs", "", "the original's /state dump, in its codes (LEV, HP, ATT, RESISTANCES...)"),
-        ("TestQuest.cs", "", "an example of the quest API, not registered"),
     ];
 
     /// <summary>

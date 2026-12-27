@@ -6,7 +6,7 @@ using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
-using Pallasite.Game.Quest;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -19,7 +19,7 @@ namespace Game.Tests;
 /// <summary>
 /// S1-111: the soul stone's grand master read, as the original's grand master training quest and
 /// its read rules, with the stone used up atomically (the world of these tests: the database of
-/// each provider), and the alignment it costs (GrandMasterQuest.Alignment).
+/// each provider), and the alignment it costs. The talk is the shipped script, content/quests/soul_stone.quest.
 /// </summary>
 public sealed partial class WriteBehindPropertyTests
 {
@@ -50,12 +50,15 @@ public sealed partial class WriteBehindPropertyTests
     /// the first option), then the text typed, if the dialog asks for it. An answer the dialog no longer asks for is
     /// not sent.
     /// </summary>
+    private static Task UseAsync(PlayerEntity player, ItemInstance stone) =>
+        new ScriptQuest(new QuestState(), player, QuestScriptTests.Shipped("soul_stone")).UseAsync(stone);
+
     private static Task TrainAsync(PlayerEntity player, ItemInstance stone, params byte[] answers) =>
         TrainAsync(player, stone, null, answers);
 
     private static Task TrainAsync(PlayerEntity player, ItemInstance stone, string? typed, params byte[] answers)
     {
-        var reading = new GrandMasterQuest(new QuestState(), player).UseSoulStoneAsync(stone);
+        var reading = UseAsync(player, stone);
         foreach (var answer in answers)
         {
             player.CurrentQuest?.Answer(answer);
@@ -271,7 +274,7 @@ public sealed partial class WriteBehindPropertyTests
     {
         var (player, stone) = await SoulStonesAsync(ESkillLevel.GRAND_MASTER_G1, alignment: 20000);
         player.Random = Rolls(2);
-        var reading = new GrandMasterQuest(new QuestState(), player).UseSoulStoneAsync(stone);
+        var reading = UseAsync(player, stone);
         player.CurrentQuest!.Answer(0); // the skill: costs 1000, no confirmation
         player.Player.Alignment = -10;
 
@@ -335,7 +338,7 @@ public sealed partial class WriteBehindPropertyTests
     public async Task GrandMaster_StoneGoneDuringTheDialog_NothingIsRead(DatabaseProvider provider)
     {
         var (player, stone) = await SoulStonesAsync(ESkillLevel.GRAND_MASTER_G1);
-        var reading = new GrandMasterQuest(new QuestState(), player).UseSoulStoneAsync(stone);
+        var reading = UseAsync(player, stone);
         player.CurrentQuest!.Answer(0);
         player.RemoveItem(stone);
 

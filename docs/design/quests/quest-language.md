@@ -96,7 +96,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | Word | Meaning |
 |---|---|
 | `from captain` | This person offers it |
-| `on use scroll`, `on kill wolf chance 2%`, `on login`, `on arrive mill` | Instead of a person. The offer then waits as a line of the quest page and opens when the player clicks it: no window ever opens in the middle of a fight |
+| `on use scroll` (as a start; not built: today `on use` is a whole quest without steps), `on kill wolf chance 2%`, `on login`, `on arrive mill` | Instead of a person. The offer then waits as a line of the quest page and opens when the player clicks it: no window ever opens in the middle of a fight |
 | `level 5`, `level 5 to 20`, `level 10 otherwise "..." \| "..."` | `otherwise`: what the person answers to a player under it. Without it he says nothing |
 | `class ninja, sura`, `kingdom shinsoo`, `after sino_02` | Who may have it. `after` takes several quests |
 | `if bells >= 100` | Any condition of 3.4 |
@@ -748,7 +748,7 @@ saved state names and the flags stay, or the script says `was`; a test loads eve
 | New quests of the levels 17 to 30 | JSON, not merged | those above | end of 1, or 4 | converted by the command, when their words are there |
 | `horse`: the first horse's test | a script | `limit`, `time`, `kill ... alone`, `take ... into` and `give back`, `horse level 1`, `on counted` | 9 | moved |
 | `horse_training`: levels 2 to 21 | a script; the rides and hunts are the realm's own | `repeats`, `arrive ... mounted`, `kill ... alone mounted`, a place for each kingdom, `chance`, `limit`, `time`, `on dismount or placed or logout`, `horse level next`, `was ... when` | 10 | moved |
-| The Soul Stone (grand master) | C#, no saved state | `on use item`, `choose skill`, `input`, `train skill` as one action of the engine (its cost, chance and wait stay in C#) | 9 | to move |
+| `soul_stone`: the Soul Stone (grand master) | a script, no saved state | `on use item`, `choose skill`, `input`, `train skill` as one action of the engine (its cost, chance and wait stay in C#) | 9 | moved |
 | `biologist` | a script of the realm, from the page of the guide; none is shipped | `hand`, `take`, `drop`, `chance`, `time`, `note`, `bonus`, `was ... when`, `was paid when` | 11 | moved |
 
 The words of each quest are read again in its own PR; this table is the plan, not the proof. No second quest about the skill path exists in the code: the choice itself is `sino_03`, and the window that offers it is the engine's.
@@ -771,4 +771,3 @@ before anything reads them. The start stops while `biologist.json` is there and 
 | `RidingSkillsQuest` | Two numbers of the riding skills, no talk and no task | No: it is storage, not a quest |
 | `HorseStableQuest`, the ticket, the revival and the horse's name | Services inside the class of the horse's first test | They keep the class, under the id `stable`; the test left it |
 | `InternalQuest` | The menu of a person with several quests | No: it is the engine's |
-| `TestQuest`, `LevelUpQuest` | An example that is not registered, and an empty class | Deleted in PR 7 |

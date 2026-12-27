@@ -41,6 +41,9 @@ internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
     /// <summary>A saved moment: how long it is until then is shown (<see cref="ScriptQuest.Lasting"/>)</summary>
     public ScriptValue? Until { get; init; }
 
+    /// <summary>The name of the skill he chose in this event</summary>
+    public bool Skill { get; init; }
+
     /// <summary>What stands between the braces in the script</summary>
     public string Name { get; init; } = "";
 
@@ -71,6 +74,19 @@ internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else)
 internal sealed record ChooseAct(int Line, ScriptOption[] Options) : Act(Line);
 
 internal sealed record ScriptOption(ScriptText Text, ScriptValue? When, Act[] Then);
+
+/// <summary><c>input "train"</c>: a box to write in. Another word than <paramref name="Word"/> ends the event, after <paramref name="Otherwise"/></summary>
+internal sealed record InputAct(int Line, string Word, Act[]? Otherwise) : Act(Line)
+{
+    /// <summary>Spaces and capital letters do not count</summary>
+    public bool Is(string typed) => string.Concat(typed.Where(c => !char.IsWhiteSpace(c))).Equals(string.Concat(Word.Where(c => !char.IsWhiteSpace(c))), StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary><c>choose skill "..." | "..."</c>: which of his grand master skills. With none of them the event ends after <paramref name="Otherwise"/>, and with a no at once</summary>
+internal sealed record ChooseSkillAct(int Line, ScriptText Question, Act[]? Otherwise) : Act(Line);
+
+/// <summary><c>train skill</c>: the chosen one, with one of the item he used (<see cref="Skills.GrandMasterTraining"/>). The event ends after <paramref name="Otherwise"/> when he cannot now</summary>
+internal sealed record TrainSkillAct(int Line, Act[]? Otherwise) : Act(Line);
 
 /// <summary>Sets a saved name to <paramref name="Value"/>, or adds it; the result is held between the limits</summary>
 internal sealed record SetAct(int Line, string Flag, int Value, bool Adds, int Min, int Max) : Act(Line)
@@ -246,6 +262,9 @@ internal sealed record ScriptHand(uint Item, string Person)
     public Act[] Acts { get; set; } = [];
 }
 
+/// <summary><c>on use stone { }</c>: the whole of a quest with no person and no step</summary>
+internal sealed record ScriptUse(uint Item, string Name, Act[] Acts);
+
 /// <summary><c>note "..." | "..." if now &lt; ready_at</c></summary>
 internal sealed record ScriptNote(ScriptText Text, ScriptValue When);
 
@@ -289,7 +308,12 @@ internal sealed class ScriptDefinition
 
     /// <summary>The ones of <see cref="Names"/> that are persons</summary>
     public required string[] Persons { get; init; }
+
+    /// <summary>Who gives it; empty for a quest that only has <see cref="Uses"/></summary>
     public required string From { get; init; }
+
+    /// <summary>What happens when he uses an item, in the place of its own use</summary>
+    public required ScriptUse[] Uses { get; init; }
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }

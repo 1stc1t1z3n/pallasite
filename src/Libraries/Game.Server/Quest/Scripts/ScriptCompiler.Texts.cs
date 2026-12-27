@@ -195,8 +195,8 @@ internal sealed partial class ScriptCompiler
                 length += Math.Max(choice.One.Length, choice.Many.Length) - 3;
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var l && l < args.Length && args[l].Levels is { } levels)
                 length += levels.Max(e => e.Words is { } words ? Longest(words) : e.Monsters.Length * (24 + 4)) - 3; // 24 letters for a name, 4 for " or "
-            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && args[n].Item is not null)
-                length += 21; // the name of an item counts as 24 letters, as in QuestMarks.ShownLength
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && (args[n].Item is not null || args[n].Skill))
+                length += 21; // the name of an item or a skill counts as 24 letters, as in QuestMarks.ShownLength
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var t && t < args.Length && args[t].Until is not null)
                 length += 10; // "1439 h 59 min"
         }
@@ -355,6 +355,12 @@ internal sealed partial class ScriptCompiler
             if (variable.Words is not null) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is not a number. Say it with 'if {name} ...' and a line for each.");
             if (variable.Yang) return new ScriptArg((q, run) => run?.GivenBack is var (of, back) && of == name ? back : q.State.GetFlag(name), null);
             return new ScriptArg((q, run) => run?.Get(name) ?? q.State.GetFlag(name), null);
+        }
+
+        if (name is "skill" or "skill_grade" or "training_cost")
+        {
+            if (!_skill && !_goals.ContainsKey(name)) throw new ScriptFault(at, ContentCodes.MissingField, NoSkill);
+            if (_skill) return name == "skill" ? new ScriptArg(null, null) { Skill = true } : new ScriptArg(name == "skill_grade" ? (q, run) => q.GradeOf(run) : (_, run) => run?.Skill?.Cost?.Need ?? 0, null);
         }
 
         if (name == "horse_level") return new ScriptArg((q, _) => q.Player.Player.HorseLevel, null);
