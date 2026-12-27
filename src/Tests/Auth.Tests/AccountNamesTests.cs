@@ -40,13 +40,13 @@ public class AccountNamesTests(TestDatabases databases)
 
     private static AccountData Data(string name) => new()
     {
-        Id = Guid.NewGuid(), Username = name, Email = name + "@test.invalid", DeleteCode = "1234567", Status = 1, Password = "x",
+        Id = Guid.NewGuid(), Username = name, Email = $"{Guid.NewGuid():N}@test.invalid", DeleteCode = "1234567", Status = 1, Password = "x",
         CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
     };
 
     private static Account Row(string name) => new()
     {
-        Id = Guid.NewGuid(), Username = name, Email = name + "@test.invalid", DeleteCode = "1234567", Status = 1, Password = "x",
+        Id = Guid.NewGuid(), Username = name, Email = $"{Guid.NewGuid():N}@test.invalid", DeleteCode = "1234567", Status = 1, Password = "x",
         CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
     };
 
@@ -134,7 +134,7 @@ public class AccountNamesTests(TestDatabases databases)
         (await db.Database.GetPendingMigrationsAsync(ct)).Should().BeEmpty();
         db.Accounts.Add(Row("DUPE"));
         var refused = () => db.SaveChangesAsync(ct);
-        (await refused.Should().ThrowAsync<DbUpdateException>()).Which.Should().Match<DbUpdateException>(e => AccountNames.Violates(e));
+        (await refused.Should().ThrowAsync<DbUpdateException>()).Which.Should().Match<DbUpdateException>(e => AccountNames.Violates(e, AccountNames.INDEX));
     }
 
     [Theory]
@@ -170,4 +170,31 @@ public class AccountNamesTests(TestDatabases databases)
     /// <summary>The schema as it was before this migration (what a database that is being updated has)</summary>
     private static async Task MigrateBeforeAsync(AuthDbContext db, CancellationToken ct) =>
         await db.GetService<IMigrator>().MigrateAsync(PreviousOf(db), ct);
+
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task TheDuplicateCheck_ListsWhatTheDatabaseWouldRefuse_WhateverItsCollationAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = Services(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await MigrateBeforeAsync(db, ct);
+        // MySQL's collation ignores accents too, so there "Joao" and "João" are one name; SQLite and PostgreSQL see two
+        db.Accounts.AddRange(Row("Joao"), Row("João"), Row("JOAO"));
+        await db.SaveChangesAsync(ct);
+
+        var groups = await AccountNames.FindDuplicatesAsync(db, ct);
+
+        groups.Should().OnlyContain(g => g.Count >= 2);
+        var surplus = groups.SelectMany(g => g.Skip(1).Select(a => a.Id)).ToList();
+        var migrate = () => db.Database.MigrateAsync(ct);
+        if (groups.Count > 0)
+        {
+            await migrate.Should().ThrowAsync<Exception>("the check found names the index refuses");
+            await db.Accounts.Where(a => surplus.Contains(a.Id)).ExecuteDeleteAsync(ct);
+        }
+
+        await migrate.Should().NotThrowAsync("with one of each group left, the index is made: the check lists what the database refuses, no more and no less");
+    }
 }

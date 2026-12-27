@@ -58,6 +58,11 @@ public class AccountRepository : IAccountRepository
             _db.Entry(entity).State = EntityState.Detached;
             throw new AccountNameTakenException(account.Username);
         }
+        catch (DbUpdateException e) when (AccountNames.Violates(e, AccountNames.EMAIL_INDEX))
+        {
+            _db.Entry(entity).State = EntityState.Detached;
+            throw new AccountEmailTakenException();
+        }
 
         await _db.Entry(entity).Reference(x => x.AccountStatus).LoadAsync();
 

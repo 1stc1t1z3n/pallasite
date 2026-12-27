@@ -103,7 +103,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
 
     private static bool EmailOk(string? email) =>
         email is { Length: >= 5 and <= 100 } && email.Count(c => c == '@') == 1 && !email.StartsWith('@') && !email.EndsWith('@') &&
-        email.All(c => c is > ' ' and <= '~') && email[(email.IndexOf('@', StringComparison.Ordinal) + 1)..].Contains('.', StringComparison.Ordinal) &&
+        email.All(c => c is > ' ' and <= '~') && !email.EndsWith("@erased.invalid", StringComparison.OrdinalIgnoreCase) && email[(email.IndexOf('@', StringComparison.Ordinal) + 1)..].Contains('.', StringComparison.Ordinal) &&
         AccountCodes.IsAddress(email);
 
     /// <summary>
@@ -212,6 +212,10 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         catch (DbUpdateException e) when (AccountNames.Violates(e))
         {
             return Reply("name-taken"); // two at once with the same name: the index let the other win
+        }
+        catch (DbUpdateException e) when (AccountNames.Violates(e, AccountNames.EMAIL_INDEX))
+        {
+            return Reply("email-taken"); // the same for the e-mail
         }
 
         return Reply("created", account.Id);
