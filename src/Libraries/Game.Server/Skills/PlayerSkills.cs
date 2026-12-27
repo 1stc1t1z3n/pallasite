@@ -1229,7 +1229,9 @@ public partial class PlayerSkills : IPlayerSkills
         for (var i = 0; i < SKILL_COUNT; i++)
         {
             var id = SkillList[JobIndex, (byte)_player.Player.SkillGroup - 1, i];
-            if (id != 0 && _skills.TryGetValue(id, out var skill) && skill.Level != ESkillLevel.UNLEARNED) known.Add(id);
+            if (id != 0 && _skills.TryGetValue(id, out var skill) && skill.Level != ESkillLevel.UNLEARNED &&
+                // only what points raise gives points back
+                ((_skillManager.GetSkill(id)?.Flags ?? 0) & ESkillFlags.DISABLE_BY_POINT_UP) == 0) known.Add(id);
         }
 
         return known;

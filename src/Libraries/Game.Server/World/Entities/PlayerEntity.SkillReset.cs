@@ -63,7 +63,8 @@ public partial class PlayerEntity
             {
                 (skill.Level, skill.MasterType, skill.NextReadTime, skill.ReadsRequired) = (level, master, next, reads);
                 flags.SetFlag(MasterPromiseFlag, promised);
-                AddPoint(EPoint.SKILL, -points);
+                // they may have been spent while the write was tried: never under zero
+                SetPoint(EPoint.SKILL, (uint)Math.Max(0, (int)GetPoint(EPoint.SKILL) - points));
                 skills.Send();
             });
         this.SendPoints();
