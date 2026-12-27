@@ -776,12 +776,15 @@ delta 100, an entry of x % in the file gives x/400 per kill.
 
 | Item | Band | Target | Per kill (normal) | Bosses / metins |
 |---|---|---|---|---|
-| Skill book (of the class) | 20–60 | 1 every 2 h | ~1/1,800 | 1/40 on the map boss |
-| Skill book | 60–90 | 1 every 1.5 h | ~1/1,000 | 1/25 |
-| Soul stone (G → P) | 75+ | 1 every 25 h | ~1/17,500 | 1/200 on the dungeon boss |
-| Blessing scroll | 30+ | 1 every 3 h; **proposed on 22 Dec 2026: 1 per hour from 45** (section 3.5, waits for the owner) | ~1/2,500 (proposal: ~1/600 to 1/800) | 1/50 |
+| Skill book (of the class) | 20–60 | 1 every 2 h | none: metins only | 1/2 per metin, of any class |
+| Skill book | 60–90 | 1 every 1.5 h | none: metins only | 2/3 per metin, of any class; none at 75 to 89 |
+| Soul stone (G → P) | 40+ | 1 every 6.7 h (it was 25 h; the sum is in `drop-tables.md`, section 2.4) | none | 1/32 per metin, 1/20 per boss |
+| Blessing scroll | 50+ | 1 per hour (section 3.5, decided on 27 Dec 2026) | ~1/700 to 1/800 | 1/15 per boss, 1/50 per metin from 85 |
 | Refining materials (mob parts) | per map | 4 to 6 per hour | ~1/180 | 3 per boss |
-| Spirit stones | metins 25–105 | 1 every ~6 metins | — | 60 % per metin (the grade rises with the level) |
+| Spirit stones | metins 25–70 and 90–105 | 1 every ~6 metins | — | 60 % per metin (the grade rises with the level) |
+
+**Who drops each thing follows the public wikis** since 27 Dec 2026 (`drop-tables.md`, section 2.3), so books and soul stones left the ordinary monsters. The
+hours count four metins and half a boss.
 
 When implementing each system:
 - **Refining (Phase 2 item 2):** ~8–12 h of hunting gold of the band (1.1 to 1.6 M at 135,000/h) is what a weapon of 75
