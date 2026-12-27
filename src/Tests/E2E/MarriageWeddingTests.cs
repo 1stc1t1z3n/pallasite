@@ -3,7 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
@@ -221,6 +224,195 @@ public sealed class MarriageWeddingTests
         await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.MarryQuestion, c.NameA), StringComparison.Ordinal), Timeout, ct);
         await c.B.AnswerQuestAsync(0, ct);
         await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.Married, c.NameB), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task GuestsComeFromTheList_TheYoungOneOnlyWatches_AndWhoSawTheVowsGetsThePotionsOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock());
+        await using var c = await CoupleAsync(server, "Festa1", "Festa2", ct);
+        var town = server.World.GetMapByName(TestServer.MapName);
+        var (grown, _) = await server.EnterGameAsync("conviva1", "Conviva1", ct);
+        await using var _grown = grown;
+        var (young, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
+        await using var _young = young;
+        await server.OnTheTickAsync(() =>
+        {
+            ((PlayerEntity)server.Player("Conviva1")).Player.Level = 30;
+            ((PlayerEntity)server.Player("Conviva2")).Player.Level = 5;
+        });
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var planner = await PlannerOfAsync(server, c.PA);
+
+        foreach (var (bot, name) in new[] { (grown, "Conviva1"), (young, "Conviva2") })
+        {
+            await bot.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
+            await bot.AnswerQuestAsync(2, ct);
+            await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("Festa1 & Festa2", StringComparison.Ordinal), Timeout, ct);
+            await bot.AnswerQuestAsync(0, ct);
+            await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+            server.Player(name).Map.Should().BeSameAs(c.PA.Map);
+        }
+
+        await young.ChatAsync("/clap", ct);
+        await young.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.OnlyWatching), Timeout, ct);
+
+        await MarryAsync(c, planner, ct);
+        await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(0, ct);
+        await Task.WhenAll(c.ArriveAsync(ct), server.FollowWarpAsync("conviva1", grown, "Conviva1", ct), server.FollowWarpAsync("conviva2", young, "Conviva2", ct));
+        server.Player("Conviva1").Map.Should().BeSameAs(town);
+
+        int Potions(string name) => ((PlayerEntity)server.Player(name)).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
+        await UntilAsync(server, () => Potions("Conviva1") == 5, "the gift kept through the warp", ct);
+        await server.OnTheTickAsync(() => (Potions("Conviva2"), Potions("Festa1")).Should().Be((0, 0)));
+    }
+
+    private static async Task<HeadlessClient> AttendingAsync(TestServer server, Couple c, string name, CancellationToken ct)
+    {
+        var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(name)).Player.Level = 30);
+        await PickTheWeddingAsync(bot, c, ct);
+        await server.FollowWarpAsync(name.ToLowerInvariant(), bot, name, ct);
+        return bot;
+    }
+
+    private static async Task PickTheWeddingAsync(HeadlessClient bot, Couple c, CancellationToken ct)
+    {
+        await bot.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
+        await bot.AnswerQuestAsync(2, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(c.NameA + " & " + c.NameB, StringComparison.Ordinal), Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+    }
+
+    [Fact]
+    public async Task AFullHallRefuses_AndSoDoesTheListForAnEngagedPersonAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), more: o => o.Marriage.MaxGuests = 1);
+        await using var c = await CoupleAsync(server, "Cheio1", "Cheio2", ct);
+        await using var other = await CoupleAsync(server, "Noivo1", "Noivo2", ct);
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        await using var first = await AttendingAsync(server, c, "Conviva1", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var service = server.Services.GetRequiredService<MarriageService>();
+            var hidden = (PlayerEntity)server.Player("Cheio1");
+            var asker = (PlayerEntity)server.Player("Noivo1");
+            service.OpenWeddings(asker).Should().ContainSingle();
+            hidden.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true);
+            service.OpenWeddings(asker).Should().BeEmpty("one of the two is hidden from who asks");
+            hidden.EndStealth();
+        });
+
+        var (late, _) = await server.EnterGameAsync("conviva2", "Conviva2", ct);
+        await using var _late = late;
+        await PickTheWeddingAsync(late, c, ct);
+        await late.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.HallFull), Timeout, ct);
+
+        await other.EngageAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var service = server.Services.GetRequiredService<MarriageService>();
+            var wedding = service.WeddingOf(((PlayerEntity)server.Player("Cheio1")).Marriage!.RowId)!;
+            var engaged = (PlayerEntity)server.Player("Noivo1");
+            service.Attend(engaged, wedding);
+            wedding.Leaving.Should().NotContainKey(engaged.Player.Id);
+        });
+    }
+
+    [Fact]
+    public async Task NoPotionsForWhoLeft_CameLate_HasNoRoom_IsBusyOrGone_AndOneGiftAnAccountAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock());
+        await using var c = await CoupleAsync(server, "Fim1", "Fim2", ct);
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var planner = await PlannerOfAsync(server, c.PA);
+        var guests = new Dictionary<string, HeadlessClient>();
+        foreach (var name in (string[])["Sai", "Cheia", "Ocupada", "Caiu", "Igual1", "Igual2"]) guests[name] = await AttendingAsync(server, c, name, ct);
+        PlayerEntity Guest(string name) => (PlayerEntity)server.Player(name);
+        await server.OnTheTickAsync(() => Guest("Igual2").Player.AccountId = Guest("Igual1").Player.AccountId);
+        await MarryAsync(c, planner, ct);
+        guests["Tarde"] = await AttendingAsync(server, c, "Tarde", ct);
+
+        await server.OnTheTickAsync(() => Guest("Sai").LeaveCopy());
+        await server.FollowWarpAsync("sai", guests["Sai"], "Sai", ct);
+        for (var i = 0; i < 200; i++)
+        {
+            try
+            {
+                await server.GiveItemAsync(Guest("Cheia"), TestServer.Sword34);
+            }
+            catch (InvalidOperationException)
+            {
+                break;
+            }
+        }
+
+        await server.OnTheTickAsync(() => Guest("Ocupada").RewardPending = true);
+        await guests["Caiu"].DisposeAsync();
+
+        await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
+        await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);
+        await c.B.AnswerQuestAsync(0, ct);
+        await guests["Cheia"].WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.NoRoomForGift), Timeout, ct);
+        await guests["Ocupada"].WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Marriage.BusyForGift), Timeout, ct);
+        string[] stayed = ["Cheia", "Ocupada", "Igual1", "Igual2", "Tarde"];
+        await Task.WhenAll(stayed.Select(name => server.FollowWarpAsync(name.ToLowerInvariant(), guests[name], name, ct))
+            .Append(c.ArriveAsync(ct)));
+
+        int Potions(string name) => Guest(name).Inventory.Items.Where(i => i.ItemId == 27002).Sum(i => i.Count);
+        await UntilAsync(server, () => Potions("Igual1") + Potions("Igual2") == 5, "one gift for the account", ct);
+        await server.OnTheTickAsync(() => new[] { Potions("Sai"), Potions("Cheia"), Potions("Ocupada"), Potions("Tarde") }.Should().AllBeEquivalentTo(0));
+        foreach (var bot in guests.Values) await bot.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task TheCoupleSetsMusicNightAndSnow_ForWhoIsThereAndWhoComesLater_AndLeavingPutsThemBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Clock(), more: o => o.Marriage.WeddingMusic = "wedding.mp3");
+        await using var c = await CoupleAsync(server, "Neve1", "Neve2", ct);
+        var (guest, _) = await server.EnterGameAsync("conviva3", "Conviva3", ct);
+        await using var _guest = guest;
+        await c.EngageAsync(ct);
+        await c.ArriveAsync(ct);
+        var planner = await PlannerOfAsync(server, c.PA);
+        static Task SaidAsync(HeadlessClient bot, string line, CancellationToken ct) => bot.WaitForAsync<ChatOutcoming>(m => m.Message == line, Timeout, ct);
+
+        foreach (var (choice, label, line) in new[]
+                 {
+                     (1, Texts.Marriage.ChoiceMusic, "PlayMusic 1 wedding.mp3"), (2, Texts.Marriage.ChoiceNight, "DayMode dark"), (3, Texts.Marriage.ChoiceSnow, "xmas_snow 1"),
+                     (3, Texts.Marriage.ChoiceStopSnow, "xmas_snow 0"), (3, Texts.Marriage.ChoiceSnow, "xmas_snow 1"),
+                 })
+        {
+            await c.A.SendAsync(new ClickNpc { Vid = planner }, ct);
+            await c.A.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(label), StringComparison.Ordinal), Timeout, ct);
+            await c.A.AnswerQuestAsync((byte)choice, ct);
+            await SaidAsync(c.A, line, ct);
+            await SaidAsync(c.B, line, ct);
+        }
+
+        await guest.SendAsync(new ClickNpc { Vid = c.Npc.Vid }, ct);
+        await guest.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceAttend), StringComparison.Ordinal), Timeout, ct);
+        await guest.AnswerQuestAsync(2, ct);
+        await guest.WaitForAsync<QuestScript>(s => s.Source.Contains("Neve1 & Neve2", StringComparison.Ordinal), Timeout, ct);
+        await guest.AnswerQuestAsync(0, ct);
+        await server.FollowWarpAsync("conviva3", guest, "Conviva3", ct);
+        foreach (var line in new[] { "PlayMusic 1 wedding.mp3", "DayMode dark", "xmas_snow 1" }) await SaidAsync(guest, line, ct);
+
+        // he leaves: normal again before he goes
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Conviva3")).LeaveCopy());
+        foreach (var line in new[] { "PlayMusic 0 wedding.mp3", "DayMode light", "xmas_snow 0" }) await SaidAsync(guest, line, ct);
     }
 
     [Fact]

@@ -42,7 +42,7 @@ internal sealed partial class ScriptCompiler
         var at = w.Peek;
         var text = Text(w, TextUse.Step, key);
         w.End();
-        if (text.Args.Length > 0 || text.ByClass is not null) throw new ScriptFault(at, ContentCodes.BadValue, "a line of the panel cannot hold a variable: the panel shows the count itself.");
+        if (text.Args.Length > 0 || text.ByClass is not null || text.ByKingdom is not null) throw new ScriptFault(at, ContentCodes.BadValue, "a line of the panel cannot hold a variable: the panel shows the count itself.");
         if (!text.Key.EndsWith(".step", StringComparison.Ordinal)) throw new ScriptFault(at, "bad_name", "the key of a line of the panel ends in '.step'.");
         return text.Key;
     }
@@ -63,7 +63,7 @@ internal sealed partial class ScriptCompiler
         return _texts["title"];
     }
 
-    /// <summary><c>text wait = "..." | "..."</c>, <c>text first = by class { warrior "..." | "..." }</c></summary>
+    /// <summary><c>text wait = "..." | "..."</c>, <c>text first = by class { warrior "..." | "..." }</c>, <c>text village = by kingdom { shinsoo "..." | "..." else ... }</c></summary>
     private void NamedText(Words w, Node node)
     {
         var name = NewName(w, "the text");
@@ -76,8 +76,10 @@ internal sealed partial class ScriptCompiler
             return;
         }
 
-        var each = ByClass(w, node, name, (words, of) => Text(words, TextUse.Talk, $"{name.Text}.{of}"));
-        _named[name.Text] = (new ScriptText(name.Text, [], each), name);
+        ScriptText One(Words words, string of) => Text(words, TextUse.Talk, $"{name.Text}.{of}");
+        _named[name.Text] = (w.Take("kingdom")
+            ? new ScriptText(name.Text, []) { ByKingdom = Each(w, node, name, One, KingdomCases, "kingdom") }
+            : new ScriptText(name.Text, [], ByClass(w, node, name, One)), name);
     }
 
     /// <summary>A text where one is wanted: <c>"pt" | "en"</c>, with its key before it or not, a key alone, or the name of a text</summary>
@@ -129,6 +131,12 @@ internal sealed partial class ScriptCompiler
         if (_texts.TryGetValue(key, out var there) && there != pair) throw new ScriptFault(pt, ContentCodes.DuplicateName, $"the key '{key}' is already another text's, on line {_keyAt[key].Line}.");
         _texts[key] = pair;
         _keyAt[key] = pt;
+        foreach (var at in new[] { pt, en })
+        {
+            if (PluralBeforeAName().Match(at.Text) is { Success: true } plural)
+                Fault(at, "plural", $"'{plural.Groups[1].Value}' stands before a name of the game, and those are for one. Write your own words: {{{plural.Groups[2].Value}|...}}.", warning: true);
+        }
+
         foreach (var mark in ptMarks.Except(enMarks)) Fault(en, "one_language", $"the English text does not have {mark}, which the Portuguese one has. Is it on purpose?", warning: true);
         foreach (var mark in enMarks.Except(ptMarks)) Fault(pt, "one_language", $"the Portuguese text does not have {mark}, which the English one has. Is it on purpose?", warning: true);
         _length[key] = (Shown(pt, ptTemplate, "Portuguese", text.Args, 0), Shown(en, enTemplate, "English", text.Args, 1));
@@ -136,11 +144,15 @@ internal sealed partial class ScriptCompiler
         return text;
     }
 
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<!\p{L})(os|as|uns|umas|dos|das|nos|nas|aos|às|pelos|pelas|estes|estas|esses|essas|aqueles|aquelas|these|those|many|several)\s+\*?\{((?:monster|item|npc):[^}|]+)\}",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex PluralBeforeAName();
+
     /// <summary>The text must fit where it is shown; the fault stands where the text is written, or where it is used when it has a name</summary>
     private void Room(ScriptText text, TextUse use, Token pt, Token? en = null)
     {
         var (max, what, _) = RoomOf(use);
-        foreach (var one in text.ByClass ?? [text])
+        foreach (var one in text.All)
         {
             var (p, e) = _length.GetValueOrDefault(one.Key);
             if (p > max) Fault(pt, "text_too_long", $"the Portuguese text is {p} letters long. {what} has room for {max}.");
@@ -154,7 +166,7 @@ internal sealed partial class ScriptCompiler
         if (string.IsNullOrWhiteSpace(template)) throw new ScriptFault(at, ContentCodes.MissingField, $"the {language} text is empty.");
         var errors = new List<string>();
         if (QuestMarks.Parse(template, errors) is not { } pieces) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text: {errors[0]}");
-        var shown = QuestMarks.RenderPlain(pieces, NoNames.One, []);
+        var shown = QuestMarks.RenderPlain(pieces, NoNames.One, [.. args.Select((a, i) => a.Words is { } w ? $"{w.One} {w.Many}" : $"{{{i}}}")]);
         if (shown.IndexOfAny(['[', ']', ';', '|']) >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text has one of [ ] ; | which the client cannot show.");
         if (QuestTexts.NamesACommand(shown)) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text names a command. A player does everything through the interface.");
         if (SerializerExtensions.FirstUnwritable(shown) is var bad and >= 0) throw new ScriptFault(at, ContentCodes.BadValue, $"the {language} text has the sign '{shown[bad]}', which the client cannot show.");
@@ -163,12 +175,18 @@ internal sealed partial class ScriptCompiler
         {
             // a number counts as 3 letters, another text as what it is
             if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var i && i < args.Length && args[i].Text is { } inner)
-                length += (inner.ByClass ?? [inner]).Max(t => side == 0 ? _length.GetValueOrDefault(t.Key).Pt : _length.GetValueOrDefault(t.Key).En) - 3;
+                length += Longest(inner) - 3;
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var c && c < args.Length && args[c].Words is { } choice)
+                length += Math.Max(choice.One.Length, choice.Many.Length) - 3;
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var l && l < args.Length && args[l].Levels is { } levels)
+                length += levels.Max(e => e.Words is { } words ? Longest(words) : e.Monsters.Length * (24 + 4)) - 3; // 24 letters for a name, 4 for " or "
             else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && args[n].Item is not null)
                 length += 21; // the name of an item counts as 24 letters, as in QuestMarks.ShownLength
         }
 
         return length;
+
+        int Longest(ScriptText text) => text.All.Max(t => side == 0 ? _length.GetValueOrDefault(t.Key).Pt : _length.GetValueOrDefault(t.Key).En);
     }
 
     private sealed class NoNames : IMarkNames
@@ -214,7 +232,9 @@ internal sealed partial class ScriptCompiler
             var colon = body.IndexOf(':', StringComparison.Ordinal);
             if (colon < 0)
             {
-                Place(body, ArgOf(at, body, token.Scope));
+                var split = body.IndexOf('|', StringComparison.Ordinal);
+                if (split < 0) Place(body, ArgOf(at, body, token.Scope));
+                else Choose(at, ArgOf(at with { Text = body[..split] }, body[..split], token.Scope), body[(split + 1)..]);
                 continue;
             }
 
@@ -230,7 +250,10 @@ internal sealed partial class ScriptCompiler
                     Place(body, new ScriptArg(null, null) { Item = each });
                     break;
                 case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")[0]}{words}}}"); break;
-                case "monster" when _byLevel.ContainsKey(name): throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another monster for each level. Say which with 'if level <= 12 {{ ... }}' and a text for each.");
+                case "monster" when _byLevel.TryGetValue(name, out var levels):
+                    if (words.Length > 0) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another monster for each level. Write your words at the end of each line of its 'by level', and {{monster:{name}}} here.");
+                    Place(body, new ScriptArg(null, null) { Levels = levels });
+                    break;
                 case "monster": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{monster:{Known(_monsters, word, "monster")[0]}{words}}}"); break;
                 case "npc":
                     var person = Known(_npcs, word, "person")[0];
@@ -241,7 +264,9 @@ internal sealed partial class ScriptCompiler
                 case "count": into.Append(Known(_goals, word, "goal").Goal.Count); break;
                 case "left":
                     var (_, goal) = Known(_goals, word, "goal");
-                    Place(body, new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null));
+                    var left = new ScriptArg((q, _) => Math.Max(0, goal.Count - q.State.GetFlag(goal.Flag!)), null);
+                    if (bar < 0) Place(body, left);
+                    else Choose(at, left, words[1..]);
                     break;
                 default: throw new ScriptFault(at, "unknown_name", $"'{{{kind}:...}}' is not a mark. There are item, monster, npc, key, count and left.");
             }
@@ -249,16 +274,25 @@ internal sealed partial class ScriptCompiler
 
         return (into.ToString(), names, marks);
 
-        void Place(string name, ScriptArg arg)
+        // one language may need a word for 1 where the other does not, so it is not looked for in both
+        void Choose(Token at, ScriptArg count, string words)
+        {
+            if (count.Number is null) throw new ScriptFault(at, ContentCodes.BadValue, "only a number chooses between two words: {left:wolves|wolf|wolves}.");
+            if (words.Split('|') is not [{ Length: > 0 and <= QuestMarks.MaxWords } one, { Length: > 0 and <= QuestMarks.MaxWords } many])
+                throw new ScriptFault(at, ContentCodes.BadValue, $"after the count come two words, for 1 and for all others: {{left:wolves|wolf|wolves}}. Each has 1 to {QuestMarks.MaxWords} letters.");
+            Place(at.Text, count with { Words = (one, many) }, both: false);
+        }
+
+        void Place(string name, ScriptArg arg, bool both = true)
         {
             var index = args.FindIndex(a => a.Name == name);
             if (index < 0)
             {
                 index = args.Count;
-                args.Add((name, arg));
+                args.Add((name, arg with { Name = name }));
             }
 
-            names.Add(name);
+            if (both) names.Add(name);
             into.Append('{').Append(index).Append('}');
         }
     }
@@ -277,7 +311,7 @@ internal sealed partial class ScriptCompiler
             if (given is [{ Kind: TokenKind.Number } number]) return int.TryParse(number.Text, out var n) ? new ScriptArg((_, _) => n, null) : throw new ScriptFault(at, ContentCodes.OverLimit, "this number is too big.");
             if (given is [{ Kind: TokenKind.Word } word]) return ArgOf(word, word.Text, null);
             var words = new Words(given);
-            var text = Text(words, TextUse.Option);
+            var text = Text(words, TextUse.Talk); // how long it may be is a question for the place that shows it
             words.End();
             return new ScriptArg(null, text);
         }

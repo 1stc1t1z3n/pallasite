@@ -209,8 +209,11 @@ public abstract class Quest : IQuest
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(args);
-        return Files?.Say(State.QuestId, key, Player.Language, args, new QuestNames(this, Files.Names)) ?? $"<{State.QuestId}.{key}>";
+        return SayIn(Player.Language, key, args);
     }
+
+    private protected string SayIn(Language language, string key, object?[] args, int? most = null) =>
+        Files?.Say(State.QuestId, key, language, args, new QuestNames(this, Files.Names), most) ?? $"<{State.QuestId}.{key}>";
 
     /// <summary>
     /// The quest window's page (0xEE), to a client that asked for it (0xED): the lines <paramref name="keys"/> of this quest's texts with their marks, the steps

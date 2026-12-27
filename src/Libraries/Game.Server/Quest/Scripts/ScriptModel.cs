@@ -6,13 +6,41 @@ namespace Pallasite.Game.Quest.Scripts;
 internal delegate int ScriptValue(ScriptQuest quest, ScriptRun? run);
 
 /// <summary>A text of the script: its key in the texts of the quest, and what stands in its <c>{0}</c>, <c>{1}</c>... <see cref="ByClass"/>: one for each class (warrior, ninja, sura, shaman)</summary>
-internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? ByClass = null);
+internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? ByClass = null)
+{
+    /// <summary>One for each kingdom, by its number: 0 for who has none, then shinsoo, chunjo and jinno</summary>
+    public ScriptText[]? ByKingdom { get; init; }
+
+    /// <summary>Every text it may be</summary>
+    public IEnumerable<ScriptText> All => (ByClass ?? ByKingdom)?.SelectMany(t => t.All) ?? [this];
+}
+
+/// <summary>An entry of <c>by level</c>: the monsters up to a level (0 in the last one: every level above) and, when the script has them, the words for them</summary>
+internal sealed record ScriptLevel(int Max, uint[] Monsters, ScriptText? Words)
+{
+    /// <summary>The entry that was saved as <paramref name="kind"/>, the number of its first monster; by the level when that is none of them. It allocates nothing</summary>
+    public static ScriptLevel Of(ScriptLevel[] levels, int kind, int level)
+    {
+        foreach (var entry in levels) if (entry.Monsters[0] == (uint)kind) return entry;
+        foreach (var entry in levels) if (entry.Max == 0 || level <= entry.Max) return entry;
+        return levels[^1];
+    }
+}
 
 /// <summary>What stands in a place of a text: a number, or another text</summary>
 internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
 {
+    /// <summary>With <see cref="Number"/>: not the number is shown but a word, one for 1 and one for every other count, 0 too</summary>
+    public (string One, string Many)? Words { get; init; }
+
+    /// <summary>What stands between the braces in the script</summary>
+    public string Name { get; init; } = "";
+
     /// <summary>The name of an item that is another one for each class and path: four times <c>none, a, b</c></summary>
     public uint[]? Item { get; init; }
+
+    /// <summary>The monsters of the round, where the level chooses them: the words of the entry, or the game's names</summary>
+    public ScriptLevel[]? Levels { get; init; }
 }
 
 /// <summary>What an event does, one line of the script each</summary>
@@ -67,17 +95,11 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
     /// <summary>What is to be worn: one number, or one for each class and path (<see cref="ScriptArg.Item"/>)</summary>
     public uint[] Worn { get; init; } = [];
 
-    /// <summary>For a hunt whose monsters the level chooses: the entries, rising, the last with a <c>Max</c> of 0. The first monster of each is no other entry's</summary>
-    public (int Max, uint[] Monsters)[] Levels { get; init; } = [];
+    /// <summary>For a hunt whose monsters the level chooses: the entries, rising. The first monster of each is no other entry's</summary>
+    public ScriptLevel[] Levels { get; init; } = [];
 
     /// <summary>The monsters that count for a player whose entry was saved as <paramref name="kind"/>; by his level when that is none of them. It allocates nothing</summary>
-    public uint[] Wanted(int kind, int level)
-    {
-        if (Levels.Length == 0) return Monsters;
-        foreach (var entry in Levels) if (entry.Monsters[0] == (uint)kind) return entry.Monsters;
-        foreach (var entry in Levels) if (entry.Max == 0 || level <= entry.Max) return entry.Monsters;
-        return [];
-    }
+    public uint[] Wanted(int kind, int level) => Levels.Length == 0 ? Monsters : ScriptLevel.Of(Levels, kind, level).Monsters;
 
     /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
     public int Party { get; init; }
@@ -123,6 +145,9 @@ internal sealed class ScriptDefinition
     public required string Id { get; init; }
     public required TextPair Title { get; init; }
     public required IReadOnlyDictionary<string, uint[]> Names { get; init; }
+
+    /// <summary>The ones of <see cref="Names"/> that are persons</summary>
+    public required string[] Persons { get; init; }
     public required string From { get; init; }
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }

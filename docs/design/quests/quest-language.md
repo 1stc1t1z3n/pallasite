@@ -86,7 +86,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | `place` | `place mill = "old_mill"` | A place by its name in the realm's options (`Game:Quests:Places`: map, x, y, radius, whether a quest may move a player there). A script never holds a coordinate |
 | `server` | `server bells = "sino_tocado_{kingdom}"` | A number of the whole server. `shared` at the end when another script adds to it too: without it in both, the server does not start |
 | `text` | `text wait = "..." \| "..."` | A text used more than once |
-| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each class, kingdom, skill path or level (`to 12`, `to 15`, `above`). Today `by level` stands in a `monster` only. Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
+| `by` | `item helmet = by class { warrior 12200 ... }` | In an `item` or a `text`: a value for each case. An `item` has `by class`, a `text` has `by class` or `by kingdom` (with `else` for who has none), a `monster` has `by level` (`to 12`, `to 15`, `above`), and `{monster:prey}` in a text names the ones of the round. Every case must be there. In an item, `ninja 1003, path b 2003` is another one for who is on that path |
 | `saved` | `saved tries number 0 to 9` | A variable that is kept (3.3) |
 | `counter`, `full`, `busy` | `busy "..." \| "..."` | The counter of the quest page; what is said with a full bag, and when the player cannot do it now. Without them, the server's own lines |
 | `piece`, `use` | `use "common"` | Reusable pieces (3.7) |
@@ -283,7 +283,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 
 - **`--check-quests <folder|file> [--data <folder>]`**: exists, learns scripts. `--text` gives the lines above, for a person and for the editor; JSON stays the default and has the stable codes (`unknown_name`, `text_too_long`, `dead_end`, `over_limit`). With `--data` it prints each number of the top of the file with the realm's name of it.
 - **`--format-quests <folder|file>`**: writes every script in the one form (four spaces, one space between words, one empty line between blocks). Comments stay. A script with a fault is not touched. `--join` also makes one text of the lines that one person says in a row. In CI, `--verify` only says which files are not in form.
-- **`--describe-quests <folder|file> [--language pt|en] [--data <folder>]`**: the summary.
+- **`--describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]`**: the summary; `--texts` adds the persons with their numbers and everything the player reads.
 
   ```
   The First Hunt (first_hunt)

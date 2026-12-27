@@ -1,12 +1,13 @@
-// The round of every evening, after the village chain: 30 monsters that the level of the player chooses.
+// The daily round, after the village chain: 30 monsters that the level of the player chooses.
 quest sino_d1 "Ronda ao Anoitecer" | "The Dusk Patrol"
 
 npc captain = 20355
 
+// chosen when he accepts: his level may rise during the round, and the monsters stay the same
 monster prey = by level {
-    to 12: 105, 109
-    to 15: 106
-    above: 107
+    to 12: 105, 109 "Lobos Alfa Azuis ou Javalis Selvagens Rubros" | "Alpha Blue Wolves or Red Wild Boars"
+    to 15: 106 "Lobos Cinza" | "Grey Wolves"
+    above: 107 "Lobos Alfa Cinza" | "Alpha Grey Wolves"
 }
 
 item red_potion = 27002
@@ -19,24 +20,21 @@ start {
     daily @patrol.today "Já fizeste a ronda de hoje. Volta amanhã." | "You did today's round. Come back tomorrow."
 
     offer {
-        if level <= 12 {
-            round("Lobos Alfa Azuis ou Javalis" | "Alpha Blue Wolves or Boars")
-        } else if level <= 15 {
-            round("Lobos Cinza" | "Grey Wolves")
-        } else {
-            round("Lobos Alfa Cinza" | "Alpha Grey Wolves")
-        }
+        captain: @patrol.hello "A ronda de hoje: *{count:kills}* {monster:prey}. Podes fazê-la a qualquer hora. Quando voltares, há yang e poções para ti." |
+            "Today's round: *{count:kills}* {monster:prey}. Any hour will do. When you are back, there is yang and potions for you."
     }
 }
 
 step run {
     goal kills: kill 30 prey "Monstros da ronda" | "Monsters of the round"
     back to captain "Voltar ao Capitão" | "Return to the Captain"
-    letter "Abate os monstros da ronda e fala com o Capitão." | "Slay the round's monsters and talk to the Captain."
+    letter "Abate os monstros da ronda e volta ao Capitão. Se te esqueceste de quais são, pergunta-lhe." |
+        "Slay the round's monsters and go back to the Captain. If you forgot which, ask him."
 
     on talk captain {
         if not done {
-            captain: @patrol.left "Monstros que faltam: *{left:kills}*. A ronda ainda não acabou." | "Monsters left: *{left:kills}*. The round is not over."
+            captain: @patrol.left "{monster:prey} que faltam: *{left:kills}*. A ronda ainda não acabou." |
+                "{monster:prey} left: *{left:kills}*. The round is not over."
             stop
         }
         finish {
@@ -46,9 +44,4 @@ step run {
         }
         captain: @patrol.done "Ronda feita. Amanhã há mais." | "Round done. There is more tomorrow."
     }
-}
-
-piece round(prey_name) {
-    captain: @patrol.hello "A ronda de hoje: {count:kills} {prey_name}. Quando voltares, há yang e poções para ti." |
-        "Today's round: {count:kills} {prey_name}. When you are back, there is yang and potions for you."
 }

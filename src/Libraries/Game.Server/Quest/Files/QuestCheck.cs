@@ -76,8 +76,8 @@ public static class QuestCheck
           What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
         --format-quests <folder|file> [--verify]
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
-        --describe-quests <folder|file> [--language pt|en] [--data <folder>]
-          Tells each script in a few lines: who gives it, the levels, the steps and the prizes.
+        --describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]
+          Tells each script in a few lines: who gives it, the levels, the steps and the prizes. --texts adds every number of each person and all that the player reads, in one language.
         """;
 
     private static string? ValueOf(string[] args, string name)

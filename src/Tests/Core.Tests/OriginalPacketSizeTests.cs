@@ -417,6 +417,16 @@ public class OriginalPacketSizeTests
         ReadsBack(packet, bytes);
     }
 
+    // TPacketGCChat (GC 4) with a command line, as the wedding hall's night: header, size (2), type, vid (4), kingdom, the text and its end byte
+    [Fact]
+    public void Chat_OfACommandLine()
+    {
+        var packet = new ChatOutcoming { MessageType = ChatMessageType.COMMAND, Message = "DayMode dark" };
+        var bytes = Serialize(packet, 9 + 12 + 1, header: 0x04, sequence: false);
+
+        bytes.Should().Equal(new byte[] { 0x04, 22, 0, (byte)ChatMessageType.COMMAND, 0, 0, 0, 0, 0 }.Concat("DayMode dark"u8.ToArray()).Append((byte)0));
+    }
+
     // TPacketGCLovePointUpdate (GC 132): header, the love points (1)
     [Fact]
     public void LovePointUpdate_Is2()

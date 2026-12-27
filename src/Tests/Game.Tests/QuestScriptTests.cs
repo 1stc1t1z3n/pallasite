@@ -3,6 +3,7 @@ using System.Text;
 using AwesomeAssertions;
 using NSubstitute;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Content;
 using Pallasite.Game.Extensions;
@@ -241,7 +242,8 @@ public sealed class QuestScriptTests
     [InlineData("add 2 to bells", "add 11 to bells", "what is added to a number of the server goes from 1 to 10.")]
     [InlineData("add 2 to bells", "set bells to 2", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
     [InlineData("captain: \"Queres já", "add 1 to bells\n        captain: \"Queres já", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
-    [InlineData("Abate lobos.", "Abate {monster:wolf}.", "'wolf' is another monster for each level. Say which with 'if level <= 12 { ... }' and a text for each.")]
+    [InlineData("Abate lobos.", "Abate {monster:wolf|Lobos}.", "'wolf' is another monster for each level. Write your words at the end of each line of its 'by level', and {monster:wolf} here.")]
+    [InlineData("above: 101", "above: 101 \"Cães\" | \"Dogs\"", "either every line has words for its monsters, or none has.")]
     public void WhatARoundCannotDo_IsSaid(string from, string to, string fault)
     {
         var round = Round("hunt");
@@ -278,6 +280,62 @@ public sealed class QuestScriptTests
         Compile(Good.Replace("number 0 to 9", "number 0 to 9 was " + name, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith($"'{name}' is a name the server saves for itself, so it is not an old name.");
     }
 
+    /// <summary>The names of the monsters of a round: the game's own, or the words of the script. By the level before it begins, by what was saved while it runs</summary>
+    [Theory]
+    [InlineData(false, "", 0, 12, "Faltam 10: 102n ou 103n.")]
+    [InlineData(false, "field", 102, 50, "Faltam 10: 102n ou 103n.")]
+    [InlineData(false, "field", 101, 5, "Faltam 10: 101n.")]
+    [InlineData(false, "rest", 102, 50, "Faltam 10: 101n.")]
+    [InlineData(true, "field", 102, 50, "Faltam 10: Lobos.")]
+    public void TheMonstersOfTheRound_AreNamed(bool words, string state, int kind, int level, string expected)
+    {
+        var round = Round("hunt").Replace("Faltam {left:wolves}.", "Faltam {left:wolves}: {monster:wolf}.", StringComparison.Ordinal).Replace("{left:wolves} left.", "{left:wolves} {monster:wolf} left.", StringComparison.Ordinal);
+        if (words) round = round.Replace("102, 103\n", "102, 103 \"Lobos\" | \"Wolves\"\n", StringComparison.Ordinal).Replace("above: 101\n", "above: 101 \"Cães\" | \"Dogs\"\n", StringComparison.Ordinal);
+        Saying(round, level, state, kind).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(0, "Faltam 10 na aldeia.")]
+    [InlineData(1, "Faltam 10 em Yongan.")]
+    [InlineData(3, "Faltam 10 em Pyungmoo.")]
+    public void ATextByKingdom_IsTheOneOfThePlayer(int empire, string expected) =>
+        Saying(ByKingdom, 5, "field", 0, (EEmpire)empire).Should().Be(expected);
+
+    [Fact]
+    public void ATextByKingdom_HasEveryCase() =>
+        Compile(ByKingdom.Replace("    else \"na aldeia\" | \"the village\"\n", "", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'where' has nothing for else. Every kingdom must be there.", StringComparison.Ordinal));
+
+    /// <summary>A text given to a piece may be as long as the place where the piece shows it: a talk here, an option there</summary>
+    [Fact]
+    public void ATextGivenToAPiece_IsHeldToThePlaceThatShowsIt()
+    {
+        var longer = new string('a', 31);
+        var given = Good.Replace("captain: wait", $"say(\"{longer}\" | \"{longer}\")", StringComparison.Ordinal);
+
+        Compile(given + "\npiece say(what) {\n    captain: \"{what}\" | \"{what}\"\n}\n").Faults.Should().BeEmpty();
+        Compile(given + "\npiece say(what) {\n    choose {\n        option \"{what}\" | \"{what}\" {\n        }\n        option \"Não.\" | \"No.\" {\n        }\n    }\n}\n").Faults.Should().Contain(f => f.Contains("An option has room for 30", StringComparison.Ordinal));
+    }
+
+    private static readonly string ByKingdom = Good.Replace("text wait =", "text where = by kingdom {\n    shinsoo \"em Yongan\" | \"Yongan\"\n    chunjo \"em Joan\" | \"Joan\"\n    jinno \"em Pyungmoo\" | \"Pyungmoo\"\n    else \"na aldeia\" | \"the village\"\n}\ntext wait =", StringComparison.Ordinal)
+        .Replace("Faltam {left:wolves}.", "Faltam {left:wolves} {where}.", StringComparison.Ordinal).Replace("{left:wolves} left.", "{left:wolves} left in {where}.", StringComparison.Ordinal);
+
+    /// <summary>What the first line of the talk of <see cref="Good"/> says in Portuguese</summary>
+    private static string Saying(string script, int level, string state, int kind, EEmpire empire = EEmpire.SHINSOO, int slain = 0)
+    {
+        var (quest, faults) = Compile(script);
+        faults.Should().BeEmpty();
+        var player = Substitute.For<IPlayerEntity>();
+        player.Player.Returns(new PlayerData { Level = (byte)level, Empire = empire });
+        var names = Substitute.For<IMarkNames>();
+        names.NameOf(MarkKind.Monster, Arg.Any<string>()).Returns(c => c.ArgAt<string>(1) + "n");
+        var texts = new QuestTexts(Microsoft.Extensions.Logging.Abstractions.NullLogger<QuestTexts>.Instance, new Microsoft.Extensions.FileProviders.NullFileProvider(), Microsoft.Extensions.Options.Options.Create(new GameOptions())) { Names = names };
+        texts.Load([], []);
+        texts.AddScript(quest!.Id, quest.Script!.Texts);
+        var running = new ScriptQuest(new QuestState("hunt"), player, quest!.Script!) { Files = texts };
+        if (state.Length > 0) running.State.TryTransition("", state, ("kind", kind), ("wolves", slain));
+        return running.Read(((SayAct)((IfAct)quest.Script!.Steps[0].Talks["captain"][0]).Then[0]).Text, null);
+    }
+
     /// <summary>A number of the server belongs to one quest: another that writes it is a fault, unless both say that it is shared</summary>
     [Theory]
     [InlineData(false, false, true)]
@@ -292,6 +350,72 @@ public sealed class QuestScriptTests
 
         report.HasErrors.Should().Be(wrong);
         report.Faults.Should().HaveCount(wrong ? 1 : 0);
+    }
+
+    /// <summary>A count chooses between two words, and one language may do so alone</summary>
+    [Theory]
+    [InlineData(0, "Faltam 10 lobos.")]
+    [InlineData(8, "Faltam 2 lobos.")]
+    [InlineData(9, "Falta 1 lobo.")]
+    [InlineData(10, "Faltam 0 lobos.")]
+    public void ACount_ChoosesTheWordForOneOrForMany(int slain, string expected) =>
+        Saying(Good.Replace("Faltam {left:wolves}.", "{left:wolves|Falta|Faltam} {left:wolves} {left:wolves|lobo|lobos}.", StringComparison.Ordinal), 5, "field", 0, slain: slain).Should().Be(expected);
+
+    [Theory]
+    [InlineData("{left:wolves|lobo}", "after the count come two words")]
+    [InlineData("{left:wolves|lobo|}", "after the count come two words")]
+    [InlineData("{wolves|lobo|lobos|lobinhos}", "after the count come two words")]
+    [InlineData("{wait|lobo|lobos}", "only a number chooses between two words")]
+    [InlineData("{left:wolves|lobo;|lobos}", "which the client cannot show")]
+    public void AWrongChoiceOfWords_IsSaid(string words, string fault) =>
+        Compile(Good.Replace("Faltam {left:wolves}.", words + " {left:wolves}.", StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().Contain(fault);
+
+    /// <summary>"os Lobo": the game's names are for one</summary>
+    [Theory]
+    [InlineData("Abate os {monster:wolf}.", true)]
+    [InlineData("Dos *{monster:wolf}* ninguém fala.", true)]
+    [InlineData("Abate os {monster:wolf|lobos}.", false)]
+    [InlineData("Abate o {monster:wolf}.", false)]
+    [InlineData("Mais {monster:wolf}.", false)]
+    public void APluralBeforeANameOfTheGame_IsWarned(string pt, bool warned)
+    {
+        var (quest, faults) = Compile(Good.Replace("Abate lobos.", pt, StringComparison.Ordinal).Replace("Slay wolves.", pt.Contains('*', StringComparison.Ordinal) ? "Slay *{monster:wolf}*." : "Slay {monster:wolf}.", StringComparison.Ordinal));
+
+        quest.Should().NotBeNull("it is a warning");
+        faults.Should().HaveCount(warned ? 1 : 0);
+        faults.Should().OnlyContain(f => f.Contains("stands before a name of the game", StringComparison.Ordinal));
+    }
+
+    /// <summary>All that a player reads, in one language: every text of every shipped script that has one stands there once at least</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ToldWithItsTexts_AScriptLeavesNothingOut(bool pt)
+    {
+        foreach (var path in Directory.GetFiles(Path.Combine(Repository(), "content", "quests"), "*.quest"))
+        {
+            var text = File.ReadAllText(path).ReplaceLineEndings("\n");
+            var script = Compile(text, Path.GetFileName(path)).Quest!.Script!;
+
+            var told = ScriptTools.Tell(script, pt, Substitute.For<IMarkNames>(), text);
+
+            foreach (var (key, pair) in script.Texts)
+            {
+                if (key == "title") continue; // the summary above has it
+                var start = (pt ? pair.Pt : pair.En).Split('{', '*')[0]; // up to its first name
+                if (start.Length > 0) told.Should().Contain(start, $"{Path.GetFileName(path)} has {key}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ToldWithItsTexts_TheConditionsAndTheAnswersStandInTheirPlace()
+    {
+        var text = Round("hunt");
+        var told = ScriptTools.Tell(Compile(text).Quest!.Script!, pt: false, Substitute.For<IMarkNames>(), text);
+
+        told.Should().Contain("captain = 20355").And.Contain("daily: Tomorrow.").And.Contain("notice on the map: The bell rang.").And.Contain("goal: Wolves").And.Contain("offer:\n    Slay wolves.")
+            .And.Contain("    if not done:\n      <left:wolves> left.\n      (the talk ends)\n").And.Contain("    > I do.\n      notice on the map").And.Contain("    > Later.\n      I can wait.");
     }
 
     private static string Round(string id) => Good.Replace("quest hunt", "quest " + id, StringComparison.Ordinal)

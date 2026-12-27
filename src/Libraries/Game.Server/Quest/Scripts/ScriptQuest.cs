@@ -332,7 +332,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
         if (brought.Count == 0) return true;
         Text(Say(Texts.Quests.HandOverAsk));
-        foreach (var (goal, count) in brought) Text(Texts.Quests.HandOverLine.Format(Player.Language, NameOf(goal.Item), count));
+        foreach (var (goal, count) in brought) Text(Texts.Quests.HandOverLine.Format(Player.Language, NameOf(MarkKind.Item, goal.Item), count));
         if (await ChoiceAsync(false, Say(Texts.Quests.HandOverYes), Say(Texts.Quests.NotNow)) != 0) return true;
         foreach (var (goal, count) in brought)
         {
@@ -462,27 +462,53 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     // ---- lines and pages
 
-    private object?[] ArgsOf(ScriptText text, ScriptRun? run)
+    private object?[] ArgsOf(ScriptText text, ScriptRun? run, Language language)
     {
         if (text.Args.Length == 0) return [];
         var args = new object?[text.Args.Length];
-        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, run), { Item: { } each } => NameOf(Mine(each)), var a => Read(a.Text!, run) };
+        for (var i = 0; i < args.Length; i++)
+        {
+            args[i] = text.Args[i] switch
+            {
+                { Number: { } number, Words: { } words } => number(this, run) == 1 ? words.One : words.Many,
+                { Number: { } number } => number(this, run),
+                { Item: { } each } => NameOf(MarkKind.Item, Mine(each)),
+                { Levels: { } levels } => Hunted(levels, run, language),
+                var a => ReadIn(language, a.Text!, run),
+            };
+        }
+
         return args;
     }
 
-    private string NameOf(uint item) => Files?.Names?.NameOf(MarkKind.Item, item.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? "";
-
-    private string Read(ScriptText text, ScriptRun? run)
+    /// <summary>The monsters of this round; before it begins, the ones his level would choose now</summary>
+    private string Hunted(ScriptLevel[] levels, ScriptRun? run, Language language)
     {
-        if (text.ByClass is { } each) text = each[ClassIndex];
-        return Say(text.Key, ArgsOf(text, run));
+        var begun = State.Name.Length > 0 && (!Resting || run?.Shows == QuestPageState.Ready);
+        var entry = ScriptLevel.Of(levels, begun ? State.GetFlag("kind") : 0, Player.Player.Level);
+        if (entry.Words is { } words) return ReadIn(language, words, run);
+        var names = entry.Monsters.Select(m => NameOf(MarkKind.Monster, m)).ToArray();
+        return names.Length == 1 ? names[0] : $"{string.Join(", ", names[..^1])} {(language == Language.Pt ? "ou" : "or")} {names[^1]}";
+    }
+
+    private string NameOf(MarkKind kind, uint number) => Files?.Names?.NameOf(kind, number.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? "";
+
+    /// <summary>The text of his class or of his kingdom, where there is one for each</summary>
+    private ScriptText Own(ScriptText text) => text.ByClass is { } each ? Own(each[ClassIndex]) : text.ByKingdom is { } kingdoms ? Own(kingdoms[(int)Player.Player.Empire is var k and >= 1 and <= 3 ? k : 0]) : text;
+
+    internal string Read(ScriptText text, ScriptRun? run) => ReadIn(Player.Language, text, run);
+
+    private string ReadIn(Language language, ScriptText text, ScriptRun? run, int? most = null)
+    {
+        text = Own(text);
+        return SayIn(language, text.Key, ArgsOf(text, run, language), most);
     }
 
     /// <summary>One text, over as many lines and pages as it takes. False: a page was full, and when the player had read it he was not there any more (<see cref="StillThere"/>)</summary>
     private async ValueTask<bool> SayAsync(ScriptRun run, ScriptText text)
     {
-        if (text.ByClass is { } each) text = each[ClassIndex];
-        foreach (var line in Wrapped(text.Key, ArgsOf(text, run)))
+        text = Own(text);
+        foreach (var line in Wrapped(text.Key, ArgsOf(text, run, Player.Language)))
         {
             if (run.Person is null)
             {
@@ -651,7 +677,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             run.Pending.Clear();
             run.At = to;
             if (pay.Mark is null) run.Shows = QuestPageState.Ready;
-            if (pay.Notice is { } notice && !paidBefore) Ring(notice);
+            if (pay.Notice is { } notice && !paidBefore) Ring(notice, run);
             if (pay.Go < 0) return Flow.On;
             run.Entered++;
             return Flow.End;
@@ -681,17 +707,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     }
 
     /// <summary>The players of the map read it, each in his language; what comes within a minute of the last one of this quest there is not said again</summary>
-    private void Ring(ScriptText notice)
+    private void Ring(ScriptText notice, ScriptRun run)
     {
-        if (Player is not PlayerEntity { Map: { } map, ServerFlags: { } flags } p || Files is null || !flags.Allow($"notice:{script.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
-        foreach (var entity in map.Entities) if (entity is PlayerEntity one) one.SendChatNotice(SaidIn(one.Language, notice));
-    }
-
-    private string SaidIn(Language language, ScriptText text)
-    {
-        if (text.ByClass is { } each) text = each[ClassIndex];
-        var args = text.Args.Length == 0 ? [] : new object?[text.Args.Length];
-        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, null), { Item: { } items } => NameOf(Mine(items)), var a => SaidIn(language, a.Text!) };
-        return Files!.Say(script.Id, text.Key, language, args, most: QuestTexts.NoticeMax);
+        if (Player is not PlayerEntity { Map: { } map, ServerFlags: { } flags } p || !flags.Allow($"notice:{script.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
+        foreach (var entity in map.Entities) if (entity is PlayerEntity one) one.SendChatNotice(ReadIn(one.Language, notice, run, QuestTexts.NoticeMax));
     }
 }
