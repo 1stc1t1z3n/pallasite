@@ -60,6 +60,12 @@ public class Marriage
     /// <summary>What the pair gained fighting together, 0 to <see cref="MaxFightUnits"/></summary>
     public long FightUnits { get; set; }
 
+    /// <summary>The day (server clock, UTC, <see cref="DateOnly.DayNumber"/>) <see cref="FightDayUnits"/> counts</summary>
+    public int FightDay { get; set; }
+
+    /// <summary>What of <see cref="FightUnits"/> was gained on <see cref="FightDay"/>: what the daily limit looks at</summary>
+    public long FightDayUnits { get; set; }
+
     public Player LowPlayer { get; set; } = null!;
     public Player HighPlayer { get; set; } = null!;
 

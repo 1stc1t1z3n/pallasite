@@ -1,4 +1,6 @@
 ﻿using AwesomeAssertions;
+using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Marriages;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Items;
@@ -162,6 +164,25 @@ public class AggressiveMonsterTests
     {
         player.AddAffect((uint)ESkill.FEAR, EApplyType.NONE, 0, (uint)EAffectFlags.TERROR, 600, 0, evenIfZero: true);
         player.Health = int.MaxValue; // the affect worked the points out again
+    }
+
+    [Fact]
+    public void LoversGuardAndBerserk_OnOnePlainHit_BothCount()
+    {
+        var (world, mob, player) = Setup(aggressive: false);
+        using var _w = world;
+        player.Player.PlayerClass = EPlayerClassGendered.WARRIOR_MALE;
+        player.SetPoint(EPoint.LEVEL, 30u); // no skill group below level 5
+        player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        player.Skills.SetLevel(ESkill.BERSERKER_FURY, ESkillLevel.PERFECT_MASTER_P);
+        player.AddAffect((uint)ESkill.BERSERKER_FURY, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
+        player.Marriage = new MarriageView(1, 2, "Par", MarriageState.Married, DateTime.UtcNow, 0);
+        player.Lovers = new LoverBonus(0, 0, 0, Guard: 15, 0, 0);
+        player.Health = int.MaxValue;
+
+        player.Damage(mob, EDamageType.NORMAL, 1000);
+
+        (int.MaxValue - player.Health).Should().Be(1113, "15 % off by the lovers' guard, then 31 % more by Berserk");
     }
 
     [Fact]
