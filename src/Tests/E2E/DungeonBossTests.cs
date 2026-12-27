@@ -155,7 +155,7 @@ public sealed class DungeonBossTests
 
         clock.Advance(TimeSpan.FromHours(22.5));
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
-        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Dia1 só pode voltar a entrar daqui a 1 h e ", StringComparison.Ordinal), Timeout, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Dia1 sÃ³ pode voltar a entrar daqui a 1 h e ", StringComparison.Ordinal), Timeout, ct);
         (await server.ReadAsync(() => outside.CopyPlace)).Should().BeNull();
 
         clock.Advance(TimeSpan.FromHours(2));
