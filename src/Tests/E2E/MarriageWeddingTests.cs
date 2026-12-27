@@ -185,6 +185,11 @@ public sealed class MarriageWeddingTests
         var row = (await RowsAsync(server)).Should().ContainSingle().Subject;
         (row.State, row.MarriedAt is null, row.CeremonyUntil).Should().Be((MarriageState.Married, false, null));
 
+        // the heart: the partner's name and points once, then that the partner is near
+        await c.A.WaitForAsync<LoverInfo>(x => x.Name == "Boda2" && x.Points == 50, Timeout, ct);
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == "lover_login", Timeout, ct);
+        await c.A.WaitForAsync<ChatOutcoming>(m => m.Message == "lover_near", Timeout, ct);
+
         // the other one ends it, with no question
         await c.B.SendAsync(new ClickNpc { Vid = planner }, ct);
         await c.B.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Marriage.ChoiceEndWedding), StringComparison.Ordinal), Timeout, ct);

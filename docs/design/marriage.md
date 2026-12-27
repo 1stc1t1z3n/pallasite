@@ -190,21 +190,18 @@ Migrations for **three providers** (Sqlite, MySQL, PostgreSQL), `AddMarriages`, 
 
 ## 5. Packets and the client
 
-The marriage packets have **no public source**. No marriage packet is written yet; they come later, with the client part (M9), each with its byte test. What the client needs, by role:
+A married character is told, once a second and only what changed:
 
-| Direction | Role | Fields we expect |
+| What | How | When |
 |---|---|---|
-| server to client | the partner's name and love points, at login and at each change (read every 5 s) | name, points |
-| server to client | the partner logged in or out | name |
-| server to client | the partner is near or far (same map or not) | name, flag |
-| server to client | the marriage ended | none |
-| server to client | wedding map effects: music, night, snow | one code |
+| partner's name and love points | `LoverInfo` (GC 131, 27 bytes) | login, the wedding, a new partner |
+| love points | `LovePointUpdate` (GC 132, 2 bytes) | the shown number changes |
+| partner online or not | chat command `lover_login`, `lover_logout` | each change |
+| partner near or far | chat command `lover_near`, `lover_far` | each change; **near** is on the same map, as for the items (our choice) |
+| the marriage ended | chat command `lover_divorce` | once |
 
-Already there and used as they are: the typing box (`QuestInputString`, 0x1E, one text back), the NPC choice page with a server timer for the yes or no
-(the dungeon guard's way), and the friend list ([friends.md](friends.md)) where the partner stands under "Family". `QuestConfirmAnswer` (0x1F) stays unused.
-
-**Windows the client needs** (a list only): the partner and love-points readout (under "Family" and as hover text); the logged in and near markers;
-the divorce notice; the wedding map's music, night and snow switches. The name box and the yes or no are the NPC dialog, so they need no new window.
+The client draws the heart and its grade from the points, and puts the partner under "Family" in the friend list itself. The name box and the yes or no
+are the NPC dialog. Not sent yet: the feather's effect on the figure, the ring's status, and the wedding map's music, night and snow.
 
 ## 6. Our choices
 

@@ -391,6 +391,28 @@ public class OriginalPacketSizeTests
         bytes.Should().Equal(0x72, number, 0x01, 0x00, 0x00, 0xA0);
     }
 
+    // TPacketGCLoverInfo (GC 131): header, the name (25: 24 characters and an end byte), the love points (1)
+    [Fact]
+    public void LoverInfo_Is27()
+    {
+        var packet = new LoverInfo { Name = "Ana", Points = 77 };
+        var bytes = Serialize(packet, 27, header: 0x83, sequence: false);
+
+        bytes.Should().Equal(new byte[] { 0x83, (byte)'A', (byte)'n', (byte)'a' }.Concat(new byte[22]).Append((byte)77));
+        ReadsBack(packet, bytes);
+    }
+
+    // TPacketGCLovePointUpdate (GC 132): header, the love points (1)
+    [Fact]
+    public void LovePointUpdate_Is2()
+    {
+        var packet = new LovePointUpdate { Points = 100 };
+        var bytes = Serialize(packet, 2, header: 0x84, sequence: false);
+
+        bytes.Should().Equal(0x84, 100);
+        ReadsBack(packet, bytes);
+    }
+
     // TPacketGCFlyTargeting (HEADER_GC_FLY_TARGETING): header, ShooterVID (4), TargetVID (4), x (4), y (4)
     [Fact]
     public void Projectile_Is17()
