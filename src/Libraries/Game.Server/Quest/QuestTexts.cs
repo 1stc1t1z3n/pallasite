@@ -282,9 +282,17 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     /// The texts written inside a script, under their keys: the texts file of the quest, when it has one, replaces them key by key. They were checked when the
     /// script was compiled. At the start only, when the files are read
     /// </summary>
-    internal void AddScript(string quest, IReadOnlyDictionary<string, TextPair> texts)
+    /// <returns>The keys of the texts file that are places in the script and not names: they replace nothing</returns>
+    internal string[] AddScript(string quest, IReadOnlyDictionary<string, TextPair> texts)
     {
         ArgumentNullException.ThrowIfNull(texts);
+        string[] places = [.. _texts.Keys.Where(k => k.Item1 == quest && Scripts.ScriptCompiler.IsPositionKey(k.Item2)).Select(k => k.Item2).Order(StringComparer.Ordinal)];
+        foreach (var key in places)
+        {
+            _texts.Remove((quest, key));
+            _rich.Remove((quest, key));
+        }
+
         _quests.Add(quest);
         foreach (var (key, pair) in texts)
         {
@@ -294,6 +302,8 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
             var id = $"quest.{quest}.{key}";
             _texts[(quest, key)] = new Text(id, marked ? "." : pair.Pt, marked ? "." : pair.En);
         }
+
+        return places;
     }
 
     internal static bool NamesACommand(string text) => Command().IsMatch(text);

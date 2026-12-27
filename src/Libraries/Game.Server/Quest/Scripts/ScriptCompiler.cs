@@ -14,6 +14,9 @@ internal sealed partial class ScriptCompiler
     public const string Suffix = ".quest";
     public const int MaxBytes = 64 * 1024, MaxSteps = 24, MaxGoals = 6, MaxEvents = 12, MaxActs = 5000;
 
+    /// <summary>The words of one line, and of the whole script, after what the pieces are given stands in them</summary>
+    private const int MaxLineWords = 400, MaxWords = 200_000;
+
     // what the page describes and a later part of the work brings: said as such, so that nobody looks for a typing error
     private static readonly HashSet<string> Later = new(StringComparer.Ordinal)
     {
@@ -46,7 +49,8 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, string> _stepWas = new(StringComparer.Ordinal), _flagWas = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _places = new(StringComparer.Ordinal);
     private readonly List<PayAct> _pays = [];
-    private int _acts;
+    private readonly HashSet<string> _reads = new(StringComparer.Ordinal); // the quests that a condition names
+    private int _acts, _words;
     private bool _tooLong, _failed;
 
     private ScriptCompiler(string file, ContentReport report)
@@ -174,9 +178,9 @@ internal sealed partial class ScriptCompiler
 
     // ---- names
 
-    private static void CheckName(Token name)
+    private static void CheckName(Token name, int most = ScriptReader.MaxName)
     {
-        if (name.Text.Length > ScriptReader.MaxName) throw new ScriptFault(name, "bad_name", $"a name has {ScriptReader.MaxName} letters at most.");
+        if (name.Text.Length > most) throw new ScriptFault(name, "bad_name", $"a name has {most} letters at most.");
         if (name.Text[0] == '_' || name.Text.StartsWith("paid_", StringComparison.Ordinal)) throw new ScriptFault(name, "bad_name", "names that begin with '_' or 'paid_' belong to the server.");
         if (Reserved.Contains(name.Text)) throw new ScriptFault(name, "bad_name", $"'{name.Text}' is a word of the language. Choose another name.");
     }
@@ -291,7 +295,7 @@ internal sealed partial class ScriptCompiler
         var script = new ScriptDefinition
         {
             Id = id, Title = title, From = begin.From, FromNpc = _npcs.GetValueOrDefault(begin.From), MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
-            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
+            Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
             Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
             Names = _npcs.Select(n => KeyValuePair.Create(n.Key, new[] { n.Value })).Concat(_monsters).Concat(_items.Select(n => KeyValuePair.Create(n.Key, new[] { n.Value }))).ToDictionary(StringComparer.Ordinal),
         };
@@ -470,7 +474,7 @@ internal sealed partial class ScriptCompiler
             w.Next("talk");
             var person = w.Next("the name of the person");
             var vnum = Known(_npcs, person, "person");
-            step.Goals.Add(new ScriptGoal(GoalKind.Talk, null, 1, [], vnum, StepText(w, $"{step.Name}.{step.Goals.Count + 1}.step")));
+            step.Goals.Add(new ScriptGoal(GoalKind.Talk, null, 1, [], vnum, StepText(w)));
             return;
         }
 
@@ -528,6 +532,7 @@ internal sealed partial class ScriptCompiler
         public ScriptText? TooLow, Accept, Refuse, Refused;
         public string[] Classes = [], Kingdoms = [], After = [];
         public ScriptValue? When;
+        public string[] Reads = [];
         public Act[] Offer = [];
         public Act[]? Accepted;
     }
@@ -569,7 +574,11 @@ internal sealed partial class ScriptCompiler
                         into.After = [.. after];
                         _places["/start/after"] = ScriptReader.Place(first.Line, first.Column);
                         break;
-                    case "if": into.When = Condition(w, new Context(null)); break;
+                    case "if":
+                        _reads.Clear();
+                        into.When = Condition(w, new Context(null));
+                        into.Reads = [.. _reads];
+                        break;
                     case "accept": into.Accept = Text(w, TextUse.Option); break;
                     case "refuse": into.Refuse = Text(w, TextUse.Option); break;
                     case "refused": into.Refused = Speech(w); break;

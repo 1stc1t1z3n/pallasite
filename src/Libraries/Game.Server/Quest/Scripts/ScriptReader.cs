@@ -12,7 +12,13 @@ internal sealed record Token(TokenKind Kind, string Text, string Raw, int Line, 
 }
 
 /// <summary>The names a called piece was given, each for the words that stand in its place</summary>
-internal sealed record ScriptScope(IReadOnlyDictionary<string, List<Token>> Given);
+internal sealed class ScriptScope(IReadOnlyDictionary<string, List<Token>> given)
+{
+    public IReadOnlyDictionary<string, List<Token>> Given { get; } = given;
+
+    /// <summary>What the names were found to be in a text</summary>
+    public Dictionary<string, ScriptArg> Known { get; } = new(StringComparer.Ordinal);
+}
 
 /// <summary>A line of the script, the block it opens, and what follows the closing brace of that block (<c>else</c>, <c>otherwise</c>)</summary>
 internal sealed class Node(List<Token> head)

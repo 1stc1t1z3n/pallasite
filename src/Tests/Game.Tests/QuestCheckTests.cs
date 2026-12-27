@@ -109,6 +109,37 @@ public sealed class QuestCheckTests : IDisposable
         code.Should().Be(0, "it is a warning");
     }
 
+    /// <summary>A payment is paid once by its name: under a new name it would be paid again to whoever had it</summary>
+    [Fact]
+    public async Task AScriptThatDropsAPaymentOfTheShippedOne_IsAWarning()
+    {
+        const string Pays = "            pay toll {\n                yang 5\n            }\n";
+        var shipped = Path.Combine(_folder, "shipped");
+        Directory.CreateDirectory(shipped);
+        var ours = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal);
+        var finish = ours[ours.IndexOf("            finish {", StringComparison.Ordinal)..];
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_script.quest"), ours.Replace(finish, Pays + finish, StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Text.Should().Contain("the payment saved as 'paid_toll'");
+        Write("q_script.quest", ours.Replace(finish, Pays.Replace("toll", "gate was toll", StringComparison.Ordinal) + finish, StringComparison.Ordinal));
+        (await CommandAsync("--check-quests", _folder, "--shipped", shipped, "--text")).Should().Be((0, ""));
+    }
+
+    /// <summary>The key of a text with no name is its place in the file: one line more above it and the words of a realm would be said by another line</summary>
+    [Fact]
+    public async Task ATextWithNoKey_IsNotReplacedByTheTextsFile()
+    {
+        var script = Script.ReplaceLineEndings("\n").Replace("999999999", "1", StringComparison.Ordinal);
+        Write("q_script.quest", script);
+        Write("q_script.json", """{ "go": { "pt": "Anda daí.", "en": "Come on." }, "l21.13": { "pt": "Outra.", "en": "Another." } }""");
+
+        var (code, text) = await CommandAsync("--check-quests", _folder, "--text");
+
+        code.Should().Be(1);
+        text.Should().Contain("'l21.13'").And.NotContain("'go'");
+    }
+
     [Fact]
     public async Task TheShippedQuests_PassTheCheck()
     {

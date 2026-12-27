@@ -253,8 +253,14 @@ public abstract class Quest : IQuest
     protected long AddServerFlag(string name, long delta = 1) => (Player as PlayerEntity)?.ServerFlags?.Add(name, delta) ?? 0;
 
     /// <summary>The quest <paramref name="questId"/> of this player is done (a quest of a class or of a file: the state is what tells)</summary>
-    protected bool QuestDone(string questId) =>
-        Player.Quests.Values.Any(q => q is Quest quest && quest.State.QuestId == questId && quest.State.Name == "done");
+    protected bool QuestDone(string questId) => QuestOf(questId)?.State.Name == "done";
+
+    /// <summary>The quest of this player with this id, or null. It allocates nothing: the arrows ask</summary>
+    private Quest? QuestOf(string questId)
+    {
+        foreach (var other in Player.Quests.Values) if (other is Quest quest && quest.State.QuestId == questId) return quest;
+        return null;
+    }
 
     /// <summary>
     /// The click on this quest's line in the quest page (CG 66): the page of what to do now, the text <c>letter.&lt;state&gt;</c> of the quest's file,
@@ -368,7 +374,24 @@ public abstract class Quest : IQuest
     private IMap? _arrowMap;
     private MonsterEntity? _arrowEntity;
     private byte _arrowMode; // what the client has: 0 nothing, 1 the place, 2 the person (his vid)
-    private (int Changes, int Level, IMap? Map) _arrowStamp = (-1, -1, null); // what ArrowNpc was last worked out for
+    private (long Changes, int Level, IMap? Map) _arrowStamp = (-1, -1, null); // what ArrowNpc was last worked out for
+    private Quest?[]? _arrowReads;
+
+    /// <summary>
+    /// The other quests that <see cref="ArrowNpc"/> asks about: with them it is worked out again only when this quest or one of those changed. Null, when the
+    /// quest does not say: any change of any quest of his is a reason
+    /// </summary>
+    private protected virtual IReadOnlyList<string>? ArrowReads => null;
+
+    /// <summary>Grows with every change that may move the arrow. The states only count up, so the sum is another one after each</summary>
+    private long ArrowChanges(PlayerEntity player)
+    {
+        if (ArrowReads is not { } ids) return player.QuestChanges;
+        _arrowReads ??= new Quest?[ids.Count];
+        long sum = State.Changes;
+        for (var i = 0; i < _arrowReads.Length; i++) sum += (_arrowReads[i] ??= QuestOf(ids[i]))?.State.Changes ?? 0;
+        return sum << 2 | (byte)((byte)player.Player.SkillGroup & 3); // the path is no state of a quest, and both the start and a step ask for it
+    }
 
     /// <summary>How far inside the view the person must come before the arrow changes over from the place to him: a player at the edge does not flip it every second</summary>
     private const int ViewSlack = 500;
@@ -377,14 +400,14 @@ public abstract class Quest : IQuest
     /// The arrow of this quest (its target number is the quest's place in the player's list) on the NPC of <see cref="ArrowNpc"/>: put, moved or taken away.
     /// The person is named by his vid while he is in the player's view (the client draws the arrow over him and follows him), and by his place while he is not
     /// (the minimap and the big map keep the point); the two change over as he comes into view or goes. Tick only. <see cref="ArrowNpc"/> is worked out
-    /// again only when a quest of his changed state or flags, his level or his map changed; the person is one lookup in the map's index; the once-a-second
+    /// again only when the quest, one it asks about (<see cref="ArrowReads"/>), his level, path or map changed; the person is one lookup in the map's index; the once-a-second
     /// pass (<see cref="TickArrow"/>) is then a compare and one distance, and sends the arrow once the player is on a map
-    /// ponytail: what a quest reads from outside those (the bag) is seen at the next change of state, level or map
+    /// ponytail: what a quest reads from outside those (the bag) is seen at the next change of those
     /// </summary>
     private void SendArrow()
     {
         if (Player is not PlayerEntity { Connection: { } connection, Map: { } map } player) return;
-        var stamp = (player.QuestChanges, (int)player.Player.Level, map);
+        var stamp = (ArrowChanges(player), (int)player.Player.Level, map);
         var target = NpcBase + Index;
         if (stamp != _arrowStamp || _arrowEntity is { } gone && !ReferenceEquals(gone.Map, map))
         {
@@ -679,6 +702,8 @@ public abstract class Quest : IQuest
         {
             return QuestRewardResult.Busy;
         }
+
+        if (flags is not null && !State.Fits(flags)) return QuestRewardResult.Unavailable; // asked before anything is given: inside the grant it would be too late
 
         if (reward.Gold > 0 && YangLimit.RefusesAdding(player.Player.Gold, reward.Gold))
         {

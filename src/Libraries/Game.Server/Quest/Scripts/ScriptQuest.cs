@@ -122,6 +122,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
+    private protected override IReadOnlyList<string> ArrowReads => script.Reads;
+
     protected override uint? ArrowNpc
     {
         get
@@ -167,10 +169,16 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     /// <summary>Everything the start asks but the lowest level</summary>
     private bool Offered() =>
-        State.Name.Length == 0 && script.After.All(QuestDone) && (script.MaxLevel == 0 || Player.Player.Level <= script.MaxLevel) &&
+        State.Name.Length == 0 && AfterIsDone() && (script.MaxLevel == 0 || Player.Player.Level <= script.MaxLevel) &&
         (script.Classes.Length == 0 || script.Classes.Contains(ScriptCompiler.ClassNames[ClassIndex])) &&
         (script.Kingdoms.Length == 0 || (int)Player.Player.Empire is var k and >= 1 and <= 3 && script.Kingdoms.Contains(ScriptCompiler.KingdomNames[k - 1])) &&
         (script.When is null || script.When(this, null) != 0);
+
+    private bool AfterIsDone()
+    {
+        foreach (var quest in script.After) if (!QuestDone(quest)) return false;
+        return true;
+    }
 
     private async Task TalkAsync(string person, uint vid)
     {
@@ -454,6 +462,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             return Flow.End;
         }
 
+        if (result == QuestRewardResult.Unavailable && !State.Fits(Flags(run))) Complain?.Invoke($"line {pay.Line}: nothing was paid, because what his quests remember has no room for one name more");
         run.Pending.Clear();
         if (result == QuestRewardResult.WrongState) return Flow.End; // another answer was first: it has said what there is to say
         foreach (var (flag, value) in kept) run.Pending[flag] = value; // for what 'otherwise' asks; the refused payment itself left nothing

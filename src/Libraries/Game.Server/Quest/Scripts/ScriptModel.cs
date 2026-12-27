@@ -84,6 +84,9 @@ internal sealed class ScriptDefinition
     public required string[] Kingdoms { get; init; }
     public required string[] After { get; init; }
     public required ScriptValue? When { get; init; }
+
+    /// <summary>The other quests that the start asks about, in <c>after</c> and in its <c>if</c></summary>
+    public required string[] Reads { get; init; }
     public required Act[] Offer { get; init; }
     public required Act[]? Accepted { get; init; }
     public required ScriptText? Accept { get; init; }
@@ -94,7 +97,7 @@ internal sealed class ScriptDefinition
     public required ScriptStep[] Steps { get; init; }
     public required IReadOnlyList<PayAct> Pays { get; init; }
 
-    /// <summary>Every text of the script by its key; a key of the realm's texts file replaces it</summary>
+    /// <summary>Every text of the script by its key; the texts file of a realm replaces the ones that have a name (<see cref="ScriptCompiler.IsPositionKey"/>)</summary>
     public required IReadOnlyDictionary<string, TextPair> Texts { get; init; }
 
     /// <summary>Old names of steps (<c>was</c>) to the ones they have now, and the same for the saved names</summary>

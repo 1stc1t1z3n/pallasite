@@ -43,6 +43,7 @@ public partial class ItemDropPersistenceTests
                 pay potion {
                     item 1 potion
                     yang 100
+                    experience 1
                     add 2 to visits
                     go second
                 }
@@ -63,12 +64,12 @@ public partial class ItemDropPersistenceTests
         }
         """;
 
-    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null)
+    private static (Func<Task> Talk, QuestState State) NewScriptQuest(PlayerEntity player, QuestStateData? saved = null, QuestFlagBudget? budget = null)
     {
         var report = new ContentReport();
         var script = ScriptCompiler.Read(REWARD_ID + ".quest", Encoding.UTF8.GetBytes(PaysTwice), report)?.Script;
         script.Should().NotBeNull(report.ToText());
-        var state = new QuestState(REWARD_ID);
+        var state = new QuestState(REWARD_ID, budget);
         state.TryTransition("", saved?.State ?? "first", [.. (saved?.Flags ?? []).Select(f => (f.Key, f.Value))]);
         state.Changed += changed => player.SaveQuestState(changed.ToData());
         if (saved is null) player.SaveQuestState(state.ToData());
@@ -141,6 +142,25 @@ public partial class ItemDropPersistenceTests
         (await SavedQuestsAsync()).Single().Flags.Should().Contain(new KeyValuePair<string, int>("paid_potion", 1));
         (await RowsAsync()).Should().ContainSingle();
         (await DbGoldAsync()).Should().Be(150);
+    }
+
+    /// <summary>The names all his quests save have a limit: a payment that would pass it is refused before anything is given</summary>
+    [Fact]
+    public async Task AScript_WithNoRoomForWhatItSaves_GivesNothingAsync()
+    {
+        var budget = new QuestFlagBudget();
+        for (var q = 0; q * QuestState.MaxFlagsPerQuest < QuestState.MaxFlagsPerPlayer; q++)
+            new QuestState($"other{q}", budget).Load("on", Enumerable.Range(0, QuestState.MaxFlagsPerQuest).Select(i => new KeyValuePair<string, int>($"f{i}", 1)));
+        var (talk, state) = NewScriptQuest(_player, budget: budget);
+        var (gold, experience) = (_player.Player.Gold, _player.Player.Experience);
+
+        await talk();
+
+        state.Name.Should().Be("first");
+        state.Flags.Should().BeEmpty();
+        (_player.Player.Gold, _player.Player.Experience).Should().Be((gold, experience));
+        (await RowsAsync()).Should().BeEmpty();
+        _player.RewardPending.Should().BeFalse();
     }
 
     [Fact]

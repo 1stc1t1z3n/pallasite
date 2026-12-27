@@ -112,10 +112,21 @@ public static class QuestCheck
         }
 
         var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], report);
-        foreach (var script in definitions.Select(d => d.Script).OfType<Scripts.ScriptDefinition>()) texts.AddScript(script.Id, script.Texts);
+        AddScripts(definitions, texts, report);
         foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary);
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
+    }
+
+    /// <summary>Puts the texts of the scripts beside the ones of the files, and says which keys of a texts file can replace nothing</summary>
+    internal static void AddScripts(IEnumerable<QuestDefinition> definitions, QuestTexts texts, ContentReport report)
+    {
+        foreach (var d in definitions)
+        {
+            if (d.Script is not { } script) continue;
+            foreach (var key in texts.AddScript(script.Id, script.Texts))
+                report.Error(d.Source, "", "position_key", $"The texts file of the quest replaces '{key}', which is a place in the script: it moves with the next line written above it. Give the text a name in the script (@some.name before it) and use that name.");
+        }
     }
 
     /// <summary>A realm's file replaces the shipped one of its id whole: a step id the shipped file has and this one drops leaves the players who saved it stuck, so it is a warning</summary>
@@ -130,6 +141,12 @@ public static class QuestCheck
             foreach (var step in ours.Steps.Where(s => own.StepNamed(s.Id) is null && own.Script?.StepWas.ContainsKey(s.Id) != true))
             {
                 report.Warn(own.Source, own.PlaceOf("/steps"), "step_dropped", $"The shipped file has the step '{step.Id}' and this one does not: a player saved on it has no step to play on.");
+            }
+
+            foreach (var mark in ours.Script?.Pays.Select(p => p.Mark).OfType<string>().Distinct() ?? [])
+            {
+                if (own.Script is { } script && (script.Pays.Any(p => p.Mark == mark) || script.FlagWas.ContainsKey(mark))) continue;
+                report.Warn(own.Source, own.PlaceOf("/pays/0"), "payment_dropped", $"The shipped file has the payment saved as '{mark}' and this one does not: under a new name it is paid again to whoever had it. If it was only renamed, write 'pay new_name was old_name {{'.");
             }
         }
 

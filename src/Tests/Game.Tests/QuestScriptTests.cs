@@ -189,6 +189,46 @@ public sealed class QuestScriptTests
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>What a piece is given is copied into it: a short file that multiplies it at each level is answered with a fault, long before it is big</summary>
+    [Theory]
+    [InlineData("x", 40, 4, "x ", "")] // the words of a call: 2.5 million
+    [InlineData("x", 40, 4, "{x}", "\"")] // the same name again and again in a text
+    [InlineData("x, y, z, w", 1, 8, "{x}{y}{z}{w}", "\"")] // four texts in each of four texts, eight deep
+    public void PiecesThatMultiplyWhatTheyAreGiven_AreRefusedBeforeTheyGrow(string names, int times, int levels, string repeated, string quote)
+    {
+        var argument = quote + string.Concat(Enumerable.Repeat(repeated, times)) + quote;
+        if (quote.Length > 0) argument += " | " + argument;
+        string Called(int i, string with) => $"p{i}({string.Join(", ", names.Split(", ").Select(_ => with))})";
+        var script = new StringBuilder(Good.Replace("captain: wait", Called(0, "\"a\" | \"b\""), StringComparison.Ordinal));
+        for (var i = 0; i < levels; i++) script.Append("\n\npiece p").Append(i).Append('(').Append(names).Append(") {\n    ").Append(i == levels - 1 ? $"captain: {argument}" : Called(i + 1, argument)).Append("\n}");
+        var clock = Stopwatch.StartNew();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var (quest, faults) = Compile(script.ToString());
+
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        quest.Should().BeNull();
+        faults.Where(f => !f.Contains("(warning)", StringComparison.Ordinal)).Should().OnlyContain(f => f.Contains("filled in", StringComparison.Ordinal) || f.Contains("letters long", StringComparison.Ordinal));
+        bytes.Should().BeLessThan(50_000_000);
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData("pay _x", "")] // the name itself never reaches the saved state: 'paid_' stands before it
+    [InlineData("pay x saved as _x", "names that begin with '_' or 'paid_' belong to the server.")]
+    [InlineData("pay x saved as paid_y", "names that begin with '_' or 'paid_' belong to the server.")]
+    [InlineData("pay x saved as rest", "'rest' is a word of the language. Choose another name.")]
+    [InlineData("pay x saved as a_name_of_a_mark_that_goes_on_and_on", "a name has 32 letters at most.")]
+    [InlineData("pay x saved as old_mark", "")]
+    [InlineData("pay x was y", "")]
+    public void TheSavedNameOfAPayment_IsANameLikeTheOthers(string pay, string fault)
+    {
+        var (_, faults) = Compile(Good.Replace("if not done {", pay + " {\n yang 1\n}\nif not done {", StringComparison.Ordinal));
+
+        if (fault.Length == 0) faults.Where(f => !f.Contains("(warning)", StringComparison.Ordinal)).Should().BeEmpty();
+        else faults.Should().Contain(f => f.EndsWith(fault, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AnEventThatIsTooLong_IsRefused()
     {

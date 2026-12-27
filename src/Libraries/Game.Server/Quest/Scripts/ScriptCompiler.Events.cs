@@ -127,9 +127,13 @@ internal sealed partial class ScriptCompiler
     };
 
     /// <summary>The words of a line with what the piece was given in the place of its names</summary>
-    private static List<Token> Given(List<Token> head, ScriptScope? scope)
+    private List<Token> Given(List<Token> head, ScriptScope? scope)
     {
         if (scope is null) return head;
+        var size = 0; // counted before anything is copied: what a piece is given may hold what another was given, so it multiplies
+        foreach (var t in head) size += t.Kind == TokenKind.Word && scope.Given.TryGetValue(t.Text, out var words) ? words.Count : 1;
+        if (size > MaxLineWords) throw new ScriptFault(head[0], ContentCodes.OverLimit, $"this line has {size} words with its pieces filled in; {MaxLineWords} is the most.");
+        Spend(size, head[0]);
         var into = new List<Token>(head.Count);
         foreach (var t in head)
         {
@@ -138,6 +142,16 @@ internal sealed partial class ScriptCompiler
         }
 
         return into;
+    }
+
+    /// <summary>Counts the words read with the pieces filled in: a short file must not become a long work</summary>
+    private void Spend(int words, Token at)
+    {
+        _words += words;
+        if (_words <= MaxWords) return;
+        _words = MaxWords; // every line that follows stops here too
+        _tooLong = true;
+        throw new ScriptFault(at, ContentCodes.OverLimit, $"the quest is too long: with its pieces filled in it has more than {MaxWords} words.");
     }
 
     private void Statement(Node node, Context c, List<Act> into)
@@ -221,8 +235,14 @@ internal sealed partial class ScriptCompiler
                 {
                     w.Need("as");
                     mark = w.Of(TokenKind.Word, "the saved name of the mark").Text;
-                    if (mark.Length > API.Core.Models.QuestState.MaxNameLength) throw new ScriptFault(w.Last, "bad_name", $"a saved name has {API.Core.Models.QuestState.MaxNameLength} letters at most.");
+                    CheckName(w.Last, API.Core.Models.QuestState.MaxNameLength);
                     if (_saved.ContainsKey(mark) || _goals.ContainsKey(mark)) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, $"'{mark}' is already a variable or a goal.");
+                }
+
+                if (w.Take("was"))
+                {
+                    var old = w.Of(TokenKind.Word, "the name it had before");
+                    if (!_marks.ContainsKey(mark) && !_flagWas.TryAdd("paid_" + old.Text, mark)) throw new ScriptFault(old, ContentCodes.DuplicateName, $"'{old.Text}' is already the old name of another payment.");
                 }
 
                 w.End();
@@ -550,6 +570,7 @@ internal sealed partial class ScriptCompiler
             var id = w.Of(TokenKind.Word, "the id of the quest").Text;
             w.Need("is");
             w.Need("done");
+            _reads.Add(id);
             return (q, _) => q.IsDone(id) ? 1 : 0;
         }
 

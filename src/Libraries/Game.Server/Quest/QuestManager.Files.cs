@@ -130,7 +130,7 @@ internal sealed partial class QuestManager
         var texts = _serviceProvider.GetService<QuestTexts>();
         var monsters = _serviceProvider.GetService<IMonsterManager>();
         var items = _serviceProvider.GetService<IItemManager>();
-        foreach (var script in _loaded.Select(d => d.Script).OfType<Scripts.ScriptDefinition>()) texts?.AddScript(script.Id, script.Texts); // the files are read by now, and theirs come first
+        if (texts is not null) Files.QuestCheck.AddScripts(_loaded, texts, report); // the files are read by now, and theirs come first
         foreach (var registered in _quests.Values.Where(r => r.Definition is not null).OrderBy(r => r.Id, StringComparer.Ordinal))
         {
             var d = registered.Definition!;

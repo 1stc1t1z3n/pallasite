@@ -162,7 +162,7 @@ at the next login if the server stopped before the quest moved on.
 | `let lucky = chance 60%` | Rolls once and keeps the answer for this event: `if lucky { ... }`. Also `chance 60%, or 90% if helped` |
 | `pick { 50% { } 30% { } 20% { } }` | One of them. The sum must be 100 |
 | `finish { }` | Ends the quest and pays: `experience 3000`, `experience 5% of missing`, `yang 3000`, `item 5 potion`, `item 1 bow for ninja path b`, `bonus life 100` (a lasting one, from a closed list of plain names), `add 1 to bells`, `notice text` |
-| `pay helmet { }` | The same in the middle, **once ever**: its name is the saved mark `paid_helmet`. `saved as` gives the mark another name |
+| `pay helmet { }` | The same in the middle, **once ever**: its name is the saved mark `paid_helmet`. `saved as` gives the mark another name, `was` says how the payment was called before |
 | `together { }` | Changes with no payment that must hold together: `take 1 claw`, `set`, `add`, `go`. All or nothing |
 | `spawn old_grey at mill for 10 minutes with 60% life` | The quest's own boss (section 4). While his stands, does nothing |
 | `move to mill` | Only to a place whose option allows it, and never in a fight, a trade, a shop, a duel or a dungeon |
@@ -223,6 +223,7 @@ this page: [writing-quests.md](writing-quests.md) has the words on one page and 
 | The same count while it runs, from one answer of the player to the next, as a fuse | 200: the event ends and what it had not saved is dropped, one line in the log names the quest and the line; a payment is never cut in two |
 | Steps entered in one event (`go`, then `on done`, then `go` ...) | 4, and the count above assumes all of them |
 | File, steps, goals in a step, events in a step, blocks inside blocks | 64 KB, 24, 6, 12, 8 |
+| Words of one line, and of the whole script, with what the pieces are given filled in (counted before it is copied) | 400, 200 000 |
 
 **The hot path.** Monsters asked for are compiled to one table: a kill first asks one bit (does any quest of his listen to kills), then the table. A kill that no quest asks for allocates nothing, and neither does an event that
 only decides. A kill that **counts** costs what it costs today: the copy of the quest's few flags for the save queue. That is not zero, and this page does not claim it. PR 3 measures it, and if it shows, the copy is made once a tick.
@@ -247,7 +248,8 @@ script reads a refusal in `otherwise`. It goes when its time ends, when its owne
 | Texts, rewards, order of steps, new steps, new branches | He goes on from his step |
 | A goal asks for fewer or more | His count stays: he may be done at once, or has more to do |
 | A step or a variable has a new name | `step hunt was wolves_hunt`, `saved tries number 0 to 9 was attempts`: read under the old name, saved under the new |
-| A step is gone and nothing says `was` | His state is **kept untouched** and the quest rests for him, as today. Nothing is paid, nothing is lost |
+| A step is gone and nothing says `was` | The log says it once, with the quest and the step, and the quest is **offered to him again** from the start. The marks of what was paid stay, so nothing is paid twice. This is saved with his next change of the quest: a script put right before that finds him in his step |
+| A payment has a new name | `pay helmet was old_helmet` keeps the mark. Without it the payment is another one, and the check says so against the older folder |
 | A variable changes its type, or a choice changes the number of a word | Cannot be seen in the file alone, so the check compares with the version before (below): an error. Use a new name |
 | A saved number is outside its new limits, or a choice no longer has it | Held to the limits; `none` |
 
@@ -272,7 +274,7 @@ A shipped quest that names what a realm does not have is left out with one line 
 
 ## 7. Beside the JSON files, and how they move
 
-1. **Both are read.** `<id>.quest` and `<id>.quest.json` with one id in one folder is a fault; the realm's file replaces the shipped one whichever of the two each is. The texts files stay for `@keys`. A script runs in a new class beside `FileQuest`, on the same base class, so dialogs, letters, arrows, drops, timers and `CompleteAsync` are the ones of today.
+1. **Both are read.** `<id>.quest` and `<id>.quest.json` with one id in one folder is a fault; the realm's file replaces the shipped one whichever of the two each is. The texts files stay for `@keys` and for the other texts with a name (title, counter, letter, goal, `text`); a text with no name has its line and column for a key, which moves, so a texts file that uses one is refused. A script runs in a new class beside `FileQuest`, on the same base class, so dialogs, letters, arrows, drops, timers and `CompleteAsync` are the ones of today.
 2. **A command writes the first version**: `--convert-quests <folder>` turns a JSON quest and its texts into a script, with the keys kept (`@idosa.1 "..." | "..."`) so that a realm's own lines go on replacing them. A person then makes it pleasant to read.
 3. **One quest for each move.** The names of steps and flags are the same words, so there is no migration. The proof is what ADR-010 asked: the E2E tests of the quest pass with their assertions unchanged (only the helper that says which file to load finds the new one), and so does the test that plays on from every state the old version saved.
 4. **When the last one moved, JSON goes**: the parser, the definitions, the step kinds, `FileQuest` and the converter are deleted, in one release that says so. JSON does not stay as a compiled form: a script compiles in milliseconds at the start, and a generated file beside its source can only disagree with it.

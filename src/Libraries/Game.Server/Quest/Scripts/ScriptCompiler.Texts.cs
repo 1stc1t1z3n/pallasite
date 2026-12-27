@@ -23,10 +23,19 @@ internal sealed partial class ScriptCompiler
     private readonly Dictionary<string, (ScriptText Text, Token At)> _named = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (int Pt, int En)> _length = new(StringComparer.Ordinal); // as shown, at the most
 
+    [System.Text.RegularExpressions.GeneratedRegex(@"^l\d+\.\d+(\.[a-z]+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex PositionKey();
+
+    /// <summary>
+    /// The key of a text that has no name is its line and column, so it changes with the next line somebody writes above it: nothing outside the script may use it.
+    /// <c>@key</c> is a name, and so are the title, the counter, a letter, a goal and a <c>text</c>
+    /// </summary>
+    internal static bool IsPositionKey(string key) => PositionKey().IsMatch(key);
+
     private ScriptText Speech(Words w) => Text(w, TextUse.Line);
 
     /// <summary>The text of a goal or of the way back: it names nothing that changes, and its key ends in <c>.step</c></summary>
-    private string StepText(Words w, string key)
+    private string StepText(Words w, string? key = null)
     {
         var at = w.Peek;
         var text = Text(w, TextUse.Step, key);
@@ -102,6 +111,7 @@ internal sealed partial class ScriptCompiler
         var given = first.Kind == TokenKind.Key ? first : null;
         if (given is not null)
         {
+            if (IsPositionKey(given.Text)) throw new ScriptFault(given, "bad_name", "keys such as 'l12.5' are the ones the server gives to the texts that have none.");
             if (given.Text.Length > QuestTexts.KeyMax) throw new ScriptFault(given, "bad_name", $"a key has {QuestTexts.KeyMax} letters at most.");
             if (w.Peek?.Kind != TokenKind.Text)
             {
@@ -121,6 +131,7 @@ internal sealed partial class ScriptCompiler
 
     private ScriptText Pair(Token pt, Token en, string key, TextUse use)
     {
+        if (pt.Scope is not null) Spend(8 + (pt.Text.Length + en.Text.Length) / 4, pt); // a text in a piece may hold another, and that one another
         var args = new List<(string Name, ScriptArg Arg)>();
         var (ptTemplate, ptNames) = Template(pt, args);
         var (enTemplate, enNames) = Template(en, args);
@@ -257,6 +268,12 @@ internal sealed partial class ScriptCompiler
     private ScriptArg ArgOf(Token at, string name, ScriptScope? scope)
     {
         if (scope?.Given.TryGetValue(name, out var given) == true)
+        {
+            // worked out once for the call, however often its texts say it: four texts in each of four texts, eight deep, are 65 thousand otherwise
+            return scope.Known.TryGetValue(name, out var known) ? known : scope.Known[name] = Worked(given);
+        }
+
+        ScriptArg Worked(List<Token> given)
         {
             if (given is [{ Kind: TokenKind.Number } number]) return int.TryParse(number.Text, out var n) ? new ScriptArg((_, _) => n, null) : throw new ScriptFault(at, ContentCodes.OverLimit, "this number is too big.");
             if (given is [{ Kind: TokenKind.Word } word]) return ArgOf(word, word.Text, null);
