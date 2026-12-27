@@ -552,9 +552,9 @@ public sealed class DungeonRunTests
         }
         """;
 
-    /// <summary>A key falls, is picked up and dragged onto a seal; with the next one in the bag he loses the connection and comes back without it</summary>
+    /// <summary>A key falls, is picked up and dragged onto a seal; with the next one in the bag he leaves by the guard, and a relog brings none back</summary>
     [Fact]
-    public async Task AKeyClosesASeal_AndWhoLeavesWithOneHasItOnTheGroundAndNotInTheBagAfterARelogAsync()
+    public async Task AKeyClosesASeal_AndWhoLeavesWithOneHasNoneAfterARelogAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
@@ -595,6 +595,12 @@ public sealed class DungeonRunTests
         (await OnTheTickAsync(server, () => pa.Inventory.Items.Any(i => i.IsKey))).Should().BeFalse();
 
         await GetAKeyAsync();
+        // he leaves by the guard (the warp): the key falls inside and is not with him outside
+        await server.OnTheTickAsync(() => pa.LeaveByWill(0));
+        await server.FollowWarpAsync("selo1", a, "Selo1", ct);
+        (await OnTheTickAsync(server, () => server.Player("Selo1").Inventory.Items.Any(i => i.ItemId == Key))).Should().BeFalse();
+        (await OnTheTickAsync(server, () => run.KeysDown.Count(g => !g.Gone && g.Item.ItemId == Key))).Should().Be(1, "it fell where he stood");
+
         var accountId = pa.Player.AccountId;
         await a.DisposeAsync();
         await TestServer.WaitUntilAsync(async () =>
@@ -602,7 +608,6 @@ public sealed class DungeonRunTests
             var session = await server.Services.GetRequiredService<ICacheManager>().Shared.ExistsAsync($"account:token:{accountId}");
             return server.World.GetPlayer("Selo1") is null && session == 0;
         }, "he left and was saved", ct);
-        (await OnTheTickAsync(server, () => copy.Entities.OfType<GroundItem>().Count(g => g.Item.ItemId == Key))).Should().Be(1, "it fell where he stood");
 
         var (b, _) = await server.EnterGameAsync("selo1", "Selo1", ct);
         await using var _b = b;
