@@ -1991,7 +1991,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Stop();
         _movement.Reset(x, y);
         if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
-        if (notify && MountVnum != 0 && !LeftTheGame) RaiseQuestEvent(new(QuestEventKind.Placed));
+        if (notify && !LeftTheGame) RaiseQuestEvent(new(QuestEventKind.Placed));
     }
 
     /// <summary>
