@@ -466,11 +466,11 @@ step hunt {
 
 ### 9.2 The Biologist, the step of level 30
 
-To show chances, a wait, an item that is taken and a lasting bonus. The rules are those of [biologist.md](../biologist.md): 60 % accepted, 90 % with the elixir, 22 hours between two pieces. The numbers of items, monsters
+To show chances, a wait, an item that is taken and a lasting bonus. The rules are those of [biologist.md](../biologist.md): 60 % accepted, 90 % with the elixir, 24 hours between two pieces. The numbers of items, monsters
 and prizes are invented. The whole Biologist, with two levels, is [a page of its own](../../docs/Guides/biologist.md).
 
 ```quest
-// The Biologist wants 3 pieces, one every 22 hours. Some spoil; an elixir makes that rarer.
+// The Biologist wants 3 pieces, one every 24 hours. Some spoil; an elixir makes that rarer.
 // After the third he wants a stone, and pays with a box and 100 life for ever.
 quest bio_30 "O Biólogo: nível 30" | "The Biologist: level 30"
 
@@ -518,7 +518,7 @@ step pieces {
         together {
             take 1 piece
             set helped to no
-            set ready_at to now + 22 hours
+            set ready_at to now + 24 hours
             if accepted {
                 add 1 to got
             }
@@ -526,9 +526,9 @@ step pieces {
         if done {
             biologist: "Era a última. Bom trabalho!" | "That was the last one. Good work!"
         } else if accepted {
-            biologist: "Esta serve. Volta daqui a 22 horas." | "This one is good. Come back in 22 hours."
+            biologist: "Esta serve. Volta daqui a 24 horas." | "This one is good. Come back in 24 hours."
         } else {
-            biologist: "Estragou-se. Volta daqui a 22 horas." | "It is spoiled. Come back in 22 hours."
+            biologist: "Estragou-se. Volta daqui a 24 horas." | "It is spoiled. Come back in 24 hours."
         }
     }
 

@@ -7,7 +7,7 @@ What a player does: he drags a piece onto the Biologist, who takes it, says if i
 | What | Where it stands in the script |
 |---|---|
 | The chance, 60 %, and with the elixir, 90 % | `examine`, once for all levels |
-| The wait, 22 hours | `examine`, twice: after a good piece and after a spoiled one. For another wait at one level, give it a piece of its own |
+| The wait, 24 hours | `examine`, twice: after a good piece and after a spoiled one. For another wait at one level, or none, give it a piece of its own: with no wait, leave the two `set ready_at` lines out |
 | How many pieces, from which monsters, how often they fall | the `goal` and the `drop` of `level_30` |
 | The box and the bonus | the `pay` or `finish` of `level_30_stone` |
 | A choice of bonuses | one `option` for each, as in `level_40_stone`, each with a payment of its own name |
@@ -76,14 +76,14 @@ piece examine(sample, got) {
             take 1 sample
             add 1 to got
             set helped to no
-            set ready_at to now + 22 hours
+            set ready_at to now + 24 hours
         }
         biologist: "Aceite! Peças aceites: {got} de {count:got}." | "Accepted! Pieces accepted: {got} of {count:got}."
     } else {
         together {
             take 1 sample
             set helped to no
-            set ready_at to now + 22 hours
+            set ready_at to now + 24 hours
         }
         biologist: "Esta peça estava estragada e perdeu-se. Peças aceites: {got} de {count:got}." | "This piece was spoiled and is lost. Pieces accepted: {got} of {count:got}."
     }

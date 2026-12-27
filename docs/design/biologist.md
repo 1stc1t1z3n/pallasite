@@ -23,7 +23,7 @@ The player always sees what is asked, how many were accepted and when they can c
 - Life at the login: the lasting bonuses are added before the saved life is restored, so a full life with a MAX_HP bonus stays full (a relog test).
 
 ## Our choices (no public source for the numbers)
-- 60 % accepted, 90 % with the elixir, 22 h wait. Suggestions, all changeable in the script.
+- 60 % accepted, 90 % with the elixir, suggestions with no public source. The wait is 24 h, one piece a day, after an accepted and after a refused one alike ([Orc Tooth](https://de-wiki.metin2.gameforge.com/index.php/Die_Forschung_des_Biologen_(Orkzahn))). All changeable in the script. Who is already waiting keeps the end that was saved.
 - The bonus is given at the Biologist when the stone is handed in (no second NPC).
 - The elixir is kept through a refusal that made no roll.
 - Texts are our own, PT-PT and EN, numbers in digits, no command named.

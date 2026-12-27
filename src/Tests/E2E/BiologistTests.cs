@@ -129,14 +129,14 @@ public sealed class BiologistTests
         var speed = s.Player.GetBonus(EApplyType.MOV_SPEED);
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 22 h.", ct);
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
         (s.Quest.State.GetFlag("got_30"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 0));
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s, "Volta daqui a 22 h.", ct);
+        await SaysAsync(s, "Volta daqui a 24 h.", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1))).Should().Be(1, "too early: the piece is not taken");
 
-        s.Clock.Ahead = TimeSpan.FromHours(22);
+        s.Clock.Ahead = TimeSpan.FromHours(24);
         await DragAgainAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s, "Tenho todas as peças.", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "level_30_stone"), "the stone is next", ct);
@@ -175,10 +175,10 @@ public sealed class BiologistTests
         await GiveAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s, "estragada e perdeu-se. Peças aceites: 0 de 2.", ct); // no elixir: 80 is a refusal
         await GiveAsync(s, TestServer.BioElixir, ct);
-        await SaysAsync(s, "O elixir só serve quando já podes entregar uma peça. Volta daqui a 22 h.", ct);
+        await SaysAsync(s, "O elixir só serve quando já podes entregar uma peça. Volta daqui a 24 h.", ct);
         (await s.Server.ReadAsync(() => Held(s, TestServer.BioElixir))).Should().Be(1, "not yet: the elixir is not taken");
 
-        s.Clock.Ahead = TimeSpan.FromHours(22);
+        s.Clock.Ahead = TimeSpan.FromHours(24);
         await DragAgainAsync(s, TestServer.BioElixir, ct);
         await SaysAsync(s, "Bebeste o elixir", ct);
         s.Quest.State.GetFlag("helped").Should().Be(1);
@@ -186,7 +186,7 @@ public sealed class BiologistTests
         await SaysAsync(s, "Já tens um elixir ativo.", ct);
 
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 22 h.", ct); // with it: 80 is accepted
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct); // with it: 80 is accepted
         s.Quest.State.GetFlag("helped").Should().Be(0, "one piece, one elixir");
     }
 
@@ -202,7 +202,7 @@ public sealed class BiologistTests
 
         await DragAsync(s, first, ct);
         await DragAsync(s, second, ct);
-        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 22 h.", ct);
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
         await s.Bot.SyncAsync(ct);
 
         (s.Quest.State.GetFlag("got_30"), (await s.Server.ReadAsync(() => Held(s, TestServer.BioPiece1)))).Should().Be((1, 1), "one was taken, the other is still his");
@@ -229,17 +229,17 @@ public sealed class BiologistTests
         var s = await StartAsync(roll: 1, ct);
         await using var _ = s.Server;
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 22 h.", ct);
+        await SaysAsync(s, "Aceite! Peças aceites: 1 de 2. Volta daqui a 24 h.", ct);
         var wait = s.Quest.State.GetFlag("ready_at");
 
         s = await RelogAsync(s, ct);
         await using var __ = s.Bot;
         (s.Quest.State.Name, s.Quest.State.GetFlag("got_30"), s.Quest.State.GetFlag("ready_at")).Should().Be(("level_30", 1, wait));
         await GiveAsync(s, TestServer.BioPiece1, ct);
-        await SaysAsync(s, "Volta daqui a 22 h.", ct);
+        await SaysAsync(s, "Volta daqui a 24 h.", ct);
 
         // the time goes on while he is away: the wait is the server's clock, not his own
-        s.Clock.Ahead = TimeSpan.FromHours(23);
+        s.Clock.Ahead = TimeSpan.FromHours(25);
         await DragAgainAsync(s, TestServer.BioPiece1, ct);
         await SaysAsync(s, "Tenho todas as peças.", ct);
     }
@@ -390,13 +390,13 @@ public sealed class BiologistTests
         await GiveAsync(s, TestServer.BioPiece1, ct);
         var changed = await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 2, Wait, ct);
         changed.Steps[0].Done.Should().Be(1);
-        changed.Steps[1].Text.Should().Contain("22");
+        changed.Steps[1].Text.Should().Contain("24");
         changed.Steps[1].Text.Should().NotContain("/", "no command is named");
 
         // the panel is no clock: whole hours, and the line goes when the wait is over
         s.Clock.Ahead = TimeSpan.FromMinutes(90);
-        (await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 2 && q.Steps[1].Text != changed.Steps[1].Text, Wait, ct)).Steps[1].Text.Should().Be("Voltar daqui a 21 h");
-        s.Clock.Ahead = TimeSpan.FromHours(22);
+        (await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 2 && q.Steps[1].Text != changed.Steps[1].Text, Wait, ct)).Steps[1].Text.Should().Be("Voltar daqui a 23 h");
+        s.Clock.Ahead = TimeSpan.FromHours(24);
         await s.Bot.WaitForAsync<QuestSteps>(q => q.Steps.Length == 1, Wait, ct);
     }
 
