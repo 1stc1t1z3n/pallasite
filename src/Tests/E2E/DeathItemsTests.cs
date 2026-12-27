@@ -5,6 +5,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -144,5 +145,35 @@ public sealed class DeathItemsTests
         await using var _k = back;
         server.Player("Foge").Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.Sword);
         other.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().ContainSingle(g => g.ItemId == TestServer.Sword);
+    }
+
+    /// <summary>A trade is open: the death closes it on both sides, and what he had offered falls as the rest of the bag does</summary>
+    [Fact]
+    public async Task WithATradeOpen_TheTradeCloses_AndWhatHeOfferedFallsTooAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var (bot, player, dog) = await EnterAsync(server, "Troca", ct);
+        await using var _b = bot;
+        var (other, _) = await server.EnterGameAsync("parceiro", "Parceiro", ct);
+        await using var _o = other;
+        var partner = server.Player("Parceiro");
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == partner.Vid, HeadlessClient.DefaultTimeout, ct);
+        await server.GiveItemAsync(player, TestServer.Sword);
+        var cell = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => player.Player.Alignment = -50_000);
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = partner.Vid }, ct);
+        await bot.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = cell.Window, Cell = cell.Position }, ct);
+        await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemAdd && r.Arg1 == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+
+        await DieAsync(server, player, dog);
+
+        await bot.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, HeadlessClient.DefaultTimeout, ct);
+        await other.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, HeadlessClient.DefaultTimeout, ct);
+        await other.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+        (await RowsAsync(server, player.Player.Id, ct)).Should().BeEmpty();
+        partner.Inventory.Items.Should().BeEmpty();
+        other.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().ContainSingle();
     }
 }

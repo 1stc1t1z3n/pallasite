@@ -94,7 +94,7 @@ internal enum Reason
     /// <summary>In a duel: asked by the arena only</summary>
     Duel,
 
-    /// <summary>A hit was given or taken a few seconds ago (<see cref="Extensions.PortalOptions.FightSeconds"/>): asked by the arena and by the opening of a private shop</summary>
+    /// <summary>A hit was given or taken a few seconds ago (<see cref="Extensions.PortalOptions.FightSeconds"/>): asked by the arena, by the trade and by the opening of a private shop</summary>
     Fight,
 
     /// <summary>His guild fights a running war: asked by the arena only</summary>
@@ -158,9 +158,11 @@ public partial class PlayerEntity
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
+        // last for a trade: a player who is in one already is told that, not the fight
+        if (what is Activity.Trade && SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
         if (what is Activity.Arena)
         {
-            // what a fight asks, and a trade or a shop does not (a place in a copy is asked by the arena service, which sees the places)
+            // what a match asks, and the others do not all ask (a place in a copy is asked by the arena service, which sees the places)
             if (InDuel) return new Refusal(Reason.Duel);
             if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
             if (_pvp.InWar(this)) return new Refusal(Reason.War);
