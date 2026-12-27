@@ -133,8 +133,9 @@ The first column says where a word may stand. `...` is where your own text goes.
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
 | | `daily "Volta amanhã." \| "Come back tomorrow."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again. What `saved` holds stays from one day to the next. If he should choose anew every day, clear it when he accepts: `set way to none` in `on accept` |
-| | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no |
-| | `on accept { go hunt }` | Only when the quest does not begin in its first step |
+| | `repeats` | He can do it again as soon as it ends, so the quest is never done. It gives neither yang nor experience, and an item, a horse or a number of the server only when the same `finish` takes something from him; there is no `pay`. What `saved` holds stays. He sees no arrow to the person who gives it |
+| | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no. `stop` in an offer ends the talk with no question: `if now < ready_at { captain: "..." \| "..." stop }`, each on its line |
+| | `on accept { go hunt }` | Only when the quest does not begin in its first step. `go start` here leaves him as he was |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
 | | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
@@ -160,8 +161,9 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `again` | In an option: asks the same question again |
 | | `if way is bait { } else if tries >= 2 { } else { }` | With `and`, `or`, `not`, `is`, `is not`, `<`, `<=`, `>`, `>=` |
 | | `set way to bait`, `add 1 to tries` | Changes what is remembered |
-| | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, and `set ready_at to now` for this one. The clock is the server's and goes on while the player is away |
+| | `set ready_at to now + 22 hours` | Keeps a moment. Also with `minutes` and `days`, 60 days at most, and `set ready_at to now` for this one. The clock is the server's and goes on while the player is away. `now + 12 to 24 hours` draws a whole number of hours each time |
 | | `go hunt`, `go hunt and talk`, `stop` | Enters a step; enters it and goes on talking; ends the event |
+| | `go start` | He gives up, or failed: the quest is as if he had not begun and is offered again. What `saved` holds and what was paid stay |
 | | `finish { }` | Pays and ends the quest: `experience 3000` or `experience 5% of missing` (1 to 50, of what his level still needs), `yang 3000`, `item 5 potion`, `item helmet` (one), `item 1 bow for ninja, sura path b` (path `a`, `b` or `none`), `horse level 1` (1 to 30; who has as good a horse keeps his), `add 1 to bells` (1 to 10, a number of the server), `notice "..." \| "..."` (the players of the map read it, once a minute at most, 100 letters) |
 | | `pay helmet { }` | Pays in the middle, once ever (in a `daily` quest, once a round). It may also `set`, `add` and `go`. A `go` inside it ends the event: what is to be said after the payment stands in the step it goes to, and with `go hunt and talk` he reads it at once |
 | | `take 2 claw`, `take 500 yang` | Inside `finish`, `pay` or `together`, in a talk: takes it from the bag, together with what else stands there. If he lacks any of it, nothing is taken, nothing is given and the talk ends: he reads the `otherwise { }` that follows the block, or the server's own line. Say in the talk what will be taken before you take it |
@@ -200,7 +202,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 }
 ```
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `mounted`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `mounted`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`, `start`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

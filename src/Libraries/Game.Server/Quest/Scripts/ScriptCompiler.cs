@@ -31,7 +31,7 @@ internal sealed partial class ScriptCompiler
     {
         "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "mounted", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
-        "title", "counter", "letter",
+        "title", "counter", "letter", "start",
     };
 
     private sealed record Piece(string[] Names, Node Node);
@@ -320,7 +320,7 @@ internal sealed partial class ScriptCompiler
         {
             Id = id, Title = title, From = begin.From, MinLevel = begin.Min, MaxLevel = begin.Max, TooLow = begin.TooLow, Classes = begin.Classes,
             Kingdoms = begin.Kingdoms, After = begin.After, When = begin.When, Reads = [.. begin.After.Union(begin.Reads)], Maps = [.. _maps], Places = [.. _spots.Values.Distinct(StringComparer.Ordinal)], BareNames = [.. _bare], Offer = begin.Offer, Accepted = begin.Accepted, Accept = begin.Accept, Refuse = begin.Refuse, Refused = begin.Refused,
-            Rest = begin.Rest, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
+            Rest = begin.Rest, Repeats = begin.Repeats, ServerNumbers = _server, Full = full, Busy = busy, Steps = [.. _steps], Pays = _pays, Taken = [.. _taken], Texts = _texts, StepWas = _stepWas, FlagWas = _flagWas,
             Persons = [.. _npcs.Keys],
             Names = _npcs.Concat(_monsters).Concat(_items).ToDictionary(StringComparer.Ordinal),
         };
@@ -777,6 +777,7 @@ internal sealed partial class ScriptCompiler
         public string? From;
         public int Min, Max;
         public ScriptText? TooLow, Accept, Refuse, Refused, Rest;
+        public bool Repeats;
         public string[] Classes = [], Kingdoms = [], After = [];
         public ScriptValue? When;
         public string[] Reads = [];
@@ -784,7 +785,7 @@ internal sealed partial class ScriptCompiler
         public Act[]? Accepted;
     }
 
-    private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "offer", "accept", "refuse", "refused", "on"];
+    private static readonly string[] StartWords = ["from", "level", "class", "kingdom", "after", "if", "once", "daily", "repeats", "offer", "accept", "refuse", "refused", "on"];
     internal static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"], KingdomNames = ["shinsoo", "chunjo", "jinno"], PathNames = ["none", "a", "b"];
     internal static readonly string[] KingdomCases = ["else", .. KingdomNames]; // below the names it is made of
 
@@ -827,18 +828,21 @@ internal sealed partial class ScriptCompiler
                         into.When = Condition(w, new Context(null));
                         into.Reads = [.. _reads];
                         break;
-                    case "once" or "daily":
-                        if (seen.Contains("once") && seen.Contains("daily")) throw new ScriptFault(first, ContentCodes.BadValue, "a quest is done 'once' or 'daily', not both.");
+                    case "once" or "daily" or "repeats":
+                        if (seen.Count(s => s is "once" or "daily" or "repeats") > 1) throw new ScriptFault(first, ContentCodes.BadValue, "a quest is done 'once', 'daily' or it 'repeats': only one of them.");
+                        into.Repeats = first.Text == "repeats";
                         if (first.Text == "daily") into.Rest = Speech(w);
                         break;
                     case "accept": into.Accept = Text(w, TextUse.Option); break;
                     case "refuse": into.Refuse = Text(w, TextUse.Option); break;
                     case "refused": into.Refused = Speech(w); break;
-                    case "offer": into.Offer = Acts(Block(node), new Context(null) { Person = into.From, Offer = true }); break;
+                    case "offer": into.Offer = Acts(Block(node), new Context(null) { Person = into.From, Offer = true });
+                        if (Ends(into.Offer)) Fault(first, "dead_end", "the offer always ends in 'stop', so nobody can ever accept the quest.");
+                        break;
                     case "on":
                         w.Need("accept");
                         into.Accepted = Acts(Block(node), new Context(null) { Person = into.From, Accept = true });
-                        if (!Moves(into.Accepted)) Fault(first, "dead_end", "'on accept' must enter a step whatever happens: end it with 'go'.");
+                        if (!Moves(into.Accepted)) Fault(first, "dead_end", "'on accept' must enter a step whatever happens: end it with 'go', or with 'go start' when he may not begin.");
                         break;
                 }
 

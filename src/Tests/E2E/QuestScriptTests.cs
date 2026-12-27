@@ -279,6 +279,125 @@ public sealed class QuestScriptTests
         s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(2);
     }
 
+    private const string Trade = """
+        // The Guard changes a claw for a potion, as often as he is asked, with a wait after each.
+        quest the_trade "A Troca" | "The Trade"
+
+        npc guard = 20354
+        monster dog = 101
+        item claw = 30028
+        item potion = 27001
+
+        saved wait time
+
+        start {
+            from guard
+            level 5
+            repeats
+            offer {
+                if now < wait {
+                    guard: "Ainda faltam {left:wait}." | "{left:wait} to go."
+                    stop
+                }
+                guard: "Uma garra por uma poção?" | "A claw for a potion?"
+            }
+            on accept {
+                if not has claw {
+                    guard: "Não tens uma garra." | "You have no claw."
+                    go start
+                }
+                set wait to now + 12 to 24 hours
+                go dogs
+            }
+        }
+
+        step dogs {
+            goal dogs: kill 1 dog "Cães" | "Dogs"
+
+            on talk guard {
+                if not done {
+                    guard: "Desistes?" | "Do you give up?"
+                    choose {
+                        option "Desisto." | "I do." {
+                            go start
+                        }
+                        option "Não." | "No." {
+                        }
+                    }
+                    stop
+                }
+                finish {
+                    take 1 claw
+                    item 1 potion
+                }
+                guard: "Volta sempre." | "Come again."
+            }
+        }
+        """;
+
+    /// <summary>A quest that repeats is offered again at once: after its end, when he gives up, and when he may not begin. The wait it draws stays through all of it</summary>
+    [Fact]
+    public async Task AQuestThatRepeats_IsOfferedAgain_AndItsWaitStaysAsync()
+    {
+        const string Id = "the_trade";
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = new TestServer
+        {
+            ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_trade.quest"] = Trade.ReplaceLineEndings("\n").Replace("dog = 101", $"dog = {Dog}", StringComparison.Ordinal) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        int Many(uint item) => s.Player.Inventory.Items.Where(i => i.ItemId == item).Sum(i => i.Count);
+        async Task AcceptAsync()
+        {
+            await s.TalkAsync(s.Guard, "Uma garra por uma poção?");
+            await s.Bot.AnswerQuestAsync(0, ct);
+        }
+
+        await AcceptAsync();
+        (await s.ReadAsync()).Text.Should().Contain("Não tens uma garra.");
+        await s.Bot.ContinueQuestAsync(ct);
+        (s.Of(Id).State.Name, s.Of(Id).State.GetFlag("wait")).Should().Be(("", 0));
+
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
+        (int, int) asked = default;
+        await server.OnTheTickAsync(() => s.Player.RollInclusive = (low, high) =>
+        {
+            asked = (low, high);
+            return 13;
+        });
+        await AcceptAsync();
+        await s.WaitAsync(Id, "dogs");
+        asked.Should().Be((12, 24), "whole hours are drawn");
+        var wait = s.Of(Id).State.GetFlag("wait");
+        wait.Should().Be((int)(clock.GetUtcNow() - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalSeconds + 13 * 3600);
+
+        await s.TalkAsync(s.Guard, "Desistes?");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "");
+        var page = await s.TalkAsync(s.Guard, "Ainda faltam 13 h.");
+        page.Choices.Should().BeEmpty("nothing is offered");
+        await s.Bot.ContinueQuestAsync(ct);
+
+        for (var round = 1; round <= 2; round++)
+        {
+            clock.Ahead += TimeSpan.FromHours(13);
+            await AcceptAsync();
+            await s.WaitAsync(Id, "dogs");
+            s.Of(Id).State.GetFlag("dogs").Should().Be(0);
+            await s.KillAsync(Dog, 1);
+            await s.TalkAsync(s.Guard, "Volta sempre.");
+            await s.WaitAsync(Id, "");
+            (Many(TestServer.QuestClaw), Many(Newcomer.RedPotion)).Should().Be((2 - round, round));
+        }
+    }
+
     private const string Deposit = """
         // The Guard keeps yang in two places, and gives the first one back.
         quest the_deposit "O Depósito" | "The Deposit"

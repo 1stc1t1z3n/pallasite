@@ -76,9 +76,17 @@ internal sealed record SetAct(int Line, string Flag, int Value, bool Adds, int M
 {
     /// <summary>The value is so many seconds after the moment it is set</summary>
     public bool FromNow { get; init; }
+
+    /// <summary>With <see cref="FromNow"/>, <c>12 to 24 hours</c>: a whole number of units between these is drawn each time</summary>
+    public (int Low, int High, int Unit)? Draw { get; init; }
 }
 
-internal sealed record GoAct(int Line, int Step, bool Talk) : Act(Line);
+/// <param name="Step">The number of the step, or <see cref="Beginning"/></param>
+internal sealed record GoAct(int Line, int Step, bool Talk) : Act(Line)
+{
+    /// <summary><c>go start</c>: he is as if he had not begun, and what is saved stays</summary>
+    public const int Beginning = -2;
+}
 
 internal sealed record OpenPathAct(int Line, Act[] Otherwise) : Act(Line);
 
@@ -253,6 +261,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>What a daily quest answers when it was done today; null: the quest is done once</summary>
     public required ScriptText? Rest { get; init; }
+
+    /// <summary>It is offered again as soon as it ends: it is never done</summary>
+    public required bool Repeats { get; init; }
 
     /// <summary>By their names in the script</summary>
     public required IReadOnlyDictionary<string, ScriptServerNumber> ServerNumbers { get; init; }

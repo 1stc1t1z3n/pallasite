@@ -101,6 +101,7 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 | `class ninja, sura`, `kingdom shinsoo`, `after sino_02` | Who may have it. `after` takes several quests |
 | `if bells >= 100` | Any condition of 3.4 |
 | `once` (the default), `daily "..." \| "..."` | Daily: open again at the daily reset. The text is said until then |
+| `repeats` | Open again as soon as it ends. No yang, no experience, no `pay`; anything else only with a `take` in the same `finish` |
 | `offer { }` | What is said before the question. `accept`, `refuse` and `refused` with a text replace the server's "Accept", "Not now" and its answer to a refusal |
 | `on accept { }` | Optional. Without it the quest enters its first step |
 

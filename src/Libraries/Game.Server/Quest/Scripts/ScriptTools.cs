@@ -178,6 +178,7 @@ internal static class ScriptTools
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
         if (s.Rest is not null) into.Append(pt ? ", todos os dias" : ", every day");
+        if (s.Repeats) into.Append(pt ? ", quantas vezes quiser" : ", as often as he likes");
         if (s.When is not null) into.Append(pt ? ", com uma condição" : ", on a condition");
         into.Append('\n');
         foreach (var step in s.Steps)
@@ -228,6 +229,7 @@ internal static class ScriptTools
                 {
                     case SayAct say: Line(deep, Said(say.Text)); break;
                     case PageAct: Line(deep, "---"); break;
+                    case GoAct { Step: GoAct.Beginning }: Line(deep, pt ? "(volta ao início)" : "(back to the beginning)"); break;
                     case GoAct go: Line(deep, $"({(pt ? "passo" : "step")} {s.Steps[go.Step].Name})"); break;
                     case StopAct: Line(deep, pt ? "(fim da conversa)" : "(the talk ends)"); break;
                     case AgainAct: Line(deep, pt ? "(pergunta outra vez)" : "(asks again)"); break;

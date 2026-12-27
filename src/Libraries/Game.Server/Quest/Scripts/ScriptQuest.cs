@@ -52,6 +52,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     public override void Init()
     {
+        if (script.Repeats && State.Name is "done" or "rest") State.SetName(""); // it ended before the script said 'repeats'
         foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Append(script.From).Distinct(StringComparer.Ordinal))
             foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name));
 
@@ -327,7 +328,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         get
         {
-            if (State.Name.Length == 0) return Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
+            if (State.Name.Length == 0) return !script.Repeats && Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
             if (Step is not { } step) return null;
             foreach (var goal in step.Goals)
             {
@@ -492,7 +493,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
 
         run.Shows = QuestPageState.Offered;
-        if (await DoAsync(run, script.Offer) == Flow.End) return;
+        if (await DoAsync(run, script.Offer) == Flow.End)
+        {
+            run.Shows = QuestPageState.Running; // nothing is offered now: a page without the prize
+            return;
+        }
+
         Show(run, more: false);
         var answer = await ChoiceAsync(false, script.Accept is { } yes ? Read(yes, run) : Say(Texts.Quests.Accept), script.Refuse is { } no ? Read(no, run) : Say(Texts.Quests.NotNow));
         run.Shows = QuestPageState.Running;
@@ -537,7 +543,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
     }
 
-    /// <summary>What the event changed, and the step it goes to with its goals at 0, as one change of the saved state. False: the player is not in the step any more</summary>
+    /// <summary>What the event changed, and the step (or the beginning) it goes to with its goals at 0, as one change of the saved state. False: the player is not in the step any more</summary>
     private bool Save(ScriptRun run, int goes = -1)
     {
         if (State.Name != run.At) return false;
@@ -547,12 +553,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             if (run.At is "" or "rest") BeginRound(run);
         }
 
-        if (goes < 0 && run.Pending.Count == 0) return true;
-        var to = goes < 0 ? run.At : script.Steps[goes].Name;
+        var back = goes == GoAct.Beginning;
+        if (goes < 0 && !back && run.Pending.Count == 0) return true;
+        var to = back ? "" : goes < 0 ? run.At : script.Steps[goes].Name;
         if (!State.TryTransition(run.At, to, Flags(run))) return false;
         run.Pending.Clear();
         run.At = to;
-        if (goes >= 0) ArmLimit();
+        if (goes >= 0 || back) ArmLimit();
         return true;
     }
 
@@ -618,7 +625,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>The monsters of this round; before it begins, the ones his level would choose now</summary>
     private string Hunted(ScriptLevel[] levels, ScriptRun? run, Language language)
     {
-        var begun = State.Name.Length > 0 && (!Resting || run?.Shows == QuestPageState.Ready);
+        var begun = run?.Shows == QuestPageState.Ready || State.Name.Length > 0 && !Resting;
         var entry = ScriptLevel.Of(levels, begun ? State.GetFlag("kind") : 0, Player.Player.Level);
         if (entry.Words is { } words) return ReadIn(language, words, run);
         var names = entry.Monsters.Select(m => NameOf(MarkKind.Monster, m)).ToArray();
@@ -746,8 +753,17 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return Flow.On;
     }
 
-    private void Set(ScriptRun run, SetAct set) =>
-        run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? (long)run.Get(set.Flag) + set.Value : set.FromNow ? (long)Now + set.Value : set.Value, set.Min, set.Max);
+    private void Set(ScriptRun run, SetAct set)
+    {
+        long value = set.Value;
+        if (set.Draw is var (low, high, unit) && Player is PlayerEntity p)
+        {
+            run.Rolled = true;
+            value = p.RollInclusive(low, high) * (long)unit;
+        }
+
+        run.Pending[set.Flag] = (int)Math.Clamp(set.Adds ? run.Get(set.Flag) + value : set.FromNow ? Now + value : value, set.Min, set.Max);
+    }
 
     private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -824,7 +840,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         }
 
         if (pay.Finishes && script.Rest is not null) run.Pending["day"] = (Player as PlayerEntity)?.QuestDay ?? 0;
-        var to = pay.Finishes ? script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
+        var to = pay.Finishes ? script.Repeats ? "" : script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
         var paidBefore = pay.Mark is { } old && State.GetFlag(old) != 0;
         if (pay.Mark is { } mark) run.Pending[mark] = 1;
         var takes = new List<(ItemInstance Item, byte Count)>();

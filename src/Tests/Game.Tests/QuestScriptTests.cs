@@ -117,7 +117,7 @@ public sealed class QuestScriptTests
     [InlineData("experience 100", "experience 51% of missing", "hunt.quest, line 35, column 21: a part of the missing experience goes from 1 to 50%.")]
     [InlineData("experience 100", "add 1 to bells", "hunt.quest, line 35, column 30: there is no variable called 'bells' in this quest.")]
     [InlineData("saved tries number 0 to 9", "server tries = \"Bells\"", "hunt.quest, line 9, column 16: a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.")]
-    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once' or 'daily', not both.")]
+    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once', 'daily' or it 'repeats': only one of them.")]
     [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
     [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
     [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
@@ -579,6 +579,9 @@ public sealed class QuestScriptTests
     [InlineData("if ready_at", "set ready_at to now", "{left:ready_at}", "before or after another")]
     [InlineData("if now < ready_at", "set ready_at to 5", "{left:ready_at}", "write 'set ready_at to now'")]
     [InlineData("if now < ready_at", "add 1 to ready_at", "{left:ready_at}", "write 'set ready_at to now + 2 hours'")]
+    [InlineData("if now < ready_at", "set ready_at to now + 12 to 24 hours", "{left:ready_at}", null)]
+    [InlineData("if now < ready_at", "set ready_at to now + 24 to 12 hours", "{left:ready_at}", "the longest time comes last")]
+    [InlineData("if now < ready_at", "set ready_at to now + 1 to 61 days", "{left:ready_at}", "60 days at most")]
     [InlineData("if now < ready_at", "set ready_at to now + 61 days", "{left:ready_at}", "60 days at most")]
     [InlineData("if now < ready_at", "set ready_at to now + 2 weeks", "{left:ready_at}", "'minutes', 'hours' or 'days'")]
     [InlineData("if now < ready_at", "set ready_at to now + 0 hours", "{left:ready_at}", "how long goes from 1")]
@@ -592,6 +595,64 @@ public sealed class QuestScriptTests
 
         if (fault is null) faults.Should().BeEmpty();
         else faults.Should().ContainSingle().Which.Should().Contain(fault);
+    }
+
+    /// <summary>What he may do as often as he likes gives neither yang nor experience, and other things only for something he hands over</summary>
+    [Theory]
+    [InlineData("repeats", "take 1 bone\nitem 2 potion", null)]
+    [InlineData("repeats", "take 500 yang\nhorse level 3", null)]
+    [InlineData("repeats", "set tries to 1", null)]
+    [InlineData("repeats", "take 1 bone\nyang 5", "a quest that 'repeats' gives no yang and no experience: he could do it all day long.")]
+    [InlineData("repeats", "take 1 bone\nexperience 5% of missing", "gives no yang and no experience")]
+    [InlineData("repeats", "item 2 potion", "gives something only for something")]
+    [InlineData("repeats", "horse level 3", "gives something only for something")]
+    [InlineData("repeats", "add 1 to bells", "gives something only for something")]
+    [InlineData("daily \"Amanhã.\" | \"Tomorrow.\"\n    repeats", "yang 5", "only one of them")]
+    [InlineData("once\n    repeats", "yang 5", "only one of them")]
+    public void AQuestThatRepeats_GivesOnlyForSomething(string start, string prize, string? fault)
+    {
+        var (quest, faults) = Compile(Good.Replace("saved tries", "item bone = 27799\nserver bells = \"bells\"\nsaved tries", StringComparison.Ordinal)
+            .Replace("    level 5\n", $"    level 5\n    {start}\n", StringComparison.Ordinal).Replace("experience 100\n                    item 2 potion", prize, StringComparison.Ordinal));
+
+        if (fault is null)
+        {
+            faults.Should().BeEmpty();
+            quest!.Script!.Repeats.Should().BeTrue();
+        }
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AQuestThatRepeats_HasNoPaymentOnTheWay() =>
+        Compile(Good.Replace("    level 5\n", "    level 5\n    repeats\n", StringComparison.Ordinal).Replace("finish {\n                    experience 100", "pay x {\n                    take 5 yang", StringComparison.Ordinal))
+            .Faults.Should().Contain(f => f.Contains("'pay' pays once ever", StringComparison.Ordinal));
+
+    /// <summary>Back to before the first step, from a step or in the place of accepting; an offer may end with no question, but not always</summary>
+    [Theory]
+    [InlineData("            stop\n", "            go start\n", null)]
+    [InlineData("        captain: \"Abate lobos.\" | \"Slay wolves.\"\n    }", "        if level > 50 {\n            stop\n        }\n    }\n    on accept {\n        if level > 40 {\n            go start\n        }\n        go field\n    }", null)]
+    [InlineData("        captain: \"Abate lobos.\" | \"Slay wolves.\"\n", "        stop\n", "nobody can ever accept")]
+    [InlineData("experience 100\n", "experience 100\n                    go start\n", "'finish' ends the quest")]
+    [InlineData("step field {", "step start {", "'start' is a word of the language")]
+    public void GoStart_IsBeforeTheFirstStep(string part, string into, string? fault)
+    {
+        Good.Should().Contain(part);
+        var (_, faults) = Compile(Good.Replace(part, into, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    /// <summary>The limits of a realm look at every prize: also at the second one of a piece that is given another each time</summary>
+    [Fact]
+    public void APieceThatPaysWhatItIsGiven_IsCheckedEachTime()
+    {
+        var (quest, faults) = Compile(Good.Replace("step field {", "piece prize(much) {\n    finish {\n        yang much\n    }\n}\n\nstep field {", StringComparison.Ordinal)
+            .Replace("finish {\n                    experience 100\n                    item 2 potion\n                }", "if level > 20 {\n                        prize(5)\n                    } else if level > 10 {\n                        prize(5)\n                    } else {\n                        prize(2000000000)\n                    }", StringComparison.Ordinal)
+            .Replace("                captain: \"Toma.\" | \"Here.\"\n", "", StringComparison.Ordinal));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Pays.Select(p => p.Reward.Yang).Should().Equal(5u, 2_000_000_000u);
     }
 
     /// <summary>"os Lobo": the game's names are for one</summary>

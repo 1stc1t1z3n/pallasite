@@ -228,7 +228,7 @@ internal sealed partial class ScriptCompiler
 
         if (!ActWords.Contains(first.Text)) throw Unknown(first, _npcs.ContainsKey(first.Text) ? [] : ActWords, _npcs.ContainsKey(first.Text) ? $"after the name of who speaks comes ':'. Write {first.Text}: \"...\" | \"...\"." : $"'{first.Text}' is not something an event does.");
         if (c.Finished && first.Text is not ("tell" or "page" or "if" or "stop")) throw new ScriptFault(first, "after_finish", "the quest has ended here: after 'finish' there are only lines to say.");
-        if (c.Offer && first.Text is not ("tell" or "page" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "an offer only says things. What happens when the player accepts goes in 'on accept'.");
+        if (c.Offer && first.Text is not ("tell" or "page" or "if" or "stop")) throw new ScriptFault(first, ContentCodes.BadValue, "an offer only says things, and 'stop' ends it with no question. What happens when the player accepts goes in 'on accept'.");
         if (c.Counted && first.Text is not ("tell" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "'on counted' happens at every kill, so it only says things: 'tell' and 'if'. What happens at the last one goes in 'on done'.");
         if (c.Broken && first.Text is not ("tell" or "if" or "set" or "add" or "go" or "stop")) throw new ScriptFault(first, ContentCodes.BadValue, "nothing is paid or asked when he gets off, is put somewhere or leaves: there are 'tell', 'set', 'add', 'go', 'if' and 'stop'.");
         switch (first.Text)
@@ -323,6 +323,7 @@ internal sealed partial class ScriptCompiler
         }
     }
 
+    private readonly HashSet<string> _paidAs = new(StringComparer.Ordinal); // a piece that is used twice with the same words pays the same
     private readonly Dictionary<string, (int, int)> _marks = new(StringComparer.Ordinal);
 
     private static void NeedsTalk(Token at, Context c)
@@ -452,6 +453,7 @@ internal sealed partial class ScriptCompiler
     private (int Step, bool Talk) Go(Words w, Context c)
     {
         var name = w.Of(TokenKind.Word, "the name of the step");
+        if (name.Text == "start") return (GoAct.Beginning, false);
         var step = _steps.Find(s => s.Name == name.Text) ?? throw Unknown(name, _steps.Select(s => s.Name), $"there is no step called '{name.Text}' in this quest.");
         if (!w.Take("and")) return (step.Index, false);
         w.Need("talk");
@@ -487,7 +489,12 @@ internal sealed partial class ScriptCompiler
         if (variable.Limit) throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is the end of a 'limit': it is set when the step begins.");
         if (variable.Yang) throw OnlyTaken(name);
         w.Need("to");
-        if (variable.Time) return new SetAct(first.Line, name.Text, AfterNow(w, name.Text), false, 0, int.MaxValue) { FromNow = true };
+        if (variable.Time)
+        {
+            var (low, high, unit) = AfterNow(w, name.Text);
+            return new SetAct(first.Line, name.Text, low * unit, false, 0, int.MaxValue) { FromNow = true, Draw = high > low ? (low, high, unit) : null };
+        }
+
         if (variable.Words is null) return new SetAct(first.Line, name.Text, w.Number($"'{name.Text}'", variable.Min, variable.Max), false, variable.Min, variable.Max);
         var word = w.Of(TokenKind.Word, $"what '{name.Text}' holds");
         if (!variable.Words.TryGetValue(word.Text, out var value)) throw Unknown(word, variable.Words.Keys, $"'{name.Text}' cannot be '{word.Text}'. It is {string.Join(", ", variable.Words.Keys)}.");
@@ -499,27 +506,33 @@ internal sealed partial class ScriptCompiler
     /// <summary>The longest wait a script may set, in days: what is longer is a mistake in the number</summary>
     private const int MaxDays = 60;
 
-    /// <summary><c>now</c>, <c>now + 22 hours</c>: how many seconds after now</summary>
-    private static int AfterNow(Words w, string name)
+    /// <summary><c>now</c>, <c>now + 22 hours</c>, <c>now + 12 to 24 hours</c>: how long after now</summary>
+    private static (int Low, int High, int Unit) AfterNow(Words w, string name)
     {
         var now = w.Next("'now'");
         if (!now.Is("now")) throw new ScriptFault(now, ContentCodes.BadValue, $"'{name}' is a moment: write 'set {name} to now' or 'set {name} to now + 2 hours'.");
-        return w.Take("+") ? Duration(w) : 0;
+        return w.Take("+") ? Durations(w) : default;
     }
 
     /// <summary><c>22 hours</c>, in seconds</summary>
-    private static int Duration(Words w)
+    private static int Duration(Words w) =>
+        Durations(w) is var (low, high, unit) && low == high ? low * unit : throw new ScriptFault(w.Last, ContentCodes.BadValue, "a step lasts one time and not 'from ... to ...'.");
+
+    /// <summary><c>22 hours</c>, or <c>12 to 24 hours</c>: the least, the most and the seconds of the unit</summary>
+    private static (int Low, int High, int Unit) Durations(Words w)
     {
-        var many = w.Number("how long", 1, MaxDays * 24 * 60);
+        var low = w.Number("how long", 1, MaxDays * 24 * 60);
+        var high = w.Take("to") ? w.Number("the longest", 1, MaxDays * 24 * 60) : low;
+        if (high < low) throw new ScriptFault(w.Last, ContentCodes.BadValue, "the longest time comes last: 12 to 24 hours.");
         var unit = w.Of(TokenKind.Word, "'minutes', 'hours' or 'days'");
-        var seconds = many * unit.Text switch
+        var each = unit.Text switch
         {
-            "minute" or "minutes" => 60L,
-            "hour" or "hours" => 3600L,
-            "day" or "days" => 86400L,
+            "minute" or "minutes" => 60,
+            "hour" or "hours" => 3600,
+            "day" or "days" => 86400,
             _ => throw Unknown(unit, ["minutes", "hours", "days"], "a time is counted in 'minutes', 'hours' or 'days'."),
         };
-        return seconds <= MaxDays * 86400L ? (int)seconds : throw new ScriptFault(unit, ContentCodes.OverLimit, $"a time has {MaxDays} days at most.");
+        return high * (long)each <= MaxDays * 86400L ? (low, high, each) : throw new ScriptFault(unit, ContentCodes.OverLimit, $"a time has {MaxDays} days at most.");
     }
 
     private void SetPath(Token first, Words w, Node node, Context c, List<Act> into)
@@ -649,6 +662,7 @@ internal sealed partial class ScriptCompiler
                         if (mark is null && !together) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
                         if (go >= 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'go' is there twice.");
                         (go, talks) = Go(w, c);
+                        if (go == GoAct.Beginning) throw new ScriptFault(word, ContentCodes.BadValue, "'go start' stands in a line of its own, after the block.");
                         break;
                     default:
                         throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
@@ -672,7 +686,7 @@ internal sealed partial class ScriptCompiler
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
         var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, GivesBack = back, KeepsIn = keptIn, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
-        if (!together && !_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
+        if (!together && _paidAs.Add($"{pay.Line} {yang} {experience} {percent} {horse} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{t.Items[0]}:{t.Count}"))}"))
         {
             _places[$"/pays/{_pays.Count}"] = ScriptReader.Place(first.Line, first.Column);
             _pays.Add(pay);
