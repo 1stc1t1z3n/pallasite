@@ -282,6 +282,23 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task Open_WithTheKeptBundle_SpendsNothingAsync()
+    {
+        await GetReadyToSellAsync();
+        _shopOptions.PrivateShops.RequiredItem = VNUM;
+        _shopOptions.PrivateShops.KeptItem = WEAPON_B;
+        var kept = await HoldAsync(_player, WEAPON_B);
+        var bundle = await HoldAsync(_player, VNUM, 2);
+        var item = await HoldAsync(_player, WEAPON_A);
+
+        await OpenShopAsync(_player, "Loja", Entry(item, 5));
+
+        _player.OwnShop.Should().NotBeNull();
+        bundle.Count.Should().Be(2);
+        _player.Inventory.Items.Should().Contain(kept);
+    }
+
+    [Fact]
     public async Task Open_ThatIsRefused_SpendsNoBundleAsync()
     {
         await GetReadyToSellAsync();
