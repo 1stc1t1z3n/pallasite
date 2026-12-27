@@ -212,6 +212,9 @@ public sealed class TestServer : IAsyncLifetime
         "34\tStealth\t2\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\t\tEUNHYUNG\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
         // 63 (enchanted blade) and 79 (dark protection) as the table words them: the steal of life, and the share the spirit takes
         "63\tEnchantedBlade\t3\t1\t40\t0\tHIT_HP_RECOVER\t20\t0\t60\t0\t0\t20\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        // 3 (berserk: speed, as its row does) and 64 (fear: a flag and no point), both on their user
+        "3\tBerserk\t1\t1\t40\t0\tATT_SPEED\t50*k\t0\t60\t0\t0\t50*k\t0\tSELF_ONLY\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0\n" +
+        "64\tFear\t3\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\tSELF_ONLY\tTERROR\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0\n" +
         "79\tDarkProtection\t3\t1\t40\t0\tMANASHIELD\t40\t0\t60\t0\t0\t40\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
 
     private const string MobDropItems = "Group\tDog\n{\n\tMob\t101\n\tType\tdrop\n\t1\t99999\t3\t0.0001\n}\n";
