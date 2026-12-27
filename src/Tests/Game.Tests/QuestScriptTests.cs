@@ -96,7 +96,7 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
     [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
@@ -105,7 +105,9 @@ public sealed class QuestScriptTests
     [InlineData("    back to captain", "    drop potion from wolf 0% up to 5\n    back to captain", "hunt.quest, line 24, column 27: the chance goes from 1 to 100.")]
     [InlineData("    back to captain", "    drop potion from wolf 20%\n    back to captain", "hunt.quest, line 24, column 29: the line ends too early: 'up' is missing.")]
     [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman.")]
-    [InlineData("kill 10 wolf", "win 10 wolf", "hunt.quest, line 23, column 18: 'win' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
+    [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
     [InlineData("kill 10 wolf", "kill 0 wolf", "hunt.quest, line 23, column 23: how many goes from 1 to 10000.")]
     [InlineData("if not done {", "fi not done {", "hunt.quest, line 27, column 9: 'fi' is not something an event does. Did you mean 'if'?")]
     [InlineData("\"Abate lobos.\" | \"Slay wolves.\"", "\"Abate lobos.\"", "hunt.quest, line 18, column 18: the English text is missing: \"português\" | \"english\".")]
@@ -211,7 +213,32 @@ public sealed class QuestScriptTests
 
         Compile(unguarded).Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
         Compile(unguarded.Replace("experience 100", "experience 100\n                            set tries to 1")).Faults.Should().BeEmpty();
+        // asked beside the way to the prize: it guards nothing
+        Compile(Good.Replace("if not done {", "if tries is 0 {").Replace("            stop\n", "").Replace("experience 100", "experience 100\n                            set tries to 1"))
+            .Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
     }
+
+    /// <summary>A yes or no guards a prize that changes it. One that holds already what the prize sets guards nothing. The prize is where the condition is false</summary>
+    [Theory]
+    [InlineData("had", "yes", false)]
+    [InlineData("not had", "yes", true)]
+    [InlineData("had is no", "yes", true)]
+    [InlineData("had is not no", "yes", false)]
+    [InlineData("not (had is no)", "yes", false)]
+    [InlineData("had", "no", true)]
+    [InlineData("not had", "no", false)]
+    public void APrizeThatLeavesItsGuardAsItWas_IsAWarning(string asks, string sets, bool warned) =>
+        Compile(Good.Replace("saved tries", "saved had yes or no\n        saved tries", StringComparison.Ordinal).Replace("if not done {", $"if {asks} {{", StringComparison.Ordinal)
+            .Replace("experience 100", $"experience 100\n                            set had to {sets}", StringComparison.Ordinal)).Faults.Should().HaveCount(warned ? 1 : 0);
+
+    /// <summary>The same inside the condition: 'if had { pay ... set had to yes }' is paid without a guard</summary>
+    [Theory]
+    [InlineData("had", "yes", true)]
+    [InlineData("not had", "no", false)]
+    public void APrizeInsideItsOwnCondition_IsLookedAtTheSame(string asks, string after, bool warned) =>
+        Compile(Good.Replace("saved tries", "saved had yes or no\n        saved tries", StringComparison.Ordinal)
+            .Replace("if not done {", $"if {asks} {{\n                    pay x {{\n                        experience 1\n                        set had to yes\n                    }}", StringComparison.Ordinal)
+            .Replace("experience 100", $"experience 100\n                            set had to {after}", StringComparison.Ordinal)).Faults.Should().HaveCount(warned ? 1 : 0);
 
     [Fact]
     public void AMarkInOneLanguageOnly_IsAWarning()
@@ -531,5 +558,24 @@ public sealed class QuestScriptTests
         kill.Condition(other with { Id = 102, Called = true }).Should().BeFalse();
         quest.State.SetFlag("wolves", 10);
         kill.Condition(other with { Id = 102 }).Should().BeFalse("the goal is reached");
+    }
+
+    [Fact]
+    public void AKillThatCountsForAParty_AllocatesNothing()
+    {
+        using var world = PartyTakingPartTests.Party();
+        foreach (var player in world.Players) player.TookPart();
+        var quest = new ScriptQuest(new QuestState("hunt"), world.Players[0], Compile(Good.Replace("kill 10 wolf", "kill 10000 wolf with party of 2", StringComparison.Ordinal)).Quest!.Script!);
+        quest.Init();
+        quest.State.SetName("field");
+        var kill = quest.Events.Single(e => e.Kind == QuestEventKind.Kill);
+        var wolf = new QuestEventArgs(QuestEventKind.Kill, 102, Victim: world.AnyMonster);
+        for (var i = 0; i < 100; i++) _ = kill.Callback(wolf); // the array is made at the first
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) _ = kill.Callback(wolf);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+
+        quest.State.GetFlag("wolves").Should().Be(1100);
     }
 }

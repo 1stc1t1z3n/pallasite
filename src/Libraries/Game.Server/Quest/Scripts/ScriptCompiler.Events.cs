@@ -18,6 +18,12 @@ internal sealed partial class ScriptCompiler
         public ScriptScope? Scope { get; init; }
         public string[] Pieces { get; init; } = [];
         public Asked Asked { get; init; } = new();
+
+        /// <summary>
+        /// The saved names asked on the way to this line: by the <c>if</c>s it stands in, and by those before it that end the event, with what each holds there (yes 1, no 0, else -1).
+        /// A <c>pay</c> that changes one marks itself as given
+        /// </summary>
+        public (string Name, int Holds)[] Guards { get; init; } = [];
     }
 
     /// <summary>Whether an event looked at what the player did, before it pays</summary>
@@ -26,8 +32,11 @@ internal sealed partial class ScriptCompiler
         public bool Done;
         public Token? Paid;
 
-        /// <summary>The saved names a condition asked for: a <c>pay</c> that sets one of them marks itself as given</summary>
-        public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
+        /// <summary>The saved names of the condition that is read now, with what each holds when it is true (yes 1, no 0, else -1)</summary>
+        public List<(string Name, int Holds)> Names { get; } = [];
+
+        /// <summary>Behind an odd number of <c>not</c></summary>
+        public bool Negated;
     }
 
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
@@ -110,6 +119,7 @@ internal sealed partial class ScriptCompiler
 
             var finished = context.Finished || acts.Exists(a => a is PayAct { Mark: null });
             Try(() => Statement(node, context with { Finished = finished }, acts));
+            if (acts.Count > 0 && acts[^1] is IfAct asks && (Ends(asks.Then) || Ends(asks.Else))) context = context with { Guards = [.. context.Guards, .. Ends(asks.Then) ? Otherwise(asks.Asks) : asks.Asks] };
             if (_acts > MaxActs && !_tooLong)
             {
                 _tooLong = true;
@@ -119,6 +129,9 @@ internal sealed partial class ScriptCompiler
 
         return [.. acts];
     }
+
+    /// <summary>What the names hold when the condition is false</summary>
+    private static IEnumerable<(string, int)> Otherwise((string Name, int Holds)[] asks) => asks.Select(a => (a.Name, a.Holds < 0 ? -1 : 1 - a.Holds));
 
     private static bool Ends(IReadOnlyList<Act> acts) => acts.Count > 0 && acts[^1] switch
     {
@@ -370,9 +383,13 @@ internal sealed partial class ScriptCompiler
     private IfAct If(Words w, Node node, Context c, int links)
     {
         var line = w.Last.Line;
+        c.Asked.Names.Clear();
+        c.Asked.Negated = false;
         var when = Condition(w, c);
+        (string, int)[] asks = [.. c.Asked.Names];
         w.End();
-        var then = Acts(Block(node), c);
+        var then = Acts(Block(node), c with { Guards = [.. c.Guards, .. asks] });
+        c = c with { Guards = [.. c.Guards, .. Otherwise(asks)] };
         Act[] otherwise = [];
         if (node.Next is { } next)
         {
@@ -391,7 +408,7 @@ internal sealed partial class ScriptCompiler
             }
         }
 
-        return new IfAct(line, when, then, otherwise);
+        return new IfAct(line, when, then, otherwise) { Asks = asks };
     }
 
     private (int Step, bool Talk) Go(Words w, Context c)
@@ -517,7 +534,7 @@ internal sealed partial class ScriptCompiler
             if (next.Next is { } more) throw new ScriptFault(more.Head[0], "syntax", $"'{more.Head[0].Text}' does not belong here.");
         }
 
-        if (!sets.Exists(s => c.Asked.Names.Contains(s.Flag))) c.Asked.Paid ??= first;
+        if (!sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
         var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", ""), [.. sets], go, otherwise);
         if (!_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
@@ -577,7 +594,9 @@ internal sealed partial class ScriptCompiler
         if (w.Take("not"))
         {
             if (w.Peek?.Is("not") == true) throw new ScriptFault(w.Peek, "syntax", "'not not' says nothing.");
+            c.Asked.Negated = !c.Asked.Negated;
             var inner = Not(w, c, depth);
+            c.Asked.Negated = !c.Asked.Negated;
             return (q, r) => inner(q, r) == 0 ? 1 : 0;
         }
 
@@ -643,6 +662,7 @@ internal sealed partial class ScriptCompiler
             words = left.Words ?? YesNo;
             if (!words.TryGetValue(right.Text, out var n)) throw Unknown(right, words.Keys, $"'{name.Text}' is never '{right.Text}'. It is {string.Join(", ", words.Keys)}.");
             other = (_, _) => n;
+            if (left.YesNo && (n == 0) != not && c.Asked.Names is [.., var (asked, holds)] && asked == name.Text) c.Asked.Names[^1] = (asked, 1 - holds);
         }
         else if (right.Kind == TokenKind.Number)
         {
@@ -697,7 +717,7 @@ internal sealed partial class ScriptCompiler
 
         if (!_saved.TryGetValue(name.Text, out var variable))
             throw Unknown(name, Facts.Concat(_saved.Keys).Concat(_goals.Keys), $"there is nothing called '{name.Text}' to ask about.");
-        c.Asked.Names.Add(name.Text);
+        c.Asked.Names.Add((name.Text, !ReferenceEquals(variable.Words, YesNo) ? -1 : c.Asked.Negated ? 0 : 1));
         // held to its limits: a number saved by an older version of the script may be outside them, and a word may be gone
         int Read(ScriptQuest q, ScriptRun? r) => Math.Clamp(r?.Get(name.Text) ?? q.State.GetFlag(name.Text), variable.Min, variable.Max);
         if (ReferenceEquals(variable.Words, YesNo)) return new Holds(Read, YesNo: true);

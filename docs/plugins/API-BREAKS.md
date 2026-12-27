@@ -21,6 +21,32 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Quest texts: new keys in `sino_01`, `sino_02`, `sino_05` and `sino_06`
+
+Nothing breaks for a plugin. A realm that replaces lines of these quests in its own `quests/<id>.json` has to change the keys, because each talk is now one text that wraps by
+itself where it was several lines cut by hand.
+
+| Quest | Old keys | New key |
+|---|---|---|
+| `sino_01` | `captain.1` to `captain.5` | `captain.hello` |
+| | `captain.6` to `captain.10` | `captain.stone` |
+| | `guard.1` to `guard.3` | `guard.hello` |
+| | `guard.4` to `guard.7` | `guard.potions` |
+| | `guard.rewarded.1` to `.4` | `guard.rewarded` |
+| `sino_02` | `shop.1` to `shop.5` | `shop.hello` |
+| | `armor.1` to `armor.6` | `armor.hello` |
+| | `armor.rewarded.1` to `.3` | `armor.rewarded` |
+| | `buy.step`, `equip.step` | `potion.step`, `worn.step` |
+| `sino_05` | `captain.1` to `captain.3` | `captain.hello` |
+| | `captain.4` to `captain.6` | `captain.group` |
+| | `captain.rewarded.1` to `.4` | `captain.rewarded` |
+| `sino_06` | `trial.1` to `trial.6` | `trial.hello` |
+| | `trial.7` to `trial.9` | `trial.wolves` |
+| | `trial.rewarded.1` to `.4` | `trial.rewarded` |
+
+These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full`, `armor.busy`, `captain.full`, `captain.busy`, `trial.full` and `trial.busy` (the server's own words are used;
+`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`.
+
 ## Questions to the player: `InternalQuest.AskAsync` has a plain no, and returns `QuestionAnswer?`
 
 Breaking for code that calls it (the class is public in `Pallasite.Game.Quest`, outside `CorePluginAPI`). `InternalQuest.AskAsync(lines, params string[] options)` returned `byte?`, the index of the chosen option. It is now `Task<QuestionAnswer?> AskAsync(IEnumerable<string> lines, string yes, string no, string? never = null)`. The new enum `QuestionAnswer` is `Yes`, `No` or `Never`. The server shows `yes`, then `never` if given, then `no`: the plain no is the last option, which is the one the client answers on Esc. The result is still null if `CloseAsk` cancelled the question. A caller that compared the index with 0 compares with `QuestionAnswer.Yes`.
