@@ -1,0 +1,136 @@
+using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.Core.Packets;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Exchange;
+using Pallasite.Game;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>The wait before a log out, a change of character and a quit (docs/design/logout-wait.md), with the numbers of a new server</summary>
+public sealed class LogoutWaitTests
+{
+    private static readonly TimeSpan Timeout = TestServer.ConditionTimeout;
+
+    private static async Task<TestServer> ServerAsync()
+    {
+        var server = new TestServer { GameSettings = o => o.Logout = new() };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private static Task<ChatOutcoming> SaidAsync(HeadlessClient bot, PlayerEntity player, Text text, CancellationToken ct,
+        params object[] args) =>
+        bot.WaitForAsync<ChatOutcoming>(c => c.Message == text.Format(player.Language, args), Timeout, ct);
+
+    private static bool Gone(TestServer server, string name) => server.World.GetPlayer(name) is null;
+
+    [Fact]
+    public async Task LoggingOut_CountsThreeSeconds_AndAskingAgainCancelsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("espera", "Espera", ct);
+        await using var _bot = bot;
+        var player = (PlayerEntity)server.Player("Espera");
+
+        await bot.ChatAsync("/quit", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 3);
+        await bot.ChatAsync("/logout", ct); // any of the three cancels
+        await SaidAsync(bot, player, Texts.Commands.LeaveCancelled, ct);
+        await Task.Delay(TimeSpan.FromSeconds(4), ct);
+        await server.OnTheTickAsync(() => Gone(server, "Espera").Should().BeFalse("cancelled"));
+
+        var asked = System.Diagnostics.Stopwatch.StartNew();
+        await bot.ChatAsync("/phase_select", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 1);
+        await bot.WaitForAsync<Characters>(null, Timeout, ct);
+        asked.Elapsed.Should().BeGreaterThan(TimeSpan.FromSeconds(2.5));
+        await server.OnTheTickAsync(() => Gone(server, "Espera").Should().BeTrue());
+    }
+
+    [Fact]
+    public async Task AFinishedLogOut_ArrivesAsTheClosePhase_BeforeTheSocketClosesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("fecho", "Fecho", ct);
+        await using var _bot = bot;
+
+        await bot.ChatAsync("/logout", ct);
+
+        await bot.WaitForAsync<GcPhase>(p => p.Phase == EPhase.UNKNOWN, Timeout, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(Gone(server, "Fecho")), "gone", ct);
+    }
+
+    [Fact]
+    public async Task APlainHit_CancelsTheWait_AndInAFightItIsTenSecondsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("luta", "Luta", ct);
+        await using var _bot = bot;
+        var player = (PlayerEntity)server.Player("Luta");
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
+
+        await bot.ChatAsync("/logout", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 3);
+        await bot.AttackAsync(dog.Vid, ct);
+        await SaidAsync(bot, player, Texts.Commands.LeaveCancelledByHit, ct);
+
+        await bot.ChatAsync("/logout", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 10);
+        await server.OnTheTickAsync(() => Gone(server, "Luta").Should().BeFalse());
+    }
+
+    [Fact]
+    public async Task ATradeOpenedDuringTheCount_CancelsItAtItsEndAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("tarde1", "Tarde1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("tarde2", "Tarde2", ct);
+        await using var _other = other;
+        var player = (PlayerEntity)server.Player("Tarde1");
+        var partner = server.Player("Tarde2");
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == partner.Vid, Timeout, ct);
+        await bot.ChatAsync("/logout", ct);
+        await SaidAsync(bot, player, Texts.Commands.LeavingIn, ct, 3);
+
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = partner.Vid }, ct);
+
+        await SaidAsync(bot, player, Texts.Commands.LeaveBusy, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            Gone(server, "Tarde1").Should().BeFalse();
+            player.Trade.Should().NotBeNull("the trade goes on");
+        });
+    }
+
+    [Fact]
+    public async Task WithATradeOpen_TheWaitDoesNotStartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await ServerAsync();
+        var (bot, _) = await server.EnterGameAsync("troca1", "Troca1", ct);
+        await using var _bot = bot;
+        var (other, _) = await server.EnterGameAsync("troca2", "Troca2", ct);
+        await using var _other = other;
+        var player = (PlayerEntity)server.Player("Troca1");
+        var partner = server.Player("Troca2");
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == partner.Vid, Timeout, ct);
+        await bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = partner.Vid }, ct);
+        await server.WaitOnTheTickAsync(() => player.Trade is not null, "the trade is open", ct);
+
+        await bot.ChatAsync("/logout", ct);
+
+        await SaidAsync(bot, player, Texts.Commands.LeaveBusy, ct);
+        await server.OnTheTickAsync(() => Gone(server, "Troca1").Should().BeFalse());
+    }
+}

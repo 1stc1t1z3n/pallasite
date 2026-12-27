@@ -103,6 +103,9 @@ public class GameOptions
 
     public PortalOptions Portals { get; set; } = new();
 
+    /// <summary>The wait before a log out, a change of character or a quit (docs/design/logout-wait.md)</summary>
+    public LogoutOptions Logout { get; set; } = new();
+
     public MapsOptions Maps { get; set; } = new();
 
     /// <summary>The horse (docs/design/horse.md)</summary>
@@ -2054,4 +2057,15 @@ public class SpecialKind
 
     /// <summary>The percent (or points) of the effect, for those that have one (Experience, LeaderBook, MoveSpeed); 0 for the others</summary>
     public int Percent { get; set; }
+}
+
+/// <summary>Seconds, 0 is no wait</summary>
+public class LogoutOptions
+{
+    public int Seconds { get; set; } = 3;
+
+    /// <summary>The wait of who gave or took a hit, an arrow or a skill in the last <see cref="FightSeconds"/> seconds, and for that long</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    internal bool IsValid => Seconds is >= 0 and <= 600 && FightSeconds is >= 0 and <= 600;
 }

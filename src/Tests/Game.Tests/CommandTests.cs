@@ -782,6 +782,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, $"/kick \"{player2.Name}\"");
 
         Assert.Null(world.GetPlayer(player2.Name));
+        ((MockedGameConnection)_connection).SentPhases.Should().NotContain(p => p.Phase == EPhase.UNKNOWN, "a kick is no log out");
     }
 
     [Fact]
@@ -835,6 +836,7 @@ public class CommandTests : IAsyncLifetime
 
         _player.GetPoint(EPoint.PLAY_TIME).Should().Be(1);
         world.GetPlayer(_player.Name).Should().BeNull();
+        ((MockedGameConnection)_connection).SentPhases.Should().ContainSingle(p => p.Phase == EPhase.UNKNOWN, "the client is told to close");
     }
 
     /// <summary>The time played raises the alignment at the save: 5 a minute, 60 when it is negative</summary>
@@ -921,6 +923,23 @@ public class CommandTests : IAsyncLifetime
         (_connection as MockedGameConnection).SentPhases.Should()
             .ContainEquivalentOf(new GcPhase { Phase = EPhase.SELECT });
         world.GetPlayer(_player.Name).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task WhoIsOnHisWayOut_IsNotLetOutTwiceAsync()
+    {
+        var world = await PrepareWorldAsync();
+        world.SpawnEntity(_player);
+        await _commandManager.HandleAsync(_connection, "/logout");
+        var again = false;
+
+        await ((PlayerEntity)_player).AskToLeaveAsync(() =>
+        {
+            again = true;
+            return Task.CompletedTask;
+        });
+
+        again.Should().BeFalse();
     }
 
     [Fact]
@@ -1321,6 +1340,8 @@ public class CommandTests : IAsyncLifetime
         var world = _services.GetRequiredService<IWorld>();
         await world.LoadAsync();
         await world.InitAsync();
+        var logout = _services.GetRequiredService<IOptions<GameOptions>>().Value.Logout;
+        (logout.Seconds, logout.FightSeconds) = (0, 0); // the commands that leave, at once; LogoutWaitTests (E2E) has the wait
         return world;
     }
 

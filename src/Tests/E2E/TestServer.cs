@@ -571,6 +571,7 @@ public sealed class TestServer : IAsyncLifetime
             foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
             // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
             opts.NewCharacter.Enabled = false;
+            opts.Logout = new() { Seconds = 0, FightSeconds = 0 }; // bots and tests leave at once; LogoutWaitTests sets its own
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);

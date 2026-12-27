@@ -519,6 +519,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
         _onlyCopied = _scope.ServiceProvider.GetService<IOnlyCopied>();
         _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+        _logout = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Logout ?? new LogoutOptions();
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
@@ -3167,6 +3168,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
+        CountDownToLeave();
         if (Fishing is not null) (_fishing ??= Services.GetRequiredService<Fishing.FishingService>()).Tick(this);
         if (Digging is not null) (_mining ??= Services.GetRequiredService<Mining.MiningService>()).Tick(this);
 

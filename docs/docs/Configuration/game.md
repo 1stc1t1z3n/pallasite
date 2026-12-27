@@ -373,6 +373,15 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
 
+### Log out
+
+Section: `Game:Logout`. The wait before a log out, a change of character or a quit: `docs/design/logout-wait.md`.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Seconds`|`int`|`3`|`false`|`0`, `3`|seconds counted before the player leaves. 0 is no wait. 0 to 600|
+|`FightSeconds`|`int`|`10`|`false`|`10`|the wait of who gave or took a hit, an arrow or a skill in that many seconds before he asks. 0 to 600|
+
 ### Maps
 
 A realm opens its maps one by one: the client may not have them all yet, or an event opens one.
