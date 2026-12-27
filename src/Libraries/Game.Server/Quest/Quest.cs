@@ -755,6 +755,9 @@ public abstract class Quest : IQuest
         };
     }
 
+    /// <summary>The experience of a reward for this player: the amount, or the part of what he misses</summary>
+    private protected uint ExperienceOf(Files.RewardDef reward) => reward.PercentOfMissing > 0 && Player is PlayerEntity p ? p.ExperiencePart(reward.PercentOfMissing) : reward.Experience;
+
     private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
 
     /// <summary>How many of the item the player carries, without what a hand-over is taking now</summary>

@@ -34,7 +34,8 @@ The points are in socket 0 of the pickaxe (as the rods of fishing: each tool has
 - **No lookups in the hit path:** whether the weapon is a pickaxe (and which grade) is worked out when the weapon changes, not at every blow or skill.
 - **The packet:** `TPacketGCDigMotion` (GC 134, 10 bytes, no padding): byte header, uint32 vid of who digs, uint32 vid of the vein, byte count of strokes. The client turns the player to the vein and plays the dig that many times (byte test in `DigMotionPacketTests`).
   Other packets: `ClickNpc` (`TPacketCGOnClick`) to click the vein, `ItemGive` (`TPacketCGGiveItem`) to give the pickaxe or the ore, `ChatOutcoming` (`TPacketGCChat`) for the lines, the usual item packets (`TPacketGCItemSet`, `TPacketGCItemDel`).
-- **Not built:** the Mining Guide who teaches the skill (its level is only read, from the skill the file names), the smelter on guild land and its owner's cut, the change of kind of a vein for yang, the kingdom price, the use of ores in the sockets of accessories.
+- The Mining Guide and the use of ores in jewellery: `ore-in-jewellery.md`.
+- **Not built:** the smelter on guild land and its owner's cut, the change of kind of a vein for yang, the kingdom price.
 
 ## Veins
 A vein is a monster of an NPC race that the operator names (`vein`), with `Vein` set: **no blow hurts it** (`Damage` answers -1 before anything else), digging never uses it up, and it goes when its life is over (7 to 15 minutes), when a dig on it ends with no roll.

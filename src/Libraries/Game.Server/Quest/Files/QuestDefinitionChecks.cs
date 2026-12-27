@@ -104,10 +104,23 @@ internal static class QuestDefinitionChecks
             var most = ItemDef.MostForOne(reward.Items);
             if (most > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault($"{at}/items", "over_limit", $"The reward gives {most} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
             if (reward.Experience > limits.MaxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
+            if (reward.PercentOfMissing > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfMissing} % of the missing experience; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"{at}/items/{i}");
         }
 
         if (d.Reward is { } last) Paid(last, "/reward");
         for (var i = 0; i < (d.Script?.Pays.Count ?? 0); i++) Paid(d.Script!.Pays[i].Reward, $"/pays/{i}");
+        if (!d.Start.Daily) return;
+
+        // a round pays each payment on the way once and one of the ways to its end: the most of each, together
+        var pays = d.Script?.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray() ?? (d.Reward is { } only ? [("", only, "/reward")] : []);
+        Round(r => r.Yang, limits.MaxYangDaily, "yang", "yang", "MaxYangDaily");
+        Round(r => r.PercentOfMissing, limits.MaxExperiencePercentDaily, "xp", "% of the missing experience", "MaxExperiencePercentDaily");
+
+        void Round(Func<RewardDef, long> of, long most, string field, string what, string limit)
+        {
+            var sum = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => of(p.Reward)));
+            if (sum > most) Fault($"{pays.MaxBy(p => of(p.Reward)).At}/{field}", "over_limit", $"A round of this daily quest gives {sum} {what}; Game:Quests:Limits:{limit} is {most}.");
+        }
     }
 }

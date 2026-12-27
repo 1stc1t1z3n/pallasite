@@ -945,6 +945,14 @@ public partial class PlayerSkills : IPlayerSkills
 
             needed = Math.Max(needed, level == 0 ? FirstComboLevel : SecondComboLevel);
         }
+        else if (skillId == ESkill.MINING) // one guide for every level, from 0 to the last
+        {
+            if (level >= (int)SKILL_MAX_LEVEL)
+            {
+                _player.SendText(Texts.Skills.CannotLearn);
+                return false;
+            }
+        }
         else if (level < (int)SKILL_MAX_LEVEL && volume != (level < (int)ESkillLevel.MASTER_M1 ? 0u : level < (int)ESkillLevel.GRAND_MASTER_G1 ? 1u : 2u))
         {
             _player.SendText(Texts.Skills.WrongBookGrade);
@@ -1034,10 +1042,11 @@ public partial class PlayerSkills : IPlayerSkills
     }
 
     /// <summary>The read itself, once <see cref="CanLearnSkillByBook"/> passed: the experience, the roll and the level</summary>
+    /// <param name="guide">the book is the Mining Guide: the experience is asked for and not taken, its own chances, one level a success</param>
     /// <param name="now">unix seconds; the time <see cref="AffectsUsedUpByRead"/> was given, so both agree</param>
     /// <param name="useUpAffects">false: the book affects it reads stay on, and the caller takes off
     /// <see cref="AffectsUsedUpByRead"/> once the book's use is committed (the read runs in its write unit)</param>
-    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0)
+    internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true, int chance = 0, bool guide = false)
     {
         // the book is used up with the read: only then do the affects go, as in the original's book read.
         // Still waiting without the affect (gone since the check): no read, the wait stays the server's.
@@ -1047,7 +1056,7 @@ public partial class PlayerSkills : IPlayerSkills
             _player.SendText(Texts.Skills.ScrollSkipsWait);
         }
 
-        if (!_player.AtLastLevel) // nothing is taken at the last level, and no packet of 0 goes out
+        if (!_player.AtLastLevel && !guide) // nothing is taken at the last level, and no packet of 0 goes out
         {
             var experienceBefore = _player.GetPoint(EPoint.EXPERIENCE);
             _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
@@ -1060,13 +1069,14 @@ public partial class PlayerSkills : IPlayerSkills
 
         // 35 %, as the original's number(1, 100) > 65 (LearnSkillByBook); with BookReadBonusAffect, used up
         // by this read, over 0: it always succeeds
-        var failBelow = UseUp(BookReadBonusAffect) ? 0 : chance > 0 ? 100 - chance : 65; // chance: the book's own, when it has one
+        var bonus = UseUp(BookReadBonusAffect);
+        var failBelow = guide ? bonus ? 25 : 50 : bonus ? 0 : chance > 0 ? 100 - chance : 65; // the guide: 50 %, 75 % with the scroll; chance: the book's own, when it has one
         var readSuccess = _player.Random.Next(1, 101) > failBelow;
 
         if (readSuccess)
         {
             // <= 1, not - 1 == 0: below M1 it is 0 (uint), and every read levels up, as in the original
-            if (skill.ReadsRequired <= 1)
+            if (skill.ReadsRequired <= 1 || guide) // the guide: one level for each success
             {
                 SkillUp(skillId, ESkillLevelMethod.BOOK);
                 skill.ReadsRequired = ReadsToLevelUp(skill.Level);

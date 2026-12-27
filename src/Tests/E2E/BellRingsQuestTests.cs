@@ -25,8 +25,8 @@ public sealed class BellRingsQuestTests
     private static TestServer NewServer()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_07.json"))) dir = dir.Parent;
-        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_07.json"), "content", "quests");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_07.quest"))) dir = dir.Parent;
+        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_07.quest"), "content", "quests");
         return new TestServer
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n12000\n13000\n14000\n15000\n16000\n17000\n18000\n19000\n20000\n",
@@ -34,8 +34,7 @@ public sealed class BellRingsQuestTests
             Copies = [BellRings.AlphaGreyWolf, SecondKind],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_07.json"] = File.ReadAllText(Path.Combine(root, "sino_07.json")),
-                ["shipped/sino_07.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_07.quest.json")),
+                ["shipped/sino_07.quest"] = File.ReadAllText(Path.Combine(root, "sino_07.quest")),
                 ["shipped/sino_06.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""", // M6 must be on to be done: a quest of its own id, the smallest that is valid
                 ["shipped/sino_06.quest.json"] = $$"""{ "format": 1, "id": "sino_06", "npcs": { "captain": 20355 }, "start": { "npc": "captain", "ask": false }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{BellRings.AlphaGreyWolf}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
                 ["shipped/sino_05.json"] = "{}",
@@ -105,7 +104,7 @@ public sealed class BellRingsQuestTests
         await KillAsync(server, s, BellRings.AlphaGreyWolf, ct);
         await KillAsync(server, s, SecondKind, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 14), "fourteen wolves", ct);
-        (await TalkAsync(s, s.Captain, "Faltam 1", ct)).Should().NotBeNull();
+        (await TalkAsync(s, s.Captain, "que faltam: 1", ct)).Should().NotBeNull();
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("hunt");
 
@@ -219,8 +218,8 @@ public sealed class BellRingsQuestTests
 
     /// <summary>Every state the class saved (a name and its flag) is read by the file and played on from</summary>
     [Theory]
-    [InlineData("hunt", 0, "Faltam 15")]
-    [InlineData("hunt", 7, "Faltam 8")]
+    [InlineData("hunt", 0, "que faltam: 15")]
+    [InlineData("hunt", 7, "que faltam: 8")]
     [InlineData("hunt", 15, "É este")]
     [InlineData("done", 15, null)]
     public async Task ASavedRun_PlaysOnFromItsFlagsAsync(string name, int wolves, string? expected)
