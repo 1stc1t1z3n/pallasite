@@ -1389,6 +1389,12 @@ public class PrivateShopOptions
     /// </summary>
     public uint RequiredItem { get; set; } = 50200;
 
+    /// <summary>
+    /// A second item (vnum) that opens a shop and is not used up: carried, it takes the place of <see cref="RequiredItem"/>. Default 71049,
+    /// the silk bundle of the classic game. 0: none
+    /// </summary>
+    public uint KeptItem { get; set; } = 71049;
+
     /// <summary>Shops one player may open in a minute (opening and closing both count)</summary>
     public int OpensPerMinute { get; set; } = 6;
 
