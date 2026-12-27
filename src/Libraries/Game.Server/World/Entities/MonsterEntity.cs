@@ -230,6 +230,7 @@ public sealed partial class MonsterEntity : Entity
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
                     $"Could not find mob proto for ID {id}. Cannot create mob entity");
+        (_hasStates, _hasDeathBlow) = StatesOf(Proto);
         _map = map;
         _dropProvider = dropProvider;
         _logger = logger;

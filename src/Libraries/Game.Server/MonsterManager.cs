@@ -81,6 +81,7 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         _logger.LogDebug("Loaded {Count} monsters", _proto.Length);
         WarnIfNoYang(_logger, _proto);
         WarnIfAggressiveWithoutSight(_logger, _proto);
+        WarnIfStateValuesAbove100(_logger, _proto);
     }
 
     /// <summary>
@@ -109,6 +110,22 @@ internal sealed class MonsterManager : IMonsterManager, ILoadable
         logger.LogWarning("{Count} aggressive monsters of mob_proto have a sight of 0: they never attack first, they only fight back (for example: {Ids}). " +
                           "Give them a sight in the data if they should", blind.Count, string.Join(", ", blind.Take(5).Select(m => m.Id)));
         return blind.Count;
+    }
+
+    /// <summary>One warning, at the start, for each monster with a state, death blow or revive value above 100: it counts as 100</summary>
+    internal static int WarnIfStateValuesAbove100(ILogger logger, ImmutableArray<MonsterData> monsters)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        var rows = 0;
+        foreach (var m in monsters.IsDefault ? [] : monsters)
+        {
+            if (m is { BerserkPoint: <= 100, StoneSkinPoint: <= 100, GodSpeedPoint: <= 100, DeathBlowPoint: <= 100, RevivePoint: <= 100 }) continue;
+            logger.LogWarning("Monster {Id} of mob_proto has a value above 100 (berserk {Berserk}, stone skin {Stone}, god speed {God}, death blow {DeathBlow}, revive {Revive}): it counts as 100",
+                m.Id, m.BerserkPoint, m.StoneSkinPoint, m.GodSpeedPoint, m.DeathBlowPoint, m.RevivePoint);
+            rows++;
+        }
+
+        return rows;
     }
 
     public MonsterData? GetMonster(uint id)

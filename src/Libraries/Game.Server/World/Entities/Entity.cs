@@ -1006,7 +1006,7 @@ public abstract partial class Entity : IEntity
         damage = Math.Max(0, damage);
 
         // the states of a monster short of life and its death blow (docs/design/monster-states.md)
-        if (this is MonsterEntity { StoneSkinned: true }) damage /= 2;
+        if (damage > 1 && this is MonsterEntity { StoneSkinned: true }) damage /= 2; // a hit that did damage still does 1
         if (monsterAttacker is not null && this is PlayerEntity blown && damageType is not (EDamageType.POISON or EDamageType.FIRE))
         {
             damage = monsterAttacker.DeathBlow(blown, damage);
