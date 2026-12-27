@@ -38,7 +38,11 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             return;
         }
 
-        if (player.OwnShop is not null) return; // a shop is open: no items are used
+        if (player.OwnShop is not null)
+        {
+            player.SendText(Texts.Items.CloseShopFirst); // a shop is open: no items are used
+            return;
+        }
         if (player.InRound)
         {
             player.SendText(Texts.Match.NoUse); // nothing from the bag in a match (docs/design/arenas.md, section 3)
@@ -46,12 +50,30 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         }
 
         var packet = ctx.Packet;
+        // a drag that cannot do anything says why, whatever was dragged
+        if (packet.SourceWindow == WindowType.INVENTORY && packet.TargetWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
+            player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } dragged &&
+            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } onto && (ReferenceEquals(dragged, onto) || player.IsHeld(onto)))
+        {
+            player.SendText(ReferenceEquals(dragged, onto) ? Texts.Items.ItemOnItself : Texts.Items.ItemInUse);
+            return;
+        }
+
         // a bait onto the rod in the hand (the target is worn, so the checks below do not fit it)
         if (fishing is not null && packet.SourceWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } bait && !player.IsHeld(bait) && fishing.File.BaitOf(bait.ItemId) is not null &&
-            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } worn && ReferenceEquals(worn, player.Inventory.EquipmentWindow.Weapon))
+            player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } rod)
         {
-            await fishing.UseBaitAsync(player, bait, worn);
+            await fishing.UseBaitAsync(player, bait, rod); // onto anything but the worn rod, it says so
+            return;
+        }
+
+        // a USE item with no effect on another item: said here, wherever the target is, and not spent
+        if (packet.SourceWindow == WindowType.INVENTORY && InBagPosition(player, packet.SourcePosition) &&
+            player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } useless && player.GetItem(packet.TargetWindow, packet.TargetPosition) is not null &&
+            itemManager.GetItem(useless.ItemId) is { } uselessProto && uselessProto.IsType(EItemType.USE) && !WorksOnAnItem(useless.ItemId, uselessProto))
+        {
+            player.SendText(Texts.Items.NoEffectYet);
             return;
         }
 
@@ -60,8 +82,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is { } gem && itemManager.GetItem(gem.ItemId) is { } gemProto &&
             gemProto.IsType(EItemType.USE) && gemProto.Subtype is JewelleryRules.UseOpenPlace or JewelleryRules.UseOre)
         {
-            if (player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } piece && !ReferenceEquals(gem, piece) && !player.IsHeld(gem) &&
-                !player.IsHeld(piece) && itemManager.GetItem(piece.ItemId) is { } pieceProto)
+            if (player.GetItem(packet.TargetWindow, packet.TargetPosition) is { } piece && !player.IsHeld(gem) &&
+                itemManager.GetItem(piece.ItemId) is { } pieceProto)
             {
                 await player.UseOnJewelleryAsync(gem, gemProto.Subtype, piece, pieceProto, ores);
             }
@@ -72,10 +94,10 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         if (packet.SourceWindow != WindowType.INVENTORY || packet.TargetWindow != WindowType.INVENTORY ||
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is not { } source ||
             player.GetItem(packet.TargetWindow, packet.TargetPosition) is not { } target ||
-            ReferenceEquals(source, target) || !InBag(player, source) || !InBag(player, target) ||
+            !InBag(player, source) || !InBag(player, target) ||
             itemManager.GetItem(source.ItemId) is not { } sourceProto ||
             itemManager.GetItem(target.ItemId) is not { } targetProto ||
-            player.IsHeld(source) || player.IsHeld(target)) // expired (F2-05) or in the sash window (F2-04)
+            player.IsHeld(source)) // expired (F2-05) or in the sash window (F2-04)
         {
             return;
         }
@@ -115,16 +137,20 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             : Texts.Upgrade.StoneBroke);
     }
 
+    /// <summary>The USE items that do something when dragged onto another item; the handler below has a branch for each</summary>
+    private bool WorksOnAnItem(uint vnum, ItemData proto) => refine?.Scrolls.ContainsKey(vnum) == true || proto.Subtype switch
+    {
+        USE_DETACHMENT => proto.Values.ElementAtOrDefault(0) == SASH_CLEAN,
+        USE_SPECIAL => vnum is ADD_RARE or CHANGE_RARE,
+        USE_CHANGE_ATTRIBUTE or USE_ADD_ATTRIBUTE or USE_ADD_ATTRIBUTE2 or JewelleryRules.UseOpenPlace or JewelleryRules.UseOre => true,
+        _ => false,
+    };
+
     private async Task UseBonusItemAsync(PlayerEntity player, ItemInstance item, ItemData proto,
         ItemInstance target, ItemData targetProto)
     {
         var bonuses = (ItemAttribute[])target.Attributes.Clone();
         var rare = proto.Subtype == USE_SPECIAL && item.ItemId is ADD_RARE or CHANGE_RARE;
-        if (!rare && proto.Subtype is not (USE_CHANGE_ATTRIBUTE or USE_ADD_ATTRIBUTE or USE_ADD_ATTRIBUTE2))
-        {
-            return;
-        }
-
         if (targetProto.IsType(EItemType.COSTUME) || ItemBonuses.AttributeSet(targetProto) < 0)
         {
             player.SendText(Texts.Items.BonusesLocked);

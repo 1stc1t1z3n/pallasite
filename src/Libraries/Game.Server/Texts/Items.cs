@@ -71,6 +71,18 @@ public static partial class Texts
             "Este item ainda não faz nada neste servidor e não foi gasto.",
             "This item does nothing on this server yet, and it was not used up.");
 
+        public static readonly Text ItemOnItself = new("items.on-itself",
+            "Um item não pode ser usado nele próprio.",
+            "An item cannot be used on itself.");
+
+        public static readonly Text ItemInUse = new("items.in-use",
+            "Esse item está ocupado (troca, loja ou janela aberta): nada foi gasto.",
+            "That item is busy (trade, shop or open window): nothing was used up.");
+
+        public static readonly Text CloseShopFirst = new("items.close-shop-first",
+            "Fecha primeiro a tua loja: nada foi gasto.",
+            "Close your shop first: nothing was used up.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");
