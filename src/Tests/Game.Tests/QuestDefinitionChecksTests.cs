@@ -210,6 +210,85 @@ public sealed class QuestDefinitionChecksTests
         Check(script, new Items(item, Item(3))).Faults.Select(f => f.Severity).Should().Equal(severity is null ? [] : [severity]);
     }
 
+    /// <summary>Whoever can do it again at once sells the prize: a shop may not pay more for it than the same finish takes. One potion is 97 yang at a shop</summary>
+    [Theory]
+    [InlineData("take 194 yang\nitem 2 potion", null)]
+    [InlineData("take 193 yang\nitem 2 potion", "A shop pays 194 yang for what this 'finish' gives, and what it takes is worth 193 (193 yang,")]
+    [InlineData("take 2 potion\nitem 2 other", null)]
+    [InlineData("take 1 potion\nitem 2 other", "pays 194 yang for what this 'finish' gives, and what it takes is worth 97 (0 yang,")]
+    [InlineData("take 1 potion\ntake 97 yang\nitem 2 other", null)]
+    [InlineData("take 1 kept\nitem 1 potion", "worth 0 (")] // no shop buys it: nobody knows its worth, so it counts as nothing
+    [InlineData("take 1 claw\nitem 1 potion", "worth 0 (")] // the quest drops it, so the server binds it: the price in the table is not paid
+    [InlineData("take 1 yang\nitem 200 kept", null)]
+    [InlineData("take 1 yang\nhorse level 5", null)]
+    [InlineData("take 1 yang\nitem 1 dust", null)] // a shop pays 0 for one and 78 for 200 of them
+    [InlineData("take 1 yang\nitem 3 dust", "pays 2 yang")]
+    [InlineData("take 100 yang\nitem 1 potion\nitem 1 other for ninja", "pays 194 yang")] // the class that gets the most
+    [InlineData("take 1 byclass\nitem 1 potion", "worth 0 (")] // the class that gives the least: the shaman's is not bought
+    public void AQuestThatRepeats_GivesNoMoreThanItTakes_AtAShop(string finish, string? fault)
+    {
+        var report = Check(Prized(finish, "repeats"), Priced());
+
+        if (fault is null) report.HasErrors.Should().BeFalse();
+        else
+        {
+            var found = report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which;
+            found.Code.Should().Be(QuestDefinitionChecks.PrizeWorthCode);
+            found.Message.Should().Contain(fault);
+        }
+
+        Check(Prized(finish, "once"), Priced()).HasErrors.Should().BeFalse("what is done once ends");
+    }
+
+    /// <summary>What a shop pays for the items of a round is yang of the round, with every payment on the way</summary>
+    [Theory]
+    [InlineData("yang 19903\nitem 1 potion", "", null)]
+    [InlineData("yang 19904\nitem 1 potion", "", "gives 20001 yang, with what a shop pays for its items; Game:Quests:Limits:MaxYangDaily is 20000")]
+    [InlineData("yang 20000\nitem 200 kept", "", null)]
+    [InlineData("item 200 potion\nitem 7 other", "", "gives 20079 yang")]
+    [InlineData("yang 19900\nitem 1 potion for ninja\nitem 1 other for sura", "", null)] // nobody gets both
+    [InlineData("yang 19000", "pay early {\nitem 11 potion\n}\n", "gives 20067 yang")]
+    [InlineData("take 5000 yang\nyang 19904\nitem 1 potion", "", "gives 20001 yang")] // what is taken is not taken off
+    public void ADailyQuest_CountsWhatAShopPaysForItsItems(string finish, string before, string? fault)
+    {
+        var report = Check(Prized(finish, "daily \"Amanhã.\" | \"Tomorrow.\"").Replace("finish {", before + "finish {", StringComparison.Ordinal), Priced());
+
+        if (fault is null) report.HasErrors.Should().BeFalse();
+        else
+        {
+            var found = report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which;
+            found.Code.Should().Be(QuestDefinitionChecks.PrizeWorthCode);
+            found.Message.Should().Contain(fault);
+        }
+    }
+
+    /// <summary>One piece used for two ways to the end, which differ only in what one class hands over: both are looked at, whichever is written first</summary>
+    [Theory]
+    [InlineData("same", "byclass")]
+    [InlineData("byclass", "same")]
+    public void OnePieceThatTakesAnotherItemOfOneClass_IsCheckedEachTime(string first, string second)
+    {
+        var script = Prized("take 1 same\nitem 1 potion", "repeats").Replace("start {", "piece prize(what) {\nfinish {\ntake 1 what\nitem 1 potion\n}\n}\nstart {", StringComparison.Ordinal)
+            .Replace("if done {", $"if level > 60 {{\nprize({first})\n}}\nif level > 50 {{\nprize({second})\n}}\nif done {{", StringComparison.Ordinal);
+
+        Check(script, Priced()).Faults.Should().ContainSingle(f => f.Code == QuestDefinitionChecks.PrizeWorthCode);
+    }
+
+    private static string Prized(string finish, string again) => Definition(finish, drops: true).Replace("from boss\n", $"from boss\n{again}\n", StringComparison.Ordinal)
+        .Replace("item third = 3\n", "item third = 3\nitem potion = 11\nitem other = 12\nitem kept = 13\nitem dust = 14\nitem same = by class {\nwarrior 11\nninja 11\nsura 11\nshaman 11\n}\nitem byclass = by class {\nwarrior 11\nninja 11\nsura 11\nshaman 13\n}\n", StringComparison.Ordinal);
+
+    private static Items Priced()
+    {
+        ItemData Of(uint id, uint price, uint anti = 0)
+        {
+            var item = Item(id, Stackable, anti);
+            item.SellPrice = price;
+            return item;
+        }
+
+        return new Items(Of(11, 500), Of(12, 500), Of(13, 500, (uint)EAntiFlags.SELL), Of(14, 2), Of(30028, 5000), Item(3));
+    }
+
     [Fact]
     public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
     {

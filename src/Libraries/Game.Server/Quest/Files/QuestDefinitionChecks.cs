@@ -16,6 +16,9 @@ internal static class QuestDefinitionChecks
     /// <summary>The code of a place that the realm's options do not have: a shipped quest with it is left out</summary>
     public const string UnknownPlaceCode = "unknown_place";
 
+    /// <summary>The code of a prize that a shop pays too much for: the prices are the realm's, so a shipped quest with it is left out</summary>
+    public const string PrizeWorthCode = "prize_worth";
+
     public const uint QuestPropertyMask = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP | EAntiFlags.DROP);
 
     internal static string WhyNotOrdinary(bool tradeable) => tradeable ? "What a quest drops is an item that only quests use." : "A quest's drop is bound to its owner, so this would bind it for everybody.";
@@ -141,11 +144,12 @@ internal static class QuestDefinitionChecks
         }
 
         for (var i = 0; i < d.Script.Pays.Count; i++) Paid(d.Script.Pays[i].Reward, $"/pays/{i}");
+        if (d.Script.Repeats && items is not null) for (var i = 0; i < d.Script.Pays.Count; i++) Exchanged(d.Script.Pays[i], $"/pays/{i}");
         if (!d.Start.Daily) return;
 
         // a round pays each payment on the way once and one of the ways to its end: the most of each, together
         var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
-        Round(r => r.Yang, limits.MaxYangDaily, "yang", "yang", "MaxYangDaily");
+        RoundOfYang();
         Round(r => r.PercentOfMissing, limits.MaxExperiencePercentDaily, "xp", "% of the missing experience", "MaxExperiencePercentDaily");
 
         void Round(Func<RewardDef, long> of, long most, string field, string what, string limit)
@@ -153,5 +157,39 @@ internal static class QuestDefinitionChecks
             var sum = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => of(p.Reward)));
             if (sum > most) Fault($"{pays.MaxBy(p => of(p.Reward)).At}/{field}", "over_limit", $"A round of this daily quest gives {sum} {what}; Game:Quests:Limits:{limit} is {most}.");
         }
+
+        // the yang of a round with what a shop pays for its items, for the class and path that get the most
+        void RoundOfYang()
+        {
+            var yang = Players().Max(who => pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => p.Reward.Yang + Prize(p.Reward, who))));
+            if (yang <= limits.MaxYangDaily) return;
+            var alone = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => (long)p.Reward.Yang));
+            var at = pays.MaxBy(p => p.Reward.Yang + Players().Max(who => Prize(p.Reward, who))).At;
+            if (alone > limits.MaxYangDaily) Fault($"{at}/yang", "over_limit", $"A round of this daily quest gives {alone} yang; Game:Quests:Limits:MaxYangDaily is {limits.MaxYangDaily}.");
+            else Fault($"{at}/items", PrizeWorthCode, $"A round of this daily quest gives {Up(yang)} yang, with what a shop pays for its items; Game:Quests:Limits:MaxYangDaily is {limits.MaxYangDaily}. Give less, or an item that no shop buys.");
+        }
+
+        // yang without an end: who can do it again at once sells the prize and pays for the next one with it
+        void Exchanged(Scripts.PayAct pay, string at)
+        {
+            var (given, taken) = Players().Select(who => (Given: Prize(pay.Reward, who), Taken: pay.Cost + pay.Takes.Sum(t => Worth(t.Items.Length == 1 ? t.Items[0] : t.Items[who], t.Count)))).MaxBy(x => x.Given - x.Taken);
+            if (given > taken) Fault($"{at}/items", PrizeWorthCode, $"A shop pays {Up(given)} yang for what this 'finish' gives, and what it takes is worth {decimal.ToInt64(taken)} ({pay.Cost} yang, the rest what a shop pays for the items; an item that no shop buys counts as nothing). This quest 'repeats', so that is yang without an end: take more, or give an item that no shop buys.");
+        }
+
+        // each class on each path that may have the quest, as the number of its item in a list by class
+        IEnumerable<int> Players() => Enumerable.Range(0, Scripts.ScriptCompiler.ClassNames.Length * Scripts.ScriptCompiler.PathNames.Length)
+            .Where(who => d.Script.Classes.Length == 0 || d.Script.Classes.Contains(Scripts.ScriptCompiler.ClassNames[who / Scripts.ScriptCompiler.PathNames.Length]));
+
+        decimal Prize(RewardDef reward, int who) => reward.Items.Where(i => i.IsFor(Scripts.ScriptCompiler.ClassNames[who / Scripts.ScriptCompiler.PathNames.Length], Scripts.ScriptCompiler.PathNames[who % Scripts.ScriptCompiler.PathNames.Length])).Sum(i => Worth(i.Item, i.Count));
+
+        // what a shop pays, by the full stack: it rounds each sale down, and who does it again sells them together. What this quest drops is bound, so nobody sells it
+        decimal Worth(uint item, int count)
+        {
+            if (items?.GetItem(item) is not { } proto || (proto.AntiFlags & PlayerUtils.WayOut.Sale) != 0 || d.Script.Steps.Any(s => s.Drops.Any(x => x.Item == item && !x.Tradeable))) return 0;
+            var stack = PlayerUtils.Inventory.MostInOnePlace(proto.Flags);
+            return World.Shop.SellPrice(proto, (byte)stack) * count / (decimal)stack;
+        }
+
+        static long Up(decimal yang) => decimal.ToInt64(decimal.Ceiling(yang));
     }
 }
