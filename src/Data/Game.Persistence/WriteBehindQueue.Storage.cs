@@ -215,8 +215,7 @@ public sealed partial class WriteBehindQueue
                 {
                     var lost = await db.Marriages.AsNoTracking().SingleAsync(x => x.LowPlayerId == low && x.HighPlayerId == high, token);
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
-                    foreach (var one in new[] { low, high }) db.MarriageRefunds.Add(new MarriageRefund { PlayerId = one, Ring = true });
-                    if (lost.PaidYang > 0) db.MarriageRefunds.Add(new MarriageRefund { PlayerId = lost.AskerId, Yang = lost.PaidYang });
+                    foreach (var one in new[] { low, high }) db.MarriageRefunds.AddRange(MarriageRefund.Owed(lost, one));
 #pragma warning restore VSTHRD103
                 }
 

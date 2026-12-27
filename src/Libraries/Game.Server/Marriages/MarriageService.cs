@@ -149,7 +149,10 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
         NotePairChanged();
         foreach (var other in world.GetPlayers())
         {
-            if (other is PlayerEntity { Marriage: { } view } online && view.PartnerId == deletedId) online.Marriage = null;
+            if (other is not PlayerEntity { Marriage: { } view } online || view.PartnerId != deletedId) continue;
+            online.Marriage = null;
+            CloseWedding(view.RowId); // a hall of theirs closes
+            _ = SettleAsync(online); // and what that owes him is paid
         }
     }
 

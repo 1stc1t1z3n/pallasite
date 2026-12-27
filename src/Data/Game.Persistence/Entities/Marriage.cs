@@ -62,6 +62,29 @@ public class MarriageRefund
 
     public Player Player { get; set; } = null!;
 
+    /// <summary>What a ceremony that will not happen owes to one of the two: his ring back, and the yang to the one who paid it</summary>
+    internal static IEnumerable<MarriageRefund> Owed(Marriage lost, uint playerId)
+    {
+        yield return new MarriageRefund { PlayerId = playerId, Ring = true };
+        if (lost.PaidYang > 0 && lost.AskerId == playerId) yield return new MarriageRefund { PlayerId = playerId, Yang = lost.PaidYang };
+    }
+
+    /// <summary>
+    /// Before characters are deleted: a pair whose wedding is booked or going on loses it with them, so the one who stays is owed what a lost ceremony
+    /// owes. Adds the rows; the caller saves them in the transaction that deletes (the pair's row goes with either character)
+    /// </summary>
+    internal static async Task OweThoseLeftAsync(GameDbContext db, List<uint> deleted, CancellationToken token = default)
+    {
+        foreach (var lost in await db.Marriages.AsNoTracking().Where(x => x.State == MarriageState.Engaged && x.CeremonyUntil != null &&
+                     (deleted.Contains(x.LowPlayerId) || deleted.Contains(x.HighPlayerId))).ToListAsync(token))
+        {
+            foreach (var one in new[] { lost.LowPlayerId, lost.HighPlayerId })
+            {
+                if (!deleted.Contains(one)) db.MarriageRefunds.AddRange(Owed(lost, one));
+            }
+        }
+    }
+
     internal static void Configure(EntityTypeBuilder<MarriageRefund> builder)
     {
         builder.HasOne(x => x.Player).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
