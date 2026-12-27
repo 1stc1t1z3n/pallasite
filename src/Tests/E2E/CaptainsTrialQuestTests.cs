@@ -214,7 +214,7 @@ public sealed class CaptainsTrialQuestTests
             s.Quest.State.SetFlag("wolves", wolves);
         });
 
-        await TalkAsync(s, after == "done" ? "Não caíste" : duel == 0 ? "Ainda não acabaste" : "Faltam", ct);
+        await TalkAsync(s, after == "done" ? "Não caíste" : duel == 0 ? "Ainda não acabaste" : "que faltam", ct);
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
         (s.Quest.State.GetFlag("duel"), s.Quest.State.GetFlag("wolves")).Should().Be((duel, wolves), "what he had stays");

@@ -330,6 +330,9 @@ public sealed class QuestScriptTests
             await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
             var claw = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
             await s.Bot.SendAsync(new ItemGive { TargetVid = to.Vid, Window = claw.Window, Position = (ushort)claw.Position, Count = 1 }, ct);
+            if (s.Of(Id).State.Name == "done") return;
+            (await s.ReadAsync()).Text.Should().Contain("Queres entregar-mo?");
+            await s.Bot.AnswerQuestAsync(0, ct);
         }
 
         (await s.TalkAsync(s.Guard)).Text.Should().Contain("qualquer portão");
@@ -383,8 +386,10 @@ public sealed class QuestScriptTests
         await s.Bot.SendAsync(new ItemGive { TargetVid = s.Guard.Vid, Window = claw.Window, Position = (ushort)claw.Position, Count = 1 }, ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Choices.Should().HaveCount(3, "each quest, and the way out");
         await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Queres entregar-mo?", "the first page after the menu is the quest's own");
+        await s.Bot.AnswerQuestAsync(0, ct);
 
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Falta 1", "the first page after the menu is the quest's own");
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Falta 1");
         (s.Of("two_gates").State.GetFlag("claws") + s.Of("old_gates").State.GetFlag("claws")).Should().Be(1, "one of them took it");
     }
 
