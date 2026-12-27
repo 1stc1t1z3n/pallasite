@@ -550,10 +550,10 @@ Section: `Game:Quests`
 |---|---|---|---|---|---|
 |`Game:Quests:RefuseBadTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
 |`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
-|`Game:Quests:Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|The most yang one reward of a quest from a file (`content/quests/<id>.quest.json`) may give. A file over a limit is off, with a line in the log that names the field and the limit; the shipped quest of the same id runs in its place|
-|`Game:Quests:Limits:MaxItemCount`|`int`|`200`|`false`|`200`|The most of one item in one reward (or one `drops` entry) of a quest from a file. 200 is one full stack of ammunition, so a reward of one stack is possible and never more|
-|`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
-|`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `deliver`) of its step asks for|
+|`Game:Quests:Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|The most yang one reward of a quest may give. A script over a limit stops the start, with its line and the limit|
+|`Game:Quests:Limits:MaxItemCount`|`int`|`200`|`false`|`200`|The most of one item in one reward (or one `drop`) of a quest. 200 is one full stack of ammunition, so a reward of one stack is possible and never more|
+|`Game:Quests:Limits:MaxDropPercent`|`int`|`100`|`false`|`25`|The highest chance, in percent, of a `drop` of a quest|
+|`Game:Quests:Limits:MaxDropPercentWithoutBring`|`int`|`25`|`false`|`10`|The same for a drop that no hand-over (`bring`, `hand`) of its step asks for|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
 |`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give. An amount above it is a fault; a part of what the player misses is paid up to it|
 |`Game:Quests:Limits:MaxExperiencePercent`|`int`|`50`|`false`|`50`|The highest part, in percent, of the missing experience in one reward of a quest from a file (a file holds 1 to 50)|
@@ -738,7 +738,7 @@ The totals of consumables and of yang picked up (one line per player and minute)
 
 ## The kingdom war
 
-Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds and open their gates to the Holy Land; the fights there and the end come later.
+Section: `Game:KingdomWar` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/kingdom-war.md)). **Not playable yet:** the kingdoms sign up, fight through their access grounds, on the Holy Land hit each other and fall, and round one puts the weakest kingdom out; round two's end comes later.
 Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `status`, `close` (no more sign-ups) and `stop` (everybody home); each use is logged, and the command needs the permission `kingdomwar`. With `Enabled` the server does not start with a mistake in the settings or in `kingdom-war.json` (data folder; no grounds ship).
 
 |Key|Type|Default|Notes|
@@ -748,6 +748,8 @@ Leave it off. Staff lead it with `/kingdomwar announce <minutes>`, `open`, `stat
 |`Places`|`int`|`66`|characters of one kingdom, at most 300|
 |`AwayMinutes`|`int`|`10`|who is away from the grounds this long loses his place to the next one; his account stays bound to him|
 |`GateSeconds`|`int`|`10`|from the key on the seal to the move|
+|`KeyHoldSeconds`|`int`|`0`|our rule, off at 0: set from 30 to 3600, the key is for the seal and does not stay in a bag; after this long it goes back to the boss, and after three times this long in bags, all holders together, nobody takes it for as long|
+|`ExperiencePercent`, `MonsterDrops`|`int`, `bool`|`100`, `true`|what the war's monsters give: experience, 0 to 100 percent, and drops|
 |`RoundPoints`|`int`|`250`|end rounds one and two|
 |`MonsterPoints`|`int`|`1`|a monster in round two|
 |`Points:From30`, `From40`, `From50`|`int`|`1`, `2`, `3`|a victim by level|

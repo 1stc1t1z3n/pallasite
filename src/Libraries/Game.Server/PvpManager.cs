@@ -484,7 +484,13 @@ public sealed class PvpManager
         marks = false;
         if (attacker == victim) return false;
         if (attacker is World.Entities.PlayerEntity { Map: World.Map { ForWedding: true } or World.Map { ForQuiz: true } }) return false; // nobody is hurt at a wedding or a quiz
-        if (attacker is World.Entities.PlayerEntity { InWar: true } && victim is World.Entities.PlayerEntity) return false; // an access ground holds one kingdom
+        // on the war grounds only other kingdoms, on the Holy Land once it may be fought on, and nobody who just stood up
+        if (attacker is World.Entities.PlayerEntity striker && victim is World.Entities.PlayerEntity struck && (striker.InWar || struck.InWar))
+        {
+            return striker.Map is World.Map { Rules: KingdomWar.HolyLandRules { Fighting: true } } ground && struck.Map == ground &&
+                attacker.Empire != victim.Empire && !struck.ReviveProtected;
+        }
+
         if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
         if (_modes is { } modes)

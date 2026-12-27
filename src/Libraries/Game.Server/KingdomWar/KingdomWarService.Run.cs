@@ -36,10 +36,39 @@ internal sealed partial class KingdomWarService
 
         public bool SignUpOpen { get; set; } = true;
 
+        /// <summary>0 until the fighting begins, then 1 or 2</summary>
+        public int Round { get; set; }
+
+        public long RoundStartedAt { get; set; }
+
+        public Dictionary<EEmpire, KingdomScore> Scores { get; } = [];
+
+        /// <summary>When a killer's kill of a victim last counted</summary>
+        public Dictionary<(uint Killer, uint Victim), long> Counted { get; } = [];
+
+        public bool ScoreChanged { get; set; }
+
+        public long? ScoreToldAt { get; set; }
+
         /// <summary>How many places of the kingdom are taken</summary>
         public int Of(EEmpire kingdom) => Fighters.Values.Count(f => f.Kingdom == kingdom && f.HasPlace);
 
-        public IEnumerable<Map> Maps => Grounds.Values.Select(g => g.Copy).Append(Land);
+        /// <summary>False when the world has closed one of the copies</summary>
+        public bool Whole
+        {
+            get
+            {
+                foreach (var map in Maps)
+                {
+                    if (map.Closing) return false;
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>The copies of the war that are open: the Holy Land and the grounds. A list, read every tick</summary>
+        public List<Map> Maps { get; } = [land];
     }
 
     /// <summary>One account's fighter. His account stays bound to him until the war ends; his place among the kingdom's, only while he is there</summary>
@@ -49,7 +78,16 @@ internal sealed partial class KingdomWarService
 
         public EEmpire Kingdom { get; } = kingdom;
 
+        /// <summary>The level he signed up with, which he counts as until the war ends</summary>
+        public int Level { get; init; }
+
         public bool HasPlace { get; set; } = true;
+
+        /// <summary>His falls on the Holy Land in this war: a place lost and won back gives none back</summary>
+        public int Falls { get; set; }
+
+        /// <summary>He has been moved to the Holy Land: with a place lost, he comes back there though his kingdom's gate is open</summary>
+        public bool ReachedLand { get; set; }
 
         /// <summary>Since when he is not on the grounds, on the server's monotonic clock; null while he is</summary>
         public long? AwaySince { get; set; }
@@ -62,15 +100,17 @@ internal sealed partial class KingdomWarService
 
     private TimeProvider? _time;
 
-    private TimeProvider Time => _time ??= services.GetRequiredService<TimeProvider>();
+    internal TimeProvider Time => _time ??= services.GetRequiredService<TimeProvider>();
 
     internal bool IsOn => Options.Enabled;
 
     /// <summary>The war that is on, or null: one whose grounds the world closed is over</summary>
-    internal Run? Current => _run is { } run && !run.Land.Closing && !run.Grounds.Values.Any(g => g.Copy.Closing) ? run : null;
+    internal Run? Current => _run is { Whole: true } run ? run : null;
 
     /// <summary>The state of the war, as the log names it</summary>
-    internal string State => Current is { } run ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up" : "no war";
+    internal string State => Current is { } run
+        ? $"{(run.SignUpOpen ? "open" : "closed")}, {run.Fighters.Count} signed up{(run.Round > 0 ? $", round {run.Round}: {ScoreLine(run)}" : "")}"
+        : "no war";
 
     internal Text? Announce(int minutes)
     {
@@ -88,7 +128,7 @@ internal sealed partial class KingdomWarService
         if (services.GetRequiredService<IWorld>() is not World.World world) return Texts.KingdomWar.NoGround;
         if (world.Copies.Any(c => c.ForWar)) return Texts.KingdomWar.StillClosing;
         if (Copy(world, file.HolyLand!.Map!) is not { } land) return Texts.KingdomWar.NoGround;
-        land.Rules = new WarGroundRules(Options);
+        land.Rules = new HolyLandRules(this, Options);
         var run = new Run(land, Time.GetTimestamp());
         foreach (var ground in Kingdoms(file)) run.Pending.Enqueue(ground);
         if (!OpenNext(world, run))
@@ -123,6 +163,7 @@ internal sealed partial class KingdomWarService
         }
 
         run.Grounds[kingdom] = ground;
+        run.Maps.Add(copy);
         return true;
     }
 
@@ -198,7 +239,14 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        if (!ground.Shut)
+        if (fighter is not null && fighter.Falls >= Options.Falls)
+        {
+            player.SendText(Texts.KingdomWar.OutByFalls, fighter.Falls);
+            return;
+        }
+
+        var toLand = fighter is { ReachedLand: true } && !ground.Out;
+        if (!toLand && !ground.Shut)
         {
             player.SendText(ground.Out ? Texts.KingdomWar.KingdomOut : Texts.KingdomWar.GateOpened);
             return;
@@ -210,11 +258,16 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        var start = Ground(file, player.Empire).Entry!;
-        var spot = DungeonManager.Corner(ground.Copy, start.X, start.Y);
-        if (world.Enter(id, ground.Copy, spot, (player.PositionX, player.PositionY)) is not { } place) return;
-        var restart = gameOptions.Value.Restart;
-        place.Restart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds), HereAllowed: false);
+        var map = toLand ? run.Land : ground.Copy;
+        var start = toLand ? Start(file, player.Empire) : Ground(file, player.Empire).Entry!;
+        var spot = DungeonManager.Corner(map, start.X, start.Y);
+        if (world.Enter(id, map, spot, (player.PositionX, player.PositionY)) is not { } place) return;
+        if (!toLand) // on the Holy Land each fall says how he stands up (FellOnLand)
+        {
+            var restart = gameOptions.Value.Restart;
+            place.Restart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds), HereAllowed: false);
+        }
+
         player.EnterCopy(spot.X, spot.Y);
         if (player.WarpTo is null)
         {
@@ -222,7 +275,7 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        if (fighter is null) run.Fighters[account] = new Fighter(id, player.Empire);
+        if (fighter is null) run.Fighters[account] = new Fighter(id, player.Empire) { Level = (int)level };
         else (fighter.HasPlace, fighter.AwaySince) = (true, null);
     }
 
@@ -266,6 +319,7 @@ internal sealed partial class KingdomWarService
 
             budget--;
             world.RemovePlace(fighter.Character);
+            if (player is { Dead: true }) player.Revive(false);
             player?.LeaveToExit();
         }
 
@@ -276,8 +330,14 @@ internal sealed partial class KingdomWarService
     internal int Inside(Run run, EEmpire kingdom)
     {
         var world = services.GetRequiredService<IWorld>();
-        return run.Fighters.Values.Count(f => f.Kingdom == kingdom && world.GetPlayerByPid(f.Character)?.Map is { } map &&
-            (map == run.Land || map == run.Grounds.GetValueOrDefault(kingdom)?.Copy));
+        var ground = run.Grounds.GetValueOrDefault(kingdom)?.Copy;
+        var inside = 0;
+        foreach (var fighter in run.Fighters.Values)
+        {
+            if (fighter.Kingdom == kingdom && world.GetPlayerByPid(fighter.Character)?.Map is { } map && (map == run.Land || map == ground)) inside++;
+        }
+
+        return inside;
     }
 
     private static IEnumerable<(EEmpire, AccessGround)> Kingdoms(KingdomWarFile file) =>

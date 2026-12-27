@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## A quest in JSON is no longer read
+
+Breaking for configuration: a `<id>.quest.json` in `quests/` or `quests/shipped/` stops the start, which names each such file. A quest is a script, `<id>.quest`: `docs/docs/Guides/writing-quests.md`, "From a quest in JSON", says where each field goes and which names to keep so that players go on. A file that only switched a shipped quest off (`"enabled": false`) becomes a line in `Game:Quests:Off`. A file left in `quests/shipped/` by an older version is taken away. The texts files `<id>.json` and `realm.json` are read as before.
+
+Breaking for code: the protected members `Quest.MarkToday` and `Quest.ServerFlag` are removed (nothing used them any more).
+
 ## The Soul Stone is a script
 
 Breaking for configuration: `Game:Skills:SoulStoneId` (`SkillsOptions.SoulStoneId`) is no longer read; the start logs a warning while it is set. The item is named in `quests/shipped/soul_stone.quest`: a realm with another number copies that file to `quests/` and changes it there. The texts `quests.soul-stone-*` stand in the same file. The training itself (its cost in alignment, its chance, its wait) is still the engine's, and the grades, the reads and the wait that players have saved go on.

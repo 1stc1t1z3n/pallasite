@@ -1,0 +1,69 @@
+{
+  "name": "Pallasite quest",
+  "scopeName": "source.pallasite-quest",
+  "fileTypes": ["quest"],
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#text" },
+    { "include": "#key" },
+    { "include": "#named" },
+    { "include": "#speaker" },
+    { "include": "#call" },
+    { "include": "#words" },
+    { "include": "#number" }
+  ],
+  "repository": {
+    "comment": { "name": "comment.line.double-slash.pallasite-quest", "match": "//.*$" },
+    "text": {
+      "name": "string.quoted.double.pallasite-quest",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        { "name": "constant.character.escape.pallasite-quest", "match": "\\\\[\"\\\\]" },
+        { "name": "variable.other.pallasite-quest", "match": "\\{[^{}\"]*\\}" },
+        { "name": "markup.bold.pallasite-quest", "match": "\\*(?=[^*\"]+\\*)|(?<=[^*\"])\\*" }
+      ]
+    },
+    "key": { "name": "entity.other.attribute-name.pallasite-quest", "match": "@[a-z0-9_.]+" },
+    "named": {
+      "match": "^\\s*(quest|npc|monster|item|place|server|text|saved|piece|step)\\s+([a-z_][a-z0-9_]*)",
+      "captures": {
+        "1": { "name": "storage.type.pallasite-quest" },
+        "2": { "name": "entity.name.type.pallasite-quest" }
+      }
+    },
+    "speaker": {
+      "match": "^\\s*([a-z_][a-z0-9_]*)(?=\\s*:)",
+      "captures": { "1": { "name": "variable.parameter.pallasite-quest" } }
+    },
+    "call": {
+      "match": "^\\s*([a-z_][a-z0-9_]*)(?=\\s*\\()",
+      "captures": { "1": { "name": "entity.name.function.pallasite-quest" } }
+    },
+    "words": {
+      "patterns": [
+        {
+          "name": "keyword.control.pallasite-quest",
+          "match": "\\b(?:accept|again|and|choose|else|finish|go|if|in|input|is|not|on|open|option|or|otherwise|page|pay|refuse|refused|stop|talk|tell|together|when)\\b"
+        },
+        {
+          "name": "storage.type.pallasite-quest",
+          "match": "\\b(?:back|busy|counter|daily|drop|full|goal|item|kind|letter|limit|monster|note|npc|offer|once|piece|place|quest|repeats|saved|server|start|step|steps|text|title)\\b"
+        },
+        {
+          "name": "support.function.pallasite-quest",
+          "match": "\\b(?:add|arrive|bonus|bring|buy|count|duel|experience|from|give|hand|horse|kill|notice|raise|set|take|train|use|wear|yang)\\b"
+        },
+        {
+          "name": "constant.language.pallasite-quest",
+          "match": "\\b(?:a|b|chunjo|jinno|ninja|no|none|now|shaman|shinsoo|sura|warrior|yes)\\b"
+        },
+        {
+          "name": "keyword.other.pallasite-quest",
+          "match": "\\b(?:above|account|after|alignment|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|shared|skill|skill_grade|skill_path|time|to|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
+        }
+      ]
+    },
+    "number": { "name": "constant.numeric.pallasite-quest", "match": "\\b[0-9]+\\b" }
+  }
+}

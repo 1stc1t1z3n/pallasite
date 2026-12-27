@@ -8,7 +8,5 @@ internal static class TwoPaths
     public const int Wolves = 15, MinimumLevel = 5;
 
     /// <summary>The smallest valid M3, for the tests of the quests that come after it and need it to be done</summary>
-    public const string StubTexts = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Cães", "en": "Dogs" } }""";
-
-    public const string StubFile = """{ "format": 1, "id": "sino_03", "npcs": { "woman": 9006 }, "start": { "npc": "woman" }, "steps": [{ "id": "hunt", "kind": "kill", "monsters": [101], "count": 1, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "woman", "text": "back" } }] }""";
+    public static string Stub => Newcomer.Stub(Id, OldWoman);
 }

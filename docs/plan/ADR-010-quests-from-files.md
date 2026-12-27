@@ -1,6 +1,9 @@
 # ADR-010 - Quests from files
 
-Status: **proposed** (December 2026; PR 295). Page: [quests-from-files.md](../design/quests/quests-from-files.md).
+Status: **replaced** by [ADR-011](ADR-011-quest-language.md) (December 2026; proposed in PR 295). Page: [quests-from-files.md](../design/quests/quests-from-files.md).
+
+What replaced it: a quest is a script, `<id>.quest`. The JSON definitions, their parser, their step kinds and the class that ran them are deleted, and a realm that still has a `<id>.quest.json` is told so at the start, which stops.
+Points 3 to 7 hold for the scripts as they are, but for two things: a payment has a name of its own instead of its step's (`paid_<name>`), and a quest is switched off by `Game:Quests:Off` only, no longer by `"enabled": false`.
 
 ## Context
 

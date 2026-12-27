@@ -38,8 +38,7 @@ public sealed class DailyPatrolQuestTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_d1.quest"] = File.ReadAllText(Path.Combine(root, "sino_d1.quest")),
-                ["shipped/sino_07.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""", // M7 must be on to be done: a quest of its own id, the smallest that is valid
-                ["shipped/sino_07.quest.json"] = """{ "format": 1, "id": "sino_07", "npcs": { "captain": 20355 }, "start": { "npc": "captain", "ask": false }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [107], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
+                ["shipped/sino_07.quest"] = Newcomer.Stub("sino_07", DailyPatrol.Captain, step: "run", monster: 107), // M7 must be on to be done
                 ["shipped/sino_06.json"] = "{}",
                 ["shipped/sino_05.json"] = "{}",
             },

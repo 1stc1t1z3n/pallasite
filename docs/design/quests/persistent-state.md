@@ -93,7 +93,7 @@ class does not lose progress, and the reward is not duplicated by two answers in
 ## Flags of the server (QM-09)
 
 A flag of the whole server or of a kingdom (for example `sino_tocado_1`, the bell of a village rung so many times) is a name and a
-number in the table `GameFlags`. A quest reads it with `ServerFlag(name)` and adds with `AddServerFlag(name)`, on the tick. The memory is
+number in the table `GameFlags`. A script names it (`server bells = "sino_tocado_{kingdom}"`) and adds to it (`add 1 to bells`), on the tick. The memory is
 a copy read at the start; every change goes to the write-behind queue as an addition (the database adds, so a retried batch or another
 core loses nothing) or, for the GM's command `/eventflag <name> [value]`, as a new value. The command needs a permission group like the other
 staff commands. A name is lower case letters, digits, `_` and `-` (up to 64) and a value stays within plus and minus 10^15: an addition stops at

@@ -1262,7 +1262,7 @@ public sealed class QuestScriptTests
         var step = quest!.Script!.Steps[0];
         step.Goals.Should().ContainSingle(g => g.Kind == GoalKind.Bring && g.Item == 30028 && g.Count == 5 && g.Npcs[0] == 20355);
         step.Drops.Should().ContainSingle().Which.Should().BeEquivalentTo(new DropDef([102, 103], 30028, 20, 5));
-        quest.Steps[0].Drops.Should().HaveCount(1, "the server binds what a quest drops, and checks it");
+        quest.Script.Steps[0].Drops.Should().HaveCount(1, "the server binds what a quest drops, and checks it");
         quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should()
             .Equal((27001u, "ninja,sura", "b"), (10u, "warrior", ""), (11u, "ninja", ""), (12u, "sura", ""), (13u, "shaman", ""));
         ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("field: bring 5 claw (30028) to captain (20355)").And.Contain("claw (30028): 20% from wolf (102) or wolf (103)");

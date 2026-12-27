@@ -61,8 +61,7 @@ public sealed class FallenStoneQuestTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_05.quest"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.quest")),
-                ["shipped/sino_04.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Pedras", "en": "Stones" } }""", // M4 must be on to be done: a quest of its own id, the smallest that is valid
-                ["shipped/sino_04.quest.json"] = $$"""{ "format": 1, "id": "sino_04", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "ask": false }, "steps": [{ "id": "gather", "kind": "kill", "monsters": [{{FallenStone.Stone}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "smith", "text": "back" } }] }""",
+                ["shipped/sino_04.quest"] = Newcomer.Stub("sino_04", CrackedClapper.Smith, step: "gather", monster: FallenStone.Stone), // M4 must be on to be done
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };

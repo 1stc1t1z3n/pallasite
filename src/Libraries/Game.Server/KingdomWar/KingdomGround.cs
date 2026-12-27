@@ -16,8 +16,26 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
 
     public Map Copy { get; } = copy;
 
+    private const int KeyWarningSeconds = 30;
+
     private MonsterEntity? _boss, _seal;
     private GroundItem? _keyDown;
+
+    /// <summary>What each character has held the key of this ground, by character</summary>
+    private readonly Dictionary<uint, KeyHold> _holds = [];
+
+    private long _lookedAt;
+    private TimeSpan _heldInAll;
+    private long? _restsSince;
+
+    private sealed class KeyHold
+    {
+        public TimeSpan Held;
+        public long? TakenAt;
+        public bool Warned;
+    }
+
+    private readonly TimeSpan _holdLimit = TimeSpan.FromSeconds(options.KeyHoldSeconds);
 
     /// <summary>The boss fell: the key exists from then on</summary>
     public bool BossDown { get; private set; }
@@ -59,6 +77,7 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
     {
         if (monster != _boss || BossDown) return;
         BossDown = true;
+        _lookedAt = war.Time.GetTimestamp();
         var key = war.NewKey();
         if (monster.Slayer is PlayerEntity killer && Holds(killer) && !killer.Bag.AnyBusy && killer.TakeKey(key, this)) killer.TellPickedUp(key);
         else LayAtTheBoss(key);
@@ -70,16 +89,54 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
     public bool Holds(PlayerEntity player) =>
         Shut && BossDown && !player.Dead && player.SpawnedOn == Copy && player.WarpTo is null && !player.IsGone;
 
-    /// <summary>There is one key, and it cannot be lost: with nobody who holds it and none on the ground, it lies at the boss's place</summary>
+    /// <summary>
+    /// Once a tick. There is one key, and it cannot be lost: with nobody who holds it and none on the ground, it lies at the boss's place.
+    /// With <c>KeyHoldSeconds</c> set it does not stay in a bag: after that long in all, dropped and taken again or not, it goes back there
+    /// </summary>
     public void KeepTheKey(World.World world)
     {
-        if (!BossDown || !Shut || _keyDown is { Gone: false }) return;
+        if (!BossDown || !Shut) return;
+        var now = war.Time.GetTimestamp();
+        var step = war.Time.GetElapsedTime(_lookedAt, now);
+        _lookedAt = now;
         foreach (var holder in world.KeyHolders)
         {
-            if (holder.Keys!.ContainsValue(this)) return;
+            if (!holder.Keys!.ContainsValue(this)) continue;
+            Count(holder, step, now);
+            return;
         }
 
-        LayAtTheBoss(war.NewKey());
+        if (_keyDown is not { Gone: false }) LayAtTheBoss(war.NewKey());
+    }
+
+    private void Count(PlayerEntity holder, TimeSpan step, long now)
+    {
+        if (_holdLimit == TimeSpan.Zero) return;
+        if (!_holds.TryGetValue(holder.Player.Id, out var hold)) _holds[holder.Player.Id] = hold = new KeyHold();
+        hold.Held += step;
+        _heldInAll += step;
+        var (mine, all) = (_holdLimit - hold.Held, 3 * _holdLimit - _heldInAll); // his own time, and that of the kingdom's key
+        var left = mine < all ? mine : all;
+        if (left > TimeSpan.Zero)
+        {
+            if (hold.Warned || left > TimeSpan.FromSeconds(KeyWarningSeconds)) return;
+            hold.Warned = true;
+            holder.SendText(Texts.KingdomWar.KeyWarning, KeyWarningSeconds);
+            return;
+        }
+
+        ItemInstance? key = null;
+        foreach (var (item, keeper) in holder.Keys!)
+        {
+            if (keeper == this) key = item;
+        }
+
+        if (mine <= TimeSpan.Zero) (hold.Held, hold.TakenAt) = (TimeSpan.Zero, now);
+        if (all <= TimeSpan.Zero) (_heldInAll, _restsSince) = (TimeSpan.Zero, now);
+        hold.Warned = false;
+        holder.RemoveKey(key!);
+        LayAtTheBoss(key!);
+        holder.SendText(Texts.KingdomWar.KeyBack);
     }
 
     /// <summary>Wherever it was let go, it goes back to the boss's place</summary>
@@ -95,7 +152,15 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
 
     public void PickKey(PlayerEntity player, GroundItem down)
     {
-        if (!Holds(player) || down.Map != Copy || player.Bag.AnyBusy || !down.TryClaim()) return;
+        if (!Holds(player) || down.Map != Copy || player.Bag.AnyBusy) return;
+        var taken = _holds.GetValueOrDefault(player.Player.Id)?.TakenAt;
+        if (Resting(taken) || Resting(_restsSince))
+        {
+            player.SendText(Texts.KingdomWar.KeyNotYet);
+            return;
+        }
+
+        if (!down.TryClaim()) return;
         if (!player.TakeKey(down.Item, this))
         {
             down.ReleaseClaim();
@@ -105,7 +170,10 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
 
         player.TellPickedUp(down.Item);
         Copy.DespawnEntity(down);
+        _keyDown = null; // the despawn ends with the tick: a drop before that still lays the key at once
     }
+
+    private bool Resting(long? since) => since is { } from && war.Time.GetElapsedTime(from) < _holdLimit;
 
     public void DropKey(PlayerEntity player, ItemInstance key)
     {

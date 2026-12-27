@@ -71,6 +71,37 @@ public static partial class Texts
         public static readonly Text StillOpening = new("kingdom-war.still-opening",
             "O terreno do teu reino ainda está a abrir. Espera um momento.",
             "Your kingdom's ground is still opening. Wait a moment.");
+        public static readonly Text KeyWarning = new("kingdom-war.key-warning",
+            "A chave é para o selo e não fica na mala: daqui a {0} segundos volta ao sítio do boss.",
+            "The key is for the seal and does not stay in a bag: in {0} seconds it goes back to the boss's place.");
+        public static readonly Text KeyBack = new("kingdom-war.key-back",
+            "A chave voltou ao sítio do boss.",
+            "The key has gone back to the boss's place.");
+        public static readonly Text KeyNotYet = new("kingdom-war.key-not-yet",
+            "Ainda não podes voltar a apanhar a chave.",
+            "You cannot take the key again yet.");
+        public static readonly Text Fallen = new("kingdom-war.fallen",
+            "Caíste. Ainda te podes levantar {0} vez(es) nesta guerra.",
+            "You have fallen. You may stand up {0} more time(s) in this war.");
+        public static readonly Text OutByFalls = new("kingdom-war.out-by-falls",
+            "Caíste {0} vezes: estás fora desta guerra.",
+            "You have fallen {0} times: you are out of this war.");
+        public static readonly Text RoundOne = new("kingdom-war.round-one",
+            "Primeira ronda: os três reinos combatem. Acaba aos {0} pontos ou em {1} minutos, e sai o reino com menos pontos.",
+            "Round one: the three kingdoms fight. It ends at {0} points or in {1} minutes, and the kingdom with the fewest goes out.");
+        public static readonly Text RoundTwo = new("kingdom-war.round-two",
+            "Segunda ronda: ficam dois reinos, a começar de 0 pontos.",
+            "Round two: two kingdoms are left, starting from 0 points.");
+        public static readonly Text Score = new("kingdom-war.score", "Pontos: {0}", "Score: {0}");
+        public static readonly Text RoundLost = new("kingdom-war.round-lost",
+            "{0} teve menos pontos e está fora da guerra.",
+            "{0} had the fewest points and is out of the war.");
+        public static readonly Text Emptied = new("kingdom-war.emptied",
+            "{0} já não tem ninguém em combate e está fora da guerra.",
+            "{0} has nobody left in the fight and is out of the war.");
+        public static readonly Text CalledOff = new("kingdom-war.called-off",
+            "Só há um reino para combater: a guerra é anulada.",
+            "Only one kingdom is left to fight: the war is called off.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");

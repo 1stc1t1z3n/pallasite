@@ -85,6 +85,71 @@ public sealed class GrandMasterTests : IAsyncLifetime
         (await server.ReadAsync(() => (((Skill)player.Skills[ESkill.THREE_WAY_CUT]!).GrandMasterReads, player.Alignment, player.Inventory.Items.Any(i => i.Id == stone.Id)))).Should().Be((100, 25000, false));
     }
 
+    /// <summary>He has the question open and something changes before he answers: he is told that he cannot now, no stone is spent and nothing is trained</summary>
+    [Theory]
+    [InlineData("the stack went to somebody else")]
+    [InlineData("the grade changed")]
+    [InlineData("the alignment changed")]
+    [InlineData("a second stone is used")]
+    public async Task WhatChangesWhileTheQuestionIsOpen_SpendsAndTrainsNothingAsync(string change)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("pergunta", "Pergunta", ct, EPlayerClassGendered.WARRIOR_MALE);
+        await using var _1 = bot;
+        var (other, _) = await server.EnterGameAsync("vizinho", "Vizinho", ct);
+        await using var _2 = other;
+        var player = (PlayerEntity)server.Player("Pergunta");
+        var partner = (PlayerEntity)server.Player("Vizinho");
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            player.Skills.SetLevel(ESkill.THREE_WAY_CUT, ESkillLevel.GRAND_MASTER_G1);
+            ((Skill)player.Skills[ESkill.THREE_WAY_CUT]!).GrandMasterReads = 5;
+            player.AddAlignment(50000);
+        });
+        var stone = await server.GiveItemAsync(player, TestServer.SoulStone);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.SoulStone, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
+        await SaysAsync(bot, "Three Way Cut", ct);
+        await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await SaysAsync(bot, "Treinar", ct);
+
+        byte answer = 0;
+        var (level, alignment, stones) = (ESkillLevel.GRAND_MASTER_G1, 50000, 1);
+        switch (change)
+        {
+            case "the stack went to somebody else":
+                await server.OnTheTickAsync(() => player.RemoveItem(stone));
+                await server.OnTheTickAsync(() => partner.Inventory.PlaceItemAsync(stone));
+                break;
+            case "the grade changed":
+                await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.THREE_WAY_CUT, level = ESkillLevel.GRAND_MASTER_G1 + 2));
+                break;
+            case "the alignment changed":
+                await server.OnTheTickAsync(() => player.AddAlignment(-60000));
+                alignment = -10000;
+                break;
+            default:
+                var second = await server.GiveItemAsync(player, TestServer.SoulStone);
+                await bot.SendAsync(new ItemUse { Window = second.Window, Position = (ushort)second.Position }, ct);
+                stones = 2;
+                answer = 1; // he says no: the second use opened no question of its own that is still there
+                break;
+        }
+
+        await bot.SendAsync(new QuestAnswer { Answer = answer }, ct);
+        if (answer == 0) await SaysAsync(bot, "Não podes treinar com esta pedra da alma agora.", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is over", ct);
+
+        (await server.ReadAsync(() =>
+        {
+            var skill = (Skill)player.Skills[ESkill.THREE_WAY_CUT]!;
+            var held = player.Inventory.Items.Concat(partner.Inventory.Items).Where(i => i.ItemId == TestServer.SoulStone).Sum(i => i.Count);
+            return (skill.Level, skill.GrandMasterReads, player.Alignment, player.Player.GrandMasterNextReadTime, held);
+        })).Should().Be((level, 5, alignment, 0, stones), change);
+    }
+
     [Fact]
     public async Task SoulStone_ChosenAndConfirmed_TrainsTheSkillAndUsesTheStoneUpAsync()
     {
