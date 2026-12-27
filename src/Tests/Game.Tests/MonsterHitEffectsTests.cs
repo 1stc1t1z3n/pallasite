@@ -151,9 +151,10 @@ public sealed class MonsterHitEffectsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, null, 1.0)]
+    [InlineData(null, null, 0.0)] // off by default
+    [InlineData(null, "100", 1.0)]
     [InlineData(null, "50", 0.5)]
-    [InlineData("0", null, 0.0)]
+    [InlineData("0", "100", 0.0)]
     public void SpiritDrain_TakesItsShareOfTheDamage(string? chances, string? share, double expected)
     {
         var settings = new Dictionary<string, string?>();

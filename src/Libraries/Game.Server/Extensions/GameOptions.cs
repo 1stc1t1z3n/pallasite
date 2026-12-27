@@ -760,10 +760,11 @@ public class BattleOptions
     public int MonsterEffectChancePercent { get; set; } = 100;
 
     /// <summary>
-    /// When a monster drains SP, this percent of the damage of the hit is taken from the player's SP, as the mana burn bonus does. Our own choice, no public
-    /// source. Cannot be negative. Read at start
+    /// Above 0, the plain hit of a monster with SP drain also takes this percent of its damage from the player's SP, with the chance of the table, as the
+    /// mana burn bonus does. Our own addition, off by default: in the classic game the drain is only what hitting the monster costs, which is always on.
+    /// Cannot be negative. Read at start
     /// </summary>
-    public int MonsterSpDrainPercent { get; set; } = 100;
+    public int MonsterSpDrainPercent { get; set; }
 
     /// <summary>
     /// Seconds after a monster's stun on a player ends in which no monster (its hits or its skills) stuns him again, so a pack cannot hold him for good. Our own
