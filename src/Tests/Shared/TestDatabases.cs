@@ -63,7 +63,10 @@ public sealed class TestDatabases : IAsyncDisposable
             {
                 // root and the postgres superuser: each test creates its own database
                 DatabaseProvider.MYSQL => (_mysql ??= await StartAsync(() => new MySqlBuilder(MYSQL_IMAGE)
-                    .WithUsername("root").WithPassword("metin2").WithCommand(LoopbackContainers.MysqlNoNativeAio)
+                    .WithUsername("root").WithPassword("metin2")
+                    // a run creates about 150 databases here: the machine of CI stalls for seconds under them, long
+                    // enough for a new connection to fail. No binary log, and the server waits longer for a connection
+                    .WithCommand(LoopbackContainers.MysqlNoNativeAio, "--skip-log-bin", "--connect-timeout=60")
                     .OnLoopbackOnly().Build())).GetConnectionString(),
                 DatabaseProvider.POSTGRESQL => (_postgres ??= await StartAsync(() => new PostgreSqlBuilder(POSTGRES_IMAGE)
                     .WithUsername("postgres").WithPassword("metin2")
@@ -79,6 +82,8 @@ public sealed class TestDatabases : IAsyncDisposable
 
         var builder = new DbConnectionStringBuilder { ConnectionString = server };
         builder["Database"] = $"t{Guid.NewGuid():N}";
+        // a busy server is waited for (the drivers give up after 15 s)
+        builder[provider == DatabaseProvider.MYSQL ? "Connection Timeout" : "Timeout"] = 60;
         return builder.ConnectionString;
     }
 

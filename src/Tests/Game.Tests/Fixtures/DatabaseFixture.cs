@@ -25,6 +25,7 @@ public class DatabaseFixture(TestDatabases databases) : IAsyncLifetime
                 x.ClearProviders();
                 x.AddSerilog(new LoggerConfiguration()
                     .WriteTo.Console()
+                    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", Serilog.Events.LogEventLevel.Warning)
                     .CreateLogger());
             })
             .Configure<DatabaseOptions>(HostingOptions.MODE_GAME, opts =>

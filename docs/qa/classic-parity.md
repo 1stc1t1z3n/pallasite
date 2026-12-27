@@ -3,8 +3,8 @@
 Owner: `qa-automation`. Sources read on 26 Dec 2026.
 
 This page says, rule by rule, what the classic game does, where that is known from, what our server does **by default**,
-and which test proves it. "Is the base proven against the original?" is answered by the count at the end, and today the
-answer is: only in part.
+and which test proves it. "Is the base proven against the original?" Today the answer is: only in part. To count the rows by
+state, search for the state between `| ` and ` |`; no total is kept here, as every change of a row had to change it too.
 
 ## How to read it
 
@@ -334,19 +334,6 @@ The short name in the Source column is a link to the page.
 | Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 | Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
-
-## Count by state
-
-| State | Rows |
-|---|---:|
-| PROVEN | 43 |
-| CONFIRMED | 77 |
-| TESTED | 53 |
-| DIFFERENT ON PURPOSE | 30 |
-| WRONG | 0 |
-| MISSING | 10 |
-| UNKNOWN | 10 |
-| All | 223 |
 
 ## WRONG and MISSING, by how much a player notices in the first ten hours
 
