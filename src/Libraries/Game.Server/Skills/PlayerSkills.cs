@@ -585,8 +585,18 @@ public partial class PlayerSkills : IPlayerSkills
         _player.AddAffect((uint)affectFlag, applyOn, value, 0, -1, 0, isPassive: true);
     }
 
+    /// <summary>Using the Combo switches its longer chain on or off, with no cost and no wait</summary>
+    private bool SwitchCombo()
+    {
+        if ((int)GetSkillLevel(ESkill.COMBO) == 0 || _player.CannotUse(ESkill.COMBO)) return false;
+        _player.SetCombo(!_player.ComboOn);
+        return true;
+    }
+
     public bool UseActiveSkill(ESkill skillId, IEntity? target = null)
     {
+        if (skillId == ESkill.COMBO) return SwitchCombo();
+
         var proto = _skillManager.GetSkill(skillId);
         if (proto is null || proto.Type == ESkillCategoryType.PASSIVE_SKILLS) return false;
         if (!CanUse(skillId) || !_skills.TryGetValue(skillId, out var skill)) return false;
@@ -1156,6 +1166,9 @@ public partial class PlayerSkills : IPlayerSkills
 
     private void SendSkillLevelsPacket()
     {
+        // a reset took the skill away: the client is not left thinking it is on
+        if (_player.ComboOn && (int)GetSkillLevel(ESkill.COMBO) == 0) _player.SetCombo(false);
+
         var levels = new SkillLevels();
         for (var i = 0; i < SKILL_MAX_NUM; i++)
         {

@@ -171,10 +171,11 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
     /// refused; the same pace without the skill runs dry
     /// </summary>
     [Theory]
-    [InlineData(2, false)]
-    [InlineData(1, false)]
-    [InlineData(0, true)]
-    public async Task TheLongerChain_IsPaidAtItsOwnPace_OnlyWithTheComboAsync(int level, bool runsDry)
+    [InlineData(2, true, false)]
+    [InlineData(1, true, false)]
+    [InlineData(0, false, true)]
+    [InlineData(2, false, true)] // learnt but switched off
+    public async Task TheLongerChain_IsPaidAtItsOwnPace_OnlyWithTheComboAsync(int level, bool on, bool runsDry)
     {
         var kind = new Kind("ninja dagger", EPlayerClassGendered.NINJA_FEMALE, DAGGER, level == 1 ? [732, 636, 636, 300, 300] : [732, 636, 636, 300, 300, 667], [], [1, 1, 1, 1, 1, 1]);
         using var world = World(mobs: 1);
@@ -185,6 +186,7 @@ public class HitBudgetTests(HitBudgetTests.Motions motions) : IClassFixture<HitB
             await skills.LoadAsync(); // the entries of the passive skills
             skills.SetLevel(ESkill.COMBO, (ESkillLevel)level);
             ((int)skills.GetSkillLevel(ESkill.COMBO)).Should().Be(level);
+            if (on) player.SetCombo(true);
         }
 
         // level 2 with daggers: ending on 8 (400) is the faster of the two

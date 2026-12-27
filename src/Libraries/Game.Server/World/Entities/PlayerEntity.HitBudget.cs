@@ -89,7 +89,7 @@ public partial class PlayerEntity
             var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
             step = proto is not null && proto.IsType(EItemType.WEAPON)
                 ? _comboSpeeds?.HonestStep(Player.PlayerClass, (EWeaponType)proto.Subtype, MountVnum != 0,
-                    Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.COMBO) : 0) ?? ComboSpeeds.Unloaded
+                    ComboOn && Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.COMBO) : 0) ?? ComboSpeeds.Unloaded
                 : 1000;
         }
 
@@ -104,6 +104,25 @@ public partial class PlayerEntity
         }
 
         _budgetAt = now;
+    }
+
+    /// <summary>
+    /// The longer chain of the Combo, switched by using the skill. It is this entity's alone: a map change and a new login make a new one, off
+    /// (docs/qa/classic-parity.md)
+    /// </summary>
+    internal bool ComboOn { get; private set; }
+
+    /// <summary>Switches it and tells the client, which keeps a state of its own</summary>
+    internal void SetCombo(bool on)
+    {
+        ComboOn = on;
+        this.SendChatCommand(on ? "combo 1" : "combo 0");
+    }
+
+    /// <summary>At the entry of the game: off, said to a client that could still have it on from before a map change or a login</summary>
+    internal void SendComboOff()
+    {
+        if (Skills is PlayerSkills skills && (int)skills.GetSkillLevel(ESkill.COMBO) > 0) SetCombo(false);
     }
 
     /// <summary>The COMBO move of a blow (or a hit with no swing open): opens a swing and pays it</summary>
