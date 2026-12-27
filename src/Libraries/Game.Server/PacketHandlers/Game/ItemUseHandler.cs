@@ -416,6 +416,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         var item = proto.Id;
         return item - _skillsOptions.LeadershipBookStartId < 3 ? (ESkill.LEADERSHIP, item - _skillsOptions.LeadershipBookStartId) // below the first wraps to a big number
             : item - _skillsOptions.ComboBookStartId < 3 ? (ESkill.COMBO, item - _skillsOptions.ComboBookStartId)
+            : item != 0 && item == _skillsOptions.MiningGuideId ? (ESkill.MINING, 0u)
             : null;
     }
 

@@ -665,6 +665,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
 
             AddApplies(proto);
+            AddOreBonus(item, proto);
             if (MetinStones.TakesStones(proto))
             {
                 foreach (var socket in item.Sockets)
@@ -3147,6 +3148,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
             TickWornTime();
+            TickOreClocks();
             TickQuestArrows();
         }
 
@@ -3722,6 +3724,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
     {
+        CountOreSlot(args.Slot, args.ItemInstance);
         RecalculateEquipmentBonus();
         switch (args.Slot)
         {
@@ -3873,6 +3876,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 Skills.Save();
                 SaveAffects();
                 SaveWornTimes();
+                BookOreClocks();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);

@@ -66,6 +66,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     private const uint BODY_COSTUME = 41001, SWORD_COSTUME = 42100; // F2-05
     private const uint TIMED_COSTUME = 41002, FIRST_USE_COSTUME = 41003; // F2-05: REAL_TIME 60 s, REAL_TIME_START_FIRST_USE 60 s
     private const uint BAD_QUICK_POTION = 27012, BAD_POTION = 27013; // negative values
+    private const uint DIAMOND = 81001, COPPER_ORE = 81002, JADE_ORE = 81003, BRACELET = 81004, BRACELET_UP = 81005, TIMED_BRACELET = 81006; // ore in jewellery
     private const uint QUICK_POTION = 27011; // USE_POTION_NODELAY: 100 HP at once
     private const uint SASH = 85004; // F2-04, grade 4
     private const uint RING_A = 71010, RING_B = 71011, RING_REAL = 71012, RING_NO_TYPE = 71013, ALIGNMENT_RING = 70050; // the special places
@@ -159,6 +160,16 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             {
                 Id = SASH, Size = 1, Type = (byte)EItemType.COSTUME, Subtype = (byte)EItemSubtype.COSTUME_SASH,
                 Values = [4, 0, 0, 0, 0, 0],
+            },
+            DIAMOND or COPPER_ORE or JADE_ORE => new ItemData
+            {
+                Id = call.Arg<uint>(), Size = 1, Type = (byte)EItemType.USE, Subtype = (byte)(call.Arg<uint>() == DIAMOND ? 20 : 21),
+            },
+            BRACELET or BRACELET_UP or TIMED_BRACELET => new ItemData
+            {
+                Id = call.Arg<uint>(), Name = "Bracelet", Size = 1, Type = (byte)EItemType.ARMOR, WearFlags = (uint)EWearFlags.BRACELET, Values = [0, 0, 0, 0, 0, 0],
+                Applies = [new ItemApplyData { Type = (byte)EApplyType.MAX_HP, Value = 180 }, new ItemApplyData { Type = (byte)EApplyType.SKILL, Value = 100 }],
+                Limits = call.Arg<uint>() == TIMED_BRACELET ? [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 60 }] : [],
             },
             var id => new ItemData { Id = id, Size = 1 },
         });

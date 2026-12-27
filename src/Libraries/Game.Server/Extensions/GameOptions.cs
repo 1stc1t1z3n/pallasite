@@ -1106,6 +1106,9 @@ public class SkillsOptions
     /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
     public uint ComboBookStartId { get; set; } = 50304;
 
+    /// <summary>The Mining Guide, the only book of the Mining skill. 0: none</summary>
+    public uint MiningGuideId { get; set; } = 50600;
+
     /// <summary>
     /// Consumed player experience when using a skill book
     /// </summary>
