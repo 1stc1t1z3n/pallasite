@@ -70,7 +70,7 @@ public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer
             var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ZenBean, HeadlessClient.DefaultTimeout, ct);
             await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
             await bot.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.RankPoints == shown, HeadlessClient.DefaultTimeout, ct);
-            await TestServer.WaitUntilAsync(() => Task.FromResult(!player.Inventory.Items.Contains(bean)), "the bean is used up", ct);
+            await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Contains(bean), "the bean is used up", ct);
         }
 
         await EatAsync(-300);

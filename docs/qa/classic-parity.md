@@ -299,9 +299,9 @@ The short name in the Source column is a link to the page.
 
 | Rule | Classic game | Source | Ours | Test | State |
 |---|---|---|---|---|---|
-| First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `GameOptions` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
+| First horse | level 25, 20 archers in 30 minutes, 100,000 yang | [horse] | `content/quests/horse.quest` | CP `TheFirstHorse`, `E2E/HorseFirstTests` | PROVEN |
 | Highest horse level | 40 today | [horse] | 30; `docs/design/horse.md` section 4; `S/HorseRules.cs:13` | `HorseRulesTests` | DIFFERENT ON PURPOSE |
-| First horse: medal and seal wait | 1 medal at the start, then a wait of 8 to 16 hours | no public source | no medal, seal after 24 hours (`Game:Horse:SealHours`); `docs/design/horse.md` | `E2E/HorseFirstTests` | DIFFERENT ON PURPOSE |
+| First horse: medal and seal wait | 1 medal at the start, then a wait of 8 to 16 hours | no public source | no medal, seal after 24 hours (`content/quests/horse.quest`); `docs/design/horse.md` | `E2E/HorseFirstTests` | DIFFERENT ON PURPOSE |
 | Horse levels 2 to 10 and 12 to 20 by test | a medal in the bag, a wait, a ride or a hunt in the saddle, a 50 % roll | no public source | rides and hunts from the operator's `horse_tests.json` (none by default); the medal is looked at and taken on a win; waits of 12 to 24 h and 16 to 32 h set at the start; a ride is one of the map he stands on and a map change fails it, a hunt goes on over one (he arrives in the saddle); the wait is cleared at 10 and 20 | `E2E/HorseTrainingTests` | TESTED |
 | Horse levels 11 and 21 by big test | a medal at the start, 30 minutes, the party's kills, a wait of 8 to 16 hours, yang and the old seal | no public source | the same; the 30 minutes end by the server's clock, also offline; levels, kills and prices are options of the file with the classic numbers as default | `E2E/HorseTrainingTests` | TESTED |
 | Horse levels 22 to 30 | no test is known | no public source | not built; a proposal is in `docs/design/horse.md` | - | UNKNOWN |

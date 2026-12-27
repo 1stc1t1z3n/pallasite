@@ -12,6 +12,9 @@ internal sealed partial class ScriptCompiler
         public string? Person { get; init; }
 
         public bool Offer { get; init; }
+
+        /// <summary>An <c>on counted</c>: it happens at every kill, so it only says things</summary>
+        public bool Counted { get; init; }
         public bool Accept { get; init; }
         public bool InOption { get; init; }
         public bool Finished { get; init; }
@@ -45,7 +48,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
     private readonly List<(Token At, int Step, string Person)> _talksOn = [];
 
-    private static readonly string[] EventWords = ["talk", "done", "path"];
+    private static readonly string[] EventWords = ["talk", "done", "path", "counted"];
 
     private void StepEvents(ScriptStep step, List<Node> body)
     {
@@ -68,7 +71,7 @@ internal sealed partial class ScriptCompiler
                 w.Need("on");
                 var persons = new List<string>();
                 var context = new Context(step);
-                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'done' or 'path chosen')");
+                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'done', 'counted' or 'path chosen')");
                 switch (kind.Text)
                 {
                     case "talk":
@@ -100,6 +103,13 @@ internal sealed partial class ScriptCompiler
                         step.Done = Acts(Block(node), context);
                         if (!Moves(step.Done)) Fault(kind, "dead_end", "'on done' must leave the step whatever happens: end it with 'go' or 'finish'.");
                         break;
+                    case "counted":
+                        var hunt = w.Next("the name of the goal");
+                        w.End();
+                        if (Known(_goals, hunt, "goal") is var (of, counts) && (of != step || counts.Kind != GoalKind.Kill)) throw new ScriptFault(hunt, ContentCodes.BadValue, $"'{hunt.Text}' is not a 'kill' goal of this step.");
+                        if (!step.Counted.TryAdd(hunt.Text, [])) throw new ScriptFault(hunt, ContentCodes.DuplicateName, $"the step has an 'on counted {hunt.Text}' already.");
+                        step.Counted[hunt.Text] = Acts(Block(node), context with { Counted = true });
+                        break;
                     case "path":
                         w.Need("chosen");
                         w.End();
@@ -108,7 +118,7 @@ internal sealed partial class ScriptCompiler
                         step.PathChosen = Acts(Block(node), context);
                         break;
                     default:
-                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on done' and 'on path chosen'.");
+                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on done', 'on counted wolves' and 'on path chosen'.");
                 }
             });
         }
@@ -209,6 +219,7 @@ internal sealed partial class ScriptCompiler
         if (!ActWords.Contains(first.Text)) throw Unknown(first, _npcs.ContainsKey(first.Text) ? [] : ActWords, _npcs.ContainsKey(first.Text) ? $"after the name of who speaks comes ':'. Write {first.Text}: \"...\" | \"...\"." : $"'{first.Text}' is not something an event does.");
         if (c.Finished && first.Text is not ("tell" or "page" or "if" or "stop")) throw new ScriptFault(first, "after_finish", "the quest has ended here: after 'finish' there are only lines to say.");
         if (c.Offer && first.Text is not ("tell" or "page" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "an offer only says things. What happens when the player accepts goes in 'on accept'.");
+        if (c.Counted && first.Text is not ("tell" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "'on counted' happens at every kill, so it only says things: 'tell' and 'if'. What happens at the last one goes in 'on done'.");
         switch (first.Text)
         {
             case "tell":
@@ -454,6 +465,7 @@ internal sealed partial class ScriptCompiler
             }
 
             var number = Known(_saved, to, "variable");
+            if (number.Yang) throw OnlyTaken(to);
             if (number.Time) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is a moment: write 'set {to.Text} to now + 2 hours'.");
             if (number.Words is not null) throw new ScriptFault(to, ContentCodes.BadValue, $"'{to.Text}' is not a number: use 'set {to.Text} to ...'.");
             return new SetAct(first.Line, to.Text, by, true, number.Min, number.Max);
@@ -462,6 +474,7 @@ internal sealed partial class ScriptCompiler
         var name = w.Next("the name of the variable");
         var variable = Known(_saved, name, "variable");
         if (variable.Limit) throw new ScriptFault(name, ContentCodes.BadValue, $"'{name.Text}' is the end of a 'limit': it is set when the step begins.");
+        if (variable.Yang) throw OnlyTaken(name);
         w.Need("to");
         if (variable.Time) return new SetAct(first.Line, name.Text, AfterNow(w, name.Text), false, 0, int.MaxValue) { FromNow = true };
         if (variable.Words is null) return new SetAct(first.Line, name.Text, w.Number($"'{name.Text}'", variable.Min, variable.Max), false, variable.Min, variable.Max);
@@ -469,6 +482,8 @@ internal sealed partial class ScriptCompiler
         if (!variable.Words.TryGetValue(word.Text, out var value)) throw Unknown(word, variable.Words.Keys, $"'{name.Text}' cannot be '{word.Text}'. It is {string.Join(", ", variable.Words.Keys)}.");
         return new SetAct(first.Line, name.Text, value, false, variable.Min, variable.Max);
     }
+
+    private static ScriptFault OnlyTaken(Token name) => new(name, ContentCodes.BadValue, $"'{name.Text}' is yang that was taken: only 'take 100 yang into {name.Text}' sets it.");
 
     /// <summary>The longest wait a script may set, in days: what is longer is a mistake in the number</summary>
     private const int MaxDays = 60;
@@ -514,7 +529,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- what is paid
 
-    private static readonly string[] PayWords = ["experience", "yang", "item", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
+    private static readonly string[] PayWords = ["experience", "yang", "item", "horse", "give", "take", "set", "add", "notice", "go"], TogetherWords = ["take", "set", "add", "go"];
 
     /// <summary>The most of one item that one payment takes</summary>
     private const int MaxTaken = 255;
@@ -533,6 +548,8 @@ internal sealed partial class ScriptCompiler
         var takes = new List<(uint[] Items, int Count)>();
         var (go, cost) = (-1, 0u);
         var together = first.Is("together");
+        var (horse, talks) = ((byte)0, false);
+        string? back = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Block(node))
         {
@@ -549,9 +566,32 @@ internal sealed partial class ScriptCompiler
                         var many = w.Number("how many", 1, int.MaxValue);
                         var what = w.Next("the name of the item, or 'yang'");
                         if (!seen.Add($"take {what.Text}")) throw new ScriptFault(what, ContentCodes.DuplicateName, $"'take ... {what.Text}' is there twice.");
-                        if (what.Is("yang")) cost = (uint)many;
+                        if (what.Is("yang"))
+                        {
+                            cost = (uint)many;
+                            if (!w.Take("into")) break;
+                            var into = w.Next("the name of the saved yang");
+                            // a payment that was paid is skipped and what it sets is not: it would remember yang that was never taken
+                            if (!together) throw new ScriptFault(into, ContentCodes.BadValue, "'into' stands in a 'together': there the yang is taken each time.");
+                            if (!Known(_saved, into, "variable").Yang) throw new ScriptFault(into, ContentCodes.BadValue, $"'{into.Text}' does not hold yang. Write 'saved {into.Text} yang' at the top.");
+                            sets.Add(new SetAct(word.Line, into.Text, many, false, 0, int.MaxValue));
+                        }
                         else if (many > MaxTaken) throw new ScriptFault(word, ContentCodes.OverLimit, $"{MaxTaken} of an item is the most that is taken at once.");
                         else takes.Add((Known(_items, what, "item"), many));
+                        break;
+                    case "horse":
+                        if (horse > 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'horse' is there twice.");
+                        w.Need("level");
+                        horse = (byte)w.Number("the level of the horse", 1, HorseRules.MaxLevel);
+                        break;
+                    case "give":
+                        w.Need("back");
+                        var kept = w.Next("the name of the saved yang");
+                        if (!first.Is("finish")) throw new ScriptFault(word, ContentCodes.BadValue, "'give back' stands in a 'finish': the quest ends with it.");
+                        if (back is not null) throw new ScriptFault(word, ContentCodes.DuplicateName, "'give back' is there twice.");
+                        if (!Known(_saved, kept, "variable").Yang) throw new ScriptFault(kept, ContentCodes.BadValue, $"'{kept.Text}' does not hold yang. Write 'saved {kept.Text} yang' at the top.");
+                        back = kept.Text;
+                        sets.Add(new SetAct(word.Line, back, 0, false, 0, int.MaxValue)); // in the same unit: it goes back once
                         break;
                     case "experience" or "yang":
                         if (!seen.Add(word.Text)) throw new ScriptFault(word, ContentCodes.DuplicateName, $"'{word.Text}' is there twice.");
@@ -597,11 +637,10 @@ internal sealed partial class ScriptCompiler
                     case "go":
                         if (mark is null && !together) throw new ScriptFault(word, ContentCodes.BadValue, "'finish' ends the quest: there is no step to go to. Use 'pay' to pay in the middle.");
                         if (go >= 0) throw new ScriptFault(word, ContentCodes.DuplicateName, "'go' is there twice.");
-                        (go, var talk) = Go(w, c);
-                        if (talk) throw new ScriptFault(word, ContentCodes.BadValue, $"inside '{first.Text}' write 'go' without 'and talk'.");
+                        (go, talks) = Go(w, c);
                         break;
                     default:
-                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
+                        throw Unknown(word, PayWords, $"'{word.Text}' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.");
                 }
 
                 Closed(w, line);
@@ -620,7 +659,7 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], [], "", "", percent), [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Together = together, Takes = [.. takes], Cost = cost, Horse = horse, GivesBack = back, Talks = talks };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
         if (!together && !_pays.Exists(p => p.Line == pay.Line)) // a piece that is used twice pays the same
         {
@@ -641,7 +680,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -733,6 +772,13 @@ internal sealed partial class ScriptCompiler
 
         if (name.Text == "has")
         {
+            if (w.After?.Is("yang") == true)
+            {
+                var yang = w.Number("how much", 1, int.MaxValue);
+                w.Need("yang");
+                return (q, _) => q.Player.Player.Gold >= yang ? 1 : 0;
+            }
+
             var count = w.Peek?.Kind == TokenKind.Word ? 1 : w.Number("how many", 1, 10_000);
             var items = Known(_items, w.Next("the name of the item"), "item");
             return (q, _) => q.Has(items) >= count ? 1 : 0;
@@ -798,6 +844,7 @@ internal sealed partial class ScriptCompiler
             case "class": return new Holds((q, _) => q.ClassIndex, Words: ClassWords);
             case "kingdom": return new Holds((q, _) => (int)q.Player.Player.Empire, Words: KingdomWords);
             case "skill_path": return new Holds((q, _) => (int)q.Player.Player.SkillGroup, Words: PathWords);
+            case "horse_level": return new Holds((q, _) => q.Player.Player.HorseLevel);
             case "now": return new Holds((q, _) => q.Now, Time: true);
             case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);
             case "done":

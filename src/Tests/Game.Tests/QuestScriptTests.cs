@@ -71,6 +71,9 @@ public sealed class QuestScriptTests
         }
         """.ReplaceLineEndings("\n");
 
+    /// <summary>A script of content/quests</summary>
+    internal static ScriptDefinition Shipped(string id) => Compile(File.ReadAllText(Path.Combine(Repository(), "content", "quests", $"{id}.quest")), $"{id}.quest").Quest!.Script!;
+
     private static (QuestDefinition? Quest, string[] Faults) Compile(string script, string file = "hunt.quest")
     {
         var report = new ContentReport();
@@ -131,7 +134,7 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item', 'horse level 1', 'give back' and, with them, 'take', 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
@@ -405,7 +408,7 @@ public sealed class QuestScriptTests
     [InlineData("together {\n    take 256 potion\n}", "255 of an item")]
     [InlineData("together {\n    take 0 yang\n}", "how many goes from 1")]
     [InlineData("together {\n    take 1 stone\n}", "stone")]
-    [InlineData("together {\n    take 1 potion\n    go field and talk\n}", "without 'and talk'")]
+    [InlineData("together {\n    take 1 potion\n    go field and talk\n}", null)]
     [InlineData("take 1 potion", "'take'")]
     public void WhatIsTaken_StandsInAPayment(string line, string? fault)
     {
@@ -450,6 +453,48 @@ public sealed class QuestScriptTests
     public void AChance_IsRolledInTheIfOfAnEvent(string line, string? fault)
     {
         var (_, faults) = Compile(Good.Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", line, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    /// <summary>What goes back to a player is what was taken from him: no script may write the number itself</summary>
+    [Theory]
+    [InlineData("together {\n    take 500 yang into paid\n}", "give back paid", null)]
+    [InlineData("together {\n    take 500 yang into paid\n}", "yang 5\ngive back paid", null)]
+    [InlineData("together {\n    take 500 yang into tries\n}", "give back paid", "'tries' does not hold yang")]
+    [InlineData("together {\n    take 2 potion into paid\n}", "give back paid", "the line should end before")]
+    [InlineData("pay first {\n    yang 1\n    take 500 yang into paid\n}", "give back paid", "'into' stands in a 'together'")]
+    [InlineData("pay first {\n    give back paid\n}", "yang 1", "'give back' stands in a 'finish'")]
+    [InlineData("together {\n    take 500 yang into paid\n}", "give back paid\ngive back paid", "twice")]
+    [InlineData("together {\n    take 500 yang into paid\n}", "give back tries", "'tries' does not hold yang")]
+    [InlineData("set paid to 500", "give back paid", "only 'take 100 yang into paid' sets it")]
+    [InlineData("add 500 to paid", "give back paid", "only 'take 100 yang into paid' sets it")]
+    [InlineData("captain: \"São {paid} yang.\" | \"It is {paid} yang.\"", "horse level 1", null)]
+    [InlineData("tell wait", "horse level 31", "the level of the horse goes from 1 to 30")]
+    [InlineData("tell wait", "horse level 1\nhorse level 2", "twice")]
+    [InlineData("if has 500 yang {\n    tell wait\n}", "yang 1", null)]
+    [InlineData("if horse_level > 0 and has 2 potion {\n    tell wait\n}", "yang 1", null)]
+    public void YangThatWasTaken_GoesBack_AndAHorseIsGiven(string line, string prize, string? fault)
+    {
+        var script = Good.Replace("saved tries", "saved paid yang\nsaved tries", StringComparison.Ordinal).Replace("experience 100", prize, StringComparison.Ordinal);
+        var (_, faults) = Compile(script.Replace("captain: \"Queres já o prémio?\" | \"Do you want the prize now?\"", line, StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
+    /// <summary>It happens at every kill, so it only says things</summary>
+    [Theory]
+    [InlineData("on counted wolves {\n    if done {\n        tell wait\n    } else {\n        tell wait\n    }\n}", null)]
+    [InlineData("on counted wolves {\n    set tries to 1\n}", "so it only says things")]
+    [InlineData("on counted wolves {\n    go field\n}", "so it only says things")]
+    [InlineData("on counted wolves {\n    pay x {\n        yang 5\n    }\n}", "so it only says things")]
+    [InlineData("on counted tries {\n    tell wait\n}", "there is no goal called 'tries'")]
+    [InlineData("on counted wolves {\n    tell wait\n}\non counted wolves {\n    tell wait\n}", "already")]
+    public void WhatIsSaidAtEachKill_ChangesNothing(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("    on talk captain {", $"    {line}\n\n    on talk captain {{", StringComparison.Ordinal).Replace("kill 10 wolf", "kill 10 wolf alone", StringComparison.Ordinal));
 
         if (fault is null) faults.Should().BeEmpty();
         else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));

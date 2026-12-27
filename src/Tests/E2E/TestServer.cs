@@ -1071,6 +1071,22 @@ public sealed class TestServer : IAsyncLifetime
         });
     }
 
+    /// <summary>
+    /// What <paramref name="read"/> sees on the tick. A list of the world (bag, affects, party, entities nearby) walked from the test's thread
+    /// while the tick changes it throws "Collection was modified": walk it here, and take a copy out if it is needed outside
+    /// </summary>
+    public async Task<T> ReadAsync<T>(Func<T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var seen = default(T)!;
+        await OnTheTickAsync(() => { seen = read(); });
+        return seen;
+    }
+
+    /// <summary><see cref="WaitUntilAsync(Func{Task{bool}}, string, CancellationToken)"/> with the condition read on the tick</summary>
+    public Task WaitOnTheTickAsync(Func<bool> condition, string what, CancellationToken cancellationToken) =>
+        WaitUntilAsync(() => ReadAsync(condition), what, cancellationToken);
+
     /// <inheritdoc cref="OnTheTickAsync(Action)"/>
     public Task OnTheTickAsync(Func<Task> change) => Services.GetRequiredService<SimulationThread>().RunAsync(change);
 

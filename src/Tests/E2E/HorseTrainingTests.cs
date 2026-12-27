@@ -56,7 +56,7 @@ public sealed class HorseTrainingTests
         {
             for (var i = 0; i < 100; i++)
             {
-                if (condition()) return true;
+                if (await server.ReadAsync(condition)) return true;
                 await Task.Delay(100, ct);
             }
 
@@ -105,7 +105,7 @@ public sealed class HorseTrainingTests
             MoreMaps = ["metin2_map_base 0 0 4 4"], // somewhere to warp to
             GameSettings = o =>
             {
-                o.Quests.Off = ["horse"]; // the first horse's quest is not under test: one quest at the Stable Boy, no menu
+                o.Quests.Off = ["stable"]; // the ticket and the revival are not under test: one quest at the Stable Boy, no menu
                 o.Horse.MedalItem = TestServer.HorseMedal;
                 settings?.Invoke(o);
             },
@@ -304,7 +304,7 @@ public sealed class HorseTrainingTests
         await none;
         s.Quest.State.Name.Should().BeEmpty();
         s.Flag("wait").Should().Be(0);
-        s.Has(TestServer.HorseMedal).Should().BeTrue();
+        (await s.Server.ReadAsync(() => s.Has(TestServer.HorseMedal))).Should().BeTrue();
     }
 
     [Fact]
