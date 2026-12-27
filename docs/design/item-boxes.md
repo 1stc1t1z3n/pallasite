@@ -34,6 +34,10 @@ A chance is a whole number or a decimal written with a point and up to four deci
 4. One write unit: the box goes (or loses one of its stack), the prizes are written, the yang and the experience are added and the player row is saved. All or nothing. A refused write puts back every count, the box, the yang and the experience (a level up cannot be taken back: that ends the session) and throws; an unknown outcome ends the session, as for every unit.
 5. After the commit the client gets the cells, the points and a text for each prize.
 
+## Chests and keys
+
+A treasure chest (item type 20) opens only with its key (type 21) dragged onto it, when the two have the same first value in the item table (no number is in the code). One key and one chest go in the unit of step 4, the prize comes from the chest's group and there is no chance to fail. That a chest needs a key is on the public pages ([Gold Key](https://en-wiki.metin2.gameforge.com/index.php/Gold_Key), [Silver Key](https://en-wiki.metin2.gameforge.com/index.php/Silver_Key), [Gold Treasure Chest](https://en-wiki.metin2.gameforge.com/index.php/Gold_Treasure_Chest), [Silver Treasure Chest](https://en-wiki.metin2.gameforge.com/index.php/Silver_Treasure_Chest)). The lines are our choice: a double-click on a chest asks for the key and never opens it, even with a group for it; a wrong key, a target that is no chest or a drag during a trade says so. Nothing refused is spent.
+
 ## The log and the economy
 
 `MoveReason.BoxOpened` (32). The box and every prize carry their item id, in one operation (`BeginWithLines`), so an item's trail says which box it came from. The box counts as destroyed and the prizes as made in the economy totals: a box is a source, and the meter sees it.

@@ -31,14 +31,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
     private static readonly HashSet<byte> UseOnAnItem = [2, 14, 17, 18, 19, 20, 21, 22, 24, 27, 28, 29];
 
-    private const byte TYPE_TREASURE_BOX = 20, TYPE_GIFTBOX = 23;
+    private const byte TYPE_GIFTBOX = 23;
 
     /// <summary>Special items, tools and lottery tickets: a double-click on one that has no use of its own stays silent</summary>
     private static bool StaysSilent(ItemData proto) => proto.Type is 6 or 7 or 8;
 
     /// <summary>A consumable or a box that reached the end of the rules with nothing to do</summary>
     private static bool NothingYet(ItemData proto) =>
-        (proto.IsType(EItemType.USE) && !UseOnAnItem.Contains(proto.Subtype)) || proto.Type is TYPE_TREASURE_BOX or TYPE_GIFTBOX;
+        (proto.IsType(EItemType.USE) && !UseOnAnItem.Contains(proto.Subtype)) || proto.Type == TYPE_GIFTBOX;
     private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
     private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
 
@@ -385,6 +385,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (HorseRules.IsHerb(itemProto.Id) && player is PlayerEntity herbHolder)
         {
             herbHolder.SendText(Texts.Horse.HerbAtStable); // the herb is given to the Stable Boy, not eaten
+        }
+        else if (itemProto.IsType(EItemType.TREASURE_BOX))
+        {
+            player.SendText(Texts.Boxes.NeedsKey); // only its key opens it (ItemUseToItemHandler), box group or not
         }
         else if (_boxes?.Get(itemProto.Id) is { } boxGroup && player is PlayerEntity opener)
         {
