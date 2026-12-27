@@ -171,6 +171,8 @@ public class AggressiveMonsterTests
     {
         var (world, mob, player) = Setup(aggressive: false);
         using var _w = world;
+        player.Player.PlayerClass = EPlayerClassGendered.WARRIOR_MALE;
+        player.SetPoint(EPoint.LEVEL, 30u); // no skill group below level 5
         player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
         player.Skills.SetLevel(ESkill.BERSERKER_FURY, ESkillLevel.PERFECT_MASTER_P);
         player.AddAffect((uint)ESkill.BERSERKER_FURY, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
