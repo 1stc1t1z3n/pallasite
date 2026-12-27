@@ -324,7 +324,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         foreach (var key in keys)
         {
             if (key.From!.FirstOrDefault(m => !put.Contains(m)) is var missing and not 0) throw Fault($"has a key from the monster {missing}, which the phase never puts");
-            if (!key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
+            // one thing that falls at the first kill and is used with a right click to go on cannot run out: nothing uses it up before that, and it stays on the ground
+            var once = phase.Until.Used is { On: 0 } used && used.Item == key.Item && key.EveryKills is [1, 1];
+            if (!once && !key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
         }
     }
 

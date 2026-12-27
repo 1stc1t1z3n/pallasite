@@ -132,7 +132,7 @@ At each road the server asks again: the key is of **this** copy and the copy is 
 
 Closing an object counts as one cast on a member for [taking part](party-taking-part.md), where a prize asks for it.
 
-`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; `mostInBag` outside 1 to 45; and **a phase with a key of which no `from` comes back** (P3 or `waves`), for its keys could run out.
+`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; `mostInBag` outside 1 to 45; and **a phase with a key of which no `from` comes back** (P3 or `waves`), for its keys could run out. One case cannot run out and loads: the key the phase ends by, used with a right click (`until.used` without `on`), with `everyKills` `[1, 1]`; the thing a phase ends by that way never goes from the ground.
 
 ### P3. Monsters that come back
 
@@ -272,7 +272,7 @@ Without the field the guard makes the copy at once, as today.
 
 Two classic bosses ([Dragon's Temple](https://en-wiki.metin2.gameforge.com/index.php/Dragon%27s_Temple), [Spider Queen's Nest](https://en-wiki.metin2.gameforge.com/index.php/Spider_Queen%27s_Nest)) need little that the tower did not.
 
-**There already:** at least N players (`entry.minPlayers`); an hour or 20 minutes (`timeLimitSeconds`); stones that come back from time to time (`backAfterSeconds` on their spawn line, with `limitSeconds`; `noDrops` if they should leave nothing); a thing that calls a second boss, only in that copy and once (a phase whose `keys` fall from the first boss and that ends by `until.used` without `on`; the next phase spawns the second boss: the key is a cell in memory, ends with its phase and never leaves the copy).
+**There already:** at least N players (`entry.minPlayers`); an hour or 20 minutes (`timeLimitSeconds`); stones that come back from time to time (`backAfterSeconds` on their spawn line, with `limitSeconds`; `noDrops` if they should leave nothing); a thing that calls a second boss, only in that copy and once (a phase whose `keys` fall from the first boss and that ends by `until.used` without `on`; the next phase spawns the second boss: the key is a cell in memory, ends with its phase and never leaves the copy; the first boss does not come back, see the end of P2).
 
 **Missing:** P13, P14, P15.
 

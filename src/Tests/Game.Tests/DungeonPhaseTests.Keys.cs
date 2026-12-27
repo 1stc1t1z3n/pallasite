@@ -461,6 +461,30 @@ public sealed partial class DungeonPhaseTests
         allocated.Should().Be(0);
     }
 
+    /// <summary>The thing a first boss leaves to call the second: he does not come back, so it loads only as the one that ends the phase, and it does not go from the ground</summary>
+    [Fact]
+    public void WhatABossLeavesToGoOn_StaysOnTheGroundForTheWholeRun()
+    {
+        const string Phase = "\"timeLimitSeconds\": 600, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 520, \"y\": 520 } ], \"keys\": [ { \"item\": 1, \"from\": [42], \"everyKills\": [1, 1] } ], \"until\": { \"used\": { \"item\": 1 } } } ]";
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", File(Phase))]);
+        ((Action)(() => Validated(manager))).Should().NotThrow();
+        var (run, copy) = Make(File(Phase));
+        var player = Player(copy);
+        Step(run);
+        Kill(run, 1);
+        _tick.Tick();
+
+        _tick.ServerTick(400_000, maxDelta: 400_000); // past the 5 minutes of a drop
+        var down = Down(copy).Should().ContainSingle().Which;
+        Pick(player, copy, down);
+        Use(player, Keys(player).Single());
+        Step(run);
+        Step(run);
+
+        run.PhasesOver.Should().Be(1);
+    }
+
     [Fact]
     public void AKeyNumberTheRealmKnows_AKeyThatCouldRunOut_AndAWrongFile_AreRefused()
     {
