@@ -139,6 +139,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
 | | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
 | | `goal seen: arrive mill, bridge "..." \| "..."` | Go there, in any order, or one after the other with `in order` at the end. 15 places at most in a step. Each has an arrow on the map; in order, only the next one has. His own steps must take him in |
+| | `goal way: arrive mill mounted "..." \| "..."`, `goal dogs: kill 5 dog mounted "..." \| "..."` | Counts only in the saddle, on his own horse or a hired one. `mounted` is the last word before the text |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, or talks to him with them in the bag, all at once or not. The person asks, and takes them only on a yes. What is needed is taken, then the person says his `on talk` |
 | | `drop claw from wolf, dog 20% up to 5` | The item falls for this player only, in this step, while he has fewer than 5. Above 25% the step must have a `bring` goal for the item. Use an item that only quests use: it is bound to its owner, and one that the realm also drops or sells is refused |
 | | `goal potion: buy 1 potion "..." \| "..."` | Bought in any shop, from now on. Each purchase counts, also of one he sold before |
@@ -151,6 +152,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `limit until: 30 minutes { ... go late }` | The step lasts so long, also in `hours` and `days`, and the time goes on while the player is away. When it ends and a goal is not reached, the block happens: it must end in a `go` or a `finish`. Goals reached in time stay reached. `until` is a name of yours: `{left:until}` in a talk says how long there is |
 | | `letter "..." \| "..."` | What a click on the quest page says |
 | | `on talk captain { }`, `on done { }`, `on path chosen { }` | What happens then |
+| | `on dismount { }`, `on placed { }`, `on logout { }` | He got off his horse, whatever the way; the server put him somewhere else, a map change included; he left the game. A map change is neither getting off nor leaving. They hold `tell`, `set`, `add`, `if`, `stop` and `go`, and `on logout` must end in a `go`: when the server stopped with him in the step, it happens at his next login |
 | | `on counted wolves { }` | At each kill that counts for that hunt, or each place reached of an `arrive` goal. It only says things in the chat, with `tell` and `if`: `if done { tell "..." \| "..." } else { tell "{wolves}..." \| "..." }` |
 | In an event | `captain: "..." \| "..."` | He says it. Six lines are a page and the next one follows by itself; `page` begins one earlier |
 | | `tell "..." \| "..."` | A text that nobody says |
@@ -169,6 +171,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `open skill_path window otherwise { }`, `set skill_path to a` | The choice of the skill path, once |
 | In an `if` | `level`, `class`, `kingdom`, `skill_path`, `path_point` | About the player |
 | | `horse_level > 0` | The level of his horse, 0 when he has none |
+| | `mounted` | Yes while he is in the saddle |
 | | `has helmet`, `has 3 claw`, `has 500 yang` | Counts what he carries and what he wears. What lies in an open trade, in his own shop or in the sash window does not count |
 | | `now < ready_at`, `now >= ready_at` | If a moment is still to come, or has come. One that was never set has come |
 | | `chance 30%` | True so many times in a hundred. Only in the `if` of an event, which is where it is rolled. Take first and roll after: put a `together { take ... }` before the `if`, so that nobody walks away from a bad roll with his things. **A roll that fails and changes nothing saves nothing**: he comes back and rolls again. For one try only, write it down before the `if`: `set rolled to yes`, and ask `if rolled` first |
@@ -197,7 +200,7 @@ With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 }
 ```
 
-**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`.
+**Words that cannot be a name**: `level`, `class`, `kingdom`, `skill_path`, `path_point`, `party_size`, `now`, `done`, `rest`, `day`, `kind`, `quest`, `map`, `has`, `wears`, `near`, `chance`, `horse_level`, `mounted`, `not`, `and`, `or`, `is`, `if`, `else`, `otherwise`, `yes`, `no`, `none`, `a`, `b`, `tell`, `page`, `choose`, `option`, `again`, `go`, `stop`, `set`, `add`, `finish`, `pay`, `together`, `take`, `yang`, `open`, `on`, `by`, `title`, `counter`, `letter`.
 
 What an event changes is saved together, at its end or at a question. If the player walks away in the middle of a talk, nothing after the last answer happened. Lines after a `finish` are said only when it was paid.
 

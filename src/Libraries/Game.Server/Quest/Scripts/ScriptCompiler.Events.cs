@@ -15,6 +15,9 @@ internal sealed partial class ScriptCompiler
 
         /// <summary>An <c>on counted</c>: it happens at every kill, so it only says things</summary>
         public bool Counted { get; init; }
+
+        /// <summary>He got off, was put somewhere or leaves: nothing in it may wait</summary>
+        public bool Broken { get; init; }
         public bool Accept { get; init; }
         public bool InOption { get; init; }
         public bool Finished { get; init; }
@@ -48,7 +51,7 @@ internal sealed partial class ScriptCompiler
     /// <summary>What can only be looked at when every step was read: <c>go ... and talk</c></summary>
     private readonly List<(Token At, int Step, string Person)> _talksOn = [];
 
-    private static readonly string[] EventWords = ["talk", "done", "path", "counted"];
+    private static readonly string[] EventWords = ["talk", "done", "path", "counted", "dismount", "placed", "logout"];
 
     private void StepEvents(ScriptStep step, List<Node> body)
     {
@@ -71,7 +74,7 @@ internal sealed partial class ScriptCompiler
                 w.Need("on");
                 var persons = new List<string>();
                 var context = new Context(step);
-                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'done', 'counted' or 'path chosen')");
+                var kind = w.Of(TokenKind.Word, "what happens ('talk', 'done', 'counted', 'path chosen', 'dismount', 'placed' or 'logout')");
                 switch (kind.Text)
                 {
                     case "talk":
@@ -110,6 +113,13 @@ internal sealed partial class ScriptCompiler
                         if (!step.Counted.TryAdd(hunt.Text, [])) throw new ScriptFault(hunt, ContentCodes.DuplicateName, $"the step has an 'on counted {hunt.Text}' already.");
                         step.Counted[hunt.Text] = Acts(Block(node), context with { Counted = true });
                         break;
+                    case "dismount" or "placed" or "logout":
+                        w.End();
+                        if (!step.Broken.TryAdd(kind.Text, [])) throw new ScriptFault(kind, ContentCodes.DuplicateName, $"the step has an 'on {kind.Text}' already.");
+                        var broken = step.Broken[kind.Text] = Acts(Block(node), context with { Broken = true });
+                        // asked again at his next login, when the server stopped before he could leave: so it must not find him in the same step twice
+                        if (kind.Text == "logout" && !Moves(broken)) Fault(kind, "dead_end", "'on logout' must leave the step whatever happens: end it with 'go'.");
+                        break;
                     case "path":
                         w.Need("chosen");
                         w.End();
@@ -118,7 +128,7 @@ internal sealed partial class ScriptCompiler
                         step.PathChosen = Acts(Block(node), context);
                         break;
                     default:
-                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on done', 'on counted wolves' and 'on path chosen'.");
+                        throw Unknown(kind, EventWords, $"nothing called '{kind.Text}' happens in a step. There are 'on talk captain', 'on done', 'on counted wolves', 'on path chosen', 'on dismount', 'on placed' and 'on logout'.");
                 }
             });
         }
@@ -220,6 +230,7 @@ internal sealed partial class ScriptCompiler
         if (c.Finished && first.Text is not ("tell" or "page" or "if" or "stop")) throw new ScriptFault(first, "after_finish", "the quest has ended here: after 'finish' there are only lines to say.");
         if (c.Offer && first.Text is not ("tell" or "page" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "an offer only says things. What happens when the player accepts goes in 'on accept'.");
         if (c.Counted && first.Text is not ("tell" or "if")) throw new ScriptFault(first, ContentCodes.BadValue, "'on counted' happens at every kill, so it only says things: 'tell' and 'if'. What happens at the last one goes in 'on done'.");
+        if (c.Broken && first.Text is not ("tell" or "if" or "set" or "add" or "go" or "stop")) throw new ScriptFault(first, ContentCodes.BadValue, "nothing is paid or asked when he gets off, is put somewhere or leaves: there are 'tell', 'set', 'add', 'go', 'if' and 'stop'.");
         switch (first.Text)
         {
             case "tell":
@@ -680,7 +691,7 @@ internal sealed partial class ScriptCompiler
 
     // ---- conditions: every answer is a number, and 0 is no
 
-    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level"];
+    private static readonly string[] Facts = ["level", "class", "kingdom", "skill_path", "path_point", "done", "quest", "map", "has", "now", "chance", "horse_level", "mounted"];
     private static readonly Dictionary<string, int> PathWords = new(StringComparer.Ordinal) { ["none"] = 0, ["a"] = 1, ["b"] = 2 };
     private static readonly Dictionary<string, int> ClassWords = ClassNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
     private static readonly Dictionary<string, int> KingdomWords = KingdomNames.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i + 1, StringComparer.Ordinal);
@@ -845,6 +856,7 @@ internal sealed partial class ScriptCompiler
             case "kingdom": return new Holds((q, _) => (int)q.Player.Player.Empire, Words: KingdomWords);
             case "skill_path": return new Holds((q, _) => (int)q.Player.Player.SkillGroup, Words: PathWords);
             case "horse_level": return new Holds((q, _) => q.Player.Player.HorseLevel);
+            case "mounted": return new Holds((q, _) => q.Rides ? 1 : 0, YesNo: true);
             case "now": return new Holds((q, _) => q.Now, Time: true);
             case "path_point": return new Holds((q, _) => q.HasPathPoint() ? 1 : 0, YesNo: true);
             case "done":

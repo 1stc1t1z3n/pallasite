@@ -151,6 +151,9 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
     /// <summary>How much of it is done, when this was saved for it</summary>
     public int Done(int saved) => Kind == GoalKind.Arrive && !InOrder ? BitOperations.PopCount((uint)saved & ((1u << Count) - 1)) : saved;
 
+    /// <summary>For a hunt and for a way: it counts only while he is in the saddle</summary>
+    public bool Mounted { get; init; }
+
     /// <summary>For a duel: the lowest level of the other one, and whether he must be of another account</summary>
     public int OtherLevel { get; init; }
 
@@ -177,6 +180,9 @@ internal sealed class ScriptStep
 
     /// <summary><c>on counted</c>, by the hunt that rose: it only says things</summary>
     public Dictionary<string, Act[]> Counted { get; } = new(StringComparer.Ordinal);
+
+    /// <summary><c>on dismount</c>, <c>on placed</c> and <c>on logout</c>, by that word: they do not wait for anything</summary>
+    public Dictionary<string, Act[]> Broken { get; } = new(StringComparer.Ordinal);
 
     public Act[]? Done { get; set; }
     public Act[]? PathChosen { get; set; }

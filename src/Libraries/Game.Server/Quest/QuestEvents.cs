@@ -47,7 +47,7 @@ public enum QuestEventKind
     /// <summary>The player got off a horse, whatever the way: the key, a click, death, no stamina, a warp, a logout. Its callback runs on the tick: no waiting in it</summary>
     Dismount,
 
-    /// <summary>The server put a mounted player somewhere (a call, a staff move): not a step of his own. Its callback runs on the tick</summary>
+    /// <summary>The server put the player somewhere (a call, a staff move): not a step of his own. Its callback runs on the tick</summary>
     Placed,
 }
 

@@ -498,6 +498,178 @@ public sealed class QuestScriptTests
         await s.WaitAsync(Id, "done");
     }
 
+    private const string Ride = """
+        // The Guard asks for a ride to the mill and a hunt, both in the saddle.
+        quest the_ride "A Cavalgada" | "The Ride"
+
+        npc guard = 20354
+        monster dog = 101
+        place mill = "old_mill"
+
+        start {
+            from guard
+            level 5
+            offer {
+                guard: "Vai a cavalo ao moinho." | "Ride to the mill."
+            }
+        }
+
+        piece lost(why) {
+            tell why
+            go again_later
+        }
+
+        step ride {
+            goal way: arrive mill mounted "Cavalgar até ao moinho" | "Ride to the mill"
+
+            on done {
+                go hunt
+            }
+            on dismount {
+                lost("Desmontaste." | "You got off.")
+            }
+            on placed {
+                lost("Foste levado para outro sítio." | "You were taken somewhere else.")
+            }
+            on logout {
+                go again_later
+            }
+        }
+
+        step hunt {
+            goal dogs: kill 2 dog mounted "Cães" | "Dogs"
+            back to guard "Voltar ao Guarda" | "Return to the Guard"
+
+            on talk guard {
+                if not done or not mounted {
+                    guard: "Vem a cavalo, com os cães abatidos." | "Come in the saddle, with the dogs slain."
+                    stop
+                }
+                finish {
+                    yang 7
+                }
+            }
+            on dismount {
+                lost("Desmontaste." | "You got off.")
+            }
+            on logout {
+                go again_later
+            }
+        }
+
+        step again_later {
+            goal talk guard "Tentar outra vez" | "Try again"
+
+            on talk guard {
+                guard: "Outra vez, então." | "Again, then."
+                go ride
+            }
+        }
+        """;
+
+    /// <summary>In the saddle: getting off, being put somewhere and leaving end the ride; a push does not arrive; the hunt goes on over a map change and not over a login</summary>
+    [Fact]
+    public async Task WhatIsDoneInTheSaddle_EndsWhenHeGetsOff_IsMoved_OrLeavesAsync()
+    {
+        const string Id = "the_ride";
+        const int Mill = TestServer.StartX + 2_000;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["the_ride.quest"] = Ride.ReplaceLineEndings("\n") },
+            GameSettings = o =>
+            {
+                o.Quests.RefuseBadTexts = true;
+                o.Quests.Places["old_mill"] = new() { Map = TestServer.MapName, X = Mill, Y = TestServer.StartY, Radius = 300 };
+            },
+            MoreMaps = ["metin2_map_base 0 0 4 4"],
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        var player = s.Player;
+        QuestState State() => player.QuestOf(Id).State;
+        Task StepAsync(string step) => TestServer.WaitUntilAsync(() => Task.FromResult(State().Name == step), $"in {step}, it is in {State().Name}", ct);
+        Task<ChatOutcoming> SaidAsync(string line) => s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message == line, Timeout, ct);
+        Task PlaceAsync(int x) => server.OnTheTickAsync(() => player.PlaceAt(x, TestServer.StartY, notify: false));
+        async Task GoToAsync(int x)
+        {
+            await PlaceAsync(x - 450);
+            await s.Bot.MoveToAsync(x, TestServer.StartY, ct);
+            await s.Bot.SyncAsync(ct);
+        }
+        async Task MountAsync()
+        {
+            await Task.Delay(2200, ct); // two seconds between getting on and off
+            await server.OnTheTickAsync(() => player.GetOnHorse(anywhere: true));
+            player.MountVnum.Should().NotBe(0u);
+        }
+        async Task AgainAsync()
+        {
+            await StepAsync("again_later");
+            await PlaceAsync(TestServer.StartX);
+            await s.TalkAsync(s.Guard, "Outra vez");
+            await StepAsync("ride");
+        }
+
+        await server.OnTheTickAsync(() => player.GiveHorse(5));
+        await s.TalkAsync(s.Guard, "Vai a cavalo");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await StepAsync("ride");
+        await GoToAsync(Mill);
+        State().GetFlag("way").Should().Be(0, "he came on foot");
+
+        await MountAsync();
+        await server.OnTheTickAsync(() => player.GetOffHorse());
+        await SaidAsync("Desmontaste.");
+        await AgainAsync();
+        await MountAsync();
+        await server.OnTheTickAsync(() => player.Move(TestServer.StartX + 40, TestServer.StartY));
+        await SaidAsync("Foste levado para outro sítio.");
+        await AgainAsync();
+
+        await server.OnTheTickAsync(() => player.PushTo(Mill, TestServer.StartY));
+        await s.Bot.MoveToAsync(Mill + 10, TestServer.StartY, ct); // his own step, in a place he was pushed into
+        await s.Bot.SyncAsync(ct);
+        State().GetFlag("way").Should().Be(0);
+        await GoToAsync(Mill + 900); // out of it by his own steps, and in again
+        await GoToAsync(Mill);
+        await StepAsync("hunt");
+
+        void Slain() => player.RaiseQuestEvent(new QuestEventArgs(QuestEventKind.Kill, Dog));
+        await server.OnTheTickAsync(Slain);
+        State().GetFlag("dogs").Should().Be(1);
+        await server.OnTheTickAsync(() => player.Teleport(50_000, 60_000));
+        await server.FollowWarpAsync("guioes", s.Bot, "Guioes", ct);
+        player = (PlayerEntity)server.Player("Guioes");
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.MountVnum != 0), "he arrives in the saddle", ct);
+        (State().Name, State().GetFlag("dogs")).Should().Be(("hunt", 1), "a map change is not getting off");
+        await server.OnTheTickAsync(Slain);
+        State().GetFlag("dogs").Should().Be(2);
+
+        await s.Bot.DisposeAsync();
+        await StepAsync("again_later"); // of the player who leaves: it is saved with him
+        await server.WaitForTheSessionToEndAsync("Guioes", ct);
+
+        // a warp that never ends, or a server that stops: nothing told the quest that he left, so his next login does
+        var (again, _) = await server.EnterGameAsync("guioes", "Guioes", ct);
+        player = (PlayerEntity)server.Player("Guioes");
+        State().Name.Should().Be("again_later");
+        await server.OnTheTickAsync(() => State().SetName("hunt"));
+        await server.OnTheTickAsync(() => player.Teleport(TestServer.StartX, TestServer.StartY));
+        await again.WaitForAsync<Warp>(_ => true, Timeout, ct);
+        var account = player.Connection.AccountId!.Value;
+        await again.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("Guioes", ct);
+        await server.Services.GetRequiredService<ICacheManager>().Shared.DelAsync($"account:token:{account}"); // the time the account stays taken passes here
+        State().Name.Should().Be("hunt");
+        (again, _) = await server.EnterGameAsync("guioes", "Guioes", ct);
+        player = (PlayerEntity)server.Player("Guioes");
+        await StepAsync("again_later");
+        await again.DisposeAsync();
+    }
+
     private const string Race = """
         // Two dogs in half an hour, or from the beginning.
         quest dog_race "A Corrida" | "The Race"

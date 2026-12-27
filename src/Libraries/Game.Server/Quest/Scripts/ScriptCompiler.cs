@@ -29,7 +29,7 @@ internal sealed partial class ScriptCompiler
 
     internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
-        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "not", "and", "or", "is",
+        "level", "class", "kingdom", "skill_path", "path_point", "party_size", "now", "done", "rest", "day", "kind", "quest", "map", "has", "wears", "near", "chance", "horse_level", "mounted", "not", "and", "or", "is",
         "if", "else", "otherwise", "yes", "no", "none", "a", "b", "tell", "page", "choose", "option", "again", "go", "stop", "set", "add", "finish", "pay", "together", "take", "yang", "open", "on", "by",
         "title", "counter", "letter",
     };
@@ -722,6 +722,8 @@ internal sealed partial class ScriptCompiler
                     goal = goal with { Party = w.Number("the party", 2, Pallasite.API.Game.Party.PartyData.MaxMembers) };
                 }
 
+                goal = goal with { Mounted = w.Take("mounted") };
+
                 break;
             case "arrive":
                 var spots = new List<string>();
@@ -729,7 +731,7 @@ internal sealed partial class ScriptCompiler
                 var inOrder = w.Take("in");
                 if (inOrder) w.Need("order");
                 if (!inOrder && spots.Distinct(StringComparer.Ordinal).Count() != spots.Count) throw new ScriptFault(w.Last, ContentCodes.DuplicateName, "a place is there twice: that is only possible 'in order'.");
-                goal = new ScriptGoal(GoalKind.Arrive, name.Text, spots.Count, [], [], "") { Places = [.. spots], InOrder = inOrder };
+                goal = new ScriptGoal(GoalKind.Arrive, name.Text, spots.Count, [], [], "") { Places = [.. spots], InOrder = inOrder, Mounted = w.Take("mounted") };
                 break;
             case "bring":
                 var brought = w.Number("how many", 1, 10_000);

@@ -68,7 +68,16 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         if (goals.Any(g => g.Kind == GoalKind.Buy)) RegisterEvent(QuestEventKind.ShopBuy, BoughtAsync, e => Step?.Goals.Exists(g => g.Kind == GoalKind.Buy && g.Item == e.Id) == true);
         if (goals.Any(g => g.Kind == GoalKind.Wear)) RegisterEvent(QuestEventKind.Equip, _ => SettleAsync(), e => Step?.Goals.Exists(g => g.Kind == GoalKind.Wear && Mine(g.Worn) == e.Id) == true);
         if (script.Steps.Any(s => s.PathChosen is not null)) RegisterEvent(QuestEventKind.SkillGroup, _ => EventAsync(Step!.PathChosen!), _ => !_choosing && Step?.PathChosen is not null);
-        if (script.Steps.Any(s => s.Done is not null || s.Limit is not null)) RegisterEvent(QuestEventKind.Login, _ => BackAsync()); // the server stopped between the last goal and the step after it
+        if (script.Steps.Any(s => s.Broken.Count > 0))
+        {
+            // a map change is neither getting off nor leaving: he arrives in the saddle. It puts him somewhere else, so 'on placed' hears it
+            RegisterEvent(QuestEventKind.Dismount, _ => BrokenAsync("dismount"), _ => !Warps);
+            RegisterEvent(QuestEventKind.Placed, _ => BrokenAsync("placed"));
+            RegisterEvent(QuestEventKind.Logout, _ => BrokenAsync(Warps ? "placed" : "logout"));
+            _stopped = Player is PlayerEntity { ArrivedByWarp: false };
+        }
+
+        if (script.Steps.Any(s => s.Done is not null || s.Limit is not null || s.Broken.Count > 0)) RegisterEvent(QuestEventKind.Login, _ => BackAsync()); // the server stopped between the last goal and the step after it
     }
 
     // ---- the time of a step
@@ -76,8 +85,23 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// <summary>The step's time ended with something left to do. What was done in time stays done, whenever he comes to say so</summary>
     private bool TooLate => Step is { Limit: { } limit } step && State.GetFlag(limit.Flag) is > 0 and var end && Now > end && !(step.Counts && AllReached(this, null, step));
 
+    /// <summary>He came in by a login. A step with an <c>on logout</c> that he is still in then was not left as it says: the server stopped, or his warp never ended</summary>
+    private bool _stopped;
+
+    private bool Warps => Player is PlayerEntity { WarpTo: not null };
+
+    internal bool Rides => Player is PlayerEntity { MountVnum: not 0 };
+
+    private Task BrokenAsync(string what) => Step?.Broken.GetValueOrDefault(what) is { } acts ? EventAsync(acts) : Task.CompletedTask;
+
     private Task BackAsync()
     {
+        if (_stopped)
+        {
+            _stopped = false;
+            if (Step?.Broken.ContainsKey("logout") == true) return BrokenAsync("logout"); // it goes to another step, and settles there
+        }
+
         if (Step?.Limit is { } limit && State.GetFlag(limit.Flag) == 0) State.SetFlag(limit.Flag, Now + limit.Seconds); // the step had no limit when he began it
         ArmLimit();
         return SettleAsync();
@@ -104,7 +128,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return null;
     }
 
-    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (e.Own || !goal.Alone) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
+    private bool Hunts(ScriptGoal goal, QuestEventArgs e) => (e.Own || !goal.Alone) && (Rides || !goal.Mounted) && Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), e.Id) >= 0;
 
     private Task KilledAsync(QuestEventArgs e)
     {
@@ -153,7 +177,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
                 {
                     if (_spots?.GetValueOrDefault(goal.Places[i]) is not { } at) continue; // the start of the server refuses a script whose place it does not have
                     var which = i;
-                    RegisterArrival(++id, at.Map, at.X, at.Y, at.Radius, () => ArrivedAsync(goal, which), () => ReferenceEquals(Step, step) && Lacks(goal, which));
+                    RegisterArrival(++id, at.Map, at.X, at.Y, at.Radius, () => ArrivedAsync(goal, which), () => ReferenceEquals(Step, step) && Lacks(goal, which) && (Rides || !goal.Mounted), notByPush: goal.Mounted);
                 }
             }
         }

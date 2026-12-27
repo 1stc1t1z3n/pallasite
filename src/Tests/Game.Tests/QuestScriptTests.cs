@@ -524,6 +524,23 @@ public sealed class QuestScriptTests
     public void WhatIsSavedOfPlaces_IsCounted(bool inOrder, int saved, int done) =>
         new ScriptGoal(GoalKind.Arrive, "spots", 3, [], [], "") { InOrder = inOrder }.Done(saved).Should().Be(done);
 
+    /// <summary>He got off, was put somewhere or leaves: nothing there waits for an answer or for a payment, and leaving always leaves the step</summary>
+    [Theory]
+    [InlineData("on dismount {\n    tell wait\n    go field\n}", null)]
+    [InlineData("on placed {\n    set tries to 1\n}", null)]
+    [InlineData("on logout {\n    if mounted {\n        set tries to 1\n    }\n    go field\n}", null)]
+    [InlineData("on logout {\n    set tries to 1\n}", "'on logout' must leave the step")]
+    [InlineData("on dismount {\n    finish {\n        yang 5\n    }\n}", "nothing is paid or asked")]
+    [InlineData("on placed {\n    go field\n}\non placed {\n    go field\n}", "already")]
+    [InlineData("on arrival {\n    go field\n}", "'on dismount', 'on placed' and 'on logout'")]
+    public void WhatEndsARide_WaitsForNothing(string line, string? fault)
+    {
+        var (_, faults) = Compile(Good.Replace("    on talk captain {", $"    {line}\n\n    on talk captain {{", StringComparison.Ordinal).Replace("kill 10 wolf", "kill 10 wolf alone mounted", StringComparison.Ordinal));
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().Contain(f => f.Contains(fault, StringComparison.Ordinal));
+    }
+
     /// <summary>It happens at every kill, so it only says things</summary>
     [Theory]
     [InlineData("on counted wolves {\n    if done {\n        tell wait\n    } else {\n        tell wait\n    }\n}", null)]
