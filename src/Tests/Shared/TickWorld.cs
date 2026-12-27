@@ -207,6 +207,9 @@ internal sealed class TickWorld : IDisposable
             collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround(ground)));
         }
 
+        // no claim of the map: its renewal is a timer that keeps a world alive for as long as the process, disposed or not
+        // (many tests leave theirs to the collector), and nothing here shares a cache
+        collection.RemoveAll<Pallasite.Game.Channels.MapClaims>();
         configure?.Invoke(collection);
         var services = collection.BuildServiceProvider();
         _services = services;
@@ -383,6 +386,9 @@ internal sealed class TickWorld : IDisposable
         _services.GetService<WriteBehindQueue>()?.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
         _server.Dispose();
+#pragma warning disable VSTHRD002 // a fixture that is not async
+        ((ServiceProvider)_services).DisposeAsync().AsTask().GetAwaiter().GetResult(); // stops what its singletons left running
+#pragma warning restore VSTHRD002
         _db.Dispose();
         _logs.Dispose();
     }
