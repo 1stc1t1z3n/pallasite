@@ -125,6 +125,7 @@ public static class QuestCheck
         }
 
         LastingBonuses(definitions, limits, report);
+        UseClashes(definitions, report);
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
         DataNames(definitions, new GameMarkNames(items, monsters), report);
@@ -233,6 +234,15 @@ public static class QuestCheck
             report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
             return (null, null, null);
         }
+    }
+
+    /// <summary>One item does one thing: two scripts with an <c>on use</c> for it are a fault</summary>
+    internal static void UseClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
+    {
+        var owner = new Dictionary<uint, string>();
+        foreach (var d in definitions.Where(d => d.Enabled))
+            foreach (var use in d.Script?.Uses ?? [])
+                if (!owner.TryAdd(use.Item, d.Id)) report.Error(d.Source, d.PlaceOf($"/takes/{use.Item}"), ContentCodes.BadValue, $"'{d.Id}' and '{owner[use.Item]}' both have an 'on use' for item {use.Item}. Only one quest can say what it does.");
     }
 
     /// <summary>What only the whole folder shows: an <c>after</c> that names a quest that is not there, a circle of <c>after</c>, two quests that begin on one person with the same levels</summary>

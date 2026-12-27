@@ -1157,11 +1157,6 @@ public class SkillsOptions
     public int SkillBookDelayMax { get; set; } = 108000;
 
     /// <summary>
-    /// Identifier for the soul stone item
-    /// </summary>
-    public int SoulStoneId { get; set; } = 50513;
-
-    /// <summary>
     /// How long after a skill is used its hits still count, in ms: a hit that comes later is refused (the original's
     /// check of too long a skill term). This is the window of a skill the realm's <c>skill_motions.csv</c> does not list, or of every
     /// skill when it has no such file, so it is generous: the longest motion is 2.8 s. 0 turns the window off.

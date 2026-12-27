@@ -27,7 +27,7 @@ The Stable Boy raises a horse one level at a time. What comes with the server, `
 
 These numbers and the monsters of the script are invented. A script that names a place the options do not have stops the start, and the message names the place.
 
-**To add a level.** Copy a step, give it and its goal new names, say in `on accept` which level goes there, and add the level to the `if` of the `start`. Two rides for the same level: `if chance 50% {` before one of the two `go`.
+**To add a level.** Copy a step, give it and its goal new names, say in `on accept` which level goes there, and add the level to the `if` of the `start`. Then add the step to `steps ride_2, ride_6, hunt_12, hunt_20`, and a ride to `steps ride_2, ride_6` too. Two rides for the same level: `if chance 50% {` before one of the two `go`.
 
 **A server that had `horse_tests.json`.** That file is no longer read. The start stops while it is there and the realm has no `horse_training.quest` of its own, because players may be in the middle of a ride that only the file knew. Write the script, then take the file away. Each part of the file has its place in the script:
 
@@ -249,22 +249,6 @@ step ride_2 {
     on counted places {
         tell "Feito: {places} de {count:places}." | "Done: {places} of {count:places}."
     }
-
-    on dismount or logout {
-        failed()
-    }
-
-    on placed {
-        moved()
-    }
-
-    on talk boy {
-        training()
-    }
-
-    on done {
-        passed()
-    }
 }
 
 // levels 6 to 10
@@ -273,22 +257,6 @@ step ride_6 {
 
     on counted course {
         tell "Feito: {course} de {count:course}." | "Done: {course} of {count:course}."
-    }
-
-    on dismount or logout {
-        failed()
-    }
-
-    on placed {
-        moved()
-    }
-
-    on talk boy {
-        training()
-    }
-
-    on done {
-        passed()
     }
 }
 
@@ -300,7 +268,19 @@ step hunt_12 {
     on counted dogs {
         tell "Feito: {dogs} de {count:dogs}." | "Done: {dogs} of {count:dogs}."
     }
+}
 
+step hunt_20 {
+    goal wolves: kill 20 wolf alone mounted "Abater {monster:wolf|Lobos}" | "Slay {monster:wolf|Wolves}"
+
+    on counted wolves {
+        tell "Feito: {wolves} de {count:wolves}." | "Done: {wolves} of {count:wolves}."
+    }
+}
+
+// ---- what is the same in every ride and hunt
+
+steps ride_2, ride_6, hunt_12, hunt_20 {
     on dismount or logout {
         failed()
     }
@@ -314,23 +294,10 @@ step hunt_12 {
     }
 }
 
-step hunt_20 {
-    goal wolves: kill 20 wolf alone mounted "Abater {monster:wolf|Lobos}" | "Slay {monster:wolf|Wolves}"
-
-    on counted wolves {
-        tell "Feito: {wolves} de {count:wolves}." | "Done: {wolves} of {count:wolves}."
-    }
-
-    on dismount or logout {
-        failed()
-    }
-
-    on talk boy {
-        training()
-    }
-
-    on done {
-        passed()
+// a hunt goes on when the server puts him somewhere else, a ride does not
+steps ride_2, ride_6 {
+    on placed {
+        moved()
     }
 }
 

@@ -23,7 +23,7 @@ public sealed class RecemChegado(QuestState state, IPlayerEntity player) : Quest
 - There is nothing to save: each change to the `State` reaches the database through the write queue (write-behind) by itself, and comes back on
   login. A quest can still be just a class with `Init()`.
 - `[Quest]` without an id still works, but the state only lives in the session (the quests that already exist
-  did not change: `InternalQuest`, `GrandMasterQuest`, `SashQuest`).
+  did not change: `InternalQuest`, `SashQuest`).
 - Changing the name or the namespace of the class loses nothing. Changing the **id** does, unless the old one stays in
   `[Quest("new", Aliases = ["old"])]`: a player who only has state under `old` inherits it and the first save
   moves it to `new`.
