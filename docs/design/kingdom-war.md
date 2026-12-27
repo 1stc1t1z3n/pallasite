@@ -1,6 +1,6 @@
 # Kingdom war (CG-13, the war)
 
-State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
+State: **built: the operator's file, its checks and the settings (KW-1); the call, the sign-up, the access grounds and the stop (KW-2); the monsters, the key, the gates and the access time (KW-3); hitting, falls and logout on the Holy Land (KW-4); points and round one (KW-5); round two, the last boss, the end and the bonus (KW-6). Not playable yet.** Off by default (`Game:KingdomWar:Enabled`), and to stay off until the measurements of section 3 are in. What a public page says is marked with it, what none says is "no public source" and
 is a setting, what we chose is "our choice". The quiz has its own page ([quiz-event.md](quiz-event.md)).
 
 Pages: German wiki, [Reichsschlacht](https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht) as it stood on 13 October 2009, 8 January 2010,
@@ -30,12 +30,15 @@ In round two **a monster counts 1** (our choice, `MonsterPoints`). Each round st
 [wiki page as revised in January 2023](https://de-wiki.metin2.gameforge.com/index.php?title=Reichsschlacht&oldid=266543) says so; those of 2009 to 2012 do not say.
 
 **The bonus** (our choice): +50 % experience and +20 % drop for 12 hours, for every character of the kingdom, also one that logs in later or is made later.
-50 % for 12 hours is what the wiki of 2014 gives the first place of its later form; no page of 2009 to 2012 gives a number. It is written once for each war,
-under the war's number, together with its end time: a second end, a restart or a repeated call changes nothing. A second win while it runs renews the time and
+50 % for 12 hours is what the wiki of 2014 gives the first place of its later form; no page of 2009 to 2012 gives a number. It is written once, when the last
+boss falls by the winner's blow, as a flag of the server with the time it ends, so a restart of the server changes nothing. A second win while it runs renews the time and
 never adds to the amount.
 
 It stands **beside the timed experience bonuses, outside their limit** (`Game:Rates:TimedExpBonusCap`): with the defaults, up to +100 % from those and +50 %
 from the war make **+150 %**, before what worn items give and the server's rate. The most one kill gives stays as it is ([exp-rules.md](exp-rules.md)).
+
+**After the boss** the war ends and everybody goes home 60 s later (our choice, `AfterBossSeconds`: time to pick up what it left). A war that staff stop or that
+a server's stop ends gives nobody a bonus. Round two's monsters are those of the file's Holy Land, each back `respawnSeconds` after it dies.
 
 **Falls** (no public source; the seconds, the full life and the number of falls are settings): he stands up with full HP and SP, with the protection of the restart for 5 s, in which neither player nor
 monster can hurt him; his own blow or skill ends it. A fall on the war grounds costs no experience and no item. Scrolls of return and town do not work there,

@@ -49,6 +49,9 @@ public class KingdomWarOptions
 
     public int BossMinutes { get; set; } = 10;
 
+    /// <summary>After the last boss falls, before everybody goes home: time to pick up what it left</summary>
+    public int AfterBossSeconds { get; set; } = 60;
+
     /// <summary>The falls on the Holy Land that put a character out</summary>
     public int Falls { get; set; } = 3;
 
@@ -71,12 +74,12 @@ public class KingdomWarOptions
          (KeyHoldSeconds == 0 || KeyHoldSeconds is >= 30 and <= 3600) && ExperiencePercent is >= 0 and <= 100 &&
          RoundPoints is >= 1 and <= 10_000 && MonsterPoints is >= 0 and <= 1000 && Points is { IsValid: true } && SameVictimSeconds is >= 1 and <= 3600 &&
          AccessMinutes is >= 1 and <= 240 && RoundOneMinutes is >= 1 and <= 240 && RoundTwoMinutes is >= 1 and <= 240 && BossMinutes is >= 1 and <= 240 &&
-         Falls is >= 1 and <= 20 && ProtectSeconds is >= 0 and <= 60 && ExpBonus is >= 0 and <= 200 && DropBonus is >= 0 and <= 200 &&
+         AfterBossSeconds is >= 0 and <= 600 && Falls is >= 1 and <= 20 && ProtectSeconds is >= 0 and <= 60 && ExpBonus is >= 0 and <= 200 && DropBonus is >= 0 and <= 200 &&
          BonusHours is >= 1 and <= 168);
 
     internal const string Error = "Game:KingdomWar: with Enabled, MinLevel and MaxLevel go from 1 to 255 and MinLevel is not above MaxLevel; Places 1 to 300; AwayMinutes 1 to 120; " +
         "GateSeconds 0 to 600; KeyHoldSeconds 0 (no limit) or 30 to 3600; ExperiencePercent 0 to 100; RoundPoints 1 to 10000; MonsterPoints and Points 0 to 1000; SameVictimSeconds 1 to 3600; AccessMinutes, RoundOneMinutes, " +
-        "RoundTwoMinutes and BossMinutes 1 to 240; Falls 1 to 20; ProtectSeconds 0 to 60; ExpBonus and DropBonus 0 to 200; BonusHours 1 to 168";
+        "RoundTwoMinutes and BossMinutes 1 to 240; Falls 1 to 20; AfterBossSeconds 0 to 600; ProtectSeconds 0 to 60; ExpBonus and DropBonus 0 to 200; BonusHours 1 to 168";
 }
 
 /// <summary>What a victim counts, by his level: from 30, from 40, and from 50 up</summary>

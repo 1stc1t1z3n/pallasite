@@ -4273,7 +4273,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp)
     {
-        var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100)); // each bonus on the result of the last
+        var scaled = (int)Math.Min(int.MaxValue, _specialGains.Experience((long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS) + (War?.ExpBonusOf(Empire) ?? 0)) / 100)); // each bonus on the result of the last
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
         if (Marriage is not null && Lovers.Experience > 0) scaled = (int)Math.Min(int.MaxValue, (long)scaled * (100 + Lovers.Experience) / 100);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
@@ -4399,6 +4399,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The flags of the server (QM-09), null in a test without them</summary>
     internal ServerFlags? ServerFlags => _serverFlags ??= _scope.ServiceProvider.GetService<ServerFlags>(); // looked up once
     private ServerFlags? _serverFlags;
+
+    /// <summary>The kingdom war's service, for its winners' bonus; null in a test without it</summary>
+    private KingdomWar.KingdomWarService? War => _war ??= _scope.ServiceProvider.GetService<KingdomWar.KingdomWarService>();
+    private KingdomWar.KingdomWarService? _war;
+
+    /// <summary>Percent of drop his kingdom has for winning a war</summary>
+    internal int WarDropBonus => War?.DropBonusOf(Empire) ?? 0;
 
     /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
     internal IRedisStore? SharedCache => _cacheManager.Shared;
@@ -5502,6 +5509,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // after a load only, with or without affects: the maximum is final now (the passives came with the skills)
         if (!_lifeToRestore) return;
         _lifeToRestore = false;
+        War?.TellBonus(this);
         RestoreLife();
         this.SendPoints();
         var protect = ComeBackFromDeath();
