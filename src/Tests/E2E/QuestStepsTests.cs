@@ -16,16 +16,15 @@ public sealed class QuestStepsTests
     private static TestServer NewServer()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_06.json"))) dir = dir.Parent;
-        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_06.json"), "content", "quests");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_06.quest"))) dir = dir.Parent;
+        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_06.quest"), "content", "quests");
         return new TestServer
         {
             Npcs = [CaptainsTrial.Captain],
             Copies = [CaptainsTrial.GreyWolf],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/sino_06.json"] = File.ReadAllText(Path.Combine(root, "sino_06.json")),
-                ["shipped/sino_06.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_06.quest.json")),
+                ["shipped/sino_06.quest"] = File.ReadAllText(Path.Combine(root, "sino_06.quest")),
                 ["shipped/sino_05.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Cães", "en": "Dogs" } }""",
                 ["shipped/sino_05.quest.json"] = """{ "format": 1, "id": "sino_05", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "stub", "kind": "kill", "monsters": [101], "count": 1, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "captain", "text": "back" } }] }""",
             },
