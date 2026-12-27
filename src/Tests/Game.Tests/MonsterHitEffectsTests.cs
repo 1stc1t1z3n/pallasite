@@ -168,6 +168,24 @@ public sealed class MonsterHitEffectsTests : IDisposable
         (2000 - _player.Mana).Should().Be((long)(dealt * expected));
     }
 
+    [Theory]
+    [InlineData(EDamageType.NORMAL, 2000, 1970)]
+    [InlineData(EDamageType.NORMAL_RANGE, 2000, 1970)]
+    [InlineData(EDamageType.MELEE, 2000, 1970)]
+    [InlineData(EDamageType.MAGIC, 2000, 1970)]
+    [InlineData(EDamageType.POISON, 2000, 2000)] // a tick of poison is not a hit
+    [InlineData(EDamageType.SPECIAL, 2000, 2000)] // nor is what a reflect bonus gives back
+    [InlineData(EDamageType.NORMAL, 10, 0)]
+    public void HittingAMonsterThatDrains_CostsThePlayerThatMuchSpirit(EDamageType type, int spirit, int left)
+    {
+        _mob.Proto.DrainSp = 30;
+        _player.Mana = spirit;
+
+        _mob.Damage(_player, type, 5);
+
+        _player.Mana.Should().Be(left);
+    }
+
     [Fact]
     public void TheChanceIsThePercentOfTheHits()
     {

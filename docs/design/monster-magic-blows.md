@@ -28,6 +28,8 @@ zone without PvP, as every hit.
 **What a plain hit leaves:** the bolt is the monster's plain hit, so the chances of the monster table (slow, poison, stun, critical, piercing, SP
 drain) go with it as with a melee hit, the critical and the piercing chance not capped. Its skills have none of them.
 
+The SP drain of the table also works the other way: each hit a player lands (plain or skill, not a tick of poison or a reflected hit) on such a monster costs the player that many SP, down to none. No setting.
+
 **The magic attack bonus counted twice; for a monster it is 0.** `AttackBeforeVictim` adds the attacker's `MAGIC_ATTACK_BONUS` to the percentages of the
 attack, and `Damage` for MAGIC multiplies by it again. A monster has the point at 0 (it is not in `MonsterEntity.GetPoint`), so for it
 neither counts. For a player's magic skill both apply; whether that is right is a question of the skills, not of this blow, and is not changed here.

@@ -69,4 +69,23 @@ public sealed class MonsterHitEffectsTests(TestServer server) : IClassFixture<Te
         Task AffectAsync(EAffectFlags flag) => bot.WaitForAsync<AffectAdd>(a => a.Flag == (uint)flag, HeadlessClient.DefaultTimeout, ct);
         Task DamageAsync(EDamageFlags flag) => bot.WaitForAsync<DamageInfo>(d => d.Vid == player.Vid && (d.DamageFlags & flag) != 0, HeadlessClient.DefaultTimeout, ct);
     }
+
+    [Fact]
+    public async Task ABotThatHitsASpiritDrainer_PaysSpiritAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dog = server.Services.GetRequiredService<IMonsterManager>().GetMonster(TestServer.WildDog)!;
+        dog.Hp = 10_000;
+        Array.Clear(dog.Enchantments);
+        dog.DrainSp = 7;
+        var (bot, _) = await server.EnterGameAsync("bebedor", "bebedor", ct);
+        await using var _b = bot;
+        var player = server.Player("bebedor");
+        var mob = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == mob.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.AttackAsync(mob.Vid, ct);
+
+        await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.SP && p.Amount == -7, HeadlessClient.DefaultTimeout, ct);
+    }
 }
