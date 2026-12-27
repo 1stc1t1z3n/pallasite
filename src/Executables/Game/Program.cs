@@ -12,9 +12,10 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 
-if (args.Any(a => a is "--check-quests" or "--format-quests" or "--describe-quests" or "--play-quest")) Console.OutputEncoding = new UTF8Encoding(false); // names and texts have accents, also on a console that is not UTF-8
+if (args.Any(Pallasite.Game.Quest.Files.QuestCheck.Commands.Contains)) Console.OutputEncoding = new UTF8Encoding(false); // names and texts have accents, also on a console that is not UTF-8
 if (await Pallasite.Game.Quest.Files.QuestCheck.RunAsync(args, Console.Out) is { } checkedQuests) return checkedQuests; // --check-quests
 if (Pallasite.Game.Dungeons.ContentCommands.TryRun(args) is { } checkCode) return checkCode; // --check-dungeons
+if (HostArguments.Check(args, Console.Error, [.. Pallasite.Game.Quest.Files.QuestCheck.Commands, "--check-dungeons"]) is { } refused) return refused;
 
 var hostBuilder = PallasiteHost.CreateBuilder(args);
 hostBuilder.AddServiceDefaults();

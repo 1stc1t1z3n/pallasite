@@ -36,6 +36,21 @@ public sealed class QuestFilesStartTests : IDisposable
     }
 
     [Fact]
+    public async Task ANameInOffThatNoQuestHas_IsSaidAtTheStart()
+    {
+        await WriteAsync("shipped/q_one.quest", Script);
+        using var files = new PhysicalFileProvider(_root);
+        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).Configure<Pallasite.Game.Extensions.GameOptions>(o => o.Quests.Off = ["q_one", "q_onne"]).BuildServiceProvider();
+        var log = new ListLogger<QuestManager>();
+        var manager = new QuestManager(services, log);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        manager.ValidateDefinitions();
+
+        log.Messages.Where(l => l.Contains("Game:Quests:Off", StringComparison.Ordinal)).Should().ContainSingle().Which.Should().Contain("'q_onne'");
+    }
+
+    [Fact]
     public async Task AFaultyRealmFile_StopsTheStart_TheShippedOneDoesNotRunInItsPlace()
     {
         var stop = await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Script, Script.Replace("from boss", "from bos", StringComparison.Ordinal).Replace("5 dog", "5 dgo", StringComparison.Ordinal)));

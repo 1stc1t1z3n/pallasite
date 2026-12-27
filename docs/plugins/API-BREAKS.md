@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## An unknown option on the command line stops the start
+
+Breaking for configuration: `Pallasite.Game` and `Pallasite.Auth` ignored an option they did not know and started; now they refuse it, list the ones there are and end with the code 1. `Pallasite.Single` refused every option, with the code 0; now it takes the same ones. A setting with its section (`--Hosting:Port=13001`, `--Database:Provider mysql`) goes on, and so do .NET's own (`--environment`, `--urls`, `--contentRoot`, ...). A plugin that reads a setting of its own without a section from the command line puts it in a section, or in an environment variable or `appsettings.json`, where nothing changed.
+
 ## A quest in JSON is no longer read
 
 Breaking for configuration: a `<id>.quest.json` in `quests/` or `quests/shipped/` stops the start, which names each such file. A quest is a script, `<id>.quest`: `docs/docs/Guides/writing-quests.md`, "From a quest in JSON", says where each field goes and which names to keep so that players go on. A file that only switched a shipped quest off (`"enabled": false`) becomes a line in `Game:Quests:Off`. A file left in `quests/shipped/` by an older version is taken away. The texts files `<id>.json` and `realm.json` are read as before.

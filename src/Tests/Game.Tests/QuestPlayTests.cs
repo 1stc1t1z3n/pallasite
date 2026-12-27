@@ -1,4 +1,11 @@
+using System.Net;
+using System.Net.Sockets;
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.Caching.InMemory;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Quest.Scripts;
 using Xunit;
@@ -242,6 +249,161 @@ public sealed class QuestPlayTests : IDisposable
 
         told.Should().NotContain("\n! ");
         code.Should().Be(0);
+    }
+
+    /// <summary>
+    /// It asks nobody anything, whatever the realm's settings name: a server that runs on the same machine keeps its players and its cache, and the auth server
+    /// gets no call. The settings here all lead to one place that listens, and nobody knocks
+    /// </summary>
+    [Fact]
+    public async Task WithTheSettingsOfARealm_NothingIsConnectedToAsync()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var config = Write("appsettings.json", $$"""
+            {
+              "Database": { "Provider": "mysql", "ConnectionString": "Server=127.0.0.1;Port={{port}};Database=game;Uid=u;Pwd=p;" },
+              "Hosting": { "Port": {{port}}, "game": { "Database": { "Provider": "mysql", "ConnectionString": "Server=127.0.0.1;Port={{port}};Uid=u;Pwd=p;" } } },
+              "Cache": { "Host": "127.0.0.1", "Port": {{port}}, "Password": "p" },
+              "Auth": { "BaseUrl": "http://127.0.0.1:{{port}}", "Credential": "0123456789012345678901234567890123456789" },
+              "Management": { "Enabled": true, "Url": "http://127.0.0.1:{{port}}" },
+              "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:{{port}}"
+            }
+            """);
+
+        // it takes, gives, trains and pays: everything that would write
+        var (code, told) = await PlayAsync("horse_training", "level 40\nhorse 10", QuestPlayTool.AllWaysOption, "--config", config);
+        code.Should().Be(0, told);
+        (code, told) = await PlayAsync("soul_stone", "level 60\npath a\nskill 1", QuestPlayTool.AllWaysOption, "--config", config);
+        code.Should().Be(0, told);
+        listener.Pending().Should().BeFalse("nobody was asked");
+
+        using var play = await QuestPlay.StartAsync(Shipped("sino_01"), new QuestPlayOptions { Config = config }, 0, _ => { }, TestContext.Current.CancellationToken);
+        using var scope = play!.Services.CreateScope();
+        var has = scope.ServiceProvider;
+        has.GetService<StackExchange.Redis.IConnectionMultiplexer>().Should().BeNull();
+        has.GetRequiredService<ICacheManager>().Shared.Should().BeOfType<InMemoryRedisStore>();
+        has.GetRequiredService<ICacheManager>().Server.Should().BeOfType<InMemoryRedisStore>();
+        has.GetService<WriteBehindQueue>().Should().BeNull();
+        var database = has.GetRequiredService<GameDbContext>();
+        database.GetType().Name.Should().Be("NoDatabase");
+        FluentActions.Invoking(() => database.Players.Any()).Should().Throw<ArgumentNullException>("it has not even an environment to be set up in");
+        (has.GetService<ISanctionService>(), has.GetService<IAccountLanguageWriter>(), has.GetService<IDeleteCodeChecker>(), has.GetService<IHttpClientFactory>()).Should().Be((null, null, null, null));
+        listener.Pending().Should().BeFalse();
+    }
+
+    private const string Gift = """
+        // A gift in the middle, a hunt, and a prize at the end.
+        quest q_gift "Um" | "One"
+
+        npc smith = 20016
+        monster wolf = 102
+        item helmet = 12200
+
+        start {
+            from smith
+            level 5
+            offer {
+                smith: "Vai." | "Go."
+            }
+        }
+
+        step fetch {
+            goal talk smith "Falar" | "Talk"
+
+            on talk smith {
+                pay gift {
+                    item helmet
+                }
+                go hunt
+            }
+        }
+
+        step hunt {
+            goal wolves: kill 3 wolf "Lobos" | "Wolves"
+            back to smith "Voltar" | "Go back"
+
+            on talk smith {
+                if not done {
+                    smith: "Faltam." | "Not yet."
+                    stop
+                }
+                finish {
+                    yang 100
+                }
+            }
+        }
+        """;
+
+    /// <summary>
+    /// The rows that a quest in JSON saved (the step, the counts by their flags, <c>done</c>, or <c>rest</c> with its day), read as at a login into the script that
+    /// took its place: one with the same names, and one where all of them are others, with the <c>was</c> that says so. The gift was given on the way out of its
+    /// step and nothing marked it: the step after it is the only thing that tells
+    /// </summary>
+    [Theory]
+    [InlineData("done", 0, false)]
+    [InlineData("done", 3, false)]
+    [InlineData("hunt", 0, true)]
+    [InlineData("hunt", 2, true)]
+    [InlineData("hunt", 3, true)]
+    public async Task WhatAJsonQuestSaved_IsNotPaidAgainAsync(string step, int wolves, bool open)
+    {
+        var others = Gift.Replace("step fetch {", "step errand was fetch {", StringComparison.Ordinal).Replace("step hunt {", "step chase was hunt {", StringComparison.Ordinal)
+            .Replace("goal wolves:", "goal prey was wolves:", StringComparison.Ordinal).Replace("go hunt", "go chase", StringComparison.Ordinal).Replace("pay gift", "pay present", StringComparison.Ordinal);
+        foreach (var script in new[] { Gift, others })
+        {
+            using var play = await PlayWithAsync("q_gift", script, step, wolves == 0 ? [] : [KeyValuePair.Create("wolves", wolves)]);
+
+            play.State.Name.Should().Be(open ? script == Gift ? "hunt" : "chase" : "done");
+            for (var i = 0; i < 3; i++)
+            {
+                // he does all that he can, again and again
+                play.Talk("smith");
+                if (play.Waits == 2) play.Answer(0);
+                play.Close();
+                play.Kill("wolf", 3);
+            }
+
+            play.Bag.Should().BeEmpty("the gift was given before");
+            play.Player.Player.Gold.Should().Be(open ? 100u : 0u, "the prize that he had not got comes once, and one that he had does not");
+        }
+    }
+
+    /// <summary>A round that was done today rests until the next day, by the day that the JSON quest saved</summary>
+    [Fact]
+    public async Task TheRestOfAJsonQuest_LastsUntilTheNextDayAsync()
+    {
+        var script = await File.ReadAllTextAsync(Shipped("sino_d1"), TestContext.Current.CancellationToken);
+        var others = script.Replace("step run {", "step round was run {", StringComparison.Ordinal).Replace("goal kills:", "goal prey_count was kills:", StringComparison.Ordinal).Replace(":kills}", ":prey_count}", StringComparison.Ordinal);
+        foreach (var text in new[] { script, others })
+        {
+            int today;
+            using (var look = await PlayWithAsync("sino_d1", text, "", [])) today = look.Player.QuestDay;
+            using var play = await PlayWithAsync("sino_d1", text, "rest", [KeyValuePair.Create("day", today)]);
+
+            play.Talk("captain").Should().BeNull();
+            play.Waits.Should().NotBe(2, "he is told to come back tomorrow, and asked nothing");
+            play.Close();
+            play.Kill("prey", 30);
+            play.Talk("captain");
+            (play.State.Name, play.Player.Player.Gold, play.Bag.Count).Should().Be(("rest", 0u, 0));
+
+            play.Close();
+            play.Wait(TimeSpan.FromDays(1));
+            play.Talk("captain");
+            play.Waits.Should().Be(2, "the next day it is offered");
+        }
+    }
+
+    private async Task<QuestPlay> PlayWithAsync(string id, string script, string step, KeyValuePair<string, int>[] flags)
+    {
+        var told = new List<string>();
+        var play = await QuestPlay.StartAsync(Write(id + ".quest", script), new QuestPlayOptions(), 0, told.Add, TestContext.Current.CancellationToken);
+        play.Should().NotBeNull(string.Join('\n', told));
+        play!.ComeIn([new QuestStateData(id, step, flags)]);
+        foreach (var before in play.Script.After) play.Finished(before);
+        return play;
     }
 
     /// <summary>Every shipped script, every way: nothing fails, the search ends, and a quest that has an end reaches it</summary>

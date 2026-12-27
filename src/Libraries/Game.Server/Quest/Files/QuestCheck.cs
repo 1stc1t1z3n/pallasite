@@ -21,6 +21,9 @@ public static class QuestCheck
 {
     public const string Option = "--check-quests";
 
+    /// <summary>Every option that <see cref="RunAsync"/> answers in the place of starting a server</summary>
+    public static readonly string[] Commands = [Option, Scripts.ScriptTools.FormatOption, Scripts.ScriptTools.DescribeOption, Scripts.QuestPlayTool.Option];
+
     private const int MaxBytes = 64 * 1024;
 
     private sealed class Recorder : ILogger<QuestTexts>
@@ -39,7 +42,7 @@ public static class QuestCheck
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
-        if (Array.IndexOf(args, "--help") >= 0 && (Array.IndexOf(args, Option) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.FormatOption) >= 0 || Array.IndexOf(args, Scripts.ScriptTools.DescribeOption) >= 0 || Array.IndexOf(args, Scripts.QuestPlayTool.Option) >= 0))
+        if (Array.IndexOf(args, "--help") >= 0 && args.Any(Commands.Contains))
         {
             await output.WriteLineAsync(Help.AsMemory(), token);
             return 0;

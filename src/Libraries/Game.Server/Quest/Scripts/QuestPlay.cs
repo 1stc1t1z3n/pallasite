@@ -64,6 +64,7 @@ internal sealed class QuestPlay : IDisposable
     private readonly Dictionary<string, QuestPlace> _places;
     private bool _borrowed; // the services belong to the play this one came from
 
+    internal IServiceProvider Services => _services;
     public Dice Dice { get; }
     public ScriptDefinition Script { get; }
 
@@ -129,6 +130,7 @@ internal sealed class QuestPlay : IDisposable
             .AddSingleton<IItemRepository, NoItems>()
             .RemoveAll<StackExchange.Redis.IConnectionMultiplexer>() // a server on this machine keeps its cache: what is taken here is in memory
             .AddKeyedSingleton<IRedisStore, InMemoryRedisStore>(CacheStoreType.SHARED).AddKeyedSingleton<IRedisStore, InMemoryRedisStore>(CacheStoreType.SERVER)
+            .RemoveAll<IDeleteCodeChecker>().RemoveAll<ISanctionService>().RemoveAll<IAccountLanguageWriter>().RemoveAll<IHttpClientFactory>() // nor is the auth server of the realm's settings asked anything
             .Replace(ServiceDescriptor.Singleton<TimeProvider>(clock))
             .Replace(ServiceDescriptor.Singleton<IFileProvider>(_ => new PlayFiles(folder, id, options.Data)))
             .Configure<GameOptions>(o =>

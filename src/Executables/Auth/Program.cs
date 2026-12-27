@@ -3,12 +3,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Pallasite;
 using Pallasite.API;
 using Pallasite.Auth;
 using Pallasite.Auth.Extensions;
 using Pallasite.Auth.Persistence;
 using Pallasite.Game.Persistence.Extensions;
 using Pallasite.Extensions;
+
+if (HostArguments.Check(args, Console.Error) is { } refused) return refused;
 
 var hostBuilder = WebApplication.CreateBuilder(args);
 
@@ -38,3 +41,4 @@ await using (var scope = host.Services.CreateAsyncScope())
 host.MapDefaultEndpoints();
 
 await host.RunAsync();
+return 0;

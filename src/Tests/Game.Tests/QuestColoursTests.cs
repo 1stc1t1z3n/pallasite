@@ -54,6 +54,7 @@ public sealed class QuestColoursTests
         }
     }
 
+    /// <summary>The patterns run here in the regex engine of .NET. VS Code has its own (JavaScript's for the faults, Oniguruma for the colours), so they keep to what all three read alike</summary>
     [Fact]
     public async Task TheFaultsOfTheCheck_AreReadWithTheirPlaceAsync()
     {

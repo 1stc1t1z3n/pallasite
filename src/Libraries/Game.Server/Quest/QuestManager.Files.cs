@@ -118,6 +118,7 @@ internal sealed partial class QuestManager
     /// </summary>
     internal void ValidateDefinitions()
     {
+        WarnOfUnknownOff();
         var report = new ContentReport();
         var game = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value ?? new GameOptions();
         var options = game.Quests;
@@ -189,6 +190,13 @@ internal sealed partial class QuestManager
         if (!report.HasErrors) BindDrops();
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning)) _logger.LogWarning("quests: {Fault}", Describe(warning));
         if (report.HasErrors) throw Stop(report);
+    }
+
+    /// <summary>A name in <c>Game:Quests:Off</c> that is no quest's turns nothing off: the quest that was meant runs, so it is said</summary>
+    private void WarnOfUnknownOff()
+    {
+        foreach (var id in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Off ?? [])
+            if (!_quests.Values.Any(q => q.Id == id)) _logger.LogWarning("Game:Quests:Off names '{Id}', which is the id of no quest of this server: it turns nothing off", id);
     }
 
     /// <summary>
