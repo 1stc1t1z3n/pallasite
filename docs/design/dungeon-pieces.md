@@ -311,6 +311,12 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 - `damagePercent` (-50 to 200): his blows do that much more. Together never below a tenth nor above five times.
 - Asked at each blow from the monsters that are in the copy at that moment: nothing is counted and kept, so it cannot go wrong when one is removed, comes back or stands up again. Deaths and departures of players change nothing.
 
+### P16. A quest before entering
+
+`"entry": { ..., "needsQuest": "name" }`: the id of one quest that every member has finished (its state is `done`). Asked with the other rules of the entry; the first who has not is named and nobody goes. Coming back to the copy asks nothing.
+- The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats` or `rest`: it comes again, so it does not stay finished.
+- Not with `sharedFloor`.
+
 ## 3. Words of the quest language?
 
 **Not of quests.** The page of the quest language keeps waves, floors and keys of a dungeon in the engine, and that holds: a quest belongs to one player, a dungeon to a party. No new word for quests is needed: a quest asks for a kill inside a dungeon with the `kill` it has.

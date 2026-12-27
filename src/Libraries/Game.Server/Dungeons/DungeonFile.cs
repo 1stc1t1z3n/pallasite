@@ -120,6 +120,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (Entry.Guard is { } at && (at.X < 0 || at.Y < 0)) Fail("/entry/guard", "a coordinate is not negative");
             if (Entry.Takes?.Why() is { } takesWhy) Fail("/entry/takes", $"entry.takes: {takesWhy}");
             if (Entry.Takes is not null && SharedFloor is not null) Fail("/entry/takes", "entry.takes is not for a dungeon with sharedFloor: nobody talks to the guard there");
+            if (Entry.NeedsQuest is not null && SharedFloor is not null) Fail("/entry/needsQuest", "entry.needsQuest is not for a dungeon with sharedFloor: nobody talks to the guard there");
             if (Entry.EveryHours is < 1 or > 168) Fail("/entry/everyHours", "entry.everyHours is 1 to 168");
             if (Entry.EveryHours is not null && SharedFloor is not null) Fail("/entry/everyHours", "entry.everyHours is not for a dungeon with sharedFloor: nobody talks to the guard there");
         }
@@ -153,7 +154,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 /// <c>Guard</c> is where on that map, for a file that wants only the one there: a click on the same NPC elsewhere is not the dungeon's
 /// </summary>
 internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null, DungeonPoint? Guard = null,
-    DungeonTakes? Takes = null, int? EveryHours = null);
+    DungeonTakes? Takes = null, int? EveryHours = null, string? NeedsQuest = null);
 
 /// <summary>What is taken when the party goes up (docs/design/dungeon-pieces.md, P13): <c>Count</c> of <c>Item</c>, <c>From</c> <c>each</c> member or the <c>leader</c> alone</summary>
 internal sealed record DungeonTakes(uint Item, int Count = 1, string From = "each")

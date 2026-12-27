@@ -139,6 +139,8 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         // what the quests from files need from the realm (its items, monsters, texts, teleporters and dungeons are read by now): a fault stops the start
         (Scope.ServiceProvider.GetService<IQuestManager>() as Quest.QuestManager)?.ValidateDefinitions();
+        if (Scope.ServiceProvider.GetService<IQuestManager>() is Quest.QuestManager quests)
+            Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.CheckNeededQuests(quests.WhyNeverFinished);
         var takenItems = Dungeons.KeyItems.Taken(Scope.ServiceProvider);
         Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.CheckKeyItems(takenItems);
         Scope.ServiceProvider.GetService<KingdomWar.KingdomWarService>()?.CheckKeyItem(takenItems,

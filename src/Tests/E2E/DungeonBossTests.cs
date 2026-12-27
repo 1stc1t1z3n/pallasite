@@ -121,6 +121,61 @@ public sealed class DungeonBossTests
         await WaitForRowsAsync(server, two.Leader, 1, ct);
     }
 
+    private const uint Elder = 21_110;
+
+    private static TestServer NeedsQuestServer(string needs, string quest) => new()
+    {
+        Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File($", \"needsQuest\": \"{needs}\"") },
+        QuestTexts = new Dictionary<string, string> { ["shipped/proof.quest"] = quest },
+        Npcs = [Elder],
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+    };
+
+    /// <summary>The member has not finished the quest: he is named and nobody goes; finished, both go</summary>
+    [Fact]
+    public async Task EveryMemberMustHaveFinishedTheQuestAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NeedsQuestServer("proof", Newcomer.Stub("proof", Elder));
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "prova1", "prova2", ct);
+        await server.OnTheTickAsync(() => two.Leader.QuestOf("proof").State.SetName("done"));
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuest.Format(Language.Pt, "Prova2"), Timeout, ct);
+        (await server.ReadAsync(() => two.Leader.CopyPlace)).Should().BeNull();
+
+        await server.OnTheTickAsync(() => two.Member.QuestOf("proof").State.SetName("done"));
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("prova1", two.A, "Prova1", ct), server.FollowWarpAsync("prova2", two.B, "Prova2", ct));
+    }
+
+    [Theory]
+    [InlineData("nothing", "", "no quest with this id")]
+    [InlineData("proof", "repeats", "does not stay finished")]
+    public async Task AQuestNobodyCanHaveFinished_StopsTheStartAsync(string needs, string word, string why)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        var server = NeedsQuestServer(needs, Newcomer.Stub("proof", Elder, level: word).Replace("yang 1", word.Length > 0 ? "" : "yang 1", StringComparison.Ordinal));
+        try
+        {
+            var start = async () => await server.InitializeAsync();
+
+            (await start.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain(why);
+        }
+        finally
+        {
+            try
+            {
+                await server.DisposeAsync();
+            }
+            catch (FatalLoadException)
+            {
+                // the host that did not start says so again as it stops
+            }
+        }
+    }
+
     private sealed class Clock : TimeProvider
     {
         private long _ahead;

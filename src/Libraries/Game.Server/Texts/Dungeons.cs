@@ -213,6 +213,9 @@ public static partial class Texts
         public static readonly Text Lacks = new("dungeon.lacks",
             "{0} precisa de {1} x {2} para entrar.", "{0} needs {1} x {2} to go in.");
 
+        public static readonly Text NeedsQuest = new("dungeon.needs-quest",
+            "{0} ainda não terminou a missão que é precisa para entrar.", "{0} has not finished the quest needed to go in.");
+
         public static readonly Text NotYet = new("dungeon.not-yet",
             "{0} só pode voltar a entrar daqui a {1} h e {2} min.", "{0} can only go in again in {1} h {2} min.");
 

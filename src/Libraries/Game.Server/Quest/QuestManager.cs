@@ -275,6 +275,14 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
         if (flags.Length > 0 || name != state.Name) state.TryTransition(state.Name, name, flags);
     }
 
+    /// <summary>Why a dungeon may not ask for this quest to be finished at its entry (<c>entry.needsQuest</c>), or null. Asked at the start, with everything loaded</summary>
+    internal string? WhyNeverFinished(string id)
+    {
+        TurnOffWhatCannotRun();
+        if (!_ids.TryGetValue(id, out var key) || _quests[key] is not { } quest || quest.Id != id) return "there is no quest with this id, or it is off";
+        return quest.Definition?.Script is { } script && (script.Repeats || script.Rest is not null) ? "it comes again, so it does not stay finished" : null;
+    }
+
     public void RegisterQuest(Type questType)
     {
         ArgumentNullException.ThrowIfNull(questType);

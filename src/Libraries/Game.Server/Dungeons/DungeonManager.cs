@@ -276,6 +276,16 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
     }
 
+    /// <summary>A quest that nobody could have finished stops the start: called when the quests are loaded</summary>
+    internal void CheckNeededQuests(Func<string, string?> why)
+    {
+        foreach (var dungeon in _byId.Values.Where(d => d.Enabled))
+        {
+            if (dungeon.Entry.NeedsQuest is { } quest && why(quest) is { } fault)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: entry.needsQuest \"{quest}\": {fault}");
+        }
+    }
+
     /// <summary>A key number that the realm gives or asks for stops the start: called when everything that names items is loaded</summary>
     internal void CheckKeyItems(IReadOnlySet<uint> taken)
     {
@@ -822,6 +832,10 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
             leader.SendText(Texts.Dungeons.MemberWhy, member.Name, why.Text?.Format(leader.Language, why.Argument) ?? Texts.Dungeons.Busy.Format(leader.Language, member.Name));
+        }
+        else if (entry.NeedsQuest is { } needed && !member.Quests.Values.Any(q => q is Quest.Quest { State.Name: "done" } done && done.State.QuestId == needed))
+        {
+            leader.SendText(Texts.Dungeons.NeedsQuest, member.Name);
         }
         else if (entry.Takes is { } takes && (member == leader || !takes.LeaderOnly) && member.SpendableOf(takes.Item) < takes.Count)
         {
