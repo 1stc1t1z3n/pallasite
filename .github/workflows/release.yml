@@ -1,0 +1,105 @@
+name: Server release
+
+# A tag server-v* (for example server-v0.2.0) makes a DRAFT pre-release with the downloads; somebody reads it and publishes it
+# by hand. Not v*: that one also starts the .NET pipeline, which publishes the Docker images.
+# Started by hand, it only keeps the downloads as artifacts of the run.
+on:
+  push:
+    tags:
+      - 'server-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version written in the file names (for example 0.2.0-test)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: '0' # the check below needs main
+
+      - name: A released tag is on main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo '::error::the tagged commit is not on main'; exit 1; }
+
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/global.json
+
+      - name: Package
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          version="${VERSION#server-}"
+          version="${version#v}"
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo '::error::not a version like 1.2.3 or 1.2.3-test'; exit 1; }
+          for rid in win-x64 linux-x64; do
+            .github/scripts/package-server.sh "$rid" "$version" "$RUNNER_TEMP/out"
+          done
+          cd "$RUNNER_TEMP/out"
+          sha256sum -- *.zip *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # the Linux download is made to run here once: account, both ports on this machine only, a clean stop
+      - name: The Linux download starts
+        run: |
+          mkdir "$RUNNER_TEMP/try"
+          tar -xzf "$RUNNER_TEMP"/out/*-linux-x64.tar.gz -C "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP"/try/*
+          password=$(openssl rand -hex 6)
+          printf '%s\n%s\n' "$password" "$password" | ./create-account.sh releasecheck
+          ./start-server.sh > "$RUNNER_TEMP/server.log" 2>&1 &
+          server=$!
+          for _ in $(seq 90); do
+            [ "$(grep -c 'Start listening for connections' "$RUNNER_TEMP/server.log")" -ge 2 ] && break
+            kill -0 "$server" 2>/dev/null || break
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server.log"
+          ss -ltn
+          ss -ltn | grep -q '127\.0\.0\.1:11002 '
+          ss -ltn | grep -q '127\.0\.0\.1:13001 '
+          if ss -ltn | grep -qE '(0\.0\.0\.0|\*|\[::\]):(11002|13001) '; then echo '::error::listens beyond this machine'; exit 1; fi
+          kill -TERM "$server"
+          wait "$server"
+          test -f data/database.db
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pallasite-server
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/out/*.zip
+            ${{ runner.temp }}/out/*.tar.gz
+            ${{ runner.temp }}/out/SHA256SUMS.txt
+
+  draft:
+    needs: package
+    if: github.event_name == 'push' # tags only: by hand nothing is released
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pallasite-server
+          path: out
+      - name: Draft pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --draft --prerelease --verify-tag \
+            --title "Pallasite server $GITHUB_REF_NAME" \
+            --notes "Early pre-release of the server, for Windows and Linux (x64). No .NET to install. No game data and no client are included. Unpack and read START-HERE.md (Portuguese: START-HERE.pt-PT.md)."
