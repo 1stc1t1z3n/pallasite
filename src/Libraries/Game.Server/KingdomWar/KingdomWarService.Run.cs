@@ -66,6 +66,12 @@ internal sealed partial class KingdomWarService
 
         public bool HasPlace { get; set; } = true;
 
+        /// <summary>His falls on the Holy Land in this war: a place lost and won back gives none back</summary>
+        public int Falls { get; set; }
+
+        /// <summary>He has been moved to the Holy Land: with a place lost, he comes back there though his kingdom's gate is open</summary>
+        public bool ReachedLand { get; set; }
+
         /// <summary>Since when he is not on the grounds, on the server's monotonic clock; null while he is</summary>
         public long? AwaySince { get; set; }
     }
@@ -103,7 +109,7 @@ internal sealed partial class KingdomWarService
         if (services.GetRequiredService<IWorld>() is not World.World world) return Texts.KingdomWar.NoGround;
         if (world.Copies.Any(c => c.ForWar)) return Texts.KingdomWar.StillClosing;
         if (Copy(world, file.HolyLand!.Map!) is not { } land) return Texts.KingdomWar.NoGround;
-        land.Rules = new WarGroundRules(Options);
+        land.Rules = new HolyLandRules(this, Options);
         var run = new Run(land, Time.GetTimestamp());
         foreach (var ground in Kingdoms(file)) run.Pending.Enqueue(ground);
         if (!OpenNext(world, run))
@@ -214,7 +220,14 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        if (!ground.Shut)
+        if (fighter is not null && fighter.Falls >= Options.Falls)
+        {
+            player.SendText(Texts.KingdomWar.OutByFalls, fighter.Falls);
+            return;
+        }
+
+        var toLand = fighter is { ReachedLand: true } && !ground.Out;
+        if (!toLand && !ground.Shut)
         {
             player.SendText(ground.Out ? Texts.KingdomWar.KingdomOut : Texts.KingdomWar.GateOpened);
             return;
@@ -226,11 +239,16 @@ internal sealed partial class KingdomWarService
             return;
         }
 
-        var start = Ground(file, player.Empire).Entry!;
-        var spot = DungeonManager.Corner(ground.Copy, start.X, start.Y);
-        if (world.Enter(id, ground.Copy, spot, (player.PositionX, player.PositionY)) is not { } place) return;
-        var restart = gameOptions.Value.Restart;
-        place.Restart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds), HereAllowed: false);
+        var map = toLand ? run.Land : ground.Copy;
+        var start = toLand ? Start(file, player.Empire) : Ground(file, player.Empire).Entry!;
+        var spot = DungeonManager.Corner(map, start.X, start.Y);
+        if (world.Enter(id, map, spot, (player.PositionX, player.PositionY)) is not { } place) return;
+        if (!toLand) // on the Holy Land each fall says how he stands up (FellOnLand)
+        {
+            var restart = gameOptions.Value.Restart;
+            place.Restart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds), HereAllowed: false);
+        }
+
         player.EnterCopy(spot.X, spot.Y);
         if (player.WarpTo is null)
         {

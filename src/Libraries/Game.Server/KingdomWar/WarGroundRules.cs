@@ -28,7 +28,7 @@ internal class WarGroundRules(KingdomWarOptions options) : ICopyRules
     {
     }
 
-    public bool MayComeBack(PlayerEntity player) => true;
+    public virtual bool MayComeBack(PlayerEntity player) => true;
 
     public void Acted()
     {

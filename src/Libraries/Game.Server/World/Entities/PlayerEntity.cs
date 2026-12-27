@@ -2830,13 +2830,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (!town && Restart.Here is { } stand) Move(stand.X, stand.Y); // where its place says (the start of a floor), else where it died
         if (!town) SettleDeathLoss();
+        var protect = Restart.Protect ?? (town ? 0 : _protectSeconds);
         Revive(town);
-        if (!town && _protectSeconds > 0)
+        if (protect > 0)
         {
             // up on the spot: the monsters there do not take him for a while (the client shows him faded)
-            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, _protectSeconds, 0, evenIfZero: true);
+            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, protect, 0, evenIfZero: true);
         }
     }
+
+    /// <summary>The seconds of protection a login onto a copy gets; its rules set it (one who had fallen on a war ground)</summary>
+    internal int ProtectAtLogin { get; set; }
 
     private readonly int _protectSeconds;
     private readonly int _entryProtectSeconds;
@@ -2932,7 +2936,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
 
         // the maximum now: the affects the death took are gone already (ClearAffectsOnDeath)
-        (Health, Mana) = !town && Restart.HereFull
+        (Health, Mana) = (town ? Restart.TownFull : Restart.HereFull)
             ? (GetPoint(EPoint.MAX_HP), GetPoint(EPoint.MAX_SP))
             : (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA);
         this.SendPoints();
@@ -4133,7 +4137,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead && !Restart.HereAllowed ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
         (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead
-            ? StandsWhereHeFell && Restart.HereFull
+            ? (StandsWhereHeFell && Restart.HereFull) || Restart.TownFull
                 ? (GetPoint(EPoint.MAX_HP), GetPoint(EPoint.MAX_SP))
                 : (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
             : (Health, Mana));
@@ -5486,7 +5490,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         RestoreLife();
         this.SendPoints();
         var protect = ComeBackFromDeath();
-        if (protect > 0 && CopyPlace is null && !Dead)
+        if (CopyPlace is not null) protect = ProtectAtLogin; // a copy gives none, unless its rules say he stands up
+        ProtectAtLogin = 0;
+        if (protect > 0 && !Dead)
         {
             // just in the game: the monsters do not take him for a while, as after a restart on the spot
             AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, protect, 0, evenIfZero: true);

@@ -5,6 +5,7 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -17,6 +18,32 @@ internal sealed partial class KingdomWarService
 
     /// <summary>A fall on an access ground: his place ends, so he goes to where he came from, and may sign up again while the gate is shut</summary>
     internal void Fell(PlayerEntity player) => (services.GetRequiredService<IWorld>() as World.World)?.RemovePlace(player.Player.Id);
+
+    /// <summary>
+    /// A fall on the Holy Land, counted in the step of the blow that kills. He stands up at his kingdom's start there; at the last fall he goes
+    /// to where he came from, out of this war
+    /// </summary>
+    internal void FellOnLand(PlayerEntity player)
+    {
+        if (Current is not { } run || player.CopyPlace is not { } place) return;
+        if (!run.Fighters.TryGetValue(player.Player.AccountId, out var fighter) || fighter.Character != player.Player.Id) return;
+        var restart = gameOptions.Value.Restart;
+        var (here, town) = (TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
+        if (++fighter.Falls >= Options.Falls)
+        {
+            fighter.HasPlace = false;
+            place.Restart = new RestartRule(here, town, HereAllowed: false);
+            Fell(player);
+            player.SendText(Texts.KingdomWar.OutByFalls, fighter.Falls);
+            return;
+        }
+
+        var start = Start(File!, fighter.Kingdom);
+        var at = DungeonManager.Corner(run.Land, start.X, start.Y);
+        place.Restart = new RestartRule(here, town, Here: at, Town: at, HereFull: Options.StandUpFull, TownFull: Options.StandUpFull,
+            Protect: Options.ProtectSeconds);
+        player.SendText(Texts.KingdomWar.Fallen, Options.Falls - fighter.Falls);
+    }
 
     /// <summary>The key is on the seal: the kingdom moves in <c>GateSeconds</c>, and no more of it is admitted</summary>
     internal void OpenGate(KingdomGround ground)
@@ -56,6 +83,7 @@ internal sealed partial class KingdomWarService
         var late = Time.GetElapsedTime(run.OpenedAt) >= TimeSpan.FromMinutes(Options.AccessMinutes);
         var budget = Quiz.QuizService.MovedPerTick;
         var allOut = run.Pending.Count == 0;
+        var allOpen = run.Pending.Count == 0;
         foreach (var ground in run.Grounds.Values)
         {
             ground.KeepTheKey(world);
@@ -67,10 +95,12 @@ internal sealed partial class KingdomWarService
             }
 
             allOut &= ground.Out;
+            allOpen &= !ground.Shut;
             if (ground.Out || (ground.OpenedAt is { } opened && Time.GetElapsedTime(opened) >= TimeSpan.FromSeconds(Options.GateSeconds)))
                 budget = Leave(world, run, ground, budget);
         }
 
+        if (run.Land.Rules is HolyLandRules land) land.Fighting = allOpen;
         if (allOut) Stop();
     }
 
@@ -96,6 +126,7 @@ internal sealed partial class KingdomWarService
             }
 
             var spot = DungeonManager.Corner(run.Land, start.X, start.Y);
+            fighter.ReachedLand = true;
             if (world.Enter(character, run.Land, spot, place.Exit) is not null) player?.EnterCopy(spot.X, spot.Y);
         }
 

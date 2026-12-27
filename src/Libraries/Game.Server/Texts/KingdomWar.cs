@@ -80,6 +80,12 @@ public static partial class Texts
         public static readonly Text KeyNotYet = new("kingdom-war.key-not-yet",
             "Ainda não podes voltar a apanhar a chave.",
             "You cannot take the key again yet.");
+        public static readonly Text Fallen = new("kingdom-war.fallen",
+            "Caíste. Ainda te podes levantar {0} vez(es) nesta guerra.",
+            "You have fallen. You may stand up {0} more time(s) in this war.");
+        public static readonly Text OutByFalls = new("kingdom-war.out-by-falls",
+            "Caíste {0} vezes: estás fora desta guerra.",
+            "You have fallen {0} times: you are out of this war.");
         public static readonly Text NotHere = new("kingdom-war.not-here",
             "Não podes fazer isso no terreno da guerra.",
             "You cannot do that on the war grounds.");
