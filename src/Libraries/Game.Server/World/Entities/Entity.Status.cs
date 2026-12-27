@@ -112,15 +112,20 @@ public abstract partial class Entity
         return true;
     }
 
-    /// <summary>Stuns for <paramref name="duration"/>; a longer stun already on is kept</summary>
-    internal void StartStun(TimeSpan duration)
+    /// <summary>
+    /// Stuns for <paramref name="duration"/>; a longer stun already on is kept. A monster's stun on a player (<paramref name="by"/>) is followed by a
+    /// rest in which no monster stuns him again, so a pack cannot hold him (our choice)
+    /// </summary>
+    internal void StartStun(TimeSpan duration, IEntity? by = null)
     {
-        if (duration <= _stunLeft || Dead) return;
+        var rester = by is MonsterEntity ? this as PlayerEntity : null;
+        if (duration <= _stunLeft || Dead || rester is { RestsFromMonsterStuns: true }) return;
         duration = StunAllowed(duration);
         if (duration <= _stunLeft) return; // refused (nothing) or cut to less than what is already on: not counted
         StunBegun();
         StatusStarted();
         _stunLeft = duration;
+        rester?.RestFromMonsterStuns(duration, TimeSpan.FromSeconds(((MonsterEntity)by!).StunRestSeconds));
         Stop();
         OnStatusStarted(null, (int)Math.Ceiling(duration.TotalSeconds), stun: true);
         ShowStatus();

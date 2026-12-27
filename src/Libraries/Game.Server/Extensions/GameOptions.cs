@@ -735,6 +735,24 @@ public class BattleOptions
     public int ManaBurnPercent { get; set; } = 100;
 
     /// <summary>
+    /// Percent of the monster table's chances (slow, poison, stun, critical, piercing, SP drain) a monster's plain hit has: at 100 the value of the table is
+    /// the percent of the hits. Our own reading, no public source says how the values count. 0: monsters leave nothing. Between 0 and 1000. Read at start
+    /// </summary>
+    public int MonsterEffectChancePercent { get; set; } = 100;
+
+    /// <summary>
+    /// When a monster drains SP, this percent of the damage of the hit is taken from the player's SP, as the mana burn bonus does. Our own choice, no public
+    /// source. Cannot be negative. Read at start
+    /// </summary>
+    public int MonsterSpDrainPercent { get; set; } = 100;
+
+    /// <summary>
+    /// Seconds after a monster's stun on a player ends in which no monster (its hits or its skills) stuns him again, so a pack cannot hold him for good. Our own
+    /// improvement over the classic game, our choice. 0: off. Between 0 and 60. Read at start
+    /// </summary>
+    public int MonsterStunRestSeconds { get; set; } = 3;
+
+    /// <summary>
     /// Life and spirit steal (the item bonuses) work on one plain hit or shot in this many, each of the two on its own draw; the bonus is the share of the damage taken
     /// (not the chance). 10 is the classic's number; 1 steals on every hit. Read at login. Cannot be under 1
     /// </summary>
@@ -1775,12 +1793,20 @@ public class SpecialItemsOptions
         public IReadOnlyList<SpecialKind> From { get; } = from;
 
         public Dictionary<uint, (int Kind, SpecialItemEffect Effect, int Percent)> Map { get; } = map;
+
+        public bool AsksEmotionMask { get; } =
+            from.Any(k => string.Equals(k.Effect, nameof(SpecialItemEffect.EmotionMask), StringComparison.OrdinalIgnoreCase));
     }
 
     private volatile KindIndex? _index;
 
+    /// <summary>A kind has the effect <see cref="SpecialItemEffect.EmotionMask"/>: only then an emotion asks for the mask</summary>
+    internal bool AsksEmotionMask => Index().AsksEmotionMask;
+
     /// <summary>The kind, the effect and the percent of an item, or null: one lookup, no allocation (the index is built when the list changes)</summary>
-    internal (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item)
+    internal (int Kind, SpecialItemEffect Effect, int Percent)? Find(uint item) => Index().Map.TryGetValue(item, out var found) ? found : null;
+
+    private KindIndex Index()
     {
         var inUse = InUse;
         var cached = _index;
@@ -1796,7 +1822,7 @@ public class SpecialItemsOptions
             _index = cached = new KindIndex(inUse, index);
         }
 
-        return cached.Map.TryGetValue(item, out var found) ? found : null;
+        return cached;
     }
 
     /// <summary>What is wrong with the entries, in words, or null</summary>

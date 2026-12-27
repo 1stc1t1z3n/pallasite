@@ -60,6 +60,17 @@ public class MonsterMagicHitTests
     }
 
     [Fact]
+    public void ABoltWhoseDamageFails_LeavesNoMarkOnTheMonster()
+    {
+        var mob = Mob(EBattleType.MAGIC);
+
+        var hit = () => mob.Attack(Target(v => v.Throws = true));
+
+        hit.Should().Throw<InvalidOperationException>();
+        mob.Bolting.Should().BeFalse("its skills and its poison would count as plain hits");
+    }
+
+    [Fact]
     public void ItDoesDamage_AsTheMeleeHitLessTheDefenceIs()
     {
         var melee = Hit(Mob(EBattleType.MELEE), Target(v => v[EPoint.DEFENCE_GRADE] = 0));
@@ -270,6 +281,7 @@ public class MonsterMagicHitTests
 
         public EDamageType? LastType { get; private set; }
         public int LastSent { get; private set; }
+        public bool Throws { get; set; }
 
         public uint this[EPoint point]
         {
@@ -291,6 +303,7 @@ public class MonsterMagicHitTests
         public override int Damage(IEntity attacker, EDamageType damageType, int damage)
         {
             (LastType, LastSent) = (damageType, damage);
+            if (Throws) throw new InvalidOperationException("the damage fails");
             return base.Damage(attacker, damageType, damage);
         }
 

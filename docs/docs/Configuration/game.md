@@ -157,6 +157,7 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`RankByKill`|none|A negative rank gains 1.4 a kill instead of 0.7|
 |`LeaderBook`|1 to 100, required|Worn by the leader of the party: that many points more of party experience when he shares the kill|
 |`MoveSpeed`|1 to 100, required|That many points of movement speed more, on top of the item's own applies|
+|`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 
@@ -256,6 +257,9 @@ Section: `Game:Battle`
 |`RefusedAttacksToKick`|`int`|`10`|`false`|`20`|normal hits refused as out of reach by more than `AttackAbuseMargin` that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it, and the counter loses a correction's worth every 10 s. Above `0`|
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`ManaBurnPercent`|`int`|`100`|`false`|`50`|the mana burn bonus: when it fires, this percent of the damage of the hit is taken from the SP of a player. Our own choice. Cannot be negative|
+|`MonsterEffectChancePercent`|`int`|`100`|`false`|`50`|percent of the monster table's chances (slow, poison, stun, critical, piercing, SP drain) a monster's plain hit has; at 100 the value of the table is the percent of the hits. Our own choice. 0: none. Between 0 and 1000|
+|`MonsterSpDrainPercent`|`int`|`100`|`false`|`50`|when a monster drains SP, this percent of the damage of the hit is taken from the SP of the player. Our own choice. Cannot be negative|
+|`MonsterStunRestSeconds`|`int`|`3`|`false`|`5`|after a monster's stun on a player ends, the seconds in which no monster (hit or skill) stuns him again, so a pack cannot hold him. Our own improvement, our choice. 0: off. Between 0 and 60|
 |`StealOneIn`|`int`|`10`|`false`|`1`|the life and spirit steal bonuses work on one plain hit or shot in this many, each on its own draw (the classic's number); the value of the bonus is the share of the damage taken, not the chance. 1 steals on every hit. Read at login|
 |`SkillStealChance`|`int`|`80`|`false`|`0`|a skill that gives life or spirit back on a plain hit (Enchanted Blade) works on this percent of the plain hits; its percent of the damage (of the victim's life, for spirit) comes to the player and the victim loses nothing. From 0 to 100. Read at login|
 |`KillRecoverPercent`|`int`|`10`|`false`|`5`|the life and spirit recovery bonuses of a kill: when one fires, this percent of the maximum comes back. Our own choice. Cannot be negative|
