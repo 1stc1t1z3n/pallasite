@@ -5,6 +5,7 @@ using NSubstitute;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Content;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Quest;
 using Pallasite.Game.Quest.Files;
 using Pallasite.Game.Quest.Scripts;
@@ -18,6 +19,9 @@ namespace Game.Tests;
 /// <summary>The quest language (docs/design/quests/quest-language.md): what is read, what is refused and in which words, and what an event asks of the memory</summary>
 public sealed class QuestScriptTests
 {
+    private const string LongText = "\"Abate todos os lobos que vires " + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + Fifty + "e fica aqui..................." + "\"";
+    private const string Fifty = "e depois volta outra vez a falar comigo na praça, ";
+
     private static readonly string Good = """
         // The Captain asks for wolves.
         quest hunt "A Caçada" | "The Hunt"
@@ -82,7 +86,7 @@ public sealed class QuestScriptTests
         quest!.Id.Should().Be("hunt");
         quest.KillIds.Should().Equal(102u, 103u);
         var script = quest.Script!;
-        (script.FromNpc, script.MinLevel).Should().Be((20355u, 5));
+        (script.Names[script.From][0], script.MinLevel).Should().Be((20355u, 5));
         var step = script.Steps.Should().ContainSingle().Subject;
         step.Goals.Should().ContainSingle(g => g.Flag == "wolves" && g.Count == 10 && g.TextKey == "wolves.step");
         script.Pays.Should().ContainSingle().Which.Reward.Items.Should().ContainSingle(i => i.Item == 27001 && i.Count == 2);
@@ -93,12 +97,30 @@ public sealed class QuestScriptTests
     [Theory]
     [InlineData("captain: \"Abate", "captian: \"Abate", "hunt.quest, line 18, column 9: there is no person called 'captian' in this quest. Did you mean 'captain'?")]
     [InlineData("kill 10 wolf", "kill 10 wulf", "hunt.quest, line 23, column 26: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
-    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'raise skill', 'count' and 'talk'.")]
-    [InlineData("kill 10 wolf", "bring 10 wolf", "hunt.quest, line 23, column 18: 'bring' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "slay 10 wolf", "hunt.quest, line 23, column 18: 'slay' is not something a goal can ask. There are 'kill', 'bring', 'buy', 'wear', 'finish duel', 'raise skill', 'count' and 'talk'.")]
+    [InlineData("kill 10 wolf", "wear potoin", "hunt.quest, line 23, column 23: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
+    [InlineData("kill 10 wolf", "bring 10 potoin to captain", "hunt.quest, line 23, column 27: there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
+    [InlineData("kill 10 wolf", "bring 10 potion", "hunt.quest, line 23, column 34: 'to' should stand here.")]
+    [InlineData("kill 10 wolf", "bring 10 potion to smith", "hunt.quest, line 22, column 6: things are brought to 'smith', but the step 'field' has no 'on talk smith': that is also what he says when he takes them.")]
+    [InlineData("    back to captain", "    drop potion from wulf 20% up to 5\n    back to captain", "hunt.quest, line 24, column 22: there is no monster called 'wulf' in this quest. Did you mean 'wolf'?")]
+    [InlineData("    back to captain", "    drop potion from wolf 0% up to 5\n    back to captain", "hunt.quest, line 24, column 27: the chance goes from 1 to 100.")]
+    [InlineData("    back to captain", "    drop potion from wolf 20%\n    back to captain", "hunt.quest, line 24, column 29: the line ends too early: 'up' is missing.")]
+    [InlineData("item 2 potion", "item 2 potion for druid", "hunt.quest, line 36, column 39: there is no class 'druid'. There are warrior, ninja, sura, shaman.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n    to 12: 103\n    above: 101\n}", "hunt.quest, line 8, column 8: the levels must rise: 'to 12' comes after 'to 12'.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n}", "hunt.quest, line 6, column 9: 'wolf' has nothing for the highest levels. End it with 'above: 107', so that no level is left out.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    above: 102\n    to 12: 103\n}", "hunt.quest, line 8, column 5: nothing comes after 'above': it takes every level that is left.")]
+    [InlineData("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102\n    above: 102, 103\n}", "hunt.quest, line 8, column 5: another line begins with 102 too. The first number of each line is what the server remembers, so it must be another one.")]
+    [InlineData("experience 100", "experience 51% of missing", "hunt.quest, line 35, column 21: a part of the missing experience goes from 1 to 50%.")]
+    [InlineData("experience 100", "add 1 to bells", "hunt.quest, line 35, column 30: there is no variable called 'bells' in this quest.")]
+    [InlineData("saved tries number 0 to 9", "server tries = \"Bells\"", "hunt.quest, line 9, column 16: a number of the server is called by lower case letters, digits and '_', 32 at most, and may end in {kingdom}: then each kingdom has its own.")]
+    [InlineData("    level 5\n", "    level 5\n    once\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", "hunt.quest, line 18, column 5: a quest is done 'once' or 'daily', not both.")]
+    [InlineData("kill 10 wolf", "wait 2 hours", "hunt.quest, line 23, column 18: 'wait' is a word of the language that this server does not have yet.")]
+    [InlineData("kill 10 wolf", "kill 10 wolf with party of 1", "hunt.quest, line 23, column 45: the party goes from 2 to 8.")]
+    [InlineData("kill 10 wolf", "finish duel other", "hunt.quest, line 23, column 36: 'account' should stand here.")]
     [InlineData("kill 10 wolf", "kill 0 wolf", "hunt.quest, line 23, column 23: how many goes from 1 to 10000.")]
     [InlineData("if not done {", "fi not done {", "hunt.quest, line 27, column 9: 'fi' is not something an event does. Did you mean 'if'?")]
     [InlineData("\"Abate lobos.\" | \"Slay wolves.\"", "\"Abate lobos.\"", "hunt.quest, line 18, column 18: the English text is missing: \"português\" | \"english\".")]
-    [InlineData("\"Abate lobos.\"", "\"Abate todos os lobos que vires antes que cheguem perto\"", "hunt.quest, line 18, column 18: the Portuguese text is 54 letters long. A line of a talk has room for 50.")]
+    [InlineData("\"Abate lobos.\"", LongText, "hunt.quest, line 18, column 18: the Portuguese text is 611 letters long. A text of a talk has room for 600.")]
     [InlineData("\"Abate lobos.\"", "\"Abate lobos.", "hunt.quest, line 18, column 18: a quote (\") is missing on this line.")]
     [InlineData("\"{left:wolves} left.\"", "\"Some left.\"", "hunt.quest, line 28, column 48: the English text does not have '{left:wolves}', which the Portuguese one has.")]
     [InlineData("captain: wait", "captain: wiat", "hunt.quest, line 41, column 26: there is no text called 'wiat' in this quest. Did you mean 'wait'?")]
@@ -108,10 +130,13 @@ public sealed class QuestScriptTests
     [InlineData("stop\n", "stop\n            captain: wait\n", "hunt.quest, line 30, column 13: nothing here ever happens: the line above ends the event.")]
     [InlineData("back to captain", "back to smith", "hunt.quest, line 22, column 6: the player is sent back to 'smith', but the step 'field' has no 'on talk smith'.")]
     [InlineData("experience 100", "experience lots", "hunt.quest, line 35, column 32: a number should stand here: the experience.")]
-    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang' and 'item'.")]
+    [InlineData("item 2 potion", "sword 2 potion", "hunt.quest, line 36, column 21: 'sword' is not something that can be paid. There are 'experience', 'yang', 'item' and, with them, 'set', 'add', 'notice' and 'go'.")]
     [InlineData("quest hunt", "quest other", "hunt.quest, line 2, column 7: the quest 'other' must be in a file called 'other.quest'.")]
     [InlineData("npc smith", "npc captain", "hunt.quest, line 5, column 5: the name 'captain' is already used on line 4.")]
     [InlineData("npc smith", "npc level", "hunt.quest, line 5, column 5: 'level' is a word of the language. Choose another name.")]
+    [InlineData("npc smith = 20016", "npc smith = 20.016", "hunt.quest, line 5, column 15: a number has no dots: write 35000, not 35.000.")]
+    [InlineData("npc smith", "npc áhyu", "hunt.quest, line 5, column 5: names and words have no accents: 'á' cannot stand here. They have the letters a to z, digits and '_'.")]
+    [InlineData("item potion = 27001", "item potion = by class {\n    warrior 1, path c 2\n}", "hunt.quest, line 8, column 21: there is no path 'c'. There are none, a, b. Did you mean 'a'?")]
     [InlineData("npc smith", "npc Smith", "hunt.quest, line 5, column 5: names and words are written in small letters.")]
     public void AWrongLine_IsSaidInPlainWords_WithItsPlace(string from, string to, string fault)
     {
@@ -130,6 +155,8 @@ public sealed class QuestScriptTests
     [InlineData("if way {", "ask what 'way' is: 'way is bait'.")]
     [InlineData("if tries {", "'tries' is a number: ask something of it, such as 'tries > 0'.")]
     [InlineData("if done {", "'done' is about the goals of a step, and there is no step here.")]
+    [InlineData("if map {", "the line ends too early: 'is' is missing.")]
+    [InlineData("if has 2 potoin {", "there is no item called 'potoin' in this quest. Did you mean 'potion'?")]
     [InlineData("if (level > 5 {", "the line ends too early: ')' is missing.")]
     public void AWrongQuestion_IsSaidInPlainWords(string condition, string fault)
     {
@@ -173,6 +200,171 @@ public sealed class QuestScriptTests
     {
         var at = Good.IndexOf("}\n\nstep", StringComparison.Ordinal);
         Compile(Good[..at] + Good[(at + 1)..]).Faults.Should().Equal("hunt.quest, line 22, column 1: a '}' is missing before this line: the block of line 14 is still open.");
+    }
+
+    /// <summary>A forgotten '}' of an option or an event is the only fault, and it names the block that has none, not the one around it</summary>
+    [Theory]
+    [InlineData("                captain: \"Toma.\" | \"Here.\"\n            }\n", "                captain: \"Toma.\" | \"Here.\"\n", "hunt.quest, line 39, column 13: a '}' is missing before this line: the block of line 33 is still open.")]
+    [InlineData("            stop\n        }\n", "            stop\n", "hunt.quest, line 27, column 21: this '{' is never closed. A '}' is missing.")]
+    [InlineData("                captain: wait\n            }\n", "                captain: wait\n", "hunt.quest, line 40, column 41: this '{' is never closed. A '}' is missing.")]
+    [InlineData("            stop\n        }\n", "            stop\n        }\n        }\n", "hunt.quest, line 46, column 1: there is no block to close here.")]
+    public void ABraceTooFewOrTooMany_IsOneFault(string from, string to, string fault)
+    {
+        Good.Should().Contain(from);
+        Compile(Good.Replace(from, to, StringComparison.Ordinal)).Faults.Should().Equal(fault);
+    }
+
+    /// <summary>The words of a round: the monsters of the level, a number of the server, a notice, a part of the experience</summary>
+    [Fact]
+    public void ADailyRound_IsReadWhole()
+    {
+        var (quest, faults) = Compile(Round("hunt"));
+
+        faults.Should().BeEmpty();
+        var script = quest!.Script!;
+        script.Rest.Should().NotBeNull();
+        quest.Start.Daily.Should().BeTrue();
+        quest.KillIds.Should().BeEquivalentTo([102u, 103u, 101u]);
+        var goal = script.Steps[0].Goals.Single();
+        goal.Wanted(0, 12).Should().Equal(102u, 103u);
+        goal.Wanted(0, 13).Should().Equal(101u);
+        goal.Wanted(102, 99).Should().Equal([102u, 103u], "what was chosen when the round began stays");
+        goal.Wanted(7, 99).Should().Equal([101u], "a round of an older script: his level chooses");
+        var pay = script.Pays.Single();
+        (pay.Reward.PercentOfMissing, pay.Reward.Experience).Should().Be((5, 0u));
+        pay.Adds.Should().Equal(("bell_{kingdom}", 2));
+        pay.Notice.Should().NotBeNull();
+        ScriptTools.Describe(script, pt: false, Substitute.For<IMarkNames>()).Should().Contain("every day").And.Contain("to level 12").And.Contain("5% of the missing experience");
+    }
+
+    [Theory]
+    [InlineData("add 2 to bells", "add 11 to bells", "what is added to a number of the server goes from 1 to 10.")]
+    [InlineData("add 2 to bells", "set bells to 2", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
+    [InlineData("captain: \"Queres já", "add 1 to bells\n        captain: \"Queres já", "a number of the server is only added to, inside 'finish' or 'pay': add 1 to bells.")]
+    [InlineData("Abate lobos.", "Abate {monster:wolf}.", "'wolf' is another monster for each level. Say which with 'if level <= 12 { ... }' and a text for each.")]
+    public void WhatARoundCannotDo_IsSaid(string from, string to, string fault)
+    {
+        var round = Round("hunt");
+        round.Should().Contain(from);
+        Compile(round.Replace(from, to, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith(fault);
+    }
+
+    /// <summary>The limits of a round count what is paid on the way too, and one of two ways to the end</summary>
+    [Theory]
+    [InlineData("finish {\n", "pay early {\nyang 15000\nexperience 5% of missing\n}\nfinish {\nyang 5000\n", null)]
+    [InlineData("finish {\n", "pay early {\nyang 15000\n}\nfinish {\nyang 5001\n", "20001 yang; Game:Quests:Limits:MaxYangDaily is 20000.")]
+    [InlineData("finish {\n", "pay early {\nexperience 6% of missing\n}\nfinish {\n", "11 % of the missing experience; Game:Quests:Limits:MaxExperiencePercentDaily is 10.")]
+    [InlineData("finish {\n", "if level > 50 {\nfinish {\nyang 20000\n}\nstop\n}\nfinish {\nyang 20000\n", null)]
+    public void ARoundOfAScript_IsHeldToTheDailyLimits(string from, string to, string? fault)
+    {
+        var (quest, faults) = Compile(Round("hunt").Replace(from, to, StringComparison.Ordinal));
+        faults.Should().BeEmpty();
+        var report = new ContentReport();
+
+        QuestDefinitionChecks.Check(quest!, null, null, null, new QuestLimits(), new HashSet<uint>(), report);
+
+        if (fault is null) report.Faults.Should().BeEmpty();
+        else report.Faults.Should().ContainSingle().Which.Message.Should().EndWith(fault);
+    }
+
+    /// <summary>What the server saves for a round has names of its own: no variable, goal or payment has them, now or before</summary>
+    [Theory]
+    [InlineData("kind")]
+    [InlineData("day")]
+    public void TheNamesOfARound_AreTheServers(string name)
+    {
+        Compile(Good.Replace("saved tries", "saved " + name, StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith($"'{name}' is a word of the language. Choose another name.", StringComparison.Ordinal));
+        Compile(Good.Replace("goal wolves:", $"goal {name}:", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith($"'{name}' is a word of the language. Choose another name.", StringComparison.Ordinal));
+        Compile(Good.Replace("number 0 to 9", "number 0 to 9 was " + name, StringComparison.Ordinal)).Faults.Should().ContainSingle().Which.Should().EndWith($"'{name}' is a name the server saves for itself, so it is not an old name.");
+    }
+
+    /// <summary>A number of the server belongs to one quest: another that writes it is a fault, unless both say that it is shared</summary>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public void TwoScriptsWithOneNumberOfTheServer_BothSayShared(bool first, bool second, bool wrong)
+    {
+        QuestDefinition Quest(string id, bool shared) => Compile(shared ? Round(id).Replace("_{kingdom}\"", "_{kingdom}\" shared", StringComparison.Ordinal) : Round(id), id + ".quest").Quest!;
+        var report = new ContentReport();
+
+        QuestCheck.ServerFlagClashes([Quest("hunt", first), Quest("patrol", second)], report);
+
+        report.HasErrors.Should().Be(wrong);
+        report.Faults.Should().HaveCount(wrong ? 1 : 0);
+    }
+
+    private static string Round(string id) => Good.Replace("quest hunt", "quest " + id, StringComparison.Ordinal)
+        .Replace("monster wolf = 102, 103", "monster wolf = by level {\n    to 12: 102, 103\n    above: 101\n}\nserver bells = \"bell_{kingdom}\"", StringComparison.Ordinal)
+        .Replace("    level 5\n", "    level 5\n    daily \"Amanhã.\" | \"Tomorrow.\"\n", StringComparison.Ordinal)
+        .Replace("experience 100", "experience 5% of missing\nadd 2 to bells\nnotice \"O sino tocou.\" | \"The bell rang.\"", StringComparison.Ordinal);
+
+    /// <summary>A prize in a step with goals asks whether they are done, or sets the saved name that was asked for: then it is given once</summary>
+    [Fact]
+    public void APrizeThatNothingGuards_IsAWarning()
+    {
+        var unguarded = Good.Replace("if not done {", "if tries is 0 {");
+
+        Compile(unguarded).Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
+        Compile(unguarded.Replace("experience 100", "experience 100\n                            set tries to 1")).Faults.Should().BeEmpty();
+        // asked beside the way to the prize: it guards nothing
+        Compile(Good.Replace("if not done {", "if tries is 0 {").Replace("            stop\n", "").Replace("experience 100", "experience 100\n                            set tries to 1"))
+            .Faults.Should().ContainSingle().Which.Should().Contain("without asking if the goals are done");
+    }
+
+    /// <summary>A yes or no guards a prize that changes it. One that holds already what the prize sets guards nothing. The prize is where the condition is false</summary>
+    [Theory]
+    [InlineData("had", "yes", false)]
+    [InlineData("not had", "yes", true)]
+    [InlineData("had is no", "yes", true)]
+    [InlineData("had is not no", "yes", false)]
+    [InlineData("not (had is no)", "yes", false)]
+    [InlineData("had", "no", true)]
+    [InlineData("not had", "no", false)]
+    public void APrizeThatLeavesItsGuardAsItWas_IsAWarning(string asks, string sets, bool warned) =>
+        Compile(Good.Replace("saved tries", "saved had yes or no\n        saved tries", StringComparison.Ordinal).Replace("if not done {", $"if {asks} {{", StringComparison.Ordinal)
+            .Replace("experience 100", $"experience 100\n                            set had to {sets}", StringComparison.Ordinal)).Faults.Should().HaveCount(warned ? 1 : 0);
+
+    /// <summary>The same inside the condition: 'if had { pay ... set had to yes }' is paid without a guard</summary>
+    [Theory]
+    [InlineData("had", "yes", true)]
+    [InlineData("not had", "no", false)]
+    public void APrizeInsideItsOwnCondition_IsLookedAtTheSame(string asks, string after, bool warned) =>
+        Compile(Good.Replace("saved tries", "saved had yes or no\n        saved tries", StringComparison.Ordinal)
+            .Replace("if not done {", $"if {asks} {{\n                    pay x {{\n                        experience 1\n                        set had to yes\n                    }}", StringComparison.Ordinal)
+            .Replace("experience 100", $"experience 100\n                            set had to {after}", StringComparison.Ordinal)).Faults.Should().HaveCount(warned ? 1 : 0);
+
+    [Fact]
+    public void AMarkInOneLanguageOnly_IsAWarning()
+    {
+        var (quest, faults) = Compile(Good.Replace("\"Abate lobos.\" | \"Slay wolves.\"", "\"Abate {monster:wolf|lobos} *já*.\" | \"Slay them.\"", StringComparison.Ordinal));
+
+        quest.Should().NotBeNull();
+        faults.Should().HaveCount(2).And.OnlyContain(f => f.Contains("(warning) the English text does not have", StringComparison.Ordinal)).And.Contain(f => f.Contains("{monster:wolf}", StringComparison.Ordinal)).And.Contain(f => f.Contains("*strong*", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APersonOfSeveralNumbers_AnItemOfAPath_AndACountOfOne_AreRead()
+    {
+        var (quest, faults) = Compile(Good.Replace("npc captain = 20355", "npc captain = 11000, 11002, 11004", StringComparison.Ordinal)
+            .Replace("item potion = 27001", "item potion = by class {\n    warrior 20\n    ninja 1003, path b 2003\n    sura 20, path a 21, path b 22\n    shaman 7010\n}", StringComparison.Ordinal)
+            .Replace("item 2 potion", "item potion", StringComparison.Ordinal).Replace("Abate lobos.", "Abate lobos, diz o {npc:captain}.", StringComparison.Ordinal).Replace("Slay wolves.", "Slay wolves, says {npc:captain}.", StringComparison.Ordinal));
+
+        faults.Should().BeEmpty();
+        quest!.Script!.Names["captain"].Should().Equal(11000u, 11002u, 11004u);
+        quest.Npcs.Values.Should().Equal([11000u, 11002u, 11004u, 20016u], "the checks of the realm look at every number");
+        quest.Script.Texts.Values.Should().Contain(t => t.Pt == "Abate lobos, diz o {npc:11000}.", "with no word of its own a person has the game's name");
+        quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, i.Count, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should().Equal(
+            (20u, 1, "warrior", ""), (1003u, 1, "ninja", "none,a"), (2003u, 1, "ninja", "b"), (20u, 1, "sura", "none"), (21u, 1, "sura", "a"), (22u, 1, "sura", "b"), (7010u, 1, "shaman", ""));
+    }
+
+    [Fact]
+    public void ThePageForWriters_ListsEveryReservedWord()
+    {
+        var page = File.ReadAllText(Path.Combine(Repository(), "docs", "design", "quests", "writing-quests.md")).ReplaceLineEndings("\n");
+        var listed = page.Split("**Words that cannot be a name**: ")[1].Split('\n')[0].Split('`').Where((_, i) => i % 2 == 1);
+
+        listed.Should().BeEquivalentTo(ScriptCompiler.Reserved);
     }
 
     [Fact]
@@ -344,7 +536,7 @@ public sealed class QuestScriptTests
     public void TheExamplesOfThePageForWriters_AreRightAndInForm()
     {
         var all = Documented();
-        all.Should().HaveCount(3);
+        all.Should().HaveCount(4);
         foreach (var (name, script) in all)
         {
             Compile(script, name).Faults.Should().BeEmpty(name);
@@ -404,6 +596,42 @@ public sealed class QuestScriptTests
         ScriptTools.Describe(script, pt: true, new GameMarkNames(null, null)).Should().StartWith("A Caçada (hunt)\n  Quem: captain (20355), nível 5+\n  field: matar 10 wolf (102)");
     }
 
+    /// <summary>What is brought and what falls are read, told in the summary, and there for the checks of the realm's items</summary>
+    [Fact]
+    public void BringAndDrop_AreReadAndTold()
+    {
+        var script = Good.Replace("goal wolves: kill 10 wolf", "drop claw from wolf 20% up to 5\n    goal wolves: bring 5 claw to captain", StringComparison.Ordinal)
+            .Replace("item potion = 27001", "item potion = 27001\nitem claw = 30028\nitem weapon = by class {\n    warrior 10\n    ninja 11\n    sura 12\n    shaman 13\n}", StringComparison.Ordinal)
+            .Replace("item 2 potion", "item 2 potion for ninja, sura path b\n                    item 1 weapon", StringComparison.Ordinal);
+
+        var (quest, faults) = Compile(script);
+
+        faults.Should().BeEmpty();
+        var step = quest!.Script!.Steps[0];
+        step.Goals.Should().ContainSingle(g => g.Kind == GoalKind.Bring && g.Item == 30028 && g.Count == 5 && g.Npcs[0] == 20355);
+        step.Drops.Should().ContainSingle().Which.Should().BeEquivalentTo(new DropDef([102, 103], 30028, 20, 5));
+        quest.Steps[0].Drops.Should().HaveCount(1, "the server binds what a quest drops, and checks it");
+        quest.Script.Pays.Single().Reward.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should()
+            .Equal((27001u, "ninja,sura", "b"), (10u, "warrior", ""), (11u, "ninja", ""), (12u, "sura", ""), (13u, "shaman", ""));
+        ScriptTools.Describe(quest.Script, pt: false, new GameMarkNames(null, null)).Should().Contain("field: bring 5 claw (30028) to captain (20355)").And.Contain("claw (30028): 20% from wolf (102) or wolf (103)");
+        Compile(script.Replace("    sura 12\n", "", StringComparison.Ordinal)).Faults.Should().Contain(f => f.EndsWith("'weapon' has nothing for sura. Every class must be there.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheOldLinesOfOnePerson_AreJoinedIntoOneText()
+    {
+        const string Old = "step s {\n    on talk a {\n        a: \"Um *dois*\" | \"One *two*\"\n        a: \"*três* {item:x}\" | \"*three* {item:x}\"\n        a: \"quatro.\" |\n            \"four.\"\n        page\n        a: \"Cinco.\" | \"Five.\"\n        // a note\n        a: \"Seis.\" | \"Six.\"\n        a: @seven \"Sete.\" | \"Seven.\"\n        tell \"Oito,\" | \"Eight,\"\n        tell \"nove.\" | \"nine.\"\n    }\n}\n";
+
+        var joined = ScriptTools.Join(Old);
+
+        joined.Should().Be("step s {\n    on talk a {\n        a: \"Um *dois três* {item:x} quatro.\" | \"One *two three* {item:x} four.\"\n        page\n        a: \"Cinco.\" | \"Five.\"\n        // a note\n        a: \"Seis.\" | \"Six.\"\n        a: @seven \"Sete.\" | \"Seven.\"\n        tell \"Oito, nove.\" | \"Eight, nine.\"\n    }\n}\n");
+        ScriptTools.Join(joined!).Should().Be(joined);
+        ScriptTools.Join("step s {\n").Should().BeNull();
+
+        var (pt, en) = ($"\"{new string('x', 80)}\"", $"\"{new string('y', 80)}\"");
+        ScriptTools.Join($"step s {{\n    on talk a {{\n        a: @k {pt} | {en}\n    }}\n}}\n").Should().Contain($"a: @k {pt} |\n            {en}\n", "a long line is broken after its '|', joined or not");
+    }
+
     // ---- the hot path
 
     [Fact]
@@ -424,5 +652,41 @@ public sealed class QuestScriptTests
         kill.Condition(other with { Id = 102, Called = true }).Should().BeFalse();
         quest.State.SetFlag("wolves", 10);
         kill.Condition(other with { Id = 102 }).Should().BeFalse("the goal is reached");
+    }
+
+    [Fact]
+    public void AKillOfAGoalByLevel_AllocatesNothing()
+    {
+        using var world = PartyTakingPartTests.Party();
+        var quest = new ScriptQuest(new QuestState("hunt"), world.Players[0], Compile(Round("hunt")).Quest!.Script!);
+        quest.Init();
+        quest.State.SetName("field");
+        quest.State.SetFlag("kind", 102);
+        var kill = quest.Events.Single(e => e.Kind == QuestEventKind.Kill);
+        var (other, his) = (new QuestEventArgs(QuestEventKind.Kill, 101), new QuestEventArgs(QuestEventKind.Kill, 103));
+        (kill.Condition!(other), kill.Condition(his)).Should().Be((false, true));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++) kill.Condition(i % 2 == 0 ? other : his);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+    }
+
+    [Fact]
+    public void AKillThatCountsForAParty_AllocatesNothing()
+    {
+        using var world = PartyTakingPartTests.Party();
+        foreach (var player in world.Players) player.TookPart();
+        var quest = new ScriptQuest(new QuestState("hunt"), world.Players[0], Compile(Good.Replace("kill 10 wolf", "kill 10000 wolf with party of 2", StringComparison.Ordinal)).Quest!.Script!);
+        quest.Init();
+        quest.State.SetName("field");
+        var kill = quest.Events.Single(e => e.Kind == QuestEventKind.Kill);
+        var wolf = new QuestEventArgs(QuestEventKind.Kill, 102, Victim: world.AnyMonster);
+        for (var i = 0; i < 100; i++) _ = kill.Callback(wolf); // the array is made at the first
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) _ = kill.Callback(wolf);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+
+        quest.State.GetFlag("wolves").Should().Be(1100);
     }
 }

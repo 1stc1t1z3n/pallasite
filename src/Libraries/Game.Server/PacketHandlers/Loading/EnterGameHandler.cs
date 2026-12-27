@@ -58,6 +58,7 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
 
         player.SendInventory();
         player.Skills.Send();
+        (player as PlayerEntity)?.SendComboOff();
         (player as PlayerEntity)?.TakeWarpArrival(); // the quests have asked at the load (ArrivedByWarp); RestoreAffects mounts him
         (player as PlayerEntity)?.RestoreAffects();
         if (ctx.Connection is GameConnection { ReplacedSession: true } game)

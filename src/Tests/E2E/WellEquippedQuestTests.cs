@@ -29,18 +29,13 @@ public sealed class WellEquippedQuestTests
 
     private static long Total(PlayerEntity p) => new[] { 0, 300, 1100, 2600, 5100 }[p.Player.Level - 1] + p.Player.Experience;
 
-    private static TestServer NewServer()
+    private static TestServer NewServer(string? errand = null) => new()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_02.json"))) dir = dir.Parent;
-        var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_02.json"), "content", "quests", "sino_02.json");
-        return new TestServer
-        {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_02.quest.json"] = Newcomer.Shipped("sino_02.quest.json"), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
-            Npcs = [WellEquipped.Store, WellEquipped.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
-            GameSettings = o => o.Quests.RefuseBadTexts = true,
-        };
-    }
+        QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.quest"] = Newcomer.Shipped("sino_02.quest"), ["shipped/sino_01.quest"] = Newcomer.Shipped("sino_01.quest") }
+            .Concat(errand is null ? [] : [KeyValuePair.Create("two_potions.quest", errand)]).ToDictionary(),
+        Npcs = [WellEquipped.Store, WellEquipped.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
+        GameSettings = o => o.Quests.RefuseBadTexts = true,
+    };
 
     /// <summary>
     /// The button of a person's menu is pressed by its text, not by its place: the click events of a shop are process-wide and every test server alive in the process
@@ -178,20 +173,20 @@ public sealed class WellEquippedQuestTests
         (await TalkAsync(s, s.Armor, "Test Helmet " + Helmet, ct)).Text.Should().Contain("Test Helmet " + Helmet);
         await s.Bot.ContinueQuestAsync(ct);
         var helmet = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Helmet, Timeout, ct);
-        s.Quest.State.GetFlag("elmo_reposto").Should().Be(1);
+        s.Quest.State.GetFlag("replaced").Should().Be(1);
         await server.OnTheTickAsync(async () => await s.Player.TakeItemAsync(s.Player.Inventory.Items.Single(i => i.ItemId == Helmet), 1));
-        (await TalkAsync(s, s.Armor, "Compra outro", ct)).Text.Should().Contain("Compra outro");
+        (await TalkAsync(s, s.Armor, "Compra um igual", ct)).Text.Should().Contain("Compra um igual");
         await s.Bot.ContinueQuestAsync(ct);
         s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == Helmet);
         helmet.Should().NotBeNull();
     }
 
-    /// <summary>A player saved by the class that was here before the file: every state it wrote plays on, with the same flags and lines</summary>
+    /// <summary>A player saved by the JSON file that was here before the script: every state it wrote plays on after a login, with the same lines</summary>
     [Theory]
     [InlineData("buy", 0, false, "Poção Vermelha", "buy")]
     [InlineData("helmet", 0, false, "Test Helmet", "equip")]
     [InlineData("equip", 0, false, "Test Helmet", "equip")]
-    [InlineData("equip", 1, false, "Compra outro", "equip")]
+    [InlineData("equip", 1, false, "Compra um igual", "equip")]
     [InlineData("equip", 0, true, "inventário", "equip")]
     [InlineData("report", 0, false, "Assenta-te bem", "done")]
     public async Task ASavedState_PlaysOnFromWhereTheClassLeftItAsync(string saved, int again, bool holds, string said, string after)
@@ -199,14 +194,18 @@ public sealed class WellEquippedQuestTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
-        await using var _ = s.Bot;
+        var before = await EnterAsync(server, "Gravado", finishedM1: true, ct);
         await server.OnTheTickAsync(() =>
         {
-            s.Quest.State.SetName(saved);
-            if (again != 0) s.Quest.State.SetFlag("elmo_reposto", again);
+            before.Quest.State.SetName(saved);
+            if (again != 0) before.Quest.State.SetFlag("elmo_reposto", again); // the name it had in the file
         });
-        if (holds) await server.GiveItemAsync(s.Player, Helmet);
+        if (holds) await server.GiveItemAsync(before.Player, Helmet);
+        await before.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Gravado") is null), "the logout", ct);
+        var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
+        await using var _ = s.Bot;
+        s.Quest.Should().NotBeSameAs(before.Quest);
 
         if (saved == "buy")
         {
@@ -225,7 +224,116 @@ public sealed class WellEquippedQuestTests
 
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
-        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("elmo_reposto").Should().Be(1, "the second helmet is the last");
+        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("replaced").Should().Be(1, "the second helmet is the last");
+    }
+
+    /// <summary>The server stopped after the helmet was paid and before the step moved: it is not given again, and the quest goes on</summary>
+    [Fact]
+    public async Task AStopAfterTheHelmetWasPaid_GivesNoSecondOne_AndGoesOnAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var before = await EnterAsync(server, "Parado", finishedM1: true, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            before.Quest.State.SetName("helmet");
+            before.Quest.State.SetFlag("paid_first_helmet", 1);
+        });
+        await server.GiveItemAsync(before.Player, Helmet);
+        var s = await AgainAsync(server, before, "Parado", ct);
+        await using var _ = s.Bot;
+
+        await TalkAsync(s, s.Armor, "Test Helmet", ct);
+        await s.Bot.ContinueQuestAsync(ct);
+
+        s.Quest.State.Name.Should().Be("equip");
+        s.Player.Inventory.Items.Count(i => i.ItemId == Helmet).Should().Be(1, "it was paid before the stop");
+    }
+
+    /// <summary>He saved with the helmet on, in the step that asks for it: the goal is met at once when he comes back</summary>
+    [Fact]
+    public async Task AHelmetThatWasPutOnBefore_CountsAtTheLoginAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var before = await EnterAsync(server, "Vestido", finishedM1: true, ct);
+        await server.GiveItemAsync(before.Player, Helmet);
+        var helmet = await before.Bot.WaitForAsync<SetItem>(i => i.ItemId == Helmet, Timeout, ct);
+        await before.Bot.SendAsync(new ItemUse { Window = helmet.Window, Position = helmet.Position }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(before.Player.Inventory.EquipmentWindow.Head?.ItemId == Helmet), "the helmet is on", ct);
+        await server.OnTheTickAsync(() => before.Quest.State.SetName("equip"));
+
+        var s = await AgainAsync(server, before, "Vestido", ct);
+        await using var _ = s.Bot;
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "report"), "what he wears counts", ct);
+    }
+
+    private static async Task<Scene> AgainAsync(TestServer server, Scene before, string name, CancellationToken ct)
+    {
+        await before.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer(name) is null), "the logout", ct);
+        return await EnterAsync(server, name, finishedM1: true, ct);
+    }
+
+    /// <summary>A goal of two potions counts each purchase, also after one was sold back</summary>
+    [Fact]
+    public async Task AGoalOfTwo_CountsEachPurchase_AlsoAfterASaleAsync()
+    {
+        const string Errand = """
+            // Two potions for the road.
+            quest two_potions "Duas Poções" | "Two Potions"
+
+            npc armor = 9002
+            item red_potion = 27001
+
+            start {
+                from armor
+                offer {
+                    armor: "Compra 2 poções." | "Buy 2 potions."
+                }
+            }
+
+            step shopping {
+                goal potions: buy 2 red_potion "Poções" | "Potions"
+                back to armor "Voltar" | "Go back"
+
+                on talk armor {
+                    if not done {
+                        armor: "Falta {left:potions}." | "{left:potions} to go."
+                        stop
+                    }
+                    finish {
+                        yang 10
+                    }
+                }
+            }
+            """;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer(Errand.ReplaceLineEndings("\n"));
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "Comprador", finishedM1: false, ct);
+        await using var _ = s.Bot;
+        var quest = s.Player.QuestOf("two_potions");
+        await server.OnTheTickAsync(() =>
+        {
+            quest.State.SetName("shopping");
+            s.Player.SetPoint(EPoint.GOLD, 500);
+        });
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Store.Vid }, ct);
+        var offer = (await s.Bot.WaitForAsync<ShopOpen>(o => o.Vid == s.Store.Vid, Timeout, ct)).Items.Single(i => i.ItemId == Newcomer.RedPotion);
+
+        await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
+        var potion = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion, Timeout, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("potions") == 1), "the first", ct);
+        await s.Bot.SendAsync(new ShopSell { Position = (byte)potion.Position, Count = 1 }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(!s.Player.Inventory.Items.Any(i => i.ItemId == Newcomer.RedPotion)), "it is sold", ct);
+        quest.State.GetFlag("potions").Should().Be(1, "a sale takes nothing back");
+        await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("potions") == 2), "the second", ct);
     }
 
     [Fact]

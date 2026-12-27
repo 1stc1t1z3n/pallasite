@@ -9,7 +9,11 @@ internal delegate int ScriptValue(ScriptQuest quest, ScriptRun? run);
 internal sealed record ScriptText(string Key, ScriptArg[] Args, ScriptText[]? ByClass = null);
 
 /// <summary>What stands in a place of a text: a number, or another text</summary>
-internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text);
+internal sealed record ScriptArg(ScriptValue? Number, ScriptText? Text)
+{
+    /// <summary>The name of an item that is another one for each class and path: four times <c>none, a, b</c></summary>
+    public uint[]? Item { get; init; }
+}
 
 /// <summary>What an event does, one line of the script each</summary>
 internal abstract record Act(int Line);
@@ -22,7 +26,11 @@ internal sealed record StopAct(int Line) : Act(Line);
 
 internal sealed record AgainAct(int Line) : Act(Line);
 
-internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else) : Act(Line);
+internal sealed record IfAct(int Line, ScriptValue When, Act[] Then, Act[] Else) : Act(Line)
+{
+    /// <summary>The saved names its condition asks and what each holds when it is true (yes 1, no 0, else -1), for the checks of the compiler</summary>
+    public (string Name, int Holds)[] Asks { get; init; } = [];
+}
 
 internal sealed record ChooseAct(int Line, ScriptOption[] Options) : Act(Line);
 
@@ -41,18 +49,54 @@ internal sealed record SetPathAct(int Line, byte Path, Act[]? Otherwise) : Act(L
 /// <c>finish</c> (<paramref name="Mark"/> null) and <c>pay</c>: what is given and what is saved with it, in one write unit. <paramref name="Go"/> is the step a
 /// <c>pay</c> goes to, or -1
 /// </summary>
-internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line);
+internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[] Sets, int Go, Act[]? Otherwise) : Act(Line)
+{
+    /// <summary>What is added to the numbers of the server, in the unit of the payment</summary>
+    public (string Number, int By)[] Adds { get; init; } = [];
 
-internal enum GoalKind { Kill, Talk, RaiseSkill, Count }
+    /// <summary>What the players of the map read when it was paid, each in his language</summary>
+    public ScriptText? Notice { get; init; }
+}
 
-internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint Npc, string TextKey);
+internal enum GoalKind { Kill, Talk, RaiseSkill, Count, Bring, Buy, Wear, Duel }
+
+/// <param name="Flag">The saved name that counts it, or null for a talk</param>
+/// <param name="Npcs">Whom to talk to (one person, who may have several numbers), or whom to bring the <paramref name="Item"/> to</param>
+internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[] Monsters, uint[] Npcs, string TextKey, uint Item = 0)
+{
+    /// <summary>What is to be worn: one number, or one for each class and path (<see cref="ScriptArg.Item"/>)</summary>
+    public uint[] Worn { get; init; } = [];
+
+    /// <summary>For a hunt whose monsters the level chooses: the entries, rising, the last with a <c>Max</c> of 0. The first monster of each is no other entry's</summary>
+    public (int Max, uint[] Monsters)[] Levels { get; init; } = [];
+
+    /// <summary>The monsters that count for a player whose entry was saved as <paramref name="kind"/>; by his level when that is none of them. It allocates nothing</summary>
+    public uint[] Wanted(int kind, int level)
+    {
+        if (Levels.Length == 0) return Monsters;
+        foreach (var entry in Levels) if (entry.Monsters[0] == (uint)kind) return entry.Monsters;
+        foreach (var entry in Levels) if (entry.Max == 0 || level <= entry.Max) return entry.Monsters;
+        return [];
+    }
+
+    /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
+    public int Party { get; init; }
+
+    /// <summary>For a duel: the lowest level of the other one, and whether he must be of another account</summary>
+    public int OtherLevel { get; init; }
+
+    public bool OtherAccount { get; init; }
+}
 
 internal sealed class ScriptStep
 {
     public required string Name { get; init; }
     public required int Index { get; init; }
     public List<ScriptGoal> Goals { get; } = [];
-    public uint BackNpc { get; set; }
+
+    /// <summary>What falls for this player only, while he is in the step</summary>
+    public List<DropDef> Drops { get; } = [];
+
     public string? BackKey { get; set; }
     public string? BackName { get; set; }
 
@@ -69,6 +113,10 @@ internal sealed class ScriptStep
 /// <summary>A saved variable, for the texts and the checks</summary>
 internal sealed record ScriptVariable(string Name, int Min, int Max, IReadOnlyDictionary<string, int>? Words);
 
+/// <summary>A number of the whole server, or of a kingdom when its name ends in <c>{kingdom}</c> (<see cref="ServerFlags"/>)</summary>
+/// <param name="Shared">Another quest may add to it too, when both say so</param>
+internal sealed record ScriptServerNumber(string Number, bool Shared);
+
 /// <summary>A quest compiled from <c>&lt;id&gt;.quest</c>: made once at the start, shared by every player, never changed</summary>
 internal sealed class ScriptDefinition
 {
@@ -76,7 +124,6 @@ internal sealed class ScriptDefinition
     public required TextPair Title { get; init; }
     public required IReadOnlyDictionary<string, uint[]> Names { get; init; }
     public required string From { get; init; }
-    public required uint FromNpc { get; init; }
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }
@@ -87,11 +134,21 @@ internal sealed class ScriptDefinition
 
     /// <summary>The other quests that the start asks about, in <c>after</c> and in its <c>if</c></summary>
     public required string[] Reads { get; init; }
+
+    /// <summary>The maps that a condition names: the check says when the realm has none of that name</summary>
+    public required string[] Maps { get; init; }
     public required Act[] Offer { get; init; }
     public required Act[]? Accepted { get; init; }
     public required ScriptText? Accept { get; init; }
     public required ScriptText? Refuse { get; init; }
     public required ScriptText? Refused { get; init; }
+
+    /// <summary>What a daily quest answers when it was done today; null: the quest is done once</summary>
+    public required ScriptText? Rest { get; init; }
+
+    /// <summary>By their names in the script</summary>
+    public required IReadOnlyDictionary<string, ScriptServerNumber> ServerNumbers { get; init; }
+
     public required ScriptText? Full { get; init; }
     public required ScriptText? Busy { get; init; }
     public required ScriptStep[] Steps { get; init; }

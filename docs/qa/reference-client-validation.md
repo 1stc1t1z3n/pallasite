@@ -12,6 +12,7 @@ now live in [classic-parity.md](classic-parity.md).
 | AttackBroadcast GC 0xDC | the original client does not know this header | open (S0-02, S2-36); see the option below |
 | HackCheck CG 0x69 | a text of 256 bytes; we declare 255 | open (S0-02) |
 | Encryption | whether the client starts a key exchange of its own | open (S0-02; see ADR-002 and ADR-005) |
+| SetItem / UpdateItem sockets of jewellery | socket 0 = places filled, 1 = places open, 2 = seconds left of the newest ore (`docs/design/ore-in-jewellery.md`) | open |
 
 ### AttackBroadcast until the capture (built, S2-36)
 

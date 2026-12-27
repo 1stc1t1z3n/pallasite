@@ -23,6 +23,7 @@ using Pallasite.Core.Utils;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
 using Pallasite.Extensions;
+using Pallasite.Game.Alchemist;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
@@ -276,6 +277,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         [EPoint.MALL_EXP_BONUS]           = EApplyType.MALL_EXP_BONUS,
         [EPoint.MALL_ITEM_BONUS]          = EApplyType.MALL_ITEM_BONUS,
         [EPoint.MALL_GOLD_BONUS]          = EApplyType.MALL_GOLD_BONUS,
+        [EPoint.ENERGY]                   = EApplyType.ENERGY,
     };
 
     // Bonuses of the worn items (proto applies + the item's own bonuses), by EApplyType. Rebuilt from the
@@ -654,6 +656,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         Array.Clear(_equipmentBonus);
         _maxDirty = true;
+        // the energy crystal (docs/design/alchemist.md): the share of the sum of each kind over the pieces, worked out here and never on a hit
+        var energy = GetAffectBonus(EApplyType.ENERGY);
+        Span<int> energySums = stackalloc int[energy == 0 ? 0 : _equipmentBonus.Length];
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
         {
             var item = Inventory.EquipmentWindow.GetItem(slot);
@@ -666,6 +671,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             }
 
             AddApplies(proto);
+            AddOreBonus(item, proto);
             if (MetinStones.TakesStones(proto))
             {
                 foreach (var socket in item.Sockets)
@@ -678,6 +684,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             {
                 _equipmentBonus[bonus.Type] += bonus.Value;
             }
+
+            if (energy != 0 && AlchemistRules.Feeds(slot)) AlchemistRules.AddNormalBonuses(item, energySums);
+        }
+
+        for (var type = 0; type < energySums.Length; type++)
+        {
+            _equipmentBonus[type] += AlchemistRules.Share(energySums[type], energy);
         }
 
         AddCostumeAttrBonus(_equipmentBonus[(byte)EApplyType.COSTUME_ATTR_BONUS]);
@@ -1156,13 +1169,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return LeftTheGame || _questTimers is null ? NoTimer.Instance : _questTimers.Start(delay, work, this);
     }
 
-    /// <summary>The experience missing for the next level (0 at the last one): what a quest that pays a part of it counts on</summary>
-    internal uint ExperienceMissing()
+    /// <summary>The experience missing for the next level (0 at the last one)</summary>
+    private uint ExperienceMissing()
     {
+        if (AtLastLevel) return 0; // its row of the table may hold a number
         var needed = _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL));
         var have = (uint)GetPoint(EPoint.EXPERIENCE);
         return needed > have ? needed - have : 0;
     }
+
+    /// <summary>What a quest pays that gives <paramref name="percent"/> of the missing experience: never above <c>Game:Quests:Limits:MaxExperience</c></summary>
+    internal uint ExperiencePart(int percent) => (uint)Math.Min(ExperienceMissing() * (ulong)percent / 100, _questOptions.Limits.MaxExperience);
 
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;
@@ -1740,6 +1757,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             CopyPlace = null;
         }
 
+        LetKeysFall(); // any way out of where he stands: before the warp's save
         _logger.LogInformation("Warp!");
         ClearFlyTargets();
         var packet = new Warp
@@ -3150,7 +3168,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
             TickWornTime();
+            TickOreClocks();
             RefreshLovers();
+            TellTheHeart();
+            TellTheFeather();
             TickQuestArrows();
         }
 
@@ -3276,7 +3297,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// </para>
     /// </summary>
     internal bool IsHeld(ItemInstance item) =>
-        IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
+        IsKey(item) || IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
         (Inventory is Inventory bag && bag.IsBusy(item));
 
     internal Inventory Bag => (Inventory)Inventory;
@@ -3726,6 +3747,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
     {
+        CountOreSlot(args.Slot, args.ItemInstance);
         RecalculateEquipmentBonus();
         switch (args.Slot)
         {
@@ -3877,6 +3899,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 Skills.Save();
                 SaveAffects();
                 SaveWornTimes();
+                BookOreClocks();
                 SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);
@@ -4245,7 +4268,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Queues the row of an item (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItem(ItemInstance item)
     {
-        if (!_deadLettered) _writeBehind?.SaveItem(item, _session);
+        if (!_deadLettered && KeyRunOf(item) is null) _writeBehind?.SaveItem(item, _session);
     }
 
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
@@ -4335,7 +4358,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>Queues the delete of the item's row in the bag (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItemDelete(ItemInstance item)
     {
-        if (!_deadLettered) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
+        if (!_deadLettered && !item.IsKey && KeyRunOf(item) is null) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
     }
 
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
@@ -4370,6 +4393,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         ArgumentNullException.ThrowIfNull(item);
         if (RefuseInMatch() || RefuseHidden()) return;
+        if (KeyRunOf(item) is { } run)
+        {
+            if (count <= item.Count && TryTakeDrop()) run.DropKey(this, item);
+            return;
+        }
+
         using var move = MoveScope.Begin(MoveReason.Dropped);
         if (count > item.Count)
         {
@@ -4534,6 +4563,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (this.DistanceTo(groundItem) > PICKUP_MAX_DISTANCE)
         {
+            return;
+        }
+
+        if (groundItem is GroundItem { KeyOf: { } keys } key)
+        {
+            keys.PickKey(this, key);
             return;
         }
 
@@ -4938,6 +4973,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     public async Task<bool> DestroyItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsKey(item)) return false; // a key of a dungeon is not destroyed by hand
         using var move = MoveScope.BeginIfNone(MoveReason.Destroyed);
         Bag.Mark(item);
         try
@@ -5067,6 +5103,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         try
         {
             await SetItemAtAsync(item, window, position);
+            if (position >= Inventory.Size && from < Inventory.Size) ShowAmulet(item); // only the handlers put items on: never at login
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -5333,6 +5370,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         switch (applyOn)
         {
+            case EApplyType.ENERGY: // the worn bonuses are worked out again, with its share or without it
+                RecalculateEquipmentBonus();
+                this.SendPoints();
+                return true;
             case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE or EApplyType.MALL_DEF_BONUS:
                 CalculateDefence();
                 break;

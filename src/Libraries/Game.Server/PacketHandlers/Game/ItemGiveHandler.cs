@@ -55,11 +55,25 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
 
         // GetItem only looks in the player's own windows, at that slot; the count must be one he has
         var item = player.GetItem(ctx.Packet.Window, ctx.Packet.Position);
+        // a key of a dungeon is held for everything but this: dragged onto an object of its copy
+        if (item is not null && ctx.Packet.Count == item.Count && player is PlayerEntity holder && holder.KeyRunOf(item) is { } run)
+        {
+            if (entity is MonsterEntity target) run.GiveKey(holder, target, item);
+            return Task.CompletedTask;
+        }
+
         if (item is null || ctx.Packet.Count == 0 || ctx.Packet.Count > item.Count ||
             (player is PlayerEntity timed && timed.IsHeld(item))) // expired (F2-05) or in the sash window (F2-04)
         {
             _logger.LogDebug("Ignore item give from {Window}:{Position} x{Count}", ctx.Packet.Window,
                 ctx.Packet.Position, ctx.Packet.Count);
+            return Task.CompletedTask;
+        }
+
+        // The smith of a rest floor comes before what his vnum is in town: there a try is not counted
+        if (player is PlayerEntity { Map: World.Map { Rules: Dungeons.DungeonRun inside } } pupil && inside.SmithAt(entity) is { } here)
+        {
+            pupil.Refinement.OpenAtSmith(pupil, here, item);
             return Task.CompletedTask;
         }
 
@@ -87,6 +101,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         }
 
         _logger.LogInformation("Item give to {Entity}", entity);
+        if (player is PlayerEntity giver) giver.GivingTo = entity.Vid;
         // Not awaited, like ClickNpcHandler: the quest may answer with a dialog
         GameEventManager.RunWithoutWaiting(
             _events.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);

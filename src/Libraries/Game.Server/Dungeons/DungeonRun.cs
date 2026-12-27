@@ -11,7 +11,7 @@ namespace Pallasite.Game.Dungeons;
 /// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
 /// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
 /// </summary>
-internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null) : ICopyRules, IHealthWatch
+internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null) : ICopyRules, IHealthWatch
 {
     /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
     internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
@@ -49,7 +49,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         public int Alive;
         public ServerTimestamp Since;
         public int Wait;
+        public int Held; // times in a row it waited because somebody stood on its point
     }
+
+    /// <summary>How near its point (units of the game, each way) somebody must stand for a line not to come back yet, and how many times it waits for him</summary>
+    private const int ComeBackClearance = 500, ComeBackWaits = 3;
 
     private Line[] _lines = []; // by the index of the spawn line; empty when no line of the phase comes back
     private ServerTimestamp _now = start, _lastLinesLook = start;
@@ -116,6 +120,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
+        CountForKeys(monster);
         if (monster.Line > 0 && --_lines[monster.Line - 1].Alive == 0)
             (_lines[monster.Line - 1].Since, _lines[monster.Line - 1].Wait) = (_now, File.PhaseList[Phase].Spawn![monster.Line - 1].BackAfterSeconds!.Value);
         if (_first.Remove(monster) && _true is { } real && real.Monster != monster) _falseFell = true; // only noted: Step says it
@@ -125,13 +130,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     /// <summary>
     /// A death is counted and the place decides how the dead restart (<see cref="Place.Restart"/>, read right after by <c>Die</c>): the
-    /// server's waits, on the start of the floor, and "here" refused when no death is left
+    /// server's waits, on the start of the floor (with <c>riseOnTheSpot</c>, where he fell), and "here" refused when no death is left
     /// </summary>
     public void PlayerDied(PlayerEntity player)
     {
         _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
         var outOfDeaths = OutOfDeaths(player.Player.Id);
-        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = DungeonManager.Spread(Copy, _floor, place.Slot) };
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = File.RiseOnTheSpot ? null : DungeonManager.Spread(Copy, _floor, place.Slot) };
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
         else if (File.Deaths > 0) player.SendText(Texts.Dungeons.DeathsLeft, File.Deaths - DeathsOf(player.Player.Id));
     }
@@ -292,6 +297,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private bool End()
     {
+        EndKeys();
+        EndSmith();
         Copy.Closing = true;
         return true;
     }
@@ -307,7 +314,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 if ((Copy.PlaceCount > 0 && Copy.PlayerCount >= Copy.PlaceCount) || ctx.ElapsedSince(Start) >= GatherTime) Begin(0, ctx);
                 break;
             case Stage.Resting:
-                if (ctx.ElapsedSince(_since) >= TimeSpan.FromSeconds(phases[Phase].RestSeconds)) Begin(Phase + 1, ctx);
+                if (phases[Phase].GoOn is { } goOn) StepRest(goOn, ctx);
+                else if (ctx.ElapsedSince(_since) >= TimeSpan.FromSeconds(phases[Phase].RestSeconds)) Begin(Phase + 1, ctx);
                 break;
             case Stage.Fighting:
                 var phase = phases[Phase];
@@ -364,6 +372,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
         PhaseEnd.EndKind.Kills => _kills >= _target,
         PhaseEnd.EndKind.True => _true is { } real && !_alive.Contains(real.Monster),
+        PhaseEnd.EndKind.Used => _used,
         _ => false,
     };
 
@@ -372,6 +381,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         ClosePhase();
         _since = ctx.Timestamp;
         LogTrueOne();
+        EndKeys();
         TakeAway(); // what the waves left does not walk into the next phase
         if (Phase + 1 >= File.PhaseList.Count)
         {
@@ -390,6 +400,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private void Lose()
     {
         _lost = true;
+        EndKeys();
         LogTrueOne();
         if (File.SayLost is { } line) Announce(line);
         else Tell(Texts.Dungeons.PhaseLost);
@@ -426,17 +437,37 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         Log?.LogInformation("Dungeon {Id}: copy {Number}, phase {Phase}: the true one was at place {Place} ({X}, {Y})", File.Id, Copy.Number, Phase + 1, real.Place + 1, at.X, at.Y);
     }
 
-    /// <summary>Once a second: a line whose time is over is put again where it was. No free ground: it waits 5 seconds more</summary>
+    /// <summary>
+    /// Once a second: a line whose time is over is put again where it was. It waits 5 seconds more when it does not fit in the limit at once, when
+    /// there is no free ground, and, up to <see cref="ComeBackWaits"/> times, when somebody stands there
+    /// </summary>
     private void ComeBack(DungeonPhase phase, TickContext ctx)
     {
         _lastLinesLook = ctx.Timestamp;
         for (var n = 0; n < _lines.Length; n++)
         {
             if (_lines[n].Wait == 0 || ctx.ElapsedSince(_lines[n].Since) < TimeSpan.FromSeconds(_lines[n].Wait)) continue;
-            PutLine(phase.Spawn![n], n, first: false, ofSpawn: true);
-            if (_lines[n].Alive > 0) _lines[n].Wait = 0;
+            var line = phase.Spawn![n];
+            if (_alive.Count + SizeOf(world, line) <= MostAtOnce) // what a boss called takes room too
+            {
+                if (_lines[n].Held < ComeBackWaits && SomebodyNear(line)) _lines[n].Held++;
+                else PutLine(line, n, first: false, ofSpawn: true);
+            }
+
+            if (_lines[n].Alive > 0) (_lines[n].Wait, _lines[n].Held) = (0, 0);
             else (_lines[n].Since, _lines[n].Wait) = (ctx.Timestamp, 5);
         }
+    }
+
+    private bool SomebodyNear(PhaseSpawn line)
+    {
+        var (x, y) = DungeonManager.Corner(Copy, line.X, line.Y);
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity { Dead: false } p && Math.Abs(p.PositionX - x) <= ComeBackClearance && Math.Abs(p.PositionY - y) <= ComeBackClearance) return true;
+        }
+
+        return false;
     }
 
     private int _party = 1; // the members in the copy when this floor began (at least 1)
@@ -467,19 +498,27 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
         _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
-        _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
+        _target = phase.GoOn is null && phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
         var newFloor = floor != _floor;
         if (newFloor) GoTo(floor, DungeonManager.LookOf(Copy, phase, floor), announce: index > 0); // the same floor: nobody is moved, nobody stands up
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
+        if (phase.GoOn is { } rest)
+        {
+            _lines = [];
+            BeginRest(rest, phase);
+            return;
+        }
+
         if (phase.LimitSeconds is { } limit)
         {
             Tell(Texts.Dungeons.PhaseClock, (limit + 59) / 60);
             while (_mark < LeftMarks.Length && LeftMarks[_mark] >= limit) _mark++; // only those that fit
         }
 
+        BeginKeys(phase);
         var start = phase.AtStart();
         _lines = start.Any(s => s.BackAfterSeconds is not null) ? new Line[start.Count] : [];
         Put(start, first: true);

@@ -222,7 +222,7 @@ internal sealed class PrivateShop
         // the bundle: one that is not for sale in this shop; used up in the same write unit as the opening, and only now that nothing refused it
         if (options.RequiredItem != 0)
         {
-            var bundle = owner.Inventory.Items.FirstOrDefault(i => i.ItemId == options.RequiredItem && i.Count > 0 && !owner.IsHeld(i) &&
+            var bundle = owner.Inventory.Items.OfNumber(options.RequiredItem).FirstOrDefault(i => i.Count > 0 && !owner.IsHeld(i) &&
                                                                     slots.All(s => !ReferenceEquals(s.Item, i)));
             if (bundle is null)
             {

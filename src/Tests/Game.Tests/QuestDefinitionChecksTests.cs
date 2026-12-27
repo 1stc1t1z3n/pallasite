@@ -51,6 +51,72 @@ public sealed class QuestDefinitionChecksTests
         Check(Definition("\"yang\": 10", drops), items, ordinary: new HashSet<uint> { 27001 }).Faults.Should().BeEmpty();
     }
 
+    /// <summary>A reward has a limit for the part of the experience, and a daily quest lower ones for the yang and for that part</summary>
+    [Theory]
+    [InlineData("\"yang\": 20000", true, null)]
+    [InlineData("\"yang\": 20001", true, "20001 yang; Game:Quests:Limits:MaxYangDaily is 20000")]
+    [InlineData("\"yang\": 20001", false, null)]
+    [InlineData("\"xp\": { \"percentOfMissing\": 10 }", true, null)]
+    [InlineData("\"xp\": { \"percentOfMissing\": 11 }", true, "11 % of the missing experience; Game:Quests:Limits:MaxExperiencePercentDaily is 10")]
+    [InlineData("\"xp\": { \"percentOfMissing\": 50 }", false, null)]
+    public void ADailyQuest_HasLowerLimits(string reward, bool daily, string? fault)
+    {
+        var json = Definition(reward);
+        if (daily) json = json.Replace("\"start\": {", "\"start\": { \"repeat\": \"daily\", \"rest\": \"t\",", StringComparison.Ordinal);
+
+        var faults = Check(json, new Items()).Faults;
+
+        if (fault is null) faults.Should().BeEmpty();
+        else faults.Should().ContainSingle(f => f.Severity == ContentFault.Error).Which.Message.Should().Contain(fault);
+    }
+
+    [Fact]
+    public void ThePartOfTheExperience_IsHeldToItsOption() =>
+        Check(Definition("\"xp\": { \"percentOfMissing\": 31 }"), new Items(), new QuestLimits { MaxExperiencePercent = 30 }).Faults.Should().ContainSingle().Which.Message.Should().Contain("MaxExperiencePercent is 30");
+
+    /// <summary>Above 25 % (a setting) a drop needs a hand-over of its step that asks for it: that is what ends it</summary>
+    [Theory]
+    [InlineData(25, false, 25, true)]
+    [InlineData(26, false, 25, false)]
+    [InlineData(100, true, 25, true)]
+    [InlineData(100, false, 100, true)]
+    public void AFrequentDrop_NeedsAHandOverThatAsksForIt(int percent, bool brought, int limit, bool right)
+    {
+        var items = new Items(Item(30028, anti: QuestDefinitionChecks.QuestPropertyMask));
+        var report = new ContentReport();
+        var script = $$"""
+            // A test.
+            quest q_one "Um" | "One"
+            npc boss = 20355
+            monster wolf = 106
+            item claw = 30028
+            start {
+                from boss
+                offer {
+                    boss: "Vai." | "Go."
+                }
+            }
+            step run {
+                goal wolves: {{(brought ? "bring 3 claw to boss" : "kill 5 wolf")}} "Lobos" | "Wolves"
+                drop claw from wolf {{percent}}% up to 3
+                on talk boss {
+                    if done {
+                        finish {
+                            yang 1
+                        }
+                    }
+                }
+            }
+            """;
+        var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(script.ReplaceLineEndings("\n")), report);
+        d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
+
+        QuestDefinitionChecks.Check(d!, null, null, items, new QuestLimits { MaxDropPercentWithoutBring = limit }, new HashSet<uint>(), report);
+
+        if (right) report.Faults.Should().BeEmpty();
+        else report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error && f.Pointer.StartsWith(", line 14,", StringComparison.Ordinal) && f.Message.Contains("has no end", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
     {

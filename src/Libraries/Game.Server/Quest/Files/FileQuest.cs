@@ -143,7 +143,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     internal bool Holds(StepDef step)
     {
         var wanted = Wanted(step).ToArray();
-        return Player.Inventory.Items.Any(i => Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
+        return Player.Inventory.Items.Any(i => !i.IsKey && Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
     }
 
     /// <summary>The item is given once more (it was sold or thrown away): the step's flag says it was, in the same unit as the gift</summary>
@@ -229,11 +229,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
 
-    private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
-
     /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
     private int Shown(StepDef part) => part.Kind == StepKind.Deliver
-        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count) - _taking))
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Carried(part.Item))
         : Done(part);
 
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
@@ -263,25 +261,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
-        _taking += take; // the claws are counted by the step and still in the bag until the unit is done: the letter counts them once
-        // the counter and the item go in one unit (the way a reward is paid): a stop between them cannot leave the credit without the item, or the item without the credit
-        var before = State.GetFlag(part.Flag);
-        var taken = false;
-        try
-        {
-            taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () => State.AddFlag(part.Flag, take),
-                Undo: () => State.SetFlag(part.Flag, before)))).Done; // not a catch here: a failure after the commit (the cache) must keep the credit, the item is gone
-        }
-        finally
-        {
-            _taking -= take;
-        }
-
-        if (taken)
-        {
-            SendLetter(); // the item left the bag after the counter went up: what the line shows is the new count, not both
-            await TurnInAsync(step);
-        }
+        if (await TakeInAsync(part.Flag, item, take)) await TurnInAsync(step);
         Done();
     }
 
@@ -430,24 +410,20 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     }
 
     /// <summary>The reward of this player: the items for his class, and for his path where an item names one</summary>
-    private QuestReward? RewardOf(RewardDef? reward)
+    internal QuestReward? RewardOf(RewardDef? reward)
     {
         if (reward is null) return null;
         var items = GivenOf(reward.Items);
-        var experience = reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)reward.PercentOfMissing / 100) : reward.Experience;
-        return new QuestReward(reward.Yang, experience, items);
+        return new QuestReward(reward.Yang, ExperienceOf(reward), items);
     }
 
     private List<QuestRewardItem> GivenOf(ItemDef[] defs)
     {
-        var job = Player.Player.PlayerClass.GetClass();
-        var path = Player.Player.SkillGroup;
+        var path = PathName(Player.Player.SkillGroup);
         var items = new List<QuestRewardItem>(defs.Length);
         foreach (var item in defs)
         {
-            if (item.Classes.Length > 0 && Array.IndexOf(item.Classes, ClassName(job)) < 0) continue;
-            if (item.Paths.Length > 0 && Array.IndexOf(item.Paths, PathName(path)) < 0) continue;
-            items.Add(new QuestRewardItem(item.Item, item.Count));
+            if (item.IsFor(ClassKey, path)) items.Add(new QuestRewardItem(item.Item, item.Count));
         }
 
         return items;
@@ -461,7 +437,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         _ => "warrior",
     };
 
-    private static string PathName(ESkillGroup path) => path switch
+    internal static string PathName(ESkillGroup path) => path switch
     {
         ESkillGroup.BRANCH_A => "a",
         ESkillGroup.BRANCH_B => "b",

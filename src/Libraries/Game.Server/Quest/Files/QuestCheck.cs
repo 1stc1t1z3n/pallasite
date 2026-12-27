@@ -51,13 +51,14 @@ public static class QuestCheck
         var (monsters, items, ordinary) = data is null ? (null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
         var limits = LimitsOf(config, early);
+        var maps = data is null ? null : await MapsAsync(data, token);
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
         return ContentCommand.Run(args, Option, ".json", MaxBytes, (files, report) =>
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, limits, all, shipped, ordinary);
+            Check(files, monsters, items, limits, all, shipped, ordinary, maps);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal) || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -101,7 +102,7 @@ public static class QuestCheck
         return limits;
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinitionReader.IsQuest(f.Name)))
@@ -111,9 +112,16 @@ public static class QuestCheck
             else definitions.Add(definition);
         }
 
-        var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], report);
+        var texts = LoadTexts([.. files.Where(f => !QuestDefinitionReader.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Where(d => d.Script is not null).Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
         foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary);
+        if (maps is not null)
+        {
+            foreach (var d in definitions)
+                foreach (var map in d.Script?.Maps ?? [])
+                    if (!maps.Contains(map)) report.Warn(d.Source, d.PlaceOf($"/maps/{map}"), "unknown_map", $"The realm has no map '{map}', so 'map is {map}' is never true.");
+        }
+
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
     }
@@ -153,7 +161,7 @@ public static class QuestCheck
         foreach (var fault in shipped.Faults) report.Warn(fault.File, fault.Pointer, fault.Code, "the shipped file: " + fault.Message);
     }
 
-    private static QuestTexts LoadTexts(List<(string, string)> all, ContentReport report)
+    private static QuestTexts LoadTexts(List<(string, string)> all, HashSet<string> scripts, ContentReport report)
     {
         var recorder = new Recorder();
         var valid = new List<(string, string)>();
@@ -170,7 +178,7 @@ public static class QuestCheck
             }
         }
 
-        var texts = new QuestTexts(recorder, new NullFileProvider(), Options.Create(new GameOptions()));
+        var texts = new QuestTexts(recorder, new NullFileProvider(), Options.Create(new GameOptions())) { ScriptIds = scripts };
         texts.Load(valid);
         foreach (var problem in recorder.Problems)
         {
@@ -180,6 +188,14 @@ public static class QuestCheck
         }
 
         return texts;
+    }
+
+    /// <summary>The names of the realm's maps, or null when the folder has no list of them</summary>
+    private static async Task<IReadOnlySet<string>?> MapsAsync(string data, CancellationToken token)
+    {
+        var list = Path.Combine(data, "atlasinfo.txt");
+        if (!File.Exists(list)) return null;
+        return (await File.ReadAllLinesAsync(list, token)).Select(l => l.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)).Where(l => l.Length > 0).Select(l => l[0]).ToHashSet(StringComparer.Ordinal);
     }
 
     private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
@@ -229,17 +245,28 @@ public static class QuestCheck
     }
 
     /// <summary>Two quests that set the same server flag (a name with <c>{empire}</c> is each of the three kingdoms') are one flag to everything that reads it: a warning for each pair</summary>
+    /// <remarks>Where one of the two is a script it is an error, unless both are scripts that say <c>shared</c></remarks>
     internal static void ServerFlagClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
     {
-        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
+        var owner = new Dictionary<string, (string Id, bool Script, bool Shared)>(StringComparer.Ordinal);
         foreach (var d in definitions)
         {
-            if (d.Reward?.ServerFlag is not { } flag) continue;
-            for (var empire = 1; empire <= 3; empire++)
+            var set = d.Script?.ServerNumbers.Select(n => (Name: n.Value.Number, n.Value.Shared, At: $"/server/{n.Key}")) ?? (d.Reward?.ServerFlag is { } flag ? [(flag, false, "/reward/serverFlag")] : []);
+            foreach (var (written, shared, at) in set)
             {
-                var name = flag.Replace("{empire}", empire.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-                if (owner.TryGetValue(name, out var other) && other != d.Id) report.Warn(d.Source, "/reward/serverFlag", ContentCodes.BadValue, $"'{d.Id}' and '{other}' set the same server flag '{name}'.");
-                else owner[name] = d.Id;
+                for (var empire = 1; empire <= 3; empire++)
+                {
+                    var number = empire.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var name = written.Replace("{empire}", number, StringComparison.Ordinal).Replace("{kingdom}", number, StringComparison.Ordinal);
+                    if (!owner.TryGetValue(name, out var other)) owner[name] = (d.Id, d.Script is not null, shared);
+                    else if (other.Id == d.Id || shared && other.Shared) continue;
+                    else if (d.Script is null && !other.Script) report.Warn(d.Source, at, ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' set the same server flag '{name}'.");
+                    else
+                    {
+                        report.Error(d.Source, d.PlaceOf(at), ContentCodes.BadValue, $"'{d.Id}' and '{other.Id}' add to the same number of the server, '{name}'. Give it another name or, when it is meant, write 'shared' at the end of the line in both scripts.");
+                        break; // once, not for each kingdom
+                    }
+                }
             }
         }
     }

@@ -31,14 +31,97 @@ public sealed class QuestScriptTests
         return page.Split("```quest\n").Skip(1).Select(b => b[..b.IndexOf("```", StringComparison.Ordinal)]).Single(s => s.Contains($"\nquest {id} ", StringComparison.Ordinal));
     }
 
-    private static TestServer NewServer() => new()
+    private static TestServer NewServer(string? realm = null) => new()
     {
-        QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road") },
+        QuestTexts = new Dictionary<string, string>(realm is null ? [] : [KeyValuePair.Create("realm.json", realm)]) { ["first_hunt.quest"] = Example("first_hunt"), ["mill_sheep.quest"] = Example("mill_sheep"), ["clear_road.quest"] = Example("clear_road"), ["long_tale.quest"] = Tale.ReplaceLineEndings("\n") },
         ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")),
         GameSettings = o => o.Quests.RefuseBadTexts = true,
         Npcs = [Newcomer.Captain, Newcomer.Guard],
         Copies = [Wolf, 171, 172],
     };
+
+    /// <summary>One person with two numbers: the Captain's and the Guard's</summary>
+    private const string Gates = """
+        // The keepers of two gates are one person to the quest.
+        quest two_gates "Os Portões" | "The Gates"
+
+        npc keeper = 20355, 20354
+        item claw = 30028
+
+        start {
+            from keeper
+            level 5
+            offer {
+                keeper: "Traz 2 garras a qualquer portão." | "Bring 2 claws to either gate."
+            }
+        }
+
+        step gather {
+            goal claws: bring 2 claw to keeper "Garras" | "Claws"
+
+            on talk keeper {
+                if not done {
+                    keeper: "Falta {left:claws}." | "{left:claws} to go."
+                    stop
+                }
+                finish {
+                    yang 700
+                }
+                keeper: "Está pago." | "It is paid."
+            }
+        }
+        """;
+
+    private const string Tale = """
+        // A person who talks for two pages, in one text.
+        quest long_tale "O Conto" | "The Tale"
+
+        npc guard = 20354
+        npc captain = 20355
+
+        start {
+            from guard
+            level 5 to 5
+            offer {
+                guard: "Quando eu era novo, esta aldeia tinha um sino que se ouvia até ao rio. Tocava de manhã, ao meio-dia e quando havia *perigo a sério, daquele que não espera por ninguém*. Uma noite caiu do céu uma pedra negra e o sino calou-se. Desde então ninguém dorme descansado, e os lobos vêm beber à fonte da praça como se fosse deles. Diz isto ao {npc:captain|Capitão}." |
+                    "Short."
+            }
+        }
+
+        step news {
+            goal talk captain "Contar ao Capitão" | "Tell the Captain"
+
+            on talk captain {
+                finish {
+                    yang 10
+                }
+            }
+        }
+        """;
+
+    /// <summary>A text of any length is written once: it is broken between words into lines of 50 letters and pages of six, for who has the original client</summary>
+    [Fact]
+    public async Task ALongText_WrapsItself_OverLinesAndPagesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Of("clear_road").State.SetName("done")); // the Guard has one quest to speak of
+
+        var first = await s.TalkAsync(s.Guard);
+        first.HasNext.Should().BeTrue();
+        await s.Bot.ContinueQuestAsync(ct);
+        var second = await s.ReadAsync();
+        second.Choices.Should().HaveCount(2);
+
+        var lines = $"{first.Text}\n{second.Text}".ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCountGreaterThan(6).And.OnlyContain(l => l.Length <= 50);
+        string.Join(" ", lines).Should().StartWith("Quando eu era novo, esta aldeia tinha").And.Contain("perigo a sério, daquele que não espera por ninguém. Uma").And.EndWith("Diz isto ao Capitão.");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync("long_tale", "news");
+    }
 
     private sealed record Scene(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Captain, MonsterEntity Guard, CancellationToken Ct)
     {
@@ -165,12 +248,15 @@ public sealed class QuestScriptTests
         s.Player.Inventory.Items.Where(i => i.ItemId == Newcomer.RedPotion).Sum(i => i.Count).Should().Be(5);
     }
 
-    [Fact]
-    public async Task APlayerWhoWalksAway_ChangesNothingWithHisAnswerAsync()
+    /// <summary>Without a <c>busy</c> of its own a script says the realm's (<c>quests/realm.json</c>), and without that the server's</summary>
+    [Theory]
+    [InlineData(null, "Acaba o que estás a fazer")]
+    [InlineData("""{ "busy": { "pt": "Volta mais tarde, viajante.", "en": "Come back later, traveller." } }""", "Volta mais tarde, viajante.")]
+    public async Task APlayerWhoWalksAway_ChangesNothingWithHisAnswerAsync(string? realm, string said)
     {
         const string Id = "mill_sheep";
         var ct = TestContext.Current.CancellationToken;
-        await using var server = NewServer();
+        await using var server = NewServer(realm);
         await server.InitializeAsync();
         var s = await EnterAsync(server, ct, level: 5);
         await using var _ = s.Bot;
@@ -181,7 +267,7 @@ public sealed class QuestScriptTests
         await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + 4_000, s.Player.PositionY));
         await s.Bot.AnswerQuestAsync(0, ct);
 
-        (await s.ReadAsync()).Text.Should().Contain("Acaba o que estás a fazer");
+        (await s.ReadAsync()).Text.Should().Contain(said);
         s.Of(Id).State.Name.Should().Be("plan");
         s.Of(Id).State.GetFlag("way").Should().Be(0);
     }
@@ -220,6 +306,197 @@ public sealed class QuestScriptTests
         (await s.ReadAsync()).Text.Should().Contain("Assim é que se começa.");
         await s.WaitAsync(Id, "done");
         s.Player.Player.Gold.Should().Be(gold + 1_500);
+    }
+
+    /// <summary>Two numbers of one person on the same map: the quest starts at the second, each takes a claw and answers, and it is paid once</summary>
+    [Fact]
+    public async Task TwoNumbersOfOnePerson_StartTakeAndAnswer_AndItIsPaidOnceAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+
+        async Task GiveAsync(MonsterEntity to)
+        {
+            await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+            var claw = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+            await s.Bot.SendAsync(new ItemGive { TargetVid = to.Vid, Window = claw.Window, Position = (ushort)claw.Position, Count = 1 }, ct);
+            if (s.Of(Id).State.Name == "done") return;
+            (await s.ReadAsync()).Text.Should().Contain("Queres entregar-mo?");
+            await s.Bot.AnswerQuestAsync(0, ct);
+        }
+
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain("qualquer portão");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "gather");
+        (await s.TalkAsync(s.Captain)).Text.Should().Contain("Falta 2");
+        await s.Bot.ContinueQuestAsync(ct);
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain("Falta 2");
+        await s.Bot.ContinueQuestAsync(ct);
+        var gold = s.Player.Player.Gold;
+
+        await GiveAsync(s.Guard);
+        (await s.ReadAsync()).Text.Should().Contain("Falta 1");
+        await s.Bot.ContinueQuestAsync(ct);
+        await GiveAsync(s.Captain);
+        (await s.ReadAsync()).Text.Should().Contain("Está pago.");
+        await s.Bot.ContinueQuestAsync(ct);
+        await GiveAsync(s.Guard); // the second gate has nothing more to take or to pay
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Guard.Vid }, ct);
+        await s.Bot.SyncAsync(ct);
+
+        s.Of(Id).State.Name.Should().Be("done");
+        s.Player.Player.Gold.Should().Be(gold + 700, "paid once");
+        s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count).Should().Be(1, "the last claw was not taken");
+    }
+
+    /// <summary>A payment on the way is made once a round: the talk after it does not pay again, a new day does</summary>
+    [Fact]
+    public async Task ADailyQuest_PaysOnTheWayAgain_InANewRoundAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("    level 5\n", "    level 5\n    daily \"Volta amanhã.\" | \"Come back tomorrow.\"\n", StringComparison.Ordinal)
+                    .Replace("        if not done {\n", "        pay early {\n            yang 100\n        }\n        if not done {\n", StringComparison.Ordinal),
+            },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        var state = s.Of(Id).State;
+        var gold = s.Player.Player.Gold;
+
+        for (var round = 1; round <= 2; round++)
+        {
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain("qualquer portão");
+            await s.Bot.AnswerQuestAsync(0, ct);
+            await s.WaitAsync(Id, "gather");
+            state.GetFlag("claws").Should().Be(0);
+            for (var talk = 0; talk < 2; talk++)
+            {
+                (await s.TalkAsync(s.Guard)).Text.Should().Contain("Falta 2");
+                await s.Bot.ContinueQuestAsync(ct);
+                s.Player.Player.Gold.Should().Be(gold + 100, "once in the round");
+            }
+
+            await server.OnTheTickAsync(() => state.SetFlag("claws", 2));
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain("Está pago.");
+            await s.Bot.ContinueQuestAsync(ct);
+            state.Name.Should().Be("rest");
+            s.Player.Player.Gold.Should().Be(gold += 800);
+            (await s.TalkAsync(s.Guard)).Text.Should().Contain("Volta amanhã.");
+            await s.Bot.ContinueQuestAsync(ct);
+            await server.OnTheTickAsync(() => state.SetFlag("day", s.Player.QuestDay - 1)); // the next day
+        }
+    }
+
+    /// <summary>Two goals of one step want the same item: the question splits what he has between them, and one yes gives both what it said</summary>
+    [Fact]
+    public async Task TwoGoalsForOneItem_ShareWhatHeBringsAsync()
+    {
+        const string Id = "two_gates";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["first_hunt.quest"] = Example("first_hunt"),
+                ["two_gates.quest"] = Gates.ReplaceLineEndings("\n").Replace("\"Garras\" | \"Claws\"\n", "\"Garras\" | \"Claws\"\n    goal more: bring 3 claw to keeper \"Mais garras\" | \"More claws\"\n", StringComparison.Ordinal),
+            },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Of(Id).State.SetName("gather"));
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 4);
+
+        (await s.TalkAsync(s.Guard)).Text.Should().Contain(": 2", Exactly.Twice()).And.NotContain(": 3").And.NotContain(": 4");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Falta 0", "the talk goes on: nothing was too late");
+
+        (s.Of(Id).State.GetFlag("claws"), s.Of(Id).State.GetFlag("more")).Should().Be((2, 2));
+        s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.QuestClaw);
+    }
+
+    /// <summary>Two quests want the same item from him: the person asks which, and the one he chose answers in that window, with no page in between that closes it</summary>
+    [Fact]
+    public async Task AnItemThatTwoQuestsAskFor_AMenuChooses_AndTheQuestAnswersInItsWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var gates = Gates.ReplaceLineEndings("\n");
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), ["two_gates.quest"] = gates, ["old_gates.quest"] = gates.Replace("quest two_gates", "quest old_gates") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 5);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Of("two_gates").State.SetName("gather");
+            s.Of("old_gates").State.SetName("gather");
+        });
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+        var claw = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+
+        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Guard.Vid, Window = claw.Window, Position = (ushort)claw.Position, Count = 1 }, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Choices.Should().HaveCount(3, "each quest, and the way out");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Queres entregar-mo?", "the first page after the menu is the quest's own");
+        await s.Bot.AnswerQuestAsync(0, ct);
+
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Falta 1");
+        (s.Of("two_gates").State.GetFlag("claws") + s.Of("old_gates").State.GetFlag("claws")).Should().Be(1, "one of them took it");
+    }
+
+    /// <summary>One person with another number on each map: the arrow is on the one of the player's map, before and after he goes to the other</summary>
+    [Fact]
+    public async Task APersonWithANumberOnEachMap_HasTheArrowOfThePlayersMapAsync()
+    {
+        const int OtherX = 50_000, OtherY = 60_000;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["two_gates.quest"] = Gates.ReplaceLineEndings("\n") },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            MoreMaps = ["metin2_map_other 0 0 4 4"],
+        };
+        await server.InitializeAsync();
+        var here = server.SpawnGuard(TestServer.WildDog, TestServer.StartX + 300, TestServer.StartY, Newcomer.Guard); // the second number
+        var there = server.SpawnGuard(TestServer.WildDog, OtherX + 300, OtherY, Newcomer.Captain);
+        var (bot, _) = await server.EnterGameAsync("setas", "Setas", ct);
+        await using var _b = bot;
+        await server.OnTheTickAsync(() => server.Player("Setas").SetPoint(EPoint.LEVEL, 5));
+        await bot.WaitForAsync<Pallasite.API.Packets.Quest.TargetCreate>(t => t.Vid == here.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => server.Player("Setas").Teleport(OtherX, OtherY));
+        await server.FollowWarpAsync("setas", bot, "Setas", ct);
+
+        await bot.WaitForAsync<Pallasite.API.Packets.Quest.TargetCreate>(t => t.Vid == there.Vid, Timeout, ct);
     }
 
     private static async Task<QuestStateData?> SavedAsync(TestServer server, uint characterId, string quest)

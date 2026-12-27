@@ -25,6 +25,12 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
 {
     public const int LineMax = 50, TitleMax = 28, CounterMax = 16, OptionMax = 30, TargetMax = 32, StepMax = 32, KeyMax = 48;
 
+    /// <summary>In a script: a text of a talk, which wraps itself over lines and pages, and the letter of a step, which is one page</summary>
+    public const int TalkMax = 600, LetterMax = 200, NoticeMax = 100;
+
+    /// <summary>The quests whose file is a script: their texts have the room of a script. Set before the texts are read</summary>
+    internal HashSet<string> ScriptIds { get; set; } = [];
+
     [GeneratedRegex(@"^(?<id>[a-z0-9_.]{1,32})\.json$", RegexOptions.CultureInvariant)]
     private static partial Regex FileName();
 
@@ -57,6 +63,10 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
 
     private static readonly NoNames Nobody = new();
     private HashSet<string> _quests = [];
+
+    /// <summary><c>quests/realm.json</c>: the realm's own <c>full</c> and <c>busy</c>, for every script that has none. No quest may have this id</summary>
+    internal const string Realm = "realm";
+
     private int _missingLogged, _longLogged;
 
     /// <summary>
@@ -72,6 +82,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     /// </summary>
     public async Task LoadAsync(CancellationToken token = default)
     {
+        ScriptIds = [.. files.GetDirectoryContents("quests/shipped").Concat(files.GetDirectoryContents("quests")).Where(f => !f.IsDirectory && f.Name.EndsWith(Scripts.ScriptCompiler.Suffix, StringComparison.Ordinal)).Select(f => f.Name[..^Scripts.ScriptCompiler.Suffix.Length])];
         Build(await ReadAsync("quests/shipped", token), await ReadAsync("quests", token), options.Value.Quests.RefuseBadTexts);
     }
 
@@ -132,7 +143,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
                     if (pair is not null && (QuestMarks.HasMarks(pair.Pt) || QuestMarks.HasMarks(pair.En)))
                     {
                         var reasons = new List<string>();
-                        if (WhyRich(key, pair, reasons) is { } both)
+                        if (WhyRich(key, pair, reasons, RoomOf(quest, key)) is { } both)
                         {
                             rich[(quest, key)] = both;
                             if (folder == "quests")
@@ -153,7 +164,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
                     }
 
                     if (rich.Remove((quest, key))) texts.Remove((quest, key)); // the realm's plain text replaces a shipped one with marks
-                    if (Why(key, pair) is { } why)
+                    if (Why(key, pair, RoomOf(quest, key)) is { } why)
                     {
                         problems.Add($"{folder}/{name}: {key}: {why}");
                         if (pair is null || string.IsNullOrWhiteSpace(pair.Pt) || string.IsNullOrWhiteSpace(pair.En)) continue;
@@ -202,12 +213,15 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         };
     }
 
+    private int RoomOf(string quest, string key) =>
+        LimitOf(key) is var max && (max != LineMax || !ScriptIds.Contains(quest)) ? max : key.StartsWith("letter.", StringComparison.Ordinal) ? LetterMax : TalkMax;
+
     /// <summary>What is wrong with a text of a file, or null: the rules of quests, then the one check every pair of languages has</summary>
-    private static string? Why(string key, TextPair? pair)
+    private static string? Why(string key, TextPair? pair, int max)
     {
         if (!KeyPattern().IsMatch(key)) return $"the key is lower case letters, digits, _ or ., up to {KeyMax} characters";
         if (pair is null) return "the text is missing";
-        if (pair.Why(LimitOf(key), template: true) is { } why) return why;
+        if (pair.Why(max, template: true) is { } why) return why;
         if (pair.Pt.IndexOfAny(ScriptMarks) >= 0 || pair.En.IndexOfAny(ScriptMarks) >= 0) return "has one of [ ] ; |, which are the marks of the script";
         if (Command().IsMatch(pair.Pt) || Command().IsMatch(pair.En)) return "names a command (a word that begins with / and a letter): a player does everything through the interface";
         return null;
@@ -217,7 +231,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     /// A text with marks: the table of <see cref="QuestMarks"/>, the same marks and arguments in both languages, what is shown within the limit of the key, and
     /// what is shown free of the marks of the script, of a command and of what the client's chat cannot write. Null with the reasons when it fails
     /// </summary>
-    private static (List<MarkPiece>, List<MarkPiece>)? WhyRich(string key, TextPair pair, List<string> reasons)
+    private static (List<MarkPiece>, List<MarkPiece>)? WhyRich(string key, TextPair pair, List<string> reasons, int max)
     {
         if (!KeyPattern().IsMatch(key)) reasons.Add($"the key is lower case letters, digits, _ or ., up to {KeyMax} characters");
         var pt = QuestMarks.Parse(pair.Pt, reasons);
@@ -229,7 +243,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         foreach (var (name, pieces) in new[] { ("pt", pt), ("en", en) })
         {
             var length = QuestMarks.ShownLength(pieces, longest);
-            if (length > LimitOf(key)) reasons.Add($"{name} shows {length} characters at the most, at most {LimitOf(key)}");
+            if (length > max) reasons.Add($"{name} shows {length} characters at the most, at most {max}");
             var shown = QuestMarks.RenderPlain(pieces, Nobody, []);
             if (new TextPair(name == "pt" ? shown : ".", name == "en" ? shown : ".").Why(int.MaxValue, template: false) is { } why && !why.Contains("brace", StringComparison.Ordinal)) reasons.Add($"{name}: {why}");
             if (shown.IndexOfAny(ScriptMarks) >= 0) reasons.Add($"{name} shows one of [ ] ; |, which are the marks of the script");
@@ -315,15 +329,16 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     /// The text in the player's language, or a visible mark when the quest has no such key (logged a few times, never an exception). The
     /// arguments lose the marks of the script. A line that the real arguments make longer than its limit (a long name) is logged a few times
     /// </summary>
-    internal string Say(string quest, string key, Language language, object?[] args, IMarkNames? names = null)
+    internal string Say(string quest, string key, Language language, object?[] args, IMarkNames? names = null, int? most = null)
     {
+        var max = most ?? LimitOf(key);
         if (Pieces(quest, key, language) is { } pieces)
         {
             var cleaned = new object?[args.Length];
             for (var i = 0; i < args.Length; i++) cleaned[i] = Arg(args[i], language);
             var shown = QuestMarks.RenderPlain(pieces, names ?? Names ?? Nobody, cleaned);
-            if (shown.Length > LimitOf(key) && Interlocked.Increment(ref _longLogged) <= 20)
-                logger.LogWarning("Quest {Quest}: the text {Key} is {Length} characters when shown, at most {Max}", quest, key, shown.Length, LimitOf(key));
+            if (shown.Length > max && Interlocked.Increment(ref _longLogged) <= 20)
+                logger.LogWarning("Quest {Quest}: the text {Key} is {Length} characters when shown, at most {Max}", quest, key, shown.Length, max);
             return shown;
         }
 
@@ -337,8 +352,17 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         var clean = new object?[args.Length];
         for (var i = 0; i < args.Length; i++) clean[i] = Arg(args[i], language);
         var line = text.Format(language, clean);
-        if (line.Length > LimitOf(key) && Interlocked.Increment(ref _longLogged) <= 20)
-            logger.LogWarning("Quest {Quest}: the text {Key} is {Length} characters with its arguments, at most {Max}: write it so that a 23-character name fits", quest, key, line.Length, LimitOf(key));
+        if (line.Length > max && Interlocked.Increment(ref _longLogged) <= 20)
+            logger.LogWarning("Quest {Quest}: the text {Key} is {Length} characters with its arguments, at most {Max}: write it so that a 23-character name fits", quest, key, line.Length, max);
         return line;
+    }
+
+    /// <summary>A text of a script as the lines it takes in a talk, in the player's language: what stands in its <c>{0}</c> is plain text here, never a mark</summary>
+    internal List<WrappedLine> Lines(string quest, string key, Language language, object?[] args, IMarkNames names)
+    {
+        if (Pieces(quest, key, language) is not { } rich) return QuestMarks.Wrap([new MarkPiece(PieceKind.Text, Say(quest, key, language, args, names, int.MaxValue))], names, LineMax);
+        var words = new object?[args.Length];
+        for (var i = 0; i < args.Length; i++) words[i] = Arg(args[i], language);
+        return QuestMarks.Wrap(rich.Select(p => p.Kind == PieceKind.Arg ? new MarkPiece(PieceKind.Text, QuestMarks.RenderPlain([p], names, words)) : p), names, LineMax);
     }
 }

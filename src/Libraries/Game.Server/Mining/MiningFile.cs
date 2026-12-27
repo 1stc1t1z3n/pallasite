@@ -97,6 +97,9 @@ internal sealed class MiningFile
     }
 
     /// <summary>The grade of a pickaxe, 0 to 9 for +0 to +9, -1 for any other item</summary>
+    /// <summary>Every item number the file names</summary>
+    internal IEnumerable<uint> Items() => Pickaxes.Concat(SpiritStones).Concat(Ores.SelectMany(o => new[] { o.Ore, o.Refined }));
+
     internal int GradeOf(uint item) => Pickaxes.IndexOf(item);
 
     internal OreKind? OreOf(uint item) => Ores.FirstOrDefault(o => o.Ore == item);

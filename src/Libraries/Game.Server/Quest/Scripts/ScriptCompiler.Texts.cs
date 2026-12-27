@@ -6,7 +6,7 @@ namespace Pallasite.Game.Quest.Scripts;
 internal sealed partial class ScriptCompiler
 {
     /// <summary>Where a text is shown: it has room for so many letters there</summary>
-    private enum TextUse { Line, Title, Counter, Option, Step }
+    private enum TextUse { Talk, Letter, Title, Counter, Option, Step, Notice }
 
     private static (int Max, string What, string Suffix) RoomOf(TextUse use) => use switch
     {
@@ -14,7 +14,9 @@ internal sealed partial class ScriptCompiler
         TextUse.Counter => (QuestTexts.CounterMax, "A counter", ""),
         TextUse.Option => (QuestTexts.OptionMax, "An option", ".option"),
         TextUse.Step => (QuestTexts.StepMax, "A line of the panel", ".step"),
-        _ => (QuestTexts.LineMax, "A line of a talk", ""),
+        TextUse.Notice => (QuestTexts.NoticeMax, "A notice", ""),
+        TextUse.Letter => (QuestTexts.LetterMax, "A letter", ""),
+        _ => (QuestTexts.TalkMax, "A text of a talk", ""),
     };
 
     private readonly Dictionary<string, TextPair> _texts = new(StringComparer.Ordinal);
@@ -32,7 +34,7 @@ internal sealed partial class ScriptCompiler
     /// </summary>
     internal static bool IsPositionKey(string key) => PositionKey().IsMatch(key);
 
-    private ScriptText Speech(Words w) => Text(w, TextUse.Line);
+    private ScriptText Speech(Words w) => Text(w, TextUse.Talk);
 
     /// <summary>The text of a goal or of the way back: it names nothing that changes, and its key ends in <c>.step</c></summary>
     private string StepText(Words w, string? key = null)
@@ -69,28 +71,13 @@ internal sealed partial class ScriptCompiler
         if (!w.Take("by"))
         {
             NoBlock(node);
-            _named[name.Text] = (Text(w, TextUse.Line, name.Text), name);
+            _named[name.Text] = (Text(w, TextUse.Talk, name.Text), name);
             w.End();
             return;
         }
 
-        var what = w.Next("'class'");
-        if (!what.Is("class")) throw new ScriptFault(what, "not_built", "a text can be 'by class' only, for now.");
-        w.End();
-        var each = new ScriptText?[ClassNames.Length];
-        foreach (var line in Block(node))
-        {
-            var words = new Words(line.Head);
-            var of = words.Of(TokenKind.Word, "a class");
-            var index = Array.IndexOf(ClassNames, of.Text);
-            if (index < 0) throw Unknown(of, ClassNames, $"there is no class '{of.Text}'. There are {string.Join(", ", ClassNames)}.");
-            if (each[index] is not null) throw new ScriptFault(of, ContentCodes.DuplicateName, $"'{of.Text}' is there twice.");
-            each[index] = Text(words, TextUse.Line, $"{name.Text}.{of.Text}");
-            words.End();
-        }
-
-        if (Array.IndexOf(each, null) is var missing and >= 0) throw new ScriptFault(name, ContentCodes.MissingField, $"'{name.Text}' has no text for {ClassNames[missing]}. Every class must be there.");
-        _named[name.Text] = (new ScriptText(name.Text, [], each!), name);
+        var each = ByClass(w, node, name, (words, of) => Text(words, TextUse.Talk, $"{name.Text}.{of}"));
+        _named[name.Text] = (new ScriptText(name.Text, [], each), name);
     }
 
     /// <summary>A text where one is wanted: <c>"pt" | "en"</c>, with its key before it or not, a key alone, or the name of a text</summary>
@@ -133,8 +120,8 @@ internal sealed partial class ScriptCompiler
     {
         if (pt.Scope is not null) Spend(8 + (pt.Text.Length + en.Text.Length) / 4, pt); // a text in a piece may hold another, and that one another
         var args = new List<(string Name, ScriptArg Arg)>();
-        var (ptTemplate, ptNames) = Template(pt, args);
-        var (enTemplate, enNames) = Template(en, args);
+        var (ptTemplate, ptNames, ptMarks) = Template(pt, args);
+        var (enTemplate, enNames, enMarks) = Template(en, args);
         foreach (var name in ptNames.Except(enNames)) throw new ScriptFault(en, ContentCodes.BadValue, $"the English text does not have '{{{name}}}', which the Portuguese one has.");
         foreach (var name in enNames.Except(ptNames)) throw new ScriptFault(pt, ContentCodes.BadValue, $"the Portuguese text does not have '{{{name}}}', which the English one has.");
         var text = new ScriptText(key, [.. args.Select(a => a.Arg)]);
@@ -142,6 +129,8 @@ internal sealed partial class ScriptCompiler
         if (_texts.TryGetValue(key, out var there) && there != pair) throw new ScriptFault(pt, ContentCodes.DuplicateName, $"the key '{key}' is already another text's, on line {_keyAt[key].Line}.");
         _texts[key] = pair;
         _keyAt[key] = pt;
+        foreach (var mark in ptMarks.Except(enMarks)) Fault(en, "one_language", $"the English text does not have {mark}, which the Portuguese one has. Is it on purpose?", warning: true);
+        foreach (var mark in enMarks.Except(ptMarks)) Fault(pt, "one_language", $"the Portuguese text does not have {mark}, which the English one has. Is it on purpose?", warning: true);
         _length[key] = (Shown(pt, ptTemplate, "Portuguese", text.Args, 0), Shown(en, enTemplate, "English", text.Args, 1));
         Room(text, use, pt, en);
         return text;
@@ -175,6 +164,8 @@ internal sealed partial class ScriptCompiler
             // a number counts as 3 letters, another text as what it is
             if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var i && i < args.Length && args[i].Text is { } inner)
                 length += (inner.ByClass ?? [inner]).Max(t => side == 0 ? _length.GetValueOrDefault(t.Key).Pt : _length.GetValueOrDefault(t.Key).En) - 3;
+            else if (piece.Kind == PieceKind.Arg && int.Parse(piece.Arg, System.Globalization.CultureInfo.InvariantCulture) is var n && n < args.Length && args[n].Item is not null)
+                length += 21; // the name of an item counts as 24 letters, as in QuestMarks.ShownLength
         }
 
         return length;
@@ -193,16 +184,18 @@ internal sealed partial class ScriptCompiler
     /// The text as the server keeps it: the names of the script in its marks become numbers (<c>{item:claw}</c> is <c>{item:30028}</c>), and what changes becomes
     /// <c>{0}</c>, <c>{1}</c>... of <paramref name="args"/>
     /// </summary>
-    private (string Template, HashSet<string> Names) Template(Token token, List<(string Name, ScriptArg Arg)> args)
+    private (string Template, HashSet<string> Names, HashSet<string> Marks) Template(Token token, List<(string Name, ScriptArg Arg)> args)
     {
         var text = token.Text;
         var into = new System.Text.StringBuilder(text.Length);
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var marks = new HashSet<string>(StringComparer.Ordinal); // what is not a name of its own: items, monsters, persons, keys, counts, strong
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] != '{' || i + 1 < text.Length && text[i + 1] == '{')
             {
                 into.Append(text[i]);
+                if (text[i] == '*') marks.Add("*strong*");
                 if (text[i] == '{') into.Append(text[++i]);
                 continue;
             }
@@ -229,14 +222,20 @@ internal sealed partial class ScriptCompiler
             var bar = rest.IndexOf('|', StringComparison.Ordinal);
             var (name, words) = bar < 0 ? (rest, "") : (rest[..bar], rest[bar..]);
             var word = at with { Text = name, Kind = TokenKind.Word };
+            if (kind is not ("left" or "count")) marks.Add($"{{{kind}:{name}}}");
             switch (kind)
             {
-                case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")}{words}}}"); break;
+                case "item" when Known(_items, word, "item") is { Length: > 1 } each:
+                    if (words.Length > 0) throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another item for each class, so the game says its name: {{item:{name}}}.");
+                    Place(body, new ScriptArg(null, null) { Item = each });
+                    break;
+                case "item": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{item:{Known(_items, word, "item")[0]}{words}}}"); break;
+                case "monster" when _byLevel.ContainsKey(name): throw new ScriptFault(at, ContentCodes.BadValue, $"'{name}' is another monster for each level. Say which with 'if level <= 12 {{ ... }}' and a text for each.");
                 case "monster": into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{monster:{Known(_monsters, word, "monster")[0]}{words}}}"); break;
                 case "npc":
-                    Known(_npcs, word, "person");
-                    if (words.Length < 2) throw new ScriptFault(at, ContentCodes.BadValue, $"say how the person is called: {{npc:{name}|Capitão}}.");
-                    into.Append('{').Append(body).Append('}');
+                    var person = Known(_npcs, word, "person")[0];
+                    if (words.Length > 0) into.Append('{').Append(body).Append('}');
+                    else into.Append(System.Globalization.CultureInfo.InvariantCulture, $"{{npc:{person}}}"); // the game's own name for him
                     break;
                 case "key": into.Append('{').Append(body).Append('}'); break;
                 case "count": into.Append(Known(_goals, word, "goal").Goal.Count); break;
@@ -248,7 +247,7 @@ internal sealed partial class ScriptCompiler
             }
         }
 
-        return (into.ToString(), names);
+        return (into.ToString(), names, marks);
 
         void Place(string name, ScriptArg arg)
         {

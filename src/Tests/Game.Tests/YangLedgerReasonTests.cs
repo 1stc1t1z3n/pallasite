@@ -15,6 +15,7 @@ public sealed partial class YangLedgerReasonTests
     [
         "PlayerEntity.Reward.cs", // the quest (MoveReason.Quest)
         "PlayerEntity.Mining.cs", // the smelting's price: MiningService.SmeltAsync opens the scope (MoveReason.Smelted) around the call
+        "PlayerEntity.Alchemist.cs", // a price from several stacks: AlchemistService and BrewingService open the scope (Crystal, Brewed) around the call
         "PlayerEntity.Market.cs", // the market flows (their own MoveScope in MarketService)
         "Trade.cs", "PrivateShop.cs", // the trade and the private shop write the whole exchange in one operation
         "GoldCommand.cs", "SetCommand.cs", // the command manager (GmCommand or PlayerCommand)

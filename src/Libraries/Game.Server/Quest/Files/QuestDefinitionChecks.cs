@@ -68,18 +68,31 @@ internal static class QuestDefinitionChecks
                 if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
             }
 
+            // what a script asks to buy or to wear; what it asks to bring is among the parts above
+            foreach (var goal in d.Script?.StepNamed(step.Id)?.Goals ?? [])
+            {
+                if (items is null || goal.Kind is not (Scripts.GoalKind.Buy or Scripts.GoalKind.Wear)) continue;
+                foreach (var item in goal.Kind == Scripts.GoalKind.Buy ? [goal.Item] : goal.Worn.Distinct())
+                {
+                    if (items.GetItem(item) is not { } proto) Fault(at, "unknown_item", $"Item {item} is not in the items' table.");
+                    else if (goal.Kind == Scripts.GoalKind.Wear && proto.WearFlags == 0) Fault(at, ContentCodes.BadValue, $"Item {item} cannot be put on.");
+                }
+            }
+
             for (var i = 0; i < step.Gives.Length; i++) Reward(step.Gives[i].Item, step.Gives[i].Count, $"{at}/gives/{i}");
             if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
             for (var i = 0; i < step.Drops.Length; i++)
             {
                 var drop = step.Drops[i];
                 if (drop.Percent > limits.MaxDropPercent) Fault($"{at}/drops/{i}/percent", "over_limit", $"A drop of {drop.Percent} %; Game:Quests:Limits:MaxDropPercent is {limits.MaxDropPercent}.");
+                else if (drop.Percent > limits.MaxDropPercentWithoutBring && !step.Parts.Any(p => p.Kind == StepKind.Deliver && p.Item == drop.Item))
+                    Fault($"{at}/drops/{i}/percent", "over_limit", $"This falls {drop.Percent} % of the time and nobody in this step asks for it, so it has no end. Add a goal that brings it to somebody, or write {limits.MaxDropPercentWithoutBring} % or less (Game:Quests:Limits:MaxDropPercentWithoutBring).");
                 if (drop.Max > limits.MaxItemCount) Fault($"{at}/drops/{i}/max", "over_limit", $"A drop up to {drop.Max} of an item; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
                 if (items is not null)
                 {
                     if (items.GetItem(drop.Item) is not { } proto) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
                     else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. A quest's drop is bound to its owner, so this would bind it for everybody.");
-                    else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, $"{at}/drops/{i}/item", ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
+                    else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, d.PlaceOf($"{at}/drops/{i}/item"), ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
                 }
                 if (monsters is not null) foreach (var monster in drop.Monsters) if (monsters.GetMonster(monster) is null) Fault($"{at}/drops/{i}/monsters", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
             }
@@ -88,12 +101,26 @@ internal static class QuestDefinitionChecks
         void Paid(RewardDef reward, string at)
         {
             if (reward.Yang > limits.MaxYang) Fault($"{at}/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
-            if (reward.Items.Length > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault($"{at}/items", "over_limit", $"The reward gives {reward.Items.Length} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
+            var most = ItemDef.MostForOne(reward.Items);
+            if (most > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault($"{at}/items", "over_limit", $"The reward gives {most} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
             if (reward.Experience > limits.MaxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
+            if (reward.PercentOfMissing > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfMissing} % of the missing experience; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"{at}/items/{i}");
         }
 
         if (d.Reward is { } last) Paid(last, "/reward");
         for (var i = 0; i < (d.Script?.Pays.Count ?? 0); i++) Paid(d.Script!.Pays[i].Reward, $"/pays/{i}");
+        if (!d.Start.Daily) return;
+
+        // a round pays each payment on the way once and one of the ways to its end: the most of each, together
+        var pays = d.Script?.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray() ?? (d.Reward is { } only ? [("", only, "/reward")] : []);
+        Round(r => r.Yang, limits.MaxYangDaily, "yang", "yang", "MaxYangDaily");
+        Round(r => r.PercentOfMissing, limits.MaxExperiencePercentDaily, "xp", "% of the missing experience", "MaxExperiencePercentDaily");
+
+        void Round(Func<RewardDef, long> of, long most, string field, string what, string limit)
+        {
+            var sum = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => of(p.Reward)));
+            if (sum > most) Fault($"{pays.MaxBy(p => of(p.Reward)).At}/{field}", "over_limit", $"A round of this daily quest gives {sum} {what}; Game:Quests:Limits:{limit} is {most}.");
+        }
     }
 }

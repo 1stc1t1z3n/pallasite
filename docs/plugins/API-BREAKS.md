@@ -21,15 +21,51 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Potion brewing
+
+Not breaking: `MoveReason.Brewed` (45, what a brew takes and gives) is new.
+
+## Quest texts: new keys in `sino_01`, `sino_02`, `sino_05`, `sino_06`, `sino_07` and `sino_d1`
+
+Nothing breaks for a plugin. A realm that replaces lines of these quests in its own `quests/<id>.json` has to change the keys, because each talk is now one text that wraps by
+itself where it was several lines cut by hand.
+
+| Quest | Old keys | New key |
+|---|---|---|
+| `sino_01` | `captain.1` to `captain.5` | `captain.hello` |
+| | `captain.6` to `captain.10` | `captain.stone` |
+| | `guard.1` to `guard.3` | `guard.hello` |
+| | `guard.4` to `guard.7` | `guard.potions` |
+| | `guard.rewarded.1` to `.4` | `guard.rewarded` |
+| `sino_02` | `shop.1` to `shop.5` | `shop.hello` |
+| | `armor.1` to `armor.6` | `armor.hello` |
+| | `armor.rewarded.1` to `.3` | `armor.rewarded` |
+| | `buy.step`, `equip.step` | `potion.step`, `worn.step` |
+| `sino_05` | `captain.1` to `captain.3` | `captain.hello` |
+| | `captain.4` to `captain.6` | `captain.group` |
+| | `captain.rewarded.1` to `.4` | `captain.rewarded` |
+| `sino_06` | `trial.1` to `trial.6` | `trial.hello` |
+| | `trial.7` to `trial.9` | `trial.wolves` |
+| | `trial.rewarded.1` to `.4` | `trial.rewarded` |
+| `sino_07` | `smith.1` to `smith.5` | `smith.hello` |
+| | `captain.1`, `captain.2` | `captain.fits` |
+| | `captain.3` to `captain.6` | `captain.heard` |
+| `sino_d1` | `patrol.1`, `patrol.2` | `patrol.hello` |
+| | `round.step` | `kills.step` |
+
+These keys are gone, because the script has no name for their line any more: `guard.full`, `guard.busy`, `armor.full`, `armor.busy`, `captain.full`, `captain.busy`, `trial.full`, `trial.busy`, `patrol.full` and `patrol.busy` (the server's own words are used;
+`quests/realm.json` replaces them for every script), and the lines of the panel `guard.step`, `helmet.step`, `report.step` of the first two and `trial.back` of `sino_06`. In `sino_07` and `sino_d1` the names of the villages (`village.0` to `.3`) and
+of the monsters (`mob.105` to `.107`), `captain.back` and `patrol.back` have no key of their own.
+
 ## Questions to the player: `InternalQuest.AskAsync` has a plain no, and returns `QuestionAnswer?`
 
 Breaking for code that calls it (the class is public in `Pallasite.Game.Quest`, outside `CorePluginAPI`). `InternalQuest.AskAsync(lines, params string[] options)` returned `byte?`, the index of the chosen option. It is now `Task<QuestionAnswer?> AskAsync(IEnumerable<string> lines, string yes, string no, string? never = null)`. The new enum `QuestionAnswer` is `Yes`, `No` or `Never`. The server shows `yes`, then `never` if given, then `no`: the plain no is the last option, which is the one the client answers on Esc. The result is still null if `CloseAsk` cancelled the question. A caller that compared the index with 0 compares with `QuestionAnswer.Yes`.
 
-## Planned, not built: the bag can hold the key of a dungeon
+## The bag can hold the key of a dungeon: `ItemInstance.IsKey`
 
 With the key items of [dungeon-pieces.md](../design/dungeon-pieces.md) (P2), `IPlayerEntity.Inventory.Items` can list an item that is no item of the player: a key that lives
-in memory while a dungeon runs and has no row. `ItemInstance` will carry a mark for it. A plugin that counts the bag by item number, or takes from it, must pass over an item
-with the mark. Nothing breaks at compile time. The name of the mark comes here with the PR that builds it.
+in memory while a dungeon runs and has no row. It has `ItemInstance.IsKey` set. A plugin that counts the bag by item number, or takes from it, must pass over such an item.
+Nothing breaks at compile time, and the server writes no row for one.
 
 ## Items lost at death: `MoveReason.DroppedAtDeath`, `EAntiFlags.PK_DROP`, `EItemType.QUEST`
 
@@ -689,3 +725,11 @@ Breaking (behaviour): the core now handles `GuildUseSkill` (0x50/9) and `GuildCh
 ## Mining
 
 Not breaking: `MoveReason.Mined` (39) and `MoveReason.Smelted` (40) are new; both count in the economy totals (the ore is made on the ground; a smelting uses up ore, stone and yang and makes the refined ore in one operation). A plugin that switches on every `MoveReason` value needs a case for each. The packet `DigMotion` (GC 134) is new. An item of the type pickaxe worn as the weapon now makes the normal blow and the skills do nothing, as a fishing rod does.
+
+## The Alchemist
+
+Not breaking: `MoveReason.Dismantled` (43) is new (a piece destroyed and the fragments made, in one operation). A plugin that switches on every `MoveReason` value needs a case for it.
+
+## The energy crystal
+
+Not breaking: `MoveReason.Crystal` (44, the price of a crystal), `EPoint.ENERGY` (128) and `EItemType.BLEND` (27) are new. Two piles now join only when their sockets are equal, and items of the type `BLEND` stack with equal sockets that are not zero.

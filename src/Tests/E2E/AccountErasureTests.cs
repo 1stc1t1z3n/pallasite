@@ -368,6 +368,38 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await RowAsync(id)).DeletedAt.Should().NotBeNull("the suspension ended: the erasure goes on, it was never cancelled");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OneOfAPairWithABookedWeddingGoes_WhatIsOwedToHimGoes_AndTheOtherIsOwedHisAsync(bool wholeAccount)
+    {
+        await SeedAsync();
+        await using (var scope = _server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var row = await db.Marriages.SingleAsync();
+            (row.CeremonyUntil, row.AskerId, row.PaidYang) = (DateTime.UtcNow.AddHours(1), 7003u, 100);
+            db.MarriageRefunds.AddRange(new MarriageRefund { PlayerId = 7001, Yang = 1 }, new MarriageRefund { PlayerId = 7003, Yang = 2 });
+            await db.SaveChangesAsync();
+        }
+
+        if (wholeAccount)
+        {
+            await Worker.RunOnceAsync(CancellationToken.None);
+        }
+        else
+        {
+            await using var scope = _server.Services.CreateAsyncScope();
+            (await scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>().DeletePlayerAsync(new PlayerData { Id = 7001, Name = "Gone1" })).Should().BeTrue();
+        }
+
+        await using var after = _server.Services.CreateAsyncScope();
+        var game = after.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await game.Marriages.AnyAsync()).Should().BeFalse("nobody is left bound to nobody");
+        (await game.MarriageRefunds.AsNoTracking().Select(x => new { x.PlayerId, x.Yang, x.Ring }).ToListAsync()).Should().BeEquivalentTo(
+            [new { PlayerId = 7003u, Yang = 2L, Ring = false }, new { PlayerId = 7003u, Yang = 0L, Ring = true }, new { PlayerId = 7003u, Yang = 100L, Ring = false }]);
+    }
+
     /// <summary>
     /// A new table that points at a character or at an account must be thought through for the erasure: this fails until it is added to
     /// the lists below (and handled by <see cref="GameAccountEraser"/> or the worker, or left on purpose)
@@ -384,9 +416,9 @@ public sealed class AccountErasureTests : IAsyncLifetime
         // characters: removed with the player (cascade) or by the eraser itself; the tables with a player id and no foreign key
         // (skills) are deleted by the eraser by hand
         Dependents(scope.ServiceProvider.GetRequiredService<GameDbContext>(), typeof(Player)).Should().Equal(
-            "Guild", "GuildMember", "GuildNews", "Item", "Marriage", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry");
+            "Guild", "GuildMember", "GuildNews", "Item", "Marriage", "MarriageRefund", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry");
         scope.ServiceProvider.GetRequiredService<GameDbContext>().Model.GetEntityTypes()
-            .Where(t => new[] { "Item", "Marriage", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry" }.Contains(t.ClrType.Name))
+            .Where(t => new[] { "Item", "Marriage", "MarriageRefund", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry" }.Contains(t.ClrType.Name))
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
         // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here

@@ -29,7 +29,7 @@ public sealed class NewcomerQuestTests
     {
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.quest"] = Newcomer.Shipped("sino_01.quest") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [171], // the dog of every second pack: the same to the eye, it counts too
@@ -145,7 +145,7 @@ public sealed class NewcomerQuestTests
         // the Captain: two pages, and the quest begins
         var page = await TalkAsync(bot, captain, ct);
         page.HasNext.Should().BeTrue();
-        page.Lines.Should().HaveCount(5);
+        page.Text.Should().EndWith("Há 3 noites que o sino não toca.", "the second page begins with the stone");
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
@@ -155,10 +155,10 @@ public sealed class NewcomerQuestTests
         page = await TalkAsync(bot, guard, ct);
         page.Text.Should().Contain("Procura-os", "the Guard says on which side the dogs are");
         await bot.ContinueQuestAsync(ct);
-        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poções Vermelhas").And.Contain("antes de cair", "one line says when to drink");
+        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poções Vermelhas").And.Contain("bebe antes", "one line says when to drink");
         await bot.ContinueQuestAsync(ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Cães Selvagens que faltam: 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
         await bot.ContinueQuestAsync(ct);
         server.Player("Recem").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5, "given once");
 
@@ -173,7 +173,7 @@ public sealed class NewcomerQuestTests
         (bot, captain, guard) = await EnterAsync(server, ct);
         await using (bot)
         {
-            (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 5");
+            (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Cães Selvagens que faltam: 5");
             await bot.ContinueQuestAsync(ct);
             await KillDogsAsync(server, bot, 5, ct);
             var player = server.Player("Recem");
@@ -215,9 +215,9 @@ public sealed class NewcomerQuestTests
             }
         });
 
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Arranja espaço no inventário e volta.");
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Não tens espaço para o que te quero dar.");
         await bot.ContinueQuestAsync(ct);
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Arranja espaço", "the step did not move");
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Não tens espaço", "the step did not move");
         await bot.ContinueQuestAsync(ct);
         player.Inventory.Items.Any(i => i.ItemId == TestServer.NewcomerPotion).Should().BeFalse();
     }
@@ -252,8 +252,8 @@ public sealed class NewcomerQuestTests
     /// <summary>Every state the class saved (a name and the flag <c>dogs</c>) is read by the file and played on from</summary>
     [Theory]
     [InlineData("talk_guard", 0, "Procura-os")]
-    [InlineData("hunting", 0, "Ainda faltam 10")]
-    [InlineData("hunting", 5, "Ainda faltam 5")]
+    [InlineData("hunting", 0, "Cães Selvagens que faltam: 10")]
+    [InlineData("hunting", 5, "Cães Selvagens que faltam: 5")]
     [InlineData("hunting", 10, "10 a menos")]
     [InlineData("done", 10, null)]
     public async Task ASavedRun_PlaysOnFromItsFlagsAsync(string name, int dogs, string? expected)

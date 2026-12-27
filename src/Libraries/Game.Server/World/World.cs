@@ -169,6 +169,11 @@ public partial class World : IWorld
         _serviceProvider.GetService<Biologist.BiologistService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>());
         _serviceProvider.GetService<Horse.HorseTestsService>()?.Validate(this);
         _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
+        _serviceProvider.GetService<Jewellery.JewelleryOres>()?.Validate(_itemManager,
+            _serviceProvider.GetService<IOptions<SkillsOptions>>()?.Value ?? new SkillsOptions());
+        var keepers = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
+        _serviceProvider.GetService<Brewing.BrewingService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>());
+        _serviceProvider.GetService<Alchemist.AlchemistService>()?.Validate(_serviceProvider.GetRequiredService<IMonsterManager>(), keepers.IsDefault ? [] : keepers);
         var nameItem = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.NameItem ?? 0;
         if (nameItem != 0 && _itemManager.GetItem(nameItem) is null)
             _logger.LogWarning("Game:Horse:NameItem {Item} is not an item of the table: nobody can name a horse", nameItem);
@@ -295,8 +300,13 @@ public partial class World : IWorld
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
+        // the keys of a dungeon: with nobody holding one this is the whole of it
+        SweepKeys();
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
+        if (_copies.Count > 0) (_weddings ??= _serviceProvider.GetService<Marriages.MarriageService>())?.UpdateWeddings();
     }
+
+    private Marriages.MarriageService? _weddings;
 
     private DungeonManager? _dungeonManager;
     private bool _dungeonManagerLooked;
@@ -321,6 +331,15 @@ public partial class World : IWorld
     internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
 
     private readonly List<Map> _copies = new(); // tick thread only
+
+    /// <summary>With nobody holding a key this is one test</summary>
+    internal void SweepKeys()
+    {
+        for (var i = KeyHolders.Count - 1; i >= 0; i--) KeyHolders[i].SweepKeys();
+    }
+
+    /// <summary>Who holds a key of a dungeon now: the world's and not a copy's, so that the sweep needs no living copy. Tick thread only</summary>
+    internal List<PlayerEntity> KeyHolders { get; } = [];
     private int _copyNumber;
     private DungeonOptions? _dungeons;
 
@@ -334,21 +353,21 @@ public partial class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false)
+    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false, int? weddingCap = null)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
         var made = 0;
         foreach (var existing in _copies)
         {
-            if (existing.ForArena == arena) made++;
+            if (existing.ForArena == arena && existing.ForWedding == weddingCap is not null) made++;
         }
 
-        if (made >= (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies)) return null; // each has its own cap
+        if (made >= (weddingCap ?? (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies))) return null; // each kind has its own cap
 
         if (owner != 0 && WaitingOf(owner) >= Dungeons.MaxWaitingPerOwner) return null;
         var copy = Map.CopyOf(original, ++_copyNumber);
-        (copy.Owner, copy.ForArena) = (owner, arena);
+        (copy.Owner, copy.ForArena, copy.ForWedding) = (owner, arena, weddingCap is not null);
         _copies.Add(copy);
         return copy;
     }
@@ -763,6 +782,7 @@ public partial class World : IWorld
             entity.RidesThroughWarp = entity.WarpTo is not null && entity.MountVnum != 0;
             entity.GetOffHorse(); // before the save: the bars are written as they are now; a warp gets him on again where he arrives
             entity.LeftTheGame = true; // before any await: SpawnEntity checks it
+            entity.LetKeysFall(); // before the save
             entity.CancelTrade(TradeEnd.Left); // not at the end: the save below can take a while, and the trade must not finish meanwhile
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save

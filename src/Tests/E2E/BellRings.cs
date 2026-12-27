@@ -2,7 +2,7 @@ using Pallasite.API.Game.Types;
 
 namespace E2E;
 
-/// <summary>What the tests know of M7 (<c>sino_07</c>), which is a file (content/quests/sino_07.quest.json) and has no class</summary>
+/// <summary>What the tests know of M7 (<c>sino_07</c>), which is a file (content/quests/sino_07.quest) and has no class</summary>
 internal static class BellRings
 {
     public const string Id = "sino_07";

@@ -65,6 +65,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
         // One flag budget for all the quests of this player (QuestState.MaxFlagsPerPlayer). Saved states of ids no
         // quest has (a removed quest) are not loaded and not touched: the rows stay for the day it comes back.
         var budget = new QuestFlagBudget();
+        (player as PlayerEntity)?.ForgetQuestDrops();
         var rows = new Dictionary<string, QuestStateData>(StringComparer.Ordinal);
         foreach (var row in saved ?? [])
         {
@@ -102,7 +103,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             if (player is PlayerEntity listener)
             {
                 listener.QuestListens |= quest.Listens;
-                listener.HasQuestDrops |= quest.Drops.Count > 0;
+                listener.AddQuestDrops(quest);
             }
         }
     }

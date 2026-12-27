@@ -220,6 +220,16 @@ public class QuestDefinitionReaderTests
         Read(Good.Replace("\"pages\"", "\"after\": [\"_duel_block\"], \"pages\"")).Faults.Should().Contain(f => f.Pointer == "/start/after");
     }
 
+    /// <summary><c>quests/realm.json</c> holds the realm's own lines for every script</summary>
+    [Fact]
+    public void TheIdOfTheRealmsTexts_IsNoQuest()
+    {
+        var (d, faults) = Read(Good.Replace("\"id\": \"q_one\"", "\"id\": \"realm\""), "realm.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().ContainSingle(f => f.Pointer == "/id" && f.Code == "bad_value");
+    }
+
     [Fact]
     public void TheIdMustBeTheNameOfTheFile_AndANameIsOneThingInTheFile()
     {
@@ -235,22 +245,6 @@ public class QuestDefinitionReaderTests
         d.Should().BeNull();
         faults.Should().ContainSingle(f => f.Code == "too_big");
         Read(Good.Replace("\"id\": \"q_one\",", "\"id\": \"q_one\", \"enabled\": false, \"nonsense\": 1,")).Faults.Should().Contain(f => f.Code == "unknown_field");
-    }
-
-    [Fact]
-    public void EveryDefinitionOfTheContentFolder_IsReadWithoutAFault()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
-        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
-        var files = Directory.GetFiles(folder, "*.quest.json");
-
-        files.Should().NotBeEmpty();
-        foreach (var path in files)
-        {
-            var report = new ContentReport();
-            QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), report).Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
-        }
     }
 
     private const string Gather = """

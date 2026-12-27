@@ -3,6 +3,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence;
 using Pallasite.API.Extensions;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -15,7 +16,7 @@ public partial class PlayerEntity
     internal string? ShownHorseName => HorseIsNamed ? Player.HorseName : null;
 
     /// <summary>The Horse Sugar in the bag, or null</summary>
-    internal ItemInstance? NameItemInBag => Inventory.Items.Where(i => i.ItemId == _horse.NameItem).OrderBy(IsHeld).FirstOrDefault(); // a free stack before a held one
+    internal ItemInstance? NameItemInBag => Inventory.Items.OfNumber(_horse.NameItem).OrderBy(IsHeld).FirstOrDefault(); // a free stack before a held one
 
     /// <summary>Why a name is refused, or null if it can be used: 2 to 12 plain letters or digits, as the other names</summary>
     internal static Text? WhyNotAName(string? name)

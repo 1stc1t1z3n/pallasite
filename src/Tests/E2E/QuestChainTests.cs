@@ -42,8 +42,8 @@ public sealed class QuestChainTests
     private static string ContentRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
-        return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests");
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.quest"))) dir = dir.Parent;
+        return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.quest"), "content", "quests");
     }
 
 #pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
@@ -421,6 +421,7 @@ public sealed class QuestChainTests
             for (var turn = 0; turn < 40; turn++)
             {
                 Pallasite.HeadlessClient.QuestPage page;
+                if (turn > 0) await bot.SyncAsync(ct); // the server has seen the answer: on a busy machine the wait below is too short for that
                 try { page = await bot.ReadQuestAsync(TimeSpan.FromSeconds(turn == 0 ? 4 : 0.7), ct); }
                 catch (TimeoutException) when (turn > 0) { break; } // the dialog ended with the last answer
                 if (page.Text.Length > 0 || page.Choices.Count > 0) pages.Add(page);

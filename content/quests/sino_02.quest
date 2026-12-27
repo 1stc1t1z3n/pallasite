@@ -1,0 +1,103 @@
+// The errand of the Guard: a potion bought in the General Store, then the first helmet, given by the
+// Armour Dealer. It teaches buying, wearing and coming back.
+quest sino_02 "Bem Equipado" | "Well Equipped"
+
+npc store = 9003
+npc armor = 9002
+item red_potion = 27001
+
+item helmet = by class {
+    warrior 12200
+    ninja 12340
+    sura 12480
+    shaman 12620
+}
+
+// a helmet that was sold or thrown away is given once more, and only once
+saved replaced yes or no was elmo_reposto
+
+start {
+    from store
+    level 2
+    after sino_01
+    offer {
+        errand()
+    }
+}
+
+step buy {
+    goal potion: buy red_potion "Comprar uma Poção Vermelha" | "Buy a Red Potion"
+    letter "Compra uma Poção Vermelha na Loja Geral." | "Buy a Red Potion at the General Store."
+
+    on talk store {
+        errand()
+    }
+
+    on done {
+        tell @shop.bought "Agora fala com o Vendedor de Armaduras." | "Now talk to the Armour Dealer."
+        go helmet
+    }
+}
+
+step helmet {
+    goal talk armor "Ir ao Vendedor de Armaduras" | "Go to the Armour Dealer"
+    letter "Fala com o Vendedor de Armaduras." | "Talk to the Armour Dealer."
+
+    on talk armor {
+        pay first_helmet {
+            item helmet
+        }
+        wear_it()
+        go equip
+    }
+}
+
+step equip {
+    goal worn: wear helmet "Pôr o elmo" | "Put on the helmet"
+    letter "Põe o elmo que recebeste." | "Put on the helmet you were given."
+
+    on talk armor {
+        if has helmet {
+            armor: @armor.wear "Põe o elmo: abre o inventário e clica nele com o botão direito." | "Put the helmet on: open the bag and right-click it."
+        } else if replaced {
+            armor: @armor.buy "Já te dei 2 elmos. Compra um igual e põe-no." | "I gave you 2 already. Buy the same one and put it on."
+        } else {
+            pay second_helmet {
+                item helmet
+                set replaced to yes
+            }
+            wear_it()
+        }
+    }
+
+    on done {
+        go report
+    }
+}
+
+step report {
+    goal talk armor "Voltar ao Vendedor de Armaduras" | "Go back to the Armour Dealer"
+    letter "Volta ao Vendedor de Armaduras." | "Go back to the Armour Dealer."
+
+    on talk armor {
+        finish {
+            experience 1800
+            yang 1500
+        }
+        armor: @armor.rewarded "Assenta-te bem. Já pareces cá da aldeia. A Idosa anda a perguntar por ti. Diz que sabe truques de combate que eu não sei." |
+            "It suits you. You look like one of the village. The Old Lady has been asking for you. She says she knows tricks of combat that I do not."
+        if level < 5 {
+            armor: @armor.later "Procura-a quando chegares ao nível 5." | "Look for her when you reach level 5."
+        }
+    }
+}
+
+piece errand() {
+    store: @shop.hello "Vens da parte do Guarda? Ele manda-me toda a gente que ainda cheira a estrada. Compra-me pelo menos 1 {item:red_potion|Poção Vermelha}. Abre a loja, clica na poção e confirma. O teu yang está no fundo do inventário." |
+        "Sent by the Guard? He sends me everyone who still smells of the road. Buy at least 1 {item:red_potion|Red Potion} from me. Open the shop, click the potion and confirm. Your yang is at the bottom of the bag."
+}
+
+piece wear_it() {
+    armor: @armor.hello "Um elmo não faz um guerreiro, mas ajuda-o a chegar a velho. Toma, é para ti: {item:helmet}. Abre o inventário e clica nele com o botão direito para o pores. Depois volta a falar comigo." |
+        "A helmet does not make a warrior, but it helps him grow old. Here, this is for you: {item:helmet}. Open the bag and right-click it to put it on. Then come back and talk to me."
+}

@@ -21,7 +21,8 @@ public partial class PlayerEntity
     /// <param name="Items">New items (not in the bag yet) he gets</param>
     /// <param name="Spend">An item of his bag of which one goes</param>
     /// <param name="Yang">The yang he pays</param>
-    internal readonly record struct PairPart(IReadOnlyList<ItemInstance> Items, ItemInstance? Spend = null, uint Yang = 0);
+    /// <param name="Gain">The yang he gets back</param>
+    internal readonly record struct PairPart(IReadOnlyList<ItemInstance>? Items, ItemInstance? Spend = null, uint Yang = 0, uint Gain = 0);
 
     /// <summary>How a pair unit ended: nothing was touched for all but <see cref="Done"/> and <see cref="Unknown"/></summary>
     internal enum PairOutcome
@@ -64,7 +65,7 @@ public partial class PlayerEntity
     }
 
     /// <summary>One item of the bag with this id (a ring to spend), or none</summary>
-    internal ItemInstance? RingOf(uint itemId) => itemId == 0 ? null : Bag.ItemList.FirstOrDefault(i => i.ItemId == itemId && i.Window == WindowType.INVENTORY && i.Count > 0);
+    internal ItemInstance? RingOf(uint itemId) => itemId == 0 ? null : Bag.ItemList.OfNumber(itemId).FirstOrDefault(i => i.Window == WindowType.INVENTORY && i.Count > 0);
 
     /// <summary>
     /// The engagement: each gives an Engagement Ring and gets a Wedding Ring bound to him, <paramref name="asker"/> pays the yang, and the row is made, in one
@@ -84,25 +85,24 @@ public partial class PlayerEntity
             return made;
         }
 
-        return PairUnitAsync(asker, new PairPart([Made(asker)], ringA, (uint)options.EngageYang), partner, new PairPart([Made(partner)], ringB), PairChangeKind.Engage, now);
+        return PairUnitAsync(asker, new PairPart([Made(asker)], ringA, (uint)options.EngageYang), partner, new PairPart([Made(partner)], ringB), PairChangeKind.Engage, now, value: options.EngageYang);
     }
 
-    /// <summary>The divorce together: each spends a Wedding Ring and pays the fee, the row goes (one unit, <see cref="PairUnitAsync"/>)</summary>
+    /// <summary>The divorce together: each pays the fee and the row goes (one unit, <see cref="PairUnitAsync"/>). The Wedding Rings stay in the bags</summary>
     internal static Task<PairOutcome> DivorceTogetherAsync(PlayerEntity a, PlayerEntity b, MarriageOptions options, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
         ArgumentNullException.ThrowIfNull(options);
-        if (a.RingOf(options.WeddingRing) is not { } ringA || b.RingOf(options.WeddingRing) is not { } ringB) return Task.FromResult(PairOutcome.Unavailable);
-        return PairUnitAsync(a, new PairPart([], ringA, (uint)options.DivorceTogetherYang), b, new PairPart([], ringB, (uint)options.DivorceTogetherYang), PairChangeKind.Divorce, now);
+        return PairUnitAsync(a, new PairPart([], Yang: (uint)options.DivorceTogetherYang), b, new PairPart([], Yang: (uint)options.DivorceTogetherYang), PairChangeKind.Divorce, now);
     }
 
-    /// <summary>The divorce alone: his ring and the fee go, the row goes; the partner may be anywhere (the partner's ring stays in his bag until the guardian takes it)</summary>
+    /// <summary>The divorce alone: the fee goes and the row goes; the partner may be anywhere. The rings stay where they are</summary>
     internal Task<PairOutcome> DivorceAloneAsync(MarriageOptions options, DateTime now)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (Marriage is not { } view || RingOf(options.WeddingRing) is not { } ring) return Task.FromResult(PairOutcome.Unavailable);
-        return PairUnitAsync(this, new PairPart([], ring, (uint)options.DivorceAloneYang), null, default, PairChangeKind.Divorce, now, view.PartnerId);
+        if (Marriage is not { } view) return Task.FromResult(PairOutcome.Unavailable);
+        return PairUnitAsync(this, new PairPart([], Yang: (uint)options.DivorceAloneYang), null, default, PairChangeKind.Divorce, now, view.PartnerId);
     }
 
     /// <summary>A Wedding Ring that belongs to no pair (the partner divorced alone): the guardian takes it for nothing</summary>
@@ -114,7 +114,7 @@ public partial class PlayerEntity
     }
 
     private bool CanTakePart(in PairPart part) =>
-        CanReceiveReward && !RewardPending && !YangBusy && !_deadLettered && Player.Gold >= part.Yang &&
+        CanReceiveReward && !RewardPending && !YangBusy && !_deadLettered && Player.Gold >= part.Yang && (ulong)Player.Gold - part.Yang + part.Gain <= uint.MaxValue &&
         (part.Spend is not { } spend || (!IsHeld(spend) && spend.Window == WindowType.INVENTORY && spend.Position < Bag.Size &&
                                          ReferenceEquals(Bag.GetItem((ushort)spend.Position), spend) && spend.Count > 0));
 
@@ -136,8 +136,9 @@ public partial class PlayerEntity
     /// that no longer allows the change puts every count and every yang back, by difference. An unknown outcome ends every session of the unit. Everybody
     /// in it is held (<see cref="RewardPending"/>) until it ends, so no trade, shop or second unit of either starts meanwhile.
     /// </summary>
-    /// <param name="otherId">The partner's character id when <paramref name="b"/> is not in the game (the divorce alone)</param>
-    internal static async Task<PairOutcome> PairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId = 0)
+    /// <param name="otherId">The partner's character id when <paramref name="b"/> is not in the game (the divorce alone); his own for a claim</param>
+    /// <param name="value">What the change carries (<see cref="Persistence.WriteBehindQueue.ChangePair"/>)</param>
+    internal static async Task<PairOutcome> PairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId = 0, long value = 0)
     {
         ArgumentNullException.ThrowIfNull(a);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -145,7 +146,7 @@ public partial class PlayerEntity
         if (b is not null && !ReferenceEquals(a, b)) b._pairUnits = Task.WhenAll(b._pairUnits, gate.Task);
         try
         {
-            return await RunPairUnitAsync(a, partA, b, partB, kind, now, otherId);
+            return await RunPairUnitAsync(a, partA, b, partB, kind, now, otherId, value);
         }
         finally
         {
@@ -164,7 +165,7 @@ public partial class PlayerEntity
 #pragma warning restore VSTHRD003
     }
 
-    private static async Task<PairOutcome> RunPairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId)
+    private static async Task<PairOutcome> RunPairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId, long value)
     {
         var takers = b is null ? new List<Taker> { new(a, partA) } : [new(a, partA), new(b, partB)];
         if (ReferenceEquals(a, b) || a.WriteBehind is null || takers.Any(x => !ReferenceEquals(x.Player.WriteBehind, a.WriteBehind) || !x.Player.CanTakePart(x.Part)) ||
@@ -179,7 +180,7 @@ public partial class PlayerEntity
         {
             foreach (var x in takers)
             {
-                x.Undo = x.Player.StageItems([.. x.Part.Items], out x.Placed, out var joins);
+                x.Undo = x.Player.StageItems([.. x.Part.Items ?? []], out x.Placed, out var joins);
                 if (x.Undo is null) break;
                 x.Stacks = [.. joins.Select(j => j.Stack).Distinct()];
                 staged.Add(x);
@@ -228,11 +229,11 @@ public partial class PlayerEntity
 
                     foreach (var stack in x.Stacks) x.Player.QueueItem(stack);
                     foreach (var item in x.Placed) x.Player.QueueItem(item);
-                    x.Player.Player.Gold -= x.Part.Yang;
-                    if (ReferenceEquals(x.Player, a) || x.Part.Yang > 0) x.Player.SavePlayerSnapshot();
+                    x.Player.Player.Gold = x.Player.Player.Gold - x.Part.Yang + x.Part.Gain;
+                    if (ReferenceEquals(x.Player, a) || x.Part.Yang > 0 || x.Part.Gain > 0) x.Player.SavePlayerSnapshot();
                 }
 
-                if (kind != PairChangeKind.None) a.WriteBehind!.ChangePair(a.Player.Id, kind, a.Player.Id, b?.Player.Id ?? otherId, now, a.Session);
+                if (kind != PairChangeKind.None) a.WriteBehind!.ChangePair(a.Player.Id, kind, a.Player.Id, b?.Player.Id ?? otherId, now, a.Session, value);
                 committing = true;
                 await unit.CommitAsync();
             }
@@ -247,7 +248,7 @@ public partial class PlayerEntity
                 {
                     x.Undo!();
                     if (x.Part.Spend is not null) x.Part.Spend.Count = x.SpendCount;
-                    x.Player.Player.Gold = (uint)Math.Min(uint.MaxValue, (ulong)x.Player.Player.Gold + x.Part.Yang); // by difference: what changed meanwhile stays
+                    x.Player.Player.Gold = (uint)Math.Clamp((long)x.Player.Player.Gold + x.Part.Yang - x.Part.Gain, 0, uint.MaxValue); // by difference: what changed meanwhile stays
                 }
 
                 // one who left while the unit was written had his logout saved after it was queued, from the memory it changed (the yang taken, the ring

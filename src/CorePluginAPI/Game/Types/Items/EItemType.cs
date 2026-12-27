@@ -14,5 +14,7 @@ public enum EItemType
     QUEST = 18,
     POLYMORPH = 19,
     PICK = 24,
+    /// <summary>What carries its effect in its three fields: the energy crystal (docs/design/alchemist.md)</summary>
+    BLEND = 27,
     COSTUME = 28,
 }

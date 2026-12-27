@@ -760,10 +760,11 @@ public class BattleOptions
     public int MonsterEffectChancePercent { get; set; } = 100;
 
     /// <summary>
-    /// When a monster drains SP, this percent of the damage of the hit is taken from the player's SP, as the mana burn bonus does. Our own choice, no public
-    /// source. Cannot be negative. Read at start
+    /// Above 0, the plain hit of a monster with SP drain also takes this percent of its damage from the player's SP, with the chance of the table, as the
+    /// mana burn bonus does. Our own addition, off by default: in the classic game the drain is only what hitting the monster costs, which is always on.
+    /// Cannot be negative. Read at start
     /// </summary>
-    public int MonsterSpDrainPercent { get; set; } = 100;
+    public int MonsterSpDrainPercent { get; set; }
 
     /// <summary>
     /// Seconds after a monster's stun on a player ends in which no monster (its hits or its skills) stuns him again, so a pack cannot hold him for good. Our own
@@ -1118,6 +1119,9 @@ public class SkillsOptions
 
     /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
     public uint ComboBookStartId { get; set; } = 50304;
+
+    /// <summary>The Mining Guide, the only book of the Mining skill. 0: none</summary>
+    public uint MiningGuideId { get; set; } = 50600;
 
     /// <summary>
     /// Consumed player experience when using a skill book
@@ -1761,14 +1765,29 @@ public class QuestLimits
     /// <summary>Items in one reward</summary>
     public int MaxItemsPerReward { get; set; } = 6;
 
-    /// <summary>The chance, in percent, of one quest drop</summary>
-    public int MaxDropPercent { get; set; } = 25;
+    /// <summary>The highest chance, in percent, of one quest drop. 100: a boss of which one stands on a map gives its piece at every kill. Each drop has its own end (<c>max</c>, <c>up to</c>)</summary>
+    public int MaxDropPercent { get; set; } = 100;
+
+    /// <summary>
+    /// The highest chance of a drop that no hand-over of its step asks for (<c>Game:Quests:Limits:MaxDropPercentWithoutBring</c>): what is asked for ends when it is
+    /// brought, the rest falls again each time the player throws it away
+    /// </summary>
+    public int MaxDropPercentWithoutBring { get; set; } = 25;
 
     /// <summary>Drops on one step</summary>
     public int MaxDropsPerStep { get; set; } = 4;
 
-    /// <summary>Experience points of one reward (an amount; a share of what is missing is held to 50 %)</summary>
+    /// <summary>Yang of one round of a daily quest, all its payments together</summary>
+    public uint MaxYangDaily { get; set; } = 20_000;
+
+    /// <summary>Experience points of one reward: an amount above it is a fault, a part of what the player misses is paid up to it</summary>
     public uint MaxExperience { get; set; } = 1_000_000;
+
+    /// <summary>The highest part, in percent, of the missing experience in one reward</summary>
+    public int MaxExperiencePercent { get; set; } = 50;
+
+    /// <summary>The same for one round of a daily quest, all its payments together</summary>
+    public int MaxExperiencePercentDaily { get; set; } = 10;
 
     /// <summary>Items no quest of a file gives, besides the built-in minimum (the money): the realm may add, never take away</summary>
 #pragma warning disable CA1819 // configuration binds an array

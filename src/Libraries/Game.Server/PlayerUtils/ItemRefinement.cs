@@ -6,6 +6,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Refine;
+using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
@@ -50,10 +51,11 @@ internal static class Refine
         return plus >= 0 && int.TryParse(proto.Name.AsSpan(plus + 1), out var level) && level >= 0 ? level : 0;
     }
 
-    /// <summary>The real chance in %: the table's, or the scroll's own (fixed, or by level 0 to 8)</summary>
+    /// <summary>The real chance in %: the table's, the table's plus the scroll's points, or the scroll's own (fixed, or by level 0 to 8)</summary>
     public static int Chance(RefineScroll? scroll, int tableChance, int level) => scroll?.Kind switch
     {
         RefineScrollKind.Fixed => scroll.Chances[0],
+        RefineScrollKind.Table => Math.Min(100, tableChance + scroll.Chances[0]),
         RefineScrollKind.Levels => scroll.Chances[Math.Clamp(level, 0, scroll.Chances.Length - 1)],
         _ => tableChance,
     };
@@ -63,12 +65,12 @@ internal static class Refine
         scroll is not { Kind: RefineScrollKind.Fixed } || level >= scroll.MinLevel && level <= scroll.MaxLevel;
 
     /// <summary>What the client is told, to warn the player: 0 blacksmith, 2 the item may go down, 3 may be destroyed, 5 no warning (it cannot fail, or fails with no loss)</summary>
-    public static byte ClientType(RefineScroll? scroll) => scroll?.Kind switch
+    public static byte ClientType(RefineScroll? scroll, int chance) => scroll?.Kind switch
     {
         null => NORMAL,
         RefineScrollKind.Destroy => 3,
         RefineScrollKind.Stone => 5, // the client has no text for "stays as it was": the one with no warning is the true one
-        RefineScrollKind.Fixed when scroll.Chances[0] == 100 => 5,
+        RefineScrollKind.Fixed or RefineScrollKind.Table when chance >= 100 => 5,
         _ => 2,
     };
 
@@ -113,7 +115,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
 
     /// <summary>What the player was shown: the same numbers must hold at the confirmation</summary>
     private sealed record Offer(ItemInstance Item, ItemInstance? Scroll, IEntity? Npc, byte Type, byte Cell,
-        uint ResultVnum, RefineRow Row, int Chance)
+        uint ResultVnum, RefineRow Row, int Chance, DungeonSmith? Smith = null)
     {
         public bool Same(Offer other) =>
             ResultVnum == other.ResultVnum && Row.Cost == other.Row.Cost && Chance == other.Chance &&
@@ -129,16 +131,20 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
     public void OpenAtNpc(PlayerEntity player, IEntity npc, ItemInstance item) =>
         Open(player, item, null, npc);
 
+    /// <summary>The item given to the smith of a rest floor: the same window, on his terms</summary>
+    public void OpenAtSmith(PlayerEntity player, DungeonSmith smith, ItemInstance item) =>
+        Open(player, item, null, smith.Npc, smith);
+
     /// <summary>A refine scroll used on an item: shows the window, or says why not</summary>
     public void OpenWithScroll(PlayerEntity player, ItemInstance scroll, ItemInstance item) =>
         Open(player, item, scroll, null);
 
     public void Cancel() => _offer = null;
 
-    private void Open(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc)
+    private void Open(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc, DungeonSmith? smith = null)
     {
         _offer = null;
-        if (Check(player, item, scroll, npc, out var offer) is { } refusal)
+        if (Check(player, item, scroll, npc, smith, out var offer) is { } refusal)
         {
             player.SendText(refusal);
             return;
@@ -157,6 +163,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         }
 
         player.Connection.Send(info);
+        if (smith is not null) player.SendText(Texts.Dungeons.SmithAsks, offer.Chance);
     }
 
     /// <summary>What the client answers (CG REFINE): 255 and 255 cancel; the rest confirms the offer</summary>
@@ -181,7 +188,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return;
         }
 
-        if (Check(player, shown.Item, shown.Scroll, shown.Npc, out var now) is { } refusal)
+        if (Check(player, shown.Item, shown.Scroll, shown.Npc, shown.Smith, out var now) is { } refusal)
         {
             player.SendText(refusal);
             return;
@@ -220,12 +227,14 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             _ => (0u, false),
         };
 
+        shown.Smith?.Spend(player.Player.Id); // before anything waits: a second confirmation finds no try
         try
         {
             await player.RefineAsync(uses, item, vnum, destroy, cost, failed: outcome is RefineOutcome.Unchanged or RefineOutcome.Downgraded);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
+            shown.Smith?.GiveBack(player.Player.Id);
             player.SendText(Texts.Upgrade.NotSaved);
             throw;
         }
@@ -249,7 +258,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
     }
 
     /// <summary>Why the offer can't be made or kept (null: it can, <paramref name="offer"/> is it; Text.None: say nothing)</summary>
-    private Text? Check(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc, out Offer? offer)
+    private Text? Check(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc, DungeonSmith? smith, out Offer? offer)
     {
         offer = null;
         if (npc is not null && player.MountVnum != 0) return Texts.Horse.NotInTheSaddle; // the blacksmith is not asked from the saddle
@@ -300,6 +309,11 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return Text.None;
         }
 
+        if (smith?.Refuses(player.Player.Id, proto) is { } no)
+        {
+            return no;
+        }
+
         // another size would not match the cells the item holds in the bag
         if (proto.UpgradeId == 0 || items.GetItem(proto.UpgradeId) is not { } next || next.Size != proto.Size)
         {
@@ -316,6 +330,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return Texts.Upgrade.NotHere;
         }
 
+        if (smith is not null) row = smith.Terms(row);
         var rule = scroll is null ? null : tables.Scrolls[scroll.ItemId];
         var level = Refine.Level(proto);
         if (!Refine.Allows(rule, level))
@@ -323,8 +338,8 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return Texts.Upgrade.ScrollWrongLevel;
         }
 
-        offer = new Offer(item, scroll, npc, Refine.ClientType(rule), (byte)item.Position, proto.UpgradeId, row,
-            Refine.Chance(rule, row.Probability, level));
+        var chance = Refine.Chance(rule, row.Probability, level);
+        offer = new Offer(item, scroll, npc, Refine.ClientType(rule, chance), (byte)item.Position, proto.UpgradeId, row, chance, smith);
         return null;
     }
 
@@ -343,7 +358,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         foreach (var (vnum, count) in row.Materials)
         {
             var left = count;
-            foreach (var stack in stacks.Where(x => x.ItemId == vnum))
+            foreach (var stack in stacks.OfNumber(vnum))
             {
                 var free = stack.Count - taken.GetValueOrDefault(stack);
                 var use = (byte)Math.Min(left, free);

@@ -19,6 +19,10 @@ internal static class ItemEffects
     public static bool AbilityUpIsBuilt(EApplyType apply) =>
         apply is EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.DEF_GRADE_BONUS or EApplyType.RESIST_MAGIC;
 
+    /// <summary>What a juice, a water or a dew can give (docs/design/potion-brewing.md)</summary>
+    public static bool DrinkIsBuilt(EApplyType apply) =>
+        AbilityUpIsBuilt(apply) || apply is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT;
+
     /// <summary>What a lasting potion of the shop can give: the speed of the attacks, critical and piercing hits, the shop bonuses, a share of the maximum life and SP</summary>
     public static bool MallIsBuilt(EApplyType apply) =>
         apply is EApplyType.ATTACK_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
@@ -32,6 +36,7 @@ internal static class ItemEffects
     /// </summary>
     public static byte PointOf(EApplyType apply) => apply switch
     {
+        EApplyType.ENERGY => (byte)EPoint.ENERGY,
         EApplyType.MAX_HP => (byte)EPoint.MAX_HP,
         EApplyType.MAX_SP => (byte)EPoint.MAX_SP,
         EApplyType.CON => (byte)EPoint.HT,

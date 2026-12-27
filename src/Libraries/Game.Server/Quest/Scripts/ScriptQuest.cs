@@ -1,6 +1,8 @@
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
@@ -23,7 +25,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     private string? _stepName;
     private ScriptStep? _step;
-    private uint _talkingTo;
+    internal uint TalkingTo { get; private set; }
+    private PlayerEntity?[]? _near; // made at the first kill that counts for a party, and used again
     private bool _choosing; // the script itself sets the skill path now: it does not hear its own act
 
     /// <summary>A line for the log of the server when an event was cut by the fuse; set by the quest manager</summary>
@@ -47,11 +50,19 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     public override void Init()
     {
         foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Append(script.From).Distinct(StringComparer.Ordinal))
-            RegisterNpcClickEvent(name, script.Names[name][0], (_, vid) => TalkAsync(name, vid), _ => Answers(name));
+            foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name));
 
         var goals = script.Steps.SelectMany(s => s.Goals).ToArray();
         if (goals.Any(g => g.Kind == GoalKind.Kill)) RegisterEvent(QuestEventKind.Kill, KilledAsync, e => !e.Called && Asks(e.Id) is not null);
+        foreach (var (name, npc) in script.Steps.SelectMany(s => s.Talks.Keys).Distinct(StringComparer.Ordinal).SelectMany(n => script.Names[n].Select(v => (n, v))))
+            if (goals.Any(g => g.Kind == GoalKind.Bring && Array.IndexOf(g.Npcs, npc) >= 0)) RegisterNpcGiveEvent(name, npc, (_, item, _) => HandOverAsync(name, npc, item), (_, item, _) => Wants(npc, item.ItemId) is not null);
+        foreach (var step in script.Steps)
+            foreach (var drop in step.Drops)
+                foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => Falls(step, drop.Item));
         if (goals.Any(g => g.Kind == GoalKind.RaiseSkill)) RegisterEvent(QuestEventKind.SkillUp, _ => RaisedAsync(), _ => Step?.Goals.Exists(g => g.Kind == GoalKind.RaiseSkill) == true);
+        if (goals.Any(g => g.Kind == GoalKind.Duel)) RegisterEvent(QuestEventKind.DuelEnd, FoughtAsync, e => e.Other is not null && Step?.Goals.Exists(g => g.Kind == GoalKind.Duel) == true);
+        if (goals.Any(g => g.Kind == GoalKind.Buy)) RegisterEvent(QuestEventKind.ShopBuy, BoughtAsync, e => Step?.Goals.Exists(g => g.Kind == GoalKind.Buy && g.Item == e.Id) == true);
+        if (goals.Any(g => g.Kind == GoalKind.Wear)) RegisterEvent(QuestEventKind.Equip, _ => SettleAsync(), e => Step?.Goals.Exists(g => g.Kind == GoalKind.Wear && Mine(g.Worn) == e.Id) == true);
         if (script.Steps.Any(s => s.PathChosen is not null)) RegisterEvent(QuestEventKind.SkillGroup, _ => EventAsync(Step!.PathChosen!), _ => !_choosing && Step?.PathChosen is not null);
         if (script.Steps.Any(s => s.Done is not null)) RegisterEvent(QuestEventKind.Login, _ => SettleAsync()); // the server stopped between the last goal and the step after it
     }
@@ -64,20 +75,78 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         if (Step is not { } step) return null;
         var goals = step.Goals;
         for (var i = 0; i < goals.Count; i++)
-            if (goals[i].Kind == GoalKind.Kill && Array.IndexOf(goals[i].Monsters, monster) >= 0 && State.GetFlag(goals[i].Flag!) < goals[i].Count) return goals[i];
+            if (goals[i].Kind == GoalKind.Kill && Hunts(goals[i], monster) && State.GetFlag(goals[i].Flag!) < goals[i].Count) return goals[i];
         return null;
     }
+
+    private bool Hunts(ScriptGoal goal, uint monster) => Array.IndexOf(goal.Levels.Length == 0 ? goal.Monsters : goal.Wanted(State.GetFlag("kind"), Player.Player.Level), monster) >= 0;
 
     private Task KilledAsync(QuestEventArgs e)
     {
         foreach (var goal in Step!.Goals)
-            if (goal.Kind == GoalKind.Kill && Array.IndexOf(goal.Monsters, e.Id) >= 0 && State.GetFlag(goal.Flag!) < goal.Count) State.AddFlag(goal.Flag!, 1);
+            if (goal.Kind == GoalKind.Kill && Hunts(goal, e.Id) && State.GetFlag(goal.Flag!) < goal.Count && (goal.Party == 0 || Together(e.Victim) >= goal.Party)) State.AddFlag(goal.Flag!, 1);
         return SettleAsync();
     }
+
+    /// <summary>How many of his party were near what fell and took part, himself too. The monster tells its kill to every party that hit it enough</summary>
+    private int Together(IEntity? victim)
+    {
+        if (victim is null || Player is not PlayerEntity p) return 0;
+        var count = p.NearPartyMembers(victim, _near ??= new PlayerEntity?[PartyData.MaxMembers]);
+        Array.Clear(_near); // it keeps nobody who left
+        return count;
+    }
+
+    /// <summary>A duel that ended in a death counts, whoever won</summary>
+    private Task FoughtAsync(QuestEventArgs e)
+    {
+        foreach (var goal in Step!.Goals)
+            if (goal.Kind == GoalKind.Duel && e.Other!.Player.Level >= goal.OtherLevel && (!goal.OtherAccount || e.Other.Player.AccountId != Player.Player.AccountId)) State.SetFlag(goal.Flag!, 1);
+        return SettleAsync();
+    }
+
+    /// <summary>The goal of the step he is in that this person still takes the item for</summary>
+    private ScriptGoal? Wants(uint npc, uint item)
+    {
+        foreach (var goal in Step?.Goals ?? [])
+            if (goal.Kind == GoalKind.Bring && Array.IndexOf(goal.Npcs, npc) >= 0 && goal.Item == item && State.GetFlag(goal.Flag!) < goal.Count) return goal;
+        return null;
+    }
+
+    /// <summary>
+    /// An item dragged onto a person is a talk about that item: he asks, and takes what the goal still lacks on a yes (<see cref="AskForWhatHeBringsAsync"/>).
+    /// The client drags a stack with a count of 1, whatever is in it, so the count of the packet says nothing
+    /// </summary>
+    private Task HandOverAsync(string person, uint npc, ItemInstance item) =>
+        Wants(npc, item.ItemId) is null ? Task.CompletedTask : TalkAsync(person, (Player as PlayerEntity)?.GivingTo ?? 0, item.ItemId);
+
+    /// <summary>A quest drop falls in its step, until what it is brought for is there. Asked for every kill: it allocates nothing</summary>
+    private bool Falls(ScriptStep step, uint item)
+    {
+        if (!ReferenceEquals(Step, step)) return false;
+        var asked = false;
+        foreach (var goal in step.Goals)
+        {
+            if (goal.Kind != GoalKind.Bring || goal.Item != item) continue;
+            if (!IsReached(this, null, goal)) return true;
+            asked = true;
+        }
+
+        return !asked;
+    }
+
+    protected override bool CountsWhatIsCarried => Step?.Goals.Exists(g => g.Kind == GoalKind.Bring) == true;
 
     private Task RaisedAsync()
     {
         foreach (var goal in Step!.Goals) if (goal.Kind == GoalKind.RaiseSkill) State.SetFlag(goal.Flag!, 1);
+        return SettleAsync();
+    }
+
+    private Task BoughtAsync(QuestEventArgs e)
+    {
+        foreach (var goal in Step!.Goals)
+            if (goal.Kind == GoalKind.Buy && goal.Item == e.Id) State.SetFlag(goal.Flag!, (int)Math.Min(goal.Count, State.GetFlag(goal.Flag!) + e.Count));
         return SettleAsync();
     }
 
@@ -89,17 +158,17 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return true;
     }
 
-    /// <summary>A point that was in a skill of his path before the step began counts</summary>
-    private void SeePathPoint()
+    /// <summary>A point that was in a skill of his path, or what he wore, before the step began counts</summary>
+    private void SeeWhatIsThere()
     {
         foreach (var goal in Step?.Goals ?? [])
-            if (goal.Kind == GoalKind.RaiseSkill && State.GetFlag(goal.Flag!) == 0 && HasPathPoint()) State.SetFlag(goal.Flag!, 1);
+            if (goal.Kind is GoalKind.RaiseSkill or GoalKind.Wear && State.GetFlag(goal.Flag!) == 0 && (goal.Kind == GoalKind.Wear ? Wears(Mine(goal.Worn)) : HasPathPoint())) State.SetFlag(goal.Flag!, 1);
     }
 
     /// <summary>Runs <c>on done</c> of the step when its goals are reached</summary>
     private Task SettleAsync(int entered = 0)
     {
-        SeePathPoint();
+        SeeWhatIsThere();
         return Step is { Done: { } done, Counts: true } step && AllReached(this, null, step) && entered < ScriptCompiler.MaxEntered ? EventAsync(done, entered) : Task.CompletedTask;
     }
 
@@ -113,8 +182,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             var shown = new List<QuestStep>(step.Goals.Count + 1);
             foreach (var goal in step.Goals)
             {
-                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.RaiseSkill => QuestStepKind.Item, _ => QuestStepKind.None };
-                shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, State.GetFlag(goal.Flag)), goal.Count));
+                var kind = goal.Kind switch { GoalKind.Kill => QuestStepKind.Monster, GoalKind.Talk => QuestStepKind.Person, GoalKind.Duel => QuestStepKind.Duel, GoalKind.RaiseSkill or GoalKind.Bring or GoalKind.Buy or GoalKind.Wear => QuestStepKind.Item, _ => QuestStepKind.None };
+                shown.Add(new QuestStep(kind, goal.TextKey, goal.Flag is null ? 0 : Math.Min(goal.Count, State.GetFlag(goal.Flag) + (goal.Kind == GoalKind.Bring ? Carried(goal.Item) : 0)), goal.Count));
             }
 
             if (step.BackKey is { } back && AllReached(this, null, step)) shown.Add(new QuestStep(QuestStepKind.Person, back, 0, 1));
@@ -128,17 +197,27 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         get
         {
-            if (State.Name.Length == 0) return Player.Player.Level >= script.MinLevel && Answers(script.From) ? script.FromNpc : null;
+            if (State.Name.Length == 0) return Player.Player.Level >= script.MinLevel && Answers(script.From) ? Here(script.From) : null;
             if (Step is not { } step) return null;
             foreach (var goal in step.Goals)
             {
-                if (goal.Kind == GoalKind.Talk) return goal.Npc;
+                if (goal.Kind == GoalKind.Talk) return Here(goal.Npcs);
                 // a point needs a path: without one, whoever talks in this step is the way to it
-                if (goal.Kind == GoalKind.RaiseSkill && Player.Player.SkillGroup == 0 && step.Talks.Count > 0) return script.Names[step.Talks.Keys.First()][0];
+                if (goal.Kind == GoalKind.RaiseSkill && Player.Player.SkillGroup == 0 && step.Talks.Count > 0) return Here(step.Talks.Keys.First());
             }
 
-            return step.BackKey is not null && AllReached(this, null, step) ? step.BackNpc : null;
+            return step.BackKey is not null && AllReached(this, null, step) ? Here(step.BackName!) : null;
         }
+    }
+
+    private uint Here(string person) => Here(script.Names[person]);
+
+    /// <summary>Of a person with several numbers (another one in each kingdom), the one who stands on the player's map</summary>
+    private uint Here(uint[] npcs)
+    {
+        if (npcs.Length > 1 && (Player as PlayerEntity)?.Map is World.Map map)
+            foreach (var npc in npcs) if (map.PersonOf(npc) is not null) return npc;
+        return npcs[0];
     }
 
     // ---- what a condition asks
@@ -146,6 +225,42 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     internal bool IsDone(string quest) => QuestDone(quest);
 
     internal int ClassIndex => Player.Player.PlayerClass.GetClass() switch { EPlayerClass.NINJA => 1, EPlayerClass.SURA => 2, EPlayerClass.SHAMAN => 3, _ => 0 };
+
+    /// <summary>Of an item that is another one for each class and path, the player's (<see cref="ScriptArg.Item"/>)</summary>
+    private uint Mine(uint[] each) => each.Length == 1 ? each[0]
+        : each[ClassIndex * ScriptCompiler.PathNames.Length + (Player.Player.SkillGroup is var path and (ESkillGroup.BRANCH_A or ESkillGroup.BRANCH_B) ? (int)path : 0)];
+
+    private static readonly EquipmentSlot[] Slots = Enum.GetValues<EquipmentSlot>();
+
+    private bool Wears(uint item)
+    {
+        foreach (var slot in Slots) if (Player.Inventory.EquipmentWindow.GetItem(slot)?.ItemId == item) return true;
+        return false;
+    }
+
+    /// <summary>How many he has, in the bag or on him. What is held for something else (an open trade, his own shop, the sash window) or is past its time is not his to show</summary>
+    internal int Has(uint[] items)
+    {
+        var item = Mine(items);
+        return FreeCount(item) + (Wears(item) ? 1 : 0);
+    }
+
+    // plain loops: asked for each line of a talk
+    private bool IsFree(ItemInstance i, uint item) => i.ItemId == item && !i.IsKey && (Player is not PlayerEntity p || !p.IsHeld(i));
+
+    private int FreeCount(uint item)
+    {
+        var (items, count) = (Player.Inventory.Items, 0);
+        for (var i = 0; i < items.Count; i++) if (IsFree(items[i], item)) count += items[i].Count;
+        return count;
+    }
+
+    private ItemInstance? FreeStack(uint item)
+    {
+        var items = Player.Inventory.Items;
+        for (var i = 0; i < items.Count; i++) if (IsFree(items[i], item)) return items[i];
+        return null;
+    }
 
     /// <summary>A skill of the path of the player has at least one point (the six skills of his class and group)</summary>
     internal bool HasPathPoint()
@@ -159,9 +274,13 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     // ---- the talk
 
+    /// <summary>A daily quest between its rounds. One saved as <c>done</c> before the quest was daily is read the same way (<see cref="TalkAsync"/>)</summary>
+    private bool Resting => script.Rest is not null && State.Name is "rest" or "done";
+
     /// <summary>Whether the person has something to say to this player now: he offers the quest, or the step has an <c>on talk</c> with him</summary>
     private bool Answers(string name)
     {
+        if (Resting) return name == script.From && (!OpenAgain("day") || Offered());
         if (State.Name.Length != 0) return Step?.Talks.ContainsKey(name) == true;
         // under the level he says so (otherwise) or, with nothing to say, stays silent and lets the others answer
         return name == script.From && Offered() && (Player.Player.Level >= script.MinLevel || script.TooLow is not null);
@@ -169,7 +288,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
 
     /// <summary>Everything the start asks but the lowest level</summary>
     private bool Offered() =>
-        State.Name.Length == 0 && AfterIsDone() && (script.MaxLevel == 0 || Player.Player.Level <= script.MaxLevel) &&
+        (State.Name.Length == 0 || Resting && OpenAgain("day")) && AfterIsDone() && (script.MaxLevel == 0 || Player.Player.Level <= script.MaxLevel) &&
         (script.Classes.Length == 0 || script.Classes.Contains(ScriptCompiler.ClassNames[ClassIndex])) &&
         (script.Kingdoms.Length == 0 || (int)Player.Player.Empire is var k and >= 1 and <= 3 && script.Kingdoms.Contains(ScriptCompiler.KingdomNames[k - 1])) &&
         (script.When is null || script.When(this, null) != 0);
@@ -180,16 +299,58 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return true;
     }
 
-    private async Task TalkAsync(string person, uint vid)
+    /// <param name="dragged">The item he dragged onto the person, or 0: then the person asks for everything that is brought to him</param>
+    private async Task TalkAsync(string person, uint vid, uint dragged = 0)
     {
-        _talkingTo = vid;
+        TalkingTo = vid;
+        if (script.Rest is not null && State.Name == "done") State.TryTransition("done", "rest", ("day", (Player as PlayerEntity)?.QuestDay ?? 0)); // open again tomorrow
         if (State.Name.Length != 0) await SettleAsync(); // what he did before the step began, or while the server stopped
         var run = new ScriptRun(this, person);
-        if (State.Name.Length == 0) await OfferAsync(run);
-        else if (Step?.Talks.GetValueOrDefault(person) is { } acts) await RunAsync(run, acts);
+        if (Resting && !OpenAgain("day")) await SayAsync(run, script.Rest!);
+        else if (State.Name.Length == 0 || Resting) await OfferAsync(run);
+        else if (Step?.Talks.GetValueOrDefault(person) is { } acts && await AskForWhatHeBringsAsync(run, dragged)) await RunAsync(run, acts);
         Show(run, more: false);
         Done();
         if (State.Name == run.At) await SettleAsync(run.Entered);
+    }
+
+    /// <summary>
+    /// He carries what a goal brings to this person: the person asks before he takes any of it, and each stack goes with its count in one unit
+    /// (<see cref="Quest.TakeInAsync"/>). A no, or a window that was closed, takes nothing and the talk goes on. False: the talk ends here
+    /// </summary>
+    private async Task<bool> AskForWhatHeBringsAsync(ScriptRun run, uint dragged)
+    {
+        if (Step is not { } step || (Player as PlayerEntity)?.Map?.GetEntity(TalkingTo) is not { } person) return true;
+        var brought = new List<(ScriptGoal Goal, int Count)>();
+        foreach (var goal in step.Goals)
+        {
+            if (goal.Kind != GoalKind.Bring || dragged != 0 && goal.Item != dragged || Array.IndexOf(goal.Npcs, person.EntityClass) < 0) continue;
+            var left = FreeCount(goal.Item);
+            foreach (var earlier in brought) if (earlier.Goal.Item == goal.Item) left -= earlier.Count; // two goals may want the same item
+            if (Math.Min(left, goal.Count - State.GetFlag(goal.Flag!)) is var count and > 0) brought.Add((goal, count));
+        }
+
+        if (brought.Count == 0) return true;
+        Text(Say(Texts.Quests.HandOverAsk));
+        foreach (var (goal, count) in brought) Text(Texts.Quests.HandOverLine.Format(Player.Language, NameOf(goal.Item), count));
+        if (await ChoiceAsync(false, Say(Texts.Quests.HandOverYes), Say(Texts.Quests.NotNow)) != 0) return true;
+        foreach (var (goal, count) in brought)
+        {
+            // looked at again before each stack: the answer and each write took time. Never more than he read
+            for (var taken = 0; Math.Min(count - taken, goal.Count - State.GetFlag(goal.Flag!)) is var left and > 0;)
+            {
+                if (StillThere(run) && FreeStack(goal.Item) is { } stack && Math.Min(stack.Count, left) is var take && await TakeInAsync(goal.Flag!, stack, take))
+                {
+                    taken += take;
+                    continue;
+                }
+
+                await BusyAsync(run);
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task OfferAsync(ScriptRun run)
@@ -249,13 +410,27 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     private bool Save(ScriptRun run, int goes = -1)
     {
         if (State.Name != run.At) return false;
-        if (goes >= 0) ClearGoals(run, goes);
+        if (goes >= 0)
+        {
+            ClearGoals(run, goes);
+            if (run.At is "" or "rest") BeginRound(run);
+        }
+
         if (goes < 0 && run.Pending.Count == 0) return true;
         var to = goes < 0 ? run.At : script.Steps[goes].Name;
         if (!State.TryTransition(run.At, to, Flags(run))) return false;
         run.Pending.Clear();
         run.At = to;
         return true;
+    }
+
+    /// <summary>With the first step of a round: the monsters his level chooses are kept for the whole of it, and a new day pays again what the last one paid on the way</summary>
+    private void BeginRound(ScriptRun run)
+    {
+        foreach (var step in script.Steps)
+            foreach (var goal in step.Goals)
+                if (goal.Levels.Length > 0) run.Pending["kind"] = (int)goal.Wanted(0, Player.Player.Level)[0];
+        if (run.At == "rest") foreach (var pay in script.Pays) if (pay.Mark is { } mark) run.Pending[mark] = 0;
     }
 
     private void ClearGoals(ScriptRun run, int step)
@@ -270,12 +445,12 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     /// At the end of the quest only words are left, and they need nothing
     /// </summary>
     private bool StillThere(ScriptRun run) =>
-        State.Name == run.At && (run.At == "done" || Player is PlayerEntity { CanReceiveReward: true } p && p.Map?.GetEntity(_talkingTo) is { } npc && p.IsNear(npc));
+        State.Name == run.At && (run.Shows == QuestPageState.Ready || Player is PlayerEntity { CanReceiveReward: true } p && p.Map?.GetEntity(TalkingTo) is { } npc && p.IsNear(npc));
 
     private async Task BusyAsync(ScriptRun run)
     {
         if (script.Busy is { } busy) await SayAsync(run, busy);
-        else Tell(run, Texts.Quests.Busy);
+        else Tell(run, Files?.Find(QuestTexts.Realm, "busy") ?? Texts.Quests.Busy);
     }
 
     /// <summary>A line of the server's own, where the script has none</summary>
@@ -291,9 +466,11 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
     {
         if (text.Args.Length == 0) return [];
         var args = new object?[text.Args.Length];
-        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i].Number is { } number ? number(this, run) : Read(text.Args[i].Text!, run);
+        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, run), { Item: { } each } => NameOf(Mine(each)), var a => Read(a.Text!, run) };
         return args;
     }
+
+    private string NameOf(uint item) => Files?.Names?.NameOf(MarkKind.Item, item.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? "";
 
     private string Read(ScriptText text, ScriptRun? run)
     {
@@ -301,19 +478,33 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return Say(text.Key, ArgsOf(text, run));
     }
 
-    /// <summary>One line. False: a page was full, and when the player had read it he was not there any more (<see cref="StillThere"/>)</summary>
+    /// <summary>One text, over as many lines and pages as it takes. False: a page was full, and when the player had read it he was not there any more (<see cref="StillThere"/>)</summary>
     private async ValueTask<bool> SayAsync(ScriptRun run, ScriptText text)
     {
-        if (run.Person is null)
+        if (text.ByClass is { } each) text = each[ClassIndex];
+        foreach (var line in Wrapped(text.Key, ArgsOf(text, run)))
         {
-            Player.SendChatInfo(Read(text, run));
-            return true;
+            if (run.Person is null)
+            {
+                Player.SendChatInfo(Plain(line));
+                continue;
+            }
+
+            if (run.Page.Count == LinesOfAPage && !await NextPageAsync(run)) return false;
+            run.Page.Add(line);
         }
 
-        if (run.Page.Count == LinesOfAPage && !await NextPageAsync(run)) return false;
-        if (text.ByClass is { } each) text = each[ClassIndex];
-        run.Page.Add((text.Key, ArgsOf(text, run)));
         return true;
+    }
+
+    /// <summary>The letter of the step: one page (its room is <see cref="QuestTexts.LetterMax"/>)</summary>
+    protected override Task LetterAsync()
+    {
+        var key = $"letter.{State.Name}";
+        if (Files?.Find(State.QuestId, key) is null) return Task.CompletedTask;
+        foreach (var line in Wrapped(key, [])) Text(Plain(line));
+        Done();
+        return Task.CompletedTask;
     }
 
     /// <summary>The lines written so far go to the page that is about to be sent, and to the window of a client that has one</summary>
@@ -323,8 +514,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         run.Pages++;
         // the offer shows what the quest pays, when there is one answer to that
         var prize = run.Shows == QuestPageState.Running ? null : script.Pays.Where(p => p.Mark is null).ToArray() is [var one] ? RewardOf(one) : null;
-        ShowPage(run.Shows, run.Pages, run.Pages + (more ? 1 : 0), [.. run.Page.Select(l => l.Key)], prize, script.MinLevel, argsOf: [.. run.Page.Select(l => l.Args)]);
-        foreach (var (key, args) in run.Page) Line(key, args);
+        ShowPage(run.Shows, run.Pages, run.Pages + (more ? 1 : 0), [.. run.Page], prize, script.MinLevel);
+        foreach (var line in run.Page) Text(Plain(line));
         run.Page.Clear();
     }
 
@@ -379,7 +570,7 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
                     if (await PayAsync(run, pay) == Flow.End) return Flow.End;
                     break;
                 case OpenPathAct open:
-                    if (Player is PlayerEntity client && client.OfferSkillPath(_talkingTo)) break; // the window takes the choice
+                    if (Player is PlayerEntity client && client.OfferSkillPath(TalkingTo)) break; // the window takes the choice
                     if (await DoAsync(run, open.Otherwise) is var asked and not Flow.On) return asked;
                     break;
                 case SetPathAct path:
@@ -437,7 +628,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         return Player.Player.SkillGroup != 0;
     }
 
-    private static QuestReward RewardOf(PayAct pay) => new(pay.Reward.Yang, pay.Reward.Experience, [.. pay.Reward.Items.Select(i => new QuestRewardItem(i.Item, i.Count))]);
+    /// <summary>What it gives to this player: some items are for a class or a path only</summary>
+    internal QuestReward RewardOf(PayAct pay) => new(pay.Reward.Yang, ExperienceOf(pay.Reward),
+        [.. pay.Reward.Items.Where(i => i.IsFor(ScriptCompiler.ClassNames[ClassIndex], FileQuest.PathName(Player.Player.SkillGroup))).Select(i => new QuestRewardItem(i.Item, i.Count))]);
 
     /// <summary>
     /// <c>finish</c> and <c>pay</c>: the prize, the state, its flags and the mark are one write unit (<see cref="Quest.CompleteAsync"/>). A payment that was paid
@@ -448,15 +641,17 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         var kept = run.Pending.ToArray();
         foreach (var set in pay.Sets) Set(run, set);
         if (pay.Go >= 0) ClearGoals(run, pay.Go);
-        var to = pay.Mark is null ? "done" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
+        if (pay.Mark is null && script.Rest is not null) run.Pending["day"] = (Player as PlayerEntity)?.QuestDay ?? 0;
+        var to = pay.Mark is null ? script.Rest is null ? "done" : "rest" : pay.Go >= 0 ? script.Steps[pay.Go].Name : run.At;
         var paidBefore = pay.Mark is { } old && State.GetFlag(old) != 0;
         if (pay.Mark is { } mark) run.Pending[mark] = 1;
-        var result = await CompleteAsync(run.At, to, paidBefore ? null : RewardOf(pay), flags: Flags(run));
+        var result = await CompleteAsync(run.At, to, paidBefore ? null : RewardOf(pay), pay.Adds.Length == 0 || paidBefore ? null : () => Add(pay), Flags(run));
         if (result == QuestRewardResult.Granted)
         {
             run.Pending.Clear();
             run.At = to;
             if (pay.Mark is null) run.Shows = QuestPageState.Ready;
+            if (pay.Notice is { } notice && !paidBefore) Ring(notice);
             if (pay.Go < 0) return Flow.On;
             run.Entered++;
             return Flow.End;
@@ -472,9 +667,31 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             run.Pending.Clear();
             if (result != QuestRewardResult.NoSpace) await BusyAsync(run);
             else if (script.Full is { } full) await SayAsync(run, full);
-            else Tell(run, Texts.Quests.Full);
+            else Tell(run, Files?.Find(QuestTexts.Realm, "full") ?? Texts.Quests.Full);
         }
 
         return Flow.End;
+    }
+
+    /// <summary>In the unit of the payment: both are written, or neither</summary>
+    private void Add(PayAct pay)
+    {
+        foreach (var (number, by) in pay.Adds)
+            AddServerFlag(number.Replace("{kingdom}", ((byte)Player.Player.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), by);
+    }
+
+    /// <summary>The players of the map read it, each in his language; what comes within a minute of the last one of this quest there is not said again</summary>
+    private void Ring(ScriptText notice)
+    {
+        if (Player is not PlayerEntity { Map: { } map, ServerFlags: { } flags } p || Files is null || !flags.Allow($"notice:{script.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
+        foreach (var entity in map.Entities) if (entity is PlayerEntity one) one.SendChatNotice(SaidIn(one.Language, notice));
+    }
+
+    private string SaidIn(Language language, ScriptText text)
+    {
+        if (text.ByClass is { } each) text = each[ClassIndex];
+        var args = text.Args.Length == 0 ? [] : new object?[text.Args.Length];
+        for (var i = 0; i < args.Length; i++) args[i] = text.Args[i] switch { { Number: { } number } => number(this, null), { Item: { } items } => NameOf(Mine(items)), var a => SaidIn(language, a.Text!) };
+        return Files!.Say(script.Id, text.Key, language, args, most: QuestTexts.NoticeMax);
     }
 }

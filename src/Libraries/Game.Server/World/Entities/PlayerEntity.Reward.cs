@@ -68,6 +68,17 @@ public partial class PlayerEntity
         return Undo;
     }
 
+    /// <summary>Whether a grant of this item would find room now (nothing is changed)</summary>
+    internal bool HasRoomFor(ItemInstance item) => HasRoomFor([item]);
+
+    /// <summary>Whether a grant of all of these together would find room now (nothing is changed)</summary>
+    internal bool HasRoomFor(List<ItemInstance> items)
+    {
+        var undo = StageItems(items, out _, out _);
+        undo?.Invoke();
+        return undo is not null;
+    }
+
     /// <summary>
     /// The grant, decided and changed in one step with no await: it checks its own conditions (the player can receive and no other
     /// reward waits, the spent item is still in its cell, the yang fits), holds the spent item, stages the items, holds what it
