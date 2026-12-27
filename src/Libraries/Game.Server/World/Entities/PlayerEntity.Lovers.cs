@@ -11,8 +11,11 @@ public partial class PlayerEntity
 
     private TimeSpan _monsterFightAt = Never;
 
-    /// <summary>He dealt a hit to a monster, or took one from a monster, now</summary>
-    internal void NoteMonsterFight() => _monsterFightAt = HitClock;
+    /// <summary>He dealt a hit to a monster, or took one from a monster, now. Kept only for one with a pair: a hit of anybody else reads no clock</summary>
+    internal void NoteMonsterFight()
+    {
+        if (Marriage is not null) _monsterFightAt = HitClock;
+    }
 
     /// <summary>Whether he dealt or took a monster's hit in these last seconds (0: not asked, always true)</summary>
     internal bool FoughtMonsterWithin(int seconds) => seconds <= 0 || HitClock - _monsterFightAt <= TimeSpan.FromSeconds(seconds);
