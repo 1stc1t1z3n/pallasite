@@ -728,7 +728,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             }
         }
 
-        TakeAtEntry(leader, dungeon, made);
+        _ = TakeAtEntryAsync(leader, dungeon, copy, made); // everything is taken before it first waits, in this tick
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
     }
@@ -737,7 +737,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// What the entry takes and the wait it begins, only of those who are on their way up, in one write: the database gets all of it or none.
     /// Nothing waits between the check and this, so what was there is there
     /// </summary>
-    private void TakeAtEntry(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> made)
+    private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made)
     {
         var (takes, hours) = (dungeon.Entry.Takes, dungeon.Entry.EveryHours);
         if ((takes is null && hours is null) || !made.Exists(m => m.WarpTo is not null)) return;
@@ -745,10 +745,27 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         foreach (var member in made)
         {
             var going = member.WarpTo is not null;
-            if (takes is not null && (takes.LeaderOnly ? member == leader : going)) member.Spend(takes.Item, takes.Count);
-            if (hours is null || !going) continue;
+            if (!going) continue; // a leader who does not go pays nothing, and the run stands for those who do
+            if (takes is not null && (!takes.LeaderOnly || member == leader) && member.Spend(takes.Item, takes.Count) is var took && took < takes.Count)
+                logger.LogError("Dungeon {Id}: the entry took {Took} of {Count} of the item {Item} from {Name}", dungeon.Id, took, takes.Count, takes.Item, member.Name); // cannot happen: checked just before
+            if (hours is null) continue;
             if (member.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), NowMinutes()))
                 logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, member.Name);
+        }
+
+        try
+        {
+            await unit.CommitAsync();
+        }
+        catch (DeadLetterException e)
+        {
+            // the database refused it: the sessions in that write end and the things are still theirs, so the run ends too, or they would come back to it with them
+            logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written: the copy closes", dungeon.Id, copy.Number);
+            copy.Closing = true;
+        }
+        catch (WriteBehindStoppedException)
+        {
+            // the server is stopping: the copy goes with it
         }
     }
 

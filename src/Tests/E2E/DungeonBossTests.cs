@@ -3,6 +3,8 @@ using Pallasite.Game.Dungeons;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
+using Game.Tests.Extensions;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -119,6 +121,45 @@ public sealed class DungeonBossTests
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("chefe1", two.A, "Chefe1", ct), server.FollowWarpAsync("chefe2", two.B, "Chefe2", ct));
         await WaitForRowsAsync(server, two.Leader, 1, ct);
+    }
+
+    /// <summary>
+    /// The database refuses the write of what the entry took: the sessions in it end, the items are still theirs, and the run ends too, so
+    /// nobody comes back to it with them
+    /// </summary>
+    [Fact]
+    public async Task ARefusedWriteOfTheEntry_EndsTheRunAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var failures = new WriteFailures();
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 5 }}") },
+            ReplaceServices = s => s.AddSingleton<IInterceptor>(failures),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "recusa8", "recusa9", ct);
+        await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 6);
+        await server.GiveItemAsync(two.Member, TestServer.RefineMaterial, i => i.Count = 6);
+        await WaitForRowsAsync(server, two.Leader, 6, ct);
+        await WaitForRowsAsync(server, two.Member, 6, ct);
+
+        failures.On("UPDATE", "Items");
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        // the queue tries a few times before it gives the write up
+        var queue = server.Services.GetRequiredService<WriteBehindQueue>();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(queue.DeadLettered > 0), "the write given up", TimeSpan.FromSeconds(60), ct);
+        failures.Stop();
+        await two.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("recusa8", ct);
+
+        (await InTheDatabaseAsync(server, two.Leader.Player.Id, TestServer.RefineMaterial, ct)).Should().Be(6);
+        var (again, _) = await server.EnterGameAsync("recusa8", "Recusa8", ct);
+        await using var _a = again;
+        var player = (PlayerEntity)server.Player("Recusa8");
+        player.Should().NotBeSameAs(two.Leader);
+        (await server.ReadAsync(() => (player.SpendableOf(TestServer.RefineMaterial), ((Map)player.SpawnedOn!).IsCopy, player.CopyPlace))).Should().Be((6, false, null));
     }
 
     private const uint Elder = 21_110;

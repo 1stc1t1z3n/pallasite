@@ -28,12 +28,14 @@ public partial class PlayerEntity
     /// Uses up <paramref name="count"/> of <paramref name="vnum"/> (the caller saw that there are so many). Memory and client now, the rows queued:
     /// inside a write unit they go with it. No wait, so nothing happens between the check and the taking
     /// </summary>
-    internal void Spend(uint vnum, int count)
+    /// <returns>How many it took: less than <paramref name="count"/> only if there were not so many</returns>
+    internal int Spend(uint vnum, int count)
     {
+        var wanted = count;
         using var move = MoveScope.Begin(MoveReason.Used);
         foreach (var item in Inventory.Items.Where(i => Spendable(i, vnum)).ToList())
         {
-            if (count <= 0) return;
+            if (count <= 0) break;
             var take = (byte)Math.Min(count, item.Count);
             count -= take;
             if (take == item.Count)
@@ -52,5 +54,7 @@ public partial class PlayerEntity
                 _ = ForgetCachedItemAsync(item);
             }
         }
+
+        return wanted - count;
     }
 }

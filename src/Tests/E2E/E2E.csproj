@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Include="..\Game.Tests\FixedRandom.cs" Link="FixedRandom.cs" />
+    <Compile Include="..\Game.Tests\Extensions\WriteFailures.cs" Link="WriteFailures.cs" />
   </ItemGroup>
 
   <ItemGroup>

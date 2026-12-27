@@ -280,9 +280,12 @@ Two classic bosses ([Dragon's Temple](https://en-wiki.metin2.gameforge.com/index
 
 `"entry": { ..., "takes": { "item": 1, "count": 5, "from": "each" } }`, `from` is `each` (every member) or `leader` (the leader alone), `count` 1 to 200.
 - Asked with the other rules of the entry, so also again after the party's yes. The first who has not got it is named and nobody goes.
-- Taken only when the party goes up, in the same tick and in one write: all or nothing with the entry. Only free stacks of the bag count (not worn, not in a trade, a shop or the sash window, not expired).
+- Taken only when the party goes up, in the same tick and in one write: all or nothing with the entry. A member whose travel does not begin pays nothing; a leader who pays for all (`leader`) and does not go pays nothing either, and the run stands for those who go.
+- If the database refuses that write, the sessions in it end, the things are still theirs and the copy closes: nobody comes back to the run with them. Only free stacks of the bag count (not worn, not in a trade, a shop or the sash window, not expired).
 - Nothing is given back after that: not at a death, a lost connection, leaving, a lost run or a server that stops. Coming back to the copy asks nothing again.
 - Not with `sharedFloor`.
+
+The thing that calls a second boss (see "There already") is in the bag of whoever picked it up: a member may hold it and never use it, and the run then ends by its time.
 
 ### P14. Once in so many hours
 
@@ -309,6 +312,7 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 - `lifeBackPercent` (1 to 20): that share of his whole life, every 5 seconds.
 - `defencePercent` (-100 to 90): he takes that much less damage (below zero, more). Together never below a tenth nor above three times.
 - `damagePercent` (-50 to 200): his blows do that much more. Together never below a tenth nor above five times.
+- A shielding monster that comes back quickly (`backAfterSeconds`) can make the boss impossible to kill: the writer of the file weighs that against how long the party takes to break them all.
 - Asked at each blow from the monsters that are in the copy at that moment: nothing is counted and kept, so it cannot go wrong when one is removed, comes back or stands up again. Deaths and departures of players change nothing.
 
 ### P16. A quest before entering
