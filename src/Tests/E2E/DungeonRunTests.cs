@@ -489,6 +489,56 @@ public sealed class DungeonRunTests
         await BothOutAsync();
     }
 
+    // the stone at 660;701, 600 units from where a new character starts
+    private const string SharedFile = """
+        {
+          "id": "stone_tower", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "sharedFloor": { "stone": 101, "x": 660, "y": 701, "afterSeconds": 1 },
+          "phases": [ { "at": { "x": 815, "y": 815 }, "spawn": [ { "monster": 101, "x": 825, "y": 815 } ], "until": { "killed": "all" } } ]
+        }
+        """;
+
+    /// <summary>A party and a stranger on the shared floor: the stone stands by itself, one of the party breaks it, and only the party goes up</summary>
+    [Fact]
+    public async Task TheSharedFloor_TheStoneFalls_AndOnlyTheBreakersPartyGoesUpAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["stone_tower.json"] = SharedFile },
+            GameSettings = o => o.Portals.WarpSeconds = 0,
+        };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("torre1", "Torre1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("torre2", "Torre2", ct);
+        await using var _b = b;
+        var (c, _) = await server.EnterGameAsync("torre3", "Torre3", ct);
+        await using var _c = c;
+        var (pa, pb) = ((PlayerEntity)server.Player("Torre1"), (PlayerEntity)server.Player("Torre2"));
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+        var floor = (Map)server.World.GetMapByName(TestServer.MapName)!;
+        MonsterEntity? stone = null;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () =>
+            (stone = floor.Entities.OfType<MonsterEntity>().FirstOrDefault(m => m.Proto.Id == 101 && !m.Dead)) is not null), "the stone", ct);
+
+        await server.OnTheTickAsync(() => stone!.Damage((PlayerEntity)server.Player("Torre2"), EDamageType.NORMAL, 1_000_000));
+
+        await Task.WhenAll(server.FollowWarpAsync("torre1", a, "Torre1", ct), server.FollowWarpAsync("torre2", b, "Torre2", ct));
+        var copy = (Map)((PlayerEntity)server.Player("Torre1")).SpawnedOn!;
+        copy.IsCopy.Should().BeTrue();
+        ((PlayerEntity)server.Player("Torre2")).SpawnedOn.Should().BeSameAs(copy);
+        ((PlayerEntity)server.Player("Torre3")).SpawnedOn.Should().BeSameAs(floor, "the others wait for the next stone");
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf(copy)!;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: 1 }), "the floor above", ct);
+    }
+
     private const string ComeBackFile = """
         {
           "id": "back_cave", "map": "metin2_map_a1",

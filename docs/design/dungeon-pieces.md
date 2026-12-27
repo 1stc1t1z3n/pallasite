@@ -143,7 +143,7 @@ Closing an object counts as one cast on a member for [taking part](party-taking-
 Our choice for a floor that never empties: **each line of `spawn` comes back by itself**, `backAfterSeconds` (1 to 3600) after the last monster it put has fallen, at its own place and with its own time.
 Without the field a line is put once, as today. `waves` stay as they are, for the dungeons that have them.
 
-- What comes back is an ordinary monster: its drops, its experience, and quests count it. A phase with such a line has a clock of its own (P11): the start refuses it without `limitSeconds`. The shared first floor will be the one exception, when it is built.
+- What comes back is an ordinary monster: its drops, its experience, and quests count it. A phase with such a line has a clock of its own (P11): the start refuses it without `limitSeconds`. The shared first floor is no phase and has its own clock (P12).
 - Never more alive than the phase put at the start, and never over the limit at once: a line that does not fit waits (a boss's calls take room too).
 - Nothing comes back on top of a player: with somebody within 5 paces of its point the line waits 5 seconds, at most 3 times, and then it is put anyway.
 - Such a phase ends by `used`, by `killed` with the vnum of a line that does not come back, or by `kills`. `Why()` refuses it with `killed: all`.
@@ -250,23 +250,20 @@ One of the list is drawn when the phase begins, and stands at `goOn`'s place, so
 ### P12. A first floor shared by everybody
 
 ```jsonc
-"sharedFloor": { "x": 10, "y": 10, "stone": 105, "area": { "x1": 0, "y1": 0, "x2": 60, "y2": 60 }, "mostTogether": 32 }
+"sharedFloor": { "stone": 105, "x": 10, "y": 10, "everySeconds": 1000, "retrySeconds": 60, "afterSeconds": 6 }
 ```
 
-The first floor is the open map itself, with its monsters and its stone in the ordinary spawn files; the copies of the same map begin at the next floor.
+The first floor is the guard's map itself (`entry.map`, or `map`), an ordinary open map with its own rules; `x` and `y` are of that map. The stone is the dungeon's own, not a spawn line.
 
-- **The guard** asks only the level, of the one who clicks, and puts him there. No party, no question, no copy yet.
-- **6 seconds after the stone falls** (our choice: time to pick things up and to see it), everybody inside `area` at that moment goes up to **one** copy together, in a party or not; the dead stand up. It is **a move inside the core**, for a copy lives on the core of its map: no warp to another one. All of it, for up to 32 players, is one step of the tick by the road of `Go`, which awaits nothing: copy, places, moves, or nothing at all.
-- **Nobody joins a tower later**; who comes after waits for the next stone.
-- **Whoever was taken up may leave** by any way out of a copy, as from any other.
-- **More than `mostTogether`** (2 to 32): first who hurt the stone and their parties, then by who is nearest. Who stays is told. Shops of players, staff that is hidden and who is already leaving do not go.
-- **No free copy:** all stay, one line, and the stone is back after 60 seconds instead of its own time. Nobody broke it for nothing.
-- **The stone comes back** by the time of its spawn line. Whoever comes in and finds none reads how many minutes are missing.
-- The map stays closed to every other way in, as a map that is only copied is today. Who logs out on the first floor logs in at the exit.
-- The limit of copies for one account or address counts for who gave the last blow; it can refuse the guard's click, never the going up.
-- Fights between players on the first floor: as the map's own rule says.
+- **The stone comes** at the start and then every `everySeconds` from that start, as the classic respawn. One stands at most.
+- **6 seconds after it falls** (`afterSeconds`, our choice: time to pick things up), the group of the **last blow** goes up into a copy of its own. Everybody else stays and waits for the next one; two groups on one stone are one winner, once.
+- **The group** is the party of the breaker, those who could enter at the guard now: level, alive, within 30 m of the breaker, no window open, no duel or war enemy. Who is not stays and the breaker reads why. Alone, he goes alone. No question, no leader needed.
+- **Nobody can go** (no free copy, fewer than `minPlayers`): the group is told and the stone is back after `retrySeconds`; the clock keeps its own turns. The same, without a word, when the breaker left the game.
+- **The guard** lets nobody in: he says that the stone stands, or how many minutes are missing.
+- The limit of copies of an account or an address does not count at the going up. The way out is the ordinary one of a copy.
+- Nothing is saved: after a restart a stone stands at once.
 
-Without the field the guard makes the copy at once, as today: a realm that wants no waiting at the stone writes a file without it. That option costs nothing.
+Without the field the guard makes the copy at once, as today.
 
 ## 3. Words of the quest language?
 
@@ -286,7 +283,7 @@ Without the field the guard makes the copy at once, as today: a realm that wants
 | P4 | `part`, `level 60`, `deaths 3`, `prize { }` |
 | P5 | none: it is saving |
 | P6, P10 | `rest up to 10 minutes`, `go on with ... from level 60`, `one smith of ... 1 try` |
-| P12 | `shared floor at ... opens with stone` |
+| P12 | `shared floor: stone ... every ...` |
 | P7 | the line of a `goal`, as in quests |
 | P8, P9 | `come back within 10 minutes`, `may start here` |
 
@@ -367,10 +364,9 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience, no kill; the same |
 | 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
 | 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
-| 34 | P12 | 6 s after the stone falls: strangers, a dead one, one outside the area, one with a shop, 33 people | one copy, all in one step of the tick; stands up; stays; stays; 32 go and one is told |
-| 34b | P12 | a stranger taken up leaves by each way out | he is out, the others go on |
-| 35 | P12 | no free copy | nobody moves; the stone is back in 60 s |
-| 36 | P12 | logs out on the first floor; a portal, a scroll and a teleporter to it | at the exit; refused |
+| 34 | P12 | the stone falls: the party of the last blow, a stranger; two groups in one tick; a dead, a far, a low member | one copy 6 s later, the last blow only; who is not ready stays |
+| 35 | P12 | no free copy; fewer than `minPlayers` | nobody moves, all told; the stone is back in `retrySeconds` |
+| 36 | P12 | the clock; a restart before the group went up; a click on the guard | every `everySeconds` from the start; a stone at once, nobody moves; no copy |
 
 ## 6. The steps
 

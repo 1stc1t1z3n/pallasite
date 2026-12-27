@@ -21,7 +21,7 @@ namespace Pallasite.Game.Dungeons;
 /// step of the tick, a copy is made, each one gets a place and a warp to the entry (docs/design/instances.md). With no file nothing of this exists
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
-internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
+internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
     ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
@@ -170,6 +170,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _byNpc = byNpc;
+        _stones.Clear();
+        _stones.AddRange(every.Where(d => d.Enabled && d.SharedFloor is not null).Select(d => new SharedStone(d)));
         // the base maps are closed to walkers; the map of any file that is also a guard's stays open, and so does one that is the exit of a file,
         // for the maps of a dungeon that is off (which may name a town)
         var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -343,6 +345,13 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
+            if (dungeon.SharedFloor is { } shared)
+            {
+                CheckGround(guardMap, Corner(guardMap, shared.X, shared.Y), dungeon, "sharedFloor");
+                if (monsters is not null && monsters.GetMonster(shared.Stone) is null)
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the stone {shared.Stone} of sharedFloor is not in mob_proto");
+            }
+
             CheckExit(loaded, dungeon);
             for (var i = 0; i < dungeon.PhaseList.Count; i++)
             {
@@ -527,6 +536,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
     {
         var now = clock.Now;
+        if (dungeon.SharedFloor is not null)
+        {
+            TellStone(leader, dungeon, now);
+            return false;
+        }
+
         if (_waiting.Find(w => w.Leader == leader) is { } open)
         {
             leader.SendText(Texts.Dungeons.StillAsking, Left(open, now));
@@ -702,7 +717,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         return members;
     }
 
-    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon)
+    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon, bool fromStone = false)
     {
         var entry = dungeon.Entry;
         var level = member.GetPoint(EPoint.LEVEL);
@@ -732,7 +747,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
-        else if (member.WhyNotTravel(afterFight: true) is { } why)
+        else if (member.WhyNotTravel(afterFight: !fromStone) is { } why)
         {
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
@@ -1068,6 +1083,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         if (_waiting.Count > 0) UpdateWaiting(ctx);
         if (_owed.Count > 0) PayOwed(ctx);
+        if (_stones.Count > 0) UpdateStones(ctx);
         for (var i = _running.Count - 1; i >= 0; i--)
         {
             var running = _running[i];
