@@ -40,6 +40,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private static bool NothingYet(ItemData proto) =>
         (proto.IsType(EItemType.USE) && !UseOnAnItem.Contains(proto.Subtype)) || proto.Type is TYPE_TREASURE_BOX or TYPE_GIFTBOX;
     private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
+    private const uint SKILL_SCROLL = 71003, SKILL_SCROLL_BOUND = 39009; // the Skill Reset Document
     private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
 
     private readonly IItemManager _itemManager;
@@ -263,6 +264,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (itemProto.Id == _manualItem && player is PlayerEntity manualReader)
         {
             await manualReader.ReadRidingManualAsync(item);
+        }
+        else if (itemProto.Id is SKILL_SCROLL or SKILL_SCROLL_BOUND && player is PlayerEntity forgetful)
+        {
+            forgetful.AskSkillReset(item);
         }
         else if (itemProto.Id == _zenBean && player is PlayerEntity eater)
         {
