@@ -15,6 +15,16 @@ public sealed class MarriageView(uint rowId, uint partnerId, string partnerName,
     public DateTime EngagedAt { get; } = engagedAt;
     public long FightUnits { get; set; } = fightUnits;
 
+    /// <summary>The row as the rules read it (the ids in order, the state and the day of the engagement)</summary>
+    public Marriage ToRow(uint selfId)
+    {
+        var row = Marriage.Engage(selfId, PartnerId, EngagedAt);
+        row.Id = RowId;
+        row.State = State;
+        row.FightUnits = FightUnits;
+        return row;
+    }
+
     /// <summary>The love points now; the feather is a question of M5</summary>
     public int Points(DateTime now, bool feather = false) => MarriageRules.LovePoints(EngagedAt, FightUnits, now, feather);
 }

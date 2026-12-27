@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
@@ -86,66 +87,100 @@ public partial class PlayerEntity
         return PairUnitAsync(asker, new PairPart([Made(asker)], ringA, (uint)options.EngageYang), partner, new PairPart([Made(partner)], ringB), PairChangeKind.Engage, now);
     }
 
+    /// <summary>The divorce together: each spends a Wedding Ring and pays the fee, the row goes (one unit, <see cref="PairUnitAsync"/>)</summary>
+    internal static Task<PairOutcome> DivorceTogetherAsync(PlayerEntity a, PlayerEntity b, MarriageOptions options, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        ArgumentNullException.ThrowIfNull(options);
+        if (a.RingOf(options.WeddingRing) is not { } ringA || b.RingOf(options.WeddingRing) is not { } ringB) return Task.FromResult(PairOutcome.Unavailable);
+        return PairUnitAsync(a, new PairPart([], ringA, (uint)options.DivorceTogetherYang), b, new PairPart([], ringB, (uint)options.DivorceTogetherYang), PairChangeKind.Divorce, now);
+    }
+
+    /// <summary>The divorce alone: his ring and the fee go, the row goes; the partner may be anywhere (the partner's ring stays in his bag until the guardian takes it)</summary>
+    internal Task<PairOutcome> DivorceAloneAsync(MarriageOptions options, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (Marriage is not { } view || RingOf(options.WeddingRing) is not { } ring) return Task.FromResult(PairOutcome.Unavailable);
+        return PairUnitAsync(this, new PairPart([], ring, (uint)options.DivorceAloneYang), null, default, PairChangeKind.Divorce, now, view.PartnerId);
+    }
+
+    /// <summary>A Wedding Ring that belongs to no pair (the partner divorced alone): the guardian takes it for nothing</summary>
+    internal Task<PairOutcome> HandInRingAsync(MarriageOptions options, DateTime now)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (Marriage is not null || RingOf(options.WeddingRing) is not { } ring) return Task.FromResult(PairOutcome.Unavailable);
+        return PairUnitAsync(this, new PairPart([], ring), null, default, PairChangeKind.None, now);
+    }
+
     private bool CanTakePart(in PairPart part) =>
         CanReceiveReward && !RewardPending && !YangBusy && !_deadLettered && Player.Gold >= part.Yang &&
         (part.Spend is not { } spend || (!IsHeld(spend) && spend.Window == WindowType.INVENTORY && spend.Position < Bag.Size &&
                                          ReferenceEquals(Bag.GetItem((ushort)spend.Position), spend) && spend.Count > 0));
 
+    /// <summary>One character of a pair unit, with what is staged for him</summary>
+    private sealed class Taker(PlayerEntity player, PairPart part)
+    {
+        public readonly PlayerEntity Player = player;
+        public readonly PairPart Part = part;
+        public byte SpendCount = part.Spend?.Count ?? 0;
+        public Action? Undo;
+        public List<ItemInstance> Placed = [];
+        public List<ItemInstance> Stacks = [];
+    }
+
     /// <summary>
-    /// The unit of two characters. Checked, changed in memory and queued in one step with no await (so two requests cannot both pay), then written once:
-    /// the spent items, the new ones, the yang of each, and the change of the pair. A failure before the commit, a refusal of the database, a stopped queue, or a
-    /// table that no longer allows the change puts every count and every yang back, by difference. An unknown outcome ends both sessions. Both are held
-    /// (<see cref="RewardPending"/>) until the unit ends, so no trade, shop or second unit of either starts meanwhile.
+    /// The unit of two characters (or of one, when <paramref name="b"/> is null: the divorce alone, or a ring handed in). Checked, changed in memory and
+    /// queued in one step with no await (so two requests cannot both pay), then written once: the spent items, the new ones, the yang of each, and the
+    /// change of the pair (none for <see cref="PairChangeKind.None"/>). A failure before the commit, a refusal of the database, a stopped queue, or a table
+    /// that no longer allows the change puts every count and every yang back, by difference. An unknown outcome ends every session of the unit. Everybody
+    /// in it is held (<see cref="RewardPending"/>) until it ends, so no trade, shop or second unit of either starts meanwhile.
     /// </summary>
-    internal static async Task<PairOutcome> PairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity b, PairPart partB, PairChangeKind kind, DateTime now)
+    /// <param name="otherId">The partner's character id when <paramref name="b"/> is not in the game (the divorce alone)</param>
+    internal static async Task<PairOutcome> PairUnitAsync(PlayerEntity a, PairPart partA, PlayerEntity? b, PairPart partB, PairChangeKind kind, DateTime now, uint otherId = 0)
     {
         ArgumentNullException.ThrowIfNull(a);
-        ArgumentNullException.ThrowIfNull(b);
-        if (ReferenceEquals(a, b) || a.WriteBehind is null || !ReferenceEquals(a.WriteBehind, b.WriteBehind) || !a.CanTakePart(partA) || !b.CanTakePart(partB))
+        var takers = b is null ? new List<Taker> { new(a, partA) } : [new(a, partA), new(b, partB)];
+        if (ReferenceEquals(a, b) || a.WriteBehind is null || takers.Any(x => !ReferenceEquals(x.Player.WriteBehind, a.WriteBehind) || !x.Player.CanTakePart(x.Part)) ||
+            takers.Any(x => x.Part.Spend is not null && x.Part.Spend.Count == 0))
         {
             return PairOutcome.Unavailable;
         }
 
-        foreach (var (p, part) in new[] { (a, partA), (b, partB) })
-        {
-            if (part.Spend is not null && part.Spend.Count == 0) return PairOutcome.Unavailable;
-            if (p.Player.Gold < part.Yang) return PairOutcome.Unavailable;
-        }
-
-        var (spendCountA, spendCountB) = (partA.Spend?.Count ?? 0, partB.Spend?.Count ?? 0);
-        if (partA.Spend is not null) a.Bag.Mark(partA.Spend);
-        if (partB.Spend is not null) b.Bag.Mark(partB.Spend);
-        Action? undoA = null, undoB = null;
-        List<ItemInstance> placedA = [], placedB = [];
-        List<(ItemInstance Stack, byte Add)> joinsA = [], joinsB = [];
+        foreach (var x in takers) if (x.Part.Spend is not null) x.Player.Bag.Mark(x.Part.Spend);
+        var staged = new List<Taker>();
         try
         {
-            undoA = a.StageItems([.. partA.Items], out placedA, out joinsA);
-            if (undoA is not null) undoB = b.StageItems([.. partB.Items], out placedB, out joinsB);
+            foreach (var x in takers)
+            {
+                x.Undo = x.Player.StageItems([.. x.Part.Items], out x.Placed, out var joins);
+                if (x.Undo is null) break;
+                x.Stacks = [.. joins.Select(j => j.Stack).Distinct()];
+                staged.Add(x);
+            }
         }
         catch
         {
-            undoB?.Invoke();
-            undoA?.Invoke();
+            foreach (var x in staged) x.Undo!();
             Release();
             throw;
         }
 
-        if (undoA is null || undoB is null)
+        if (staged.Count != takers.Count)
         {
-            undoA?.Invoke();
+            foreach (var x in staged) x.Undo!();
             Release();
             return PairOutcome.NoSpace;
         }
 
-        foreach (var item in placedA.Concat(placedB)) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
-        var (stacksA, stacksB) = (joinsA.Select(j => j.Stack).Distinct().ToList(), joinsB.Select(j => j.Stack).Distinct().ToList());
-        foreach (var item in placedA) a.Bag.Mark(item);
-        foreach (var stack in stacksA) a.Bag.Mark(stack);
-        foreach (var item in placedB) b.Bag.Mark(item);
-        foreach (var stack in stacksB) b.Bag.Mark(stack);
-        a.RewardPending = true;
-        b.RewardPending = true;
+        foreach (var x in takers)
+        {
+            foreach (var item in x.Placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
+            foreach (var item in x.Placed) x.Player.Bag.Mark(item);
+            foreach (var stack in x.Stacks) x.Player.Bag.Mark(stack);
+            x.Player.RewardPending = true;
+        }
+
         var committing = false;
         try
         {
@@ -153,72 +188,83 @@ public partial class PlayerEntity
             using var unit = a.BeginCommitUnit();
             try
             {
-                foreach (var (p, part, count) in new[] { (a, partA, spendCountA), (b, partB, spendCountB) })
+                foreach (var x in takers)
                 {
-                    if (part.Spend is not { } spend) continue;
-                    if (count == 1) p.QueueItemDelete(spend);
-                    else
+                    if (x.Part.Spend is { } spend)
                     {
-                        spend.Count -= 1;
-                        p.QueueItem(spend);
+                        if (x.SpendCount == 1) x.Player.QueueItemDelete(spend);
+                        else
+                        {
+                            spend.Count -= 1;
+                            x.Player.QueueItem(spend);
+                        }
                     }
+
+                    foreach (var stack in x.Stacks) x.Player.QueueItem(stack);
+                    foreach (var item in x.Placed) x.Player.QueueItem(item);
+                    x.Player.Player.Gold -= x.Part.Yang;
+                    if (ReferenceEquals(x.Player, a) || x.Part.Yang > 0) x.Player.SavePlayerSnapshot();
                 }
 
-                foreach (var stack in stacksA) a.QueueItem(stack);
-                foreach (var stack in stacksB) b.QueueItem(stack);
-                foreach (var item in placedA) a.QueueItem(item);
-                foreach (var item in placedB) b.QueueItem(item);
-                a.Player.Gold -= partA.Yang;
-                b.Player.Gold -= partB.Yang;
-                a.SavePlayerSnapshot();
-                if (partB.Yang > 0) b.SavePlayerSnapshot();
-                a.WriteBehind!.ChangePair(a.Player.Id, kind, a.Player.Id, b.Player.Id, now, a.Session);
+                if (kind != PairChangeKind.None) a.WriteBehind!.ChangePair(a.Player.Id, kind, a.Player.Id, b?.Player.Id ?? otherId, now, a.Session);
                 committing = true;
                 await unit.CommitAsync();
             }
             catch (Exception e)
             {
-                // both are asked, each ends its own session when the outcome is unknown; a conflict of the pair is a refusal, the table did not allow it
                 // the unit holds no bag or storage expectation: a conflict in it is the table of the pairs not allowing the change, nothing was written
                 var conflict = e is StorageConflictException;
-                var notWrittenA = conflict || a.KnownNotWritten(e, committing, "pair unit");
-                var notWrittenB = conflict || b.KnownNotWritten(e, committing, "pair unit");
-                if (notWrittenA && notWrittenB)
+                var known = true;
+                foreach (var x in takers) known &= conflict || x.Player.KnownNotWritten(e, committing, "pair unit"); // every session is asked: each ends its own when unknown
+                if (!known) return PairOutcome.Unknown;
+                foreach (var x in takers)
                 {
-                    undoA();
-                    undoB();
-                    if (partA.Spend is not null) partA.Spend.Count = spendCountA;
-                    if (partB.Spend is not null) partB.Spend.Count = spendCountB;
-                    a.Player.Gold = (uint)Math.Min(uint.MaxValue, (ulong)a.Player.Gold + partA.Yang); // by difference: what changed meanwhile stays
-                    b.Player.Gold = (uint)Math.Min(uint.MaxValue, (ulong)b.Player.Gold + partB.Yang);
-                    if (e is StorageConflictException) return PairOutcome.Refused;
-                    if (e is DeadLetterException or WriteBehindStoppedException) return PairOutcome.NotWritten;
-                    throw;
+                    x.Undo!();
+                    if (x.Part.Spend is not null) x.Part.Spend.Count = x.SpendCount;
+                    x.Player.Player.Gold = (uint)Math.Min(uint.MaxValue, (ulong)x.Player.Player.Gold + x.Part.Yang); // by difference: what changed meanwhile stays
                 }
 
-                return PairOutcome.Unknown;
+                // one who left while the unit was written had his logout saved after it was queued, from the memory it changed (the yang taken, the ring
+                // lowered): the saves of that moment are stale now, so what memory holds again is written again, after them
+                foreach (var x in takers.Where(x => x.Player.LeftTheGame))
+                {
+                    x.Player.SavePlayerSnapshot();
+                    if (x.Part.Spend is { } spent) x.Player.QueueItem(spent);
+                }
+
+                if (conflict) return PairOutcome.Refused;
+                if (e is DeadLetterException or WriteBehindStoppedException) return PairOutcome.NotWritten;
+                throw;
             }
         }
         finally
         {
             Release();
-            foreach (var item in placedA) a.Bag.Unmark(item);
-            foreach (var stack in stacksA) a.Bag.Unmark(stack);
-            foreach (var item in placedB) b.Bag.Unmark(item);
-            foreach (var stack in stacksB) b.Bag.Unmark(stack);
-            a.RewardPending = false;
-            b.RewardPending = false;
+            foreach (var x in takers)
+            {
+                foreach (var item in x.Placed) x.Player.Bag.Unmark(item);
+                foreach (var stack in x.Stacks) x.Player.Bag.Unmark(stack);
+                x.Player.RewardPending = false;
+            }
         }
 
-        foreach (var (p, part, count, placed, stacks) in new[] { (a, partA, spendCountA, placedA, stacksA), (b, partB, spendCountB, placedB, stacksB) })
+        foreach (var x in takers)
         {
-            if (part.Spend is { } spend)
+            var p = x.Player;
+            if (x.Part.Spend is { } spend)
             {
-                if (count == 1)
+                if (x.SpendCount == 1)
                 {
                     p.RemoveItem(spend);
                     p.SendRemoveItem(spend.Window, (ushort)spend.Position);
-                    await spend.DestroyAsync(p._cacheManager);
+                    try
+                    {
+                        await spend.DestroyAsync(p._cacheManager);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        p._logger.LogWarning(e, "The cache entry of item {Id} was not removed after the pair unit", spend.Id);
+                    }
                 }
                 else
                 {
@@ -227,8 +273,8 @@ public partial class PlayerEntity
             }
 
             if (!p.CanReceiveReward) continue; // left meanwhile: the database has it, the client is gone
-            foreach (var stack in stacks) p.SendItem(stack);
-            foreach (var item in placed) p.SendItem(item);
+            foreach (var stack in x.Stacks) p.SendItem(stack);
+            foreach (var item in x.Placed) p.SendItem(item);
             p.SendPoints();
         }
 
@@ -236,8 +282,7 @@ public partial class PlayerEntity
 
         void Release()
         {
-            if (partA.Spend is not null) a.Bag.Unmark(partA.Spend);
-            if (partB.Spend is not null) b.Bag.Unmark(partB.Spend);
+            foreach (var x in takers) if (x.Part.Spend is not null) x.Player.Bag.Unmark(x.Part.Spend);
         }
     }
 }

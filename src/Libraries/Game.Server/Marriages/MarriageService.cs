@@ -116,6 +116,9 @@ internal sealed class MarriageService(ILogger<MarriageService> logger, IServiceS
         return player.Marriage is { } view ? world.GetPlayerByPid(view.PartnerId) as PlayerEntity : null;
     }
 
+    /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
+    public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) as PlayerEntity;
+
     /// <summary>Both on the same map: what the partner's items and the fighting points ask</summary>
     public bool PartnerIsOnTheSameMap(PlayerEntity player) =>
         OnlinePartnerOf(player) is { Map: { } map, LeftTheGame: false } partner && ReferenceEquals(map, player.Map);

@@ -95,6 +95,50 @@ public static partial class Texts
             "Estás noivo de {0}. Parabéns!",
             "You are engaged to {0}. Congratulations!");
 
+        public static readonly Text GuardianHello = new("marriage.guardian-hello",
+            "Queres desfazer o par? Só é possível {0} horas depois do noivado.",
+            "Do you want to end the pair? It is only possible {0} hours after the engagement.");
+
+        public static readonly Text ChoiceTogether = new("marriage.choice-together", "Separar os dois, com os dois aqui", "End it together, both here");
+
+        public static readonly Text ChoiceAlone = new("marriage.choice-alone", "Separar só eu", "End it alone");
+
+        public static readonly Text ChoiceHandIn = new("marriage.choice-hand-in", "Entregar o anel", "Hand in the ring");
+
+        public static readonly Text NoPair = new("marriage.no-pair",
+            "Não tens par.",
+            "You have no pair.");
+
+        public static readonly Text LeftoverHello = new("marriage.leftover-hello",
+            "O teu par já se separou. Entrega o anel, não custa nada.",
+            "Your pair has ended it. Hand in the ring, it costs nothing.");
+
+        public static readonly Text RingTaken = new("marriage.ring-taken",
+            "Entregaste o anel.",
+            "You handed in the ring.");
+
+        public static readonly Text TooSoon = new("marriage.too-soon",
+            "Só passadas {0} horas depois do noivado.",
+            "Only {0} hours after the engagement.");
+
+        public static readonly Text NoWeddingRing = new("marriage.no-wedding-ring", "{0} não tem o anel de casamento.", "{0} has no wedding ring.");
+
+        public static readonly Text DivorceQuestion = new("marriage.divorce-question",
+            "{0} quer separar-se de ti. Custa {1} yang a cada um. Aceitas?",
+            "{0} wants to end the pair with you. It costs {1} yang each. Do you accept?");
+
+        public static readonly Text ConfirmAlone = new("marriage.confirm-alone",
+            "Separar só tu custa {0} yang e não se desfaz. Queres mesmo?",
+            "Ending it alone costs {0} yang and cannot be undone. Do you want to?");
+
+        public static readonly Text Divorced = new("marriage.divorced",
+            "Já não tens par.",
+            "You no longer have a pair.");
+
+        public static readonly Text DivorcedYou = new("marriage.divorced-you",
+            "{0} desfez o par. Entrega o anel ao guardião da aldeia.",
+            "{0} ended the pair. Hand in the ring to the village guardian.");
+
         public static readonly Text NotDone = new("marriage.not-done",
             "Não foi possível noivar agora. Nada foi gasto.",
             "The engagement could not be made now. Nothing was spent.");
