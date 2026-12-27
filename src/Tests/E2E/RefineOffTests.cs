@@ -46,3 +46,33 @@ public sealed class RefineOffTests(NoRefineDataServer fixture) : IClassFixture<N
         sword.ItemId.Should().Be(TestServer.RefineSword);
     }
 }
+
+/// <summary>A refine file that is wrong (docs/design/item-upgrading.md)</summary>
+public sealed class BadRefineScrollTests
+{
+    /// <summary>A scroll read wrong changes what an item is risked at: the host does not start, and says which line</summary>
+    [Fact]
+    public async Task ABadScrollLine_StopsTheStartAsync()
+    {
+#pragma warning disable CA2000 // disposed in the finally, where the host that stopped says its error again
+        var server = new TestServer { RefineScrolls = "9100 blessing\n9106 table 0\n" };
+#pragma warning restore CA2000
+        try
+        {
+            var act = async () => await server.InitializeAsync();
+
+            (await act.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("refine_scrolls.txt line 2");
+        }
+        finally
+        {
+            try
+            {
+                await server.DisposeAsync();
+            }
+            catch (Pallasite.Game.FatalLoadException)
+            {
+                // the host that stopped says it again
+            }
+        }
+    }
+}

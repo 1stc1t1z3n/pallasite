@@ -168,6 +168,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Failure at the blacksmith | the item is destroyed | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade`, `ItemRefinementTests` | PROVEN |
 | Failure with a blessing scroll | one level down | [upgrade] | `S/PlayerUtils/ItemRefinement.cs:78` | CP `AFailedUpgrade` | PROVEN |
+| A scroll that raises the smith's chance | the Dragon Scroll: 10 % more than the smith, a failure takes one grade and does not destroy; the Blacksmith's Handbook more, no number | [dragon] | the kind `table N` of `refine_scrolls.txt` (the step's chance plus N points, at most 100; the server ships no scrolls file); `S/PlayerUtils/ItemRefinement.cs` | `RefineTablesTests`, `E2E/ItemTests` | TESTED |
 | A scroll that keeps the level on failure | the magic stone: on a failure the item is neither destroyed nor lowered | [magic-stone] | the kind `stone` of `refine_scrolls.txt`: the table's chance, the item stays, the stone, materials and yang are spent; its own movement reason (`UpgradeKept`); `S/PlayerUtils/RefineTables.cs`, `S/PlayerUtils/ItemRefinement.cs` | `CP` `AMagicStoneKeepsTheItem`, `ItemRefinementTests.Confirm_MagicStone_FailureKeepsTheItem_EverythingSpentOnce`, `E2E/ItemTests.Refine_WithAMagicStone_AFailureKeepsTheItemAsync` | PROVEN |
 | Chances and materials of each step | no official numbers | [upgrade] | from the operator's data files; `S/PlayerUtils/ItemRefinement.cs:54` | `RefineTablesTests` | UNKNOWN |
 | Adding and changing bonuses, their values | not gathered | - | `docs/design/item-bonuses.md` | `ItemBonusTests`, `ItemAttributeDesignTablesTests` | TESTED |
@@ -358,6 +359,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [exp]: https://en-wiki.metin2.gameforge.com/index.php/Experience
 [exp-fr]: https://fr-wiki.metin2.gameforge.com/index.php/Exp%C3%A9rience
 [party]: https://de-wiki.metin2.gameforge.com/index.php/Gruppe
+[dragon]: https://en-wiki.metin2.gameforge.com/index.php/Dragon_Scroll
 [leadership]: https://en-wiki.metin2.gameforge.com/index.php/Leadership
 [bonuses]: https://wiki.metin2sg.com/index.php/Bonuses
 [pierce]: https://de-wiki.metin2.gameforge.com/index.php/Chance_auf_durchbohrenden_Treffer

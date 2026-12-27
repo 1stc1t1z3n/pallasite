@@ -30,6 +30,9 @@ public enum RefineScrollKind : byte
 
     /// <summary>The magic stone: the chance of the table; a failure leaves the item as it was (not destroyed, not lowered)</summary>
     Stone = 5,
+
+    /// <summary>The table's chance plus the scroll's points, never above 100; a failure takes one level off</summary>
+    Table = 6,
 }
 
 /// <summary>One refine scroll of <c>refine_scrolls.txt</c>; <paramref name="Chances"/> is empty (the table's), one (fixed) or one per level</summary>
@@ -45,8 +48,8 @@ internal sealed record RefineScroll(RefineScrollKind Kind, int[] Chances, int Mi
 /// <item><c>refine_scrolls.txt</c>: one scroll per line: <c>vnum kind [numbers]</c> with the kind <c>blessing</c>,
 /// <c>destroy</c>, <c>stone</c>, <c>fixed chance [minLevel maxLevel]</c> or <c>levels c0 c1 ... c8</c> (nine chances).</item>
 /// </list>
-/// <c>#</c> starts a comment; a line that does not fit is skipped and logged; of a set or a scroll given twice the
-/// last line counts.
+/// <c>#</c> starts a comment. A set line that does not fit is skipped and logged, and of a set given twice the last line
+/// counts; a scroll line that does not fit, or for a scroll that has a rule already, stops the start.
 /// </summary>
 internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider files) : ILoadable
 {
@@ -81,7 +84,9 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
 
         if (await ReadAsync("refine_scrolls.txt", token) is { } scrolls)
         {
-            Scrolls = ParseScrolls(scrolls, Skipped("refine_scrolls.txt"));
+            // a scroll read wrong would change what an item is risked at, so the start stops instead
+            Scrolls = ParseScrolls(scrolls, (line, text) => throw new FatalLoadException(
+                $"refine_scrolls.txt line {line} is not a scroll rule, or its item has one already: '{text}'. The format is in docs/design/item-upgrading.md"));
         }
     }
 
@@ -148,13 +153,11 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
         foreach (var (number, cells, raw) in Lines(text))
         {
             if (cells.Length < 2 || !uint.TryParse(cells[0], CultureInfo.InvariantCulture, out var vnum) ||
-                ParseScroll(cells[1].ToLowerInvariant(), cells[2..]) is not { } scroll)
+                ParseScroll(cells[1].ToLowerInvariant(), cells[2..]) is not { } scroll || !scrolls.TryAdd(vnum, scroll))
             {
-                skipped?.Invoke(number, raw);
+                skipped?.Invoke(number, raw); // also an item that has a rule already: which of the two was meant is not ours to guess
                 continue;
             }
-
-            scrolls[vnum] = scroll;
         }
 
         return scrolls;
@@ -185,6 +188,8 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
                     : new RefineScroll(RefineScrollKind.Fixed, [numbers[0]], numbers[1], numbers[2]);
             case "levels" when numbers.Count == 9 && numbers.All(Chance):
                 return new RefineScroll(RefineScrollKind.Levels, [.. numbers]);
+            case "table" when numbers.Count == 1 && Chance(numbers[0]):
+                return new RefineScroll(RefineScrollKind.Table, [numbers[0]]);
             default:
                 return null;
         }
