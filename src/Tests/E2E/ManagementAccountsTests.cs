@@ -779,4 +779,40 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await db.EmailOutbox.CountAsync(ct)).Should().Be(0);
         (await db.AccountEvents.CountAsync(e => e.Kind == "reset-requested", ct)).Should().Be(0);
     }
+
+    /// <summary>An erased-looking row (the account filter hides it from every look-up) that still holds a name and an address in the indexes</summary>
+    private static async Task HideAsync(TestServer server, string name, string email, CancellationToken ct)
+    {
+        await using var scope = server.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var now = DateTime.UtcNow;
+        db.Accounts.Add(new Account { Id = Guid.NewGuid(), Username = name, Password = "x", Email = email, Status = 1, DeleteCode = "", EmailConfirmed = false, DeletedAt = now, CreatedAt = now, UpdatedAt = now });
+        await db.SaveChangesAsync(ct);
+    }
+
+    [Fact]
+    public async Task ARegistrationThatLosesTheRaceOnTheNameOrTheEmail_IsAnsweredLikeTheOthersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        using var site = Http(Site);
+        // the look-ups before the insert do not see this row, so what refuses the registration is the index at the insert
+        await HideAsync(server, "racer", "hidden@exemplo.pt", ct);
+
+        (await RegisterAsync(site, "Racer", "fresh@exemplo.pt", Old, ct)).Should().Be("name-taken");
+        (await RegisterAsync(site, "fresh", "Hidden@Exemplo.pt", Old, ct)).Should().Be("email-taken");
+        (await RegisterAsync(site, "fresh", "fresh@exemplo.pt", Old, ct)).Should().Be("created", "the refusals left nothing behind");
+    }
+
+    [Fact]
+    public async Task ANameOrAnEmailOfTheFormTheErasedAccountsGet_IsNotAcceptedAtRegistrationAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        using var site = Http(Site);
+
+        (await RegisterAsync(site, "del-0123456789abcdef0123456789", "ok@exemplo.pt", Old, ct)).Should().Be("refused");
+        (await RegisterAsync(site, "legit", "0123456789abcdef0123456789abcdef@erased.invalid", Old, ct)).Should().Be("refused");
+        (await RegisterAsync(site, "legit", "0123456789ABCDEF0123456789abcdef@Erased.Invalid", Old, ct)).Should().Be("refused");
+    }
 }

@@ -86,6 +86,11 @@ public static class CreateAccountCommand
             await output.WriteLineAsync($"The account {name} already exists. Nothing was changed."); // another one made it between the look and the insert
             return 1;
         }
+        catch (AccountEmailTakenException)
+        {
+            await output.WriteLineAsync($"Another account already has the e-mail {name}@localhost. Nothing was changed.");
+            return 1;
+        }
 
         await output.WriteLineAsync($"Account {name} created.");
         await output.WriteLineAsync($"Character delete code: {deleteCode} (write it down, the client asks for it to delete a character)");

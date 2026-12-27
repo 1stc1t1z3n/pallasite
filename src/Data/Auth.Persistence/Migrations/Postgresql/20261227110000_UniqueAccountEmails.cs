@@ -1,0 +1,26 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace Pallasite.Auth.Persistence.Migrations.Postgresql;
+
+/// <summary>
+/// Account e-mails unique ignoring case, in the database (see <see cref="AccountNames"/>): lower(Email), as PostgreSQL compares with case.
+/// Only the index is created and nothing else: e-mails that differ only in case make the statement fail as a whole, with no row
+/// changed and the migration not recorded. The hosts look for them first (<see cref="AccountNames.EnsureNoDuplicatesAsync"/>) and
+/// stop with the ids. The model does not change: EF has no portable lower() index, so it is SQL.
+/// </summary>
+public partial class _20261227110000_UniqueAccountEmails : Migration
+{
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("CREATE UNIQUE INDEX \"IX_accounts_Email_IgnoreCase\" ON \"accounts\" (lower(\"Email\"))");
+    }
+
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("DROP INDEX \"IX_accounts_Email_IgnoreCase\"");
+    }
+}
