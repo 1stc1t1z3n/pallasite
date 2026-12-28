@@ -22,6 +22,8 @@ public enum EPoint
     DEFENCE = 20,
     MAGIC_ATTACK_GRADE = 22,
     MAGIC_DEFENCE_GRADE = 23,
+    /// <summary>The quarters of the level done, 1 to 3, and 0 at a level gained: only told to the client, for its flash (never read)</summary>
+    LEVEL_STEP = 25,
     STATUS_POINTS = 26,
     SUB_SKILL = 27,
     SKILL = 28,

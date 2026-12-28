@@ -17,6 +17,7 @@ using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Tests;
 using Xunit;
 
@@ -511,6 +512,46 @@ public partial class ItemDropPersistenceTests
         (await _db.ItemMovements.AsNoTracking().OrderBy(x => x.Id).ToListAsync(TestContext.Current.CancellationToken))
             .Should().BeEquivalentTo(kept, "the lines that stay are not touched");
         (await _db.YangMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+    }
+
+    /// <summary>The pages the management API reads (S2-63), on each database: newest first by date then id, no line twice or lost</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ThePagesOfTheHistory_AreNewestFirst_AndACursorOfAnotherGivesNothingOfHisAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ClearLogAsync();
+        const uint me = 900_001, other = 900_002;
+        var day = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        (long Id, int Days, uint? From, uint? To)[] lines = [(1001, 0, me, null), (1002, 2, null, me), (1003, 1, me, other), (1004, 1, other, me), (1005, 3, me, me), (1006, 3, other, null)];
+        _db.ItemMovements.AddRange(lines.Select(x => new ItemMovement { Id = x.Id, At = day.AddDays(x.Days), Reason = R(MoveReason.Trade), ItemId = Guid.NewGuid(), Count = 1, FromPlayerId = x.From, ToPlayerId = x.To }));
+        _db.YangMovements.AddRange(Enumerable.Range(0, 5).Select(i => new YangMovement { Id = 2001 + i, At = day.AddDays(i / 2), Reason = R(MoveReason.ShopSold), PlayerId = me }));
+        var moves = Enumerable.Range(0, 5).Select(i => new GuildMoneyMove { Id = Guid.NewGuid(), GuildId = 77, PlayerId = me, Amount = i, At = day.AddDays(i / 2) }).ToList();
+        _db.GuildMoneyMoves.AddRange(moves);
+        await _db.SaveChangesAsync(ct);
+        var log = new MovementRepository(_db);
+
+        var items = new List<long>();
+        for (var page = await log.GetPlayerItemMovementsAsync([me], new MovementPage(2), ct); page.Count > 0;
+             page = await log.GetPlayerItemMovementsAsync([me], new MovementPage(2, items[^1]), ct))
+            items.AddRange(page.Select(x => x.Id));
+        items.Should().Equal(1005, 1002, 1004, 1003, 1001);
+
+        var yang = new List<long>();
+        for (var page = await log.GetYangMovementsAsync([me], new MovementPage(2), ct); page.Count > 0;
+             page = await log.GetYangMovementsAsync([me], new MovementPage(2, yang[^1]), ct))
+            yang.AddRange(page.Select(x => x.Id));
+        yang.Should().Equal(2005, 2004, 2003, 2002, 2001);
+
+        var guild = new List<GuildMoneyMove>();
+        for (var page = await log.GetGuildMoneyMovesAsync(77, new MovementPage(2), token: ct); page.Count > 0;
+             page = await log.GetGuildMoneyMovesAsync(77, new MovementPage(2), guild[^1].Id, ct))
+            guild.AddRange(page);
+        guild.Select(x => x.Id).Should().BeEquivalentTo(moves.Select(x => x.Id)).And.OnlyHaveUniqueItems();
+        guild.Select(x => x.Amount / 2).Should().BeInDescendingOrder("newest first: two moves of a day");
+
+        // a line of somebody else as the cursor: his date, never his lines
+        (await log.GetPlayerItemMovementsAsync([me], new MovementPage(BeforeId: 1006), ct)).Select(x => x.Id).Should().Equal(1005, 1002, 1004, 1003, 1001);
     }
 
     /// <summary>The copy an operator runs before the retention (docs/design/item-history.md), as the page has it, on each database</summary>

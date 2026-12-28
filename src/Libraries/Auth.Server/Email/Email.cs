@@ -71,12 +71,23 @@ public sealed class FolderEmailSender(IConfiguration configuration) : IEmailSend
     }
 }
 
-/// <summary>Sends what is waiting in the outbox, again later when it fails, and erases the content of what was sent (the codes are in it)</summary>
+/// <summary>
+/// Sends what is waiting in the outbox, again later when it fails, and erases the content of what was sent (the codes are in it). Each mail is
+/// claimed before it is sent, so two login servers do not both send it, and only the holder of the claim writes what came of the send. A stop gives
+/// the claim back. The claim of a process that died is free again after <see cref="ClaimFor"/>; one that died after the mail left and before it
+/// wrote so sends it again: at least once.
+/// </summary>
 public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmailSender sender, IConfiguration configuration,
     ILogger<EmailOutboxWorker> logger, TimeProvider? time = null, IHostEnvironment? environment = null) : BackgroundService
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly byte[]? _codeKey = AccountCodes.Key(configuration); // read at start: an unusable value stops it
+
+    private readonly Guid _me = Guid.NewGuid();
+
+    /// <summary>How long a claim holds. A send is given up well before (<see cref="SendFor"/>), so it does not outlive its claim</summary>
+    internal static readonly TimeSpan ClaimFor = TimeSpan.FromMinutes(5), SendFor = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan CloseFor = TimeSpan.FromSeconds(10);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -116,9 +127,11 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
         await db.SaveChangesAsync(token);
 
         foreach (var row in await db.EmailOutbox.Where(x => x.SentAt == null && x.NextAttemptAt <= now && x.Attempts < MaxAttempts
+                                                   && (x.ClaimedUntil == null || x.ClaimedUntil <= now)
                                                    && (x.ExpiresAt == null || x.ExpiresAt > now)) // a row that expired after the clean-up above is not sent either
                        .OrderBy(x => x.CreatedAt).Take(20).ToListAsync(token))
         {
+            if (!await ClaimAsync(db, row, token)) continue;
             try
             {
                 if (!AccountCodes.IsAddress(row.Recipient))
@@ -127,24 +140,56 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
                 }
                 else
                 {
-                    await sender.SendAsync(new EmailMessage(row.Recipient, row.Subject, row.Body), token);
+                    using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    limit.CancelAfter(SendFor);
+                    await sender.SendAsync(new EmailMessage(row.Recipient, row.Subject, row.Body), limit.Token);
                     row.SentAt = now;
                     row.Recipient = row.Subject = row.Body = ""; // nothing of the owner or of the code stays
                 }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!token.IsCancellationRequested) // the limit of SendFor too: the send failed, it is tried again
             {
                 row.Attempts++;
                 row.NextAttemptAt = now.AddSeconds(Math.Min(3600, 15 * Math.Pow(2, row.Attempts))); // the address is not logged
                 if (row.Attempts >= MaxAttempts) GiveUp(row);
                 LogFailed(logger, e.GetType().Name);
             }
-
-            await db.SaveChangesAsync(token); // one by one: a failure further on does not send this one again
+            finally
+            {
+                await CloseAsync(db, row); // one by one: a failure further on does not send this one again
+            }
         }
 
         var old = now.AddDays(-7);
         await db.EmailOutbox.Where(x => x.SentAt < old || (x.SentAt == null && x.Attempts >= MaxAttempts && x.CreatedAt < old)).ExecuteDeleteAsync(token);
+    }
+
+    /// <summary>One conditional update: of the processes that saw the row as due, one gets it. The row is read again, as it is now</summary>
+    private async Task<bool> ClaimAsync(AuthDbContext db, EmailOutboxEntry row, CancellationToken token)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        var claimed = await db.EmailOutbox
+            .Where(x => x.Id == row.Id && x.SentAt == null && x.Attempts == row.Attempts && x.NextAttemptAt <= now
+                        && (x.ClaimedUntil == null || x.ClaimedUntil <= now))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ClaimedBy, _me).SetProperty(x => x.ClaimedUntil, now + ClaimFor), token);
+        if (claimed == 0) return false;
+        await db.Entry(row).ReloadAsync(CancellationToken.None); // claimed: from here on it is closed, also in a stop
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the row as the send left it and frees the claim, if the claim is still ours: who lost it writes nothing over the new owner.
+    /// Not under the host's token: what was sent is written down also while stopping, and a send cut by the stop leaves the row as it was
+    /// </summary>
+    private async Task CloseAsync(AuthDbContext db, EmailOutboxEntry row)
+    {
+        using var limit = new CancellationTokenSource(CloseFor);
+        await db.EmailOutbox.Where(x => x.Id == row.Id && x.ClaimedBy == _me)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SentAt, row.SentAt).SetProperty(x => x.Attempts, row.Attempts)
+                .SetProperty(x => x.NextAttemptAt, row.NextAttemptAt).SetProperty(x => x.Recipient, row.Recipient)
+                .SetProperty(x => x.Subject, row.Subject).SetProperty(x => x.Body, row.Body)
+                .SetProperty(x => x.ClaimedBy, (Guid?)null).SetProperty(x => x.ClaimedUntil, (DateTime?)null), limit.Token);
+        db.Entry(row).State = EntityState.Detached; // written above: no later save writes it again
     }
 
     private static void GiveUp(EmailOutboxEntry row)
@@ -194,6 +239,7 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
                     db.AccountEvents.Add(new AccountEvent { Id = Guid.NewGuid(), AccountId = account.Id, Kind = "reset-requested", At = now });
                 }
 
+                // the request goes in the same save as the code and the mail: of two login servers one deletes it, the save of the other fails whole
                 db.PasswordResetRequests.Remove(request);
                 await db.SaveChangesAsync(token);
             }

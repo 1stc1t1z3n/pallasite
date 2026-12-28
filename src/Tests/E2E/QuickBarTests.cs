@@ -10,7 +10,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>A change of the quick bar that is refused is answered with what the server holds there, so the client shows the same</summary>
-public sealed class QuickBarTests(TestServer server) : IClassFixture<TestServer>
+public sealed partial class QuickBarTests(TestServer server) : IClassFixture<TestServer>
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
     private const byte Emotion = 3, Item = 1;

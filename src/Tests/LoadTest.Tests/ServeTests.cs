@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
@@ -14,6 +16,26 @@ namespace LoadTest.Tests;
 
 public class ServeTests
 {
+    [Fact]
+    public async Task StartAsync_ThatFails_LeavesNoFolderBehindAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var taken = new TcpListener(IPAddress.Loopback, 0);
+        taken.Start();
+        var port = ((IPEndPoint)taken.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture);
+        // 7 dogs: no other test asks for that many, so a folder with 7 lines of them is this start's
+        var o = Options.Parse(["--bots", "1", "--monsters", "7", "--port", "0", "--game-port", port]);
+
+        static string[] Folders() => Directory.GetDirectories(Path.GetTempPath(), "qc-loadtest-*");
+        var before = Folders(); // what other runs left, or are using
+        var start = () => Serve.StartAsync(o).WaitAsync(TimeSpan.FromSeconds(90), ct);
+
+        await start.Should().ThrowAsync<Exception>();
+        Folders().Except(before)
+            .Select(x => Path.Combine(x, "maps", "metin2_map_a1", "regen.txt"))
+            .Where(x => File.Exists(x) && File.ReadLines(x).Count() == 7).Should().BeEmpty();
+    }
+
     /// <summary>
     /// The "serve" child waited for the exact text of a log line; when the line changed, every run timed out after a
     /// minute. Now it waits for IServerBase.Listening: it starts whatever the logs say, and a bot finds the dogs of

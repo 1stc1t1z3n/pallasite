@@ -95,7 +95,7 @@ internal sealed partial class DungeonManager
 
     /// <summary>Staff who only watches: hidden. Staff who stands there openly is a player as any other</summary>
     private static bool OnlyWatches(PlayerEntity player) =>
-        player.Groups.Count > 0 && (player.AffectFlags & (ulong)(EAffectFlags.INVISIBILITY | EAffectFlags.EUNHYUNG)) != 0;
+        player.Invisible || player.Groups.Count > 0 && (player.AffectFlags & (ulong)(EAffectFlags.INVISIBILITY | EAffectFlags.EUNHYUNG)) != 0;
 
     /// <summary>Everybody on the guard's map (the open one, never a copy), but staff who only watches</summary>
     private List<PlayerEntity> Standing(DungeonFile dungeon) =>

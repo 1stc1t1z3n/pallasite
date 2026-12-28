@@ -154,6 +154,17 @@ public class OriginalPacketSizeTests
         I32(bytes, 13).Should().Be(0x0A0B0C0D);
     }
 
+    // the flash of a level (point 1) and of a quarter of one (point 25)
+    [Theory]
+    [InlineData(EPoint.LEVEL, 1)]
+    [InlineData(EPoint.LEVEL_STEP, 25)]
+    public void TheFlashOfALevel_IsAPointChangeOfItsPoint(EPoint point, byte number)
+    {
+        var bytes = Serialize(new CharacterPointChange { Vid = 0xA0000001, Type = (byte)point, Amount = 1, Value = 3 }, 17, header: 0x11, sequence: false);
+
+        bytes.Should().Equal(0x11, 0, 0, 0, 0x01, 0, 0, 0xA0, number, 1, 0, 0, 0, 3, 0, 0, 0);
+    }
+
     /// <summary>
     /// A kill sends the experience in a point change (TPacketGCPointChange's value, a long of 4 bytes) and not in all the
     /// points (TPacketGCPoints, long[255]): the same 4 bytes in both, above int's range too (the experience is unsigned)
@@ -382,6 +393,8 @@ public class OriginalPacketSizeTests
 
     // S2-37, TPacketGCSpecialEffect (GC 114): header, the effect (1), the vid (4)
     [Theory]
+    [InlineData(ESpecialEffect.HP_RESTORED, 1)]
+    [InlineData(ESpecialEffect.SP_RESTORED, 2)]
     [InlineData(ESpecialEffect.CRITICAL, 5)]
     [InlineData(ESpecialEffect.PENETRATE, 6)]
     [InlineData(ESpecialEffect.LOVERS_AMULET, 24)]

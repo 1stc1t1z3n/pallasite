@@ -296,7 +296,7 @@ public class SimpleBehaviour : IBehaviour
 
         if (Target is not null)
         {
-            var targetLost = Target.Dead || Target.Map != _entity.Map || Target is PlayerEntity { Hidden: true }; // a hidden one is lost, as when he is out of sight
+            var targetLost = Gone(Target);
             var tooLong = false; // gave up by the time rule: it walks back to where it was last hit
             var follower = FollowedLeader();
 
@@ -307,8 +307,7 @@ public class SimpleBehaviour : IBehaviour
             }
             else
             {
-                if (!targetLost && GIVE_UP_DISTANCE <= MathUtils.Distance(_entity.PositionX, _entity.PositionY,
-                        Target.PositionX, Target.PositionY))
+                if (!targetLost && TooFar(Target))
                 {
                     targetLost = true; // too far: it forgets the target and stays where it is
                 }
@@ -333,6 +332,13 @@ public class SimpleBehaviour : IBehaviour
                 // Switch to next target if available
                 Forget(Target.Vid);
                 Target = NextTarget();
+                // given up by time: a next one it would drop at once is dropped here, or the walk back would be lost with it
+                while (tooLong && Target is { } next && (Gone(next) || TooFar(next)))
+                {
+                    Forget(next.Vid);
+                    Target = NextTarget();
+                }
+
                 if (Target is null) EndTheFight();
 
                 if (Target is null)
@@ -420,6 +426,12 @@ public class SimpleBehaviour : IBehaviour
             if (seen is not null) Aggro(seen);
         }
     }
+
+    // a hidden one is lost, as when he is out of sight
+    private bool Gone(IEntity target) => target.Dead || target.Map != _entity!.Map || target is PlayerEntity { Hidden: true };
+
+    private bool TooFar(IEntity target) =>
+        GIVE_UP_DISTANCE <= MathUtils.Distance(_entity!.PositionX, _entity.PositionY, target.PositionX, target.PositionY);
 
     /// <summary>Called from afar (the Bravery Cape): only one with nothing to do comes; a fight, a flight or a coward's way stays as it is</summary>
     internal void Lure(IEntity player)

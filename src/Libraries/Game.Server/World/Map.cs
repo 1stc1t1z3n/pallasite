@@ -640,7 +640,7 @@ public class Map : IMap, IMovementTerrain
         while (_pendingRemovals.TryDequeue(out var entity))
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
-            if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
+            if (_entities.Remove(entity) && entity is IPlayerEntity and not PlayerEntity { Invisible: true }) PlayerCount--;
             if (_portals.Count > 0 && entity is MonsterEntity gone) RemovePortal(gone);
             // the one place every way out goes through: a monster that leaves alive was never killed, and a copy must not go on waiting for it
             if (entity is MonsterEntity { Dead: false } vanished) Rules?.Gone(vanished);
@@ -827,6 +827,12 @@ public class Map : IMap, IMovementTerrain
     /// </summary>
     private void WakeTheDue(TickContext ctx)
     {
+        if (_wanderAgain)
+        {
+            _wanderAgain = false;
+            WanderAgain(ctx);
+        }
+
         while (_toWake.TryPeek(out var monster, out var at) && at <= ctx.Timestamp)
         {
             _toWake.Dequeue();
@@ -915,13 +921,22 @@ public class Map : IMap, IMovementTerrain
         if (entity is Entity listed) (listed.EntryNumber, listed.Visited) = (_entries, true);
         if (entity is IPlayerEntity)
         {
-            if (++PlayerCount == 1) WanderAgain(ctx);
+            if (entity is not PlayerEntity { Invisible: true } && ++PlayerCount == 1) WanderAgain(ctx);
             Entered = true;
         }
         if (entity is Entity { StatusActive: true } burning) WatchStatus(burning); // a status put on before it entered
         if (entity is MonsterEntity { Proto.Type: EEntityType.NPC } npc) _persons.TryAdd(npc.Proto.Id, npc);
         _entitiesByVid.TryAdd(entity.Vid, entity); // World.GenerateVid never repeats one; if it did, the first stays
         entity.Map = this;
+    }
+
+    private bool _wanderAgain;
+
+    /// <summary>A player of this map began (<paramref name="on"/>) or ended watching: one who watches is not counted</summary>
+    internal void Watched(bool on)
+    {
+        if (on) PlayerCount--;
+        else if (++PlayerCount == 1) _wanderAgain = true;
     }
 
     /// <summary>The first player of the map: the monsters that slept on without him take their random steps again</summary>

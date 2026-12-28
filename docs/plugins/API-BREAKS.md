@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Command names without case
+
+Command names are compared without case (`/PKMode` is `/pkmode`). Two commands whose names differ only in case stop the start, as two with the same name do: a plugin with such a pair renames one. The right of a group is asked by the name as it is registered.
+
+Not breaking: `EPoint.LEVEL_STEP` (25) is new, only told to the client. A plugin that switches over every `EPoint` value takes it into account.
+
 ## A movement reason of its own for the mark of the scroll of return
 
 `MoveReason` gains `ReturnScrollMarked` (54): the line written when a scroll of return takes or loses its mark, which was `UpgradeSuccess` (6). Lines written before keep 6. A plugin that switches over every `MoveReason`, or that counts upgrades by 6, takes the new value into account and is recompiled.
@@ -775,6 +781,8 @@ Not breaking: `GuildData` has two new members, `SkillLevels` (six numbers, 0 to 
 Breaking (source only): `GuildChargeGsp.Money` is renamed `GuildChargeGsp.Points`. The field carries the points of guild spirit the player asks for (the window shows points x 100 yang), not yang; the bytes on the wire are the same.
 
 Breaking (behaviour): the core now handles `GuildUseSkill` (0x50/9) and `GuildChargeGsp` (0x50/12), which it ignored before. A plugin that registered a handler for either to give them a meaning of its own must choose other packets or take the two handlers out of the core.
+
+Not breaking: `IGuildSync.AnnounceCastAsync` is new, with a default that only refreshes the members (`AnnounceChangedAsync`), and `GuildChangedMessage.Cast` is new (`null` for any other change). A cast announces itself with it instead of `AnnounceChangedAsync`.
 
 ## Mining
 

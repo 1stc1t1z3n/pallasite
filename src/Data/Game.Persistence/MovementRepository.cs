@@ -1,9 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 
 namespace Pallasite.Game.Persistence;
 
@@ -27,6 +28,9 @@ public interface IMovementRepository
 
     /// <summary>Why the yang of these players changed, newest first</summary>
     Task<IReadOnlyList<YangMovement>> GetYangMovementsAsync(IReadOnlyList<uint> playerIds, MovementPage page, CancellationToken token = default);
+
+    /// <summary>The money into and out of one guild's funds, newest first; <paramref name="beforeId"/> is the last move of the page before</summary>
+    Task<IReadOnlyList<GuildMoneyMove>> GetGuildMoneyMovesAsync(uint guildId, MovementPage page, Guid? beforeId = null, CancellationToken token = default);
 
     /// <summary>All the lines of one operation (a trade, an upgrade, a purchase)</summary>
     Task<(IReadOnlyList<ItemMovement> Items, IReadOnlyList<YangMovement> Yang)> GetOperationAsync(Guid operationId,
@@ -109,6 +113,24 @@ public class MovementRepository(GameDbContext db) : IMovementRepository
         }
 
         return [.. found.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(page.Limit)];
+    }
+
+    public async Task<IReadOnlyList<GuildMoneyMove>> GetGuildMoneyMovesAsync(uint guildId, MovementPage page, Guid? beforeId = null,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var moves = db.GuildMoneyMoves.AsNoTracking().Where(x => x.GuildId == guildId);
+        if (beforeId is { } before)
+        {
+            var at = await db.GuildMoneyMoves.Where(x => x.Id == before).Select(x => (DateTime?)x.At).FirstOrDefaultAsync(token);
+            if (at is not { } t) return [];
+            // the order among moves of one instant is the database's own order of ids: the filter and the sort are both its
+            moves = moves.Where(x => x.At <= t && (x.At < t || x.Id.CompareTo(before) < 0));
+        }
+
+        if (page.From is { } from) moves = moves.Where(x => x.At >= from);
+        if (page.To is { } to) moves = moves.Where(x => x.At < to);
+        return await moves.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(page.Limit).ToListAsync(token);
     }
 
     public async Task<(IReadOnlyList<ItemMovement> Items, IReadOnlyList<YangMovement> Yang)> GetOperationAsync(

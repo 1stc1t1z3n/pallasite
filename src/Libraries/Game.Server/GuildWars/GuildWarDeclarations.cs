@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -5,15 +6,19 @@ using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities.Guilds;
+using static Pallasite.Game.GuildWars.GuildWarManager;
 
 namespace Pallasite.Game.GuildWars;
 
 /// <summary>
 /// The leaders' commands of <see cref="GuildWarManager"/> (<c>/war</c>, <c>/nowar</c>): who may give them, how often, and what
-/// each one asks of the state in the other half of the class (the wars in memory, the clock and the messages).
+/// each one asks of the wars in memory (<see cref="GuildWarBook"/>).
 /// </summary>
-internal sealed partial class GuildWarManager
+internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, GuildWarBook book, IServiceScopeFactory scopes, IWorld world)
 {
+    private readonly HashSet<uint> _busy = []; // guilds with a declare or an answer in flight (tick only)
+    private readonly Dictionary<uint, DateTime> _paced = []; // player -> when the next /war or /nowar is allowed (tick only)
+
     // ---- the commands -----------------------------------------------------------------------------------------
 
     /// <summary><c>/war name [type]</c>: the leader declares a war on a guild</summary>
@@ -25,7 +30,7 @@ internal sealed partial class GuildWarManager
             return;
         }
 
-        if (!_loaded)
+        if (!book.Loaded)
         {
             leader.SendText(Texts.War.NotReady);
             return;
@@ -49,7 +54,7 @@ internal sealed partial class GuildWarManager
 
         try
         {
-            var own = await GuildAsync(mine);
+            var own = await book.GuildAsync(mine);
             if (own is null)
             {
                 leader.SendText(Texts.War.NoGuild);
@@ -62,7 +67,7 @@ internal sealed partial class GuildWarManager
                 return;
             }
 
-            if (IsAtWar(mine) || _wars.Exists(w => w.Status == GuildWarStatus.Declared && w.DeclaredBy == mine))
+            if (book.IsAtWar(mine) || book.Wars.Exists(w => w.Status == GuildWarStatus.Declared && w.DeclaredBy == mine))
             {
                 leader.SendText(Texts.War.OwnBusy);
                 return;
@@ -71,7 +76,7 @@ internal sealed partial class GuildWarManager
             GuildData? target;
             await using (var scope = scopes.CreateAsyncScope())
             {
-                target = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByNameAsync(targetName, _stop.Token);
+                target = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByNameAsync(targetName, book.Stop);
             }
 
             if (target is null)
@@ -86,19 +91,19 @@ internal sealed partial class GuildWarManager
                 return;
             }
 
-            if (IsAtWar(target.Id))
+            if (book.IsAtWar(target.Id))
             {
                 leader.SendText(Texts.War.TargetBusy, target.Name);
                 return;
             }
 
-            if (_wars.Exists(w => w.Has(mine) && w.Has(target.Id)))
+            if (book.Wars.Exists(w => w.Has(mine) && w.Has(target.Id)))
             {
                 leader.SendText(Texts.War.Already);
                 return;
             }
 
-            if (_wars.Count(w => w.Status == GuildWarStatus.Declared && w.Target == target.Id) >= _options.WarMaxAsked)
+            if (book.Wars.Count(w => w.Status == GuildWarStatus.Declared && w.Target == target.Id) >= book.Options.WarMaxAsked)
             {
                 leader.SendText(Texts.War.AskedTooMuch, target.Name);
                 return;
@@ -112,27 +117,27 @@ internal sealed partial class GuildWarManager
 
             if (!CanFight(own))
             {
-                leader.SendText(Texts.War.CannotFightOwn, _options.WarMinMembers);
+                leader.SendText(Texts.War.CannotFightOwn, book.Options.WarMinMembers);
                 return;
             }
 
             if (!CanFight(target))
             {
-                leader.SendText(Texts.War.CannotFightTheirs, target.Name, _options.WarMinMembers);
+                leader.SendText(Texts.War.CannotFightTheirs, target.Name, book.Options.WarMinMembers);
                 return;
             }
 
             // ponytail: the target's leader must be on this core; a leader on another core reads as offline
-            if (world.GetPlayerByPid(target.OwnerId) is null)
+            if (world.GetPlayerByPid(target.OwnerId) is null or PlayerEntity { Invisible: true })
             {
                 leader.SendText(Texts.War.LeaderOffline, target.Name);
                 return;
             }
 
-            var now = Now;
-            var expires = now.AddMinutes(_options.DeclarationMinutes);
-            var id = await _store.DeclareAsync(mine, target.Id, mine, (byte)type, now, expires,
-                TimeSpan.FromMinutes(_options.DeclareCooldownMinutes), _stop.Token);
+            var now = book.Now;
+            var expires = now.AddMinutes(book.Options.DeclarationMinutes);
+            var id = await book.Store.DeclareAsync(mine, target.Id, mine, (byte)type, now, expires,
+                TimeSpan.FromMinutes(book.Options.DeclareCooldownMinutes), book.Stop);
             if (id == 0)
             {
                 leader.SendText(Texts.War.Already);
@@ -142,9 +147,9 @@ internal sealed partial class GuildWarManager
             var (a, b) = mine < target.Id ? (own, target) : (target, own);
             var war = new War(new StoredWar(id, a.Id, b.Id, a.Name, b.Name, mine, (byte)type, GuildWarStatus.Declared,
                 expires, null, null, null, 0, 0, a.OwnerId, b.OwnerId));
-            _wars.Add(war);
-            NoteDeclared(war);
-            await AnnounceAsync(Of(MessageKind.Declared, war));
+            book.Wars.Add(war);
+            book.NoteDeclared(war);
+            await book.AnnounceAsync(book.Of(MessageKind.Declared, war));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -177,7 +182,7 @@ internal sealed partial class GuildWarManager
                 return;
             }
 
-            var own = await GuildAsync(mine);
+            var own = await book.GuildAsync(mine);
             if (own?.OwnerId != leader.Player.Id)
             {
                 leader.SendText(Texts.War.NotLeader);
@@ -185,34 +190,34 @@ internal sealed partial class GuildWarManager
             }
 
             var other = war.Other(mine);
-            var theirs = await GuildAsync(other);
-            if (Now >= war.ExpiresAt || war.Status != GuildWarStatus.Declared)
+            var theirs = await book.GuildAsync(other);
+            if (book.Now >= war.ExpiresAt || war.Status != GuildWarStatus.Declared)
             {
                 await DropAsync(war, MessageKind.Expired, Texts.War.Expired);
                 return;
             }
 
-            if (theirs is null || IsAtWar(mine) || IsAtWar(other) || !CanFight(own) || !CanFight(theirs))
+            if (theirs is null || book.IsAtWar(mine) || book.IsAtWar(other) || !CanFight(own) || !CanFight(theirs))
             {
                 await DropAsync(war, MessageKind.Cancelled, Texts.War.Cancelled);
                 return;
             }
 
-            var starts = Now.AddSeconds(_options.WarStartSeconds);
-            var ends = starts.AddSeconds(_options.WarSeconds);
-            switch (await _store.AcceptAsync(war.Id, starts, ends, _stop.Token))
+            var starts = book.Now.AddSeconds(book.Options.WarStartSeconds);
+            var ends = starts.AddSeconds(book.Options.WarSeconds);
+            switch (await book.Store.AcceptAsync(war.Id, starts, ends, book.Stop))
             {
                 case AcceptResult.GuildBusy: // the database found another war of one of the guilds (another core accepted it)
                     await DropAsync(war, MessageKind.Cancelled, Texts.War.Cancelled);
                     return;
                 case AcceptResult.Gone:
-                    _wars.Remove(war);
+                    book.Wars.Remove(war);
                     leader.SendText(Texts.War.Failed);
                     return;
             }
 
-            ApplyAccepted(war, starts, ends);
-            await AnnounceAsync(Of(MessageKind.Accepted, war));
+            book.ApplyAccepted(war, starts, ends);
+            await book.AnnounceAsync(book.Of(MessageKind.Accepted, war));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -236,17 +241,17 @@ internal sealed partial class GuildWarManager
     /// <summary>A player's <c>/war</c> and <c>/nowar</c> go one at a time, a few seconds apart; <c>true</c> when this one is too soon</summary>
     private bool Paced(IPlayerEntity player)
     {
-        if (_paced.TryGetValue(player.Player.Id, out var until) && until > Now)
+        if (_paced.TryGetValue(player.Player.Id, out var until) && until > book.Now)
         {
             player.SendText(Texts.War.TooFast);
             return true;
         }
 
-        _paced[player.Player.Id] = Now.AddSeconds(_options.WarCommandSeconds);
+        _paced[player.Player.Id] = book.Now.AddSeconds(book.Options.WarCommandSeconds);
         return false;
     }
 
-    private War? FindDeclaration(uint mine, string name) => _wars.Find(w =>
+    private War? FindDeclaration(uint mine, string name) => book.Wars.Find(w =>
         w.Status == GuildWarStatus.Declared && w.Target == mine &&
         string.Equals(w.NameOf(w.Other(mine)), name, StringComparison.OrdinalIgnoreCase));
 
@@ -270,16 +275,16 @@ internal sealed partial class GuildWarManager
         war.Busy = true;
         try
         {
-            var own = await GuildAsync(mine);
+            var own = await book.GuildAsync(mine);
             if (own?.OwnerId != leader.Player.Id)
             {
                 leader.SendText(Texts.War.NotLeader);
                 return;
             }
 
-            await _store.DropAsync(war.Id, Now, _stop.Token);
-            ApplyRefused(war, mine);
-            await AnnounceAsync(Of(MessageKind.Refused, war, m => m.Guild = mine));
+            await book.Store.DropAsync(war.Id, book.Now, book.Stop);
+            book.ApplyRefused(war, mine);
+            await book.AnnounceAsync(book.Of(MessageKind.Refused, war, m => m.Guild = mine));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -295,8 +300,27 @@ internal sealed partial class GuildWarManager
     /// <summary>Drops a war that did not happen because of an answer and tells the leaders of both guilds (here and on the other cores)</summary>
     private async Task DropAsync(War war, MessageKind kind, Text text)
     {
-        await _store.DropAsync(war.Id, Now, _stop.Token);
-        ApplyDropped(war, text, false);
-        await AnnounceAsync(Of(kind, war));
+        await book.Store.DropAsync(war.Id, book.Now, book.Stop);
+        book.ApplyDropped(war, text, false);
+        await book.AnnounceAsync(book.Of(kind, war));
+    }
+
+    private bool CanFight(GuildData guild) => guild.Members.Length >= book.Options.WarMinMembers && guild.LadderPoints > 0;
+
+    /// <summary>
+    /// Minutes left before the pair can declare again, read from the rows of their last war or declaration that did not
+    /// become one (so a restart and another core agree); 0 when they can
+    /// </summary>
+    private async Task<int> CoolMinutesAsync(uint a, uint b)
+    {
+        if (await book.Store.LastOverAsync(a, b, book.Stop) is not { } over) return 0;
+        var until = over.AddMinutes(book.Options.DeclareCooldownMinutes);
+        return until <= book.Now ? 0 : (int)Math.Ceiling((until - book.Now).TotalMinutes);
+    }
+
+    /// <summary>Once a second: the waits that are over are dropped</summary>
+    public void ForgetPaces(DateTime now)
+    {
+        foreach (var key in _paced.Where(x => x.Value <= now).Select(x => x.Key).ToArray()) _paced.Remove(key);
     }
 }

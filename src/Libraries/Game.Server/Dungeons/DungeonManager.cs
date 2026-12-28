@@ -710,6 +710,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// <summary>Everything that can refuse the entry, with nothing changed: the leader reads the first reason</summary>
     private bool Check(PlayerEntity leader, DungeonFile dungeon, ServerTimestamp now, out List<PlayerEntity> members, bool saidYes = false)
     {
+        if (leader.RefuseWatching()) // a copy of his own would count against the server's
+        {
+            members = [];
+            return false;
+        }
+
         members = [];
         var real = (World.World)world;
         if (leader.WhyNotEnter(dungeon.Map) is { } closed)

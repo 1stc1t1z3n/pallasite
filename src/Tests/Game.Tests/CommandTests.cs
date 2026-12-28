@@ -138,8 +138,10 @@ public class CommandTests : IAsyncLifetime
 
     public CommandTests()
     {
+        var named = 0;
         _playerDataFaker = new AutoFaker<PlayerData>()
-            .RuleFor(x => x.Name, r => r.Name.FirstName()) // Mostly due to command param handling
+            // one word, for the command's arguments, and never twice: players are found by name, and two of one name made /tp find himself (S2-44)
+            .RuleFor(x => x.Name, r => r.Name.FirstName() + named++)
             .RuleFor(x => x.Level, _ => (byte)1)
             .RuleFor(x => x.Id, _ => 1u)
             .RuleFor(x => x.Iq, _ => (byte)1)
@@ -303,6 +305,42 @@ public class CommandTests : IAsyncLifetime
         await _services.DisposeDrainedAsync();
     }
 
+    // S2-54: what a watcher may type is judged by the same reading of the line as the one that runs it. null: a staff command or help
+    [Theory]
+    [InlineData("/ip", null)]
+    [InlineData("//ip", null)]
+    [InlineData("/// ip  ", null)]
+    [InlineData("/\"ip\"", null)]
+    [InlineData("/help", null)]
+    [InlineData("/HELP", null)]
+    [InlineData("/sort_bag", "sort_bag")]
+    [InlineData("//  sort_bag", "sort_bag")]
+    [InlineData("/IP", null)]
+    [InlineData("/SORT_Bag", "sort_bag")] // the name as it is registered
+    [InlineData("/build c 1", "build")]
+    [InlineData("/", "")]
+    [InlineData("///", "")]
+    [InlineData("/   ", "")]
+    public async Task CommandOfEveryPlayer_ReadsALineAsTheOneThatRunsItAsync(string line, string? expected)
+    {
+        ((PlayerEntity)_player).Groups.Clear();
+
+        _commandManager.CommandOfEveryPlayer(line).Should().Be(expected);
+
+        var run = () => _commandManager.HandleAsync(_connection, line);
+        var sent = ((MockedGameConnection)_connection).SentMessages;
+        if (expected == "build")
+        {
+            await run.Should().ThrowAsync<CommandHandlerNotFoundException>(); // strict mode: no command of that name
+            return;
+        }
+
+        await run.Should().NotThrowAsync();
+        var refused = sent.Any(x => x.Message == CommandTexts.NoPermission.Format(Language.En) || x.Message == CommandTexts.NoPermission.Format(Language.Pt));
+        var help = sent.Any(x => x.Message == CommandTexts.HelpHeader.Format(Language.En) || x.Message == CommandTexts.HelpHeader.Format(Language.Pt));
+        (refused || help).Should().Be(expected is null, "only a staff command asks for a permission");
+    }
+
     [Fact]
     public async Task ClearInventoryCommandAsync()
     {
@@ -336,6 +374,10 @@ public class CommandTests : IAsyncLifetime
         player.Random = FixedRandom.Highest;
         player.RollInclusive(1, 100).Should().Be(100, "both ends are included");
     }
+
+    [Fact]
+    public void TheNamesOfTheTestPlayers_AreAllDifferent() =>
+        _playerDataFaker.Generate(500).Select(x => x.Name).Should().OnlyHaveUniqueItems();
 
     [Fact]
     public async Task CommandTeleportToAsync()
@@ -2115,6 +2157,30 @@ public class CommandTests : IAsyncLifetime
 
         player.ClearAffects();
         player.GetAffectBonus(EApplyType.STR).Should().Be(0);
+    }
+
+    /// <summary>S1-96: a passive with a time or a cost leaves no event behind, so nothing goes on taking the spirit for it</summary>
+    [Fact]
+    public void ClearPassiveAffects_CancelsTheEventsOfThePassives_AndOnlyThose()
+    {
+        var player = (PlayerEntity)_player;
+        var events = _services.GetRequiredService<EventSystem>();
+        player.ClearAffects();
+        player.AddAffect(4, EApplyType.STR, 3, 0, 60, 0);
+        var before = events.Count;
+        player.AddAffect(1, EApplyType.STR, 5, 0, 60, 0, isPassive: true);
+        player.AddAffect(2, EApplyType.STR, 5, 0, 0, 10, isPassive: true);
+        player.AddAffect(3, EApplyType.STR, 5, 0, -1, 0, isPassive: true);
+        events.Count.Should().Be(before + 2);
+
+        player.ClearPassiveAffects();
+
+        events.Count.Should().Be(before, "the one that is not passive keeps its own");
+        player.Mana = 1000;
+        events.Update(Tick(1000));
+        player.Mana.Should().Be(1000);
+        player.HasAffect(4).Should().BeTrue();
+        player.ClearAffects();
     }
 
     // Like the original: the affects' flags, sent in CharacterUpdate when they change,

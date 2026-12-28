@@ -94,6 +94,42 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
             "the line is read, without his vid");
     }
 
+    /// <summary>The flash of a level and the glow of a potion: his party mate gets them, a stranger beside him does not</summary>
+    [Fact]
+    public async Task ALevelAndAPotion_WhileHidden_AreShownOnlyToWhoMaySeeHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("flash", ct);
+        var (mate, _) = await server.EnterGameAsync("hflashc", "HflashC", ct);
+        await using var _m = mate;
+        var mateVid = server.Player("HflashC").Vid;
+        await s.A.WaitForAsync<SpawnCharacter>(c => c.Vid == mateVid, Timeout, ct);
+        await s.A.SendAsync(new PartyInviteRequest { Vid = mateVid }, ct);
+        await mate.WaitForAsync<PartyInvite>(p => p.LeaderVid == s.PlayerA.Vid, Timeout, ct);
+        await mate.SendAsync(new PartyInviteAnswer { LeaderVid = s.PlayerA.Vid, Accept = 1 }, ct);
+        await s.A.WaitForAsync<PartyLink>(p => p.Pid == server.Player("HflashC").Player.Id, Timeout, ct);
+        await server.GiveItemAsync(s.PlayerA, TestServer.QuickPotion);
+        var potion = await s.A.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuickPotion, Timeout, ct);
+        var mark = await HiddenFromAsync(s, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            s.PlayerA.AddPoint(EPoint.EXPERIENCE, (int)(s.PlayerA.GetPoint(EPoint.NEEDED_EXPERIENCE) - s.PlayerA.GetPoint(EPoint.EXPERIENCE)));
+            s.PlayerA.Health = 1;
+        });
+        await s.A.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
+
+        foreach (var sees in new[] { s.A, mate })
+        {
+            await sees.WaitForAsync<CharacterPointChange>(p => p.Vid == s.PlayerA.Vid && p.Type == (byte)EPoint.LEVEL, Timeout, ct);
+            await sees.WaitForAsync<SpecialEffect>(e => e.Vid == s.PlayerA.Vid, Timeout, ct);
+        }
+
+        s.PlayerA.Hidden.Should().BeTrue();
+        await s.B.SyncAsync(ct);
+        Naming(s.B, mark, s.PlayerA.Vid).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task APartyMate_KeepsHim_AndGetsHisWalkAsync()
     {
@@ -255,21 +291,81 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         var ct = TestContext.Current.CancellationToken;
         await using var s = await SceneAsync("mob", ct);
         var proto = server.Services.GetRequiredService<IMonsterManager>().GetMonster(TestServer.WildDog)!;
+        var sight = proto.AggressiveSight;
         proto.AiFlag |= EAiFlags.AGGRESSIVE;
         proto.AggressiveSight = 2000;
         var dog = server.SpawnMonster(TestServer.WildDog, s.PlayerA.PositionX + 300, s.PlayerA.PositionY);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target is not null), "the dog takes a target", ct);
+        try
+        {
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target is not null), "the dog takes a target", ct);
+            await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
+
+            await HideAsync(s.PlayerA);
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
+            await server.OnTheTickAsync(() => dog.Target = null);
+            await Task.Delay(700, ct);
+            dog.Target.Should().NotBe(s.PlayerA, "it does not notice a hidden player");
+
+            await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == s.PlayerA || dog.Target == s.PlayerB), "it looks again", ct);
+        }
+        finally
+        {
+            // the kind is shared by the class, and the dog was spawned aggressive and stays so: left on the map, it hits the
+            // players of the next tests
+            proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
+            proto.AggressiveSight = sight;
+            await server.OnTheTickAsync(() => dog.Map!.DespawnEntity(dog));
+        }
+    }
+
+    // case 7: an attack that does not get through shows him all the same
+    [Fact]
+    public async Task HisOwnBlockedAttack_ShowsHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("miss", ct);
+        await DuelAsync(s, ct);
+        await HiddenFromAsync(s, ct);
+        await server.OnTheTickAsync(() => s.PlayerB.AddAffect(9998, EApplyType.BLOCK, 100, 0, 60, 0));
+
+        await s.A.SendAsync(new Attack { Vid = s.PlayerB.Vid }, ct);
+
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
+        s.PlayerA.Hidden.Should().BeFalse();
+    }
+
+    // case 11
+    [Fact]
+    public async Task AMonsterThatIsNotAggressive_LetsGo_AndDoesNotStartAgainByItselfAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("calm", ct);
+        var dog = server.SpawnMonster(TestServer.WildDog, s.PlayerA.PositionX + 300, s.PlayerA.PositionY);
         await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
 
         await HideAsync(s.PlayerA);
         await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
-        await server.OnTheTickAsync(() => dog.Target = null);
+        await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects()); // dispelled: the state is gone (case 15)
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
         await Task.Delay(700, ct);
-        dog.Target.Should().NotBe(s.PlayerA, "it does not notice a hidden player");
 
-        await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == s.PlayerA || dog.Target == s.PlayerB), "it looks again", ct);
-        proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
+        dog.Target.Should().NotBe(s.PlayerA);
+    }
+
+    // case 15: the state is not kept, so where he warps to everybody gets him
+    [Fact]
+    public async Task AfterAWarp_EverybodyNearGetsHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("warp", ct);
+        await HiddenFromAsync(s, ct);
+
+        await server.OnTheTickAsync(() => s.PlayerA.Summon(s.PlayerB.PositionX + 100, s.PlayerB.PositionY));
+        await server.FollowWarpAsync("hwarpa", s.A, "HwarpA", ct);
+
+        var vid = server.Player("HwarpA").Vid;
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == vid, Timeout, ct);
     }
 
     [Fact]

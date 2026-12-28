@@ -52,7 +52,8 @@ namespace Game.Tests;
 /// S1-48: property tests (CsCheck) of the write-behind queue (ADR-003) through the game's own code paths: random
 /// sequences of buy, sell, drop, gold drop, pickup, move and warp, with crashes (and, in the second test, database
 /// failures) in between, on a real SQLite database. The saved state has the affects too: a scroll (513) put on and
-/// a skill book read during the wait using it up, each in one unit with its item.
+/// a skill book read during the wait using it up, each in one unit with its item. It has what the book reads change
+/// (the experience and the skill's row) as well: a read the database refuses, or a crash, keeps the book and the read or neither.
 /// <list type="bullet">
 /// <item>Bought singles carry sockets and bonuses (F2-01), and <c>Enchant</c> changes them: the saved state
 /// compares them too.</item>
@@ -252,7 +253,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         (3, Gen.UInt[1, 40].Select(x => (Op)new DropGold(x))),
         (2, Gen.Select(Gen.Int[0, 30], Gen.Byte[1, 5], (i, c) => (Op)new Take(i, c))),
         (2, Gen.Int[0, 30].Select(x => (Op)new Destroy(x))),
-        (1, Gen.Int[0, 30].Select(x => (Op)new Read(x))),
+        (3, Gen.Int[0, 30].Select(x => (Op)new Read(x))),
         (1, Gen.Const<Op>(new Buy(6))),
         (1, Gen.Int[0, 30].Select(x => (Op)new Scroll(x))),
         (1, Gen.Const<Op>(new Flush())),
@@ -1290,7 +1291,8 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             var ground = World.Ground(map);
             var gold = (long)player.GetPoint(EPoint.GOLD);
             return new State(
-                SavedKey(inventory, gold, player.AffectsToSave().Select(x => x.Type)),
+                SavedKey(inventory, gold, player.AffectsToSave().Select(x => x.Type), player.Player.Experience,
+                    player.Skills[ESkill.LEADERSHIP] is Skill skill ? ((byte)skill.Level, skill.ReadsRequired, skill.NextReadTime) : default),
                 GroundKey(ground),
                 gold + ground.Where(x => x.Item.ItemId == GOLD_VNUM).Sum(x => (long)x.Amount),
                 Count(SINGLE), Count(STACK), Count(STONE) + Count(ADD_BONUS) + Count(CHANGE_BONUS) + Count(BOOK));
@@ -1307,11 +1309,12 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
 
         /// <summary>
         /// Gold, items, each with its <see cref="ItemInstance.Id"/> (a row is one instance), and the affect types (their
-        /// time goes by with the ticks, so it is not compared)
+        /// time goes by with the ticks, so it is not compared), and what a book read changes: the experience and the skill
         /// </summary>
-        public static string SavedKey(IEnumerable<ItemInstance> items, long gold, IEnumerable<uint> affects) =>
+        public static string SavedKey(IEnumerable<ItemInstance> items, long gold, IEnumerable<uint> affects, uint experience,
+            (byte Level, uint Reads, int Next) skill) =>
             $"gold {gold}: " + string.Join(",", items.Select(x => $"{x.ItemId}x{x.Count}@{x.Position}#{x.Id:N}{Slots(x)}").Order()) +
-            " affects " + string.Join(",", affects.Order());
+            " affects " + string.Join(",", affects.Order()) + $" experience {experience} skill {skill}";
 
         // Sockets and bonuses (F2-01): an item that lost or mixed them up is not the same item
         private static string Slots(ItemInstance item) =>
@@ -1355,6 +1358,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         private readonly ServerClock _clock;
         private uint _vid;
         private int _rolls;
+        private const uint START_EXPERIENCE = 10_000_000; // a book read costs 20 000
 
         private World(ServiceProvider services)
         {
@@ -1485,14 +1489,14 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
                 .SetProperty(p => p.GrandMasterNextReadTime, 0)
                 .SetProperty(p => p.Gold, START_GOLD)
                 .SetProperty(p => p.StatResetCount, 0u)
-                .SetProperty(p => p.Experience, 10_000_000u) // a book read costs 20 000
+                .SetProperty(p => p.Experience, START_EXPERIENCE)
                 .SetProperty(p => p.SkillGroup, (byte)ESkillGroup.BRANCH_A)); // else no book can be read
             foreach (var ground in Ground(Map)) Map.DespawnEntity(ground);
             Tick();
             // nothing of an earlier sample may still be on its way to the database: a row found here was written
             // after the deletes above, so by the sample before this one
             var left = await DatabaseStateAsync();
-            if (left != State.SavedKey([], START_GOLD, []))
+            if (left != State.SavedKey([], START_GOLD, [], START_EXPERIENCE, default))
             {
                 throw new InvalidOperationException(
                     $"The database was not clean after the reset: a write of the sample before it (operations: {s_lastSample}) landed late: {left}");
@@ -1557,9 +1561,11 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             var items = await db.Items.AsNoTracking()
                 .Where(x => x.PlayerId == PID && x.Window == (byte)WindowType.INVENTORY)
                 .SelectInstance().ToListAsync();
-            var gold = await db.Players.Where(x => x.Id == PID).Select(x => x.Gold).SingleAsync();
+            var player = await db.Players.Where(x => x.Id == PID).Select(x => new { x.Gold, x.Experience }).SingleAsync();
             var affects = await db.PlayerAffects.Where(x => x.PlayerId == PID).Select(x => x.Type).ToListAsync();
-            return State.SavedKey(items, gold, affects);
+            var skill = await db.PlayerSkills.AsNoTracking().FirstOrDefaultAsync(x => x.PlayerId == PID && x.SkillId == (uint)ESkill.LEADERSHIP);
+            return State.SavedKey(items, player.Gold, affects, player.Experience,
+                skill is null ? default : ((byte)skill.Level, (uint)skill.ReadsRequired, skill.NextReadTime));
         }
 
         /// <summary>The database is one of these states (and the ground too, if asked), the newest first</summary>

@@ -1,6 +1,7 @@
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
@@ -43,6 +44,7 @@ public partial class PlayerEntity
         }
 
         if (MountVnum != 0) RefreshHorseBars();
+        CalledHorse?.SendSpecialEffect(ESpecialEffect.HP_RESTORED);
         this.SendText(Texts.Horse.Fed);
         return null;
     }
