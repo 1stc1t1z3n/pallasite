@@ -6,6 +6,15 @@ routes and new fields are not, so a client should ignore the fields it does not 
 
 **A PR that breaks a route adds its own entry at the top:** the route, what a client must send or expect now, and the PR.
 
+## The history routes are asked by POST (PR 619)
+
+| | |
+|---|---|
+| Routes | `.../item-movements`, `.../yang-movements`, `/items/{id}/movements`, `/guilds/{id}/money-moves`, credential `Read`, game process |
+| Before | `GET`, with `staff`, `reason`, `before-id`, `from`, `to` and `max` in the address |
+| Now | `POST` with `{"staff": "...", "reason": "...", "beforeId": ..., "from": "...", "to": "...", "max": ...}`; only the first two are required, and an unknown name is refused (400) |
+| Also expect | 429 with `Retry-After` past the ceilings; 503 when the reads cannot be counted or their log line would not be written |
+
 ## The health answer says how old the oldest unsaved change is (PR 105)
 
 Nothing breaks: `GET /health` of the game has a new last field, `WriteQueueOldestSeconds` (a number, `0` when nothing waits), next to `WriteQueueLength`.

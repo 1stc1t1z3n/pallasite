@@ -1,9 +1,13 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.Cache;
+using Pallasite.Core.Networking;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Management;
@@ -20,23 +24,42 @@ public sealed record ManagedGuildMoneyMove(Guid Id, DateTime AtUtc, uint PlayerI
 
 /// <summary>
 /// The history of what items, yang and guild money did (S2-63), for the staff (credential Read). Every route is of one character, account, item
-/// or guild: none goes over a whole table. Each read says who asks and why (<c>staff</c> and <c>reason</c>) and leaves a line in the server's log.
+/// or guild: none goes over a whole table. What is asked goes in the JSON body of a POST, never in the address: who asks and why (<c>staff</c> and
+/// <c>reason</c>) stay out of what proxies write down, and each read leaves a line in the server's log, or is refused when that line would not be written.
+/// A read can cost a few queries: only <c>Management:HistoryReads:AtOnce</c> (2) run at one time, so the game's database is left to it, and
+/// <c>Management:HistoryReads:PerHour</c> (600) in one hour, for the whole staff together.
 /// </summary>
-public sealed partial class GameManagementModule
+public sealed partial class GameManagementModule : IDisposable
 {
     private const int HistoryPage = 100, HistoryMaxPage = 200;
 
     /// <summary>More than an account can have: a bound on the queries of one call</summary>
     private const int HistoryCharacters = 10;
 
-    private static void MapHistory(ManagementRoutes routes)
+    private const int HistoryMaxBody = 2048;
+    private static readonly TimeSpan HistoryWait = TimeSpan.FromSeconds(2), HistoryCountWait = TimeSpan.FromSeconds(2);
+    private SemaphoreSlim? _historySlots;
+
+    internal SemaphoreSlim HistorySlots => LazyInitializer.EnsureInitialized(ref _historySlots, () =>
     {
-        routes.Get("/characters/{id:long}/item-movements", ManagementScope.Read, call => ItemsOfAsync(call, "character", CharacterIdAsync));
-        routes.Get("/characters/{id:long}/yang-movements", ManagementScope.Read, call => YangOfAsync(call, "character", CharacterIdAsync));
-        routes.Get("/accounts/{id:guid}/item-movements", ManagementScope.Read, call => ItemsOfAsync(call, "account", AccountCharactersAsync));
-        routes.Get("/accounts/{id:guid}/yang-movements", ManagementScope.Read, call => YangOfAsync(call, "account", AccountCharactersAsync));
-        routes.Get("/items/{id:guid}/movements", ManagementScope.Read, ItemAsync);
-        routes.Get("/guilds/{id:long}/money-moves", ManagementScope.Read, GuildMoneyAsync);
+        var atOnce = HistorySetting("AtOnce", 2, 10);
+        return new SemaphoreSlim(atOnce, atOnce);
+    });
+
+    public void Dispose() => _historySlots?.Dispose();
+
+    private int HistorySetting(string name, int usual, int most) => Math.Clamp(configuration.GetValue("Management:HistoryReads:" + name, usual), 1, most);
+
+    private void MapHistory(ManagementRoutes routes)
+    {
+        Post("/characters/{id:long}/item-movements", call => ItemsOfAsync(call, "character", CharacterIdAsync));
+        Post("/characters/{id:long}/yang-movements", call => YangOfAsync(call, "character", CharacterIdAsync));
+        Post("/accounts/{id:guid}/item-movements", call => ItemsOfAsync(call, "account", AccountCharactersAsync));
+        Post("/accounts/{id:guid}/yang-movements", call => YangOfAsync(call, "account", AccountCharactersAsync));
+        Post("/items/{id:guid}/movements", ItemAsync);
+        Post("/guilds/{id:long}/money-moves", GuildMoneyAsync);
+
+        void Post(string path, Func<ManagementCall, Task<IResult>> handler) => routes.Post(path, ManagementScope.Read, handler, HistoryMaxBody);
     }
 
     private static string RouteId(ManagementCall call) => (string)call.Http.Request.RouteValues["id"]!;
@@ -50,52 +73,96 @@ public sealed partial class GameManagementModule
     {
         var account = Guid.Parse(RouteId(call));
         return await call.Services.GetRequiredService<GameDbContext>().Players.AsNoTracking().Where(x => x.AccountId == account)
-            .Select(x => x.Id).Take(HistoryCharacters).ToListAsync(call.Token);
+            .OrderBy(x => x.Id).Select(x => x.Id).Take(HistoryCharacters).ToListAsync(call.Token);
     }
 
-    private static async Task<IResult> ItemsOfAsync(ManagementCall call, string of, Func<ManagementCall, Task<IReadOnlyList<uint>>> players)
+    private static IMovementRepository Log(ManagementCall call) => call.Services.GetRequiredService<IMovementRepository>();
+
+    private Task<IResult> ItemsOfAsync(ManagementCall call, string of, Func<ManagementCall, Task<IReadOnlyList<uint>>> players) =>
+        HistoryAsync<long>(call, "item movements", of, async ask => Results.Json(
+            (await Log(call).GetPlayerItemMovementsAsync(await players(call), ask.Page, call.Token)).Select(To), ManagementJson.Strict));
+
+    private Task<IResult> YangOfAsync(ManagementCall call, string of, Func<ManagementCall, Task<IReadOnlyList<uint>>> players) =>
+        HistoryAsync<long>(call, "yang movements", of, async ask => Results.Json(
+            (await Log(call).GetYangMovementsAsync(await players(call), ask.Page, call.Token)).Select(x => new ManagedYangMovement(x.Id, Utc(x.At),
+                ReasonName(x.Reason), x.OperationId, x.PlayerId, x.Delta, x.BalanceAfter, x.Events)), ManagementJson.Strict));
+
+    private Task<IResult> ItemAsync(ManagementCall call) =>
+        HistoryAsync<long>(call, "movements", "item", async ask => Results.Json(
+            (await Log(call).GetItemMovementsAsync(Guid.Parse(RouteId(call)), ask.Page, call.Token)).Select(To), ManagementJson.Strict));
+
+    private Task<IResult> GuildMoneyAsync(ManagementCall call)
     {
-        if (!TryAsk<long>(call, long.TryParse, out var ask)) return Results.BadRequest();
-        Audit(call, "item movements", of, ask);
-        var rows = await call.Services.GetRequiredService<IMovementRepository>().GetPlayerItemMovementsAsync(await players(call), ask.Page, call.Token);
-        return Results.Json(rows.Select(To), ManagementJson.Strict);
+        if (!uint.TryParse(RouteId(call), out var guild)) return Task.FromResult(Results.BadRequest());
+        return HistoryAsync<Guid>(call, "money moves", "guild", async ask => Results.Json(
+            (await Log(call).GetGuildMoneyMovesAsync(guild, ask.Page, ask.BeforeGuid, call.Token))
+            .Select(x => new ManagedGuildMoneyMove(x.Id, Utc(x.At), x.PlayerId, x.Amount)), ManagementJson.Strict));
     }
 
-    private static async Task<IResult> YangOfAsync(ManagementCall call, string of, Func<ManagementCall, Task<IReadOnlyList<uint>>> players)
+    /// <summary>What every history route does around its read: the body, the two ceilings and the lines of the log</summary>
+    private async Task<IResult> HistoryAsync<TId>(ManagementCall call, string what, string of, Func<Ask, Task<IResult>> read)
+        where TId : struct
     {
-        if (!TryAsk<long>(call, long.TryParse, out var ask)) return Results.BadRequest();
-        Audit(call, "yang movements", of, ask);
-        var rows = await call.Services.GetRequiredService<IMovementRepository>().GetYangMovementsAsync(await players(call), ask.Page, call.Token);
-        return Results.Json(rows.Select(x => new ManagedYangMovement(x.Id, Utc(x.At), ReasonName(x.Reason), x.OperationId, x.PlayerId, x.Delta,
-            x.BalanceAfter, x.Events)), ManagementJson.Strict);
-    }
-
-    private static async Task<IResult> ItemAsync(ManagementCall call)
-    {
-        if (!TryAsk<long>(call, long.TryParse, out var ask)) return Results.BadRequest();
-        Audit(call, "movements", "item", ask);
-        var rows = await call.Services.GetRequiredService<IMovementRepository>().GetItemMovementsAsync(Guid.Parse(RouteId(call)), ask.Page, call.Token);
-        return Results.Json(rows.Select(To), ManagementJson.Strict);
-    }
-
-    /// <summary>The same pages over the index (guild, date); the id of a move is not a number</summary>
-    private static async Task<IResult> GuildMoneyAsync(ManagementCall call)
-    {
-        if (!uint.TryParse(RouteId(call), out var guild) || !TryAsk<Guid>(call, Guid.TryParse, out var ask)) return Results.BadRequest();
-        Audit(call, "money moves", "guild", ask);
-        var db = call.Services.GetRequiredService<GameDbContext>();
-        var moves = db.GuildMoneyMoves.AsNoTracking().Where(x => x.GuildId == guild);
-        if (ask.BeforeGuid is { } before)
+        var log = call.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pallasite.Game.Management");
+        if (!log.IsEnabled(LogLevel.Information))
         {
-            var at = await db.GuildMoneyMoves.Where(x => x.Id == before).Select(x => (DateTime?)x.At).FirstOrDefaultAsync(call.Token);
-            if (at is not { } t) return Results.Json(Array.Empty<ManagedGuildMoneyMove>(), ManagementJson.Strict);
-            moves = moves.Where(x => x.At <= t && (x.At < t || x.Id.CompareTo(before) < 0));
+            log.LogWarning("History reads are refused: the log category Pallasite.Game.Management is not written at Information");
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        if (ask.Page.From is { } from) moves = moves.Where(x => x.At >= from);
-        if (ask.Page.To is { } to) moves = moves.Where(x => x.At < to);
-        var rows = await moves.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(ask.Page.Limit).ToListAsync(call.Token);
-        return Results.Json(rows.Select(x => new ManagedGuildMoneyMove(x.Id, Utc(x.At), x.PlayerId, x.Amount)), ManagementJson.Strict);
+        if (await AskedAsync<TId>(call) is not { } ask) return Results.BadRequest();
+        var page = ask.Page;
+        var asked = string.Create(CultureInfo.InvariantCulture,
+            $"{what} of {of} {RouteId(call)} (from {page.From:O} to {page.To:O}, before {(object?)page.BeforeId ?? ask.BeforeGuid}, max {page.Limit})");
+
+        // the hour before the place: who is over it takes no place from another
+        var perHour = HistorySetting("PerHour", 600, 10_000);
+        var now = _time.GetUtcNow();
+        long count;
+        try
+        {
+            count = await CountWindow.CountAsync(call.Services.GetRequiredService<ICacheManager>().Shared, "staff-history", TimeSpan.FromHours(1), now)
+                .AsTask().WaitAsync(HistoryCountWait, call.Token);
+        }
+        catch (Exception e) when (!call.Token.IsCancellationRequested)
+        {
+            log.LogWarning("The history reads could not be counted ({Error}): refused {Asked}, asked by {Staff}: {Reason}", e.GetType().Name, asked, ask.Staff, ask.Why);
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        if (count > perHour)
+        {
+            log.LogWarning("Over the {PerHour} history reads of an hour: refused {Asked}, asked by {Staff}: {Reason}", perHour, asked, ask.Staff, ask.Why);
+            return TooMany(call, 3600 - now.ToUnixTimeSeconds() % 3600);
+        }
+
+        var slots = HistorySlots;
+        if (!await slots.WaitAsync(HistoryWait, call.Token))
+        {
+            log.LogWarning("Too many history reads at one time: refused {Asked}, asked by {Staff}: {Reason}", asked, ask.Staff, ask.Why);
+            return TooMany(call, (long)HistoryWait.TotalSeconds);
+        }
+
+        try
+        {
+            log.LogInformation("The credential Read asks for the {Asked} by {Staff}: {Reason}", asked, ask.Staff, ask.Why);
+            return await read(ask);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning("The read of the {Asked}, asked by {Staff}, failed ({Error})", asked, ask.Staff, e.GetType().Name);
+            throw;
+        }
+        finally
+        {
+            slots.Release();
+        }
+    }
+
+    private static IResult TooMany(ManagementCall call, long seconds)
+    {
+        call.Http.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
     }
 
     private static ManagedItemMovement To(ItemMovement x) => new(x.Id, Utc(x.At), ReasonName(x.Reason), x.OperationId, x.ItemId, x.Vnum,
@@ -105,49 +172,22 @@ public sealed partial class GameManagementModule
 
     private static string ReasonName(short reason) => ((MoveReason)reason).ToString();
 
-    private delegate bool Parse<T>(string? text, out T value);
+    private sealed record HistoryRequest<TId>(string Staff, string Reason, TId? BeforeId = null, DateTime? From = null, DateTime? To = null,
+        int? Max = null) where TId : struct;
 
     private readonly record struct Ask(string Staff, string Why, MovementPage Page, Guid? BeforeGuid);
 
-    /// <summary>The query of a history route; false for anything that is there and cannot be read, or without who asks and why</summary>
-    private static bool TryAsk<TId>(ManagementCall call, Parse<TId> parse, out Ask ask) where TId : struct
+    /// <summary>The body of a history route; null for anything that cannot be read, or without who asks and why</summary>
+    private static async Task<Ask?> AskedAsync<TId>(ManagementCall call) where TId : struct
     {
-        ask = default;
-        var q = call.Http.Request.Query;
-        if (Line(q["staff"], 64) is not { } staff || Line(q["reason"], 200) is not { } why) return false;
-        object? before = null;
-        if (q.ContainsKey("before-id"))
-        {
-            if (!parse(q["before-id"], out var id)) return false;
-            before = id;
-        }
-
-        if (!TryInstant(q, "from", out var from) || !TryInstant(q, "to", out var to)) return false;
-        var max = HistoryPage;
-        if (q.ContainsKey("max") && !int.TryParse(q["max"], out max)) return false;
-        ask = new Ask(staff, why, new MovementPage(Math.Clamp(max, 1, HistoryMaxPage), before as long?, from, to), before as Guid?);
-        return true;
+        if (!call.Http.Request.HasJsonContentType() || await ManagementJson.ReadAsync<HistoryRequest<TId>>(call.Http) is not { } body ||
+            LogText.Clean(body.Staff, 64) is not { } staff || LogText.Clean(body.Reason, 200) is not { } why) return null;
+        object? before = body.BeforeId;
+        var page = new MovementPage(Math.Clamp(body.Max ?? HistoryPage, 1, HistoryMaxPage), before as long?, Instant(body.From), Instant(body.To));
+        return new Ask(staff, why, page, before as Guid?);
     }
 
-    private static bool TryInstant(IQueryCollection q, string name, out DateTime? instant)
-    {
-        instant = null;
-        if (!q.ContainsKey(name)) return true;
-        if (!DateTime.TryParse(q[name], CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
-            return false;
-        instant = parsed;
-        return true;
-    }
-
-    /// <summary>A text that goes to the log: one line, no control or direction characters, cut to its size; null when nothing is left</summary>
-    private static string? Line(string? text, int max)
-    {
-        var clean = string.Concat((text ?? "").Where(c => char.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format or
-            UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))).Trim();
-        return clean.Length == 0 ? null : clean.Length <= max ? clean : clean[..max];
-    }
-
-    private static void Audit(ManagementCall call, string what, string of, Ask ask) =>
-        call.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pallasite.Game.Management").LogInformation(
-            "The {What} of {Of} {Id} were read with the credential Read by {Staff}: {Reason}", what, of, RouteId(call), ask.Staff, ask.Why);
+    /// <summary>A time without an offset is UTC</summary>
+    private static DateTime? Instant(DateTime? at) => at is not { } x ? null
+        : x.Kind == DateTimeKind.Local ? x.ToUniversalTime() : DateTime.SpecifyKind(x, DateTimeKind.Utc);
 }

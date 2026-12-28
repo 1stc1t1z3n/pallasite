@@ -290,9 +290,11 @@ public sealed class SkillResetDocumentTests
         await bot.ChatAsync($"/skillup {(int)ESkill.DRAGON_SWIRL}", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Esquece") is null), "the session ends", ct);
 
-        player.Skills[ESkill.FINGER_STRIKE]!.Level.Should().Be(ESkillLevel.MASTER_M1);
-        player.Skills[ESkill.DRAGON_SWIRL]!.Level.Should().Be(ESkillLevel.UNLEARNED);
-        player.GetPoint(EPoint.SKILL).Should().Be(0);
+        // the player leaves the world at once; the refused write is undone when its answer gets back to the tick
+        await server.WaitOnTheTickAsync(() => !player.SkillResetInFlight, "the refused write is undone", ct);
+
+        (await server.ReadAsync(() => (player.Skills[ESkill.FINGER_STRIKE]!.Level, player.Skills[ESkill.DRAGON_SWIRL]!.Level, player.GetPoint(EPoint.SKILL))))
+            .Should().Be((ESkillLevel.MASTER_M1, ESkillLevel.UNLEARNED, 0u));
     }
 
     private sealed class EveryDrawFails : Random

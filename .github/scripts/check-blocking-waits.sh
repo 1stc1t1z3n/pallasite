@@ -22,6 +22,13 @@ if git grep -nE "$rules" -- '*.csproj' '*.props' '*.targets'; then
   exit 1
 fi
 
+# src/.editorconfig alone sets them, as errors: a file nested below it would win for its folder, and root = true there ends what is above it
+if git grep -niE "$rules" -- ':/*.editorconfig' ':/*.globalconfig' | grep -vE '^\.editorconfig:[0-9]+:.*severity *= *error' ||
+  git grep -niE '^ *root *= *true' -- '*/.editorconfig'; then
+  echo "::error::Only src/.editorconfig sets the rules about blocking waits, as errors: allow a wait at its line, with a #pragma"
+  exit 1
+fi
+
 want=$(grep -n '// REFUSED' "$forms" | cut -d: -f1 | sort -n)
 status=0
 for project in Core CorePluginAPI Libraries/Game.Server; do

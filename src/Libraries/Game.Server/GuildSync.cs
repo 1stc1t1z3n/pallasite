@@ -43,7 +43,8 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
 {
     private const string Channel = GuildChangedMessage.Channel;
     private readonly Guid _id = Guid.NewGuid();
-    private readonly Dictionary<(uint Guild, int Index), DateTimeOffset> _casts = []; // the last cast of another process given here (tick only)
+    // the last cast of another process given here: when it was received, by the clock of this process, and when it says it was made (tick only)
+    private readonly Dictionary<(uint Guild, int Index), (long Received, DateTimeOffset At)> _casts = [];
 
     /// <summary>A guild changed, here or on another process (guild land reads the owners again)</summary>
     public event Action<uint>? GuildChanged;
@@ -112,13 +113,19 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
 
     /// <summary>
     /// A cast made on another process: the row of the guild says whether the caster may cast and what the skill gives, the options how long, and this
-    /// process who is at war and can have it. One cast in half the guild's wait counts: the same message twice or an older one gives nothing more
+    /// process who is at war and can have it. One cast in half the guild's wait counts, by the clock of this process: the same message twice or an
+    /// older one gives nothing more
     /// </summary>
-    private async Task ReceiveCastAsync(uint guildId, GuildSkillCast cast)
+    internal async Task ReceiveCastAsync(uint guildId, GuildSkillCast cast)
     {
         try
         {
             if (cast.Index is < 0 or >= GuildSkills.Count || options?.Value.Guild is not { } rules || world is null || !world.GetGuildMembers(guildId).Any()) return;
+            var clock = time ?? TimeProvider.System;
+            var halfWait = TimeSpan.FromSeconds(GuildSkills.Option(rules.SkillWaitSeconds, cast.Index, 480) / 2.0);
+            bool GivenAlready() => _casts.TryGetValue((guildId, cast.Index), out var last)
+                                   && (cast.At == last.At || clock.GetElapsedTime(last.Received) < halfWait);
+            if (GivenAlready()) return; // saves the read; the check that counts is the one after it
             GuildData? guild;
             await using (var scope = scopes.CreateAsyncScope())
             {
@@ -126,12 +133,10 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
             }
 
             // no await from here on: two of the same message cannot both pass
-            if (guild is null) return;
-            var now = (time ?? TimeProvider.System).GetUtcNow();
-            var at = cast.At < now ? cast.At : now; // the clock of the other process may be a little ahead
-            var wait = GuildSkills.Option(rules.SkillWaitSeconds, cast.Index, 480);
-            if (_casts.TryGetValue((guildId, cast.Index), out var last) && at < last.AddSeconds(wait / 2.0)) return;
-            if (GuildSkillActions.Receive(world, guild, cast, rules, now - at)) _casts[(guildId, cast.Index)] = at;
+            if (guild is null || GivenAlready()) return;
+            var now = clock.GetUtcNow();
+            var age = cast.At < now ? now - cast.At : TimeSpan.Zero; // the clock of the other process may be a little ahead
+            if (GuildSkillActions.Receive(world, guild, cast, rules, age)) _casts[(guildId, cast.Index)] = (clock.GetTimestamp(), cast.At);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

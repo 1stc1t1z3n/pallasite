@@ -167,8 +167,10 @@ the seconds of his party role; it never says what the skill gives. Each process 
 right to cast), takes the length from its own settings (the seconds of the role never above the most a role gives) and gives the effect to its own
 members who are in the row, at war and in reach, with the same text. A cast counts from the moment it was made: one that comes late gives what is
 left of it, and nothing when its time is over, so the clocks of the processes must agree to a few seconds. The same message twice, an older one, or
-another cast of the skill within half the guild's wait gives nothing more. A lost message is not sent again: the members of that process miss that
-cast. The shared cache is trusted as for the other guild messages and wants a password (the operations guide), and each process still reads the
+another cast of the skill within half the guild's wait gives nothing more. That half wait is counted from the moment this process received the last
+one, by its own clock, so the clocks of the others do not count for it. A caster who was expelled, left, or lost the right to cast between the cast
+and that read gives nothing on the other processes: the members of his own already have it, and the spirit stays spent. A lost message is not sent
+again: the members of that process miss that cast. The shared cache is trusted as for the other guild messages and wants a password (the operations guide), and each process still reads the
 rights and the numbers from the database. A cast needs somebody in reach on the caster's own process (he counts).
 
 **Riders and transformed members.** The caster cannot cast stunned, dead, riding or transformed (a text says so, and nothing is spent: the classic game
