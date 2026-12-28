@@ -123,7 +123,7 @@ public sealed class BlockModeTests(TestServer server) : IClassFixture<TestServer
 
         await server.OnTheTickAsync(() => pa.Groups.Add(PermGroup.OperatorGroup));
         await a.SendAsync(new WhisperIncoming { NameTo = "BloqEquipa2", Message = "ola" }, ct);
-        await b.WaitForAsync<WhisperOutcoming>(w => w.Type == WhisperType.CHAT, Timeout, ct);
+        await b.WaitForAsync<WhisperOutcoming>(w => w.Type == WhisperType.STAFF, Timeout, ct);
         await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
         await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
     }
