@@ -1,6 +1,7 @@
 using System.Reflection;
 using AwesomeAssertions;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
@@ -178,7 +179,42 @@ public class PointChangeTests
         bytes.Should().BeLessThanOrEqualTo(HITS * BYTES_PER_PLAYER_HIT, $"{bytes / (double)HITS:F1} B per hit");
     }
 
+    /// <summary>A player's hit on a player allocates its two packets and the life of the one hit, one object each for all in view</summary>
+    [Fact]
+    public void APlayersHitOnAPlayer_AllocatesOnlyItsThreePackets()
+    {
+        const int HITS = 2_000;
+        using var world = new TickWorld(mobs: 0, players: 10, unpacedAttacks: true, firstPlayerId: 1);
+        foreach (var p in world.Players)
+        {
+            p.Empire = p.Player.Empire = EEmpire.SHINSOO;
+            p.SetPoint(EPoint.LEVEL, 50);
+        }
+
+        var victim = world.Players[1];
+        victim.Empire = victim.Player.Empire = EEmpire.JINNO; // two kingdoms: the hit lands
+        const long LIFE = 1_000_000_000;
+        var hit = new PlayerInbox.Item(new Attack { Vid = victim.Vid }, 0, 0);
+        void Hit()
+        {
+            victim.Health = LIFE; // nobody dies
+            world.Players[0].QueueForTheTick(hit);
+            world.Tick(0);
+        }
+
+        for (var i = 0; i < 100; i++) Hit();
+        victim.Health.Should().BeLessThan(LIFE, "the hit lands");
+        var bytes = AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < HITS; i++) Hit();
+        });
+
+        bytes.Should().BeLessThanOrEqualTo(HITS * BYTES_PER_PLAYER_HIT_ON_A_PLAYER, $"{bytes / (double)HITS:F1} B per hit");
+    }
+
     private const int BYTES_PER_PLAYER_HIT = 48 + 32; // AttackBroadcast, DamageInfo
+
+    private const int BYTES_PER_PLAYER_HIT_ON_A_PLAYER = BYTES_PER_PLAYER_HIT + 32; // and CharacterPointChange
 
     private const int BYTES_PER_MOB_HIT = 40 + 32 + 32; // CharacterMoveOut, DamageInfo, CharacterPointChange
 }

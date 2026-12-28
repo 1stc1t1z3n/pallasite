@@ -36,7 +36,8 @@ A wait that is right:
 `Libraries/Game.Server` in turn, builds, and wants exactly the marked lines refused: a rule switched off, for one project too, is a red
 run. It also refuses a `#pragma` for these rules without a reason or a `restore`, and a `SuppressMessage` for them.
 The rules hold in every other project through the same `.editorconfig`; the script refuses a project file (`.csproj`, `.props`,
-`.targets`) of any project that names one of them, as a `NoWarn` does.
+`.targets`) of any project that names one of them, as a `NoWarn` does. The one place that sets them is `src/.editorconfig`, as errors: an
+`.editorconfig` or `.globalconfig` elsewhere that names one, or that begins again with `root = true`, is refused too.
 
 ## What main has today
 
