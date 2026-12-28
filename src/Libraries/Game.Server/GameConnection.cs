@@ -262,7 +262,8 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
 
     protected override async Task OnReceiveAsync(IPacketSerializable packet)
     {
-        if (Mark is not null && packet is not (Pong or MarkIndexRequest or MarkSheetRequest or MarkUpload))
+        if (Mark is not null && packet is not (Pong or MarkIndexRequest or MarkSheetRequest or MarkUpload
+                or GuildSymbolUpload or GuildSymbolRequest))
         {
             Close();
             return;

@@ -25,8 +25,16 @@ internal sealed class MarkLoginHandler(MarkService marks) : IGamePacketHandler<M
 // in the login phase, and on a mark connection only: any other has nothing to do with them
 [PacketPhase(EPhase.LOGIN)]
 internal sealed class MarkRequestHandler(MarkService marks) : IGamePacketHandler<MarkIndexRequest>, IGamePacketHandler<MarkSheetRequest>,
-    IGamePacketHandler<MarkUpload>
+    IGamePacketHandler<MarkUpload>, IGamePacketHandler<GuildSymbolRequest>
 {
+    public async Task ExecuteAsync(GamePacketContext<GuildSymbolRequest> ctx, CancellationToken token = default)
+    {
+        // too many go unanswered: closing would take the marks away too
+        if (ctx.Connection is GameConnection { Mark: var (account, sessionKey) } connection &&
+            await marks.MayAskEmblemAsync(account, sessionKey) &&
+            await marks.EmblemAsync(ctx.Packet.GuildId, ctx.Packet.Crc, ctx.Packet.Length) is { } emblem) connection.Send(emblem);
+    }
+
     public async Task ExecuteAsync(GamePacketContext<MarkUpload> ctx, CancellationToken token = default)
     {
         if (await MayAskAsync(ctx.Connection) is { Mark: var (account, _) }) await marks.UploadAsync(account, ctx.Packet.GuildId, ctx.Packet.Picture);
@@ -48,5 +56,16 @@ internal sealed class MarkRequestHandler(MarkService marks) : IGamePacketHandler
         if (await marks.MayAskAsync(account, sessionKey)) return connection;
         connection.Close();
         return null;
+    }
+}
+
+// the client sends the emblem on the mark connection; on the connection it plays on it is read and ignored
+[PacketPhase(EPhase.LOGIN, IgnoredIn = [EPhase.GAME])]
+internal sealed class EmblemUploadHandler(MarkService marks) : IGamePacketHandler<GuildSymbolUpload>
+{
+    public async Task ExecuteAsync(GamePacketContext<GuildSymbolUpload> ctx, CancellationToken token = default)
+    {
+        if (ctx.Connection is GameConnection { Mark: var (account, sessionKey) } && await marks.MayAskAsync(account, sessionKey))
+            await marks.UploadEmblemAsync(account, ctx.Packet.Handle, ctx.Packet.Data);
     }
 }
