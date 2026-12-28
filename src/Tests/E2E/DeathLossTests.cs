@@ -105,6 +105,42 @@ public sealed class DeathLossTests
         now.Should().Be(1_000 - lost);
     }
 
+    /// <summary>A warp has begun when the last blow lands: he arrives alive, with the loss of the death taken once</summary>
+    [Fact]
+    public async Task KilledWhileAWarpLeaves_TheLossIsTakenOnce_AndNotAgainOnArrivalAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => (o.Death.OneIn, o.Death.MinLevel, o.Death.SharePercent) = (1, 1, 3) };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("viaja", "Viaja", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Viaja");
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+        uint needed = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = 4; // the seed table has five levels
+            player.Player.Experience = 1_000;
+            needed = player.GetPoint(EPoint.NEEDED_EXPERIENCE);
+            player.Teleport(player.PositionX + 3000, player.PositionY + 2000);
+            player.Damage(dog, EDamageType.NORMAL, 1_000_000); // the same tick: he has not left yet
+            player.Dead.Should().BeTrue();
+        });
+        var left = 1_000 - (uint)((long)needed * 3 / 100);
+        left.Should().BeLessThan(1_000u);
+
+        await server.FollowWarpAsync("viaja", bot, "Viaja", ct);
+
+        var arrived = (PlayerEntity)server.Player("Viaja");
+        await server.OnTheTickAsync(() => (arrived.Dead, arrived.GetPoint(EPoint.EXPERIENCE)).Should().Be((false, left)));
+        await bot.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("viaja", ct);
+        var (again, _) = await server.EnterGameAsync("viaja", "Viaja", ct);
+        await using var _a = again;
+        await server.OnTheTickAsync(() => server.Player("Viaja").GetPoint(EPoint.EXPERIENCE).Should().Be(left));
+    }
+
     /// <summary>
     /// A charm that halves the loss, worn in a special place through the client's own packet: the death takes half of the 3 %, the client is told that
     /// half, and the charm stays on. One of the operator's list, and with no list the Goddess Tear
