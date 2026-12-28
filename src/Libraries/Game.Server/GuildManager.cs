@@ -268,7 +268,8 @@ public class GuildManager : IGuildManager
             if (askedBy is { } owner)
             {
                 await LockGuildAsync(guildId, token);
-                if (!await _db.Guilds.AnyAsync(x => x.Id == guildId && x.OwnerId == owner, token)) return false;
+                // with money in it the guild stays: read under the lock, so a deposit made at the same moment is not lost with the row
+                if (!await _db.Guilds.AnyAsync(x => x.Id == guildId && x.OwnerId == owner && x.Gold == 0, token)) return false;
                 if (await IsAtWarAsync(guildId, token)) return false;
             }
             var now = Now;

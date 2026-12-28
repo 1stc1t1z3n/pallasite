@@ -77,6 +77,7 @@ public partial class ItemDropPersistenceTests
     [InlineData("donation")]
     [InlineData("spirit")]
     [InlineData("claim")]
+    [InlineData("money")]
     public async Task AWriteOfTheGuild_LocksItsRowFirstInTheBatchAsync(string write)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -110,6 +111,7 @@ public partial class ItemDropPersistenceTests
             Queue.ExpectStorage(Guid.NewGuid(), PLAYER_ID, [], [], [0], null); // checked before the claim, by a plain read
             Queue.ClaimGuildLand(PLAYER_ID, 1, guild, DateTime.UtcNow, null);
         }
+        if (write == "money") written = MoveMoneyAsync(PLAYER_ID, 0, Money(guild, 100));
         release.SetResult();
         await written;
         await Queue.FlushAsync();

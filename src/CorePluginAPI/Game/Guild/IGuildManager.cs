@@ -44,10 +44,10 @@ public interface IGuildManager
     Task RemoveGuildAsync(uint guildId, CancellationToken token = default);
 
     /// <summary>
-    /// <see cref="RemoveGuildAsync"/> asked by <paramref name="ownerId"/>, unless he is not the owner of the guild or the guild has a guild war that waits to start or runs: that is checked in
+    /// <see cref="RemoveGuildAsync"/> asked by <paramref name="ownerId"/>, unless he is not the owner of the guild, the guild has money or it has a guild war that waits to start or runs: that is checked in
     /// the same transaction as the removal, so no other core slips past it
     /// </summary>
-    /// <returns><c>false</c> if he does not own it or it is at war (nothing changed)</returns>
+    /// <returns><c>false</c> if he does not own it, it has money or it is at war (nothing changed)</returns>
     Task<bool> TryDisbandGuildAsync(uint guildId, uint ownerId, CancellationToken token = default);
 
     /// <summary>Whether the guild has a guild war that waits to start or runs</summary>

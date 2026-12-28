@@ -109,6 +109,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     internal DateTimeOffset GuildCommandUntil { get; set; }
     internal DateTimeOffset GuildDonationUntil { get; set; }
 
+    /// <summary>The pace of the deposits and withdrawals of guild money</summary>
+    internal DateTimeOffset GuildMoneyUntil { get; set; }
+
+    /// <summary>Yang of a write under way that enters the bag when it is known: what is picked up meanwhile leaves room for it</summary>
+    internal uint YangComing { get; set; }
+
     /// <summary>Not before this moment may he ask again about the guild skills (a raise, a cast or a refill)</summary>
     internal DateTimeOffset GuildSkillUntil { get; set; }
 
@@ -4162,6 +4168,26 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>
+    /// A change of the money of his guild with his row, in one unit: a withdrawal's row has the yang already, memory gets it when it is
+    /// written; a deposit's yang has left memory before
+    /// </summary>
+    internal Task MoveGuildMoneyAsync(GuildMoney money)
+    {
+        if (_deadLettered || _handedOver || _yangUnknown) throw new DeadLetterException("Nothing of this session is written any more");
+        SyncRow();
+        var memory = Player.Gold;
+        if (money.Amount < 0) Player.Gold = (uint)(memory - money.Amount);
+        try
+        {
+            return _writeBehind!.MoveGuildMoneyAsync(Player, money, _session); // copies the row before it returns
+        }
+        finally
+        {
+            Player.Gold = memory;
+        }
+    }
+
+    /// <summary>
     /// Queues a copy of the player row (no I/O, safe in the tick). Also on every gold change, so the queue (FIFO)
     /// commits a loss before the gain that follows it (drop then pickup, pay then get the item): no dupe after a
     /// crash. Code that moves value between an item and gold does it in one unit (<see cref="BeginWriteUnit"/>).
@@ -4690,7 +4716,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         // Yang that would take the character to the limit stays on the ground, whole: nothing is split or lost, and the
         // pile is picked up when there is room (YangLimit)
-        if (groundItem.Item.ItemId == 1 && YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), groundItem.Amount))
+        if (groundItem.Item.ItemId == 1 && YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, groundItem.Amount))
         {
             this.SendText(Texts.Items.PickupTooMuchYang);
             return;

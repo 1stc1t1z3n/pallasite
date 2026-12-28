@@ -64,7 +64,9 @@ public static class EconomyMeter
         // the market: an item in a listing or in the box still exists; the yang of a sale waits in the box of the seller. What leaves
         // the game (the fees) and what is given back is told on its own, by the flow, with <see cref="Yang"/>
         or MoveReason.MarketListed or MoveReason.MarketWithdrawn or MoveReason.MarketCollected or MoveReason.MarketBought
-        or MoveReason.MarketYangCollected;
+        or MoveReason.MarketYangCollected
+        // the guild's money is still in the game
+        or MoveReason.GuildDeposit or MoveReason.GuildWithdraw;
 
     private static int Slot(MoveReason reason) => (uint)reason < Slots ? (int)reason : 0;
 

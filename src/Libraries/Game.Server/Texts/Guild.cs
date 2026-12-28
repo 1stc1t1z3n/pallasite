@@ -166,8 +166,30 @@ public static partial class Texts
         public static readonly Text Founded = new("guild.found.done",
             "[Guild] A Guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
 
+        public static readonly Text MoneyDeposited = new("guild.money.deposited",
+            "[Guild] Depositaste {0} yang no cofre da Guild.", "[Guild] You put {0} yang into the guild's money.");
+        public static readonly Text MoneyWithdrawn = new("guild.money.withdrawn",
+            "[Guild] Levantaste {0} yang do cofre da Guild.", "[Guild] You took {0} yang from the guild's money.");
+        public static readonly Text MoneyNotOwner = new("guild.money.not-owner",
+            "[Guild] Só o dono da Guild levanta o dinheiro da Guild.", "[Guild] Only the owner of the guild takes its money.");
+        public static readonly Text MoneyNotEnoughYang = new("guild.money.not-enough-yang",
+            "[Guild] Não tens esse yang.", "[Guild] You do not have that much yang.");
+        public static readonly Text MoneyNotEnough = new("guild.money.not-enough",
+            "[Guild] A Guild não tem esse yang.", "[Guild] The guild does not have that much yang.");
+        public static readonly Text MoneyFull = new("guild.money.full",
+            "[Guild] O cofre da Guild não leva tanto.", "[Guild] The guild's money cannot take that much.");
+        public static readonly Text MoneyTooRich = new("guild.money.too-rich",
+            "[Guild] Não podes ficar com tanto yang.", "[Guild] You cannot hold that much yang.");
+        public static readonly Text MoneyRefused = new("guild.money.refused",
+            "[Guild] Não foi possível mexer no dinheiro da Guild. Tenta de novo.", "[Guild] The guild's money could not be changed. Try again.");
+        public static readonly Text MoneyWarning = new("guild.money.warning",
+            "[Guild] Levantamento grande: {0} levantou {1} yang da Guild {2}.", "[Guild] Large withdrawal: {0} took {1} yang from guild {2}.");
+
         public static readonly Text DisbandNotLeader = new("guild.disband.not-leader",
             "Só o dono da Guild a pode dissolver.", "Only the owner of the guild can disband it.");
+
+        public static readonly Text DisbandHasMoney = new("guild.disband.has-money",
+            "Levanta primeiro o dinheiro da Guild.", "Take the Guild's money out first.");
 
         public static readonly Text DisbandNoGuild = new("guild.disband.no-guild",
             "Não pertences a nenhuma Guild.", "You are not in a guild.");

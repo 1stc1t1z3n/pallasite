@@ -1,0 +1,136 @@
+#pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
+using AwesomeAssertions;
+using Core.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.Game;
+using Pallasite.Game.Persistence;
+using Pallasite.Tests;
+using Xunit;
+
+namespace Game.Tests;
+
+// the guild's money and the player's yang are one write unit: both or neither, and counted once
+public partial class ItemDropPersistenceTests
+{
+    private const uint MostMoney = 1000;
+
+    private static GuildMoney Money(uint guild, long amount) => new(Guid.NewGuid(), guild, amount, MostMoney, DateTime.UtcNow);
+
+    private static PlayerData Holder(uint player, uint gold) => new() { Id = player, Name = $"D{player}", Empire = EEmpire.CHUNJO, Gold = gold };
+
+    /// <summary>Queues a change of the money for a player who then holds <paramref name="left"/> yang; false when the unit is refused</summary>
+    private async Task<bool> MoveMoneyAsync(uint player, uint left, GuildMoney money)
+    {
+        try
+        {
+            await Queue.MoveGuildMoneyAsync(Holder(player, left), money, null);
+            return true;
+        }
+        catch (StorageConflictException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<(uint Guild, uint Player, int Moves)> MoneyRowsAsync(uint guild, uint player)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _db.ChangeTracker.Clear();
+        return (await _db.Guilds.AsNoTracking().Where(x => x.Id == guild).Select(x => x.Gold).SingleAsync(ct),
+            await _db.Players.AsNoTracking().Where(x => x.Id == player).Select(x => x.Gold).SingleAsync(ct),
+            await _db.GuildMoneyMoves.CountAsync(x => x.GuildId == guild, ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task GuildMoney_GoesInAndOutWholeOrNotAtAll_AndOneAlreadyMadeIsNotMadeTwiceAsync(DatabaseProvider provider)
+    {
+        await AddPlayerRowAsync(2, "Segundo");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID, 2); // PLAYER_ID owns it
+        var deposit = Money(guild, 900);
+
+        (await MoveMoneyAsync(2, 100, deposit)).Should().BeTrue();
+        (await MoveMoneyAsync(2, 100, deposit)).Should().BeTrue("the same write again, after a commit that was not answered");
+        (await MoveMoneyAsync(2, 1, Money(guild, 101))).Should().BeFalse($"{provider}: it does not fit, whole");
+        (await MoveMoneyAsync(2, 999, Money(guild, -1))).Should().BeFalse($"{provider}: only the owner takes it");
+        (await MoveMoneyAsync(PLAYER_ID, 999, Money(guild, -901))).Should().BeFalse($"{provider}: more than there is");
+
+        (await MoneyRowsAsync(guild, 2)).Should().Be((900u, 100u, 1));
+    }
+
+    // a disbanding that meets a deposit waits for it and is refused; a deposit that meets a disbanding is refused: no yang goes with the row
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ADepositAndADisbandingAtOnce_NeverLoseTheMoneyAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var scope = _services.CreateScope();
+        var manager = ActivatorUtilities.CreateInstance<GuildManager>(scope.ServiceProvider);
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID);
+        Task<bool>? disbanding = null;
+        _commits.Before = async () =>
+        {
+            disbanding = Task.Run(() => manager.TryDisbandGuildAsync(guild, PLAYER_ID, ct), ct);
+            await Task.WhenAny(disbanding, Task.Delay(1000, ct));
+        };
+
+        (await MoveMoneyAsync(PLAYER_ID, 100, Money(guild, 900))).Should().BeTrue();
+
+        (await disbanding!).Should().BeFalse($"{provider}: the deposit came first");
+        (await MoneyRowsAsync(guild, PLAYER_ID)).Should().Be((900u, 100u, 1));
+
+        (await MoveMoneyAsync(PLAYER_ID, 1000, Money(guild, -900))).Should().BeTrue();
+        Task<bool>? depositing = null;
+        _commits.Before = async () =>
+        {
+            depositing = MoveMoneyAsync(PLAYER_ID, 100, Money(guild, 900));
+            await Task.WhenAny(depositing, Task.Delay(1000, ct));
+        };
+
+        (await manager.TryDisbandGuildAsync(guild, PLAYER_ID, ct)).Should().BeTrue();
+
+        (await depositing!).Should().BeFalse($"{provider}: the guild is gone");
+        _db.ChangeTracker.Clear();
+        (await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID).Select(x => x.Gold).SingleAsync(ct)).Should().Be(1000u);
+    }
+
+    // two game servers on one database: the second waits for the guild while the first commits, and counts from what it left
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TwoCoresChangingTheMoneyAtOnce_NeitherCountsFromAnOldSumAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Segundo");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID, 2);
+        using var elsewhere = new WriteBehindQueue(_services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WriteBehindQueue>.Instance);
+
+        async Task<(bool First, bool Second)> AtOnceAsync(long first, long second)
+        {
+            Task? other = null;
+            _commits.Before = async () =>
+            {
+                other = elsewhere.MoveGuildMoneyAsync(Holder(first < 0 ? PLAYER_ID : 2, 0), Money(guild, second), null);
+                await Task.WhenAny(other, Task.Delay(1000, ct));
+            };
+            var taken = await MoveMoneyAsync(PLAYER_ID, 0, Money(guild, first));
+            try
+            {
+                await other!;
+                return (taken, true);
+            }
+            catch (StorageConflictException)
+            {
+                return (taken, false);
+            }
+        }
+
+        (await AtOnceAsync(300, 400)).Should().Be((true, true), $"{provider}: both deposits");
+        (await MoneyRowsAsync(guild, 2)).Guild.Should().Be(700u);
+        (await AtOnceAsync(-700, -700)).Should().Be((true, false), $"{provider}: the money is taken once");
+        (await MoneyRowsAsync(guild, PLAYER_ID)).Guild.Should().Be(0u);
+    }
+}

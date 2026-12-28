@@ -140,6 +140,12 @@ public enum MoveReason : short
 
     /// <summary>The yang and materials of a building on a guild's plot (docs/design/guild-land.md): they leave the game</summary>
     GuildBuilding = 49,
+
+    /// <summary>A member's yang put into the guild's money (docs/design/guild-land.md); it stays in the game</summary>
+    GuildDeposit = 50,
+
+    /// <summary>The owner's withdrawal of the guild's money</summary>
+    GuildWithdraw = 51,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

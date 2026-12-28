@@ -538,6 +538,8 @@ Section: `Game:Guild`
 |`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
 |`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
 |`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
+|`MaxMoney`|`uint`|`2000000000`|`false`|`500000000`|the most yang a guild keeps (1 to 2147483647); a deposit above it is refused whole|
+|`MoneyWarningYang`|`uint`|`100000000`|`false`|`50000000`|a withdrawal of guild money of this much or more is shown to the staff and logged as a warning; it is not stopped|
 |`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
 |`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
 |`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|
@@ -548,7 +550,7 @@ Section: `Game:Guild`
 |`LadderStart`|`int`|`1000`|`false`|`1000`|ladder points of a new guild; a guild with none cannot fight a war|
 |`SkillSeconds`|`int[]`|`300, 300, 180, 180, 180, 180`|`false`|`300, 300, 180, 180, 180, 180`|seconds each guild skill lasts, in the order Blood, Benediction, Holy Armour, Acceleration, Wrath, Casting Aid; a number that is missing or 0 uses the default|
 |`SkillCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two requests about the guild skills (raise, cast, refill), granted or refused|
-|`DonationCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two donations of experience to the guild|
+|`DonationCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two donations of experience to the guild, and between two changes of the guild's money|
 |`SkillWaitSeconds`|`int[]`|`600, 600, 480, 480, 480, 480`|`false`|`600, 600, 480, 480, 480, 480`|seconds before the guild can cast the same skill again (one wait for the whole guild, on every channel); same order|
 |`LadderRepeatHours`|`int`|`12`|`false`|`12`|hours in which a repeat war of the same two guilds gives the winner half the ladder gain|
 |`LadderMinKills`|`int`|`5`|`false`|`5`|kills of different victims the winning guild needs in a war for the ladder to move (the war counts as won either way)|
