@@ -1,0 +1,131 @@
+# Operating a server
+
+For whoever runs `Pallasite.Auth` and `Pallasite.Game` for other people. To try the server on one machine, `Pallasite.Single` (one process, SQLite,
+nothing else to install) has its own steps: [START-HERE](https://github.com/1stc1t1z3n/pallasite/blob/main/.github/release/START-HERE.md).
+
+## What runs
+
+| Piece | How many | Listens on (default) |
+|---|---|---|
+| Database (MySQL or PostgreSQL), the same one for the login and the game servers | 1 | |
+| Cache (Valkey or Redis), the same one for every process of the realm | 1 | 6379 |
+| `Pallasite.Auth`, the login server | **1** | 11002 for clients; 5000 for the calls of the game servers |
+| `Pallasite.Game` | one for each channel | 13001 |
+
+Every process reads `appsettings.json` and `appsettings.Production.json` (the game server beside its program, the login server in the folder it
+is started from: start each in its own folder), then environment variables (`Section__Key`) and the command line: see [Configuration](../Configuration/index.md). What the processes must agree on:
+
+| Setting | Login server | Game servers |
+|---|---|---|
+| `Database:Provider`, `Database:ConnectionString` | yes | the same database |
+| `Cache:Host`, `Cache:Port`, `Cache:Password` | yes | the same cache |
+| `Auth:Credential` (or `Auth:CredentialFile`) | yes | the same value |
+| `Auth:BaseUrl`, where the login server answers the game | | `http://localhost:5000` when unset |
+
+- The port of the calls from the game is for your internal network only. It listens on `localhost:5000`; `ASPNETCORE_URLS` changes it
+  ([Auth settings](../Configuration/auth.md)).
+- Give the cache a password: whoever can write in it decides where the clients are sent.
+- `Hosting:IpAddress` is the address a process listens on, `127.0.0.1` when unset. `Hosting:AdvertisedIpAddress` is the address the clients
+  are told to come to; when unset it is `Hosting:IpAddress`. **Set both** when you listen on `0.0.0.0` (as in a container).
+- A game server reads its game data from the `data` folder beside its program (`item_proto`, `mob_proto`, `atlasinfo.txt`, quests, the other files of
+  [Configuration](../Configuration/index.md)). Give every channel the same files.
+
+## One login server
+
+Run **one** `Pallasite.Auth`. Every copy of it sends the emails that are waiting, and the waiting emails are not claimed by a copy, so two copies can
+send one email twice. The server does not refuse a second copy on another port or machine.
+
+## Channels
+
+One process runs one channel. With one channel there is nothing to write: the process is channel 1. With several, every process reads the same list,
+and `Hosting:ChannelId` says which one it is:
+
+```json
+"Game": {
+  "Channels": [
+    { "Id": 1, "Name": "CH1", "Host": "play.example.com", "Port": 13001 },
+    { "Id": 2, "Name": "CH2", "Host": "play.example.com", "Port": 13002 }
+  ]
+}
+```
+
+```sh
+# the second channel, on the same machine as the first
+Hosting__ChannelId=2 Hosting__Port=13002 ./Pallasite.Game
+```
+
+The keys of the list are in [Channels](../Configuration/game.md#channels). On one machine each process needs its own `Hosting:Port` (and its own
+`Management:Address`, if you use the management API). The list does not set the port a process listens on: `Hosting:Port` does.
+
+**Several channels are not finished.** Some limits are counted by each process alone, and a player cannot change channel from inside the game. The
+server warns at the start when the list has more than one: read
+[Before a second channel](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/channels.md#before-a-second-channel) first. Once every process
+of the realm runs a version with channels, set `Hosting:LegacyMapKeys` to `false`.
+
+## A second copy of a game server
+
+The server does not let two processes be the same one. The second stops at the start, with exit code 78 and one of these lines:
+
+```text
+The server did not start: another process runs the core <address>:<port> on this cache. Stop it, or give this one its own Hosting:AdvertisedIpAddress and Port; a process that crashed frees it within 15 s
+```
+
+```text
+The server did not start: another process of channel <id> holds the map <map> on this cache. A map is held by one process of a channel; if that process crashed, it is free again within 30 s
+```
+
+- After a crash, wait those seconds before the next start, or let your supervisor try again.
+- The first check needs the server to know its own address: with `Hosting:IpAddress` `0.0.0.0` and no `Hosting:AdvertisedIpAddress` it is left
+  out (the log warns), and only the check of the maps remains.
+- A process that was stuck for longer than those times may find that another took one of its maps. It logs an error each time it sees it, and
+  lets nobody new into that map. Stop one of the two.
+
+This is for the game servers. A second copy on a port that is already in use, as with a second `Pallasite.Single` in the same folder, ends with
+the error of the operating system (*Only one usage of each socket address*, or *address already in use*).
+
+## Start and stop
+
+**Start:** the database and the cache, then the login server, then the game servers. A server is ready when its log says
+`Start listening for connections on <address>:<port>`. While the login server does not answer, the game servers let nobody in.
+
+**Stop:** the game servers first, then the login server, then the cache and the database. Stop a process with Ctrl+C or `SIGTERM` and wait: a game
+server ends with `Write-behind stopped: <n> changes written while stopping, 0 not written`. Your supervisor must allow it the time to do so, more
+than the 10 s that Docker gives by default: see [Write-behind and shutdown](../Configuration/write-behind.md).
+
+## Backup and restore
+
+The server makes no backups. Keep:
+
+- the database (the accounts, the characters, the items, the logs), with the tools of your database;
+- your own files in the `data` folder of each game server (everything but `quests/shipped`, which each version writes again);
+- your `appsettings.Production.json` files or environment settings, and the key and credential files they name.
+
+The cache is not part of the backup: it holds sessions, the claims above, the addresses of the maps and short counters.
+
+To restore, stop every server, put the database and the files back, and start as above. Try it once before you need it.
+
+With `Pallasite.Single`, the database is `data/database.db`: stop the server and copy every file whose name starts with `database.db`.
+
+## Updating
+
+1. Stop the game servers, then the login server.
+2. Back up (above).
+3. Put the new version in place, with your settings and data files.
+4. Start the login server, then **one** game server, wait until it listens, then the others.
+
+Each server brings the database up to date by itself when it starts; there is no command to run. An older version may not read an updated database,
+so to go back, restore the backup. What changed for the management API is in [its page](../management-api-changes.md).
+
+## Decide before opening
+
+| What | Default | Where |
+|---|---|---|
+| How long the log of items and yang is kept (`Movements:RetentionDays`). It deletes for good, and the log grows all the time without it | 0: everything | [Movements](../Configuration/game.md#movements), with [how to keep a copy](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/item-history.md#size) |
+| How long the log of game master commands is kept (`GmCommandLog:RetentionDays`) | 0: everything | [Auth settings](../Configuration/auth.md#gm-command-log) |
+| How long the log files are kept (`LogFiles:KeepDays`); they can hold addresses of players, so your privacy text should say this | 30 days | [LogFiles](../Configuration/common.md#logfiles) |
+| Connections from one address (`Hosting:MaxConnectionsPerIp`) | 5 | [Hosting](../Configuration/common.md#hosting) |
+| Wrong logins before a lock, and packet limits | on | [Hosting](../Configuration/common.md#hosting) |
+| Encryption of the connections. The original client does not speak it, and sends passwords in clear | off | [Cipher](../Configuration/common.md#cipher-adr-005) |
+
+The migrations create an account `admin` with a public password. Outside the `Development` environment the login server locks it at the start: run
+your servers in `Production` (the default of .NET), and make your own accounts ([Account creation](account-creation.md)).
