@@ -272,7 +272,7 @@ public static class ServiceExtensions
         services.AddLoadable<ISkillManager, SkillManager>();
         services.AddLoadable<IWorld, World.World>();
         services.AddSingleton<ILoadable, SessionManager>();
-        services.AddSingleton<IGuildExperienceManager, GuildExperienceManager>();
+        services.AddLoadable<IGuildExperienceManager, GuildExperienceManager>();
         services.AddSingleton<IParserService, ParserService>();
         services.AddSingleton<ISpawnGroupProvider, SpawnGroupProvider>();
         services.AddSingleton<ISpawnPointProvider, SpawnPointProvider>();

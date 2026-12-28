@@ -374,9 +374,82 @@ public class GuildTests(TestDatabases databases)
             database: (provider, await databases.CreateAsync(provider)));
         var db = services.GetRequiredService<GameDbContext>();
         var guildId = (await services.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(1, ct))!.Id;
-        await db.Guilds.Where(x => x.Id == guildId)
-            .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, (ushort)2), ct); // Admin + one slot
-        foreach (var id in new uint[] { 2, 3 })
+        await SeedPlayersAsync(db, 33, members: 31, guildId, ct); // Admin and 30 more: one place of the 32 is left
+
+        // each accept in its own scope (its own context and connection), as two packets of two players
+        using var scopeA = services.CreateScope();
+        using var scopeB = services.CreateScope();
+        var a = ActivatorUtilities.CreateInstance<GuildManager>(scopeA.ServiceProvider);
+        var b = ActivatorUtilities.CreateInstance<GuildManager>(scopeB.ServiceProvider);
+        var joined = await Task.WhenAll(
+            Task.Run(() => a.AddMemberAsync(guildId, 32, GuildConstants.DEFAULT_JOIN_RANK, ct), ct),
+            Task.Run(() => b.AddMemberAsync(guildId, 33, GuildConstants.DEFAULT_JOIN_RANK, ct), ct));
+
+        joined.Count(x => x).Should().Be(1);
+        using var check = services.CreateScope();
+        (await check.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers
+            .CountAsync(x => x.GuildId == guildId, ct)).Should().Be(32, "a full guild stays full");
+    }
+
+    // an older build reads the column: it is kept right, though this one never reads it
+    [Fact]
+    public async Task MemberLimit_TheColumnOfAnOlderBuild_IsWrittenAtFoundingAndAtEachLevelAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var db = services.GetRequiredService<GameDbContext>();
+        async Task<ushort> ColumnAsync() => await db.Guilds.AsNoTracking().Select(x => x.MaxMemberCount).SingleAsync(ct);
+        (await ColumnAsync()).Should().Be(32);
+
+        await gm.AddExperienceAsync(1, 1, 600_000, ct);
+
+        (await ColumnAsync()).Should().Be(34);
+    }
+
+    [Theory]
+    [InlineData(1, 32)]
+    [InlineData(2, 34)]
+    [InlineData(10, 50)]
+    [InlineData(18, 66)]
+    [InlineData(20, 70)]
+    [InlineData(25, 70)] // a longer experience table does not go past 70
+    public async Task MemberLimit_FollowsTheLevel_WhateverTheRowStoredAsync(byte level, int limit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var db = services.GetRequiredService<GameDbContext>();
+        var guildId = (await gm.GetGuildForPlayerAsync(1, ct))!.Id;
+        // a row written before the rule: 32 stored at any level
+        await db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x
+            .SetProperty(g => g.Level, level).SetProperty(g => g.MaxMemberCount, (ushort)32), ct);
+        await SeedPlayersAsync(db, (uint)limit + 1, members: (uint)limit - 1, guildId, ct);
+
+        (await gm.GetGuildByIdAsync(guildId, ct))!.MaxMemberCount.Should().Be((ushort)limit);
+        (await gm.AddMemberAsync(guildId, (uint)limit, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue("the last place");
+        (await gm.AddMemberAsync(guildId, (uint)limit + 1, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MemberLimit_AGuildOverIt_KeepsItsMembersAndTakesNobodyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var db = services.GetRequiredService<GameDbContext>();
+        var guildId = (await gm.GetGuildForPlayerAsync(1, ct))!.Id;
+        await SeedPlayersAsync(db, 36, members: 35, guildId, ct);
+
+        (await gm.AddMemberAsync(guildId, 36, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeFalse();
+        var guild = (await gm.GetGuildByIdAsync(guildId, ct))!;
+        (guild.Members.Length, guild.MaxMemberCount).Should().Be((35, (ushort)32));
+    }
+
+    /// <summary>Players 2 to <paramref name="last"/>, those up to <paramref name="members"/> already in the guild (the admin is 1)</summary>
+    private static async Task SeedPlayersAsync(GameDbContext db, uint last, uint members, uint guildId, CancellationToken ct)
+    {
+        for (var id = 2u; id <= last; id++)
         {
             db.Players.Add(new Player
             {
@@ -386,23 +459,14 @@ public class GuildTests(TestDatabases databases)
                 Mana = 1, Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0,
                 AvailableSkillPoints = 0
             });
+            if (id <= members)
+            {
+                db.GuildMembers.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildMember
+                    { PlayerId = id, GuildId = guildId, RankPosition = GuildConstants.DEFAULT_JOIN_RANK });
+            }
         }
 
         await db.SaveChangesAsync(ct);
-
-        // each accept in its own scope (its own context and connection), as two packets of two players
-        using var scopeA = services.CreateScope();
-        using var scopeB = services.CreateScope();
-        var a = ActivatorUtilities.CreateInstance<GuildManager>(scopeA.ServiceProvider);
-        var b = ActivatorUtilities.CreateInstance<GuildManager>(scopeB.ServiceProvider);
-        var joined = await Task.WhenAll(
-            Task.Run(() => a.AddMemberAsync(guildId, 2, GuildConstants.DEFAULT_JOIN_RANK, ct), ct),
-            Task.Run(() => b.AddMemberAsync(guildId, 3, GuildConstants.DEFAULT_JOIN_RANK, ct), ct));
-
-        joined.Count(x => x).Should().Be(1);
-        using var check = services.CreateScope();
-        (await check.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers
-            .CountAsync(x => x.GuildId == guildId, ct)).Should().Be(2, "a full guild stays full");
     }
 
     // S1-40: a failure between removing and starting the penalty must leave nothing half done.
@@ -675,9 +739,6 @@ public class GuildTests(TestDatabases databases)
         var guildExperienceManager = Substitute.For<IGuildExperienceManager>();
         guildExperienceManager.GetNeededExperience(1).Returns(600_000u);
         guildExperienceManager.GetNeededExperience(2).Returns(1_800_000u);
-        guildExperienceManager.GetMaxPlayers(1).Returns((ushort)32);
-        guildExperienceManager.GetMaxPlayers(2).Returns((ushort)34);
-        guildExperienceManager.GetMaxPlayers(3).Returns((ushort)36);
         guildExperienceManager.MaxLevel.Returns((byte)3);
         foreach (var interceptor in interceptors) serviceCollection.AddSingleton(interceptor);
         var services = serviceCollection
