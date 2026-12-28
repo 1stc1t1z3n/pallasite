@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
@@ -6,6 +7,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.Game;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -101,6 +103,52 @@ public sealed class ShopBundleTests
         (await UseAsync(again, bag[TestServer.Bundle], ct)).Should().Equal("OpenPrivateShop");
         (await UseAsync(again, bag[TestServer.SilkBundle], ct)).Should().Equal($"MyShopPriceList {TestServer.RedPotion} 333", "OpenPrivateShop");
         (await UseAsync(again, bag[TestServer.SilkBundle], ct)).Should().Equal("OpenPrivateShop");
+    }
+
+    /// <summary>A warp is another session: it has the prices the one before saved, and the prices of its own shop are saved in their turn</summary>
+    [Fact]
+    public async Task TheSilkBundle_AfterAWarp_OffersThePrices_AndKeepsThoseOfTheNextShopAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, character) = await server.EnterGameAsync("sedas2", "Sedas2", ct);
+        await using var __ = bot;
+        var player = (PlayerEntity)server.Player("Sedas2");
+        await server.GiveItemAsync(player, TestServer.SilkBundle);
+        var silk = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.SilkBundle, Timeout, ct);
+        await server.GiveItemAsync(player, TestServer.RedPotion, i => i.Count = 3);
+        var potions = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.RedPotion, Timeout, ct);
+        async Task SellAsync(PlayerEntity seller, uint price)
+        {
+            await bot.SendAsync(new MyShopBuild
+            {
+                Sign = "Loja", Items = [new MyShopItem { ItemId = potions.ItemId, Count = 3, Window = potions.Window, Position = potions.Position, Price = price, DisplayPosition = 0 }]
+            }, ct);
+            await bot.WaitForAsync<ShopSign>(s => s.Vid == seller.Vid && s.Sign == "Loja", Timeout, ct);
+            await bot.SendAsync(new MyShopBuild { Sign = "", Items = [] }, ct);
+            await bot.WaitForAsync<ShopSign>(s => s.Vid == seller.Vid && s.Sign.Length == 0, Timeout, ct);
+        }
+
+        (await UseAsync(bot, silk, ct)).Should().Equal("MyShopPriceList 1 0", "OpenPrivateShop");
+        await SellAsync(player, 1000);
+        await server.OnTheTickAsync(() => player.Teleport(TestServer.StartX + 500, TestServer.StartY));
+        await server.FollowWarpAsync("sedas2", bot, "Sedas2", ct);
+        var back = (PlayerEntity)server.Player("Sedas2");
+        back.Should().NotBeSameAs(player);
+
+        (await UseAsync(bot, silk, ct)).Should().Equal($"MyShopPriceList {TestServer.RedPotion} 333", "OpenPrivateShop");
+        (await UseAsync(bot, silk, ct)).Should().Equal("OpenPrivateShop");
+        await SellAsync(back, 1500);
+
+        var queue = server.Services.GetRequiredService<WriteBehindQueue>();
+        await queue.FlushAsync();
+        using var scope = server.Services.CreateScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<GameDbContext>().PlayerShopPrices.AsNoTracking()
+            .Where(x => x.PlayerId == character.Id).ToListAsync(ct);
+        saved.Should().ContainSingle();
+        (saved[0].ItemId, saved[0].Price).Should().Be((TestServer.RedPotion, 500u));
+        (queue.StaleRefused, queue.DeadLettered).Should().Be((0, 0));
     }
 
     /// <summary>The shop commands a double-click brings, in their order, up to the one that opens the window</summary>

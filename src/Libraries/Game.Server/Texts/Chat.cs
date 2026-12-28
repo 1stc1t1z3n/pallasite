@@ -11,6 +11,10 @@ public static partial class Texts
             "{0} não aceita mensagens privadas.",
             "{0} does not accept private messages.");
 
+        public static readonly Text WhisperNotSent = new("chat.whisper-not-sent",
+            "A mensagem para {0} não foi entregue. Tenta outra vez daqui a pouco.",
+            "The message to {0} was not delivered. Try again in a moment.");
+
         public static readonly Text Blocked = new("chat.blocked",
             "O teu chat está bloqueado.",
             "Your chat is blocked.");

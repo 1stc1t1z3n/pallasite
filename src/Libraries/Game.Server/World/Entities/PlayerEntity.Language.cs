@@ -1,3 +1,5 @@
+using Pallasite.API.Game.Types;
+
 namespace Pallasite.Game.World.Entities;
 
 public partial class PlayerEntity
@@ -8,9 +10,17 @@ public partial class PlayerEntity
     /// </summary>
     internal int Understands(PlayerEntity speaker)
     {
-        if (!_chat.KingdomLanguages || speaker.Empire == Empire || StaffRank > 0 || speaker.StaffRank > 0 ||
-            _specialGains.LanguageRing || speaker._specialGains.LanguageRing) return KingdomLanguage.Full;
+        ArgumentNullException.ThrowIfNull(speaker);
+        return !_chat.KingdomLanguages || speaker.IsReadByAll ? KingdomLanguage.Full : Reads(speaker.Empire);
+    }
 
-        return Math.Min((int)(Skills[KingdomLanguage.SkillOf(speaker.Empire)]?.Level ?? 0), KingdomLanguage.Full);
+    /// <summary>The speaker's half of <see cref="Understands"/>: every kingdom reads him, whoever listens (staff, the Language Ring)</summary>
+    internal bool IsReadByAll => StaffRank > 0 || _specialGains.LanguageRing;
+
+    /// <summary>The listener's half of <see cref="Understands"/>: at which level this player reads <paramref name="kingdom"/></summary>
+    internal int Reads(EEmpire kingdom)
+    {
+        if (kingdom == Empire || kingdom is < EEmpire.SHINSOO or > EEmpire.JINNO || IsReadByAll) return KingdomLanguage.Full;
+        return Math.Min((int)(Skills[KingdomLanguage.SkillOf(kingdom)]?.Level ?? 0), KingdomLanguage.Full);
     }
 }

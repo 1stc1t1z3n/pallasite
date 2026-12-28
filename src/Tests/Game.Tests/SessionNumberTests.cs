@@ -557,4 +557,55 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         (await _db.Players.AsNoTracking().AnyAsync(x => x.Id == p, ct)).Should().BeFalse();
         (await _db.Items.AsNoTracking().AnyAsync(x => x.PlayerId == p, ct)).Should().BeFalse();
     }
+
+    // Whatever was queued for a character whose row is gone, with a session or without, is refused before anything of the batch is written: the
+    // batch goes through at the first attempt with what the others have in it, and it is no failure of the database
+    [Theory]
+    [InlineData("character")]
+    [InlineData("item")]
+    [InlineData("affects")]
+    [InlineData("skill")]
+    [InlineData("bar")]
+    [InlineData("shop prices")]
+    [InlineData("quest")]
+    public async Task AWriteQueuedForADeletedCharacter_IsRefused_AndTheRestOfItsBatchIsWrittenAsync(string kind)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (p, other) = (_players[0], _players[1]);
+        var old = await SelectAsync(_queue, p);
+        var current = await SelectAsync(_queue, other);
+        var gone = await PlayerAsync(p, 5);
+        var stays = await PlayerAsync(other, 70);
+        await new DbPlayerRepository(_db, _other).DeletePlayerAsync(gone);
+        void Write(PlayerSession? session)
+        {
+            switch (kind)
+            {
+                case "character": _queue.SavePlayer(gone, session); break;
+                case "item": _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 1 }, session); break;
+                case "affects": _queue.SaveAffects(p, [new AffectData(1, 2, 3, 4, 5, 6)], session); break;
+                case "skill": _queue.SaveSkill(new Skill { PlayerId = p, SkillId = ESkill.LEADERSHIP, Level = (ESkillLevel)5 }, session); break;
+                case "bar": _ = _queue.SaveQuickSlotsCommittedAsync(p, [new QuickSlotData { Type = 1, Position = 3 }], session); break;
+                case "shop prices": _queue.SaveShopPrices(p, [new ShopPriceData(19, 300)], session); break;
+                default: _queue.SaveQuestState(p, new QuestStateData("late", "begun", [new("count", 1)]), session); break;
+            }
+        }
+
+        var release = await HoldTheConsumerAsync(_queue); // one batch
+        _queue.RetryBaseDelay = TimeSpan.FromHours(1); // a second attempt would not come in the time of the test
+        _queue.SavePlayer(stays, current);
+        Write(old);
+        Write(null);
+        _queue.SaveShopPrices(other, [new ShopPriceData(20, 7)], current);
+        release();
+        await _queue.FlushAsync().WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        (await GoldAsync(other)).Should().Be(70);
+        (await _db.PlayerShopPrices.AsNoTracking().SingleAsync(ct)).PlayerId.Should().Be(other);
+        (await _db.Players.AsNoTracking().AnyAsync(x => x.Id == p, ct)).Should().BeFalse();
+        (await NothingOfAsync(p)).Should().BeTrue();
+        (await _db.PlayerQuests.AsNoTracking().AnyAsync(ct)).Should().BeFalse();
+        (_queue.StaleRefused, _queue.DeadLettered).Should().Be((2, 0));
+        _deadLettered.Should().BeEmpty();
+    }
 }
