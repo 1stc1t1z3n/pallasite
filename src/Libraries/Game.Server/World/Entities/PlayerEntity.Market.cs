@@ -34,7 +34,8 @@ public partial class PlayerEntity
 
     /// <summary>
     /// The outcome is known (done or refused), or it is not (<paramref name="unknown"/>: the database may or may not have the unit, so nothing of
-    /// this player is written again in this session: the logout would put memory over it). Writes the snapshot that was due.
+    /// this player is written again in this session: the logout would put memory over it). Writes the snapshot that was due. Never throws: the callers
+    /// clean up after it. A snapshot that fails is logged and stays due, for the next save of the player
     /// </summary>
     internal void EndYang(bool unknown = false)
     {
@@ -44,16 +45,14 @@ public partial class PlayerEntity
         _yangIdle = null;
         try
         {
-            if (_snapshotDue && !_yangUnknown)
-            {
-                _snapshotDue = false;
-                SavePlayerSnapshot();
-            }
+            if (_snapshotDue && !_yangUnknown) SavePlayerSnapshot();
         }
-        finally
+        catch (Exception e)
         {
-            idle?.TrySetResult(); // a waiting logout goes on on its own (not inside the finally of the flow that ended), also when the snapshot throws: it saves the row itself
+            _logger.LogError(e, "The snapshot of {Name} that waited for a yang unit failed: the next save writes it", Name);
         }
+
+        idle?.TrySetResult(); // a waiting logout goes on on its own (not inside the finally of the flow that ended)
     }
 
     /// <summary>The unit's own snapshot is queued inside this scope (no await in it): it is the one that is written with the unit</summary>
