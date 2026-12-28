@@ -209,7 +209,7 @@ internal sealed partial class DungeonRun
                 (fromX, fromY) = (2 * player.PositionX - boss.PositionX, 2 * player.PositionY - boss.PositionY); // away from the mirror of the boss
             }
 
-            player.Push(fromX, fromY, units, now: ctx.Timestamp);
+            if (player.Push(fromX, fromY, units, now: ctx.Timestamp)) player.Thrown();
         }
 
         var stun = Draw(move.Stun) + matches * Draw(move.Match?.Stun);

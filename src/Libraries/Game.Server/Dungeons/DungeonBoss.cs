@@ -25,7 +25,7 @@ internal sealed record PhaseBoss(IReadOnlyList<BossMove>? Moves = null, bool Pla
             if (m.Kind is not ("melee" or "ranged" or "magic")) return "a move's kind is melee, ranged or magic";
             if (m.Pause is null || !Range(m.Pause, 1, 600)) return "a move's pause is [from, to], 1 to 600";
             if (m.Damage is null || !Range(m.Damage, 0, 1_000_000)) return "a move's damage is [from, to], 0 to 1000000";
-            if (m.HitAfter is < 0 or > 10 || m.Hold is < 0 or > 60 || m.Hold < m.HitAfter) return "a move's hitAfter is 0 to 10 and its hold, not less, up to 60";
+            if (m.HitAfter is < 0 or > 10 || m.Hold is < 1 or > 60 || m.Hold < m.HitAfter) return "a move's hitAfter is 0 to 10 and its hold 1 to 60, not less than hitAfter";
             if (m.Reach is < 1 or > 100) return "a move's reach is 1 to 100";
             if (m.Throw is < 0 or > 30) return "a move's throw is 0 to 30";
             if (!Range(m.LifePercent, 0, 100) || !Range(m.Stun, 0, 10)) return "a move's lifePercent is [from, to] of 0 to 100 and its stun of 0 to 10";
@@ -41,6 +41,18 @@ internal sealed record PhaseBoss(IReadOnlyList<BossMove>? Moves = null, bool Pla
             if ((b.Order ?? []).Any(id => !ids.Contains(id)) || (b.Order ?? []).Distinct(StringComparer.Ordinal).Count() != (b.Order?.Count ?? 0))
                 return "a band's order names moves, each once";
             if ((b.LifePlus ?? new Dictionary<string, double>()).Any(p => !ids.Contains(p.Key) || p.Value is < 0 or > 100)) return "a band's lifePlus is 0 to 100 for a move";
+        }
+
+        // the band that changes nothing is the life above all of them
+        foreach (var band in bands.Append(new BossBand(100)))
+        {
+            foreach (var m in moves)
+            {
+                if (m.Pause[0] * band.PausePercent / 100 < 1) return "a move's pause after a band's pausePercent is at least 1 s";
+                var matches = m.Match is { } match ? match.ClassDraws + (match.SexPercent > 0 ? 1 : 0) : 0;
+                var share = (m.LifePercent?[1] ?? 0) + (band.LifePlus?.GetValueOrDefault(m.Id) ?? 0) + matches * (m.Match?.LifePercent?[1] ?? 0);
+                if (share * band.DamagePercent / 100 > 100) return "a move's share of life, with what matches and the band add, is at most 100";
+            }
         }
 
         return null;

@@ -49,6 +49,10 @@ public sealed partial class DungeonPhaseTests
     [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [2, 1], \"reach\": 5, \"damage\": [1, 2] } ]", "pause")]
     [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [1, 2], \"reach\": 5, \"damage\": [1, 2], \"hitAfter\": 3 } ]", "hold")]
     [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [1, 2], \"reach\": 5, \"damage\": [1, 2], \"kind\": \"fire\" } ]", "melee, ranged or magic")]
+    [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [1, 2], \"reach\": 5, \"damage\": [1, 2], \"hitAfter\": 0, \"hold\": 0.5 } ]", "hold 1 to 60")]
+    [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [2, 3], \"reach\": 5, \"damage\": [1, 2] } ], \"bands\": [ { \"belowPercent\": 50, \"pausePercent\": 40 } ]", "at least 1 s")]
+    [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [1, 2], \"reach\": 5, \"damage\": [1, 2], \"lifePercent\": [60, 60] } ], \"bands\": [ { \"belowPercent\": 50, \"damagePercent\": 200 } ]", "at most 100")]
+    [InlineData("\"moves\": [ { \"id\": \"a\", \"slot\": 0, \"pause\": [1, 2], \"reach\": 5, \"damage\": [1, 2], \"match\": { \"classDraws\": 2, \"sexPercent\": 10, \"lifePercent\": [0, 34] } } ]", "at most 100")]
     [InlineData("\"bands\": [ { \"belowPercent\": 50, \"order\": [\"a\"] } ]", "order names moves")]
     [InlineData("\"bands\": [ { \"belowPercent\": 50 }, { \"belowPercent\": 50 } ]", "of its own")]
     public void AWrongBoss_IsRefused(string boss, string why)
@@ -56,6 +60,17 @@ public sealed partial class DungeonPhaseTests
         var act = () => DungeonFile.Parse("cave.json", File(Fight(boss)));
 
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
+    [Theory]
+    [InlineData(false, 0u, 2, 2)] // only moves, can be stunned, and a move shorter than a blow
+    [InlineData(false, 1u, 3, 0)]
+    [InlineData(true, 0u, 3, 0)]
+    public void ABossThatIsLikelyAMistake_IsWarned(bool plain, uint immune, int reach, int warnings)
+    {
+        var boss = new PhaseBoss([new BossMove("a", 0, [1, 2], reach, [1, 2])], plain);
+
+        DungeonManager.BossWarnings(boss, new MonsterData { Id = 42, ImmuneFlag = immune }).Should().HaveCount(warnings);
     }
 
     [Fact]

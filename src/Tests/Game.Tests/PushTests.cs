@@ -171,6 +171,22 @@ public class PushTests
     }
 
     [Fact]
+    public void AfterOneThrowAndAfterTwo_TheLateReportsAreNotCounted()
+    {
+        var check = new MovementValidator(0, 0);
+        check.Check(250, 0, 0, 0.01, null).Should().Be(MovementVerdict.Accepted);
+        check.Pushed(250, 0, 1000, 0, 0);
+        check.Thrown(0);
+        check.Check(250, 0, 1400, 0.01, null).Should().Be(MovementVerdict.Ignored);
+
+        check.Pushed(1000, 0, 1600, 0, 1000); // the next move of the boss, one hold later
+        check.Thrown(1000);
+        check.Check(250, 0, 1100, 0.01, null).Should().Be(MovementVerdict.Ignored, "from before the first throw");
+        check.Check(1000, 0, 2400, 0.001, null).Should().Be(MovementVerdict.Ignored, "from between the two, and the window of the second throw is its own");
+        check.Check(250, 0, 2600, 0.001, null).Should().Be(MovementVerdict.Corrected, "after it, it counts");
+    }
+
+    [Fact]
     public void AChainOfPushes_DoesNotKeepTheWindowOpen()
     {
         var check = new MovementValidator(0, 0);

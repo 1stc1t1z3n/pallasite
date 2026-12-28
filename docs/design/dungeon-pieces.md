@@ -342,7 +342,7 @@ On a phase that ends by `{"killed": vnum}`; that monster is the boss.
   ],
   "bands": [
     { "belowPercent": 60, "order": ["quake", "breath"], "pausePercent": 120, "damagePercent": 115, "takenPercent": 100,
-      "lifePlus": { "breath": 5 }, "lifeBackPlus": 3 }
+      "lifePlus": { "breath": 5 } }
   ]
 }
 ```
@@ -355,8 +355,11 @@ On a phase that ends by `{"killed": vnum}`; that monster is the boss.
 - **`match`** is drawn at each use: `classDraws` classes (0 to 2, the same one may come twice) and, `sexPercent` of the times, a sex. A player adds `lifePercent` and `stun` once for each of them that fits. Nothing is said of the draw.
 - **`throw`** lands only on free ground of the copy, never through a wall or out of the room: it is the push there is, which stops before a wall, safe ground and the entry. It goes away from the boss or, with `throwToBoss`, towards him and never past him. `thenFarthest`: the boss turns on the farthest player hit.
 - **`plainBlows: false`**: the boss hits only by moves. **`bands`** are read by the boss's life, the lowest that fits; each field left out stays as above. `damagePercent` and `takenPercent` count for plain blows too, so a band alone says "harder and tougher when nearly dead".
-- Nothing is allocated in a tick: the times are an array made with the phase.
-- **Cost** on the tick, per boss: nothing allocated; about 0.13 µs while a move runs and 0.4 µs while one is ready and nobody is in reach (Release build, one player in the copy, one developer PC).
+- **Floors and ceiling** (checked at the start): `hold` is at least 1 s, a pause after a band's `pausePercent` at least 1 s, and the share of life of one hit, with the matches and after the band, at most 100. A warning is logged for a boss with no plain blows and no immunity to stun, and for a move that reaches less than 3 m (less than a melee hit on the boss).
+- **Our choice:** a hidden player within reach is hit, and so shown; the classes of `match` are drawn with equal chances.
+- A throw opens the 1.5 s in which late position reports of the client are not counted, also when one was open: two throws in a row count no fault.
+- Nothing is allocated in a tick but the one packet when a move starts: the times are arrays made with the boss.
+- **Cost** on the tick, per boss, apart from that packet: nothing allocated; about 0.13 µs while a move runs and 0.4 µs while one is ready and nobody is in reach (Release build, one player in the copy, one developer PC).
 
 ### P18. Life back in a fight
 

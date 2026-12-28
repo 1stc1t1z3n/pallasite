@@ -1998,6 +1998,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         CheckQuestAreas(x, y, pushed: true); // a place reached by a push does not count as arrived
     }
 
+    /// <summary>After a throw of a boss: see <see cref="MovementValidator.Thrown"/></summary>
+    internal void Thrown() => _movement.Thrown(Connection.Server.Clock.Elapsed.TotalMilliseconds);
+
     /// <summary>S2-08: refused syncs forgiven so far (as the original, never reset). Tick only.</summary>
     internal int SyncHackCount { get; set; }
 

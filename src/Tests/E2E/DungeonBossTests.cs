@@ -154,10 +154,16 @@ public sealed class DungeonBossTests
         await two.B.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Left.Format(Language.Pt, "Parado1"), Timeout, ct);
         (await server.ReadAsync(() => (two.Leader.CopyPlace, two.Member.CopyPlace, two.Member.WarpTo, two.Leader.SpendableOf(TestServer.RefineMaterial))))
             .Should().Be((null, null, null, 3));
+        (await server.ReadAsync(() => EntryWait(server, two.Leader))).Should().BeInRange(1, 10, "a failed try is not free, and is not the whole wait");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => EntryWait(server, two.Leader) == 0), "the short wait over", ct);
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("parado1", two.A, "Parado1", ct), server.FollowWarpAsync("parado2", two.B, "Parado2", ct));
         await WaitForRowsAsync(server, two.Leader, 1, ct);
+        (await server.ReadAsync(() => EntryWait(server, two.Leader))).Should().BeGreaterThan(500, "an entry that went begins the whole wait");
     }
+
+    private static int EntryWait(TestServer server, PlayerEntity leader) => server.Services.GetRequiredService<DungeonManager>()
+        .EntryWaitSeconds(leader.Connection.AccountId!.Value, server.Services.GetRequiredService<Pallasite.API.Core.Timekeeping.ServerClock>().Now);
 
     /// <summary>
     /// The database refuses the write of what the entry took: the sessions in it end, the items are still theirs, and the run ends too, so
@@ -174,7 +180,7 @@ public sealed class DungeonBossTests
         {
             Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 5 }}") },
             ReplaceServices = s => s.AddSingleton<IInterceptor>(failures).AddSingleton<IInterceptor>(commits),
-            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (600, 0, 0, 0),
         };
         await server.InitializeAsync();
         await using var two = await PartyByTheGuardAsync(server, "recusa8", "recusa9", ct);
@@ -208,6 +214,7 @@ public sealed class DungeonBossTests
         var copy = await server.ReadAsync(() => two.Leader.CopyPlace!.Map);
         // the queue tries a few times before it gives the write up
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => copy.Closing), "the copy closing", TimeSpan.FromSeconds(60), ct);
+        (await server.ReadAsync(() => EntryWait(server, two.Leader))).Should().BeInRange(0, 10, "the whole wait is only for an entry that went");
         failures.Stop();
         await two.DisposeAsync();
         await server.WaitForTheSessionToEndAsync("recusa8", ct);
@@ -223,6 +230,7 @@ public sealed class DungeonBossTests
         again.Leader.Should().NotBeSameAs(two.Leader);
         (await server.ReadAsync(() => (again.Leader.SpendableOf(TestServer.RefineMaterial), ((Map)again.Leader.SpawnedOn!).IsCopy, again.Leader.CopyPlace))).Should().Be((left, false, null));
 
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => EntryWait(server, again.Leader) == 0), "the short wait over", ct);
         await again.A.SendAsync(new ClickNpc { Vid = again.Guard }, ct);
         if (committed)
         {
