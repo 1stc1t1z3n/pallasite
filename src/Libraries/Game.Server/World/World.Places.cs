@@ -32,10 +32,28 @@ public partial class World
     // a line this old says nothing any more to who reads it (our choice)
     private static readonly TimeSpan PlaceLostKept = TimeSpan.FromHours(1);
 
-    // ponytail: in memory, so a restart forgets the line (it closed every copy too); a saved flag if it must outlive one
+    // ponytail: in memory, so a restart forgets both (it closed every copy too); a saved row if they must outlive one
     private readonly Dictionary<uint, ServerTimestamp> _placeLost = new();
+    private readonly Dictionary<uint, List<Action<PlayerEntity>>> _atLogin = new();
+    private readonly Dictionary<(uint Character, string Key), Action<PlayerEntity>> _onceAtLogin = new(); // the newest of each key
 
     internal int PlaceLostWaiting => _placeLost.Count;
+
+    /// <summary>What is to be saved for a character: now when he is in the game, else when he is next in it</summary>
+    internal void NowOrAtLogin(uint characterId, Action<PlayerEntity> act)
+    {
+        if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false, SpawnedOn: not null } player) act(player);
+        else AtNextLogin(characterId, act);
+    }
+
+    /// <summary>Kept in memory for the next time the character is in the game: one for each key, the newest</summary>
+    internal void OnceAtNextLogin(uint characterId, string key, Action<PlayerEntity> act) => _onceAtLogin[(characterId, key)] = act;
+
+    private void AtNextLogin(uint characterId, Action<PlayerEntity> act)
+    {
+        if (_atLogin.TryGetValue(characterId, out var kept)) kept.Add(act);
+        else _atLogin[characterId] = [act];
+    }
 
     /// <summary>A character whose place was ended while he was away reads it now, or when he is next in the game</summary>
     internal void TellPlaceLost(uint characterId)
@@ -45,9 +63,19 @@ public partial class World
     }
 
     /// <summary>At the entry in the game</summary>
-    internal void TellKeptLines(PlayerEntity player)
+    internal void DoWhatWaited(PlayerEntity player)
     {
         if (_placeLost.Remove(player.Player.Id)) player.SendText(Texts.Dungeons.PlaceLost);
+        if (_atLogin.Remove(player.Player.Id, out var kept))
+        {
+            foreach (var act in kept) act(player);
+        }
+
+        if (_onceAtLogin.Count == 0) return;
+        foreach (var key in _onceAtLogin.Keys.Where(k => k.Character == player.Player.Id).ToList())
+        {
+            if (_onceAtLogin.Remove(key, out var act)) act(player); // taken out first: it may ask to be kept again
+        }
     }
 
     /// <summary>
@@ -76,7 +104,7 @@ public partial class World
         {
             // the other ways a login puts somebody elsewhere are decided here too, before the client is told where it stands
             // (SpawnEntity checks them again, for what changes between the two)
-            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
+            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name) && !copied.MayStay(player, saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
             if (!player.MayEnter(saved.Name)) _ = LeaveClosed(player);
         }
 
@@ -121,6 +149,7 @@ public partial class World
         _simulation?.AssertTick();
         if (!_places.Remove(characterId, out var place)) return false;
         place.Map.PlaceCount--;
+        place.Map.Rules?.PlaceEnded(characterId);
         // not on that copy (it left by another way, or never came): its saves write where it is. On the copy it keeps the place until its warp
         // sets the destination, which is what the closing of the copy and a staff warp do. One on a warp keeps it too: on the way in, his saves
         // must not write the entry of a copy he no longer has a place on

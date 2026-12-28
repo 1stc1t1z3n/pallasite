@@ -5,6 +5,9 @@ internal interface IMovementTerrain
 {
     /// <summary>True if a character may stand at the position: inside the map and not BLOCK or OBJECT</summary>
     bool IsWalkable(int x, int y);
+
+    /// <summary>True if a player's step between the two points goes through a way that is closed now</summary>
+    bool Closed(int fromX, int fromY, int toX, int toY) => false;
 }
 
 internal enum MovementVerdict
@@ -35,7 +38,10 @@ internal enum MovementViolation
     TooFast,
 
     /// <summary>Into a BLOCK/OBJECT cell, through a wall, or out of the map</summary>
-    Blocked
+    Blocked,
+
+    /// <summary>Through a gate that is shut: put back, and no point of abuse, for a client that shows the way open is honest</summary>
+    Gate
 }
 
 /// <summary>
@@ -95,6 +101,7 @@ internal sealed class MovementValidator
     private double _scoreAtMs;
     private double _correctedAtMs = double.NegativeInfinity;
     private double _pushedUntilMs = double.NegativeInfinity;
+    private double _gatePutBackAtMs = double.NegativeInfinity; // a gate has a time of its own: it counts nothing and hides nothing
     private int _pushFromX, _pushFromY, _pushToX, _pushToY;
     private (int FromX, int FromY, int ToX, int ToY) _before;
     private bool _wasOpen, _twoLines;
@@ -218,6 +225,10 @@ internal sealed class MovementValidator
         {
             violation = MovementViolation.Blocked;
         }
+        else if (terrain is not null && terrain.Closed(AnchorX, AnchorY, x, y))
+        {
+            violation = MovementViolation.Gate;
+        }
 
         if (violation == MovementViolation.None)
         {
@@ -229,9 +240,16 @@ internal sealed class MovementValidator
         }
 
         LastViolation = violation;
-        if (nowMs - _correctedAtMs < GraceMs || nowMs < _pushedUntilMs && NearPushLine(x, y))
+        var last = violation == MovementViolation.Gate ? _gatePutBackAtMs : _correctedAtMs;
+        if (nowMs - last < GraceMs || nowMs < _pushedUntilMs && NearPushLine(x, y))
         {
             return MovementVerdict.Ignored;
+        }
+
+        if (violation == MovementViolation.Gate)
+        {
+            _gatePutBackAtMs = nowMs;
+            return MovementVerdict.Corrected;
         }
 
         _correctedAtMs = nowMs;

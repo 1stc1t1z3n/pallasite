@@ -682,7 +682,7 @@ public partial class World : IWorld
         }
 
         if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
-            OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name))
+            OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name) && !copied.MayStay(stray, onBase.Name))
         {
             map = LeaveOnlyCopied(stray, onBase) ?? map;
         }

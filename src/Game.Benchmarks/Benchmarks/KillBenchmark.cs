@@ -13,6 +13,9 @@ using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Content;
+using Pallasite.Game.Quest;
+using Pallasite.Game.Quest.Scripts;
 using Pallasite.Game.Services;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -24,6 +27,8 @@ namespace Game.Benchmarks.Benchmarks;
 /// events of the features (ADR-008), with nobody listening. <see cref="Kill"/> has no drops; the other cases have tables of
 /// the size of the real ones and a party of four that shares the experience. What they drop is only counted: the cost of
 /// an item on the ground (its entity and its timers) is the map's, the same for every drop.
+/// <see cref="KillInACrowd"/> is a monster among 50 players, and <see cref="KillInACrowdOfHunters"/> the same kill with a hunt that says
+/// <c>alone</c> on each of them.
 /// </summary>
 [MemoryDiagnoser]
 #pragma warning disable CA1063 // implement IDisposable correctly - not requried here
@@ -42,12 +47,22 @@ public class KillBenchmark : IDisposable
     private readonly Floor _floor = new();
     private MonsterEntity _common = null!, _boss = null!, _metin = null!;
 
+    private const int CROWD = 50;
+    private Crowd _crowd = null!, _hunters = null!;
+
+    /// <param name="Hunt">Of the one whose kill it is, when they hunt</param>
+    private sealed record Crowd(TickWorld World, MonsterEntity Monster, PlayerEntity Last, PlayerEntity Most, QuestState? Hunt);
+
     private static readonly Action<Entity, bool> SetDead =
         typeof(Entity).GetProperty(nameof(Entity.Dead))!.SetMethod!.CreateDelegate<Action<Entity, bool>>();
 
     [GlobalSetup]
     public async Task GlobalSetupAsync()
     {
+        _crowd = MakeCrowd(hunting: false);
+        _hunters = MakeCrowd(hunting: true);
+        // the two are compared with each other: what the kills gave and sent to each player must be the same, so that only the hunts are between them
+        if (!Given(_crowd).SequenceEqual(Given(_hunters))) throw new InvalidOperationException("the kill among hunters is not the kill in a crowd");
         _world = new TickWorld(mobs: 1, players: 10);
         _monster = _world.Monsters[0];
 
@@ -107,6 +122,67 @@ public class KillBenchmark : IDisposable
         {
             if (!_floor.Fell.Contains(vnum)) throw new InvalidOperationException($"item {vnum} never fell: the tables are not read");
         }
+    }
+
+    /// <summary>
+    /// One player did nearly all the damage and another strikes last, so both are told of the kill, and it counts for the first alone. The hunts
+    /// are not saved and send no line to the client, which the quest manager adds on a server
+    /// </summary>
+    private static Crowd MakeCrowd(bool hunting)
+    {
+#pragma warning disable CA2000 // Dispose has it, in the crowd
+        var world = new TickWorld(mobs: 1, players: CROWD, firstPlayerId: 1, dice: new Random(144)); // the same rolls in both crowds
+#pragma warning restore CA2000
+        var monster = world.Monsters[0];
+        monster.OnDamageDealt(world.Players[1], 1_000_000_000_000, lethal: false); // the line stays from one kill to the next
+        var hunts = hunting ? world.Players.Select(p => Hunt(p, monster.Proto.Id)).ToArray() : [];
+        var crowd = new Crowd(world, monster, world.Players[0], world.Players[1], hunting ? hunts[1] : null);
+
+        var near = monster.NearbyEntities.OfType<PlayerEntity>().Count();
+        if (near != CROWD) throw new InvalidOperationException($"{near} players see the monster, not {CROWD}");
+        const int kills = 100;
+        for (var i = 0; i < kills; i++) Kill(crowd);
+        // a hunt that hears nothing still runs and reports a fast, meaningless kill
+        for (var i = 0; i < hunts.Length; i++)
+        {
+            var counted = hunts[i].GetFlag("dead");
+            if (counted != (i == 1 ? kills : 0)) throw new InvalidOperationException($"the hunt of player {i} counted {counted} of {kills} kills");
+        }
+
+        return crowd;
+    }
+
+    private static IEnumerable<(int Packets, long Experience, long Alignment, int Errors)> Given(Crowd crowd) =>
+        crowd.World.Players.Select((p, i) => (crowd.World.Connections[i].Sent, (long)p.Player.Experience, (long)p.Alignment, crowd.World.LoggedErrors));
+
+    private static QuestState Hunt(PlayerEntity player, uint monster)
+    {
+        var report = new ContentReport();
+        var script = ScriptCompiler.Read("hunt.quest", System.Text.Encoding.UTF8.GetBytes($$"""
+            quest hunt "Caçada" | "Hunt"
+            npc guard = 20354
+            monster prey = {{monster}}
+            start {
+                from guard
+                offer {
+                    guard: "Vai." | "Go."
+                }
+            }
+            step hunt {
+                goal dead: kill 10000 prey alone "Presas" | "Prey"
+                on done {
+                    finish {
+                        yang 1
+                    }
+                }
+            }
+            """.ReplaceLineEndings("\n")), report)?.Script ?? throw new InvalidOperationException(report.ToText());
+        var quest = new ScriptQuest(new QuestState("hunt"), player, script);
+        quest.Init();
+        quest.State.SetName("hunt");
+        player.Quests["hunt"] = quest;
+        player.QuestListens |= quest.Listens;
+        return quest.State;
     }
 
     private MonsterEntity Spawn(IMap map, IMonsterManager monsters, uint id, byte level, EMonsterLevel rank, EEntityType type, uint minGold, uint maxGold)
@@ -186,6 +262,21 @@ public class KillBenchmark : IDisposable
     [Benchmark]
     public void KillMetin() => KillInParty(_metin);
 
+    [Benchmark]
+    public void KillInACrowd() => Kill(_crowd);
+
+    [Benchmark]
+    public void KillInACrowdOfHunters() => Kill(_hunters);
+
+    private static void Kill(Crowd crowd)
+    {
+        SetDead(crowd.Monster, false);
+        crowd.Monster.Health = 1;
+        crowd.Last.Player.Experience = crowd.Most.Player.Experience = 0;
+        if (crowd.Hunt?.GetFlag("dead") >= 9_000) crowd.Hunt.SetFlag("dead", 1); // it never ends
+        crowd.Monster.Damage(crowd.Last, EDamageType.NORMAL, 100);
+    }
+
     private void KillInParty(MonsterEntity mob)
     {
         SetDead(mob, false);
@@ -196,6 +287,8 @@ public class KillBenchmark : IDisposable
 
     public void Dispose()
     {
+        _crowd.World.Dispose();
+        _hunters.World.Dispose();
         _world.Dispose();
         _drops.Dispose();
         _files.Dispose();

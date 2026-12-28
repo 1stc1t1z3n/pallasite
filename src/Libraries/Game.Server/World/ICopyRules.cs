@@ -35,6 +35,12 @@ internal interface ICopyRules
 
     void PlayerDied(Entities.PlayerEntity player);
 
+    /// <summary>The place of a character on the copy ended: he left by some road and cannot come back</summary>
+    void PlaceEnded(uint character) { }
+
+    /// <summary>Whether a player's step from one point to the other is closed now (a gate of the copy)</summary>
+    bool Closed(int fromX, int fromY, int toX, int toY) => false;
+
     /// <summary>
     /// A character saved dead comes back to its place at the login: false when it has no deaths left (it goes to the exit, as a death that was the
     /// last one does), true when it stands at the entry alive
