@@ -132,6 +132,9 @@ public static partial class Texts
         public static readonly Text ClosesIn = new("dungeon.closes-in",
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
 
+        public static readonly Text EnterChoice = new("dungeon.enter-choice",
+            "Entrar na masmorra", "Enter the dungeon");
+
         public static readonly Text GuardFar = new("dungeon.guard-far",
             "Aproxima-te do guarda.", "Come closer to the guard.");
 

@@ -22,7 +22,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null, GameEventManager? events = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -539,7 +539,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             throw new FatalLoadException($"dungeons/{dungeon.Id}: the {what} is on ground that cannot be walked");
     }
 
-    /// <summary>A click on an NPC: true when it is the guard of a dungeon (the caller does not look for a quest then). It runs on the tick</summary>
+    /// <summary>A click on an NPC: true when it is the guard of a dungeon (the caller does not look for a quest then: this does, for a step under way). It runs on the tick</summary>
     public bool Talks(IEntity npc, IPlayerEntity player)
     {
         if (player is not PlayerEntity entity) return false;
@@ -552,6 +552,23 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             entity.SendText(Texts.Dungeons.GuardFar);
             return true; // the guard's, and too far to talk: no quest of it either
+        }
+
+        // A quest step under way that asks for him has the click of who is at the door. Never of who is inside a copy or has a place in one:
+        // for him the guard is the way out or back
+        bool Outside() => entity.CopyPlace is null && ((World.World)world).PlaceOf(entity.Player.Id) is null;
+        if (resting is null && events is not null && Outside() &&
+            GameEventManager.AStepAsks(npc.EntityClass, entity))
+        {
+            GameEventManager.RunWithoutWaiting(events.OnNpcClickAsync(npc.EntityClass, entity, npc.Vid, (Texts.Dungeons.EnterChoice, () => RunOnTheTickAsync(() =>
+            {
+                // he read the choice for a while: with a place by now, "enter" would be the way out
+                if (!Outside()) return Task.CompletedTask;
+                if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange) entity.SendText(Texts.Dungeons.GuardFar);
+                else Talk(entity, dungeon!);
+                return Task.CompletedTask;
+            }))), logger);
+            return true;
         }
 
         _ = RunOnTheTickAsync(() =>

@@ -9,6 +9,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
@@ -149,6 +150,7 @@ public partial class World : IWorld
             _logger.LogWarning("Game:Channels lists {Count} channels and the keys of the version before channels are still written (channel 1): turn them off with Hosting:LegacyMapKeys=false once every process of the realm runs this version", channel.All.Count);
         if (!channel.IsEntry(port))
             _logger.LogInformation("Channel {Id}: this process listens on {Port}, not on {Entry}, the entry of the channel (Game:Channels): one core of it", channel.Id, port, channel.EntryPort);
+        LeaveOutUnknownMonsters(); // the groups were read while the monsters' table still loaded: here it is whole, and nothing stands yet
         foreach (var map in _maps.Values)
         {
             if (map is Map m)
@@ -214,6 +216,53 @@ public partial class World : IWorld
                 _logger.LogWarning("Game:Respawn:DynamicMaps has {Map}, and this server has no map with that name", name);
         }
         _serviceProvider.GetService<DungeonManager>()?.Validate(this);
+    }
+
+    /// <summary>The groups and collections that had nobody known and were left out: said once already, so the maps say nothing of them</summary>
+    internal HashSet<(ESpawnPointType Type, uint Id)> LeftOut { get; } = [];
+
+    /// <summary>
+    /// A number of group.txt that the monsters' table does not have is said once and left out for good: the rest of its group stands, led by the
+    /// first known member when the leader is the unknown one. A group with nobody known is left out, of its collections too
+    /// </summary>
+    private void LeaveOutUnknownMonsters()
+    {
+        // an empty table leaves nothing out: the first map with a spawn line stops the start
+        if (_serviceProvider.GetService<IMonsterManager>() is not { } monsters || monsters.GetMonsters() is { IsDefault: false, IsEmpty: true }) return;
+        bool Known(uint id) => monsters.GetMonster(id) is not null;
+        foreach (var group in _groups.Values.ToArray())
+        {
+            var unknown = group.Members.Select(m => m.Id).Prepend(group.Leader).Where(id => !Known(id)).Distinct().ToArray();
+            if (unknown.Length == 0) continue;
+            _logger.LogWarning("group.txt: group {Group} has {Numbers}, not in the monsters' table: left out", group.Id, string.Join(", ", unknown));
+            var members = group.Members.Where(m => Known(m.Id)).ToImmutableArray();
+            var leader = group.Leader;
+            if (!Known(leader))
+            {
+                if (members.IsEmpty)
+                {
+                    _groups.Remove(group.Id);
+                    LeftOut.Add((ESpawnPointType.GROUP, group.Id));
+                    continue;
+                }
+
+                (leader, members) = (members[0].Id, members.RemoveAt(0));
+            }
+
+            _groups[group.Id] = new SpawnGroup { Id = group.Id, Name = group.Name, Leader = leader, Members = members };
+        }
+
+        if (LeftOut.Count == 0) return;
+        foreach (var collection in _groupCollections.Values.ToArray())
+        {
+            var groups = collection.Groups.RemoveAll(g => LeftOut.Contains((ESpawnPointType.GROUP, g.Id)));
+            if (groups.IsEmpty)
+            {
+                _groupCollections.Remove(collection.Id); // a pick among none would throw
+                LeftOut.Add((ESpawnPointType.GROUP_COLLECTION, collection.Id));
+            }
+            else _groupCollections[collection.Id] = new SpawnGroupCollection { Id = collection.Id, Name = collection.Name, Groups = groups };
+        }
     }
 
     private void LoadShops()
