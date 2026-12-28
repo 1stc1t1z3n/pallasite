@@ -3,6 +3,7 @@ using Pallasite.Game.Dungeons;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
 using Game.Tests.Extensions;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using AwesomeAssertions;
@@ -370,5 +371,82 @@ public sealed class DungeonBossTests
             Kill(SecondBoss);
         });
         await UntilAsync(() => run.Now == DungeonRun.Stage.Won, "the win");
+    }
+
+    private const uint Risen = 9902;
+
+    /// <summary>
+    /// M1: a dog that falls gets up as another kind with the life it had. The first death gives experience and no items and counts no kill of the
+    /// phase, the second both, and nobody gets up twice
+    /// </summary>
+    [Fact]
+    public async Task AMonsterThatRises_PaysAtTheSecondDeathOnlyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string File = """
+            {
+              "id": "boss_cave", "map": "metin2_map_a1",
+              "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 2, "maxPlayers": 8, "x": 800, "y": 800 },
+              "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+              "timeLimitSeconds": 600, "rises": { "101": 9902 },
+              "phases": [
+                { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 800, "y": 800, "count": 2, "lifePerMemberPercent": 100 } ], "until": { "killed": "all" } },
+                { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 800, "y": 800, "count": 2 } ], "until": { "kills": [2, 2] } }
+              ]
+            }
+            """;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File },
+            Copies = [Risen],
+            MobDrops = "Group\tDog\n{\n\tMob\t101\n\tType\tdrop\n\t1\t10\t1\t100000000\n}\nGroup\tRisen\n{\n\tMob\t9902\n\tType\tdrop\n\t1\t10\t1\t100000000\n}\n",
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "ergue1", "ergue2", ct);
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("ergue1", two.A, "Ergue1", ct), server.FollowWarpAsync("ergue2", two.B, "Ergue2", ct));
+        var player = (PlayerEntity)server.Player("Ergue1");
+        var (copy, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 2 }), "the floor", ct);
+
+        int Items() => copy.Entities.OfType<GroundItem>().Count();
+        void KillAll(uint vnum)
+        {
+            foreach (var m in run.AliveMonsters.Where(m => m.Proto.Id == vnum).ToList()) m.Damage(player, EDamageType.NORMAL, 1_000_000);
+        }
+
+        // both fall in one tick: both stand again, and the floor is not over in between
+        var (xp, after) = await server.ReadAsync(() =>
+        {
+            var before = player.GetPoint(EPoint.EXPERIENCE);
+            KillAll(101);
+            return (before, (player.GetPoint(EPoint.EXPERIENCE), run.Alive, run.AliveMonsters.All(m => m.Proto.Id == Risen), run.Kills,
+                run.AliveMonsters.All(m => m.MaxHealth == m.Proto.Hp * 2 && m.Health == m.MaxHealth)));
+        });
+        after.Item1.Should().BeGreaterThan(xp);
+        (after.Alive, after.Item3, after.Kills, after.Item5).Should().Be((2, true, 0, true));
+        await server.OnTheTickAsync(() => { });
+        (await server.ReadAsync(Items)).Should().Be(0, "the first death leaves nothing");
+
+        var second = await server.ReadAsync(() =>
+        {
+            KillAll(Risen);
+            return (run.Kills, run.AliveMonsters.Any(m => m.Proto.Id == Risen));
+        });
+        second.Should().Be((2, false));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => Items() > 0), "the loot of the second death", ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 1, Alive: 2 }), "the floor of the count", ct);
+
+        // a phase that counts kills: the pair is one
+        var counted = await server.ReadAsync(() =>
+        {
+            var kills = run.Kills;
+            run.AliveMonsters.First(m => m.Proto.Id == 101).Damage(player, EDamageType.NORMAL, 1_000_000);
+            var first = run.Kills - kills;
+            KillAll(Risen);
+            return (first, run.Kills - kills);
+        });
+        counted.Should().Be((0, 1));
     }
 }

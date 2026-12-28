@@ -142,6 +142,10 @@ public sealed partial class DungeonPhaseTests : IDisposable
                      """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "kills": [5, 2] } } ] """,
                      """ "deaths": 99 """,
                      """ "experiencePercent": 0 """,
+                     """ "rises": { "42": 43, "43": 44 } """,
+                     """ "rises": { "dog": 43 } """,
+                     """ "rises": { "42": 43 }, "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "keys": [ { "item": 1, "from": [42], "everyKills": [1, 1] } ], "until": { "used": { "item": 1 } } } ] """,
+                     """ "rises": { "42": 43 }, "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 42 } } ] """,
                  })
         {
             var act = () => DungeonFile.Parse("cave.json", File(" \"timeLimitSeconds\": 600, " + bad));

@@ -276,6 +276,18 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
     }
 
+    private void CheckRises(DungeonFile dungeon)
+    {
+        if (monsters is null) return;
+        foreach (var (from, into) in dungeon.RisesByVnum())
+        {
+            if (monsters.GetMonster(from) is null || monsters.GetMonster(into) is not { } risen)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: rises {from} into {into}: both are monsters of mob_proto");
+            if (risen.ResurrectionId != 0)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: rises {from} into {into}, which has a resurrection number of its own: it would get up twice");
+        }
+    }
+
     /// <summary>A quest that nobody could have finished stops the start: called when the quests are loaded</summary>
     internal void CheckNeededQuests(Func<string, string?> why)
     {
@@ -365,6 +377,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             var map = Local(loaded, dungeon.Map, dungeon, "map");
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             CheckPrizeItems(dungeon);
+            CheckRises(dungeon);
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");

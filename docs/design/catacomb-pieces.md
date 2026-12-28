@@ -41,11 +41,13 @@ marked "our choice".
 "rises": { "101": 201, "102": 202 }
 ```
 
-A field of the dungeon. A monster of a left vnum that dies gets up in the same tick, on the same spot, as the right one, with full life. It holds for whatever puts the monster.
+A field of the dungeon. A monster of a left vnum that a player kills gets up in the same tick, on the same spot, as the right one, with full life: the life the dungeon grew for the party too. It holds for whatever the dungeon puts.
 
 - **The risen one is part of the phase** from that tick, so `killed: all` is never true between the two, and `kills` counts the pair once, at the second death.
-- The first death gives experience and no items; the second gives both (our choice).
-- A risen one does not rise again: the start refuses a right vnum that is also a left one.
+- The first death gives experience and no items; the second gives both (our choice). A wave's or a call's share of experience and its lack of loot stay with the one that gets up.
+- **A quest counts both**, each under its own kind: the first death is a kill of the left vnum, the second of the right one.
+- A risen one does not rise again: the start refuses a right vnum that is also a left one, or that has a resurrection number of its own.
+- The start refuses a left vnum that a phase ends by, that is a boss aid or that a key falls from: all are counted by vnum.
 - Nearly there: `thresholds` calls at a percent of life, not at death.
 - The Portuguese page lists a "bad" form of the monsters of the upper floors; that it rises where the first fell is our choice.
 - **Test:** two bots, `killed: all`; kill the first life: the other kind stands there, the phase goes on, no loot; kill it: loot, the phase ends. Both deaths in one tick with a blow that hits two.
