@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.Game.Dungeons;
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
@@ -19,7 +21,7 @@ public sealed class DungeonBossMovesTests
           "id": "test_held", "map": "metin2_map_a1",
           "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
           "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
-          "timeLimitSeconds": 600,
+          "timeLimitSeconds": 600, "wonSeconds": 2,
           "phases": [
             { "at": { "x": 800, "y": 800 }, "until": { "killed": {{Boss}} }, "limitSeconds": 600,
               "spawn": [ { "monster": {{Boss}}, "x": 812, "y": 812 }, { "oneOf": [{{Stone}}, {{Other}}], "x": 825, "y": 825, "count": 2 } ],
@@ -65,6 +67,10 @@ public sealed class DungeonBossMovesTests
 
         (first, second).Should().Be((20L, 30L));
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => boss.Health == whole), "his life back", ct);
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1_000_000));
+        var dungeons = server.Services.GetRequiredService<DungeonManager>();
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => dungeons.RunningCount == 0), "won, and gone by the wonSeconds of the file and not by the 60 of the server",
+            TimeSpan.FromSeconds(25), ct);
     }
 
     private static readonly string File = $$"""

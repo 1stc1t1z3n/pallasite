@@ -351,6 +351,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (key.From!.FirstOrDefault(m => !put.Contains(m)) is var missing and not 0) throw Fault($"has a key from the monster {missing}, which the phase never puts");
             // one thing that falls at the first kill and ends the phase cannot run out: nothing uses it up before that, and it stays on the ground
             var once = key.EveryKills is [1, 1] && phase.EndsByTheOne(key.Item);
+            // a line that draws its monster once may draw another one than the key's, and nothing comes after it
+            if ((phase.Spawn ?? []).Any(s => s.OneOf is { } kinds && s.BackAfterSeconds is null && kinds.Any(key.From!.Contains) && !kinds.All(key.From!.Contains)))
+                throw Fault($"has a key ({key.Item}) from only some of the monsters a line draws once (oneOf with no backAfterSeconds): it may never fall");
             if (!once && !key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
         }
     }
@@ -380,7 +383,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             var map = Local(loaded, dungeon.Map, dungeon, "map");
             foreach (var phase in dungeon.PhaseList)
             {
-                if (phase.Boss is not { } boss || monsters?.GetMonster(phase.Until.Vnum) is not { } row) continue;
+                if (phase.Until is { Vnum: > 0 } && BossLifeBackPerSecond(phase) is > MostLifeBackPerSecond and var rate)
+                    logger.LogWarning("dungeons/{Dungeon}: the boss {Boss} can get back {Rate:0.#} % of its life a second: it may be beyond any group", dungeon.Id, phase.Until.Vnum, rate);
+                if (phase.Boss is not { } boss || monsters?.GetMonster(phase.Until!.Vnum) is not { } row) continue;
                 foreach (var warning in BossWarnings(boss, row)) logger.LogWarning("dungeons/{Dungeon}: {Warning}", dungeon.Id, warning);
             }
 
@@ -421,8 +426,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     foreach (var (what, list) in new[] { ("spawn", phase.AtStart()), ("waves.spawn", phase.Waves?.Spawn) })
                     {
                         var size = (list ?? []).Sum(s => DungeonRun.SizeOf(real, s));
-                        if (size > options.Value.Dungeons.MaxMonstersAtOnce)
-                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {options.Value.Dungeons.MaxMonstersAtOnce}");
+                        if (size > MostAtOnce(dungeon))
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {MostAtOnce(dungeon)}");
                     }
 
                     // each phase can end: a wave waits for room for the whole of it, and kills are only counted from what is put
@@ -443,8 +448,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     // what the boss calls comes on top of what the phase put: together they stay inside the limit
                     var together = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(calls, s)) +
                                    called.Sum(t => t.Group != 0 ? t.Count * (1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
-                    if (together > options.Value.Dungeons.MaxMonstersAtOnce)
-                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {options.Value.Dungeons.MaxMonstersAtOnce}");
+                    if (together > MostAtOnce(dungeon))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {MostAtOnce(dungeon)}");
                     foreach (var t in called.Where(t => t.Group != 0 && calls.GetGroup(t.Group) is { } g && (g.Leader == phase.Until.Vnum || g.Members.Any(m => m.Id == phase.Until.Vnum))))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which has the boss's own kind");
                 }
@@ -491,6 +496,32 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (move.Reach * 100 < PlayerEntity.MELEE_REACH)
                 yield return $"the move {move.Id} reaches less than the melee reach of the boss {row.Id}: who hits it from the edge of his own reach is not touched";
         }
+    }
+
+    private const double MostLifeBackPerSecond = 5;
+
+    /// <summary>The most of its life, in percent a second, that the boss of a phase can get back with everything that stands still standing</summary>
+    internal static double BossLifeBackPerSecond(DungeonPhase phase)
+    {
+        long sooner = 0, plus = 0, each = 0;
+        foreach (var line in phase.Spawn ?? [])
+        {
+            var aids = (phase.BossAids ?? []).Where(a => line.Group == 0 && line.Kinds.Contains(a.Monster)).ToList();
+            if (aids.Count == 0) continue;
+            // a drawn line is one of its kinds: the worst one counts
+            sooner += (long)line.Count * aids.Max(a => a.LifeBackSooner);
+            plus += (long)line.Count * aids.Max(a => a.LifeBackPlus);
+            each += (long)line.Count * aids.Max(a => a.LifeBackPercent);
+        }
+
+        var rate = each / DungeonRun.LifeBackEvery.TotalSeconds;
+        if ((phase.LifeBack ?? []).FirstOrDefault(l => l.Monster == phase.Until?.Vnum) is { } own)
+        {
+            var band = (phase.Boss?.Bands ?? []).Select(b => b.LifeBackPlus).DefaultIfEmpty(0).Max();
+            rate += Math.Min(100, own.Percent + plus + band) / (double)Math.Max(1, own.Every - sooner);
+        }
+
+        return rate;
     }
 
     private static Map Local(IWorld loaded, string name, DungeonFile dungeon, string what) =>
@@ -682,6 +713,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (!Ready(real, member, leader, map, dungeon)) return false;
         }
 
+        if (dungeon.Entry.ShutSeconds is not null && ShutMinutes(dungeon, now) is > 0 and var minutes)
+        {
+            leader.SendText(Texts.Dungeons.Shut, minutes);
+            return false;
+        }
+
         var account = leader.Connection.AccountId ?? Guid.Empty;
         if (TooManyRuns(leader)) return false;
 
@@ -692,6 +729,26 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         return true;
+    }
+
+    private int MostAtOnce(DungeonFile dungeon) => dungeon.MonstersAtOnce ?? options.Value.Dungeons.MaxMonstersAtOnce;
+
+    /// <summary><c>shutSeconds</c>: until when nobody goes in, by the place (in memory: a restart opens it)</summary>
+    private readonly Dictionary<string, ServerTimestamp> _shut = new(StringComparer.Ordinal);
+
+    /// <summary>The minutes until a shut place opens, at least 1; 0 when it is open. It stays shut while a copy of it runs</summary>
+    internal int ShutMinutes(DungeonFile dungeon, ServerTimestamp now)
+    {
+        var key = WaitKey(dungeon);
+        if (!_shut.TryGetValue(key, out var until)) return 0;
+        var left = clock.ElapsedBetween(now, until);
+        if (left <= TimeSpan.Zero && !_running.Exists(r => WaitKey(r.File) == key))
+        {
+            _shut.Remove(key);
+            return 0;
+        }
+
+        return Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
     }
 
     /// <summary>The longest wait after an entry that made a copy and did not happen: short, so it can be tried again, but not free</summary>
@@ -764,12 +821,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             made.Add(member);
         }
 
-        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds),
+        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(dungeon.WonSeconds ?? options.Value.Dungeons.WonSeconds),
             options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null)
         {
             OnWon = Won,
             Log = logger,
-            MostAtOnce = options.Value.Dungeons.MaxMonstersAtOnce,
+            MostAtOnce = MostAtOnce(dungeon),
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
             PhaseActs = options.Value.Dungeons.PhaseActs,
             Address = leader.Groups.Count > 0 ? null : AddressOf(leader.Connection.RemoteIpAddress), // not kept anywhere but in memory, for this count
@@ -808,6 +865,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         WaitAfterEntry(account, now, went: true); // only an entry that went begins the leader's full wait
+        if (dungeon.Entry.ShutSeconds is { } shut) _shut[WaitKey(dungeon)] = clock.Advance(now, TimeSpan.FromSeconds(shut));
         _ = TakeAtEntryAsync(leader, dungeon, copy, made); // everything is taken before it first waits, in this tick
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
@@ -829,7 +887,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (!going) continue; // never the leader who pays for all: nobody goes then
             if (takes is not null && (!takes.LeaderOnly || member == leader) && member.Spend(takes.Item, takes.Count) is var took && took < takes.Count)
                 logger.LogError("Dungeon {Id}: the entry took {Took} of {Count} of the item {Item} from {Name}", dungeon.Id, took, takes.Count, takes.Item, member.Name); // cannot happen: checked just before
-            if (hours is null) continue;
+            if (hours is null || (dungeon.Entry.LeaderWaits && member != leader)) continue;
             if (member.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), NowMinutes()))
                 logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, member.Name);
         }
@@ -849,6 +907,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written, or may not have been: the copy closes", dungeon.Id, copy.Number);
             copy.Closing = true;
             WaitAfterEntry(account, clock.Now, went: false);
+            _shut.Remove(WaitKey(dungeon)); // an entry that did not happen shuts nothing
         }
     }
 
@@ -941,7 +1000,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.Lacks, member.Name, takes.Count, NameOfItem(takes.Item));
         }
-        else if (entry.EveryHours is { } hours && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
+        else if (entry.EveryHours is { } hours && (!entry.LeaderWaits || member == leader) && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
                  PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), hours, NowMinutes()) is > 0 and var left)
         {
             leader.SendText(Texts.Dungeons.NotYet, member.Name, left / 60, left % 60);

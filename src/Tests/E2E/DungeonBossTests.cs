@@ -1,3 +1,4 @@
+using Pallasite.Game.Quest;
 using Pallasite.Game.World;
 using Pallasite.Game.Dungeons;
 using Pallasite.API.Packets.Quest;
@@ -242,6 +243,35 @@ public sealed class DungeonBossTests
             await Task.WhenAll(server.FollowWarpAsync("recusa8", again.A, "Recusa8", ct), server.FollowWarpAsync("recusa9", again.B, "Recusa9", ct));
             await WaitForRowsAsync(server, again.Leader, 1, ct);
         }
+    }
+
+    /// <summary><c>everyHoursFor</c> leader: only who started waits. <c>shutSeconds</c>: nobody else goes in meanwhile. <c>monstersAtOnce</c> of the file</summary>
+    [Fact]
+    public async Task TheLeaderAloneWaits_AndThePlaceIsShutToTheNextGroupAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = File(", \"everyHours\": 1, \"everyHoursFor\": \"leader\", \"shutSeconds\": 600").Replace("\"timeLimitSeconds\"", "\"monstersAtOnce\": 120, \"timeLimitSeconds\"", StringComparison.Ordinal);
+        await using var server = await NewServerAsync(file);
+        await using var first = await PartyByTheGuardAsync(server, "fecha1", "fecha2", ct);
+        await first.A.SendAsync(new ClickNpc { Vid = first.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("fecha1", first.A, "Fecha1", ct), server.FollowWarpAsync("fecha2", first.B, "Fecha2", ct));
+        var player = (PlayerEntity)server.Player("Fecha1");
+        var (_, run) = await server.RunOfAsync(player);
+
+        var (leader, member, most) = await server.ReadAsync(() =>
+        {
+            int Waits(string name) => PrizeBook.MinutesToWait(((PlayerEntity)server.Player(name)).GetQuestInstance<DungeonQuest>()!.State, "boss_cave", 1,
+                (int)(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / 60));
+            return (Waits("Fecha1"), Waits("Fecha2"), run.MostAtOnce);
+        });
+        leader.Should().BeInRange(58, 60);
+        member.Should().Be(0);
+        most.Should().Be(120);
+
+        await using var second = await PartyByTheGuardAsync(server, "fecha3", "fecha4", ct);
+        await second.A.SendAsync(new ClickNpc { Vid = second.Guard }, ct);
+        await second.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Shut.Format(Language.Pt, 10), Timeout, ct);
+        (await server.ReadAsync(() => second.Leader.CopyPlace)).Should().BeNull();
     }
 
     private const uint Elder = 21_110;

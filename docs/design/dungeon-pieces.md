@@ -321,7 +321,7 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 - The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
 - Not with `sharedFloor`.
 
-## 2c. Bosses with moves (P17 to P20 built, the rest is design)
+## 2c. Bosses with moves (P17 to P22 built)
 
 All of it is general and off when not written. The numbers below are invented. Distances are in the metres of the file's coordinates, times in seconds.
 
@@ -365,27 +365,28 @@ On a phase that ends by `{"killed": vnum}`; that monster is the boss.
 
 `"lifeBack": [ { "monster": vnum, "percent": 3, "every": 20 } ]` on a phase: each living one of that kind that has been hurt gets that share of its whole life back, for the boss and for what stands round him alike.
 - An aid of P15 changes the boss's line for each one standing: `"lifeBackSooner": 5` (seconds off, never under 1) and `"lifeBackPlus": 4` (points more). The band's `lifeBackPlus` adds to it. The `lifeBackPercent` of P15 stays as it is.
-- One line for each monster, up to 8; `percent` 1 to 100, `every` 1 to 600. Each line has its own clock from the start of the phase. `lifeBackSooner`, `lifeBackPlus` and the band's need a line for the boss.
+- One line for each monster, up to 8; `percent` 1 to 100, `every` 1 to 600. Each line has its own clock from the start of the phase. `lifeBackSooner`, `lifeBackPlus` and the band's need a line for the boss. A warning is logged at the start when the boss can get back more than 5 % of his life a second with all that stands.
 
 ### P19. Strength by how many stand
 
 An aid of P15: `"strengthOf": 6`: the boss takes and deals `6 / (standing + 1)` times as much, 2 to 20. With all of six eggs standing it is below 1, with none it is 6. It counts after the band and the other aids. Several aids with `strengthOf` (one for each kind, when the stones are drawn) count their standing together and give one number.
+- The ceiling of 100 % of the life per hit of P17 holds before `strengthOf` and the aids, not after.
 
 ### P20. Stones drawn at each return
 
 A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one is drawn each time the line puts a monster, with equal chances. An aid names one kind and counts those standing, as today; not `fallen` for a drawn kind.
-- 2 to 8 different monsters, none of them the boss; lines of `spawn` only, not of waves.
+- 2 to 8 different monsters, none of them the boss; lines of `spawn` only, not of waves. A key from only some of the kinds of a line that does not come back is refused.
 
 ### P21. One group at a time
 
 `"entry": { ..., "shutSeconds": 1800 }`: from an entry, for everybody on the game server, the guard refuses until the time has passed and the copy has ended. A new line says the minutes left. An entry that does not happen shuts nothing.
+- 1 to 86400 seconds; not with `sharedFloor`. Files that share the count of the day's prizes share the shut time.
 - Kept in memory: a restart opens the place. With more than one game server each counts alone.
-- Size: about 40 lines and one player text.
 
 ### P22. Numbers of one file
 
 `"wonSeconds"` and `"monstersAtOnce"` (1 to 300) on the file take the place of `Game:Dungeons:WonSeconds` and `MaxMonstersAtOnce` for that dungeon. `"entry": { "everyHours": 1, "everyHoursFor": "leader" }` (`each` when not said): only the one who starts is asked and only he begins to wait.
-- Size: about 50 lines.
+- `wonSeconds` is 1 to 600. 300 is the ceiling of the server for `monstersAtOnce`, whatever the options say.
 
 ### Order of the PRs
 

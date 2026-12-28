@@ -54,6 +54,41 @@ public sealed partial class DungeonPhaseTests
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
     }
 
+    [Theory]
+    [InlineData("\"wonSeconds\": 0,", "", "wonSeconds is 1 to 600")]
+    [InlineData("\"monstersAtOnce\": 301,", "", "monstersAtOnce is 1 to 300")]
+    [InlineData("\"monstersAtOnce\": 2,", "", "1 to 2")] // the file's own number, under the server's 60
+    public void AWrongNumberOfTheFile_IsRefused(string top, string rest, string why)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File(top + Held("\"monster\": 43, \"count\": 3", "\"restSeconds\": 0" + rest)));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
+    [Fact]
+    public void MonstersAtOnceOfTheFile_AllowsMoreThanTheServersDefault()
+    {
+        var act = () => DungeonFile.Parse("cave.json", File("\"monstersAtOnce\": 100, " + Held("\"monster\": 43, \"count\": 80", "\"restSeconds\": 0")));
+
+        act.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData(10, 5, 0, 24)]
+    [InlineData(20, 5, 2, 2.8)] // two stones: every 20 - 2 x 5 = 10 s, 20 + 2 x 2 % and 4 of the band
+    [InlineData(20, 15, 40, 100)] // never under a second, never over the whole life
+    public void TheMostABossGetsBack_CountsWhatStands(int every, int sooner, int plus, double perSecond)
+    {
+        var rest = $"\"lifeBack\": [ {{ \"monster\": 42, \"percent\": 20, \"every\": {every} }} ], " +
+                   $"\"bossAids\": [ {{ \"monster\": 43, \"lifeBackSooner\": {sooner}, \"lifeBackPlus\": {plus} }}, {{ \"monster\": 44, \"lifeBackSooner\": {sooner}, \"lifeBackPlus\": {plus} }} ], " +
+                   "\"boss\": { \"bands\": [ { \"belowPercent\": 50, \"lifeBackPlus\": 4 } ] }";
+        var phase = DungeonFile.Parse("cave.json", File(Held("\"oneOf\": [43, 44], \"count\": 2", rest))).PhaseList[0];
+
+        var rate = DungeonManager.BossLifeBackPerSecond(phase);
+
+        rate.Should().BeApproximately(perSecond, 0.001);
+    }
+
     [Fact]
     public void LifeComesBackByEachLinesClock_AndWhatStandsChangesTheBoss()
     {

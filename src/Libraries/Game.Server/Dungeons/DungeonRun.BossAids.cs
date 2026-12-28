@@ -11,7 +11,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed partial class DungeonRun
 {
-    private static readonly TimeSpan LifeBackEvery = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan LifeBackEvery = TimeSpan.FromSeconds(5);
     private ServerTimestamp _lastLifeBack;
 
     private DungeonPhase? Held => Phase >= 0 && File.PhaseList[Phase] is var phase && (phase.BossAids is not null || phase.Boss is not null) ? phase : null;
