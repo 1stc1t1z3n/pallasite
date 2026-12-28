@@ -19,6 +19,9 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
     /// <summary>The movement check lets half a metre of blocked path pass, so a wall is twice that or more</summary>
     private const int ThinnestWall = 100;
 
+    /// <summary>The kind of the guild's alchemists, one building number for each ore</summary>
+    public const string AlchemistKind = "alchemist";
+
     private const int MostCentimetres = 100_000; // no building is a kilometre from its middle
 
     private static readonly JsonSerializerOptions Options = new()
@@ -76,8 +79,20 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
             if (building.AltarLevel is < 0 or > GuildConstants.ALTAR_MAX_LEVEL) return $"{name}: an altar level goes from 1 to {GuildConstants.ALTAR_MAX_LEVEL}";
             var smith = building.Kind is "smith-weapon" or "smith-armor" or "smith-jewel";
             if (building.Kind?.StartsWith("smith-", StringComparison.Ordinal) == true && !smith) return $"{name}: a smith is smith-weapon, smith-armor or smith-jewel";
-            if (smith != building.Npc > 0) return $"{name}: a smith needs an npc, and only a smith has one";
+            if ((smith || building.Kind == AlchemistKind) != building.Npc > 0) return $"{name}: a smith needs an npc, an alchemist too, and no other building has one";
             if (building.TurnX is < -360 or > 360 || building.TurnY is < -360 or > 360) return $"{name}: a turn goes from -360 to 360";
+        }
+
+        // the owner changes the ore of his alchemist by changing its number in the row: it has to stand in the very same place
+        var furnaces = file.Buildings.Where(b => b!.Kind == AlchemistKind).Select(b => b!).ToList();
+        if (furnaces.Count > 0)
+        {
+            var first = furnaces[0];
+            if (string.IsNullOrEmpty(first.Group) || furnaces.Exists(b => b.Group != first.Group || b.NeedsGroup != first.NeedsGroup))
+                return "the alchemists are all of one group (a plot holds one) and need the same";
+            if (furnaces.Exists(b => b.Ground != first.Ground || !(b.Walls ?? []).SequenceEqual(first.Walls ?? [])))
+                return "the alchemists all have the same ground and walls";
+            if (furnaces.Select(b => b.Npc).Distinct().Count() != furnaces.Count) return "each alchemist has an npc of its own: it says which ore is his";
         }
 
         return file.Buildings.FirstOrDefault(b => b!.NeedsGroup is { } needed && !file.Buildings.Any(o => o!.Group == needed)) is { } lost

@@ -189,7 +189,7 @@ Headers in decimal (hexadecimal in parentheses).
 | 115 (0x73) | GC | `TPacketGCNPCPosition` | header; size; number of entries; and per entry: type (1 byte), name (25 bytes), x, y. The NPCs on the big minimap; it is not only for quests, but it helps find them | **no** |
 | 30 (0x1E) | CG | `TPacketCGQuestInputString` | header; text (65 bytes) | no (not needed yet) |
 | 31 (0x1F) / 46 (0x2E) | CG / GC | `TPacketCGQuestConfirm` / `TPacketGCQuestConfirm` | CG: header, answer (1 byte), PID of whoever asked (4 bytes). GC: header, message (65 bytes), timeout (4 bytes), PID (4 bytes) | no (not needed yet) |
-| 114 (0x72) | CG | `TPacketCGScriptSelectItem` | header; selection (4 bytes) | no (not needed yet) |
+| 114 (0x72) | CG | `TPacketCGScriptSelectItem` | header; selection (4 bytes), the bag place | yes (`ScriptSelectItem`; the Guild's alchemist asks with it) |
 | 26 (0x1A) | CG | `TPacketCGOnClick` | header; clicked VID | yes (`ClickNpc`) |
 | 83 (0x53) | CG | `TPacketCGGiveItem` | header; NPC VID; item position (window and cell); count (1 byte) | yes (`ItemGive`) |
 

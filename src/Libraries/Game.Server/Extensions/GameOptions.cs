@@ -1411,6 +1411,11 @@ public class GuildLandOptions
     public const int MostIdleDays = 3650;
 
     public bool IdleDaysIsValid => IdleDays is >= 0 and <= MostIdleDays;
+
+    /// <summary>Yang the owner of a guild pays to change the ore of its alchemist</summary>
+    public uint AlchemistChangeYang { get; set; } = 3_000_000;
+
+    public bool AlchemistChangeYangIsValid => AlchemistChangeYang <= int.MaxValue;
 }
 
 public class PortalOptions

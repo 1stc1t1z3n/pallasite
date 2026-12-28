@@ -53,7 +53,7 @@ public sealed partial class WriteBehindQueue
         if (!_changes.HasExpectations) return;
         _expects.Clear();
         foreach (var op in ops) CollectExpects(op, _expects);
-        foreach (var id in _expects.Select(x => x.Donation?.GuildId ?? x.Fill?.GuildId ?? x.Money?.GuildId ?? x.Land?.GuildId ?? x.Building?.GuildId).OfType<uint>().Distinct().Order())
+        foreach (var id in _expects.Select(x => x.Donation?.GuildId ?? x.Fill?.GuildId ?? x.Money?.GuildId ?? x.Land?.GuildId ?? x.Building?.GuildId ?? x.Rebuilt?.GuildId).OfType<uint>().Distinct().Order())
         {
             await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
         }
@@ -114,6 +114,7 @@ public sealed partial class WriteBehindQueue
             if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
             if (e.Land is { } land && !await Entities.Guilds.GuildLand.ClaimAsync(db, land.PlotId, land.GuildId, e.PlayerId, land.Now, token)) return false;
             if (e.Building is { } building && !await Entities.Guilds.GuildBuilding.ClaimAsync(db, building, e.PlayerId, token)) return false;
+            if (e.Rebuilt is { } change && !await Entities.Guilds.GuildBuilding.ChangeAsync(db, change, e.PlayerId, token)) return false;
             // the donation is the update, as the fill: its unit has no other expectation
             if (e.Donation is { } donation && !await GuildExperience.DonateAsync(db, e.PlayerId, donation, token)) return false;
             if (e.Money is { } money && !await GuildMoney.ApplyAsync(db, e.PlayerId, money, token)) return false; // as the donation

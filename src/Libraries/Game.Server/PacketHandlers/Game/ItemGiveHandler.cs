@@ -92,6 +92,15 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
+        // Raw ore given to a guild's alchemist: he asks first (Quest.GuildAlchemistQuest), before what his vnum is in town
+        if (player is PlayerEntity smelting && smelting.Services.GetService<Lands.LandService>()?.IsAlchemist(entity) == true &&
+            _mining?.File.OreOf(item.ItemId) is not null)
+        {
+            smelting.GivingTo = entity.Vid;
+            GameEventManager.RunWithoutWaiting(_events.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);
+            return Task.CompletedTask;
+        }
+
         // A campfire grills the fish that are given to it (docs/design/fishing.md)
         if (player is PlayerEntity cook && _fishing is { } fire && entity is MonsterEntity { CampfireOf: not null })
         {

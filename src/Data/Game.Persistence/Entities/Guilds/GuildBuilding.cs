@@ -24,7 +24,7 @@ public class GuildBuilding
     /// <summary>The level of an altar of power, 0 for any other building: the member limit is read from it</summary>
     public int Level { get; set; }
 
-    /// <summary>For the alchemist (a later change): not read yet</summary>
+    /// <summary>The mark of the last change of an alchemist's ore (<see cref="ChangeAsync"/>): a write made again finds its own</summary>
     public uint Ore { get; set; }
 
     internal static void Configure(EntityTypeBuilder<GuildBuilding> builder)
@@ -39,6 +39,23 @@ public class GuildBuilding
         ArgumentNullException.ThrowIfNull(db);
         return await db.GuildBuildings.Where(b => db.GuildLands.Any(l => l.PlotId == b.PlotId && l.GuildId == guildId))
             .MaxAsync(b => (int?)b.Level, token) ?? 0;
+    }
+
+    /// <summary>
+    /// Changes the number of a building (an alchemist's ore) if <paramref name="leaderId"/> still owns the guild, the guild still has the
+    /// plot and the row still has <see cref="GuildBuildingChange.From"/>. A write made again after its answer was lost finds its own
+    /// <see cref="GuildBuildingChange.Stamp"/> on the row and holds, changing nothing. In the caller's transaction
+    /// </summary>
+    internal static async Task<bool> ChangeAsync(GameDbContext db, GuildBuildingChange change, uint leaderId, CancellationToken token)
+    {
+        var (guildId, plotId, id, from, to, stamp) = change;
+        if (await db.GuildBuildings.AnyAsync(x => x.Id == id && x.Number == to && x.Ore == stamp, token)) return true;
+        if (await db.Guilds.Where(x => x.Id == guildId && x.OwnerId == leaderId)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token) != 1) return false;
+        if (await db.GuildLands.Where(x => x.PlotId == plotId && x.GuildId == guildId)
+                .ExecuteUpdateAsync(x => x.SetProperty(l => l.GuildId, l => l.GuildId), token) != 1) return false;
+        return await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId && x.Number == from)
+            .ExecuteUpdateAsync(x => x.SetProperty(b => b.Number, to).SetProperty(b => b.Ore, stamp), token) == 1;
     }
 
     /// <summary>
@@ -74,6 +91,9 @@ public class GuildBuilding
         return true;
     }
 }
+
+/// <summary>A change of a building's number (<c>WriteBehindQueue.ChangeGuildBuilding</c>); <paramref name="Stamp"/> names this one change</summary>
+public sealed record GuildBuildingChange(uint GuildId, uint PlotId, uint Id, uint From, uint To, uint Stamp);
 
 /// <summary>A building a guild asks to have (<c>WriteBehindQueue.ClaimGuildBuilding</c>)</summary>
 /// <param name="Fits">Whether the plot takes it beside these buildings; asked in the write's transaction, off the tick: it reads nothing that changes</param>
