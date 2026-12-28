@@ -2697,6 +2697,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         Move(x, y); // it shows him again
     }
 
+    /// <summary>A door of a dungeon: shown again at the other end, as on a new floor. Steps still on their way from the door count nothing</summary>
+    internal void ThroughADoor(int x, int y)
+    {
+        var (fromX, fromY) = (PositionX, PositionY);
+        PutOnFloor(x, y);
+        _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+    }
+
     /// <summary>Turns the player toward a point as seen from (x, y); null or the same point: as he is</summary>
     internal void Face((int X, int Y)? look, int x, int y)
     {

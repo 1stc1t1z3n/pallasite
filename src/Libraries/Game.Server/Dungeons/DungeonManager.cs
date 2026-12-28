@@ -460,6 +460,11 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the monster {t.Monster}, which is not in mob_proto");
                 }
 
+                foreach (var end in (phase.Doors ?? []).SelectMany(o => o.To.Append(new DungeonPoint(o.X, o.Y))))
+                {
+                    CheckGround(map, Corner(map, end.X, end.Y), dungeon, $"door or its end at ({end.X}, {end.Y}) of phases[{i}]");
+                }
+
                 foreach (var s in phase.AtStart().Concat(phase.Waves?.Spawn ?? []))
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)

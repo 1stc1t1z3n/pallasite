@@ -37,6 +37,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private readonly List<MonsterEntity> _going = []; // false ones that lost enough life: noted at the hit, taken away at the end of the tick
     private static readonly int[] LeftMarks = [600, 300, 60]; // the seconds left of a phase that are said
     private int _mark; // the next of them
+    private int _copyMark; // the same for the clock of the copy, whose last minute has its own line
     private bool _falseFell, _lost;
     private readonly Dictionary<uint, uint> _rises = file.RisesByVnum();
     private MonsterEntity? _rising; // falling now with another already standing by `rises`: the pair counts once, at the second death
@@ -222,6 +223,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         Call();
         LetFalseOnesGo();
         StepPhases(ctx);
+        StepDoors();
         GiveLifeBack(ctx);
         MoveBosses(ctx);
         WatchPresence(ctx);
@@ -233,6 +235,10 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             if (File.PhaseList.Count > 0) Announce(File.SayLost); // a dungeon of phases that the clock ends was lost: one of an open room only ends
             return End();
         }
+
+        // 10 and 5 minutes; those that fit the copy's clock
+        while (_copyMark < LeftMarks.Length - 1 && LeftMarks[_copyMark] >= File.TimeLimitSeconds) _copyMark++;
+        if (_copyMark < LeftMarks.Length - 1 && left <= TimeSpan.FromSeconds(LeftMarks[_copyMark])) Tell(Texts.Dungeons.CopyLeft, LeftMarks[_copyMark++] / 60);
 
         // the world sends everybody to the exit, then empties it
         if (!Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, File.TimeLimitSeconds / 2)))
@@ -359,6 +365,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     {
         EndKeys();
         EndSmith();
+        LogDoors();
         Copy.Closing = true;
         return true;
     }
@@ -580,6 +587,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         if (index == 0 || newFloor) _party = PartyByPlaces(); // the places when the floor begins: it does not change when somebody leaves
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Announce(phase.Say);
+        BeginDoors(phase);
         if (phase.GoOn is { } rest)
         {
             _lines = [];

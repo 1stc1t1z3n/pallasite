@@ -12,9 +12,11 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
     IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null,
-    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null)
+    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null, IReadOnlyList<PhaseDoor>? Doors = null)
 {
     public const int MaxTrueOnePlaces = 12;
+    public const int MaxDoors = 20;
+    public const int MaxDoorLayouts = 8;
 
     /// <summary>What is put when the phase begins: the spawns, or one monster at each place of the true one among false ones</summary>
     public IReadOnlyList<PhaseSpawn> AtStart() =>
@@ -36,6 +38,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (At.X < 0 || At.Y < 0) return "at is not negative";
         if (Say?.Why() is { } sayWhy) return $"say: {sayWhy}";
         if (RestSeconds is < 0 or > DungeonFile.MaxRestSeconds) return $"restSeconds is 0 to {DungeonFile.MaxRestSeconds}";
+        if (Doors is { } doors && (doors.Count > MaxDoors || doors.Any(o => o is null || o.X < 0 || o.Y < 0 || o.To is not { Count: >= 1 and <= MaxDoorLayouts }
+                || o.To.Count != doors[0].To.Count || o.To.Any(e => e is null || e.X < 0 || e.Y < 0))))
+            return $"doors is at most {MaxDoors}, each a place with 1 to {MaxDoorLayouts} places in to: the same number for all, not negative";
         if (GoOn is not null) return WhyRest(GoOn);
         if (Smiths is not null) return "smiths stand on a rest phase (goOn) only";
         if (Until is null) return "until is missing";
@@ -195,6 +200,9 @@ internal sealed record PhaseSmith(uint Npc, string? Takes);
 
 /// <summary>An NPC of the copy that takes keys (a seal), at (x, y)</summary>
 internal sealed record PhaseObject(uint Npc, int X, int Y);
+
+/// <summary>A one-way door at X and Y (docs/design/catacomb-pieces.md, M6): <c>To</c> has its other end in each layout</summary>
+internal sealed record PhaseDoor(int X, int Y, IReadOnlyList<DungeonPoint> To);
 
 /// <summary>A key: an item that falls from the monsters of <c>from</c>, after a number of their kills drawn between the two of <c>everyKills</c></summary>
 /// <param name="False">Lost when it is dragged onto an object</param>

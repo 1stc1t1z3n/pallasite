@@ -1,168 +1,113 @@
-using System.Collections.Immutable;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
-using Pallasite.API;
-using Pallasite.API.Core.Models;
-using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
-using Pallasite.Game;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
 namespace E2E;
 
-/// <summary>
-/// The old portal of a map that is entered only through a dungeon's guard takes nobody and says so once: who walks in reads where the guard is
-/// (his name and the cells of the world under the minimap; no map is named, the data has no title for one), and no line comes for each step while he stands in it
-/// </summary>
+/// <summary>One-way doors and the lines of the clock of a copy (docs/design/catacomb-pieces.md, M6 and section 3)</summary>
 public sealed class DungeonDoorTests
 {
-    private const uint Door = 10_101;
-    private const string Cave = "metin2_map_cave";
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
-    private const string File = $$"""
+    private const string Doors = """
         {
-          "id": "door_cave", "map": "{{Cave}}",
-          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 50, "y": 50, "map": "{{TestServer.MapName}}" },
-          "exit": { "map": "{{TestServer.MapName}}", "x": 654, "y": 701 },
-          "timeLimitSeconds": 600,
-          "phases": [ { "at": { "x": 50, "y": 50 }, "spawn": [ { "monster": 101, "x": 50, "y": 50 } ], "until": { "killed": "all" } } ]
+          "id": "boss_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 900,
+          "phases": [
+            { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 860, "y": 860 } ], "until": { "killed": "all" },
+              "doors": [ { "x": 806, "y": 800, "to": [ { "x": 830, "y": 800 }, { "x": 800, "y": 830 } ] },
+                         { "x": 830, "y": 800, "to": [ { "x": 850, "y": 800 }, { "x": 850, "y": 800 } ] },
+                         { "x": 800, "y": 830, "to": [ { "x": 800, "y": 850 }, { "x": 800, "y": 850 } ] } ] }
+          ]
         }
         """;
 
-    /// <summary>The seed's monsters and the old door: a WARP to a point of the cave map</summary>
-    private sealed class WithDoor(IMonsterManager monsters) : IMonsterManager, ILoadable
+    private sealed class LineClock : TimeProvider
     {
-        private readonly MonsterData _door = new()
-        {
-            Id = Door, Name = "door 500 600", TranslatedName = "door", Type = EEntityType.WARP, Level = 70, Hp = 1, DamageRange = [1, 1],
-            Enchantments = new byte[6], Resists = new byte[11]
-        };
+        private long _ahead;
 
-        public Task LoadAsync(CancellationToken token = default) => monsters.LoadAsync(token);
-        public MonsterData? GetMonster(uint id) => id == Door ? _door : monsters.GetMonster(id);
-        public ImmutableArray<MonsterData> GetMonsters() => [.. monsters.GetMonsters(), _door];
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ahead, (long)(by.TotalSeconds * TimestampFrequency));
+
+        public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _ahead);
     }
 
-    [Fact]
-    public async Task WhoWalksIntoTheOldDoorOfADungeonMap_IsToldWhereTheGuardIs_OnceAsync()
+    private static async Task<(TestServer, HeadlessClient, PlayerEntity)> InsideAsync(TimeProvider? clock, string name, CancellationToken ct)
     {
-        var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer
+        var server = new TestServer
         {
-            Dungeons = new Dictionary<string, string> { ["door_cave.json"] = File },
-            MoreMaps = [$"{Cave} 0 0 4 4"],
-            GameSettings = o => o.Portals.WarpSeconds = 0,
-            ReplaceServices = services =>
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = Doors },
+            ReplaceServices = s =>
             {
-                var monsters = services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
-                services.Remove(monsters);
-                services.AddSingleton<IMonsterManager>(provider =>
-                    new WithDoor((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!)));
+                if (clock is not null) s.AddSingleton(clock);
             },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
         };
         await server.InitializeAsync();
         var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
-        var door = server.SpawnMonster(Door, TestServer.StartX + 2_000, TestServer.StartY);
-        var (bot, _) = await server.EnterGameAsync("door1", "Door1", ct);
-        await using var _b = bot;
-        await TestServer.WaitUntilAsync(async () =>
-        {
-            var seen = false;
-            await server.OnTheTickAsync(() => seen = server.Player("Door1").Map?.GetEntity(door.Vid) is not null && server.Player("Door1").Map?.GetEntity(guard.Vid) is not null);
-            return seen;
-        }, "the door and the guard", ct);
-
-        await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
-        var line = await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("falando com", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
-
-        line.Message.Should().Contain($"({guard.PositionX / 100}, {guard.PositionY / 100})");
-        // no map is named: the data has no title for it, and an internal name (or its letters) is worse than none
-        line.Message.Should().NotContainEquivalentOf("metin2").And.NotContainEquivalentOf("a1").And.NotContain("Yongan");
-        await bot.MoveToAsync(TestServer.StartX + 2_050, TestServer.StartY, ct); // still in it
-        await bot.SyncAsync(ct);
-        bot.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Count(m => m.Message.Contains("falando com", StringComparison.Ordinal)).Should().Be(1, "one line, not one for each step");
-        ((PlayerEntity)server.Player("Door1")).SpawnedOn!.Name.Should().Be(TestServer.MapName, "the door takes nobody");
-        bot.PacketLog.Should().NotContain(x => x.Packet is Warp);
+        var character = char.ToUpperInvariant(name[0]) + name[1..];
+        var (bot, _) = await server.EnterGameAsync(name, character, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player(character).Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync(name, bot, character, ct);
+        return (server, bot, (PlayerEntity)server.Player(character));
     }
 
     [Fact]
-    public async Task TheLine_HasAPaceForEachPlayer_AndTheGuardThatIsPutAgainElsewhere_IsFoundAgainAsync()
+    public async Task ADoorTakesWhoStepsOnIt_ToTheEndOfTheLayout_AndNotTheDeadAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer
-        {
-            Dungeons = new Dictionary<string, string> { ["door_cave.json"] = File },
-            MoreMaps = [$"{Cave} 0 0 4 4"],
-            GameSettings = o => o.Portals.WarpSeconds = 0,
-            ReplaceServices = services =>
-            {
-                var monsters = services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
-                services.Remove(monsters);
-                services.AddSingleton<IMonsterManager>(provider =>
-                    new WithDoor((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!)));
-            },
-        };
-        await server.InitializeAsync();
-        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
-        var door = server.SpawnMonster(Door, TestServer.StartX + 2_000, TestServer.StartY);
-        var (bot, _) = await server.EnterGameAsync("door2", "Door2", ct);
-        await using var _b = bot;
-        await TestServer.WaitUntilAsync(async () =>
-        {
-            var seen = false;
-            await server.OnTheTickAsync(() => seen = server.Player("Door2").Map?.GetEntity(door.Vid) is not null && server.Player("Door2").Map?.GetEntity(guard.Vid) is not null);
-            return seen;
-        }, "the door and the guard", ct);
-        // the walking of a bot is limited in speed: in steps of 50 units, with a short wait between them
-        static async Task<T> OnTheTickAsync<T>(TestServer s, Func<T> read)
-        {
-            var value = default(T)!;
-            await s.OnTheTickAsync(() => value = read());
-            return value;
-        }
+        var (server, a, player) = await InsideAsync(null, "portal1", ct);
+        await using var _server = server;
+        await using var _a = a;
+        var (copy, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 1 }), "the floor", ct);
+        (int X, int Y) At(int x, int y) => ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
+        var door = At(806, 800);
+        var end = await server.ReadAsync(() => run.DoorLayout) == 0 ? At(830, 800) : At(800, 830);
+        var beyond = end == At(830, 800) ? At(850, 800) : At(800, 850);
+        Task<(int, int)> WhereAsync() => server.ReadAsync(() => (player.PositionX, player.PositionY));
 
-        async Task PutAsync(int dx)
+        await a.MoveToAsync(door.X, door.Y, ct);
+        await TestServer.WaitUntilAsync(async () => await WhereAsync() == end, "through the door", ct);
+        await a.WaitForAsync<RemoveCharacter>(r => r.Vid == player.Vid, Timeout, ct); // shown again
+
+        // he arrived on a door: it takes him only after he has stepped off
+        await server.OnTheTickAsync(() => { });
+        (await WhereAsync()).Should().Be(end);
+        await server.OnTheTickAsync(() => player.PlaceAt(end.X + 1000, end.Y + 1000));
+        await server.OnTheTickAsync(() => { });
+        await server.OnTheTickAsync(() => player.PlaceAt(end.X, end.Y));
+        await TestServer.WaitUntilAsync(async () => await WhereAsync() == beyond, "the door he had arrived on", ct);
+
+        await server.OnTheTickAsync(() =>
         {
-            var target = TestServer.StartX + dx;
-            var here = (await OnTheTickAsync(server, () => server.Player("Door2").PositionX));
-            for (var n = 0; n < 40 && Math.Abs(here - target) > 25; n++)
-            {
-                here += Math.Clamp(target - here, -50, 50);
-                await bot.MoveToAsync(here, TestServer.StartY, ct);
-                await Task.Delay(250, ct);
-            }
-        }
-        int Lines() => bot.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Count(m => m.Message.Contains("falando com", StringComparison.Ordinal));
+            player.Die();
+            player.PlaceAt(door.X, door.Y);
+        });
+        await server.OnTheTickAsync(() => { });
+        await server.OnTheTickAsync(() => { });
+        (await WhereAsync()).Should().Be(door, "the dead are not moved");
+    }
 
-        await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
-        var first = await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("falando com", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
-        first.Message.Should().Contain($"({guard.PositionX / 100}, {guard.PositionY / 100})");
+    [Fact]
+    public async Task TheClockOfTheCopy_SaysWhatIsLeftAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new LineClock();
+        var (server, a, _) = await InsideAsync(clock, "relogio1", ct);
+        await using var _server = server;
+        await using var _a = a;
 
-        // out and in again at once: the pace of the player holds the line back
-        await PutAsync(2_400);
-        await PutAsync(2_000);
-        await bot.SyncAsync(ct);
-        Lines().Should().Be(1, "5 seconds for each player");
-
-        // the guard is put again elsewhere: the place that was kept is not the one that is told
-        await server.OnTheTickAsync(() => guard.Map!.DespawnEntity(guard));
-        var again = server.SpawnGuard(101, TestServer.StartX + 900, TestServer.StartY);
-        await TestServer.WaitUntilAsync(async () =>
-        {
-            var seen = false;
-            await server.OnTheTickAsync(() => seen = server.Player("Door2").Map?.GetEntity(again.Vid) is not null);
-            return seen;
-        }, "the guard put again", ct);
-        await Task.Delay(TimeSpan.FromSeconds(5.3), ct);
-        await PutAsync(2_400);
-        await PutAsync(2_000);
-        await bot.SyncAsync(ct);
-        await Task.Delay(1_500, ct);
-        Lines().Should().Be(2, "the second line after the pace; chat: " + string.Join(" | ", bot.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Select(m => m.Message)) + "; logs: " + string.Join(" | ", server.Logs.Where(l => l.Contains("Movement of", StringComparison.Ordinal)).TakeLast(3)));
-
-        var second = bot.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Last(m => m.Message.Contains("falando com", StringComparison.Ordinal));
-        second.Message.Should().Contain($"({again.PositionX / 100}, {again.PositionY / 100})").And.NotContain($"({guard.PositionX / 100}, {guard.PositionY / 100})");
+        clock.Advance(TimeSpan.FromSeconds(301));
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Faltam 10 min nesta cópia", StringComparison.Ordinal), Timeout, ct);
+        clock.Advance(TimeSpan.FromSeconds(300));
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Faltam 5 min nesta cópia", StringComparison.Ordinal), Timeout, ct);
     }
 }

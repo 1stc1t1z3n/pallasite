@@ -81,6 +81,19 @@ public sealed partial class DungeonPhaseTests
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
     }
 
+    [Theory]
+    [InlineData("[ { \"x\": 1, \"y\": 1, \"to\": [] } ]")]
+    [InlineData("[ { \"x\": 1, \"y\": 1 } ]")]
+    [InlineData("[ { \"x\": 1, \"y\": 1, \"to\": [ { \"x\": -1, \"y\": 1 } ] } ]")]
+    [InlineData("[ { \"x\": 1, \"y\": 1, \"to\": [ { \"x\": 2, \"y\": 2 } ] }, { \"x\": 3, \"y\": 3, \"to\": [ { \"x\": 4, \"y\": 4 }, { \"x\": 5, \"y\": 5 } ] } ]")]
+    [InlineData("[ { \"x\": 1, \"y\": 1, \"to\": [ {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2}, {\"x\":2,\"y\":2} ] } ]")]
+    public void WrongDoors_AreRefused(string doors)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {{ \"monster\": 42, \"x\": 520, \"y\": 520 }} ], \"until\": {{ \"killed\": \"all\" }}, \"doors\": {doors} }} ]"));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("doors is at most");
+    }
+
     private sealed class ShutAt(int x) : IMovementTerrain
     {
         public bool IsWalkable(int atX, int atY) => true;
