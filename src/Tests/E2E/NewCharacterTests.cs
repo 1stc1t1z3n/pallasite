@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Extensions;
+using Pallasite.Game;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;

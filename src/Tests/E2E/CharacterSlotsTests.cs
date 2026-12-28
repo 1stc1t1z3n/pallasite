@@ -212,7 +212,7 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
             var player = server.Player("Forma1");
             var seen = await viewer.WaitForAsync<CharacterInfo>(c => c.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
             seen.Parts[0].Should().Be(1, "no armour: the shape he chose");
-            player.Player.BodyPart.Should().Be(1u, "what the first entry keeps for the select");
+            (await server.ReadAsync(() => player.Player.BodyPart)).Should().Be(1u, "what the first entry keeps for the select");
 
             // the armour on, then off: the shape again
             await server.GiveItemAsync(player, TestServer.Armour);
@@ -222,7 +222,7 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
             await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.Parts[0] == TestServer.Armour, HeadlessClient.DefaultTimeout, ct);
             await bot.SendAsync(new ItemUse { Window = worn.Window, Position = worn.Position }, ct);
             await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.Parts[0] == 1, HeadlessClient.DefaultTimeout, ct);
-            player.Player.BodyPart.Should().Be(1u);
+            (await server.ReadAsync(() => player.Player.BodyPart)).Should().Be(1u);
         }
 
         await server.WaitForTheSessionToEndAsync("forma1", ct);
@@ -235,7 +235,7 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
             await again.SendAsync(new SelectCharacter { Slot = 0 }, ct);
             await SingleSessionTests.WaitUntilCreatedAsync(server, id, ct);
             await again.EnterGameAsync(ct);
-            var armour = server.Player("Forma1").Inventory.Items.Single(i => i.ItemId == TestServer.Armour);
+            var armour = await server.ReadAsync(() => server.Player("Forma1").Inventory.Items.Single(i => i.ItemId == TestServer.Armour));
             await again.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
             await again.WaitForAsync<CharacterUpdate>(u => u.Parts[0] == TestServer.Armour, HeadlessClient.DefaultTimeout, ct);
         }
