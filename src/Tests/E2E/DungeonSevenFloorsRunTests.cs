@@ -112,6 +112,7 @@ public sealed class DungeonSevenFloorsRunTests
         await WholeRun.WarpAsync(server, (a, names[0]), (b, names[1]), (c, names[2]));
         var (copy, run) = await server.RunOfAsync(P(0));
         copy.IsCopy.Should().BeTrue();
+        (await server.ReadAsync(() => P(0).SpendableOf(Token))).Should().Be(0, "the obelisk took it");
         (int X, int Y) At(int x, int y) => ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
         int Of(uint vnum) => run.AliveMonsters.Count(m => m.Proto.Id == vnum && !m.Dead);
         Task FloorAsync(int phase, Func<bool> ready) => WholeRun.UntilAsync(server, () => run.Phase == phase && ready(), $"step {phase + 1}");
@@ -153,6 +154,8 @@ public sealed class DungeonSevenFloorsRunTests
 
         // the rest, with no clock and a monster in it: each who goes on hands something over, and the one without it is put out
         await FloorAsync(3, () => Of(Grunt) == 1 && run.GoOnNpc is { } npc && copy.GetEntity(npc.Vid) is not null);
+        (await server.ReadAsync(() => Enumerable.Range(0, 3).SelectMany(i => P(i).Inventory.Items).Count(i => i.IsKey)))
+            .Should().Be(0, "the altar took the shard");
         await server.GiveItemAsync(P(0), Toll);
         await server.GiveItemAsync(P(1), Toll);
         var keeper = await server.ReadAsync(() => run.GoOnNpc!);
@@ -163,6 +166,10 @@ public sealed class DungeonSevenFloorsRunTests
         await c.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Dungeons.RestWithoutIt.Format(Language.Pt), WholeRun.Timeout, ct);
         await WholeRun.WarpAsync(server, (c, names[2]));
         (await server.ReadAsync(() => (P(2).CopyPlace, P(0).SpendableOf(Toll), P(1).SpendableOf(Toll)))).Should().Be((null, 0, 0));
+        var putOut = await server.ReadAsync(() => (Map: (Map)P(2).Map!, X: P(2).PositionX, Y: P(2).PositionY));
+        putOut.Map.Name.Should().Be("metin2_map_a1");
+        (putOut.X - (int)putOut.Map.Position.X).Should().BeCloseTo(65_400, 200, "the file's exit: each who leaves has his own step beside it");
+        (putOut.Y - (int)putOut.Map.Position.Y).Should().BeCloseTo(70_100, 200);
 
         // floor 5: a one-way door to the room of the stones, one of them true, with a monster beside them
         await FloorAsync(4, () => run.TrueOne is not null && Of(Stone) == 2 && Of(Grunt) == 1);
@@ -200,12 +207,15 @@ public sealed class DungeonSevenFloorsRunTests
         await a.SendAsync(new ItemPickup { Vid = chest!.Vid }, ct);
         await WholeRun.UntilAsync(server, () => P(0).Inventory.Items.Any(i => i.ItemId == Chest), "the chest in the bag");
 
-        // out by the exit, and the wait runs from there
+        // out by the exit, and the wait runs from there, not from the entry: the run above was over 5 minutes long
         await WholeRun.WarpAsync(server, (a, names[0]), (b, names[1]));
         await WholeRun.UntilAsync(server, () => P(0) is { CopyPlace: null } p && p.Map?.GetEntity(guard) is not null, "out, by the guard");
         await a.SendAsync(new ClickNpc { Vid = guard }, ct);
         await a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Fundo1 só pode voltar a entrar daqui a ", StringComparison.Ordinal), WholeRun.Timeout, ct);
-        clock.Advance(TimeSpan.FromMinutes(31));
+        clock.Advance(TimeSpan.FromMinutes(26)); // over 30 since the entry, under 30 since he left
+        await a.SendAsync(new ClickNpc { Vid = guard }, ct);
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Fundo1 só pode voltar a entrar daqui a ", StringComparison.Ordinal), WholeRun.Timeout, ct);
+        clock.Advance(TimeSpan.FromMinutes(5));
         await a.SendAsync(new ClickNpc { Vid = guard }, ct);
         await WholeRun.WarpAsync(server, (a, names[0]));
         (await server.ReadAsync(() => ((Map)P(0).Map!).Name)).Should().Be(Floor);
