@@ -79,10 +79,13 @@ public sealed class SanctionTests
         }, "the chat is blocked", ct);
 
         await sanctions.LiftAllAsync(accountId, "GM", token: ct);
-        var before = Blocked(bot);
-        await Task.Delay(300, ct); // the message of the lift reaches the entity
-        await bot.SendAsync(new Pallasite.API.Packets.ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "ola" }, ct);
-        await Task.Delay(300, ct);
-        Blocked(bot).Should().Be(before, "after the lift the line goes through");
+        // only the lifted line comes back to its sender, so a late "blocked" reply to an earlier line counts for nothing. The lift reaches
+        // the entity by a message, so the line is said again until it is heard
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            await bot.SendAsync(new Pallasite.API.Packets.ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "livre" }, ct);
+            await Task.Delay(100, ct);
+            return bot.PacketLog.Any(e => !e.Sent && e.Packet is Pallasite.API.Packets.ChatOutcoming m && m.Message.EndsWith(": livre", StringComparison.Ordinal));
+        }, "after the lift the line goes through", ct);
     }
 }
