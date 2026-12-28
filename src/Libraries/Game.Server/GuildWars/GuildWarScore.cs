@@ -82,7 +82,7 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
 
     public void ApplyEnded(War war, Message end)
     {
-        if (!book.Remove(war)) return;
+        if (!book.Remove(war, fought: true)) return;
         (war.ScoreA, war.ScoreB) = (end.ScoreA, end.ScoreB);
         book.PublishRunning();
         foreach (var member in book.MembersOf(war.A, war.B))

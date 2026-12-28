@@ -14,6 +14,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
     {
         var now = book.Now;
         declarations.ForgetPaces(now);
+        book.CloseLeft();
 
         // the time is up: the war leaves the running pairs at once, before anything is written (a slow or refused write,
         // or a core that lost the race to end it, changes nothing about the hits)

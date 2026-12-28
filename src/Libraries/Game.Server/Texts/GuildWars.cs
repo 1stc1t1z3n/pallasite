@@ -103,6 +103,20 @@ public static partial class Texts
             "A guerra entre {0} e {1} foi cancelada.",
             "The war between {0} and {1} was cancelled.");
 
+        public static readonly Text LetterTitle = new("war.letter-title", "Guerra de Guild", "Guild War");
+
+        public static readonly Text JoinQuestion = new("war.join-question",
+            "A guerra contra a Guild {0} está a decorrer. Queres entrar no campo de guerra?",
+            "The war against the guild {0} is on. Do you want to enter the war grounds?");
+
+        public static readonly Text JoinYes = new("war.join-yes", "Entrar", "Enter");
+
+        public static readonly Text JoinNo = new("war.join-no", "Agora não", "Not now");
+
+        public static readonly Text JoinClosed = new("war.join-closed",
+            "Já não há guerra onde entrar.",
+            "There is no war to enter any more.");
+
         public static readonly Text Won = new("war.won",
             "A tua Guild ganhou a guerra contra {0}: {1} a {2}.",
             "Your guild won the war against {0}: {1} to {2}.");
