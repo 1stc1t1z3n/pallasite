@@ -28,7 +28,13 @@ public partial class PlayerEntity
     }
 
     /// <summary>2 for the operator group, 1 for any other permission group, 0 for none (as the sanctions rank accounts)</summary>
-    internal int StaffRank => Groups.Contains(PermGroup.OperatorGroup) ? 2 : Groups.Count > 0 ? 1 : 0;
+    internal int StaffRank => RankOf(Groups);
+
+    /// <summary>The rank of somebody in <paramref name="groups"/>, also one who is on another process</summary>
+    internal static int RankOf(ICollection<Guid> groups) => groups.Contains(PermGroup.OperatorGroup) ? 2 : groups.Count > 0 ? 1 : 0;
+
+    /// <summary>He watches, and somebody of this rank may not know of him</summary>
+    internal bool WatchesUnseenBy(int rank) => Invisible && rank < Math.Max(1, StaffRank);
 
     /// <summary>He watches and does nothing in the game: refused with a text, and it does not end the watching</summary>
     internal bool RefuseWatching()

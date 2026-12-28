@@ -34,17 +34,7 @@ internal sealed class ChatManager : IChatManager, ILoadable
     private readonly IGameServer _gameServer;
     private readonly IRedisStore _realm;
     private readonly SimulationThread? _simulation;
-    private readonly IOptions<GameOptions>? _options;
-    private readonly ILogger<ChatManager>? _logger;
-    private readonly TimeProvider _time;
-
-    // the lines of other processes: how many in this second, and how many dropped since the last log line
-    private static readonly TimeSpan DropLogEvery = TimeSpan.FromSeconds(10);
-    private readonly Lock _received = new();
-    private long _second;
-    private long? _droppedSaidAt;
-    private int _inSecond;
-    private int _dropped;
+    private readonly RemoteLineLimit _limit;
 
     /// <summary>The most characters of a player's line, the name included: a longer one is cut, and dropped if another process sends it</summary>
     internal const int MaxLineLength = 512;
@@ -66,10 +56,7 @@ internal sealed class ChatManager : IChatManager, ILoadable
         _gameServer = gameServer;
         _realm = cacheManager.Shared;
         _simulation = simulation;
-        _options = options;
-        _logger = logger;
-        _time = time ?? TimeProvider.System;
-        _second = _time.GetTimestamp();
+        _limit = new RemoteLineLimit(options?.Value.Chat.RemoteLinesPerSecond ?? 0, time ?? TimeProvider.System, logger, "chat lines");
     }
 
     public Task LoadAsync(CancellationToken token = default)
@@ -191,39 +178,12 @@ internal sealed class ChatManager : IChatManager, ILoadable
     /// <summary>A line of another process: its length, the limit of each second, cleaned, and given on the tick</summary>
     private void Receive(string? message, Action<string> send)
     {
-        if (message is not { Length: > 0 and <= MaxLineLength } || !UnderTheLimit()) return;
+        if (message is not { Length: > 0 and <= MaxLineLength } || !_limit.Take()) return;
 
         var clean = PlayerText.Clean(message);
         // who reads it is the world's, so it is read on the tick
         if (_simulation is { IsCurrent: false } simulation) simulation.Posted.Enqueue(() => send(clean));
         else send(clean);
-    }
-
-    // ponytail: one window of a second for all processes and both kinds; a count for each sender if one should not starve another
-    private bool UnderTheLimit()
-    {
-        var limit = _options?.Value.Chat.RemoteLinesPerSecond ?? 0;
-        if (limit <= 0) return true;
-
-        lock (_received)
-        {
-            var now = _time.GetTimestamp();
-            if (_time.GetElapsedTime(_second, now) >= TimeSpan.FromSeconds(1)) (_second, _inSecond) = (now, 0);
-            if (_inSecond < limit)
-            {
-                _inSecond++;
-                return true;
-            }
-
-            _dropped++;
-            if (_droppedSaidAt is not { } said || _time.GetElapsedTime(said, now) >= DropLogEvery)
-            {
-                _logger?.LogWarning("Dropped {Count} chat lines of other processes: more than {Limit} a second", _dropped, limit);
-                (_droppedSaidAt, _dropped) = (now, 0);
-            }
-
-            return false;
-        }
     }
 
     // a shout is its kingdom's; staff read every kingdom's
