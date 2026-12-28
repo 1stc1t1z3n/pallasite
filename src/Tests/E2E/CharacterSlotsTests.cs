@@ -45,6 +45,32 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
     }
 
     [Fact]
+    public async Task TheKingdomAskedWithTheFirstCharacter_IsItsOwnAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("reino1");
+        await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "reino1", TestServer.Password, cancellationToken: ct);
+
+        var character = await bot.CreateOrSelectCharacterAsync("Reino1", EPlayerClassGendered.SURA_MALE, EEmpire.JINNO, ct); // not entered: the test server has no map of that kingdom
+
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Id == character.Id, ct))
+            .Empire.Should().Be(EEmpire.JINNO);
+    }
+
+    [Fact]
+    public async Task TheSyncLine_NamesTheBotAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("sync1", "Sync1", ct);
+        await using var _ = bot;
+
+        await bot.SyncAsync(ct);
+
+        bot.PacketLog.Where(x => x.Sent).Select(x => x.Packet).OfType<ChatIncoming>().Should().ContainSingle().Which.Message.Should().Be("sync sync1 1");
+    }
+
+    [Fact]
     public async Task AfterADelete_TheOthersKeepTheirSlots_InTheSameSessionAsync()
     {
         var ct = TestContext.Current.CancellationToken;

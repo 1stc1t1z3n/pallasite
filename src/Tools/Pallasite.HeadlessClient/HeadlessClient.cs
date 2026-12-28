@@ -49,7 +49,11 @@ public sealed class HeadlessClient : IAsyncDisposable
         .BuildServiceProvider();
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly List<PacketLogEntry> _log = [];
+    private readonly Queue<PacketLogEntry> _log = new();
+    private int _logLimit = 100_000;
+    private uint? _own;
+    private (int X, int Y)? _position;
+    private int _timesTold;
     private readonly TimeSpan _timeout;
     private PacketConnection? _game;
     private IPEndPoint? _gameEndpoint;
@@ -79,7 +83,22 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// <summary>Empire the game server sent after the token login</summary>
     public EEmpire AccountEmpire { get; private set; }
 
-    /// <summary>Every packet sent and received on the auth and game connections, in order</summary>
+    /// <summary>The most entries <see cref="PacketLog"/> keeps: the oldest are dropped. A bot that runs for hours sets it low</summary>
+    public int PacketLogLimit
+    {
+        get => _logLimit;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            lock (_log)
+            {
+                _logLimit = value;
+                TrimLog();
+            }
+        }
+    }
+
+    /// <summary>The packets sent and received on the auth and game connections, in order, the last <see cref="PacketLogLimit"/></summary>
     public IReadOnlyList<PacketLogEntry> PacketLog
     {
         get
@@ -96,20 +115,24 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// id (what a put back, a restart or a way into a copy sends). The client has nothing else to go by, and the next steps it walks start here.
     /// Null before the selection
     /// </summary>
-    public (int X, int Y)? Position => Told() is { Count: > 0 } told ? told[^1] : null;
-
-    private List<(int X, int Y)> Told()
+    public (int X, int Y)? Position
     {
-        var told = new List<(int X, int Y)>();
-        uint? own = null;
-        foreach (var entry in PacketLog)
+        get
         {
-            if (entry.Sent) continue;
-            if (entry.Packet is CharacterDetails details) (own, told) = (details.Vid, [(details.PositionX, details.PositionY)]);
-            else if (entry.Packet is SpawnCharacter spawn && spawn.Vid == own) told.Add((spawn.PositionX, spawn.PositionY));
+            lock (_log)
+            {
+                return _position;
+            }
         }
+    }
 
-        return told;
+    // kept as the packets come, not read from the log: the log forgets
+    private void Told(object packet)
+    {
+        if (packet is CharacterDetails details) (_own, _position) = (details.Vid, (details.PositionX, details.PositionY));
+        else if (packet is SpawnCharacter spawn && spawn.Vid == _own) _position = (spawn.PositionX, spawn.PositionY);
+        else return;
+        _timesTold++;
     }
 
     /// <summary>
@@ -122,7 +145,7 @@ public sealed class HeadlessClient : IAsyncDisposable
     {
         await SyncAsync(cancellationToken);
         var (x, y) = Position ?? throw new InvalidOperationException("The server never told this client where it stands");
-        var before = Told().Count;
+        var before = Volatile.Read(ref _timesTold);
         for (var i = 1; i <= steps; i++)
         {
             await MoveToAsync(x + i * step, y, cancellationToken);
@@ -130,7 +153,7 @@ public sealed class HeadlessClient : IAsyncDisposable
         }
 
         await SyncAsync(cancellationToken);
-        return Told().Count == before;
+        return Volatile.Read(ref _timesTold) == before;
     }
 
     /// <summary>False: the game connection stops answering the server's Ping (a client that keeps sending but never
@@ -151,7 +174,7 @@ public sealed class HeadlessClient : IAsyncDisposable
 
     private PacketConnection Game => _game ?? throw new InvalidOperationException("Not connected to the game");
 
-    private HeadlessClient(string username, TimeSpan timeout)
+    internal HeadlessClient(string username, TimeSpan timeout)
     {
         Username = username;
         _timeout = timeout;
@@ -251,10 +274,17 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// <summary>
     /// Selects the character called <paramref name="name"/>, creating it in the first free slot if the account
     /// does not have it. Returns once the server is in the loading phase.
-    /// For a new account the empire sent is <see cref="AccountEmpire"/>; send another <see cref="API.Packets.Empire"/>
-    /// before this call to choose a different one.
+    /// The first character of an account chooses its kingdom: <see cref="AccountEmpire"/>, or Shinsoo if it has none.
     /// </summary>
-    public async Task<Character> CreateOrSelectCharacterAsync(string name, EPlayerClassGendered playerClass,
+    public Task<Character> CreateOrSelectCharacterAsync(string name, EPlayerClassGendered playerClass,
+        CancellationToken cancellationToken = default) =>
+        CreateOrSelectCharacterAsync(name, playerClass, EEmpire.NEUTRAL, cancellationToken);
+
+    /// <summary>
+    /// The same, with the kingdom that the first character of the account chooses (<see cref="EEmpire.NEUTRAL"/>: no choice of
+    /// the caller). An account that has characters keeps its kingdom, and none is sent.
+    /// </summary>
+    public async Task<Character> CreateOrSelectCharacterAsync(string name, EPlayerClassGendered playerClass, EEmpire kingdom,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -271,8 +301,8 @@ public sealed class HeadlessClient : IAsyncDisposable
             if (list.All(c => c.Id == 0))
             {
                 // like the empire selection screen of a new account (the server sends none until one was chosen)
-                await Game.SendAsync(new Empire { EmpireId = AccountEmpire == EEmpire.NEUTRAL ? EEmpire.SHINSOO : AccountEmpire },
-                    cancellationToken);
+                if (kingdom == EEmpire.NEUTRAL) kingdom = AccountEmpire == EEmpire.NEUTRAL ? EEmpire.SHINSOO : AccountEmpire;
+                await Game.SendAsync(new Empire { EmpireId = kingdom }, cancellationToken);
             }
 
             await Game.SendAsync(new CreateCharacter { Slot = (byte)slot, Name = name, Class = playerClass },
@@ -390,7 +420,8 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// </summary>
     public async Task SyncAsync(CancellationToken cancellationToken = default)
     {
-        var line = $"sync {Interlocked.Increment(ref _syncs)}";
+        // with the account: bots near each other count their own lines, and one must not take another's for its own
+        var line = $"sync {Username} {Interlocked.Increment(ref _syncs)}";
         await ChatAsync(line, cancellationToken);
         await Game.WaitForAsync<ChatOutcoming>(m => m.Message.EndsWith(": " + line, StringComparison.Ordinal),
             _timeout, cancellationToken);
@@ -529,12 +560,21 @@ public sealed class HeadlessClient : IAsyncDisposable
         }
     }
 
-    private void Log(PacketConnection connection, bool sent, object packet)
+    private void Log(PacketConnection connection, bool sent, object packet) => Log(connection.Name, sent, packet);
+
+    internal void Log(string connection, bool sent, object packet)
     {
         lock (_log)
         {
-            _log.Add(new PacketLogEntry(_clock.Elapsed, connection.Name, sent, Redact(packet)));
+            if (!sent) Told(packet);
+            _log.Enqueue(new PacketLogEntry(_clock.Elapsed, connection, sent, Redact(packet)));
+            TrimLog();
         }
+    }
+
+    private void TrimLog()
+    {
+        while (_log.Count > _logLimit) _log.Dequeue();
     }
 
     /// <summary>
