@@ -108,6 +108,27 @@ public partial class KingdomWarTests
         return staff;
     }
 
+    // S2-54: who fights in the war does not turn invisible there
+    [Fact]
+    public async Task AFighterOfTheWar_CannotBeginToWatchAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await OpenAsync(server, ct);
+        await using var red = await EnterAsync(server, "Guerreiro1", ct);
+        var npc = await AdministratorAsync(server, "Guerreiro1", ct);
+        await GoInAsync(server, red, "Guerreiro1", npc, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var fighter = Of(server, "Guerreiro1");
+            fighter.Groups.Add(PermGroup.OperatorGroup);
+            War(server).Fights(fighter).Should().BeTrue();
+            fighter.ToggleWatching().Should().BeNull();
+            fighter.Invisible.Should().BeFalse();
+        });
+    }
+
     [Fact]
     public async Task TwoKingdomsSignUp_AndAStopSendsThemHomeAsync()
     {

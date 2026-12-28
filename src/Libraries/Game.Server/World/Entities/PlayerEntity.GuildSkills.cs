@@ -20,7 +20,7 @@ public partial class PlayerEntity
     internal bool OutOfGuildSkills => InMatch || InDuel || CopyPlace is not null || Map is Pallasite.Game.World.Map { IsCopy: true };
 
     /// <summary>Whether the member can receive the effect: online, alive, and not out of its reach</summary>
-    internal bool CanReceiveGuildSkill => !Dead && !LeftTheGame && !OutOfGuildSkills;
+    internal bool CanReceiveGuildSkill => !Dead && !LeftTheGame && !Invisible && !OutOfGuildSkills;
 
     /// <summary>
     /// Puts the effect of skill <paramref name="index"/> on this member for <paramref name="seconds"/>, replacing the one it had. A transformed member

@@ -184,7 +184,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         if (ctx.Connection is GameConnection game)
         {
             game.ReplacedSession = token.ReplacedSession;
-            game.WarpArrival = token.Warp ? (token.WarpCharacter, token.WarpRiding) : null;
+            game.WarpArrival = token.Warp ? (token.WarpCharacter, token.WarpRiding, token.WarpInvisible) : null;
             if (_channel is not null && seat is not null) game.CountIn(_channel, seat);
         }
         (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this

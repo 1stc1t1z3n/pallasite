@@ -21,4 +21,7 @@ public class Token
     public uint WarpCharacter { get; set; }
 
     public bool WarpRiding { get; set; }
+
+    /// <summary>The character of a warp was watching (<c>/invisible</c>): he arrives the same</summary>
+    public bool WarpInvisible { get; set; }
 }

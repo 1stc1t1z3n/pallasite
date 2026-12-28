@@ -183,6 +183,29 @@ public partial class QuizTests
 
     private static QuizService Service(TestServer server) => server.Services.GetRequiredService<QuizService>();
 
+    // S2-54: who plays the quiz does not turn invisible in its hall
+    [Fact]
+    public async Task APlayerOfTheQuiz_CannotBeginToWatchAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await using var staff = await EnterAsync(server, "Arbitro", ct, staff: true);
+        await using var bot = await EnterAsync(server, "Sabio9", ct);
+        var keeper = await KeeperAsync(server, "Sabio9", ct);
+        await staff.ChatAsync("/quiz open", ct);
+        await SaidAsync(bot, Pt(Texts.Quiz.Opened), ct);
+        await GoInAsync(server, bot, "Sabio9", keeper, Texts.Quiz.Hello, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var player = Of(server, "Sabio9");
+            player.Groups.Add(PermGroup.OperatorGroup);
+            Service(server).Plays(player).Should().BeTrue();
+            player.ToggleWatching().Should().BeNull();
+            player.Invisible.Should().BeFalse();
+        });
+    }
+
     [Fact]
     public async Task StaffOpens_PlayersComeIn_LateOnesOnlyWatch_AndTheEndByForceSendsAllHomeAsync()
     {

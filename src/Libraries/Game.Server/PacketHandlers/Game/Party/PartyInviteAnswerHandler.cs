@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using Pallasite.API;
 using Pallasite.API.Game.Party;
 using Pallasite.API.PluginTypes;
@@ -23,7 +24,7 @@ public class PartyInviteAnswerHandler : IGamePacketHandler<PartyInviteAnswer>
         // The client answers with the leader's VID (it got it in PartyInvite); pending invites are kept by PID
         var world = invitee.Map!.World;
         var leader = world.GetPlayerById(ctx.Packet.LeaderVid);
-        if (leader is null)
+        if (leader is null or PlayerEntity { Invisible: true }) // his invitation from before he began to watch
         {
             invitee.SendText(Texts.Party.InviterGone);
             return Task.CompletedTask;
