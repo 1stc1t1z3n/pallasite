@@ -38,6 +38,9 @@ internal sealed class War(StoredWar stored)
     /// <summary>A war on a map that was waiting or running when this process read it: its copy is gone with the process that had it</summary>
     public bool Orphan { get; init; }
 
+    /// <summary>On the map's process: the different members of each side who came onto the map since the start</summary>
+    public readonly HashSet<uint> CameA = [], CameB = [];
+
     /// <summary>How a war on a map ends when not by its score: 0 a draw, 1 guild A wins, -1 guild B</summary>
     public int? Outcome { get; set; }
 

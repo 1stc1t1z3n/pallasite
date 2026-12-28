@@ -645,6 +645,90 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         });
     }
 
+    [Fact]
+    public async Task OneWhoIsDead_GetsNoWayIn_AndOneWhoDiesOnTheWayInOrOut_ArrivesAliveAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Fell1", "Fell2", "FellA", "FellB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Fell2")).LeaveToExit());
+        await Server.FollowWarpAsync("Fell2", cris, "Fell2", ct);
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Fell2");
+            player.Die();
+            wars.Join(player);
+            (player.Dead, player.CopyPlace).Should().Be((true, null), "the dead start no warp to the war");
+        });
+        await HearsAsync(cris, Texts.Refusal.Dead.Format(Language.Pt), ct);
+
+        // the last blow lands when the way in has begun
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Fell2");
+            player.Revive(town: false);
+            wars.Join(player);
+            player.Die();
+        });
+        await Server.FollowWarpAsync("Fell2", cris, "Fell2", ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Fell2");
+            (player.Dead, player.OnWarCopy).Should().Be((false, true));
+            player.Health.Should().BeGreaterThan(0);
+        });
+
+        // dead when the end of the war takes him out
+        var exit = (0, 0);
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Fell2");
+            exit = player.CopyPlace!.Exit;
+            player.Die();
+            war.EndsAt = DateTime.UtcNow;
+        });
+        await Server.FollowWarpAsync("Fell2", cris, "Fell2", ct, TimeSpan.FromSeconds(30));
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Fell2");
+            (player.Dead, player.CopyPlace).Should().Be((false, null));
+            At(player).Should().Be(exit);
+            player.Health.Should().BeGreaterThan(0);
+        });
+    }
+
+    [Fact]
+    public async Task TheNumbersOnTheMap_AreSaidAtEachEntry_AndNotWhenNoneChangedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Count1", "Count2", "CountA", "CountB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var a = war.A; // CountA, founded first
+        var two = $"WarUC {a} 1 {war.B} 1 0";
+
+        // the second to come in made the number change: both are told
+        await HearsAsync(cris, "ObserverCount 0", ct);
+        await HearsAsync(cris, two, ct);
+        await HearsAsync(ana, $"WarUC {a} 1 {war.B} 0 0", ct);
+        await HearsAsync(ana, two, ct);
+
+        // one leaves and comes back: he is told, and nothing changed for the other
+        await cris.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync("Count2", ct);
+        var (back, _) = await Server.EnterGameAsync("Count2", "Count2", ct);
+        await using var ___ = back;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var more = () => ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("WarUC ", StringComparison.Ordinal), TimeSpan.FromSeconds(2), ct);
+        await Server.OnTheTickAsync(() => wars.Join(Server.Player("Count2")));
+        await Server.FollowWarpAsync("Count2", back, "Count2", ct);
+        await HearsAsync(back, two, ct);
+        await more.Should().ThrowAsync<TimeoutException>();
+    }
+
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>
         bot.WaitForAsync<QuestInfo>(q => q.Title == Texts.War.LetterTitle.Format(Language.Pt), Timeout, ct);
 
