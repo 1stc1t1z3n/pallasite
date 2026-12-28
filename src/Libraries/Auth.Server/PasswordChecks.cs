@@ -44,6 +44,7 @@ public sealed class PasswordChecks : IDisposable
     private readonly double[] _ran = new double[16];
     private int _nextRan;
     private long _looked;
+    private readonly long[] _since; // by thread: when the check it runs began, 0 while it runs none
     private bool _stopped;
 
     public PasswordChecks(IOptionsMonitor<HostingOptions> hosting)
@@ -63,9 +64,11 @@ public sealed class PasswordChecks : IDisposable
     {
         (_atOnce, _perAddress, _longestWait) = (Math.Max(1, atOnce), perAddress, longestWait);
         Array.Fill(_ran, seconds);
+        _since = new long[_atOnce];
         for (var i = 0; i < _atOnce; i++)
         {
-            new Thread(Work) { IsBackground = true, Name = "Password check" }.Start();
+            var thread = i;
+            new Thread(() => Work(thread)) { IsBackground = true, Name = "Password check" }.Start();
         }
     }
 
@@ -119,7 +122,7 @@ public sealed class PasswordChecks : IDisposable
         }
     }
 
-    private void Work()
+    private void Work(int thread)
     {
         while (true)
         {
@@ -141,7 +144,16 @@ public sealed class PasswordChecks : IDisposable
                 }
 
                 var start = Stopwatch.GetTimestamp();
-                next.Check();
+                Volatile.Write(ref _since[thread], start);
+                try
+                {
+                    next.Check();
+                }
+                finally
+                {
+                    Volatile.Write(ref _since[thread], 0);
+                }
+
                 var seconds = Stopwatch.GetElapsedTime(start).TotalSeconds;
                 lock (_waiting)
                 {
@@ -155,6 +167,16 @@ public sealed class PasswordChecks : IDisposable
             {
                 next.Turn.SetException(e); // a hash that cannot be read: the caller's to handle
             }
+        }
+    }
+
+    /// <summary>For the tests: how many wait, and for how long each of the checks that run has run</summary>
+    internal (int Waiting, List<TimeSpan> Running) Snapshot()
+    {
+        lock (_waiting)
+        {
+            return (_waiting.Count, _since.Select((_, i) => Volatile.Read(ref _since[i])).Where(x => x != 0)
+                .Select(x => Stopwatch.GetElapsedTime(x)).ToList());
         }
     }
 

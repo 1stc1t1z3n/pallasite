@@ -67,8 +67,8 @@ public static class ServiceExtensions
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")
             .Validate(o => Languages.Parse(o.DefaultLanguage) is not null, "Game:DefaultLanguage is pt or en")
             .Validate(o => o.Guild.MaxMoney is >= 1 and <= int.MaxValue, "Game:Guild:MaxMoney is 1 to 2147483647: the client's field is a signed 32-bit number")
-            .Validate(o => o.Guild is { WarMapReadySeconds: >= 0 and <= 3600, WarMapStopHours: >= 1 and <= 720, WarMapMaxCopies: >= 1 and <= 100 },
-                "Game:Guild: WarMapReadySeconds goes from 0 to 3600, WarMapStopHours from 1 to 720 and WarMapMaxCopies from 1 to 100")
+            .Validate(o => o.Guild is { WarMapReadySeconds: >= 0 and <= 3600, WarMapStopHours: >= 1 and <= 720, WarMapMaxCopies: >= 1 and <= 100, WarArenaKills: >= 1 and <= 10000 },
+                "Game:Guild: WarMapReadySeconds goes from 0 to 3600, WarMapStopHours from 1 to 720, WarMapMaxCopies from 1 to 100 and WarArenaKills from 1 to 10000")
             .Validate(o => o.Drops.Delta.IsValid,
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")

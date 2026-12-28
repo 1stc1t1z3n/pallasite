@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using static Pallasite.Game.GuildWars.GuildWarManager;
 
@@ -9,6 +11,10 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
 {
     private static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan HostGrace = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan HostLost = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan SidesWatchedFrom = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan NobodyWaits = TimeSpan.FromMinutes(1);
 
     /// <summary>Once a second on the tick: declarations that ran out, wars that start or end, scores to write</summary>
     public void Advance()
@@ -22,7 +28,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         var over = false;
         foreach (var war in book.Wars)
         {
-            if (war.Status != GuildWarStatus.OnWar || war.Over || now < war.EndsAt) continue;
+            if (war.Status != GuildWarStatus.OnWar || war.Over || (now < war.EndsAt && !book.LimitReached(war))) continue;
             war.Over = true;
             over = true;
         }
@@ -31,17 +37,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         foreach (var war in book.Wars.ToArray())
         {
             if (war.Busy) continue;
-            // a war on a map of its own is opened, started and, after a stop, cancelled by the process that serves the map
-            if (war.Type != 0 && war.Open)
-            {
-                if (war.Status == GuildWarStatus.Waiting || war.Orphan)
-                {
-                    if (book.HostsWarMap) AdvanceMap(war, now);
-                    // the process that serves the map would have started it by now: it is down, and the others let the wait run out
-                    else if (war.Status == GuildWarStatus.Waiting && now >= war.StartsAt + HostGrace) Run(war, () => GiveUpAsync(war));
-                    continue;
-                }
-            }
+            if (war.Type != 0 && war.Open && MapStep(war, now)) continue;
 
             switch (war.Status)
             {
@@ -61,6 +57,82 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
                     break;
             }
         }
+    }
+
+    /// <summary>What a war on a map of its own asks of this process; true when there is nothing else to do with it now</summary>
+    private bool MapStep(War war, DateTime now)
+    {
+        if (book.HostsWarMap)
+        {
+            // opened, started and, after a stop, cancelled by the process that serves the map
+            if (war.Status == GuildWarStatus.Waiting || war.Orphan)
+            {
+                AdvanceMap(war, now);
+                return true;
+            }
+
+            if (war.Over) return false;
+            WatchSides(war, now);
+            return !war.Over && Look(war, now, () => BeatAsync(war));
+        }
+
+        if (war.Status == GuildWarStatus.Waiting)
+        {
+            // the process that serves the map would have started it by now: it is down, and the others let the wait run out
+            if (now >= war.StartsAt + HostGrace) Run(war, () => GiveUpAsync(war));
+            return true;
+        }
+
+        // a running war whose map's process has not been heard of for long ends as a draw
+        return !war.Over && Look(war, now, () => score.EndAsync(war, book.Now - HostLost));
+    }
+
+    private bool Look(War war, DateTime now, Func<Task> work)
+    {
+        if (now - war.LastLook < LookEvery) return false;
+        war.LastLook = now;
+        Run(war, work);
+        return true;
+    }
+
+    private async Task BeatAsync(War war)
+    {
+        if (await book.Store.TouchHostAsync(war.Id, book.Now, book.Stop)) return;
+        // it runs no more: others ended it while this process could not be heard
+        if ((await book.Store.StateAsync(war.Id, book.Stop))?.Status != GuildWarStatus.OnWar) score.ApplyEnded(war, book.Of(MessageKind.Ended, war));
+    }
+
+    // looked at each second, so a side that goes empty is told at once
+    private void WatchSides(War war, DateTime now)
+    {
+        if (war.Copy is not { } copy || now < war.StartsAt + SidesWatchedFrom) return;
+        var (a, b) = (0, 0);
+        foreach (var entity in copy.Entities)
+        {
+            if (entity is not IPlayerEntity { Player.GuildId: { } guild }) continue;
+            if (guild == war.A) a++;
+            else if (guild == war.B) b++;
+        }
+
+        var overA = WaitedForNobody(war.A, a, ref war.NobodyA, now);
+        var overB = WaitedForNobody(war.B, b, ref war.NobodyB, now);
+        if (!overA && !overB) return;
+
+        war.Outcome = LadderRules.EmptySideOutcome(now - war.StartsAt, a, b, war.ScoreA, war.ScoreB);
+        war.Over = true;
+        book.PublishRunning();
+    }
+
+    private bool WaitedForNobody(uint guild, int there, ref DateTime? until, DateTime now)
+    {
+        if (there > 0) until = null;
+        else if (until is null)
+        {
+            until = now + NobodyWaits;
+            foreach (var member in book.MembersOf(guild)) member.SendText(Texts.War.NobodyThere);
+        }
+
+        return now >= until;
     }
 
     private void AdvanceMap(War war, DateTime now)

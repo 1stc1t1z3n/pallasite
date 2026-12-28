@@ -163,6 +163,7 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | `WarMapsEnabled` | off | wars on maps of their own ([guild-war-maps.md](guild-war-maps.md)) |
 | `WarArenaMap` | empty | the map of the arena war; empty: none |
 | `WarMapReadySeconds` | 180 | from the accept of such a war to the copy of its map |
+| `WarArenaKills` | 100 | points that win the arena war |
 | `WarMapStopHours` | 48 | such a war ends by its score after this |
 | `WarMapMaxCopies` | 16 | copies of war maps at once |
 | `DeclarationMinutes` | 5 | how long a declaration waits for the answer |

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.Auth;
 using Pallasite.Auth.Persistence;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -48,6 +49,13 @@ public sealed class LoginQueueTests(TestServer server) : IClassFixture<TestServe
         worst.Should().BeLessThan(TimeSpan.FromSeconds(1));
         await stop.CancelAsync();
         await Task.WhenAll(flood);
+        // the checks that already run would go on into the other classes, each on a core of theirs
+        var checks = server.Services.GetRequiredService<PasswordChecks>();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(checks.Snapshot() is { Waiting: 0, Running.Count: 0 }),
+            "the password checks of the flood to end", TimeSpan.FromMinutes(2), ct);
+
+        // what a login with no answer would say (TestServer.EnterGameAsync)
+        server.WhereTheLoginStood("jogador").Should().Contain("0 wait, 0 run").And.Contain(" CheckBegun").And.Contain("Thread pool:");
     }
 
     /// <summary>A login whose end does not matter: it is left when the test is done, and the server skips it</summary>

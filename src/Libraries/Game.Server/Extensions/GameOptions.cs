@@ -1055,6 +1055,9 @@ public class GuildOptions
     /// <summary>Seconds from the accept of a war on a map of its own to the copy of the map; the war starts <see cref="WarStartSeconds"/> after that</summary>
     public int WarMapReadySeconds { get; set; } = 180;
 
+    /// <summary>Points that win the arena war (no war is won by score in its first 30 seconds)</summary>
+    public int WarArenaKills { get; set; } = 100;
+
     /// <summary>Hours after which a war on a map of its own ends by its score, whatever else (a safety stop)</summary>
     public int WarMapStopHours { get; set; } = 48;
 
