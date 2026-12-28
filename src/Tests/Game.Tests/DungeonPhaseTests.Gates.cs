@@ -95,6 +95,23 @@ public sealed partial class DungeonPhaseTests
     }
 
     [Theory]
+    [InlineData(DungeonPhase.MaxDoors, false)]
+    [InlineData(DungeonPhase.MaxDoors + 1, true)]
+    public void APhaseHasUpToFortyDoors(int count, bool refused)
+    {
+        var doors = string.Join(",", Enumerable.Repeat("{ \"x\": 1, \"y\": 1, \"to\": [ { \"x\": 2, \"y\": 2 } ] }", count));
+
+        WrongDoorsOrNot(doors, refused);
+    }
+
+    private static void WrongDoorsOrNot(string doors, bool refused)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {{ \"monster\": 42, \"x\": 520, \"y\": 520 }} ], \"until\": {{ \"killed\": \"all\" }}, \"doors\": [ {doors} ] }} ]"));
+        if (refused) act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("doors is at most 40");
+        else act.Should().NotThrow();
+    }
+
+    [Theory]
     [InlineData("\"x\": 1, \"y\": 1, \"at\": { \"x\": 2, \"y\": 2 }, \"npc\": 3", "with at")]
     [InlineData("\"x\": 1, \"y\": 1, \"at\": { \"x\": 2, \"y\": 2 }, \"npc\": 3, \"item\": 4, \"stone\": 5", "with at")]
     [InlineData("\"x\": 1, \"y\": 1, \"stone\": 5, \"item\": 4", "for a floor with at")]

@@ -104,7 +104,7 @@ public partial class World
         {
             // the other ways a login puts somebody elsewhere are decided here too, before the client is told where it stands
             // (SpawnEntity checks them again, for what changes between the two)
-            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
+            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name) && !copied.MayStay(player, saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
             if (!player.MayEnter(saved.Name)) _ = LeaveClosed(player);
         }
 

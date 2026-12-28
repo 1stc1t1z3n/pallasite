@@ -1731,6 +1731,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The way into a copy: the warp to its entry. The place was given before, and the saves already write the exit</summary>
     internal void EnterCopy(int x, int y) => Warp(x, y, entering: true);
 
+    /// <summary>Onto an open first floor of a dungeon, by its guard: its map refuses every other road (<see cref="IOnlyCopied"/>)</summary>
+    internal void EnterFloor(int x, int y) => Warp(x, y, entering: true);
+
     /// <summary>A staff summons (<c>/tphere</c>): he goes where the staff is, a map that is not open as well. Only that command calls it</summary>
     internal void Summon(int x, int y) => Warp(x, y, entering: false, trusted: true);
 

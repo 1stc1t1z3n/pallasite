@@ -175,7 +175,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         _stones.AddRange(every.Where(d => d.Enabled && d.SharedFloor is not null).Select(d => new SharedStone(d)));
         // the base maps are closed to walkers; the map of any file that is also a guard's stays open, and so does one that is the exit of a file,
         // for the maps of a dungeon that is off (which may name a town)
-        var guards = every.Select(d => d.GuardMap).Concat(every.Where(d => d.SharedFloor?.At is not null).Select(d => d.Map)).ToHashSet(StringComparer.OrdinalIgnoreCase); // and a floor that is open (M8)
+        var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase); // an open floor (M8) is not one: only its guard and a login put somebody there
         var exits = every.Select(d => d.Exit.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
         ClosedMaps = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => (d.Map, d.Id)).ToList();
         _onlyCopied = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => d.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -809,7 +809,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     }
 
     /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
-    internal bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now, uint toll = 0)
+    internal bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now, ItemInstance? toll = null)
     {
         var real = (World.World)world;
         var account = leader.Connection.AccountId ?? Guid.Empty;
@@ -857,7 +857,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         };
         copy.Rules = run;
         _running.Add(run);
-        var leaderPays = dungeon.Entry.Takes is { LeaderOnly: true };
+        var leaderPays = toll is not null || dungeon.Entry.Takes is { LeaderOnly: true };
         if (leaderPays) (made[0], made[made.IndexOf(leader)]) = (leader, made[0]); // his travel begins first: nobody goes when he cannot
         foreach (var member in made)
         {
@@ -899,14 +899,22 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// What the entry takes and the wait it begins, only of those who are on their way up, in one write: the database gets all of it or none.
     /// Nothing waits between the check and this, so what was there is there
     /// </summary>
-    private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made, uint toll)
+    private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made, ItemInstance? toll)
     {
         var (takes, wait) = (dungeon.Entry.Takes, dungeon.Entry.Wait);
-        if ((takes is null && wait is null && toll == 0) || !made.Exists(m => m.WarpTo is not null)) return;
+        if ((takes is null && wait is null && toll is null) || !made.Exists(m => m.WarpTo is not null)) return;
         var account = leader.Connection.AccountId ?? Guid.Empty; // read now: the session may be gone when the write ends
         using var unit = leader.BeginWriteUnit();
-        // the thing dragged onto the object of an open floor (M8): one, of who dragged it
-        if (toll != 0 && leader.Spend(toll, 1) != 1) logger.LogError("Dungeon {Id}: the item {Item} of the floor was not taken from {Name}", dungeon.Id, toll, leader.Name);
+        // the thing dragged onto the object of an open floor (M8): one of that very stack. Checked just before; still, without it nobody goes
+        if (toll is not null && !leader.SpendOne(toll))
+        {
+            logger.LogError("Dungeon {Id}: the item {Item} of the floor was not taken from {Name}: copy {Number} closes", dungeon.Id, toll.ItemId, leader.Name, copy.Number);
+            copy.Closing = true;
+            WaitAfterEntry(account, clock.Now, went: false);
+            _shut.Remove(WaitKey(dungeon));
+            return;
+        }
+
         foreach (var member in made)
         {
             var going = member.WarpTo is not null;
@@ -1001,17 +1009,23 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         return members;
     }
 
+    private static bool HasLevel(PlayerEntity player, DungeonEntry entry) =>
+        player.GetPoint(EPoint.LEVEL) is var level && level >= entry.MinLevel && level <= entry.MaxLevel;
+
+    private static bool HasQuest(PlayerEntity player, DungeonEntry entry) =>
+        entry.NeedsQuest is not { } needed || player.Quests.Values.Any(q => q is Quest.Quest { State.Name: "done" } done && done.State.QuestId == needed);
+
     /// <summary>What a character lacks for himself, whoever he goes with: the level, the quest, the wait. True: the leader is told the first</summary>
     private bool LacksOnHisOwn(PlayerEntity member, PlayerEntity leader, DungeonFile dungeon)
     {
         var entry = dungeon.Entry;
-        var level = member.GetPoint(EPoint.LEVEL);
-        if (level < entry.MinLevel || level > entry.MaxLevel)
+        if (!HasLevel(member, entry))
         {
             leader.SendText(Texts.Dungeons.Level, member.Name, entry.MinLevel, entry.MaxLevel);
         }
-        else if (entry.NeedsQuest is { } needed && !member.Quests.Values.Any(q => q is Quest.Quest { State.Name: "done" } done && done.State.QuestId == needed))
+        else if (!HasQuest(member, entry))
         {
+            var needed = entry.NeedsQuest!;
             // by its name when it has a title: one without a title is not on any page of his
             var title = member.Quests.Values.OfType<Quest.Quest>().FirstOrDefault(q => q.State.QuestId == needed)?.Files?.Find(needed, "title");
             if (title is null) leader.SendText(Texts.Dungeons.NeedsQuest, member.Name);

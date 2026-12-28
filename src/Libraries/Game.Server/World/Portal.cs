@@ -26,6 +26,9 @@ internal interface IOnlyCopied
 
     /// <summary>A player walked into the old portal of such a map: he reads that this dungeon is entered through its guard (who, where). False: nothing was said</summary>
     bool TellDoor(string mapName, PlayerEntity player) => false;
+
+    /// <summary>May who logs in on such a map stay there? An open first floor of a dungeon keeps who still meets its entry</summary>
+    bool MayStay(PlayerEntity player, string mapName) => false;
 }
 
 /// <summary>

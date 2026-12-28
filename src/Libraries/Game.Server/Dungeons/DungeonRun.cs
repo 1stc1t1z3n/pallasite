@@ -69,7 +69,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     /// <summary>The address the leader came from, for the limit of copies of one address (null: staff, or none known). Only in memory</summary>
     public string? Address { get; init; }
-    private ServerTimestamp _lastWave = start;
+    private ServerTimestamp? _lastWave = start; // null: at once
     private int _kills;
     private int _target;
     private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
@@ -561,7 +561,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         var floor = DungeonManager.Corner(Copy, phase.At.X, phase.At.Y);
         Phase = index;
         Now = Stage.Fighting;
-        _since = _lastWave = _lastLifeBack = ctx.Timestamp;
+        _lastWave = _since = _lastLifeBack = ctx.Timestamp;
         BeginLifeBack(phase, ctx.Timestamp);
         _kills = 0;
         _life = 0;
@@ -648,7 +648,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         }
 
         if (_helped is null && File.PhaseList[Phase].Waves is { Around: var around } && around == boss.Proto.Id)
-            (_helped, _lastWave) = (boss, default); // the first blow: his helpers come at the end of this tick
+            (_helped, _lastWave) = (boss, null); // the first blow: his helpers come at the end of this tick
 
         if (File.PhaseList[Phase].Thresholds is not { } thresholds) return;
         var life = boss.HealthPercentage;

@@ -15,7 +15,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
     IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null, IReadOnlyList<PhaseLifeBack>? LifeBack = null, IReadOnlyList<PhaseDoor>? Doors = null)
 {
     public const int MaxTrueOnePlaces = 12;
-    public const int MaxDoors = 20;
+    public const int MaxDoors = 40;
     public const int MaxDoorLayouts = 8;
 
     /// <summary>What is put when the phase begins: the spawns, or one monster at each place of the true one among false ones</summary>

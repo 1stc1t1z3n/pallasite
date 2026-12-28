@@ -1261,6 +1261,14 @@ public sealed class DungeonBossTests
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Now: DungeonRun.Stage.Won, Alive: 0 }), "the end", ct);
     }
 
+    /// <summary>The clock of a machine that booted a second ago, as of a new runner: what reads "long ago" as zero is not long ago there</summary>
+    private sealed class YoungClock : TimeProvider
+    {
+        private readonly long _boot = TimeProvider.System.GetTimestamp();
+
+        public override long GetTimestamp() => base.GetTimestamp() - _boot + TimestampFrequency;
+    }
+
     /// <summary>M7 with M1: a helper that gets up again was paid for at its first death: experienceFor limits what is paid</summary>
     [Fact]
     public async Task AHelperThatGetsUpAgain_PaysOnceAsync()
@@ -1282,6 +1290,7 @@ public sealed class DungeonBossTests
         {
             Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = Cave },
             Copies = [Risen, TestServer.GateMonster],
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(new YoungClock()), // the first helpers come at once however young the clock
             GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
         };
         await server.InitializeAsync();

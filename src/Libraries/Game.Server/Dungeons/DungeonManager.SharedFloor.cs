@@ -168,9 +168,13 @@ internal sealed partial class DungeonManager
 
         if (!Ready(real, player, player, map, dungeon)) return false;
         var (x, y) = Corner(floor, at.X, at.Y);
-        player.Teleport(x, y);
+        player.EnterFloor(x, y);
         return true;
     }
+
+    /// <summary>M8: who logged out on an open floor comes back to it while he still has its level and its quest; the wait is not asked</summary>
+    public bool MayStay(PlayerEntity player, string mapName) => _byId.Values.Any(d => d.SharedFloor?.At is not null &&
+        string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase) && HasLevel(player, d.Entry) && HasQuest(player, d.Entry));
 
     /// <summary>
     /// M8: an item given to an NPC. True when the NPC is the object of an open floor and the item is its own: the party of who dragged it goes up,
@@ -193,15 +197,30 @@ internal sealed partial class DungeonManager
         }
 
         if (TooManyRuns(by)) return true;
-        var going = new List<PlayerEntity>();
-        foreach (var member in GroupOf(by))
+        if (!by.MayEnter(dungeon.Map))
+        {
+            by.SendText(Texts.Travel.MapClosed);
+            return true;
+        }
+
+        // the dragger pays and goes, or nobody does: his own checks come first, and he reads his own reason
+        if (!Ready(real, by, by, floor, dungeon, fromStone: true, anywhere: true)) return true;
+        // that very stack: not worn, and free in the bag
+        if (!by.MaySpend(item))
+        {
+            by.SendText(Texts.Dungeons.ItemNotFree);
+            return true;
+        }
+
+        var going = new List<PlayerEntity> { by };
+        foreach (var member in GroupOf(by).Skip(1))
         {
             if (!member.MayEnter(dungeon.Map) || !Ready(real, member, by, floor, dungeon, fromStone: true, anywhere: true)) continue;
             if (going.Count < dungeon.Entry.MaxPlayers) going.Add(member);
         }
 
         if (going.Count < dungeon.Entry.MinPlayers) by.SendText(Texts.Dungeons.Members, dungeon.Entry.MinPlayers, dungeon.Entry.MaxPlayers);
-        else Go(by, dungeon, going, clock.Now, rules.Item);
+        else Go(by, dungeon, going, clock.Now, item);
         return true;
     }
 

@@ -132,6 +132,9 @@ public static partial class Texts
         public static readonly Text Empty = new("dungeon.key-empty",
             "Está vazio.", "It is empty.");
 
+        public static readonly Text ItemNotFree = new("dungeon.item-not-free",
+            "Esse item está em uso: tem de estar livre no inventário.", "That item is in use: it has to be free in the bag.");
+
         public static readonly Text GroupInside = new("dungeon.group-inside",
             "O teu grupo já tem esta masmorra aberta.", "Your group already has this dungeon open.");
 

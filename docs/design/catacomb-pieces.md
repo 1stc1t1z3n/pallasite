@@ -118,6 +118,7 @@ counts from there. A character who is not in the game when his place ends has it
 
 A field of a phase. A living member who steps on a door (3 m, our choice) is moved, alone, to its other end in the same copy, with no loading. **All doors of a phase have the same number of ends,
 the layouts; one layout is drawn when the phase begins**, for the whole run, and logged when it ends. A door with one end in every layout is a fixed door.
+A phase has at most 40 doors (our choice).
 
 - After arriving, no door takes him until he has stepped off every door.
 - The dead and monsters are not moved. Nothing tells a client where a door leads.
@@ -153,13 +154,16 @@ give the waves' share of experience; later ones give none, so a boss is no endle
 
 `sharedFloor` today (P12) is the guard's own map with a stone. With `at`, **the floor is the dungeon's `map`, open to everybody, and the guard of another map takes one player there**, asking level, quest
 and wait of him alone. In place of the stone stands `npc`; **a member drags `item` onto it** and the party goes up into a copy of its own, by the rules of P12 (`goes: "party"`) with the dragger as the breaker,
-with one difference: **the living party members may be anywhere on the floor** (the English page: all members are taken). Nobody outside the party goes, and no member is asked a question of his own, as at the tower: the choice of who drags is theirs. One item goes, from the dragger, only when the copy is made.
+with one difference: **the living party members may be anywhere on the floor** (the English page: all members are taken). Nobody outside the party goes, and no member is asked a question of his own, as at the tower: the choice of who drags is theirs. One item goes, from the dragger, only when the copy is made. The dragger passes his own checks, the wait among them, or nobody goes up: he reads why, nothing is taken and no wait begins. The item is the one dragged, free in the bag (not worn, not held, not in a trade). The members go up without being asked, but not one who is dead, trading, in a shop or hit by a player lately.
+
+- **Roads to the open floor:** its guard, and logging in where one logged out. Portals, teleporters, return scrolls, party calls and any other move from outside onto the map are refused, as for a map that is only copied. Who logs in there without the level or the quest any more is put at the exit.
+- Fighting on the open floor follows the map's own rules, as on every open map.
 
 - The item is an ordinary one that the floor's monsters drop (their drop table).
 - `entry.map` is the guard's map, not the floor. `takes`, `everyHours` and `shutSeconds` stay refused.
 - Without a group of `entry.minPlayers`, or with a run of the group already open: told why, the item stays.
 - `entry.needsQuest` and `waitMinutes` load with this form (today they are refused beside `sharedFloor`).
-- **Test:** the guard takes a bot to the floor and refuses one without the quest; a party of two spread over the floor goes up with one item gone; a stranger stays; a second drag while the run is open.
+- **Test:** the guard takes a bot to the floor and refuses one without the quest; a portal or a teleport onto the floor is refused; a login there keeps who meets the entry and puts the other at the exit; a worn item is not taken; a party of two spread over the floor goes up with one item gone; a stranger stays; a second drag while the run is open.
 
 ## 3. Small behaviour, no word
 

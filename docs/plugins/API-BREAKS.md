@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Items given to the objects of a dungeon
+
+`IDungeonGuards` (namespace `Pallasite.Game.Dungeons`, in `Game.Server`) has a new member, `bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)`: the give of an item to an object of a dungeon. Whoever implements the interface must add it (return false when the NPC is not one of its objects).
+
 ## An unknown option on the command line stops the start
 
 Breaking for configuration: `Pallasite.Game` and `Pallasite.Auth` ignored an option they did not know and started; now they refuse it, list the ones there are and end with the code 1. `Pallasite.Single` refused every option, with the code 0; now it takes the same ones. A setting with its section (`--Hosting:Port=13001`, `--Database:Provider mysql`) goes on, and so do .NET's own (`--environment`, `--urls`, `--contentRoot`, ...). A plugin that reads a setting of its own without a section from the command line puts it in a section, or in an environment variable or `appsettings.json`, where nothing changed.
