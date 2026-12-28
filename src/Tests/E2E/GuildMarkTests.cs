@@ -72,6 +72,7 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         var (handle, key) = (bot.Characters.Unknown1, bot.Characters.Unknown2);
         (handle, key).Should().NotBe((0u, 0u));
 
+        var before = await FailuresAsync();
         foreach (var (h, k) in new[] { (handle, key + 1), (handle + 1, key), (0u, 0u) })
         {
             using var refused = new TcpClient();
@@ -80,7 +81,7 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         }
 
         var failures = await FailuresAsync();
-        failures.Should().BeGreaterThanOrEqualTo(3, "each wrong pair counts for the address");
+        failures.Should().Be(before + 1, "a wrong key counts for the address, a pair the server does not know does not");
 
         using var marks = new TcpClient();
         await OpenAsync(marks, handle, key, ct);
@@ -111,6 +112,25 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         (await ClosedAsync(late.GetStream(), ct)).Should().BeTrue("the session of the pair is over");
         (await ClosedAsync(open.GetStream(), ct)).Should().BeTrue("its session is over");
         (await FailuresAsync()).Should().Be(failures, "a right pair of a session that ended is no wrong one");
+    }
+
+    [Fact]
+    public async Task APong_KeepsThePairWithTheSessionAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await Server.EnterGameAsync("markkept", "MarkKept", ct);
+        await using var __ = bot;
+        var shared = Server.Services.GetRequiredService<ICacheManager>().Shared;
+        var entry = $"mark:{bot.Characters.Unknown1}";
+
+        await shared.DelAsync(entry); // as after a restart of the cache
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(HeadlessClient.DefaultTimeout);
+        while (await shared.ExistsAsync(entry) == 0) await Task.Delay(100, timeout.Token);
+
+        using var marks = new TcpClient();
+        await OpenAsync(marks, bot.Characters.Unknown1, bot.Characters.Unknown2, ct);
+        (await ReadAsync(marks.GetStream(), 2, ct)).Should().Equal(Phase, Login);
     }
 
     [Fact]
