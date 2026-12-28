@@ -16,5 +16,6 @@ public sealed class LogTextTests
     [InlineData("abcdef", 4, "abcd")]
     [InlineData("abc\U0001F600", 4, "abc")] // the face is two units of the string: whole or not at all
     [InlineData("abce\u0301f", 4, "abc")]
+    [InlineData("... Ana", 3, null)] // what is left after the cut says nothing
     public void Clean_LeavesOneLineThatSaysSomething(string? text, int max, string? expected) => LogText.Clean(text, max).Should().Be(expected);
 }

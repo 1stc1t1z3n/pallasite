@@ -13,20 +13,17 @@ public static class LogText
     public static string? Clean(string? text, int max)
     {
         var line = new StringBuilder();
-        var says = false;
         foreach (var rune in (text ?? "").EnumerateRunes())
         {
             // the Hangul fillers are letters to Unicode and show as nothing
             if (rune.Value is 0x115F or 0x1160 or 0x3164 or 0xFFA0 || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or
                 UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
-            says |= Rune.IsLetterOrDigit(rune);
             line.Append(rune);
         }
 
         var clean = line.ToString().Trim();
-        if (!says) return null;
-        if (clean.Length <= max) return clean;
-        var end = StringInfo.ParseCombiningCharacters(clean).LastOrDefault(start => start <= max);
-        return end == 0 ? null : clean[..end];
+        if (clean.Length > max) clean = clean[..StringInfo.ParseCombiningCharacters(clean).LastOrDefault(start => start <= max)];
+        // after the cut: what is kept is what has to say something
+        return clean.EnumerateRunes().Any(Rune.IsLetterOrDigit) ? clean : null;
     }
 }

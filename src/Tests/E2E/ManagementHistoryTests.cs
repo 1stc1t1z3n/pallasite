@@ -14,10 +14,22 @@ namespace E2E;
 /// <summary>S2-63: the item and yang movements and the guild's money moves, read through the management API</summary>
 public sealed partial class ManagementApiTests
 {
-    private const string Ask = "staff=Ana&reason=theft%20report";
+    private static Dictionary<string, object> Asked(params (string Key, object Value)[] more)
+    {
+        var body = new Dictionary<string, object> { ["staff"] = "Ana", ["reason"] = "theft report" };
+        foreach (var (key, value) in more) body[key] = value;
+        return body;
+    }
 
-    private static async Task<JsonElement[]> RowsAsync(HttpClient http, string path, CancellationToken ct) =>
-        [.. (await http.GetFromJsonAsync<JsonElement>("/management/v1" + path, ct)).EnumerateArray()];
+    private static Task<HttpResponseMessage> AskAsync(HttpClient http, string route, object body, CancellationToken ct) =>
+        http.PostAsJsonAsync("/management/v1" + route, body, ct);
+
+    private static async Task<JsonElement[]> RowsAsync(HttpClient http, string route, CancellationToken ct, object? body = null)
+    {
+        using var response = await AskAsync(http, route, body ?? Asked(), ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, route);
+        return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).EnumerateArray()];
+    }
 
     private static long[] Ids(IEnumerable<JsonElement> rows) => [.. rows.Select(r => r.GetProperty("id").GetInt64())];
 
@@ -45,27 +57,32 @@ public sealed partial class ManagementApiTests
 
         foreach (var route in routes)
         {
-            var url = $"/management/v1{route}?{Ask}";
-            (await none.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, route);
-            (await site.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden, route);
-            (await command.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden, route);
-            (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.OK, route);
-            foreach (var bad in new[] { "", "?staff=Ana", "?reason=x", $"?{Ask}&max=many", $"?{Ask}&before-id=x", $"?{Ask}&from=yesterday" })
-                (await read.GetAsync("/management/v1" + route + bad, ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest, route + bad);
+            (await AskAsync(none, route, Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, route);
+            (await AskAsync(site, route, Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden, route);
+            (await AskAsync(command, route, Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden, route);
+            (await AskAsync(read, route, Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.OK, route);
+            object[] bad =
+            [
+                new { }, new { staff = "Ana" }, new { reason = "x" }, Asked(("max", "many")), Asked(("beforeId", "x")), Asked(("from", "yesterday")),
+                Asked(("before-id", 1)), // a name that is not one of the body's
+            ];
+            foreach (var body in bad)
+                (await AskAsync(read, route, body, ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest, route + JsonSerializer.Serialize(body));
+            (await read.GetAsync($"/management/v1{route}?staff=Ana&reason=x", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound, "nothing is asked in the address");
         }
 
-        var line = (await RowsAsync(read, $"/items/{given.Id}/movements?{Ask}", ct)).Should().ContainSingle().Subject;
+        var line = (await RowsAsync(read, $"/items/{given.Id}/movements", ct)).Should().ContainSingle().Subject;
         line.GetProperty("toPlayerId").GetUInt32().Should().Be(character.Id);
         line.GetProperty("vnum").GetUInt32().Should().Be(TestServer.Sword);
         line.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["id", "atUtc", "reason", "operationId", "itemId", "vnum", "previousVnum",
             "count", "events", "fromPlayerId", "toPlayerId", "relatedItemId"], "ids and numbers, no name, address or key");
-        Ids(await RowsAsync(read, $"/accounts/{account}/item-movements?{Ask}", ct)).Should().Contain(line.GetProperty("id").GetInt64());
-        (await RowsAsync(read, $"/items/{Guid.Empty}/movements?{Ask}", ct)).Should().BeEmpty("the totals of everybody are not an item");
-        (await RowsAsync(read, $"/characters/{WriteBehindQueue.StorageOwner}/item-movements?{Ask}", ct)).Should().BeEmpty("the storage is not a character");
+        Ids(await RowsAsync(read, $"/accounts/{account}/item-movements", ct)).Should().Contain(line.GetProperty("id").GetInt64());
+        (await RowsAsync(read, $"/items/{Guid.Empty}/movements", ct)).Should().BeEmpty("the totals of everybody are not an item");
+        (await RowsAsync(read, $"/characters/{WriteBehindQueue.StorageOwner}/item-movements", ct)).Should().BeEmpty("the storage is not a character");
         server.Logs.Should().Contain(l => l.Contains("item movements of account", StringComparison.Ordinal) && l.Contains("max 100)", StringComparison.Ordinal) &&
                                           l.Contains("by Ana: theft report", StringComparison.Ordinal));
-        foreach (var nothing in new[] { "%E3%85%A4%E3%85%A4", "%E2%80%8B", "..." }) // Hangul fillers, a zero width space, only dots
-            (await read.GetAsync($"/management/v1/items/{given.Id}/movements?staff=Ana&reason={nothing}", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest, nothing);
+        foreach (var nothing in new[] { "\u3164\u3164", "\u200B", "..." }) // Hangul fillers, a zero width space, only dots
+            (await AskAsync(read, $"/items/{given.Id}/movements", new { staff = "Ana", reason = nothing }, ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest, nothing);
     }
 
     [Fact]
@@ -75,16 +92,45 @@ public sealed partial class ManagementApiTests
         var (server, port) = await StartAsync(extra: new() { ["Management:HistoryReads:AtOnce"] = "1", ["Management:HistoryReads:PerHour"] = "2" });
         await using var _ = server;
         using var read = Client(port, Read);
-        var url = $"/management/v1/guilds/1/money-moves?{Ask}";
+        const string route = "/guilds/1/money-moves";
         var slots = server.Services.GetServices<Pallasite.Management.IManagementModule>().OfType<Pallasite.Game.GameManagementModule>().Single().HistorySlots;
 
         await slots.WaitAsync(ct); // a read that is still running
-        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "the one place is taken");
+        var refused = await AskAsync(read, route, Asked(), ct); // the first of the hour: it counts, then finds no place
+        refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "the one place is taken");
+        refused.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(2));
         slots.Release();
-        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "two an hour here");
+        (await AskAsync(read, route, Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        refused = await AskAsync(read, route, Asked(), ct);
+        refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "two an hour here, the refused one among them");
+        refused.Headers.RetryAfter!.Delta.Should().BePositive().And.BeLessThanOrEqualTo(TimeSpan.FromHours(1));
         server.Logs.Should().Contain(l => l.Contains("history reads of an hour", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task HistoryReads_AreRefused_WhenTheyCannotBeCountedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, port) = await StartAsync();
+        await using var _ = server;
+        using var read = Client(port, Read);
+        var shared = server.Services.GetRequiredService<Pallasite.API.ICacheManager>().Shared;
+        // what stands where the count is cannot be counted: of this hour and of the next, in case it turns
+        foreach (var at in new[] { DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1) })
+            await shared.SetAsync(Pallasite.Core.Networking.CountWindow.Key("staff-history", TimeSpan.FromHours(1), at), "not a number");
+
+        (await AskAsync(read, "/guilds/1/money-moves", Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
+    public async Task HistoryReads_AreRefused_WhenTheirLineWouldNotBeWrittenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, port) = await StartAsync(extra: new() { ["Logging:LogLevel:Pallasite.Game.Management"] = "Warning" });
+        await using var _ = server;
+        using var read = Client(port, Read);
+
+        (await AskAsync(read, "/guilds/1/money-moves", Asked(), ct)).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
     [Fact]
@@ -112,14 +158,16 @@ public sealed partial class ManagementApiTests
         async Task<List<string>> AllAsync(string path, int size)
         {
             var seen = new List<string>();
-            var cursor = "";
+            object? before = null;
             for (var page = 0; page < 10; page++)
             {
-                var rows = await RowsAsync(read, $"{path}?{Ask}&max={size}{cursor}", ct);
+                var body = Asked(("max", size));
+                if (before is not null) body["beforeId"] = before;
+                var rows = await RowsAsync(read, path, ct, body);
                 if (rows.Length == 0) break;
                 rows.Length.Should().BeLessThanOrEqualTo(size);
                 seen.AddRange(rows.Select(r => r.GetProperty("id").ToString()));
-                cursor = $"&before-id={rows[^1].GetProperty("id")}";
+                before = rows[^1].GetProperty("id");
             }
 
             return seen;
@@ -131,10 +179,10 @@ public sealed partial class ManagementApiTests
         guild.Should().BeEquivalentTo(guildMoves.Select(m => m.Id.ToString())).And.OnlyHaveUniqueItems().And.HaveCount(5);
         guild.Select(id => guildMoves.Single(m => m.Id.ToString() == id).At).Should().BeInDescendingOrder("newest first");
         // a cursor that is somebody else's line gives only the asked character's lines
-        Ids(await RowsAsync(read, $"/characters/{other}/item-movements?{Ask}&before-id=1005", ct)).Should().Equal(1004, 1003);
-        var period = $"from={Uri.EscapeDataString(day.AddDays(1).ToString("O"))}&to={Uri.EscapeDataString(day.AddDays(3).ToString("O"))}";
-        Ids(await RowsAsync(read, $"/characters/{me}/item-movements?{Ask}&{period}", ct)).Should().Equal(1002, 1004, 1003);
-        Ids(await RowsAsync(read, $"/characters/{me}/item-movements?{Ask}&before-id=999999", ct)).Should().BeEmpty("a line that is not there has nothing older");
-        (await RowsAsync(read, $"/characters/{me}/item-movements?{Ask}&max=100000", ct)).Should().HaveCount(5);
+        Ids(await RowsAsync(read, $"/characters/{other}/item-movements", ct, Asked(("beforeId", 1005)))).Should().Equal(1004, 1003);
+        var period = Asked(("from", day.AddDays(1)), ("to", day.AddDays(3)));
+        Ids(await RowsAsync(read, $"/characters/{me}/item-movements", ct, period)).Should().Equal(1002, 1004, 1003);
+        Ids(await RowsAsync(read, $"/characters/{me}/item-movements", ct, Asked(("beforeId", 999999)))).Should().BeEmpty("a line that is not there has nothing older");
+        (await RowsAsync(read, $"/characters/{me}/item-movements", ct, Asked(("max", 100000)))).Should().HaveCount(5);
     }
 }
