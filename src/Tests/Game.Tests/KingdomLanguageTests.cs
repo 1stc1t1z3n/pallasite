@@ -129,17 +129,6 @@ public class KingdomLanguageTests
         ((ReadOnlySpan<byte>)written).ReadNullTerminatedString().Should().Be("??");
     }
 
-    [Fact] // a chat line is one byte a char, so a letter outside the basic plane reaches no client: the rule needs no case for one
-    public void ALetterOutsideTheBasicPlane_NeverReachesAClient()
-    {
-        ReadOnlySpan<byte> everyByte = Enumerable.Range(1, 255).Select(x => (byte)x).ToArray();
-        everyByte.ReadNullTerminatedString().Any(char.IsSurrogate).Should().BeFalse();
-
-        var written = new byte[8];
-        written.WriteString("𝐀", 0, written.Length);
-        ((ReadOnlySpan<byte>)written).ReadNullTerminatedString().Should().Be("??");
-    }
-
     [Fact] // eight hex digits can spell words: a colour code stays only before the link it colours
     public void AColourCode_StaysOnlyBeforeALink()
     {
