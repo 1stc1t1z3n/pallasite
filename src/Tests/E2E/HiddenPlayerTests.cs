@@ -94,6 +94,42 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
             "the line is read, without his vid");
     }
 
+    /// <summary>The flash of a level and the glow of a potion: his party mate gets them, a stranger beside him does not</summary>
+    [Fact]
+    public async Task ALevelAndAPotion_WhileHidden_AreShownOnlyToWhoMaySeeHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("flash", ct);
+        var (mate, _) = await server.EnterGameAsync("hflashc", "HflashC", ct);
+        await using var _m = mate;
+        var mateVid = server.Player("HflashC").Vid;
+        await s.A.WaitForAsync<SpawnCharacter>(c => c.Vid == mateVid, Timeout, ct);
+        await s.A.SendAsync(new PartyInviteRequest { Vid = mateVid }, ct);
+        await mate.WaitForAsync<PartyInvite>(p => p.LeaderVid == s.PlayerA.Vid, Timeout, ct);
+        await mate.SendAsync(new PartyInviteAnswer { LeaderVid = s.PlayerA.Vid, Accept = 1 }, ct);
+        await s.A.WaitForAsync<PartyLink>(p => p.Pid == server.Player("HflashC").Player.Id, Timeout, ct);
+        await server.GiveItemAsync(s.PlayerA, TestServer.QuickPotion);
+        var potion = await s.A.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuickPotion, Timeout, ct);
+        var mark = await HiddenFromAsync(s, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            s.PlayerA.AddPoint(EPoint.EXPERIENCE, (int)(s.PlayerA.GetPoint(EPoint.NEEDED_EXPERIENCE) - s.PlayerA.GetPoint(EPoint.EXPERIENCE)));
+            s.PlayerA.Health = 1;
+        });
+        await s.A.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
+
+        foreach (var sees in new[] { s.A, mate })
+        {
+            await sees.WaitForAsync<CharacterPointChange>(p => p.Vid == s.PlayerA.Vid && p.Type == (byte)EPoint.LEVEL, Timeout, ct);
+            await sees.WaitForAsync<SpecialEffect>(e => e.Vid == s.PlayerA.Vid, Timeout, ct);
+        }
+
+        s.PlayerA.Hidden.Should().BeTrue();
+        await s.B.SyncAsync(ct);
+        Naming(s.B, mark, s.PlayerA.Vid).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task APartyMate_KeepsHim_AndGetsHisWalkAsync()
     {

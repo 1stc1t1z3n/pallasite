@@ -164,7 +164,8 @@ internal class CommandManager : ICommandManager, ILoadable
         var args = SplitArgs(chatline.TrimStart('/')); // the same reading as the one that runs it
         var name = args.Length > 0 ? args[0] : "";
         if (name.Equals("help", StringComparison.InvariantCultureIgnoreCase)) return null;
-        return _commandHandlers.TryGetValue(name, out var found) && !found.BypassPerm ? null : name;
+        if (!_commandHandlers.TryGetValue(name, out var found)) return name;
+        return found.BypassPerm ? found.Command : null; // the name as it is registered, not as it was typed
     }
 
     public async Task HandleAsync(IGameConnection connection, string chatline)
