@@ -92,4 +92,21 @@ public partial class ItemDropPersistenceTests
         (await RowsAsync()).Should().BeEmpty();
         (await SavedQuestsAsync()).Should().ContainSingle().Which.State.Should().Be("hunt");
     }
+
+    /// <summary>The item lies on the table of a trade: it begins nothing, and it is still what he offered</summary>
+    [Fact]
+    public async Task AnItemOnTheTableOfATrade_BeginsNoQuestAsync()
+    {
+        await GetReadyToTradeAsync();
+        var (_, state) = NewScriptQuest(_player, new QuestStateData(REWARD_ID, "", []), text: BeginsWithAnItem.ReplaceLineEndings("\n").Replace("letter_of_old = 1", $"letter_of_old = {WEAPON_A}", StringComparison.Ordinal));
+        var letter = await HoldAsync(_player, WEAPON_A);
+        await StartTradeAsync();
+        await OfferAsync(_player, letter, 0);
+
+        await ((ScriptQuest)_player.Quests[REWARD_ID]).UseAsync(letter);
+
+        state.Name.Should().BeEmpty();
+        _player.Trade!.Holds(_player, letter).Should().BeTrue();
+        _player.Inventory.Items.Should().Contain(letter);
+    }
 }

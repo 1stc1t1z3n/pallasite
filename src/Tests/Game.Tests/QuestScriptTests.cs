@@ -312,12 +312,12 @@ public sealed class QuestScriptTests
     }
 
     [Fact]
-    public void AFile_Has48Hunts_AndNotOneMore()
+    public void AFile_Has64Hunts_AndNotOneMore()
     {
         string Many(int count) => Hunts[..Hunts.IndexOf("hunt 7", StringComparison.Ordinal)] + string.Join("\n", Enumerable.Range(1, count).Select(n => $"hunt {n}: kill 1 boar or 1 alpha {{\n    yang {n}\n}}\n"));
 
-        Compile(Many(48)).Faults.Should().BeEmpty();
-        Compile(Many(49)).Faults.Should().ContainSingle().Which.Should().EndWith("a quest has 48 hunts at most. Put the others in a second quest, with 'after hunt' in its 'start'.");
+        Compile(Many(64)).Faults.Should().BeEmpty();
+        Compile(Many(65)).Faults.Should().ContainSingle().Which.Should().EndWith("a quest has 64 hunts at most. Put the others in a second quest, with 'after hunt' in its 'start'.");
     }
 
     /// <summary>The words of a round: the monsters of the level, a number of the server, a notice, a part of the experience</summary>
@@ -1131,7 +1131,7 @@ public sealed class QuestScriptTests
     public void TheExamplesOfThePageForWriters_AreRightAndInForm()
     {
         var all = Documented();
-        all.Should().HaveCount(7);
+        all.Should().HaveCount(8);
         foreach (var (name, script) in all)
         {
             Compile(script, name).Faults.Should().BeEmpty(name);

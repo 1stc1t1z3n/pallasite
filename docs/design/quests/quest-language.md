@@ -166,7 +166,7 @@ at the next login if the server stopped before the quest moved on.
 
 `hunt 7: kill 10 boar or 5 wolf { yang 100 }` stands in the place of steps. A row of them is one quest, so one row of the saved state and one hunt at a time, which gives the order for
 nothing. Each kind he may choose is a step with one goal (`hunt_7_boar`), so his choice is the step he is saved in. The payment is a `finish` that goes back to the start, and in the same
-write it saves the level of the hunt (`paid_level`). The next one is the first hunt above it. 48 in a file, as there are 48 steps. The hunts have no events: what needs one is a quest
+write it saves the level of the hunt (`paid_level`). The next one is the first hunt above it. 64 in a file, as there are 64 steps. The hunts have no events: what needs one is a quest
 of its own.
 
 ### 3.6 What an event does
@@ -331,9 +331,9 @@ No shipped quest names a period, because no period is configured by default and 
 **What it takes.** The start and the end of each period are read once, at the start of the server. A kill looks its period up by name (one read of a dictionary) and compares two numbers with the clock, only for a drop that has `during`, of a monster it falls from, for who is in its step. It allocates nothing. One time more is saved
 (`round_at`), and only by `each time`. In `--play-quest` a period is on until `period feast over`; `period feast on` begins the next one, so a second year can be tried. `--all-ways` goes through all of it: the period, its end, the end of the days of grace and the next period.
 
-### 3.11 Proposal: missions from a book
+### 3.11 Missions from a book
 
-**Built so far:** `alone` for who did most of the damage, and `on use` as a start with its limits, for a quest with ordinary steps. **Not built:** `hunts`, `pick`, `or` between amounts, the prize drawn at the use, giving up. A mission book is an item that a monster drops. Whoever uses it gets one hunt, drawn from the list of that book; the book is gone, and at the end he is paid. A public page of the classic game describes them
+A mission book is an item that a monster drops. Whoever uses it gets one hunt, drawn from the list of that book; the book is gone, and at the end he is paid. A public page of the classic game describes them
 ([German wiki](https://de-wiki.metin2.gameforge.com/index.php/Missionsb%C3%BCcherquests), its state of November 2009): right-click, one mission at random, and a prize of experience, yang or an item. What it does not say is our choice: equal chances, no limit a
 day, one mission at a time over all the books, a kill counts for who did most of the damage, and giving up loses the book.
 
@@ -405,7 +405,7 @@ hunts normal alone {
 }
 ```
 
-**The words.** One is new, `hunts`. `on use` and `pick` were on this page already, and `pick` is not built; the rest is `or` and `and` in new places.
+**The words.** One is new, `hunts`. `on use` and `pick` were on this page already; the rest is `or` and `and` in new places.
 
 | Word | Meaning |
 |---|---|
@@ -426,9 +426,9 @@ done now (a trade is open, he is dead) nothing changes and he keeps the book. A 
 
 **The prize is drawn when the book is used, and saved.** One number (`roll`) is saved in the write that begins the hunt, and all that the prize draws is worked out of it. So a prize that cannot be paid now is the same prize later:
 
-- **A full bag**, or more yang than he may hold: nothing is paid and nothing is lost. The hunt stays, done, he reads the server's line for a full bag, and a click on it in the quest page, or his next login, pays it. All of it or nothing: no experience first and the item later.
+- **A full bag**, or more yang than he may hold: nothing is paid and nothing is lost. The hunt stays, done, he reads that the prize waits for him, with the same words for both reasons, and a click on it in the quest page, or his next login, pays it. All of it or nothing: no experience first and the item later.
 - Coming back with a full bag, a logout or a crash draws nothing again, and there is no better moment to finish.
-- He does not see the prize before: no page shows it. While it waits he reads that there is no room, not for what.
+- He does not see the prize before: no page shows it. While it waits he reads that he cannot take it now, not what it is.
 - The hunts of the levels (3.5.1) keep their own rule, where each try draws again.
 
 **Limits, with no limit a day.**
@@ -442,12 +442,12 @@ done now (a trade is open, he is dead) nothing changes and he keeps the book. A 
 **What the check says** besides: a name in `on use` without a `hunts` of it, or the other way round; `pick` of as many parts as there are, or more; `pick` outside such a `finish`; two items of one script, or of two, that begin a quest with the same item; an item that has a use of its own
 (a warning, as today).
 
-**An edited script.** The hunt is saved by its monsters (`hunt_easy_grey_wolf`), not by its place in the list, so lines may be added and moved. Whoever is in a hunt that is taken out is free of it, and his book is lost: leave the line in, or tell the players. Other numbers in
+**An edited script.** The hunt is saved by its monsters (`hunt_easy_grey_wolf`), not by its place in the list, so lines may be added and moved. Whoever is in a hunt that is taken out is free of it, and his book is lost: leave the line in, or tell the players. Another line in a `pick`, or another `or`, changes what a saved number draws. Other numbers in
 a prize hold for the hunts that are running too.
 
-**Costs.** No packet, table or option is new. Three numbers more are saved for each player who has a hunt. Each line is one of the 48 steps of a script. The page above lists 55 hunts for the four books, so a realm that has them all needs that number raised to 64. Who did most of the damage costs nothing more (3.5).
+**Costs.** No packet, table or option is new. Three numbers more are saved for each player who has a hunt. Each line is one of the steps of a script, 64 at most. That number is looked at only when the script is read, so it was raised from 48 to have room for the 55 hunts that the page above lists for the four books. Who did most of the damage costs nothing more (3.5).
 
-**Tests to write.** Each hunt and each pair of parts comes as often as it should, over a fixed row of draws; the average of `--describe-quests` against that row; the book and the hunt in one write, with a stop between any two of its parts; two uses in one tick; a book in an open trade; the second book kept; giving up and
+**What the tests hold.** Each hunt and each pair of parts comes as often as it should, over a fixed row of draws; the average of `--describe-quests` against that row; the book and the hunt in one write, two uses in one tick; a book in an open trade; the second book kept; giving up and
 the next book at once; closing the window goes on; a last kill with a full bag, then a logout, room and a click: the same prize, once; most of the damage against the last blow, with and without a party, and at a stone; a shop that sells the book. E2E: a bot finds a book, uses it, hunts, is paid, and uses the next.
 
 ## 4. Safety
@@ -461,7 +461,7 @@ the next book at once; closing the window goes on; a last kill with a full bag, 
 | The longest way through one event, questions, pieces, `go ... and talk` and the `on done` it leads to included, counted when compiled | 200 actions, or the file is refused |
 | The same count while it runs, from one answer of the player to the next, as a fuse | 200: the event ends and what it had not saved is dropped, one line in the log names the quest and the line; a payment is never cut in two |
 | Steps entered in one event (`go`, then `on done`, then `go` ...) | 4, and the count above assumes all of them |
-| File, steps, goals in a step, events in a step, blocks inside blocks | 64 KB, 48, 6, 12, 8 |
+| File, steps, goals in a step, events in a step, blocks inside blocks | 64 KB, 64, 6, 12, 8 |
 | Words of one line, and of the whole script, with what the pieces are given filled in (counted before it is copied) | 400, 200 000 |
 
 **The hot path.** Monsters asked for are compiled to one table: a kill first asks one bit (does any quest of his listen to kills), then the table. A kill that no quest asks for allocates nothing, and neither does an event that
@@ -968,7 +968,7 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | 10* | `ride` and `hunt` goals in the saddle, `on dismount`, `on placed`, `on logout`. The horse's training moves | L | Its E2E tests, unchanged |
 | 11* | The Biologist moves; `BiologistQuest`, `BiologistFile` and `biologist.json` go | L | Its E2E tests, unchanged; every state a player can be saved in plays on, bonuses included |
 | 12* | **Built** (3.10): `period`, `during`, `each time`, `drop ... during`, `is on` | M | The tests that 3.10 names |
-| 13* | (3.11) `on use` as a start and `alone` for who did most of the damage: **built**. `hunts`, `pick`, `or` between amounts, giving up: **proposed** | M | The tests that 3.11 names |
+| 13* | (3.11) `on use` as a start, `alone` for who did most of the damage, `hunts`, `pick`, `or` between amounts, giving up: **built** | M | The tests that 3.11 names |
 
 ## 11. Every quest moves
 
