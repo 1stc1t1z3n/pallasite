@@ -307,6 +307,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
     internal string[] MoreMaps { get; init; } = [];
+
+    /// <summary>A data folder with no <c>mob_proto</c></summary>
+    internal bool NoMonsters { get; init; }
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
     internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
 
@@ -403,7 +406,7 @@ public sealed class TestServer : IAsyncLifetime
             !SkillRows.Any(row => row.Split('\t')[0] == line.Split('\t')[0])).Select(line => line + "\n").Concat(SkillRows.Select(row => row + "\n")));
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), skillTable);
         if (SkillMotions.Length > 0) await File.WriteAllTextAsync(Path.Combine(_dataDir, "skill_motions.csv"), SkillMotions);
-        foreach (var proto in new[] { "item_proto", "mob_proto" })
+        foreach (var proto in NoMonsters ? ["item_proto"] : new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(_dataDir, proto));
         }

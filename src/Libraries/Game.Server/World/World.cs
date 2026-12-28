@@ -9,6 +9,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
@@ -217,15 +218,18 @@ public partial class World : IWorld
         _serviceProvider.GetService<DungeonManager>()?.Validate(this);
     }
 
+    /// <summary>The groups and collections that had nobody known and were left out: said once already, so the maps say nothing of them</summary>
+    internal HashSet<(ESpawnPointType Type, uint Id)> LeftOut { get; } = [];
+
     /// <summary>
     /// A number of group.txt that the monsters' table does not have is said once and left out for good: the rest of its group stands, led by the
     /// first known member when the leader is the unknown one. A group with nobody known is left out, of its collections too
     /// </summary>
     private void LeaveOutUnknownMonsters()
     {
-        if (_serviceProvider.GetService<IMonsterManager>() is not { } monsters) return;
+        // an empty table leaves nothing out: the first map with a spawn line stops the start
+        if (_serviceProvider.GetService<IMonsterManager>() is not { } monsters || monsters.GetMonsters() is { IsDefault: false, IsEmpty: true }) return;
         bool Known(uint id) => monsters.GetMonster(id) is not null;
-        var empty = new HashSet<uint>();
         foreach (var group in _groups.Values.ToArray())
         {
             var unknown = group.Members.Select(m => m.Id).Prepend(group.Leader).Where(id => !Known(id)).Distinct().ToArray();
@@ -238,7 +242,7 @@ public partial class World : IWorld
                 if (members.IsEmpty)
                 {
                     _groups.Remove(group.Id);
-                    empty.Add(group.Id);
+                    LeftOut.Add((ESpawnPointType.GROUP, group.Id));
                     continue;
                 }
 
@@ -248,11 +252,15 @@ public partial class World : IWorld
             _groups[group.Id] = new SpawnGroup { Id = group.Id, Name = group.Name, Leader = leader, Members = members };
         }
 
-        if (empty.Count == 0) return;
+        if (LeftOut.Count == 0) return;
         foreach (var collection in _groupCollections.Values.ToArray())
         {
-            var groups = collection.Groups.RemoveAll(g => empty.Contains(g.Id));
-            if (groups.IsEmpty) _groupCollections.Remove(collection.Id); // a pick among none would throw
+            var groups = collection.Groups.RemoveAll(g => LeftOut.Contains((ESpawnPointType.GROUP, g.Id)));
+            if (groups.IsEmpty)
+            {
+                _groupCollections.Remove(collection.Id); // a pick among none would throw
+                LeftOut.Add((ESpawnPointType.GROUP_COLLECTION, collection.Id));
+            }
             else _groupCollections[collection.Id] = new SpawnGroupCollection { Id = collection.Id, Name = collection.Name, Groups = groups };
         }
     }

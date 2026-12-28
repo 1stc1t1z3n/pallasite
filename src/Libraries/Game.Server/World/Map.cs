@@ -407,7 +407,7 @@ public class Map : IMap, IMovementTerrain
 
         _attributes = await loadAttributesTask;
         _spawnPoints.AddRange(await loadSpawnPointsTask);
-        LeaveOutUnknownMonsters();
+        LeaveOutUnknownSpawns();
         CheckTownPoints();
 
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
@@ -417,14 +417,38 @@ public class Map : IMap, IMovementTerrain
         Populate();
     }
 
-    /// <summary>A spawn line of a number that the monsters' table does not have is said once and left out for good (copies take what is left)</summary>
-    private void LeaveOutUnknownMonsters()
+    /// <summary>
+    /// A spawn line of a monster, group or collection number that does not exist is said once and left out for good (copies take what is left).
+    /// With no monsters' table at all the start stops instead: leaving every line out would start a server with no monsters
+    /// </summary>
+    private void LeaveOutUnknownSpawns()
     {
+        if (_spawnPoints.Count > 0 && _monsterManager.GetMonsters() is { IsDefault: false, IsEmpty: true })
+            throw new FatalLoadException($"Map {Name} has spawn lines, and the monsters' table (mob_proto) is empty or missing");
+
         var unknown = _spawnPoints.Where(p => p.Type == ESpawnPointType.MONSTER).Select(p => p.Monster).Distinct()
             .Where(id => _monsterManager.GetMonster(id) is null).ToHashSet();
-        if (unknown.Count == 0) return;
-        var lines = _spawnPoints.RemoveAll(p => p.Type == ESpawnPointType.MONSTER && unknown.Contains(p.Monster));
-        _logger.LogWarning("Map {Map}: {Numbers} of its spawn files is not in the monsters' table: {Lines} lines left out", Name, string.Join(", ", unknown), lines);
+        if (unknown.Count > 0)
+        {
+            var lines = _spawnPoints.RemoveAll(p => p.Type == ESpawnPointType.MONSTER && unknown.Contains(p.Monster));
+            _logger.LogWarning("Map {Map}: {Numbers} of its spawn files is not in the monsters' table: {Lines} lines left out", Name, string.Join(", ", unknown), lines);
+        }
+
+        bool Missing(SpawnPoint p) => p.Type switch
+        {
+            ESpawnPointType.GROUP => _world.GetGroup(p.Monster) is null,
+            ESpawnPointType.GROUP_COLLECTION => _world.GetGroupCollection(p.Monster) is null,
+            _ => false,
+        };
+        var leftOut = (_world as World)?.LeftOut;
+        foreach (var wrong in _spawnPoints.Where(Missing).GroupBy(p => (p.Type, p.Monster)))
+        {
+            if (leftOut?.Contains(wrong.Key) == true) continue; // group.txt was told of it already
+            _logger.LogWarning("Map {Map}: {Kind} {Number} of its spawn files does not exist: {Lines} lines left out", Name,
+                wrong.Key.Type == ESpawnPointType.GROUP ? "group" : "group collection", wrong.Key.Monster, wrong.Count());
+        }
+
+        _spawnPoints.RemoveAll(Missing);
     }
 
     /// <summary>
