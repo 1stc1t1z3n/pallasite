@@ -94,6 +94,11 @@ jobs:
           read -ra names <<<"$cases"
           dotnet Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe find "${names[@]}"
 
+      # a benchmark with a set-up for some of its cases only: it throws when a case gets both (only prepared, what it takes is not looked at)
+      - name: The benchmark sets each case up once
+        working-directory: src
+        run: dotnet Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe plan "$RUNNER_TEMP/plan.txt" QuestDropKill.Look
+
       # every test project of the solution except Game.Tests and E2E, each on its own, and the job fails if any one did
       - name: Test
         working-directory: src
