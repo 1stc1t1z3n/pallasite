@@ -191,6 +191,9 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             case PlayerEntity.BoxResult.TooMuchYang:
                 player.SendText(Texts.Boxes.TooMuchYang);
                 break;
+            case PlayerEntity.BoxResult.Unavailable:
+                player.SayWhy(player.WhyNoBox);
+                break;
         }
     }
 

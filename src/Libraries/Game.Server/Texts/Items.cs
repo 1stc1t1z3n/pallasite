@@ -39,6 +39,30 @@ public static partial class Texts
             "Tira primeiro o traje da arma.",
             "Take off the weapon costume first.");
 
+        public static readonly Text OtherClass = new("items.other-class",
+            "Este item não é para a tua classe.",
+            "This item is not for your class.");
+
+        public static readonly Text OtherSex = new("items.other-sex",
+            "Este item não é para o teu sexo.",
+            "This item is not for your sex.");
+
+        public static readonly Text LevelTooLow = new("items.level-too-low",
+            "O teu nível é baixo demais para este item.",
+            "Your level is too low for this item.");
+
+        public static readonly Text StatsTooLow = new("items.stats-too-low",
+            "Os teus atributos são baixos demais para este item.",
+            "Your stats are too low for this item.");
+
+        public static readonly Text PlaceTaken = new("items.place-taken",
+            "Já tens um item equipado nesse lugar.",
+            "You are already wearing an item there.");
+
+        public static readonly Text NoRoomThere = new("items.no-room-there",
+            "O item não cabe nesse lugar.",
+            "The item does not fit there.");
+
         public static readonly Text UnequipInventoryFull = new("items.unequip-inventory-full",
             "Não podes tirar o item: o inventário está cheio.",
             "You cannot take the item off: your inventory is full.");

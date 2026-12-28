@@ -122,7 +122,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
         if (player is PlayerEntity timed && timed.IsHeld(item))
         {
-            return; // expired (F2-05) or in the sash window (F2-04)
+            timed.SayWhyHeld(item); // expired (F2-05) or in the sash window (F2-04)
+            return;
         }
 
         // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's
@@ -197,7 +198,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
                 if (item2 is not null)
                 {
-                    if (player is PlayerEntity worn && worn.IsHeld(item2)) return; // the one that would come out is ended or busy: it stays, as for every way out of a cell
+                    if (player is PlayerEntity worn && worn.IsHeld(item2))
+                    {
+                        worn.SayWhyHeld(item2); // the one that would come out is ended or busy: it stays, as for every way out of a cell
+                        return;
+                    }
+
                     // Both writes in one unit: the database never has the two items in one slot, and a refusal
                     // puts both back where they were
                     var (from, from2) = (item.Position, item2.Position);
@@ -446,6 +452,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 case PlayerEntity.BoxResult.TooMuchYang:
                     player.SendText(Texts.Boxes.TooMuchYang);
                     break;
+                case PlayerEntity.BoxResult.Unavailable:
+                    opener.SayWhy(opener.WhyNoBox);
+                    break;
             }
         }
         else if (_marriage.WeddingRing != 0 && itemProto.Id == _marriage.WeddingRing && player is PlayerEntity ringed)
@@ -505,7 +514,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (player is PlayerEntity idle && !StaysSilent(itemProto) && !(itemProto.IsType(EItemType.USE) && UseOnAnItem.Contains(itemProto.Subtype)))
         {
             // what no rule above takes: said, and not used up
-            idle.SendText(NothingYet(itemProto) ? Texts.Items.NoEffectYet : Texts.Items.NoUseAlone);
+            if (itemProto.WearFlags != 0 && idle.WhyNotWear(itemProto) is { } lacks) idle.SayWhy(lacks); // a piece he may not wear
+            else idle.SendText(NothingYet(itemProto) ? Texts.Items.NoEffectYet : Texts.Items.NoUseAlone);
         }
     }
 

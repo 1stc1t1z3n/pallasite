@@ -27,7 +27,8 @@ public class ItemDestroyHandler : IGamePacketHandler<ItemDestroy>
 
         if (player is PlayerEntity worn && !worn.CanUnequip(item))
         {
-            return; // the weapon stays on under a weapon costume (F2-05)
+            worn.SayWhy(worn.WhyNotTakeOff(item)); // the weapon stays on under a weapon costume (F2-05)
+            return;
         }
 
         // The row first: if the database refuses (dead letter), the item never left the inventory or the client

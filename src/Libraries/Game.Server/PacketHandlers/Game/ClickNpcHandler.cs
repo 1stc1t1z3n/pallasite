@@ -37,7 +37,7 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
         }
 
         var entity = PlayerEntity.Known(player.Map?.GetEntity(ctx.Packet.Vid), player);
-        if (entity is null || player is PlayerEntity { Trade: not null }) // a player in a trade talks to nobody
+        if (entity is null || player is PlayerEntity { Trade: not null } && entity is not PlayerEntity { OwnShop: not null }) // a player in a trade talks to nobody (a shop says why)
         {
             return Task.CompletedTask; // stale or unknown VID (e.g. the NPC just despawned): ignore, like the original
         }
@@ -67,7 +67,8 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             else if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute))
             {
                 visitor.EndQuestions(); // first: ending a dialog runs the rest of its script, which may change what is checked next
-                if (visitor.WhyNot(Activity.Visit) is null) shop.Visit(visitor);
+                if (visitor.WhyNot(Activity.Visit) is { } why) visitor.SayWhy(why.Text);
+                else shop.Visit(visitor);
             }
 
             _ = seller;

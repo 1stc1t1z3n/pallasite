@@ -115,10 +115,6 @@ public static partial class Texts
             "[Guild] A Guild não foi encontrada.",
             "[Guild] The guild was not found.");
 
-        public static readonly Text OwnerCannotLeave = new("guild.owner-cannot-leave",
-            "[Guild] O dono não pode sair da Guild: tem de a dissolver ou passar a outro membro.",
-            "[Guild] The owner cannot leave the guild: disband it or hand it over to another member first.");
-
         public static readonly Text ManagerHello = new("guild.manager.hello",
             "Sou o responsável pelas Guilds desta aldeia.\nFundar uma Guild exige nível {0} e {1} Yang.",
             "I look after the guilds of this village.\nFounding a guild takes level {0} and {1} Yang.");
