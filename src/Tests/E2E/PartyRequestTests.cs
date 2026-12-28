@@ -1,8 +1,10 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
 using Pallasite.Game;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -64,6 +66,12 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
         await leader.ChatAsync($"/party_request_accept {ps.Vid}", ct);
         await leader.SyncAsync(ct);
         await server.OnTheTickAsync(() => (pa.Party, ps.Party).Should().Be((null, null)));
+
+        // what is remembered of a no goes away with the wait
+        var requests = server.Services.GetRequiredService<PartyRequests>();
+        (await server.ReadAsync(() => requests.Refusals)).Should().BeGreaterThanOrEqualTo(2, "the no and the no answer, beside what other tests left");
+        await Task.Delay(PartyRequests.AskAgainWait, ct);
+        await TestServer.WaitUntilAsync(() => server.ReadAsync(() => requests.Refusals == 0), "all forgotten", ct);
     }
 
     [Fact]
@@ -89,6 +97,70 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
         await asker.ChatAsync($"/party_request {pl.Vid}", ct);
         await SaidAsync(asker, Texts.Party.RequestLevelGap, ct);
         leader.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Should().NotContain(m => m.Message.StartsWith("PartyRequest "));
+    }
+
+    [Fact]
+    public async Task ARequestSentBeforeHeBeganToWatch_IsNotAccepted_AndAWatcherIsAskedNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, pl) = await EnterAsync("Atento", ct);
+        await using var _ = leader;
+        var (member, pm) = await EnterAsync("Braco", ct);
+        await using var __ = member;
+        var (asker, pa) = await EnterAsync("Espreita", ct);
+        await using var ___ = asker;
+        await PartyAsync(leader, pl, member, pm, ct);
+        await asker.ChatAsync($"/party_request {pl.Vid}", ct);
+        await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+
+        await server.OnTheTickAsync(() => Watch(pa));
+        await leader.ChatAsync($"/party_request_accept {pa.Vid}", ct);
+        await leader.SyncAsync(ct);
+        await server.OnTheTickAsync(() => pa.Party.Should().BeNull());
+
+        // the leader watches: his party is over and no question reaches him
+        var (staff, ps) = await EnterAsync("Olheiro", ct);
+        await using var ____ = staff;
+        await server.OnTheTickAsync(() =>
+        {
+            ps.Groups.Add(PermGroup.OperatorGroup); // of his rank, so that the click is on somebody he sees
+            Watch(pl);
+        });
+        var before = leader.PacketLog.Count;
+        await staff.ChatAsync($"/party_request {pl.Vid}", ct);
+        await SaidAsync(staff, Texts.Party.RequestNoParty, ct, "Atento");
+        leader.PacketLog.Skip(before).Select(e => e.Packet).OfType<ChatOutcoming>().Should().NotContain(m => m.Message.StartsWith("PartyRequest "));
+    }
+
+    [Fact]
+    public async Task WhoLeavesTheGameWithARequestOpen_MayAskAgainWhenHeIsBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, pl) = await EnterAsync("Porteiro", ct);
+        await using var _ = leader;
+        var (member, pm) = await EnterAsync("Guarda", ct);
+        await using var __ = member;
+        await PartyAsync(leader, pl, member, pm, ct);
+        var (asker, pa) = await EnterAsync("Saiu", ct);
+        await using (asker)
+        {
+            await asker.ChatAsync($"/party_request {pl.Vid}", ct);
+            await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+        }
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Saiu") is null), "he left", ct);
+        var (again, back) = await EnterAsync("Saiu", ct);
+        await using var ___ = again;
+
+        await again.ChatAsync($"/party_request {pl.Vid}", ct);
+
+        await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {back.Vid}", Timeout, ct);
+    }
+
+    private static void Watch(PlayerEntity player)
+    {
+        player.Groups.Add(PermGroup.OperatorGroup);
+        player.ToggleWatching().Should().NotBeNull();
     }
 
     private async Task<(HeadlessClient Bot, PlayerEntity Player)> EnterAsync(string name, CancellationToken ct)

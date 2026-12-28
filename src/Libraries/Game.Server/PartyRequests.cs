@@ -11,7 +11,7 @@ namespace Pallasite.Game;
 /// "Ask to join the party" (<c>/party_request</c>): whoever of a party is asked, the question goes to its leader, who has ten seconds. On the tick
 /// </summary>
 // ponytail: like the parties, the requests live in this process; a leader on another one is "not available"
-public sealed class PartyRequests(IPartyManager parties, EventSystem events, TimeProvider time)
+public sealed class PartyRequests(IPartyManager parties, EventSystem events)
 {
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(10);
 
@@ -21,10 +21,13 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events, Tim
     /// <summary>Our choice: how many requests may wait for one leader at once</summary>
     public const int MaxWaiting = 3;
 
-    private sealed record Request(uint Leader);
+    private sealed record Request(uint Leader, PlayerEntity Asker);
+
+    /// <summary>The pairs that still wait before the next question</summary>
+    internal int Refusals => _said.Count;
 
     private readonly Dictionary<uint, Request> _open = []; // by who asks: one at a time
-    private readonly Dictionary<(uint Asker, uint Leader), long> _said = []; // when the answer was no, or none came
+    private readonly HashSet<(uint Asker, uint Leader)> _said = []; // the answer was no, or none came: forgotten when the wait ends
 
     /// <summary><paramref name="vid"/> is the one clicked: a leader or a member</summary>
     internal void Ask(PlayerEntity asker, uint vid)
@@ -49,7 +52,8 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events, Tim
             return;
         }
 
-        if (_open.ContainsKey(asker.Player.Id))
+        // one left open by who has since left the game or warped is dead: the vid its answer would name is gone
+        if (_open.TryGetValue(asker.Player.Id, out var open) && ReferenceEquals(open.Asker, asker))
         {
             asker.SendText(Texts.Party.RequestPending);
             return;
@@ -57,19 +61,19 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events, Tim
 
         if (Refused(leader, asker)) return;
         var pair = (asker.Player.Id, leader.Player.Id);
-        if (_said.TryGetValue(pair, out var since) && time.GetElapsedTime(since) < AskAgainWait)
+        if (_said.Contains(pair))
         {
             asker.SendText(Texts.Party.RequestWait, leader.Name);
             return;
         }
 
-        if (_open.Values.Count(x => x.Leader == leader.Player.Id) >= MaxWaiting)
+        if (_open.Values.Count(x => x.Leader == leader.Player.Id && ReferenceEquals(world.GetPlayerByPid(x.Asker.Player.Id), x.Asker)) >= MaxWaiting)
         {
             asker.SendText(Texts.Party.RequestTooMany, leader.Name);
             return;
         }
 
-        var request = new Request(leader.Player.Id);
+        var request = new Request(leader.Player.Id, asker);
         _open[asker.Player.Id] = request;
         uint askerId = asker.Player.Id, leaderId = leader.Player.Id;
         string leaderName = leader.Name;
@@ -116,11 +120,20 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events, Tim
         if (!Refused(leader, asker)) PartyRules.Admit(leader, asker, parties, world);
     }
 
-    private void No(uint asker, uint leader) => _said[(asker, leader)] = time.GetTimestamp();
+    private void No(uint asker, uint leader)
+    {
+        _said.Add((asker, leader)); // not there yet: he cannot ask while it is
+        events.EnqueueEvent(() =>
+        {
+            _said.Remove((asker, leader));
+            return TimeSpan.Zero;
+        }, AskAgainWait);
+    }
 
     /// <summary>The conditions, looked at when he asks and again at a yes; the reason is told</summary>
     private bool Refused(PlayerEntity leader, PlayerEntity asker)
     {
+        if (asker.Invisible) return true; // began to watch while the question was open; no line says why
         if (leader.RefusesFrom(asker, Friends.BlockMode.PartyRequest)) asker.SendText(Texts.Party.RequestDenied, leader.Name); // no reason given
         else if (asker.InMatch) asker.SendText(Texts.Party.RequestNotHere);
         else if (leader.CopyPlace is not null) asker.SendText(Texts.Party.RequestLeaderInDungeon);
