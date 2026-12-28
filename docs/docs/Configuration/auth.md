@@ -17,6 +17,36 @@ The game asks the auth server whether a delete code is right: `POST /internal/de
 
 This HTTP port is not for players: it listens on `localhost:5000` by default (the Docker image listens on `5000` inside its network; do not publish it). In Development, without a credential, the endpoint answers without one, but only to requests from this machine (loopback); any other address gets 401. The health endpoints (`/health`, `/alive`) exist only in Development and say `Healthy` or not, nothing more.
 
+## Words of a refused login
+
+The login failure packet (header `0x07`) carries a word of at most 8 letters. A word that says something of the account is sent
+only to whoever proved the password. The auth server answers and leaves the connection to the client; the game server sends
+the word and closes.
+
+|Word|Server|When|
+|---|---|---|
+|`WRONGPWD`|auth|wrong password, or no account of that name|
+|`BLOCK`|auth|too many failed logins (no reason given), or, after the right password, a sanction in force|
+|`NOMAIL`|auth|after the right password: the email of the account is not confirmed|
+|`DELETE`|auth|after the right password: the account waits to be deleted|
+|`ALREADY`|auth|the account is in the game and its session did not end in time, or another login took it|
+|`FULL`|auth, game|too many password checks wait, or the channel is full|
+|`VERSION`|auth|a client older than `Hosting:MinClientVersion`|
+|`BLOCK`|game|a sanction in force|
+|`RETRY`|game|the sanctions could not be read, or the session ended while the player entered: log in again|
+|`ENDING`|game|the account's old session did not end in time|
+|`NOMAP`|game|no map of this core holds the character's position (sent at the entry into the game)|
+
+A bad, used, late or foreign login token gets no word: the game server only closes.
+
+### What the classic client shows
+
+- `BLOCK` and `FULL` have texts of their own: a banned account, and too many players.
+- `NOMAIL`, `DELETE`, `RETRY` and `ENDING` are unknown to it: it shows its general "unknown reason" text with the word after
+  it, so the player and the support see the word. A client with a text for each can say it properly.
+- `NOMAP` comes during the entry into the game, where the classic client does not read this packet: the player is put back at
+  the login screen without a text, as before the word was sent. A client that reads it there can say why.
+
 ## Sanctions (suspend, ban, mute)
 
 The sanctions of accounts live in the auth database (`account_sanctions`, never deleted: lifting one fills who and when).

@@ -305,12 +305,12 @@ public sealed partial class ManagementAccountsTests : IDisposable
             PasswordHasher.NobodysHash[..7].Should().Be(hash[..7], "an unknown name and an account of the site take the same work");
         }
 
-        (await LoginAsync(server, "novato", Old, ct)).Should().Be("BLOCK"); // identifies itself, does not enter
+        (await LoginAsync(server, "novato", Old, ct)).Should().Be("NOMAIL"); // identifies itself, does not enter
         var mail = await MailAsync("novato@exemplo.pt", 1, ct);
         mail.Should().Contain("c\u00f3digo de confirma\u00e7\u00e3o"); // PT-PT, as asked
         // with only the site credential there is nothing to confirm with: a wrong code, then the right one
         (await ResultAsync(await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/email/confirm", new { code = "00000000", playerAddress = Address() }, ct), ct)).Should().Be("invalid-code");
-        (await LoginAsync(server, "novato", Old, ct)).Should().Be("BLOCK");
+        (await LoginAsync(server, "novato", Old, ct)).Should().Be("NOMAIL");
         (await ResultAsync(await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/email/confirm", new { code = Code(mail), playerAddress = Address() }, ct), ct)).Should().Be("confirmed");
         (await ResultAsync(await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/email/confirm", new { code = Code(mail), playerAddress = Address() }, ct), ct)).Should().Be("invalid-code"); // once
         (await LoginAsync(server, "novato", Old, ct)).Should().Be("OK");
@@ -575,7 +575,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
         first.GetProperty("result").GetString().Should().Be("scheduled");
         first.GetProperty("dueUtc").GetDateTime().Should().BeCloseTo(DateTime.UtcNow.AddDays(30), TimeSpan.FromMinutes(1));
         (await PostAsync("deletion", TestServer.Password)).GetProperty("dueUtc").GetDateTime().Should().Be(first.GetProperty("dueUtc").GetDateTime());
-        (await LoginAsync(server, "apagar", TestServer.Password, ct)).Should().Be("BLOCK");
+        (await LoginAsync(server, "apagar", TestServer.Password, ct)).Should().Be("DELETE");
         (await PostAsync("deletion/cancel", "wrong-password-x")).GetProperty("result").GetString().Should().Be("wrong-password");
         await using (var scope = server.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.Where(a => a.Id == id)

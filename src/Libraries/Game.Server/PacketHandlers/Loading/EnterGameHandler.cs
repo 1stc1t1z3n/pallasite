@@ -49,6 +49,7 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
             // goes on (no affects, no play time) and the connection ends, which frees the entity
             _logger.LogWarning("Player {PlayerName} has no map in this core at its position: entry closed",
                 player.Name);
+            ctx.Connection.Send(new GameLoginFailed { Status = "NOMAP" });
             player.Disconnect();
             return Task.CompletedTask;
         }

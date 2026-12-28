@@ -66,6 +66,15 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             limits.MaxLoginFailuresPerIp, limits.LoginLockout);
     }
 
+    /// <summary>
+    /// The entry of who has a good token is refused: the word, then the close. A bad, used or foreign token gets none
+    /// </summary>
+    private static void CloseSaying(GamePacketContext<TokenLogin> ctx, string word)
+    {
+        ctx.Connection.Send(new GameLoginFailed { Status = word });
+        ctx.Connection.Close();
+    }
+
     public async Task ExecuteAsync(GamePacketContext<TokenLogin> ctx, CancellationToken cancellationToken = default)
     {
         var key = $"token:{ctx.Packet.Key}";
@@ -132,7 +141,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogWarning(e, "The sanctions of {Username} could not be read: entry refused", token.Username);
-                ctx.Connection.Close();
+                CloseSaying(ctx, "RETRY"); // it says nothing of sanctions: there may be none
                 return;
             }
 
@@ -141,7 +150,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
                 _logger.LogWarning("Refused the entry of {Username}: a sanction is in force", token.Username);
                 await _cacheManager.Server.DelAsync(key);
                 await _cacheManager.Shared.DelIfEqualsAsync(accountTokenKey, ctx.Packet.Key); // the account key does not outlive the refusal
-                ctx.Connection.Close();
+                CloseSaying(ctx, "BLOCK");
                 return;
             }
         }
@@ -156,8 +165,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             _logger.LogInformation("The channel is full ({Count} players): the entry of {Username} is refused", full.Count, token.Username);
             await _cacheManager.Server.DelAsync(key);
             await _cacheManager.Shared.DelIfEqualsAsync(accountTokenKey, ctx.Packet.Key); // the account key does not outlive the refusal: it logs in again at once
-            ctx.Connection.Send(new GameLoginFailed { Status = "FULL" }); // the original's own answer: the client says the server is full and stays at the login
-            ctx.Connection.Close();
+            CloseSaying(ctx, "FULL"); // the original's own answer: the client says the server is full and stays at the login
             return;
         }
 
@@ -184,7 +192,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         {
             await _cacheManager.Shared.DelIfEqualsAsync(ownerKey, owner);
             _logger.LogWarning("The session of {Username} ended before it entered this core", token.Username);
-            ctx.Connection.Close();
+            CloseSaying(ctx, "RETRY");
             return;
         }
 
@@ -206,11 +214,17 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         // One live connection per account: the account's other connections are closed, and waited for,
         // before the characters are loaded, so what they save is in the database by then. The login is refused
         // when one takes too long to close.
-        if (!await CloseOtherConnectionsOfAccountAsync(ctx.Connection, token.AccountId) ||
-            await _cacheManager.Shared.GetAsync<uint>(accountTokenKey) != ctx.Packet.Key)
+        if (!await CloseOtherConnectionsOfAccountAsync(ctx.Connection, token.AccountId))
         {
             _logger.LogWarning("The previous connection of {Username} did not end, refusing this login", token.Username);
-            ctx.Connection.Close(); // ends the session: the account key goes with it
+            CloseSaying(ctx, "ENDING"); // the close ends the session: the account key goes with it
+            return;
+        }
+
+        if (await _cacheManager.Shared.GetAsync<uint>(accountTokenKey) != ctx.Packet.Key)
+        {
+            _logger.LogWarning("The session of {Username} ended while it entered this core", token.Username);
+            CloseSaying(ctx, "RETRY");
             return;
         }
 

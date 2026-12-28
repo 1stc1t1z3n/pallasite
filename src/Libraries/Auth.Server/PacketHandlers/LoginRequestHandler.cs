@@ -39,6 +39,12 @@ public enum LoginFailedBecause
     /// with a suspension or a ban in force gets (S2-50), only after the password was right
     /// </summary>
     [EnumMember(Value = "BLOCK")] LOCKED,
+
+    /// <summary>The account's email is not confirmed yet. Only after the right password</summary>
+    [EnumMember(Value = "NOMAIL")] EMAIL_NOT_CONFIRMED,
+
+    /// <summary>The account waits to be deleted. Only after the right password</summary>
+    [EnumMember(Value = "DELETE")] DELETION_PENDING,
 }
 
 [PacketPhase(EPhase.AUTH)]
@@ -156,10 +162,15 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         }
 
         // An account made on the site enters the game only after its email is confirmed, and one whose owner asked to delete it does not
-        // enter while it waits (ADR-007): the same message as a locked account
-        if (string.IsNullOrWhiteSpace(status) && (!account.EmailConfirmed || account.DeletionDueAt is not null))
+        // enter while it waits (ADR-007)
+        if (string.IsNullOrWhiteSpace(status) && !account.EmailConfirmed)
         {
-            status = LoginFailedBecause.LOCKED.AsString(EnumFormat.EnumMemberValue)!;
+            status = LoginFailedBecause.EMAIL_NOT_CONFIRMED.AsString(EnumFormat.EnumMemberValue)!;
+        }
+
+        if (string.IsNullOrWhiteSpace(status) && account.DeletionDueAt is not null)
+        {
+            status = LoginFailedBecause.DELETION_PENDING.AsString(EnumFormat.EnumMemberValue)!;
         }
 
         // Already in the game (or its session is closing): the right password closes that session and waits for it
