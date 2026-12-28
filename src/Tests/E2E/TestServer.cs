@@ -343,6 +343,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>kingdom-war.json</c> of the data folder, or none</summary>
     internal string? KingdomWar { get; init; }
 
+    /// <summary>The <c>lands.json</c> of the data folder; null: no plot file</summary>
+    internal string? Lands { get; init; }
+
     /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
     internal IReadOnlyList<uint> Copies { get; init; } = [];
 
@@ -394,6 +397,7 @@ public sealed class TestServer : IAsyncLifetime
         if (RefineScrolls is not null) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_scrolls.txt"), RefineScrolls);
         if (QuizQuestions is not null) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quiz.json"), QuizQuestions);
         if (KingdomWar is not null) await File.WriteAllTextAsync(Path.Combine(_dataDir, "kingdom-war.json"), KingdomWar);
+        if (Lands is not null) await File.WriteAllTextAsync(Path.Combine(_dataDir, "lands.json"), Lands);
         if (Dungeons.Count > 0)
         {
             Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));

@@ -37,6 +37,9 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
     private const string Channel = GuildChangedMessage.Channel;
     private readonly Guid _id = Guid.NewGuid();
 
+    /// <summary>A guild changed, here or on another process (guild land reads the owners again)</summary>
+    public event Action<uint>? GuildChanged;
+
     public async Task LoadAsync(CancellationToken token = default)
     {
         var subscriber = cache.Shared.Subscribe();
@@ -58,8 +61,11 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
     public async Task AnnounceRemovedAsync(uint guildId) => await AnnounceChangedAsync(guildId, 0);
 
     /// <inheritdoc />
-    public async Task AnnounceChangedAsync(uint guildId, uint playerId) =>
+    public async Task AnnounceChangedAsync(uint guildId, uint playerId)
+    {
+        GuildChanged?.Invoke(guildId);
         await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
+    }
 
     /// <inheritdoc />
     public async Task AnnounceExpelledAsync(uint guildId, uint playerId, string guildName) =>
@@ -71,6 +77,7 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
         var withdrawDays = options?.Value.Guild.WithdrawDelayDays ?? 1;
         void Refresh()
         {
+            GuildChanged?.Invoke(message.GuildId);
             var members = message.PlayerId == 0
                 ? world.GetGuildMembers(message.GuildId).ToList()
                 : world.GetPlayerByPid(message.PlayerId) is { } one ? [one] : new List<IPlayerEntity>();

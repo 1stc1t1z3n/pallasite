@@ -567,6 +567,15 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Gives a plot to a guild, in the unit it is queued in (with the charge of the price): the check is the insert, in the batch's own
+    /// transaction. If the plot is taken, the guild has one, is gone or <paramref name="playerId"/> no longer owns it, the unit is refused
+    /// whole with a <see cref="StorageConflictException"/> and nothing is charged.
+    /// </summary>
+    public void ClaimGuildLand(uint playerId, uint plotId, uint guildId, DateTime now, PlayerSession? session) =>
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), Land: new LandClaim(plotId, guildId, now))));
+
+    /// <summary>
     /// A member's experience donation as one unit: <paramref name="charged"/>, the player as he is without the experience, and the guild's credit.
     /// The check is the update, under the guild row's lock: a donor who is no member, or a guild that cannot take all of it, refuses the unit whole
     /// with a <see cref="StorageConflictException"/>. As a trade, it does not skip a dead-lettered character: the consumer refuses it. Completes when
@@ -577,7 +586,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         ArgumentNullException.ThrowIfNull(charged);
         ArgumentNullException.ThrowIfNull(donation);
         var writer = WriterOf(charged.Id, session);
-        var expect = new StorageExpectOp(charged.Id, default, [], [], [], [], writer, null, null, null, null, donation);
+        var expect = new StorageExpectOp(charged.Id, default, [], [], [], [], writer, Donation: donation);
         return EnqueueCommittedAsync(new Op(default, null, null,
         [
             new Op(default, charged.Clone(), null, null, null, writer, MoveScope.Current),
@@ -1782,7 +1791,10 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
-        SpiritFill? Fill = null, PairChange? Pair = null, GuildDonation? Donation = null);
+        SpiritFill? Fill = null, PairChange? Pair = null, LandClaim? Land = null, GuildDonation? Donation = null);
+
+    /// <summary>The plot a guild takes (<see cref="ClaimGuildLand"/>)</summary>
+    private sealed record LandClaim(uint PlotId, uint GuildId, DateTime Now);
 
     /// <summary>The spirit a member adds to his guild (<see cref="FillGuildSpirit"/>)</summary>
     private sealed record SpiritFill(uint GuildId, int Add);
@@ -1834,11 +1846,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public bool HasExpectations;
         public bool HasSpiritFill;
         public bool HasPair;
+        public bool HasLand;
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && PairPoints.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill && !HasPair; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
+                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill && !HasPair && !HasLand; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1864,6 +1877,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             HasExpectations = false;
             HasSpiritFill = false;
             HasPair = false;
+            HasLand = false;
             Foundings.Clear();
             Sessions.Clear();
         }
@@ -1917,6 +1931,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 HasExpectations = true;
                 if (expect.Fill is not null) HasSpiritFill = true;
                 if (expect.Pair is not null) HasPair = true;
+                if (expect.Land is not null) HasLand = true;
             }
             else if (op.Row is MarketInsertOp mInsert)
             {

@@ -74,9 +74,10 @@ public partial class ItemDropPersistenceTests
     // a removal of a member locks the guild's row and then the player's: a write of the guild takes them in the same order, also
     // behind another player's row in the same batch. And it locks before it reads anything
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AWriteOfTheGuild_LocksItsRowFirstInTheBatchAsync(bool donation)
+    [InlineData("donation")]
+    [InlineData("spirit")]
+    [InlineData("claim")]
+    public async Task AWriteOfTheGuild_LocksItsRowFirstInTheBatchAsync(string write)
     {
         var ct = TestContext.Current.CancellationToken;
         await AddPlayerRowAsync(2, "Outro");
@@ -102,14 +103,20 @@ public partial class ItemDropPersistenceTests
         });
 
         Queue.SavePlayer(new PlayerData { Id = 2, Name = "Outro", Empire = EEmpire.CHUNJO, Experience = 1 }, null);
-        var written = donation ? DonateAsync(PLAYER_ID, 50, Donation(guild, 200)) : Task.FromResult(true);
-        if (!donation) Queue.FillGuildSpirit(PLAYER_ID, guild, 1, null);
+        var written = write == "donation" ? DonateAsync(PLAYER_ID, 50, Donation(guild, 200)) : Task.FromResult(true);
+        if (write == "spirit") Queue.FillGuildSpirit(PLAYER_ID, guild, 1, null);
+        if (write == "claim")
+        {
+            Queue.ExpectStorage(Guid.NewGuid(), PLAYER_ID, [], [], [0], null); // checked before the claim, by a plain read
+            Queue.ClaimGuildLand(PLAYER_ID, 1, guild, DateTime.UtcNow, null);
+        }
         release.SetResult();
         await written;
         await Queue.FlushAsync();
         _writeFailures.Stop();
 
         commands.Should().HaveElementAt(0, "guild");
+        if (write == "claim") (await PlotsAsync()).Should().Equal((1u, guild));
     }
 
     // two game servers on one database: the second waits for the guild while the first commits, and counts from what it left

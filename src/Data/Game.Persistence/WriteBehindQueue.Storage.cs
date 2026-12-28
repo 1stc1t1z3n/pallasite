@@ -43,7 +43,7 @@ public sealed partial class WriteBehindQueue
     }
 
     /// <summary>
-    /// The guild rows the batch changes (a donation, a refill of the spirit), locked before any player's row, in the order of a removal of a member:
+    /// The guild rows the batch changes (a donation, a refill of the spirit, a claim of land), locked before any player's row, in the order of a removal of a member:
     /// guild, then player. For the whole batch at once, since its units share one transaction: none of them takes a guild's row behind another's player.
     /// In id order, the same in every core. They are also the first statements of the transaction: what is read of a guild afterwards is what the
     /// last writer of it left (on MySQL the first plain read fixes what the later ones see).
@@ -53,7 +53,7 @@ public sealed partial class WriteBehindQueue
         if (!_changes.HasExpectations) return;
         _expects.Clear();
         foreach (var op in ops) CollectExpects(op, _expects);
-        foreach (var id in _expects.Select(x => x.Donation?.GuildId ?? x.Fill?.GuildId).OfType<uint>().Distinct().Order())
+        foreach (var id in _expects.Select(x => x.Donation?.GuildId ?? x.Fill?.GuildId ?? x.Land?.GuildId).OfType<uint>().Distinct().Order())
         {
             await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
         }
@@ -112,6 +112,7 @@ public sealed partial class WriteBehindQueue
 
             if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
             if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
+            if (e.Land is { } land && !await Entities.Guilds.GuildLand.ClaimAsync(db, land.PlotId, land.GuildId, e.PlayerId, land.Now, token)) return false;
             // the donation is the update, as the fill: its unit has no other expectation
             if (e.Donation is { } donation && !await GuildExperience.DonateAsync(db, e.PlayerId, donation, token)) return false;
 

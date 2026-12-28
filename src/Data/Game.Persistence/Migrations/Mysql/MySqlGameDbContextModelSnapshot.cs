@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227062543_AddMarriageRefunds";
+    public override string LastMigrationId => "20261228041910_AddGuildLands";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -285,6 +285,31 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(true, true, false);
 
                 b.ToTable("Guilds");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.Property<uint>("PlotId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<DateTime>("BoughtAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("GuildId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("IdleDays")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("LastLoginAt")
+                    .HasColumnType("datetime(6)");
+
+                b.HasKey("PlotId");
+
+                b.HasIndex("GuildId")
+                    .IsUnique();
+
+                b.ToTable("GuildLands");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
@@ -1605,6 +1630,17 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Leader");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "Guild")
+                    .WithOne("Land")
+                    .HasForeignKey("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", "GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Guild");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "Guild")
@@ -1847,6 +1883,8 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.Guild", b =>
             {
+                b.Navigation("Land");
+
                 b.Navigation("Members");
 
                 b.Navigation("News");

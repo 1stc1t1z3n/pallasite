@@ -503,7 +503,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// to the balance as a write of its own (the session goes on after a conflict; after a dead letter that write is dropped with the session,
     /// and the database has the yang as it was)
     /// </summary>
-    private static void GiveBack(PlayerEntity p, Guid account, long amount) => CreditYang(p, account, amount);
+    internal static void GiveBack(PlayerEntity p, Guid account, long amount) => CreditYang(p, account, amount);
 
     private async Task ReleaseAsync(IMarketRepository repo, uint number, Guid holder)
     {
