@@ -163,6 +163,8 @@ public sealed partial class GuildLandTests
         await server.OnTheTickAsync(() => member.Player.Move(At(1).X - 100, At(1).Y + 100)); // on the plot: only the owner check is left
 
         await AskAsync(member, Line(House), Texts.Lands.BuildNotLeader, ct);
+        await Task.Delay(1100, ct); // one building or pulling down a second
+        await AskAsync(member, "/build d 1", Texts.Lands.PullDownNotLeader, ct);
         await AskAsync(owner, Line(Smith), Texts.Lands.HouseFirst, ct);
         await AskAsync(owner, Line(House), Texts.Lands.NoMaterials, ct);
         await GiveMaterialsAsync(server, owner);

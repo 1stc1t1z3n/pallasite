@@ -44,6 +44,9 @@ public sealed partial class QuizService
 
     private Run? _run;
 
+    /// <summary>He is in the hall of the quiz as one who plays</summary>
+    internal bool Plays(PlayerEntity player) => player.InQuiz && _run is { } run && run.Players.GetValueOrDefault(player.Player.AccountId) == player.Player.Id;
+
     internal bool IsOn => Options.Enabled;
 
     /// <summary>The run that is on, or null: one whose hall the world closed is over</summary>

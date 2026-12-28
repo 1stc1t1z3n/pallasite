@@ -10,6 +10,17 @@ namespace E2E;
 
 public sealed class LoginTests(TestServer server) : IClassFixture<TestServer>
 {
+    /// <summary>A login is timed with 10 s: the test accounts must not spend it on the password, see <see cref="TestPasswords"/></summary>
+    [Fact]
+    public async Task ATestAccount_HasTheCheapestPasswordHashAsync()
+    {
+        await server.CreateAccountAsync("barato");
+
+        using var scope = server.Services.CreateScope();
+        var account = await scope.ServiceProvider.GetRequiredService<IAccountManager>().FindByNameAsync("barato");
+        account!.Password.Should().StartWith("$2a$04$");
+    }
+
     [Fact]
     public async Task FullLogin_NewCharacterIsInWorldAndDatabaseAsync()
     {

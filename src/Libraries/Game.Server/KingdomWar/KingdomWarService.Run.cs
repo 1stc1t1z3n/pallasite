@@ -112,6 +112,10 @@ internal sealed partial class KingdomWarService
 
     internal bool IsOn => Options.Enabled;
 
+    /// <summary>He is a fighter of the running war, on one of its maps</summary>
+    internal bool Fights(PlayerEntity player) => _run is { } run && player.Map is Map map && run.Maps.Contains(map) &&
+                                                run.Fighters.TryGetValue(player.Player.AccountId, out var fighter) && fighter.Character == player.Player.Id;
+
     /// <summary>The war that is on, or null: one whose grounds the world closed is over</summary>
     internal Run? Current => _run is { Whole: true } run ? run : null;
 

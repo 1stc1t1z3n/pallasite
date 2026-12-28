@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1 to M12 and the clock's lines of section 3 are built**; the realm's file and the load measurement are not. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1 to M12 and the clock's lines of section 3 are built**, and bots go down seven made-up floors with all of them in one run (DG-26, `DungeonSevenFloorsRunTests`); the realm's file and the load measurement are not. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -211,7 +211,7 @@ Every piece is tested headless on the test map with invented numbers and fixed s
 | 3 | Doors * | M6 | M |
 | 3 | Helpers round a boss | M7 | S |
 | 4 | The open floor and its object * | M8, needs M5 | M |
-| 5 | The realm's file and one climb of all seven floors with bots | all | S |
+| 5 | The realm's file (not written) and one climb of all seven floors with bots (done on a made-up file, DG-26) | all | S |
 
 PRs of one order can go side by side.
 

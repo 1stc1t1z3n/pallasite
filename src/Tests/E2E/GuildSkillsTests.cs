@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using Pallasite;
@@ -125,6 +126,152 @@ public sealed class GuildSkillsTests(GuildSkillsServer fixture) : IClassFixture<
         using var scope = Server.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(g => g.Id == guild)
             .ExecuteUpdateAsync(g => g.SetProperty(y => y.Spirit, spirit));
+    }
+
+    /// <summary>
+    /// S2-115: this server is the process where the members are, <c>other</c> is the guild sync of a second one on the same cache and database (its own
+    /// id, no world): what it announces is what a cast made there sends
+    /// </summary>
+    [Fact]
+    public async Task ACastOnAnotherProcess_ReachesTheMembersHere_Once_AndOnlyThoseWhoMayHaveItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var eva = (await Server.EnterGameAsync("habil5", "Habil5", ct)).Item1; // leader of V, the caster
+        await using var fil = (await Server.EnterGameAsync("habil6", "Habil6", ct)).Item1; // rank 3: may not cast
+        await using var gil = (await Server.EnterGameAsync("habil7", "Habil7", ct)).Item1; // on his way into a copy: out of the rules
+        await using var hugo = (await Server.EnterGameAsync("habil8", "Habil8", ct)).Item1; // leader of W
+        var v = await FoundAsync("Habil5", "HabilV", ("Habil6", 3), ("Habil7", 3));
+        await FoundAsync("Habil8", "HabilW");
+        var (filPlayer, gilPlayer) = ((PlayerEntity)Server.Player("Habil6"), (PlayerEntity)Server.Player("Habil7"));
+        var (evaId, filId) = (Server.Player("Habil5").Player.Id, filPlayer.Player.Id);
+        GuildData row;
+        using (var scope = Server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(g => g.Id == v)
+                .ExecuteUpdateAsync(g => g.SetProperty(y => y.Level, (byte)6), ct);
+            var guilds = (GuildManager)scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            foreach (var skill in new[] { 0, 1, 4, 4 }) (await guilds.RaiseSkillAsync(v, skill, ct)).Should().BeTrue();
+            row = (await guilds.GetGuildByIdAsync(v, ct))!;
+        }
+
+        var cache = Server.Services.GetRequiredService<ICacheManager>();
+        IGuildSync other = new GuildSync(cache, Server.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<GuildSync>.Instance);
+        var options = Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild;
+        static GuildSkillCast Cast(int index, uint caster, int secondsAgo = 0) =>
+            new() { Index = index, CasterId = caster, MoreSeconds = 1_000_000, At = DateTimeOffset.UtcNow.AddSeconds(-secondsAgo) };
+        async Task<bool> GivenAsync(GuildSkillCast cast, int age = 0)
+        {
+            var given = false;
+            await Server.OnTheTickAsync(() => given = GuildSkillActions.Receive(Server.World, row, cast, options, TimeSpan.FromSeconds(age)));
+            return given;
+        }
+
+        (await GivenAsync(Cast(0, evaId))).Should().BeFalse("no war, nobody gets it");
+
+        await eva.ChatAsync("/war HabilW 0", ct);
+        await hugo.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+        await hugo.ChatAsync("/war HabilV", ct);
+        await eva.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        await Server.OnTheTickAsync(() => gilPlayer.CopyPlace = new Pallasite.Game.World.Place(gilPlayer.Player.Id,
+            (Pallasite.Game.World.Map)gilPlayer.Map!, (gilPlayer.PositionX, gilPlayer.PositionY), (0, 0)));
+
+        // the row says who may cast and what the guild knows
+        (await GivenAsync(Cast(0, filId))).Should().BeFalse("his rank may not cast");
+        (await GivenAsync(Cast(0, 999_999))).Should().BeFalse("nobody of the guild");
+        (await GivenAsync(Cast(2, evaId))).Should().BeFalse("a skill the guild did not learn");
+        (await GivenAsync(Cast(0, evaId), age: 300 + 51)).Should().BeFalse("its time is over, with the most a role can add");
+
+        // the cast arrives: the effect and its text, the numbers from the row, the length from the settings and never more than a role can add
+        var first = Cast(0, evaId, secondsAgo: 100);
+        await other.AnnounceCastAsync(v, first);
+        var effect = await fil.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect, Timeout, ct);
+        effect.ApplyValue.Should().Be(2, "level 1");
+        effect.Duration.Should().BeInRange(300 + 51 - 100 - 15, 300 + 51 - 100, "it was cast 100 s ago");
+        await fil.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.Cast, "Habil5", Texts.GuildSkill.Name(0).Format(Language.Pt)), Timeout, ct);
+
+        // the same message again, and an older one: nothing more. Each is awaited to its end, so it was looked at
+        await Server.OnTheTickAsync(() => filPlayer.RemoveAffects(GuildSkills.FirstAffect));
+        var here = (GuildSync)Server.Services.GetRequiredService<IGuildSync>();
+        await Server.OnTheTickAsync(() => here.ReceiveCastAsync(v, first));
+        await Server.OnTheTickAsync(() => here.ReceiveCastAsync(v, Cast(0, evaId, secondsAgo: 200)));
+        await Server.OnTheTickAsync(() => here.ReceiveCastAsync(v, Cast(0, evaId))); // before the guild's wait allows another
+        await other.AnnounceCastAsync(v, Cast(1, evaId));
+        await fil.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 1, Timeout, ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            filPlayer.HasAffect(GuildSkills.FirstAffect).Should().BeFalse("a cast is given once");
+            gilPlayer.HasAffect(GuildSkills.FirstAffect).Should().BeFalse("he is on his way into a copy");
+            gilPlayer.HasAffect(GuildSkills.FirstAffect + 1).Should().BeFalse();
+        });
+
+        // half the wait (600 s) is counted here, from when the last one came: the clock of the process that cast does not count for it
+        var clock = new Clock();
+        var scopes = new CountedScopes(Server.Services.GetRequiredService<IServiceScopeFactory>());
+        var timed = new GuildSync(cache, scopes, NullLogger<GuildSync>.Instance, Server.Services.GetRequiredService<SimulationThread>(), Server.World,
+            Options.Create(new GameOptions()), clock);
+        async Task<(bool Given, int Reads)> ReceivedAsync(DateTimeOffset at)
+        {
+            var (given, before) = (false, scopes.Made);
+            await Server.OnTheTickAsync(async () =>
+            {
+                filPlayer.RemoveAffects(GuildSkills.FirstAffect);
+                await timed.ReceiveCastAsync(v, new GuildSkillCast { Index = 0, CasterId = evaId, MoreSeconds = 51, At = at });
+                given = filPlayer.HasAffect(GuildSkills.FirstAffect);
+            });
+            return (given, scopes.Made - before);
+        }
+
+        var start = clock.Now;
+        (await ReceivedAsync(start)).Should().Be((true, 1));
+        clock.Now = start.AddSeconds(299);
+        (await ReceivedAsync(clock.Now)).Should().Be((false, 0), "within half the wait, and the guild is not read for it");
+        clock.Now = start.AddSeconds(301);
+        (await ReceivedAsync(start)).Should().Be((false, 0), "the same message, however late");
+        (await ReceivedAsync(clock.Now.AddSeconds(-330))).Should().Be((true, 1), "a cast of a process whose clock is 330 s behind");
+        clock.Now = clock.Now.AddSeconds(301);
+        (await ReceivedAsync(clock.Now.AddSeconds(330))).Should().Be((true, 1), "a cast of a process whose clock is 330 s ahead");
+        clock.Now = clock.Now.AddSeconds(301);
+        (await ReceivedAsync(clock.Now)).Should().Be((true, 1), "the one after it");
+
+        // a cast made here: told to the others once, with what it was, and a refused one is not told
+        var told = new System.Collections.Concurrent.ConcurrentQueue<GuildChangedMessage>();
+        var subscriber = cache.Shared.Subscribe();
+        subscriber.Register<GuildChangedMessage>(GuildChangedMessage.Channel, m => { if (m.GuildId == v) told.Enqueue(m); });
+        subscriber.Listen();
+        await fil.SendAsync(new GuildUseSkill { SkillId = 156 }, ct);
+        await fil.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildSkill.NotAllowed), Timeout, ct);
+        await eva.SendAsync(new GuildUseSkill { SkillId = 156 }, ct);
+        (await fil.WaitForAsync<AffectAdd>(a => a.Type == GuildSkills.FirstAffect + 4, Timeout, ct)).ApplyValue.Should().Be(14);
+        await fil.WaitForAsync<GuildSkillList>(l => l.Spirit < l.SpiritMax, Timeout, ct);
+        // the cast is handled to its end, so what it tells was told before the marker
+        await eva.SyncAsync(ct);
+        await other.AnnounceChangedAsync(v, uint.MaxValue);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(told.Any(m => m.PlayerId == uint.MaxValue)), "the marker", ct);
+        var message = told.Where(m => m.PlayerId != uint.MaxValue).Should().ContainSingle().Subject;
+        (message.PlayerId, message.Cast!.Index, message.Cast.CasterId, message.Cast.MoreSeconds).Should().Be((0u, 4, evaId, 0));
+
+        // the war ends: what came from the other process goes too
+        await fil.WaitForAsync<AffectRemove>(a => a.Type == GuildSkills.FirstAffect + 1, TimeSpan.FromSeconds(60), ct);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override long GetTimestamp() => Now.UtcTicks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    }
+
+    /// <summary>One scope is one read of the guild</summary>
+    private sealed class CountedScopes(IServiceScopeFactory scopes) : IServiceScopeFactory
+    {
+        public int Made { get; private set; }
+
+        public IServiceScope CreateScope()
+        {
+            Made++;
+            return scopes.CreateScope();
+        }
     }
 
     [Fact]

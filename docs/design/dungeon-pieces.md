@@ -1,6 +1,6 @@
 # Dungeon pieces for a tower of many floors
 
-Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** P1 to P3, P6 and P10 to P22 are built (DG-15 to DG-20, DG-22 and DG-25 of the [backlog](../plan/BACKLOG.md)); P4, P5 and P7 to P9 wait for a realm that asks.
+Author: `game-designer`, 27 Dec 2026. State: **first the classic tower, then the rest.** P1 to P3, P6 and P10 to P22 are built (DG-15 to DG-20, DG-22, DG-23 and DG-25 of the [backlog](../plan/BACKLOG.md)); P4, P5 and P7 to P9 wait for a realm that asks.
 It adds to [instances.md](instances.md), which stays the page of the engine. Numbers in the examples are invented; the numbers of a real dungeon belong to the realm's own file.
 
 **For the player:** the classic climb. Strangers and friends meet at the first stone and go up together, look for the true stone among false ones, drag key stones from the
@@ -405,6 +405,8 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 ### Order of the PRs
 
 1. P17, moves and bands. 2. P18, life back. 3. P19, with P20. 4. P21. 5. P22.
+
+Both kinds of group boss are played whole by bots on made-up files, from the guard to the way out (DG-26, `DungeonGroupBossRunTests`).
 
 Helpers that a boss keeps calling are piece M7 of `docs/design/catacomb-pieces.md` (`around` and `experienceFor` inside `waves`), not part of this.
 

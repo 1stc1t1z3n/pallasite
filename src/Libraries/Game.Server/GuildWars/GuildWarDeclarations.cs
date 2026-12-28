@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -127,7 +128,7 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
             }
 
             // ponytail: the target's leader must be on this core; a leader on another core reads as offline
-            if (world.GetPlayerByPid(target.OwnerId) is null)
+            if (world.GetPlayerByPid(target.OwnerId) is null or PlayerEntity { Invisible: true })
             {
                 leader.SendText(Texts.War.LeaderOffline, target.Name);
                 return;

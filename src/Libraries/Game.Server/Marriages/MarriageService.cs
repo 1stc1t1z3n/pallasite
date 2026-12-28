@@ -55,7 +55,7 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
     }
 
     /// <summary>The player of this name in the game on this process, or none (a player of another process is not here: nothing is spent for him)</summary>
-    public PlayerEntity? Find(string name) => string.IsNullOrWhiteSpace(name) ? null : world.GetPlayer(name.Trim()) as PlayerEntity;
+    public PlayerEntity? Find(string name) => string.IsNullOrWhiteSpace(name) ? null : world.GetPlayer(name.Trim()) is PlayerEntity { Invisible: false } found ? found : null;
 
     /// <summary>The clock of every step of a pair: the service's, so a test can move it</summary>
     internal DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -167,18 +167,18 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
     public PlayerEntity? OnlinePartnerOf(PlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return player.Marriage is { } view ? world.GetPlayerByPid(view.PartnerId) as PlayerEntity : null;
+        return player.Marriage is { } view ? OnlinePartnerOf(view.PartnerId) : null;
     }
 
     /// <summary>A character of this process by id (the partner of a divorce alone, who may be somewhere else), or none</summary>
-    public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) as PlayerEntity;
+    public PlayerEntity? OnlinePartnerOf(uint playerId) => world.GetPlayerByPid(playerId) is PlayerEntity { Invisible: false } online ? online : null;
 
     /// <summary>
     /// What the partner's items and the fighting points ask: in the game on the same map; with <see cref="MarriageOptions.LoveSideBySide"/>, also within the
     /// distance at which a party shares experience
     /// </summary>
     private bool Beside(PlayerEntity player, PlayerEntity? partner) =>
-        partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map) &&
+        partner is { LeftTheGame: false, Invisible: false, Map: { } map } && !player.Invisible && ReferenceEquals(map, player.Map) && // who watches is apart, as the heart says
         (!Options.LoveSideBySide || MathUtils.DistanceApprox(partner.PositionX - player.PositionX, partner.PositionY - player.PositionY) < PartyExperience.Range);
 
     /// <summary>The love points of the player now; 0 when he has no pair</summary>

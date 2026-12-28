@@ -45,10 +45,9 @@ F2-06; #4 → F2-07 and F2-08; #5 → F2-10 and F2-11; #6 → F2-12; #7 → F2-1
 
 I keep the requested order for the systems, with three adjustments:
 
-1. **I put a common base first (#0).** Today `ItemInstance` has no sockets or bonuses
-   (attributes), and the `item_proto` applies do not go into the player's points: `GetPoint` only adds
-   affects. Without this, an element bonus on a weapon or a stone does nothing, the sash has nothing to
-   absorb and costumes give no bonuses. Doing elements without the base would be work thrown away.
+1. **I put a common base first (#0).** On 20 Dec 2026 `ItemInstance` had no sockets or bonuses
+   (attributes) yet, and the `item_proto` applies did not go into the player's points (both are built since). Elements, the sash and
+   the costumes all stand on that base, so building them without it would have been work thrown away.
 2. **Target info (#9) is a quick win** and depends on nothing: the target HP is already done,
    only the list of drops is missing. It can go into any sprint, in parallel.
 3. **Gift (#11) goes with offline shops (#5).** In the original, the yang from sales and the items of
@@ -158,14 +157,14 @@ by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 
 - PvP without elements, as in the original (PvP bonuses are still class and human).
 - The attack of a lovers' item is added at the start of the attack bonus, against monsters only ([marriage.md](marriage.md)).
 
-### What already exists in Pallasite
+### What already existed in Pallasite (20 Dec 2026, before the work)
 - `EApplyType` goes up to 91 (`ANTI_PENETRATE_PCT`): **92 to 99 are missing**.
 - `EPoint` has 133 to 137 and the 43 to 58 of race, but **138 to 143 are missing**.
 - `_pointToApply` in `PlayerEntity` already links the resistances 75–78 and 133–135, but only to affects.
 - `ERaceFlags` has bits 0 to 16 (includes `ATTACK_ELEC`…`ATTACK_DARK`); 17 to 20 are missing, which are not
   needed.
-- `Entity.CalculateAttackBonus` is an empty skeleton ("todo" for races, classes and elements). The
-  class and weapon resistances do not apply either. S1-39 already touches the damage formula.
+- `Entity.CalculateAttackBonus` was an empty skeleton then: the bonuses against races, classes and elements and the class and weapon
+  resistances are built since ([item-bonuses.md](item-bonuses.md)).
 
 ### Risks (rule 3)
 The client sends no element value: the server computes everything from the equipment and the
