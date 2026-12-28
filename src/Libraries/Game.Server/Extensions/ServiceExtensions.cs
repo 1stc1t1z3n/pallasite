@@ -115,6 +115,7 @@ public static class ServiceExtensions
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
             .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
+            .Validate(o => o.GuildLand.MaxDecorationsIsValid, $"Game:GuildLand:MaxDecorations must be between 0 and {GuildLandOptions.MostDecorations}")
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.Marriage.IsValid, Marriages.MarriageOptions.Error)
             .Validate(o => o.KingdomWar.IsValid, KingdomWar.KingdomWarOptions.Error)

@@ -2219,6 +2219,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return false;
     }
 
+    /// <summary>When this character last asked for a building (docs/design/guild-land.md): one a second</summary>
+    internal long LastBuildAsk { get; set; }
+
     /// <summary>A line of an input that no client sends as it is: a failed packet, counted on the movement's abuse counter</summary>
     internal void CountBadLine()
     {

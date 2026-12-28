@@ -9,14 +9,14 @@ public static partial class Texts
     {
         public static readonly Text AgentButton = new("lands.agent-button", "Terreno", "Land");
         public static readonly Text Offer = new("lands.offer",
-            "Este terreno custa {0} yang.\nSó o líder de uma Guild de nível {1} ou mais o pode comprar.",
-            "This plot costs {0} yang.\nOnly the leader of a Guild of level {1} or higher can buy it.");
+            "Este terreno custa {0} yang.\nSó o dono de uma Guild de nível {1} ou mais o pode comprar.",
+            "This plot costs {0} yang.\nOnly the owner of a Guild of level {1} or higher can buy it.");
         public static readonly Text Buy = new("lands.buy", "Comprar", "Buy");
         public static readonly Text Cancel = new("lands.cancel", "Cancelar", "Cancel");
         public static readonly Text Bought = new("lands.bought", "[Guild] O terreno é da tua Guild.", "[Guild] The plot is your Guild's.");
         public static readonly Text Sold = new("lands.sold", "A Guild {0} comprou um terreno.", "The Guild {0} has bought a plot.");
         public static readonly Text NotLeader = new("lands.not-leader",
-            "[Guild] Só o líder de uma Guild pode comprar um terreno.", "[Guild] Only the leader of a Guild can buy a plot.");
+            "[Guild] Só o dono de uma Guild pode comprar um terreno.", "[Guild] Only the owner of a Guild can buy a plot.");
         public static readonly Text Level = new("lands.level",
             "[Guild] O nível da tua Guild não chega para este terreno.", "[Guild] Your Guild's level is too low for this plot.");
         public static readonly Text OnePlot = new("lands.one-plot", "[Guild] A tua Guild já tem um terreno.", "[Guild] Your Guild already has a plot.");
@@ -25,7 +25,8 @@ public static partial class Texts
         public static readonly Text TooFar = new("lands.too-far", "[Guild] Estás demasiado longe.", "[Guild] You are too far away.");
         public static readonly Text TryAgain = new("lands.try-again", "[Guild] A compra não foi feita. Tenta outra vez.", "[Guild] The plot was not bought. Try again.");
         public static readonly Text Built = new("lands.built", "[Guild] O edifício está construído.", "[Guild] The building is built.");
-        public static readonly Text BuildNotLeader = new("lands.build-not-leader", "[Guild] Só o líder da Guild pode construir.", "[Guild] Only the Guild's leader can build.");
+        public static readonly Text BuildNotLeader = new("lands.build-not-leader", "[Guild] Só o dono da Guild pode construir.", "[Guild] Only the Guild's owner can build.");
+        public static readonly Text CannotBuild = new("lands.cannot-build", "[Guild] Isso não pode ser construído.", "[Guild] That cannot be built.");
         public static readonly Text NotOnPlot = new("lands.not-on-plot", "[Guild] Tens de estar no terreno da tua Guild.", "[Guild] You have to be on your Guild's plot.");
         public static readonly Text NoRoom = new("lands.no-room", "[Guild] Não podes construir aí.", "[Guild] You cannot build there.");
         public static readonly Text HouseFirst = new("lands.house-first", "[Guild] Primeiro tens de construir a casa da Guild.", "[Guild] The Guild house has to be built first.");

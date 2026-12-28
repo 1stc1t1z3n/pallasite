@@ -29,7 +29,9 @@ internal sealed partial class LandService
     private Dictionary<uint, Building> _catalogue = [];
     private readonly Dictionary<uint, GuildBuilding> _rows = [];
     private readonly Dictionary<uint, BuildingEntity> _built = [];
-    private readonly Dictionary<uint, long> _asks = [];
+
+    /// <summary>There is a building file: <c>/build</c> is the build mode's line, and without one it is chat like any other</summary>
+    internal bool Builds => _catalogue.Count > 0;
 
     private async Task LoadCatalogueAsync(CancellationToken token)
     {
@@ -75,12 +77,19 @@ internal sealed partial class LandService
     private Footprint Ground(Map map, GuildBuilding row) =>
         new((int)map.Position.X + row.X, (int)map.Position.Y + row.Y, _catalogue[row.Number].Ground!, row.Turn);
 
+    private void Cover(Map map, GuildBuilding row, Footprint ground)
+    {
+        var plot = _plots[row.PlotId];
+        var (left, top) = ((int)map.Position.X + plot.X * 100, (int)map.Position.Y + plot.Y * 100);
+        map.Cover(row.PlotId, (left, top, left + plot.Width * 100, top + plot.Height * 100), row.Id, ground);
+    }
+
     /// <summary>Before the first monsters of a map: the ground its buildings cover, as read at the load</summary>
     internal void Cover(Map map)
     {
         foreach (var row in _rows.Values)
         {
-            if (_plots[row.PlotId].Map == map.Name) map.Built[row.Id] = Ground(map, row);
+            if (_plots[row.PlotId].Map == map.Name) Cover(map, row, Ground(map, row));
         }
     }
 
@@ -93,7 +102,7 @@ internal sealed partial class LandService
         {
             PositionX = ground.X, PositionY = ground.Y, Rotation = row.Turn
         };
-        map.Built[row.Id] = ground;
+        Cover(map, row, ground);
         map.SpawnEntity(entity);
         _built[row.Id] = entity;
     }
@@ -101,47 +110,63 @@ internal sealed partial class LandService
     private void Remove(uint id)
     {
         if (!_rows.Remove(id, out var row) || RealMap(_plots[row.PlotId].Map!) is not { } map) return;
-        map.Built.Remove(id);
+        map.Uncover(row.PlotId, id);
         if (_built.Remove(id, out var entity)) map.DespawnEntity(entity);
     }
 
     private readonly record struct Ask(uint Number, int X, int Y, int TurnX, int TurnY, int Turn);
 
-    /// <summary><c>/build c number x y turnx turny turnz</c>, centimetres from the map's corner and whole degrees: nothing else</summary>
-    private static bool TryRead(string line, out Ask ask)
+    private enum LineRead { Asks, NotALineOfTheMode, Forged }
+
+    /// <summary>
+    /// <c>/build c number x y turnx turny turnz</c>, centimetres from the map's corner and whole degrees. Forged is only what the build mode can
+    /// never send: its form with a number or a place below zero, or a turn of more than a circle. Anything else that is not that form may be
+    /// what somebody typed
+    /// </summary>
+    private static LineRead Read(string line, out Ask ask)
     {
         ask = default;
-        if (line.Length > LongestLine) return false;
+        if (line.Length > LongestLine) return LineRead.NotALineOfTheMode;
         var words = line.Split(' ');
-        if (words.Length != 8 || words[1] != "c") return false;
+        if (words.Length != 8 || words[1] != "c") return LineRead.NotALineOfTheMode;
         Span<int> values = stackalloc int[6];
         for (var i = 0; i < values.Length; i++)
         {
-            if (!int.TryParse(words[i + 2], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out values[i])) return false;
+            if (!int.TryParse(words[i + 2], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out values[i])) return LineRead.NotALineOfTheMode;
         }
 
-        if (values[0] <= 0 || values[1] < 0 || values[2] < 0 || values[5] is < -360 or > 360) return false;
+        if (values[0] <= 0 || values[1] < 0 || values[2] < 0 || values[5] is < -360 or > 360) return LineRead.Forged;
         ask = new Ask((uint)values[0], values[1], values[2], values[3], values[4], (values[5] + 360) % 360);
-        return true;
+        return LineRead.Asks;
     }
 
-    /// <summary>A line of the build mode. A pace for the connection before it is read, then the line itself, then a pace for the leader</summary>
+    /// <summary>
+    /// A line of the build mode. The pace of commands before it is read (a flood counts there), then the line itself; one building a second for
+    /// each character. A client whose list differs from the file is told no, and counts as nothing
+    /// </summary>
     internal async Task BuildLineAsync(PlayerEntity player, string line)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(line);
-        if (!player.AllowCommand() || _catalogue.Count == 0) return;
+        if (!player.AllowCommand()) return;
         if (line.StartsWith("/build d ", StringComparison.Ordinal)) return; // pulling down is a later change
-        if (!TryRead(line, out var ask) || !_catalogue.TryGetValue(ask.Number, out var building) || !building.Players ||
-            ask.TurnX != building.TurnX || ask.TurnY != building.TurnY)
+        var read = Read(line, out var ask);
+        if (read == LineRead.Forged)
         {
             player.CountBadLine();
             return;
         }
 
-        var (now, id) = ((time ?? TimeProvider.System).GetTimestamp(), player.Player.Id);
-        if (_asks.TryGetValue(id, out var last) && (time ?? TimeProvider.System).GetElapsedTime(last, now) < LeaderPace) return;
-        _asks[id] = now;
+        if (read != LineRead.Asks || !_catalogue.TryGetValue(ask.Number, out var building) || !building.Players ||
+            ask.TurnX != building.TurnX || ask.TurnY != building.TurnY)
+        {
+            player.SendText(Texts.Lands.CannotBuild);
+            return;
+        }
+
+        var clock = time ?? TimeProvider.System;
+        if (player.LastBuildAsk != 0 && clock.GetElapsedTime(player.LastBuildAsk) < LeaderPace) return;
+        player.LastBuildAsk = clock.GetTimestamp();
         await BuildAsync(player, building, ask);
     }
 
@@ -159,21 +184,16 @@ internal sealed partial class LandService
         var (right, bottom) = (left + on.Width * 100L, top + on.Height * 100L);
         if (player.PositionX < left || player.PositionX > right || player.PositionY < top || player.PositionY > bottom) return Texts.Lands.NotOnPlot;
 
-        var there = _rows.Values.Where(x => x.PlotId == id).ToList();
-        if (building.NeedsGroup is { } needed && !there.Any(x => _catalogue[x.Number].Group == needed)) return Texts.Lands.HouseFirst;
-        if (building.Group is { } group && there.Any(x => _catalogue[x.Number].Group == group)) return Texts.Lands.AlreadyBuilt;
-        var most = services.GetRequiredService<IOptions<GameOptions>>().Value.GuildLand.MaxDecorations;
-        if (building.Group is null && there.Count(x => _catalogue[x.Number].Group is null) >= most) return Texts.Lands.TooMany;
-
         var (atX, atY) = ((long)map.Position.X + ask.X, (long)map.Position.Y + ask.Y);
         if (atX < left || atX > right || atY < top || atY > bottom) return Texts.Lands.NoRoom;
         var ground = new Footprint((int)atX, (int)atY, building.Ground!, ask.Turn);
         if (ground.Corners().Any(c => c.X < left - 0.5 || c.X > right + 0.5 || c.Y < top - 0.5 || c.Y > bottom + 0.5) ||
-            there.Any(x => ground.Overlaps(Ground(map, x))) ||
             map.Entities.Any(e => e is not (GroundItem or HorseEntity or BuildingEntity) && !e.Dead && ground.Holds(e.PositionX, e.PositionY)) ||
             ground.Points(100).Any(p => !map.IsPositionInside(p.X, p.Y) ||
                                         map.IsAttr(new Coordinates((uint)p.X, (uint)p.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.WATER)))
             return Texts.Lands.NoRoom;
+
+        if (PlotRefuses(building, ask, _rows.Values.Where(x => x.PlotId == id), MaxDecorations) is { } taken) return taken;
 
         if (player.Player.Gold < building.Yang) return Texts.Lands.NotEnoughYang;
         foreach (var material in building.Materials ?? [])
@@ -193,7 +213,22 @@ internal sealed partial class LandService
         return null;
     }
 
-    private uint[] Numbers(string? group) => group is null ? [] : [.. _catalogue.Values.Where(x => x.Group == group).Select(x => x.Number)];
+    private int MaxDecorations => services.GetRequiredService<IOptions<GameOptions>>().Value.GuildLand.MaxDecorations;
+
+    /// <summary>
+    /// What the other buildings of a plot say to one more: the house first, one of a group, the decorations' limit and no ground in common.
+    /// Asked of what this process knows, to answer at once, and again of the database's rows as the claim is written. It reads only what the
+    /// start fixed. Ground in centimetres from the map's corner, as the rows have it
+    /// </summary>
+    private Text? PlotRefuses(Building building, Ask ask, IEnumerable<GuildBuilding> rows, int most)
+    {
+        var there = rows.Where(x => _catalogue.ContainsKey(x.Number)).ToList();
+        if (building.NeedsGroup is { } needed && !there.Any(x => _catalogue[x.Number].Group == needed)) return Texts.Lands.HouseFirst;
+        if (building.Group is { } group && there.Any(x => _catalogue[x.Number].Group == group)) return Texts.Lands.AlreadyBuilt;
+        if (building.Group is null && there.Count(x => _catalogue[x.Number].Group is null) >= most) return Texts.Lands.TooMany;
+        var ground = new Footprint(ask.X, ask.Y, building.Ground!, ask.Turn);
+        return there.Any(x => ground.Overlaps(new Footprint(x.X, x.Y, _catalogue[x.Number].Ground!, x.Turn))) ? Texts.Lands.NoRoom : null;
+    }
 
     /// <summary>
     /// Checked on the tick, then the yang and materials go with the building in one write (held as every price is, one at a time for each
@@ -222,7 +257,8 @@ internal sealed partial class LandService
         }
 
         var guild = player.Player.GuildId!.Value;
-        var claim = new GuildBuildingClaim(guild, plot!.Id, building.Number, ask.X, ask.Y, ask.Turn, Numbers(building.Group), Numbers(building.NeedsGroup));
+        var most = MaxDecorations;
+        var claim = new GuildBuildingClaim(guild, plot!.Id, building.Number, ask.X, ask.Y, ask.Turn, rows => PlotRefuses(building, ask, rows, most) is null);
         try
         {
             using var move = MoveScope.Begin(MoveReason.GuildBuilding);

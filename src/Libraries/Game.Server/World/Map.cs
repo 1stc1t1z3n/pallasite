@@ -87,15 +87,30 @@ public class Map : IMap, IMovementTerrain
     /// <summary>What the spawn files of the map put in it (the party finder lists its bosses)</summary>
     internal IReadOnlyList<SpawnPoint> SpawnPoints => _spawnPoints;
 
-    /// <summary>The ground of the guild buildings of this map, by building: no monster appears on it. Kept by the land service</summary>
-    internal Dictionary<uint, Lands.Footprint> Built { get; } = [];
+    /// <summary>The ground of the guild buildings of this map, by plot with its rectangle: no monster appears on it. Kept by the land service</summary>
+    private readonly Dictionary<uint, ((int Left, int Top, int Right, int Bottom) Area, Dictionary<uint, Lands.Footprint> Buildings)> _built = [];
+
+    internal void Cover(uint plot, (int Left, int Top, int Right, int Bottom) area, uint building, Lands.Footprint ground)
+    {
+        if (!_built.TryGetValue(plot, out var on)) _built[plot] = on = (area, []);
+        on.Buildings[building] = ground;
+    }
+
+    internal void Uncover(uint plot, uint building)
+    {
+        if (_built.TryGetValue(plot, out var on) && on.Buildings.Remove(building) && on.Buildings.Count == 0) _built.Remove(plot);
+    }
 
     private bool IsBuiltOn(int x, int y)
     {
-        if (Built.Count == 0) return false;
-        foreach (var ground in Built.Values)
+        if (_built.Count == 0) return false;
+        foreach (var (area, buildings) in _built.Values)
         {
-            if (ground.Holds(x, y)) return true;
+            if (x < area.Left || x > area.Right || y < area.Top || y > area.Bottom) continue; // a plot's buildings lie inside it
+            foreach (var ground in buildings.Values)
+            {
+                if (ground.Holds(x, y)) return true;
+            }
         }
 
         return false;

@@ -2,7 +2,7 @@
 
 Rules: [docs/design/guild-land.md](../../design/guild-land.md). Guild land is on when the data folder has `lands.json`. Without the file nothing changes: no agent, no packet. There are no options. The file is read once at the start and a mistake stops the start with the reason.
 
-So far a Guild leader can buy a plot from the Land Agent and, when the data folder also has `buildings.json`, put buildings on it. Buildings are not walls yet; pulling one down and the loss of an unused plot come later.
+So far a Guild's owner can buy a plot from the Land Agent and, when the data folder also has `buildings.json`, put buildings on it. Buildings are not walls yet; pulling one down and the loss of an unused plot come later.
 
 ## lands.json
 
@@ -24,7 +24,7 @@ The numbers above are only an example of the shape.
 |`map`|Name of the map|
 |`x`, `y`|Corner of the plot, in metres from the corner of the map|
 |`width`, `height`|Size in metres|
-|`price`|Yang, taken from the leader's own bag. Required, from 1 to 2147483647|
+|`price`|Yang, taken from the owner's own bag. Required, from 1 to 2147483647|
 |`guildLevel`|Least Guild level, 1 to 20|
 |`agentX`, `agentY`|Where the agent stands, in metres from the corner of the map, inside the plot. Left out: the middle|
 
@@ -49,8 +49,8 @@ The number and the ground above are only an example of the shape; the cost is th
 |`number`|Number of the building, 1 to 65535, sent to the client as its race. The database keeps the building by it|
 |`kind`|A name for the file's own use; not read yet|
 |`ground`|`left`, `back`, `right` and `front` from the building's middle, in centimetres, before it is turned|
-|`yang`, `materials`|Taken from the leader's own bag; every material has to be an item of the server|
-|`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`)|
+|`yang`, `materials`|Taken from the owner's own bag; every material has to be an item of the server|
+|`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`, 0 to 500)|
 |`needsGroup`|A group that has to stand on the plot first|
 |`altarLevel`|Not read yet|
 |`turnX`, `turnY`|The two turns the client does not let the player choose|

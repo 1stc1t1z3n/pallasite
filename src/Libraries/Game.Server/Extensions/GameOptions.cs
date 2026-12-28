@@ -1383,6 +1383,11 @@ public class GuildLandOptions
 {
     /// <summary>The most buildings with no group (stones, trees) on one plot</summary>
     public int MaxDecorations { get; set; } = 60;
+
+    /// <summary>Every one of them is sent to who comes near and walked through at each new one: more is a mistake in the file</summary>
+    public const int MostDecorations = 500;
+
+    public bool MaxDecorationsIsValid => MaxDecorations is >= 0 and <= MostDecorations;
 }
 
 public class PortalOptions

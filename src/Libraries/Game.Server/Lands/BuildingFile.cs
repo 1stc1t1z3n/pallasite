@@ -80,10 +80,13 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
 /// </summary>
 internal readonly record struct Footprint(int X, int Y, Ground Ground, int Turn)
 {
+    // worked out once: every monster that appears on a built plot asks
+    private readonly (double Sin, double Cos) _turn = Math.SinCos(Turn * Math.PI / 180);
+
     /// <summary>A point given from the middle, before the turn, where it is in the world</summary>
     private (double X, double Y) At(double x, double y)
     {
-        var (sin, cos) = Math.SinCos(Turn * Math.PI / 180);
+        var (sin, cos) = _turn;
         return (X + x * cos + y * sin, Y - x * sin + y * cos);
     }
 
@@ -93,7 +96,7 @@ internal readonly record struct Footprint(int X, int Y, Ground Ground, int Turn)
     /// <summary>The point is on the ground, its edges too</summary>
     public bool Holds(int x, int y)
     {
-        var (sin, cos) = Math.SinCos(Turn * Math.PI / 180);
+        var (sin, cos) = _turn;
         double dx = x - X, dy = y - Y;
         var (lx, ly) = (dx * cos - dy * sin, dx * sin + dy * cos);
         return lx >= -Ground.Left - 0.5 && lx <= Ground.Right + 0.5 && ly >= -Ground.Back - 0.5 && ly <= Ground.Front + 0.5;

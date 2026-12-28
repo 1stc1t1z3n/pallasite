@@ -15,7 +15,8 @@ public partial class ItemDropPersistenceTests
     private async Task BuildAsync(uint guild, uint number, uint[] sameGroup, uint[] needed, uint plot = 1)
     {
         using var unit = Queue.BeginCommitUnit();
-        Queue.ClaimGuildBuilding(PLAYER_ID, new GuildBuildingClaim(guild, plot, number, 100, 200, 90, sameGroup, needed), null);
+        Queue.ClaimGuildBuilding(PLAYER_ID, new GuildBuildingClaim(guild, plot, number, 100, 200, 90, rows =>
+            !rows.Any(x => sameGroup.Contains(x.Number)) && (needed.Length == 0 || rows.Any(x => needed.Contains(x.Number)))), null);
         await unit.CommitAsync();
     }
 
@@ -33,6 +34,10 @@ public partial class ItemDropPersistenceTests
         await ClaimAsync(Queue, 1, guild);
         await smith.Should().ThrowAsync<StorageConflictException>("the house comes first");
         await house();
+        Queue.AddMarketBalance(PLAYER_ID, Guid.NewGuid(), 5, null); // another unit of the same batch: it is not lost with a refused claim
+        var again = () => BuildAsync(guild, 10, houses, []);
+        await again.Should().ThrowAsync<StorageConflictException>();
+        (await _db.MarketBalances.AsNoTracking().SumAsync(x => x.Yang, ct)).Should().Be(5);
         await smith();
         var other = () => BuildAsync(guild, 11, houses, []);
         await other.Should().ThrowAsync<StorageConflictException>("there is a house");

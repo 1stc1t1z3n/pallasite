@@ -33,9 +33,8 @@ public class GuildBuilding
     }
 
     /// <summary>
-    /// Inserts the building if <paramref name="leaderId"/> still owns the guild, the guild still has the plot, no building of
-    /// <paramref name="sameGroup"/> stands there and, when <paramref name="needed"/> names some, one of them does. In the caller's
-    /// transaction; the guild row is locked first.
+    /// Inserts the building if <paramref name="leaderId"/> still owns the guild, the guild still has the plot and
+    /// <see cref="GuildBuildingClaim.Fits"/> takes it beside what the plot has now. In the caller's transaction; the guild row is locked first.
     /// </summary>
     internal static async Task<bool> ClaimAsync(GameDbContext db, GuildBuildingClaim claim, uint leaderId, CancellationToken token)
     {
@@ -45,10 +44,14 @@ public class GuildBuilding
                 .ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token) != 1) return false;
         if (await db.GuildLands.Where(x => x.PlotId == plotId && x.GuildId == guildId)
                 .ExecuteUpdateAsync(x => x.SetProperty(l => l.GuildId, l => l.GuildId), token) != 1) return false;
-        // plain reads: only the owner builds, one request at a time, so no other writer of this plot's buildings runs beside this one
-        var (same, needed) = (claim.SameGroup, claim.Needed);
-        if (same.Count > 0 && await db.GuildBuildings.AnyAsync(x => x.PlotId == plotId && same.Contains(x.Number), token)) return false;
-        if (needed.Count > 0 && !await db.GuildBuildings.AnyAsync(x => x.PlotId == plotId && needed.Contains(x.Number), token)) return false;
+        // This check writes (the values below, then the building): a check of the same unit that comes after it and fails would leave that
+        // written, so no other expectation may stand in a unit with this claim
+        // MySQL's plain reads do not see what another writer committed after this transaction's first read. Rows this transaction has changed it
+        // does see, and a change reads what is committed now: a value there and back (an update to the same value changes nothing there)
+        var plot = db.GuildBuildings.Where(x => x.PlotId == plotId);
+        await plot.ExecuteUpdateAsync(x => x.SetProperty(b => b.Level, b => b.Level + 1), token);
+        await plot.ExecuteUpdateAsync(x => x.SetProperty(b => b.Level, b => b.Level - 1), token);
+        if (!claim.Fits(await plot.AsNoTracking().ToListAsync(token))) return false;
         db.GuildBuildings.Add(new GuildBuilding { PlotId = plotId, Number = claim.Number, X = claim.X, Y = claim.Y, Turn = claim.Turn });
         await db.SaveChangesAsync(token); // seen by a second claim of the same batch
         return true;
@@ -56,6 +59,5 @@ public class GuildBuilding
 }
 
 /// <summary>A building a guild asks to have (<c>WriteBehindQueue.ClaimGuildBuilding</c>)</summary>
-/// <param name="SameGroup">Numbers of which none may stand on the plot</param>
-/// <param name="Needed">Numbers of which one has to stand there; none named, none needed</param>
-public sealed record GuildBuildingClaim(uint GuildId, uint PlotId, uint Number, int X, int Y, int Turn, IReadOnlyList<uint> SameGroup, IReadOnlyList<uint> Needed);
+/// <param name="Fits">Whether the plot takes it beside these buildings; asked in the write's transaction, off the tick: it reads nothing that changes</param>
+public sealed record GuildBuildingClaim(uint GuildId, uint PlotId, uint Number, int X, int Y, int Turn, Func<IReadOnlyList<GuildBuilding>, bool> Fits);

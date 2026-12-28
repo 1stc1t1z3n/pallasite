@@ -173,9 +173,10 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
         return rows.Select(x => (x.PlotId, x.GuildId, x.Name)).ToList();
     }
 
-    private void OnGuildChanged(uint guildId)
+    internal void OnGuildChanged(uint guildId)
     {
-        if (simulation is { IsRunning: true, IsCurrent: false }) simulation.Posted.Enqueue(Refresh);
+        // off the tick, also before there is one: the start may be reading too, so the first tick takes it
+        if (simulation is { IsCurrent: false }) simulation.Posted.Enqueue(Refresh);
         else Refresh();
         void Refresh() => GameEventManager.RunWithoutWaiting(RefreshAsync(), logger);
     }
