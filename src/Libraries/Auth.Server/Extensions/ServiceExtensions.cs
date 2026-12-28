@@ -22,6 +22,7 @@ public static class ServiceExtensions
             .Validate(o => o.MinClientVersionIsValid, HostingOptions.MinClientVersionError).ValidateOnStart();
         services.AddAuthDatabase();
         services.AddSingleton<PasswordChecks>();
+        services.AddSingleton<PasswordRehash>();
         services.AddManagement();
         services.AddSingleton<IManagementModule, AuthManagementModule>();
         services.AddSingleton<IManagementModule, AuthSiteAccountsModule>();

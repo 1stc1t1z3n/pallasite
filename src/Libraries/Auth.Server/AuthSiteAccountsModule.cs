@@ -65,7 +65,7 @@ public sealed record OwnPersonalDataReply(string Result, OwnPersonalData Data);
 /// </summary>
 public sealed partial class AuthSiteAccountsModule(IConfiguration configuration, TimeProvider? time = null) : IManagementModule
 {
-    public const int BcryptCost = 12, DeletionDays = 30, UnconfirmedHours = 24, RegistrationsPerHourPerAddress = 5;
+    public const int DeletionDays = 30, UnconfirmedHours = 24, RegistrationsPerHourPerAddress = 5;
     public const int PerAccountPerHour = 10, PerCredentialPerHour = 300, MaxCodeAttempts = 5;
     internal static readonly TimeSpan ConfirmLife = TimeSpan.FromHours(24), ResetLife = TimeSpan.FromMinutes(30);
     internal const int ResetMailsPerAccountPerHour = 3, MaxWaitingResets = 1000;
@@ -124,7 +124,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     private static async Task<string?> HashAsync(ManagementCall call, string password, IPAddress? address = null)
     {
         var hash = "";
-        var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(() => hash = BCrypt.Net.BCrypt.HashPassword(password, BcryptCost),
+        var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(() => hash = BCrypt.Net.BCrypt.HashPassword(password, PasswordHasher.Cost),
             address is null ? null : LoginFailures.IpKey(address), () => call.Token.IsCancellationRequested);
         return turn == PasswordTurn.Done ? hash : null;
     }

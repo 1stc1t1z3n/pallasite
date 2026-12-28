@@ -40,7 +40,7 @@ public abstract class AuthDbContext : DbContext
         }
 
         var seedHash = Account.SeedPasswordHash; // a variable, not the constant: EF sends it as a parameter, not logged
-        var unusable = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        var unusable = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), PasswordHasher.Cost);
         var changed = await Accounts
             .Where(x => x.Id == Account.SeedAccountId && x.Password == seedHash)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Password, unusable), token);

@@ -51,6 +51,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     private readonly ISanctionService _sanctions;
     private readonly AccountLoginRecorder? _logins;
     private readonly PasswordChecks _checks;
+    private readonly PasswordRehash? _rehash;
 
     /// <summary>
     /// One close of the session in the game per account in this time: two people with the same account taking turns
@@ -65,8 +66,9 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
 
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
-        PasswordChecks checks, AccountLoginRecorder? logins = null)
+        PasswordChecks checks, AccountLoginRecorder? logins = null, PasswordRehash? rehash = null)
     {
+        _rehash = rehash;
         _checks = checks;
         _logins = logins;
         _accountRepository = accountRepository;
@@ -101,28 +103,24 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             return;
         }
 
-        // Check if account was found
-        if (account is null)
-        {
-            // Hash the password to prevent timing attacks
-            if (!await HadItsTurnAsync(ctx, ipKey, () => BCrypt.Net.BCrypt.HashPassword(ctx.Packet.Password))) return;
-
-            _logger.LogDebug("Account {Username} not found", ctx.Packet.Username);
-            await FailAsync(ctx, limits, ipKey, accountKey);
-            return;
-        }
-
-        // Verify the password against the stored one
+        // One way for a name with and without an account, so that both take the same work
         var valid = false;
         try
         {
-            if (!await HadItsTurnAsync(ctx, ipKey, () => valid = BCrypt.Net.BCrypt.Verify(ctx.Packet.Password, account.Password))) return;
+            if (!await HadItsTurnAsync(ctx, ipKey, () => valid = BCrypt.Net.BCrypt.Verify(ctx.Packet.Password, account?.Password ?? PasswordHasher.NobodysHash))) return;
         }
         catch (Exception e)
         {
             _logger.LogWarning("Failed to verify password for account {Username}: {Message}", ctx.Packet.Username,
                 e.Message);
             valid = false;
+        }
+
+        if (account is null)
+        {
+            _logger.LogDebug("Account {Username} not found", ctx.Packet.Username);
+            await FailAsync(ctx, limits, ipKey, accountKey);
+            return;
         }
 
         // A wrong password stops here: it also went on to the ALREADY check below, and its second try dropped the
@@ -134,6 +132,8 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             await FailAsync(ctx, limits, ipKey, accountKey);
             return;
         }
+
+        _rehash?.Later(account.Id, account.Password, ctx.Packet.Password);
 
         // The right password clears the account's failures; not the IP's, or logging into one's own account
         // between tries would reset them
