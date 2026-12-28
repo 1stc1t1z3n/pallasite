@@ -98,6 +98,9 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
 
     internal const int MaxAttempts = 8;
 
+    /// <summary>The longest a password recovery waits to be handled: after a day it is no longer what somebody is waiting for</summary>
+    internal static readonly TimeSpan ResetWaitLife = TimeSpan.FromHours(24);
+
     internal async Task SendDueAsync(CancellationToken token)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -140,7 +143,6 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
 
         var old = now.AddDays(-7);
         await db.EmailOutbox.Where(x => x.SentAt < old || (x.SentAt == null && x.Attempts >= MaxAttempts && x.CreatedAt < old)).ExecuteDeleteAsync(token);
-        await db.PasswordResetRequests.Where(x => x.CreatedAt < old).ExecuteDeleteAsync(token);
     }
 
     private static void GiveUp(EmailOutboxEntry row)
@@ -152,21 +154,40 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
     /// <summary>
     /// The requests for a forgotten password, after they were answered: find the account, skip staff and addresses that are not one, at most 3
     /// mails an hour per account, then the code and the mail. The request stored only what the site was given, so the answer was the same for any name.
+    /// While the staff list is not known a request waits for it, at most <see cref="ResetWaitLife"/> (the site takes no more than
+    /// <see cref="AuthSiteAccountsModule.MaxWaitingResets"/> at one time).
     /// </summary>
     private async Task ProcessResetRequestsAsync(IServiceProvider services, AuthDbContext db, DateTime now, CancellationToken token)
     {
+        var tooOld = now - ResetWaitLife;
+        await db.PasswordResetRequests.Where(x => x.CreatedAt < tooOld).ExecuteDeleteAsync(token);
         var shared = services.GetRequiredService<ICacheManager>().Shared;
         var staff = services.GetService<IStaffAccounts>() ?? services.GetRequiredService<CacheStaffAccounts>();
         foreach (var request in await db.PasswordResetRequests.OrderBy(x => x.CreatedAt).Take(20).ToListAsync(token))
         {
             try
             {
-                if (await AccountCodes.FindAsync(db, request.Identifier, token) is { } account && AccountCodes.IsAddress(account.Email) &&
-                    await staff.IsStaffAsync(account.Id, token) is false &&
+                var account = await AccountCodes.FindAsync(db, request.Identifier, token);
+                bool? isStaff = null;
+                if (account is not null && AccountCodes.IsAddress(account.Email))
+                {
+                    try
+                    {
+                        isStaff = await staff.IsStaffAsync(account.Id, token);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        LogFailed(logger, e.GetType().Name);
+                    }
+
+                    if (isStaff is null) continue; // the list is away: the request waits for it
+                }
+
+                if (account is not null && isStaff is false &&
                     await CountWindow.CountAsync(shared, $"site-cap:forgot-account:{account.Id:N}", TimeSpan.FromHours(1), new DateTimeOffset(now, TimeSpan.Zero)) <= AuthSiteAccountsModule.ResetMailsPerAccountPerHour)
                 {
                     var language = request.Language is "pt" or "en" ? request.Language : account.Language;
-                    var code = AccountCodes.Issue(db, account.Id, AccountCode.ResetPassword, AuthSiteAccountsModule.ResetLife, now);
+                    var code = AccountCodes.Issue(db, ServiceCredential.Read(configuration), account.Id, AccountCode.ResetPassword, AuthSiteAccountsModule.ResetLife, now);
                     AccountCodes.Mail(db, EmailTexts.ResetPassword(account.Email, language is "pt" ? "pt" : "en", account.Username, code), now, now + AuthSiteAccountsModule.ResetLife);
                     db.AccountEvents.Add(new AccountEvent { Id = Guid.NewGuid(), AccountId = account.Id, Kind = "reset-requested", At = now });
                 }
