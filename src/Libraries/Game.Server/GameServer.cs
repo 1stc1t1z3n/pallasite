@@ -150,7 +150,13 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         await _world.InitAsync();
 
         // a plot sold by another process while this one was starting: read again now that the agents stand
-        if (Scope.ServiceProvider.GetService<Lands.LandService>() is { } lands) await lands.RefreshAsync();
+        if (Scope.ServiceProvider.GetService<Lands.LandService>() is { } lands)
+        {
+            await lands.RefreshAsync();
+            await lands.PassAsync(); // the count of the days without a login, then every few minutes
+            Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>()
+                .Every(Lands.LandService.PassPace, () => GameEventManager.RunWithoutWaiting(lands.PassAsync(), _logger));
+        }
 
         // the periods of the configuration begin and end by themselves from here on; a drop of an unknown item stops the start
         Scope.ServiceProvider.GetService<Periods.EventPeriods>()?.Start(_world,

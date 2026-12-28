@@ -144,6 +144,7 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
     internal void Entered(IPlayerEntity player, IMap on)
     {
         ArgumentNullException.ThrowIfNull(player);
+        LoggedIn(player);
         if (on is not Map map || !_byMap.TryGetValue(map.Name, out var plots) || !ReferenceEquals(RealMap(map.Name), map)) return;
         var told = new HashSet<uint>();
         foreach (var plot in plots)

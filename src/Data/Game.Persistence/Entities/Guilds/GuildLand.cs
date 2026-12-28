@@ -15,11 +15,55 @@ public class GuildLand
     public uint GuildId { get; set; }
     public DateTime BoughtAt { get; set; }
 
-    /// <summary>For the loss of an unused plot (a later change): not read yet</summary>
+    /// <summary>The last time a member entered the game, written at most once a day</summary>
     public DateTime LastLoginAt { get; set; }
 
-    /// <summary>For the loss of an unused plot (a later change): not read yet</summary>
+    /// <summary>Days the realm was up with no member entering the game: at the number of the options the plot is lost</summary>
     public int IdleDays { get; set; }
+
+    /// <summary>The last day <see cref="IdleDays"/> was counted or set to 0 (<see cref="DayOf"/>): a day counts once, restarts or not</summary>
+    public int CountedDay { get; set; }
+
+    public static int DayOf(DateTime utc) => DateOnly.FromDateTime(utc).DayNumber;
+
+    /// <summary>A member of <paramref name="guildId"/> entered the game: the count starts again. Nothing for a guild with no plot</summary>
+    public static Task LoginAsync(GameDbContext db, uint guildId, DateTime now, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var today = DayOf(now);
+        return db.GuildLands.Where(x => x.GuildId == guildId && (x.IdleDays != 0 || x.CountedDay < today))
+            .ExecuteUpdateAsync(x => x.SetProperty(l => l.IdleDays, 0).SetProperty(l => l.CountedDay, today).SetProperty(l => l.LastLoginAt, now), token);
+    }
+
+    /// <summary>
+    /// Counts today for those of <paramref name="plots"/> not counted today, then returns those with <paramref name="days"/> days or more,
+    /// each for <see cref="LoseAsync"/>
+    /// </summary>
+    public static async Task<List<(uint Plot, uint Guild)>> CountAsync(GameDbContext db, IReadOnlyList<uint> plots, int days, DateTime now,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var today = DayOf(now);
+        await db.GuildLands.Where(x => plots.Contains(x.PlotId) && x.CountedDay < today)
+            .ExecuteUpdateAsync(x => x.SetProperty(l => l.IdleDays, l => l.IdleDays + 1).SetProperty(l => l.CountedDay, today), token);
+        var idle = await db.GuildLands.AsNoTracking().Where(x => plots.Contains(x.PlotId) && x.IdleDays >= days)
+            .Select(x => new { x.PlotId, x.GuildId }).ToListAsync(token);
+        return idle.Select(x => (x.PlotId, x.GuildId)).ToList();
+    }
+
+    /// <summary>
+    /// Deletes the plot's row (its buildings go with it) in a transaction under the guild's lock, reading the count again, so a login that
+    /// reaches the database first keeps the plot. False when nothing was deleted now, also when an attempt whose answer was lost had done it
+    /// </summary>
+    public static Task<bool> LoseAsync(GameDbContext db, uint plotId, uint guildId, int days, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return TransientFailures.TransactionAsync(db, async () =>
+        {
+            await Guild.LockAsync(db, guildId, token);
+            return await db.GuildLands.Where(x => x.PlotId == plotId && x.GuildId == guildId && x.IdleDays >= days).ExecuteDeleteAsync(token) == 1;
+        }, token);
+    }
 
     public Guild Guild { get; set; } = null!;
 
@@ -44,7 +88,7 @@ public class GuildLand
                 .ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token) != 1) return false;
 
         if (await db.GuildLands.AnyAsync(x => x.PlotId == plotId || x.GuildId == guildId, token)) return false;
-        var row = db.GuildLands.Add(new GuildLand { PlotId = plotId, GuildId = guildId, BoughtAt = now, LastLoginAt = now });
+        var row = db.GuildLands.Add(new GuildLand { PlotId = plotId, GuildId = guildId, BoughtAt = now, LastLoginAt = now, CountedDay = DayOf(now) });
         try
         {
             await db.SaveChangesAsync(token); // seen by a second claim of the same batch
