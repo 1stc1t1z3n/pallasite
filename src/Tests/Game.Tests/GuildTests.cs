@@ -431,6 +431,28 @@ public class GuildTests(TestDatabases databases)
         (await gm.AddMemberAsync(guildId, (uint)limit + 1, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeFalse();
     }
 
+    // the column is written for an older build: whatever it holds, no query of this one reads it
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public async Task MemberLimit_AWrongColumn_ChangesNothingAsync(int stored)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var db = services.GetRequiredService<GameDbContext>();
+        var guildId = (await gm.GetGuildForPlayerAsync(1, ct))!.Id;
+        await db.Guilds.Where(x => x.Id == guildId)
+            .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, (ushort)stored), ct);
+        await SeedPlayersAsync(db, 33, members: 31, guildId, ct);
+
+        (await gm.GetGuildByIdAsync(guildId, ct))!.MaxMemberCount.Should().Be(32);
+        (await gm.GetGuildForPlayerAsync(1, ct))!.MaxMemberCount.Should().Be(32);
+        (await gm.GetGuildByNameAsync("Testificate", ct))!.MaxMemberCount.Should().Be(32);
+        (await gm.AddMemberAsync(guildId, 32, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
+        (await gm.AddMemberAsync(guildId, 33, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeFalse();
+    }
+
     [Fact]
     public async Task MemberLimit_AGuildOverIt_KeepsItsMembersAndTakesNobodyAsync()
     {

@@ -1071,6 +1071,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two requests about the guild skills (raise, cast, refill), whether they were granted or refused: each reads the database</summary>
     public int SkillCommandSeconds { get; set; } = 1;
+
+    /// <summary>Seconds a player waits between two donations of experience to the guild: each reads and writes the database</summary>
+    public int DonationCommandSeconds { get; set; } = 1;
 }
 
 public class DropOptions
