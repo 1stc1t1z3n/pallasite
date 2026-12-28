@@ -6,9 +6,9 @@ namespace Pallasite.Game.Extensions;
 
 /// <summary>
 /// The battle options of the last valid configuration, read on every monster hit inside the tick. After a reload
-/// with an invalid value, <see cref="IOptionsMonitor{TOptions}.CurrentValue"/> throws an
-/// <see cref="OptionsValidationException"/> on every read; this keeps the value before it and logs a warning. At
-/// start an invalid value still fails (ValidateOnStart, and the first read here).
+/// with an invalid value this keeps the value before it and logs a warning (the monitor keeps it too,
+/// <see cref="LastValidOptionsCache{TOptions}"/>). At start an invalid value still fails (ValidateOnStart, and the
+/// first read here).
 /// </summary>
 public sealed class BattleSettings : IDisposable
 {
@@ -28,8 +28,8 @@ public sealed class BattleSettings : IDisposable
         _mobDamageRate = options.Value.Battle.MobDamageRate;
         _mobAttackSpeed = options.Value.Battle.MobAttackSpeed;
         _minAttackIntervalMs = options.Value.Battle.MinAttackIntervalMs;
-        // the configuration's own change tokens, not the monitor's OnChange: the monitor never calls its listeners
-        // with a value that failed validation, so a refused reload would go unseen
+        // the configuration's own change tokens, not the monitor's OnChange: the monitor tells its listeners the
+        // values it kept, so a refused reload would go unseen
         _registrations = [.. sources.Select(x => ChangeToken.OnChange(x.GetChangeToken, Reload))];
     }
 
