@@ -123,6 +123,20 @@ public class ClientVersionPacketTests
         game[5].Should().Be(0);
     }
 
+    /// <summary>The words of a refused login: 8 letters at most, so that the 9 bytes keep their terminator</summary>
+    [Theory]
+    [InlineData("NOMAIL", new byte[] { 0x07, 0x4E, 0x4F, 0x4D, 0x41, 0x49, 0x4C, 0, 0, 0 })]
+    [InlineData("DELETE", new byte[] { 0x07, 0x44, 0x45, 0x4C, 0x45, 0x54, 0x45, 0, 0, 0 })]
+    [InlineData("BLOCK", new byte[] { 0x07, 0x42, 0x4C, 0x4F, 0x43, 0x4B, 0, 0, 0, 0 })]
+    [InlineData("RETRY", new byte[] { 0x07, 0x52, 0x45, 0x54, 0x52, 0x59, 0, 0, 0, 0 })]
+    [InlineData("ENDING", new byte[] { 0x07, 0x45, 0x4E, 0x44, 0x49, 0x4E, 0x47, 0, 0, 0 })]
+    [InlineData("NOMAP", new byte[] { 0x07, 0x4E, 0x4F, 0x4D, 0x41, 0x50, 0, 0, 0, 0 })]
+    public void EachRefusalWord_IsItsTenBytes(string word, byte[] bytes)
+    {
+        _serializer.Serialize(new LoginFailed { Status = word }).Should().Equal(bytes);
+        _serializer.Serialize(new Pallasite.API.Packets.GameLoginFailed { Status = word }).Should().Equal(bytes);
+    }
+
     [Fact]
     public void LoginFailed_AndLoginSuccess_OfTheOriginalProtocol_AreUnchanged()
     {
