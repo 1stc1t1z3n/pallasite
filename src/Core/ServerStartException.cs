@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Pallasite;
 
 /// <summary>A server that cannot start, and why, in one line: what <see cref="RunAsync"/> writes before it ends with <see cref="ExitCode"/></summary>
-public class ServerStartException(string message) : Exception(message)
+public class ServerStartException(string message, Exception? cause = null) : Exception(message, cause)
 {
     /// <summary>The exit code of a server that does not start for its configuration or its data (the configuration error of sysexits.h)</summary>
     public const int ExitCode = 78;
@@ -15,7 +15,7 @@ public class ServerStartException(string message) : Exception(message)
     {
         ArgumentNullException.ThrowIfNull(cause);
         var advice = cause.SocketErrorCode == SocketError.AddressAlreadyInUse ? ". Is a server already running? Stop it, or give this one another port" : "";
-        return new($"the port {port} on {address} cannot be used ({cause.Message}){advice}");
+        return new($"the port {port} on {address} cannot be used ({cause.Message}){advice}", cause);
     }
 
     /// <summary>
