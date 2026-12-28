@@ -1,0 +1,94 @@
+using Pallasite.API;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets.Guild;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence.Entities.Guilds;
+using static Pallasite.Game.GuildWars.GuildWarManager;
+
+namespace Pallasite.Game.GuildWars;
+
+/// <summary>The score of a war and the ladder: what a kill gives, the scores written, and the end with its result (the numbers: <see cref="LadderRules"/>)</summary>
+internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
+{
+    /// <summary>A kill between two guilds at war (the caller asked): the victim's level, less for the same victim again</summary>
+    public bool Killed(IPlayerEntity killer, IPlayerEntity victim)
+    {
+        var mine = killer.Player.GuildId!.Value;
+        var points = victim.Player.Level;
+        var war = book.Wars.Find(w => w.Status == GuildWarStatus.OnWar && !w.Over && w.Has(mine) && w.Has(victim.Player.GuildId!.Value));
+        if (war is null) return false;
+
+        // a kill of a player the guild killed a moment ago scores less, then nothing (LadderRules.KillPoints)
+        var key = (mine, victim.Player.Id);
+        var known = war.Recent.TryGetValue(key, out var last);
+        var recent = known && book.Now - last.At <= TimeSpan.FromMinutes(book.Options.RepeatKillMinutes) ? last.Times : 0;
+        war.Recent[key] = (book.Now, recent + 1);
+        var scored = LadderRules.KillPoints(points, recent);
+        var fresh = known ? 0 : 1;
+        ApplyPoint(war, mine, scored, fresh);
+        book.Announce(book.Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (mine, scored, fresh)));
+        return true;
+    }
+
+    public void ApplyPoint(War war, uint guild, int points, int newKill)
+    {
+        if (!war.Has(guild) || war.Over) return; // no point after the time is up
+        if (guild == war.A) (war.ScoreA, war.KillsA) = (war.ScoreA + points, war.KillsA + newKill);
+        else (war.ScoreB, war.KillsB) = (war.ScoreB + points, war.KillsB + newKill);
+        war.Dirty = true;
+        var packet = new GuildWarPoint { Gaining = guild, Other = war.Other(guild), Points = war.ScoreOf(guild) };
+        foreach (var member in book.MembersOf(war.A, war.B)) member.Connection.Send(packet);
+    }
+
+    public async Task FlushAsync(War war)
+    {
+        try
+        {
+            await book.Store.SaveScoresAsync(war.Id, war.ScoreA, war.ScoreB, war.KillsA, war.KillsB, book.Stop);
+        }
+        catch
+        {
+            war.Dirty = true; // written again with the next flush
+            throw;
+        }
+    }
+
+    public async Task EndAsync(War war)
+    {
+        var end = await book.Store.EndAsync(war.Id, war.ScoreA, war.ScoreB, war.KillsA, war.KillsB, book.Options.LadderMinKills, book.Now,
+            TimeSpan.FromHours(book.Options.LadderRepeatHours), book.Stop);
+        if (end is null)
+        {
+            // another core ended it and its message is on the way; if it never comes, this core lets the war go quietly
+            if (++war.EndMisses >= 5 && book.Wars.Remove(war)) book.PublishRunning();
+            return;
+        }
+
+        var message = book.Of(MessageKind.Ended, war, m => (m.Winner, m.WinnerPoints, m.LoserPoints) = (end.Winner ?? 0, end.WinnerPoints, end.LoserPoints));
+        ApplyEnded(war, message);
+        await book.AnnounceAsync(message);
+    }
+
+    public void ApplyEnded(War war, Message end)
+    {
+        if (!book.Wars.Remove(war)) return;
+        (war.ScoreA, war.ScoreB) = (end.ScoreA, end.ScoreB);
+        book.PublishRunning();
+        foreach (var member in book.MembersOf(war.A, war.B))
+        {
+            var mine = member.Player.GuildId!.Value;
+            var enemy = war.NameOf(war.Other(mine));
+            var (own, theirs) = (war.ScoreOf(mine), war.ScoreOf(war.Other(mine)));
+            if (end.Winner == 0) member.SendText(Texts.War.Draw, enemy, own, theirs);
+            else
+            {
+                member.SendText(end.Winner == mine ? Texts.War.Won : Texts.War.Lost, enemy, own, theirs);
+                member.SendText(Texts.War.Ladder, end.Winner == mine ? end.WinnerPoints : end.LoserPoints);
+            }
+
+            GuildWarBook.Tell(member, war, GuildWarPhase.End);
+        }
+
+        GuildWarBook.SendList(world.GetPlayers(), [(war.A, war.B)], end: true);
+    }
+}
