@@ -171,6 +171,7 @@ public partial class World : IWorld
         _serviceProvider.GetService<Quiz.QuizService>()?.Validate(this);
         _serviceProvider.GetService<KingdomWar.KingdomWarService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>(), _itemManager,
             _serviceProvider.GetService<DungeonManager>());
+        _serviceProvider.GetService<Lands.LandService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
         _serviceProvider.GetService<Mining.MiningService>()?.Validate(this, _serviceProvider.GetRequiredService<IMonsterManager>());
         _serviceProvider.GetService<Jewellery.JewelleryOres>()?.Validate(_itemManager,
             _serviceProvider.GetService<IOptions<SkillsOptions>>()?.Value ?? new SkillsOptions());
@@ -787,6 +788,7 @@ public partial class World : IWorld
             NotifyGuildWars(player);
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
+            _serviceProvider.GetService<Lands.LandService>()?.Entered(player, map); // the plots of the map (docs/design/guild-land.md)
             (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Login));
             (player as PlayerEntity)?.SendQuestLetters();
         }

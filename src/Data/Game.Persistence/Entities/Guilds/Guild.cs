@@ -39,6 +39,7 @@ public class Guild
 
     public ICollection<GuildMember> Members { get; set; } = null!;
     public ICollection<GuildRank> Ranks { get; set; } = null!;
+    public GuildLand? Land { get; set; }
     public ICollection<GuildNews> News { get; set; } = null!;
     public Player Leader { get; set; } = null!;
 

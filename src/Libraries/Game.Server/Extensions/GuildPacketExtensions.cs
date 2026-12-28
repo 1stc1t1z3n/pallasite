@@ -49,7 +49,7 @@ public static class GuildPacketExtensions
                 Gold = guild.Gold,
                 GuildId = guild.Id,
                 Exp = guild.Experience / 100, // client displays exp * 100
-                HasLand = false,
+                HasLand = guild.HasLand,
                 LeaderId = guild.OwnerId,
                 MemberCount = (ushort)guild.Members.Length,
                 MaxMemberCount = guild.MaxMemberCount

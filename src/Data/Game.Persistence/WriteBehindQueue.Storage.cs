@@ -95,6 +95,7 @@ public sealed partial class WriteBehindQueue
 
             if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
             if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
+            if (e.Land is { } land && !await Entities.Guilds.GuildLand.ClaimAsync(db, land.PlotId, land.GuildId, e.PlayerId, land.Now, token)) return false;
 
             foreach (var row in e.InStorage)
             {

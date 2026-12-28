@@ -1,0 +1,258 @@
+using AwesomeAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Guild;
+using Pallasite.API.Packets.Quest;
+using Pallasite.Game;
+using Pallasite.Game.Persistence;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>CG-14, the first step (docs/design/guild-land.md): a guild buys a plot from the Land Agent. The plots and the agent are the test's own</summary>
+public sealed class GuildLandTests
+{
+    private const uint Agent = 9107, Price = 1_000_000, Yang = 1_500_000;
+
+    // the start map begins at (409600, 896000); the plots are metres from its corner, the agent in the middle of each
+    private static string Lands => $$"""
+        { "agent": {{Agent}}, "lands": [
+          { "id": 1, "map": "{{TestServer.MapName}}", "x": 600, "y": 600, "width": 20, "height": 20, "price": {{Price}}, "guildLevel": 1 },
+          { "id": 2, "map": "{{TestServer.MapName}}", "x": 630, "y": 600, "width": 20, "height": 20, "price": {{Price}}, "guildLevel": 1 }
+        ] }
+        """;
+
+    private static (int X, int Y) At(uint plot) => (409_600 + (plot == 1 ? 610 : 640) * 100, 896_000 + 610 * 100);
+
+    private static string Pt(Text text, params object[] args) => args.Length == 0 ? text.Format(Language.Pt) : text.Format(Language.Pt, args);
+
+    private static async Task<TestServer> StartAsync(string? lands)
+    {
+        var server = new TestServer { Npcs = [Agent], Lands = lands };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private sealed record Visitor(HeadlessClient Bot, IPlayerEntity Player) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => Bot.DisposeAsync();
+    }
+
+    /// <summary>A bot that stands at the agent of a plot with <see cref="Yang"/>, the leader of a guild of its own unless told otherwise</summary>
+    private static async Task<Visitor> ArriveAsync(TestServer server, string name, CancellationToken ct, uint plot = 1, string? guild = null)
+    {
+        var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        var player = server.Player(name);
+        if (guild is not null)
+        {
+            using var scope = server.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().CreateGuildAsync(guild, player.Player.Id, ct);
+        }
+
+        await server.OnTheTickAsync(() => player.RefreshGuildAsync());
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, Yang));
+        await MoveToAsync(server, player, plot);
+        return new Visitor(bot, player);
+    }
+
+    private static Task MoveToAsync(TestServer server, IPlayerEntity player, uint plot) =>
+        server.OnTheTickAsync(() => player.Move(At(plot).X - 100, At(plot).Y));
+
+    private static async Task<uint> AgentOfAsync(TestServer server, Visitor who, uint plot, CancellationToken ct)
+    {
+        IEntity? found = null;
+        await server.WaitOnTheTickAsync(() => (found = who.Player.NearbyEntities.FirstOrDefault(e =>
+            (e.PositionX, e.PositionY) == At(plot) && e is not IPlayerEntity)) is not null, "the agent is in sight", ct);
+        return found!.Vid;
+    }
+
+    /// <summary>Talks to the agent up to his question; nothing is answered</summary>
+    private static async Task OpenAsync(Visitor who, uint agent, CancellationToken ct)
+    {
+        await who.Bot.SendAsync(new ClickNpc { Vid = agent }, ct);
+        await who.Bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+    }
+
+    private static Task BuyAsync(Visitor who, CancellationToken ct) => who.Bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+
+    private static Task<ChatOutcoming> HearsAsync(Visitor who, string line, CancellationToken ct) =>
+        who.Bot.WaitForAsync<ChatOutcoming>(m => m.Message == line, HeadlessClient.DefaultTimeout, ct);
+
+    private static async Task<(List<(uint Plot, uint Guild)> Plots, uint Gold)> SavedAsync(TestServer server, uint playerId)
+    {
+        using var scope = server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var plots = await db.GuildLands.AsNoTracking().ToListAsync();
+        var gold = await db.Players.AsNoTracking().Where(x => x.Id == playerId).Select(x => x.Gold).SingleAsync();
+        return (plots.Select(x => (x.PlotId, x.GuildId)).ToList(), gold);
+    }
+
+    [Fact]
+    public async Task AGuildTakesAPlot_EverybodyIsTold_ASecondGuildIsRefused_AndItIsStillOwnedAfterARestartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands);
+        await using var leader = await ArriveAsync(server, "Terreiro", ct, guild: "Donos");
+        await using var other = await ArriveAsync(server, "Segundo", ct, guild: "Outros");
+        var agent = await AgentOfAsync(server, leader, 1, ct);
+        await OpenAsync(leader, agent, ct);
+        await OpenAsync(other, agent, ct); // both look at the same free plot
+
+        await BuyAsync(leader, ct);
+
+        await HearsAsync(leader, Pt(Texts.Lands.Bought), ct);
+        var guild = leader.Player.Player.GuildId!.Value;
+        var list = await other.Bot.WaitForAsync<LandList>(l => l.Lands.Any(x => x.GuildId == guild), HeadlessClient.DefaultTimeout, ct);
+        await HearsAsync(other, Pt(Texts.Lands.Sold, "Donos"), ct); // the list comes first
+        list.Lands.Should().ContainSingle().Which.Should().BeEquivalentTo(new LandElement
+        {
+            Id = 1, X = 469_600, Y = 956_000, Width = 2000, Height = 2000, GuildId = guild
+        });
+        leader.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - Price);
+        await TestServer.WaitUntilAsync(async () => (await SavedAsync(server, leader.Player.Player.Id)).Gold == Yang - Price, "the price is saved", ct);
+        await server.WaitOnTheTickAsync(() => leader.Player.Guild?.HasLand == true, "the guild window knows", ct);
+        await server.WaitOnTheTickAsync(() => !leader.Player.NearbyEntities.Any(e => e.Vid == agent), "the agent is gone", ct);
+
+        await BuyAsync(other, ct); // the dialogue of before the sale
+        await HearsAsync(other, Pt(Texts.Lands.Taken), ct);
+        other.Player.GetPoint(EPoint.GOLD).Should().Be(Yang);
+
+        await MoveToAsync(server, leader.Player, 2);
+        await OpenAsync(leader, await AgentOfAsync(server, leader, 2, ct), ct);
+        await BuyAsync(leader, ct);
+        await HearsAsync(leader, Pt(Texts.Lands.OnePlot), ct);
+        leader.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - Price);
+
+        await server.RestartAsync();
+
+        await using var back = await ArriveAsync(server, "Visita", ct);
+        var after = await back.Bot.WaitForAsync<LandList>(l => l.Lands.Length == 2, HeadlessClient.DefaultTimeout, ct);
+        after.Lands.Select(x => (x.Id, x.GuildId)).Should().Equal((1u, guild), (2u, 0u));
+        await back.Bot.SyncAsync(ct);
+        await server.WaitOnTheTickAsync(() => back.Player.NearbyEntities.Any(e => (e.PositionX, e.PositionY) == At(2) && e is not IPlayerEntity), "the free plot has its agent", ct);
+        back.Player.NearbyEntities.Should().NotContain(e => e.PositionX == At(1).X && e.PositionY == At(1).Y, "the sold plot has none");
+    }
+
+    /// <summary>
+    /// What happens to the leader or the guild while the purchase is being written: the database is held, so the write waits. He is charged when
+    /// he gets the plot and only then. "leadership" and "disband" are written by the holder itself, ahead of the purchase
+    /// </summary>
+    [Theory]
+    [InlineData("leaves", true)]
+    [InlineData("dies", true)]
+    [InlineData("leadership", false)]
+    [InlineData("disband", false)]
+    public async Task WhileThePurchaseIsBeingWritten_NoYangGoesWithoutThePlot_NorAPlotWithoutYangAsync(string what, bool bought)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands);
+        await using var leader = await ArriveAsync(server, "Meio" + what, ct, guild: "Meio");
+        var (player, id) = (leader.Player, leader.Player.Player.Id);
+        var guild = player.Player.GuildId!.Value;
+        await OpenAsync(leader, await AgentOfAsync(server, leader, 1, ct), ct);
+        await TestServer.WaitUntilAsync(async () => (await SavedAsync(server, id)).Gold == Yang, "the starting yang is saved", ct);
+
+        await using var holder = await HoldAsync(server, ct);
+        await BuyAsync(leader, ct);
+        await server.WaitOnTheTickAsync(() => player.GetPoint(EPoint.GOLD) == Yang - Price, "the price is held", ct);
+        (await SavedAsync(server, id)).Plots.Should().BeEmpty("nothing is written yet");
+
+        switch (what)
+        {
+            case "leaves":
+                await leader.Bot.DisposeAsync();
+                break;
+            case "dies":
+                await server.OnTheTickAsync(() => player.Die());
+                break;
+            case "leadership":
+                await RunAsync(holder, $"UPDATE GuildMembers SET IsLeader = 0 WHERE GuildId = {guild}", ct);
+                break;
+            default:
+                await RunAsync(holder, $"DELETE FROM Guilds WHERE Id = {guild}", ct);
+                break;
+        }
+
+        await RunAsync(holder, "COMMIT", ct);
+
+        if (bought)
+        {
+            await TestServer.WaitUntilAsync(async () => await SavedAsync(server, id) is { Plots: [_], Gold: Yang - Price }, "the plot and the price", ct);
+            if (what == "leaves") await server.WaitForTheSessionToEndAsync(("meio" + what).ToLowerInvariant(), ct);
+        }
+        else
+        {
+            await server.WaitOnTheTickAsync(() => player.GetPoint(EPoint.GOLD) == Yang, "the price is given back", ct);
+            await HearsAsync(leader, Pt(Texts.Lands.TryAgain), ct);
+        }
+
+        var saved = await SavedAsync(server, id);
+        saved.Plots.Should().HaveCount(bought ? 1 : 0);
+        saved.Gold.Should().Be(bought ? Yang - Price : Yang);
+    }
+
+    /// <summary>Both leaders pass every check of the game while the database is held: only the database can refuse one of them</summary>
+    [Fact]
+    public async Task TwoLeadersBuyingThePlotAtOnce_OneGetsIt_AndOnlyHeIsChargedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands);
+        await using var first = await ArriveAsync(server, "Corrida1", ct, guild: "Um");
+        await using var second = await ArriveAsync(server, "Corrida2", ct, guild: "Dois");
+        var agent = await AgentOfAsync(server, first, 1, ct);
+        await OpenAsync(first, agent, ct);
+        await OpenAsync(second, agent, ct);
+        await using var holder = await HoldAsync(server, ct);
+
+        await BuyAsync(first, ct);
+        await BuyAsync(second, ct);
+        await server.WaitOnTheTickAsync(() => first.Player.GetPoint(EPoint.GOLD) == Yang - Price && second.Player.GetPoint(EPoint.GOLD) == Yang - Price, "both prices are held", ct);
+        await RunAsync(holder, "COMMIT", ct);
+
+        await server.WaitOnTheTickAsync(() => first.Player.GetPoint(EPoint.GOLD) + second.Player.GetPoint(EPoint.GOLD) == 2 * Yang - Price, "one price is given back", ct);
+        var (plots, _) = await SavedAsync(server, first.Player.Player.Id);
+        var winner = plots.Should().ContainSingle().Subject.Guild == first.Player.Player.GuildId ? first : second;
+        winner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - Price);
+    }
+
+    private static async Task<SqliteConnection> HoldAsync(TestServer server, CancellationToken ct)
+    {
+        string connectionString;
+        using (var scope = server.Services.CreateScope())
+            connectionString = scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.GetConnectionString()!;
+        var holder = new SqliteConnection(connectionString);
+        await holder.OpenAsync(ct);
+        await RunAsync(holder, "BEGIN IMMEDIATE", ct);
+        return holder;
+    }
+
+    private static async Task RunAsync(SqliteConnection holder, string sql, CancellationToken ct)
+    {
+        await using var command = holder.CreateCommand();
+#pragma warning disable CA2100 // the statements are the test's own
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    [Fact]
+    public async Task WithoutAPlotFile_ThereIsNoAgentAndNoListAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(null);
+        await using var bot = await ArriveAsync(server, "SemTerra", ct);
+        await bot.Bot.SyncAsync(ct);
+
+        bot.Player.NearbyEntities.Any(e => e.PositionX == At(1).X && e.PositionY == At(1).Y).Should().BeFalse();
+        var list = async () => await bot.Bot.WaitForAsync<LandList>(null, TimeSpan.FromMilliseconds(500), ct);
+        await list.Should().ThrowAsync<TimeoutException>();
+    }
+}

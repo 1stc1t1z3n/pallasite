@@ -94,6 +94,7 @@ public static class QueryExtensions
             Draws = x.Draws,
             Losses = x.Losses,
             OwnerId = x.OwnerId,
+            HasLand = x.Land != null,
             MaxMemberCount = x.MaxMemberCount,
             Members = x.Members.Select(member => new GuildMemberData
             {

@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227062607_AddMarriageRefunds";
+    public override string LastMigrationId => "20261228041817_AddGuildLands";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -285,6 +285,31 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(true, true, false);
 
                 b.ToTable("Guilds");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.Property<long>("PlotId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("BoughtAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("GuildId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("IdleDays")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("LastLoginAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("PlotId");
+
+                b.HasIndex("GuildId")
+                    .IsUnique();
+
+                b.ToTable("GuildLands");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
@@ -1608,6 +1633,17 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Leader");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "Guild")
+                    .WithOne("Land")
+                    .HasForeignKey("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", "GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Guild");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "Guild")
@@ -1850,6 +1886,8 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.Guild", b =>
             {
+                b.Navigation("Land");
+
                 b.Navigation("Members");
 
                 b.Navigation("News");
