@@ -46,6 +46,11 @@ fill the chat. The text is about his own state and his own items only; nothing i
 | An NPC's shop, or the sash window: opened, or used, too far away or with another window open | too far, or the window |
 | A key of a dungeon picked up while the bag is being written, or moved in the bag | the earlier request is not done; the key stays in its place |
 
+28 Dec 2026, the coordinator's decision: these actions tell why, on by default; no rule or number changes, only a line is said; no public source, our choice.
+
+Whether the classic client already shows a line of its own for a piece that cannot be worn, or for a cell that is taken, is not checked with a real client: the public pages
+looked at do not say. If it does, ours goes for that action, so that nobody reads it twice.
+
 Silent on purpose: an item let go where it was, and a place of the body that is for another kind of item.
 
 ## Next
