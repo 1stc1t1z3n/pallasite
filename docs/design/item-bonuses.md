@@ -176,7 +176,7 @@ The server counts all of these in the same point without a limit, so the only wa
 its own `item_proto`, stones and skill data. The `/state` command shows the sum of a character. A report that lists the sum of the
 three points over the protos of a pack is a small tool to write when a pack is chosen.
 
-## What each bonus does today (audit of 24 Dec 2026)
+## What each bonus does today (audit of 24 Dec 2026, brought up to date on 28 Dec 2026)
 
 Reading of `main` after PR 324. Nothing here changes code. "Reads" means a server place consumes the bonus; `GetBonus` sums the worn
 items, the stones and the affects (so a skill's buff is the same bonus as an item's). The skill and item data of a real pack are not in
@@ -243,55 +243,29 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 9. Reflect, last, so a reflected kill finds everything of the hit done. The reflected hit is of its own kind (never reflected, stolen from or afflicted again) and goes through the same gates as any hit: a safe zone refuses it, and a death by it ends a duel or a match as any kill does.
 10. If the life reached 0: the death, and the attacker's kill recovery, experience and drops.
 
-### Does nothing today
+### Changes no damage
 
-"Pack" = whether our own tables (`item_attr*.txt`) can draw it (share of the draw weight of bonuses 1-5, and of the rare ones 6-7).
+"Pack" = whether our own tables (`item_attr*.txt`) can draw it. None of these is drawn by them: every bonus they can draw counts.
 
-| Bonus | Classic rule, in our words | Size | Used by |
-|---|---|---|---|
-| `MELEE_MAGIC_ATTACK_BONUS_PER` | A percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS`. | S | not drawn |
-| `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The magic attack and magic defence grades: the first raises the weapon's magic value in the formulas (`mwep`), the second is taken off a magic hit as the defence is off a melee one. Today the sash adds them and nothing reads them (the player's `MAGIC_ATTACK_GRADE` point is 0). | S | sashes |
-| `CURSE_PCT`, `MAX_STAMINA`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | No known use in a pack and no system behind them (stamina, energy). Leave them. | n/a | none |
+| Bonus | What it does today | Used by |
+|---|---|---|
+| `MELEE_MAGIC_ATTACK_BONUS_PER` | Nothing. In the classic game it is a percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS` | not drawn |
+| `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The character window shows the magic attack and magic defence with them. No damage reads them, as in the classic game | sashes |
+| `CURSE_PCT`, `MAX_STAMINA`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | Nothing: no known use in a pack and no system behind them (stamina, energy) | none |
 
 ### Buffs and debuffs of the skills
 
 The data of a skill says what it changes (`PointOnType` and a second one) and which affect flag it shows. A buff therefore works as far
-as the bonus it names is consumed above: attack and defence grades, speeds, critical and piercing, resistances, maximum life and spirit
-all work; a buff that names one of the bonuses in the table above does nothing. The flag only changes what the client draws: the server reads
-`POISON`, `SLOW`, `STUN`, `FIRE`, the speed potions, `MUYEONG` (the invisibility of the stealth skill) and `REVIVE_INVISIBLE`, and
-nothing else.
+as the bonus it names is consumed above. The flag mostly changes what the client draws: the server reads the flags of the statuses
+(poison, slow, stun, fire), of the speed potions and of who cannot be seen (stealth, invisibility, the restart on the spot).
 
-| Skill | What is built | What is missing | Size |
-|---|---|---|---|
-| Berserker fury, Aura of the Sword, Strong Body, Enchanted Blade, Enchanted Armor, Swiftness, Attack Up, Feather Walk | their applies (grades, speeds), flag for the client | nothing found; check each against the client's own text | n/a |
-| Blessing | the heal and the buff on a member, taking part in a fight | the todo in `Entity.Damage` names it: with a table that gives it defence it already works, so the todo is probably stale | S (check) |
-| Dark Protection (flag `MANASHIELD`) | the flag and the affect | while on, a share of every damage taken is paid with spirit instead of life (the share grows with the skill level; with no spirit left the shield ends). Nothing reads the flag | M |
-| Reflect (shaman) | the affect | the same hook as `REFLECT_MELEE`; the chance and the share by level | M with the bonus |
-| Fear | the affect and the flag | the rule is in the skill's text in the client: it works on the hits the wearer takes (the todo names it), not decided here. Ask the client engineer for the approved text | M |
-| Berserker fury | the affect | the same: the todo names it with fear and blessing; read the client's text before building | S to M |
-| Dispel, Cure, Life, Add HP | built | | n/a |
-
-The comment `todo handle berserk, fear, blessing skill` and `todo handle reflect melee` in `Entity.Damage` stay true for fear, berserk,
-and reflect; `todo calculate hp steal, sp steal, hp recovery, sp recovery and mana burn` stays true for all five. The
-`todo reduce damage by weapon type resist` in `RangeAttack` (a monster's shot) is stale: a monster holds no weapon, and a player's bow already
-uses `RESIST_BOW` through `WeaponResistPoint`. It can go with the next change to that file.
-
-### Worth building first
-
-1. Done: `CON` and `INT` (M): the only gap that touches a stat people read in the window every day, and a bonus of the tables (5 % of the draw
-   weight) and of the potions.
-2. Done: `STEAL_HP`, `STEAL_SP`, `MANA_BURN_PCT` (S, one hook in `Entity.Damage` where the todo is): 5 % of the draw (more in the rare ones), a plain Metin2
-   bonus players expect, and it lands in one place. Also gives the `KILL_*` and `DAMAGE_SP_RECOVER` hooks next to it.
-3. `HP_REGEN`, `SP_REGEN` (S): done.
-4. Done: `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` (M): 6.6 % of the draw, and the skill side already has the durations and immunities to reuse.
-5. `EXP_DOUBLE_BONUS` (S) and `IMMUNE_FALL` (S): done (the factor of the first is an option, the balance designer may change it).
-6. Done: `NORMAL_HIT_DAMAGE_BONUS` and `NORMAL_HIT_DEFEND_BONUS` (S): not drawn by our tables, but a pack's costumes and
-   rings may use them; two lines, no new state.
-7. Done: `REFLECT_MELEE` (M) with Dark Protection and Reflect (M): the first damage path that goes from the victim back to the attacker; build it
-   last, with its own review (a death inside a damage call). Fear and berserk wait for the client's text.
-
-Until these exist, 19 % of the draw weight of bonuses 1-5 and 14 % of the rare ones gives a bonus that does nothing; the two ways to
-avoid handing those out meanwhile are to remove the lines from `item_attr.txt` and `item_attr_rare.txt` (a data change, no code), or to build 1-4 first.
+| Skill | What it does today |
+|---|---|
+| Berserker fury, Aura of the Sword, Strong Body, Enchanted Blade, Enchanted Armor, Swiftness, Attack Up, Feather Walk | their applies (grades, speeds), flag for the client |
+| Berserker fury, Fear, Blessing | [berserk-fear.md](berserk-fear.md): what the server adds to the row of the skill |
+| Dark Protection | the `MANASHIELD` bonus of its row: a share of each hit is taken from the spirit |
+| Reflect (shaman) | a row that gives `REFLECT_MELEE` uses the same road as the bonus of an item |
+| Dispel, Cure, Life, Add HP | built |
 
 ## Sources
 
