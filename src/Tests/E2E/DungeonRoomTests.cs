@@ -100,6 +100,49 @@ public sealed class DungeonRoomTests
             .Should().Be((1, 1), "what was left in the room is gone");
     }
 
+    /// <summary>M9: a rest with no clock that nobody can end any more ends the run</summary>
+    [Fact]
+    public async Task ARestWithNoClock_WithNobodyOfTheLevelLeft_ClosesTheCopyAsync()
+    {
+        var file = Cave($$""" "goOn": { "npc": {{Keeper}}, "x": 803, "y": 800, "noClock": true, "minLevel": 50 } """, $$""" "spawn": [ { "monster": 101, "x": 860, "y": 800 } ], {{All}} """);
+        await using var inside = await InsideAsync(file, "sala5", TestContext.Current.CancellationToken);
+        await inside.UntilAsync(() => inside.Run.GoOnNpc is not null, "the room");
+
+        // he is here and below the level: nobody is left who could say
+        await inside.UntilAsync(() => inside.Copy.Closing, "the copy closing");
+    }
+
+    /// <summary>M9 and M10: one that rises, in a rest or beside the true one, rises once and goes with its phase</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AMonsterThatRises_RisesOnceAndGoesWithItsPhaseAsync(bool rest)
+    {
+        const string two = """ "spawn": [ { "monster": 101, "x": 860, "y": 860, "count": 2 } ] """;
+        var first = rest
+            ? $$""" "goOn": { "npc": {{Keeper}}, "x": 803, "y": 800, "noClock": true }, {{two}} """
+            : $$""" "trueOne": { "monster": {{TestServer.GateMonster}}, "places": [ { "x": 815, "y": 800 }, { "x": 800, "y": 815 } ] }, {{two}}, "until": { "killed": "true" } """;
+        var file = Cave(first, $$""" "spawn": [ { "monster": {{TestServer.GateMonster}}, "x": 860, "y": 800 } ], {{All}} """)
+            .Replace("\"timeLimitSeconds\"", $"\"rises\": {{ \"101\": {Boss} }}, \"timeLimitSeconds\"", StringComparison.Ordinal);
+        await using var inside = await InsideAsync(file, rest ? "sala6" : "sala7", TestContext.Current.CancellationToken);
+        var run = inside.Run;
+        int Of(uint vnum) => run.AliveMonsters.Count(m => m.Proto.Id == vnum);
+        await inside.UntilAsync(() => Of(101) == 2, "the room");
+
+        await inside.KillAsync(m => m.Proto.Id == 101);
+        await inside.UntilAsync(() => (Of(101), Of(Boss)) == (1, 1), "one up again");
+        await inside.KillAsync(m => m.Proto.Id == Boss);
+        await inside.Server.OnTheTickAsync(() => { });
+        (await inside.ReadAsync(() => (Of(101), Of(Boss)))).Should().Be((1, 0), "who got up does not get up again");
+
+        await inside.KillAsync(m => m.Proto.Id == 101);
+        await inside.UntilAsync(() => Of(Boss) == 1, "the other, up again");
+        if (rest) await inside.Server.OnTheTickAsync(() => run.SaidGoOn(inside.Player));
+        else await inside.KillAsync(m => ReferenceEquals(m, run.TrueOne));
+        await inside.UntilAsync(() => Of(Boss) == 0 && (rest ? run.Phase == 1 : run.Phase == 0), "it goes with the phase");
+        if (rest) (await inside.ReadAsync(() => run.PhasesOver)).Should().Be(1, "what lay in the rest is not revived in the next floor");
+    }
+
     /// <summary>M10: monsters round the stones are no part of the end</summary>
     [Fact]
     public async Task MonstersBesideTheTrueOne_AreNotOfTheEndAsync()

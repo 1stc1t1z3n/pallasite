@@ -127,6 +127,13 @@ public sealed partial class DungeonPhaseTests
             .Should().Throw<FatalLoadException>().Which.Message.Should().Contain("brings back");
         ((Action)(() => Check("{ \"monster\": 42, \"x\": 500, \"y\": 500, \"backAfterSeconds\": 10 }", "{ \"kills\": [50, 50] }")))
             .Should().NotThrow("kills that come back can end it");
+
+        ((Action)(() =>
+        {
+            var manager = _tick.Get<DungeonManager>();
+            manager.Set([DungeonFile.Parse("cave.json", File(""" "timeLimitSeconds": 600, "phases": [ { "at": { "x": 500, "y": 500 }, "trueOne": { "monster": 42, "places": [ { "x": 500, "y": 500 }, { "x": 510, "y": 500 } ] }, "spawn": [ { "group": 7, "x": 500, "y": 500 } ], "until": { "killed": "true" } } ] """))]);
+            Validated(manager);
+        })).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("holds the monster of the true one");
     }
 
     private void MoveAway(Pallasite.Game.World.Entities.PlayerEntity player, Pallasite.Game.World.Map copy) => MoveTo(player, copy, 300, 300);

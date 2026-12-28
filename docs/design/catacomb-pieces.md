@@ -171,11 +171,11 @@ with one difference: **the living party members may be anywhere on the floor** (
 "goOn": { "npc": 501, "x": 10, "y": 10, "noClock": true }, "spawn": [ { "monster": 401, "x": 20, "y": 20 } ]
 ```
 
-A phase with `goOn` may have lines of `spawn`: ordinary monsters, put once (no `backAfterSeconds`), no end of the phase; those left when the party goes on are removed. With `noClock` the rest has no `restSeconds` and the party goes on only by the NPC: the time of the copy is the only limit (our choice).
+A phase with `goOn` may have lines of `spawn`: ordinary monsters, put once (no `backAfterSeconds`), no end of the phase; those left when the party goes on are removed. With `noClock` the rest has no `restSeconds` and the party goes on only by the NPC: the time of the copy is the only limit (our choice). A rest is not closed for idleness, so keep `timeLimitSeconds` modest. When everybody with a place is in the copy and below `goOn.minLevel`, the copy closes, as at the end of a rest with a clock; a `minLevel` above `entry.maxLevel` stops the start.
 
 ### M10. Monsters round the true one
 
-`trueOne` may have lines of `spawn` beside it: ordinary monsters, put once, not of its monster; they are no end of the phase and go with it. `waves` stay refused.
+`trueOne` may have lines of `spawn` beside it: ordinary monsters, put once, not of its monster nor a group that holds it; they are no end of the phase and go with it. `waves` stay refused.
 
 ### M11. A drawn place
 

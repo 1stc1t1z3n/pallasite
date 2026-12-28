@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## With `waves.around`, `maxAlive` counts only the helpers
+
+Breaking for configuration: in a dungeon file, `maxAlive` of waves that have `around` counted every monster of the copy; it now counts the living helpers alone (the limit of monsters of the copy still holds). A file that raised it to leave room for the boss and the rest of the room lowers it by what it added. Waves without `around` are as they were.
+
 ## Items given to the objects of a dungeon
 
 `IDungeonGuards` (namespace `Pallasite.Game.Dungeons`, in `Game.Server`) has a new member, `bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)`: the give of an item to an object of a dungeon. Whoever implements the interface must add it (return false when the NPC is not one of its objects).

@@ -163,6 +163,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         {
             if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
             if (phase.Why(MonstersAtOnce ?? limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+            else if (phase.GoOn?.MinLevel > Entry?.MaxLevel) Fail($"/phases/{i}", $"phases[{i}]: goOn.minLevel is above entry.maxLevel: nobody could say");
             else if (phase.GoOn is not null && i == PhaseList.Count - 1) Fail($"/phases/{i}", $"phases[{i}]: a rest is not the last phase: there is nowhere to go on to");
         }
     }

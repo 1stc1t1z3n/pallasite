@@ -219,6 +219,7 @@ public sealed partial class DungeonPhaseTests
                      $$"""{{Floor()}}, { {{At}} "restSeconds": 60, {{Npc}} } """,
                      $$"""{ {{At}} "restSeconds": 60, "goOn": { "npc": 0, "x": 1, "y": 1 } }, {{Floor()}} """,
                      $$"""{ {{At}} "restSeconds": 60 }, {{Floor()}} """,
+                     $$"""{ {{At}} "goOn": { "npc": 42, "x": 1, "y": 1, "minLevel": 250, "noClock": true } }, {{Floor()}} """,
                  })
         {
             var act = () => DungeonFile.Parse("cave.json", File($$""" "timeLimitSeconds": 600, "phases": [ {{bad}} ] """));

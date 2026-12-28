@@ -48,8 +48,9 @@ internal sealed partial class DungeonRun
     {
         if (!_goOn)
         {
-            if (goOn.NoClock || ctx.ElapsedSince(_since) < TimeSpan.FromSeconds(File.PhaseList[Phase].RestSeconds)) return;
-            if (!SomebodyHasLevel(goOn))
+            // with no clock nothing else would end a rest that nobody can end
+            if (goOn.NoClock ? !NobodyCanSay(goOn) : ctx.ElapsedSince(_since) < TimeSpan.FromSeconds(File.PhaseList[Phase].RestSeconds)) return;
+            if (goOn.NoClock || !SomebodyHasLevel(goOn))
             {
                 Tell(Texts.Dungeons.RestNobody, goOn.MinLevel);
                 _lost = true;
@@ -65,6 +66,7 @@ internal sealed partial class DungeonRun
             return;
         }
 
+        PhasesOver++; // a body that lay in the rest is not revived in what comes next
         EndSmith();
         if (_goOnNpc is not null) world.DespawnEntity(_goOnNpc);
         _goOnNpc = null;
@@ -144,6 +146,10 @@ internal sealed partial class DungeonRun
         if (_smith is not null) _smith.Gone = true;
         _smith = null;
     }
+
+    /// <summary>Everybody who has a place is here and below the level: one who is away may still come back with it</summary>
+    private bool NobodyCanSay(PhaseGoOn goOn) =>
+        goOn.MinLevel > 0 && world.PlacesOn(Copy).All(place => Present(place.CharacterId) is { } player && !HasLevel(player, goOn));
 
     private bool SomebodyHasLevel(PhaseGoOn goOn)
     {

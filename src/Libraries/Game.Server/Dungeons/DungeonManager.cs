@@ -484,6 +484,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
+                    if (s.Group != 0 && phase.TrueOne is { } stone && (loaded as World.World)!.GetGroup(s.Group) is { } beside &&
+                        (beside.Leader == stone.Monster || beside.Members.Any(m => m.Id == stone.Monster)))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts beside trueOne the group {s.Group}, which holds the monster of the true one");
                     if (s.BackAfterSeconds is not null && s.Group != 0 && (loaded as World.World)!.GetGroup(s.Group) is { } back &&
                         back.Members.Select(m => m.Id).Append(back.Leader).FirstOrDefault(phase.Until.Names) is var ends and not 0)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends by the monster {ends}, which the group {s.Group} brings back");
