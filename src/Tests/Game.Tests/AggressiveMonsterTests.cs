@@ -641,6 +641,31 @@ public class AggressiveMonsterTests
         gone.Should().BeInRange(hitX - 50, hitX + 50, "back to where it was hit, not to its birth place at " + x);
     }
 
+    /// <summary>
+    /// Given up after 15 s, the monster takes the next one who hit it; one 40 m away or more is forgotten as well, and it walks back all the same
+    /// </summary>
+    [Fact]
+    public void GivenUp_WithTheNextAttackerTooFar_ItStillWalksBack()
+    {
+        var (world, mob, player) = Setup(players: 2, aggressive: false);
+        using var _w = world;
+        var other = world.Players[1];
+        var (x, y) = (mob.PositionX, mob.PositionY);
+        player.Move(x + 700, y);
+        other.Move(x + 700, y);
+        mob.Damage(player, EDamageType.NORMAL, 100);
+        mob.Damage(other, EDamageType.NORMAL, 1);
+        world.Tick(10);
+        mob.Target.Should().Be(player);
+        other.Move(x - 9000, y);
+
+        Led(world, mob, player, y).Should().BeLessThan(40_000);
+
+        mob.Target.Should().BeNull();
+        mob.State.Should().Be(EEntityState.MOVING, "it walks back");
+        mob.TargetPositionX.Should().Be(x);
+    }
+
     /// <summary>A target 40 m away is forgotten at once and the monster stays where it is: it does not walk home</summary>
     [Fact]
     public void ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs()
