@@ -31,7 +31,16 @@ public class BuildingFileTests
         { File(Building(1, ", \"walls\": [{ \"left\": 50, \"back\": 99, \"right\": 50, \"front\": 0 }]")), "100" },
         { File(Building(1, ", \"altarLevel\": 4")), "altar level" },
         { File(Building(1, ", \"price\": 1")), "price" },
+        { File(Building(1, ", \"kind\": \"smith-weapon\"")), "npc" },
+        { File(Building(1, ", \"npc\": 20044")), "npc" },
+        { File(Building(1, ", \"kind\": \"smith-shoes\", \"npc\": 20044")), "smith-jewel" },
+        { File(Building(1, ", \"kind\": \"alchemist\", \"group\": \"a\"")), "npc" },
+        { File(Furnace(1, 20000).Replace(", \"group\": \"a\"", "", StringComparison.Ordinal)), "one group" },
+        { File(Furnace(1, 20000), Furnace(2, 20000)), "npc of its own" },
+        { File(Furnace(1, 20000), Furnace(2, 20001).Replace("\"left\": 100", "\"left\": 200", StringComparison.Ordinal)), "same ground" },
     };
+
+    private static string Furnace(uint number, uint npc) => Building(number, $", \"kind\": \"alchemist\", \"group\": \"a\", \"npc\": {npc}");
 
     [Theory]
     [MemberData(nameof(Bad))]

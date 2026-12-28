@@ -39,11 +39,13 @@ public sealed partial class GuildLandTests
           { "number": {{Big}}, "players": true, "yang": 0, "ground": { "left": 800, "back": 800, "right": 800, "front": 800 } },
           { "number": {{Stone}}, "players": true, "yang": {{Cost}}, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } },
           { "number": {{NotForPlayers}}, "yang": 0, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } },
-          {{Altar(1)}}, {{Altar(2)}}, {{Altar(3)}}
+          {{Altar(1)}}, {{Altar(2)}}, {{Altar(3)}},
+          { "number": {{Tree}}, "players": true, "yang": {{Cost}}, "ground": { "left": 50, "back": 50, "right": 50, "front": 50 },
+            "materials": [{ "item": {{TestServer.RedPotion}}, "count": 1 }] }
         ] }
         """;
 
-    private const uint AltarOne = 14101;
+    private const uint AltarOne = 14101, Tree = 14062;
 
     private static string Altar(int level) => $$"""
         { "number": {{AltarOne - 1 + level}}, "group": "altar", "altarLevel": {{level}}, "players": true, "yang": 0,
@@ -191,6 +193,27 @@ public sealed partial class GuildLandTests
 
         (await BuiltAsync(server)).Should().Equal((House, 0));
         owner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - Cost);
+    }
+
+    // a decoration: no group, so as many as have room, each paid in yang and materials
+    [Fact]
+    public async Task ATreeIsPlacedAndSeen_AndSoIsASecondAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Jardim", ct);
+        await using var other = await ArriveAsync(server, "Visita", ct);
+        await server.GiveItemAsync(owner.Player, TestServer.RedPotion);
+        await server.GiveItemAsync(owner.Player, TestServer.RedPotion);
+
+        await AskAsync(owner, Line(Tree), Texts.Lands.Built, ct);
+        var first = await SeesBuildingAsync(other, Tree, ct);
+        await AskAsync(owner, Line(Tree, x: 60_600), Texts.Lands.Built, ct);
+        var second = await SeesBuildingAsync(other, Tree, ct);
+
+        (first.PositionX, second.PositionX).Should().Be((409_600 + 60_400, 409_600 + 60_600));
+        (await CarriesAsync(server, owner, TestServer.RedPotion)).Should().Be(0);
+        owner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - 2 * Cost);
     }
 
     [Fact]

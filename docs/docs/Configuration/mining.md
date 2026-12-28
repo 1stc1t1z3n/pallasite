@@ -25,8 +25,9 @@ In the data folder, with the other data files. No file means nothing can be dug 
 |`pickaxes`|Item numbers of the ten pickaxes, +0 to +9, each an item of the type pickaxe; none or ten|
 |`pickaxeNpc`|The NPC that upgrades pickaxes (0 for none)|
 |`skill`|The skill whose level adds to the chance (0 for none)|
+|`ownChance`, `otherChance`|Chance in percent of a smelting at the smelter of the ore and at any other, 0 to 100; left out: 60 and 30|
 |`spiritStones`|Item numbers of the spirit stones a smelting takes (the first the player has)|
-|`ores`|`ore`, `refined`, `price` (yang of one smelting), `smelter` (the NPC where it is 60 %; any other smelter is 30 %) and `needsStone` (`false` for the diamonds)|
+|`ores`|`ore`, `refined`, `price` (yang of one smelting), `smelter` (the NPC where the chance is `ownChance`; any other smelter has `otherChance`. A Guild's alchemist works the ore whose smelter is his NPC) and `needsStone` (`false` for the diamonds)|
 |`places`|`id`, `map`, `x`, `y` (meters from the corner of the map), `range` (meters), `everyMinSeconds`, `everyMaxSeconds` (the clock, 3540 to 3720 by default), `livesMinSeconds`, `livesMaxSeconds` (420 to 900) and `kinds`: `vein` (a monster of the type NPC), `ore`, `weight`|
 
 An invented example (the numbers are not the game's items):

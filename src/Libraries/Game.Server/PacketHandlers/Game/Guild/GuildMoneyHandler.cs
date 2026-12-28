@@ -185,9 +185,10 @@ public class GuildMoneyHandler : IGamePacketHandler<GuildDepositMoney>, IGamePac
     }
 
     /// <summary>The window of every member here, and a refresh announced to the other processes</summary>
-    private async Task TellAsync(PlayerEntity player, uint guildId, CancellationToken token)
+    internal static async Task TellAsync(PlayerEntity player, uint guildId, CancellationToken token = default)
     {
-        var guild = await _guildManager.GetGuildByIdAsync(guildId, token);
+        using var scope = player.Services.CreateScope(); // not the player's: a read of his may be running
+        var guild = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(guildId, token);
         if (guild is not null && player.Map?.World is { } world)
         {
             foreach (var member in world.GetGuildMembers(guildId)) member.Connection.SendGuildInfo(guild);

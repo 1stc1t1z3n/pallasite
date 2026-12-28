@@ -536,6 +536,7 @@ public sealed class HeadlessClient : IAsyncDisposable
         LoginRequest login => new LoginRequest { Username = login.Username, Password = "***" },
         LoginSuccess success => new LoginSuccess { Result = success.Result },
         TokenLogin tokenLogin => new TokenLogin { Username = tokenLogin.Username },
+        Characters list => new Characters { CharacterList = list.CharacterList, GuildIds = list.GuildIds, GuildNames = list.GuildNames },
         _ => packet
     };
 

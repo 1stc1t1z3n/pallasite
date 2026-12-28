@@ -92,7 +92,7 @@ public class MiningRulesTests
     [InlineData(true, 60)]
     [InlineData(false, 30)]
     public void ASmelting_HasSixtyPercentAtItsSmelterAndThirtyAtAnother(bool itsOwn, int percent) =>
-        MiningRules.SmeltChance(itsOwn).Should().Be(percent);
+        new MiningFile().SmeltChance(itsOwn).Should().Be(percent);
 
     [Theory]
     [InlineData(1, 5)]
@@ -150,6 +150,16 @@ public class MiningRulesTests
     {
         MiningFile.TryParse(text, out _, out var error).Should().BeFalse();
         error.Should().NotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""{ }""", 60, 30)]
+    [InlineData("""{ "ownChance": 100, "otherChance": 0 }""", 100, 0)]
+    public void TheChancesOfASmelting_AreTheFiles_Or60And30(string text, int own, int other)
+    {
+        MiningFile.TryParse(text, out var file, out var error).Should().BeTrue(error);
+        (file.SmeltChance(true), file.SmeltChance(false)).Should().Be((own, other));
+        MiningFile.TryParse("""{ "ownChance": 101 }""", out _, out _).Should().BeFalse();
     }
 
     [Theory]
