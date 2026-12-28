@@ -87,6 +87,23 @@ public sealed class AccountErasureTests : IAsyncLifetime
         return (gone, other);
     }
 
+    // the guild that ends with its last member takes its money out of the game, and says how much
+    [Fact]
+    public async Task AGuildThatEndsWithTheAccount_HasItsMoneyCountedAsGoneAsync()
+    {
+        var (gone, _) = await SeedAsync();
+        await using var scope = _server.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await db.Guilds.Where(x => x.Name == "Sozinha").ExecuteUpdateAsync(x => x.SetProperty(g => g.Gold, 7_001u));
+        var before = EconomyMeter.Total(yang: true, created: false, MoveReason.GuildRemoved);
+
+        (await scope.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(gone)).Should().Be(GameErasure.Done);
+
+        (await db.GuildMoneyMoves.AsNoTracking().Select(x => new { x.PlayerId, x.Amount }).ToListAsync())
+            .Should().ContainSingle().Which.Should().Be(new { PlayerId = 7002u, Amount = -7_001L });
+        (EconomyMeter.Total(yang: true, created: false, MoveReason.GuildRemoved) - before).Should().BeGreaterThanOrEqualTo(7_001);
+    }
+
     [Fact]
     public async Task WhenTheDaysAreOver_TheAccountAndWhatItOwnedAreGone_AndWhatTheAuditNeedsStaysWithNoNameAsync()
     {

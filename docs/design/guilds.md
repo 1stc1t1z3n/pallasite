@@ -44,7 +44,7 @@ erasure of its last member's account, or by the staff, loses its money with it.
 | `CreateMinLevel` | 40 | lowest level that can found |
 | `CreateFee` | 200000 | yang paid to the manager |
 | `MaxMoney` | 2000000000 | the most yang a guild keeps |
-| `MoneyWarningYang` | 100000000 | a withdrawal this large warns the staff |
+| `MoneyWarningYang` | 100000000 | withdrawals of this much in 24 hours warn the staff, once; 0: never |
 | `WithdrawDelayDays` | 1 | days without founding or joining after leaving |
 | `DisbandDelayDays` | 1 | days without founding or joining after disbanding |
 | `ManagerNpcs` | `[11000, 11002, 11004]` | NPC ids that act as the guild manager: the guard on the square of each village |

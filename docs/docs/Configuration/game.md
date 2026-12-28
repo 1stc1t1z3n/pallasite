@@ -539,7 +539,7 @@ Section: `Game:Guild`
 |`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
 |`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
 |`MaxMoney`|`uint`|`2000000000`|`false`|`500000000`|the most yang a guild keeps (1 to 2147483647); a deposit above it is refused whole|
-|`MoneyWarningYang`|`uint`|`100000000`|`false`|`50000000`|a withdrawal of guild money of this much or more is shown to the staff and logged as a warning; it is not stopped|
+|`MoneyWarningYang`|`uint`|`100000000`|`false`|`50000000`|when what was taken from a guild in 24 hours reaches this, the staff are told once and it is logged; nothing is stopped. 0: no warnings|
 |`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
 |`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
 |`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|

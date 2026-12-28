@@ -146,6 +146,9 @@ public enum MoveReason : short
 
     /// <summary>The owner's withdrawal of the guild's money</summary>
     GuildWithdraw = 51,
+
+    /// <summary>The money of a guild that was removed with it (the erasure of its last member's account, the staff): yang that leaves the game</summary>
+    GuildRemoved = 52,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

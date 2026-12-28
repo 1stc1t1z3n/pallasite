@@ -183,7 +183,7 @@ public static partial class Texts
         public static readonly Text MoneyRefused = new("guild.money.refused",
             "[Guild] Não foi possível mexer no dinheiro da Guild. Tenta de novo.", "[Guild] The guild's money could not be changed. Try again.");
         public static readonly Text MoneyWarning = new("guild.money.warning",
-            "[Guild] Levantamento grande: {0} levantou {1} yang da Guild {2}.", "[Guild] Large withdrawal: {0} took {1} yang from guild {2}.");
+            "[Guild] Levantamentos da Guild {2} nas últimas 24 horas: {1} yang (o último por {0}).", "[Guild] Withdrawals from guild {2} in the last 24 hours: {1} yang (the last by {0}).");
 
         public static readonly Text DisbandNotLeader = new("guild.disband.not-leader",
             "Só o dono da Guild a pode dissolver.", "Only the owner of the guild can disband it.");

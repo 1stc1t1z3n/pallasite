@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 
 namespace Pallasite.Game.Persistence;
 
@@ -173,6 +174,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         var operation = Guid.NewGuid();
 
         // the guilds they own: the leadership goes on, or the guild ends with its last member
+        var guildYang = 0L; // the money of those that end
         foreach (var guildId in await db.Guilds.Where(x => ids.Contains(x.OwnerId)).Select(x => x.Id).ToListAsync(token))
         {
             var next = await db.GuildMembers.Where(x => x.GuildId == guildId && !ids.Contains(x.PlayerId))
@@ -187,6 +189,13 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
             }
             else
             {
+                var gone = await db.Guilds.Where(x => x.Id == guildId).Select(x => new { x.Gold, x.OwnerId }).SingleAsync(token);
+                if (gone.Gold > 0)
+                {
+                    db.GuildMoneyMoves.Add(new GuildMoneyMove { Id = Guid.NewGuid(), GuildId = guildId, PlayerId = gone.OwnerId, Amount = -(long)gone.Gold, At = now });
+                    guildYang += gone.Gold;
+                }
+
                 await db.GuildNews.Where(x => x.GuildId == guildId).ExecuteDeleteAsync(token);
                 await db.GuildMembers.Where(x => x.GuildId == guildId).ExecuteDeleteAsync(token);
                 await db.GuildRanks.Where(x => x.GuildId == guildId).ExecuteDeleteAsync(token);
@@ -254,6 +263,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         await db.Players.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token); // the rest (shortcuts, affects, quests) goes with them
         await transaction.CommitAsync(token);
         committed = true;
+        if (guildYang > 0) EconomyMeter.Yang(MoveReason.GuildRemoved, -guildYang);
         }
         catch (Exception) when (!committed)
         {

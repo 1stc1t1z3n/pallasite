@@ -146,7 +146,7 @@ public sealed class GuildMoneyTests
         await leader.SendAsync(new GuildWithdrawMoney { Money = 2000 }, ct);
 
         await HearsAsync(leader, Texts.Guild.MoneyWithdrawn, ct, 2000u);
-        await HearsAsync(leader, Texts.Guild.MoneyWarning, ct, "Cofre1", 2000u, guild);
+        await HearsAsync(leader, Texts.Guild.MoneyWarning, ct, "Cofre1", 2000L, guild);
         server.Player("Cofre1").GetPoint(EPoint.GOLD).Should().Be(Yang + 2000);
         (await RowsAsync(server, guild, leaderId)).Should().Be((3000u, Yang + 2000));
 
@@ -254,6 +254,56 @@ public sealed class GuildMoneyTests
 
         if (starts) await start.Should().NotThrowAsync();
         else (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("Game:Guild:MaxMoney");
+    }
+
+    // the staff are told by the sum of the day, once; with 0, never
+    [Theory]
+    [InlineData(3000u, 1)]
+    [InlineData(0u, 0)]
+    public async Task TheStaffAreTold_WhenTheWithdrawalsOfTheDayPassTheLimit_OnceAsync(uint limit, int warnings)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer(warning: limit);
+        await server.InitializeAsync();
+        var (leader, _) = await EnterAsync(server, "Soma1", ct);
+        await using var __ = leader;
+        var guild = await FoundAsync(server, "Somas", "Soma1", ct);
+        await server.OnTheTickAsync(() => server.Player("Soma1").Groups.Add(PermGroup.OperatorGroup));
+        await leader.SendAsync(new GuildDepositMoney { Money = 6000 }, ct);
+        await HearsAsync(leader, Texts.Guild.MoneyDeposited, ct, 6000u);
+
+        foreach (var amount in new[] { 2000u, 1500u, 500u })
+        {
+            await leader.SendAsync(new GuildWithdrawMoney { Money = amount }, ct);
+            await HearsAsync(leader, Texts.Guild.MoneyWithdrawn, ct, amount);
+        }
+
+        await leader.SyncAsync(ct);
+        server.Logs.Count(x => x.Contains("yang taken from guild", StringComparison.Ordinal)).Should().Be(warnings);
+        if (warnings > 0) server.Logs.Should().Contain(x => x.Contains($"3500 yang taken from guild {guild}", StringComparison.Ordinal));
+    }
+
+    // the staff's removal takes the money out of the game
+    [Fact]
+    public async Task AGuildRemovedByTheStaff_HasItsMoneyCountedAsGoneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (leader, id) = await EnterAsync(server, "Fim1", ct);
+        await using var _ = leader;
+        var guild = await FoundAsync(server, "Fim", "Fim1", ct);
+        await leader.SendAsync(new GuildDepositMoney { Money = 5432 }, ct);
+        await HearsAsync(leader, Texts.Guild.MoneyDeposited, ct, 5432u);
+        var before = EconomyMeter.Total(yang: true, created: false, MoveReason.GuildRemoved);
+
+        using var scope = server.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IGuildManager>().RemoveGuildAsync(guild, ct);
+
+        var moves = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMoneyMoves.AsNoTracking()
+            .Where(x => x.GuildId == guild && x.Amount < 0).Select(x => x.Amount).ToListAsync(ct);
+        moves.Should().Equal(-5432L);
+        (EconomyMeter.Total(yang: true, created: false, MoveReason.GuildRemoved) - before).Should().BeGreaterThanOrEqualTo(5432);
     }
 
     // while a withdrawal is being written its room in the bag is kept: a pile that would take it stays on the ground

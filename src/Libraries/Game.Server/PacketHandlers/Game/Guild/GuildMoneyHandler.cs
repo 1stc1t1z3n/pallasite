@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -83,7 +84,7 @@ public class GuildMoneyHandler : IGamePacketHandler<GuildDepositMoney>, IGamePac
             deposit ? "deposited" : "withdrew", amount, guildId);
         try
         {
-            if (!deposit && amount >= _options.MoneyWarningYang) WarnTheStaff(player, guildId, amount);
+            if (!deposit) await WarnTheStaffAsync(player, money, token);
             await TellAsync(player, guildId, token);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -163,13 +164,24 @@ public class GuildMoneyHandler : IGamePacketHandler<GuildDepositMoney>, IGamePac
         player.SendPoints();
     }
 
-    /// <summary>A large withdrawal is shown to the staff who are playing, with a line in the log. It stops nothing: a person looks</summary>
-    private void WarnTheStaff(PlayerEntity player, uint guildId, uint amount)
+    /// <summary>
+    /// When what was taken from a guild in the last 24 hours passes <see cref="GuildOptions.MoneyWarningYang"/> (0: never), the staff who are
+    /// playing are told, with a line in the log: once, by the withdrawal that passed it. It stops nothing: a person looks
+    /// </summary>
+    private async Task WarnTheStaffAsync(PlayerEntity player, GuildMoney money, CancellationToken token)
     {
-        _logger.LogWarning("Large withdrawal of guild money: player {PlayerId}, {Amount} yang, guild {GuildId}", player.Player.Id, amount, guildId);
+        var limit = _options.MoneyWarningYang;
+        if (limit == 0) return;
+        using var scope = player.Services.CreateScope();
+        var (guildId, since) = (money.GuildId, money.At.AddHours(-24));
+        var sum = -await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMoneyMoves
+            .Where(x => x.GuildId == guildId && x.At > since && x.Amount < 0).SumAsync(x => x.Amount, token);
+        if (sum < limit || sum + money.Amount >= limit) return; // not there yet, or told already
+
+        _logger.LogWarning("Guild money: {Sum} yang taken from guild {GuildId} in 24 hours, the last by player {PlayerId}", sum, guildId, player.Player.Id);
         if (player.Map?.World is not { } world || player.Services.GetService<ICommandManager>() is not { } commands) return;
         foreach (var staff in world.GetPlayers().OfType<PlayerEntity>().Where(x => commands.CanUseCommand(x, "gstate")))
-            staff.SendText(Texts.Guild.MoneyWarning, player.Name, amount, guildId);
+            staff.SendText(Texts.Guild.MoneyWarning, player.Name, sum, guildId);
     }
 
     /// <summary>The window of every member here, and a refresh announced to the other processes</summary>
