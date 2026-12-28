@@ -178,7 +178,7 @@ three points over the protos of a pack is a small tool to write when a pack is c
 
 ## What each bonus does today (audit of 24 Dec 2026, brought up to date on 28 Dec 2026)
 
-Reading of `main` after PR 324. Nothing here changes code. "Reads" means a server place consumes the bonus; `GetBonus` sums the worn
+First reading of `main` after PR 324; the rows are those of 28 Dec 2026. Nothing here changes code. "Reads" means a server place consumes the bonus; `GetBonus` sums the worn
 items, the stones and the affects (so a skill's buff is the same bonus as an item's). The skill and item data of a real pack are not in
 the repository: where a pack may or may not use a bonus, the last column says what we know from our own tables.
 
@@ -250,7 +250,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | Bonus | What it does today | Used by |
 |---|---|---|
 | `MELEE_MAGIC_ATTACK_BONUS_PER` | Nothing. In the classic game it is a percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS` | not drawn |
-| `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The character window shows the magic attack and magic defence with them. No damage reads them, as in the classic game | sashes |
+| `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The character window shows the magic attack and magic defence with them. No damage reads them: our choice, no public source | sashes |
 | `CURSE_PCT`, `MAX_STAMINA`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | Nothing: no known use in a pack and no system behind them (stamina, energy) | none |
 
 ### Buffs and debuffs of the skills
