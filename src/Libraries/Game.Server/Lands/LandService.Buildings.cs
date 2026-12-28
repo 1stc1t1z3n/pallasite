@@ -109,8 +109,37 @@ internal sealed partial class LandService
         // whoever is inside its walls (he came while it was written) is put at the nearest free ground
         foreach (var inside in map.Entities.OfType<Entity>().Where(e => e is not (GroundItem or HorseEntity or BuildingEntity)).ToList())
         {
-            if (map.OutOfWalls(inside.PositionX, inside.PositionY) is { } free) inside.PushAndTell(free.X, free.Y);
+            if (!map.InWall(inside.PositionX, inside.PositionY)) continue;
+            var player = inside as PlayerEntity;
+            if ((map.OutOfWalls(inside.PositionX, inside.PositionY) ?? player?.TownPointOn(map)) is not var (x, y)) continue;
+            if (player is null) inside.PushAndTell(x, y);
+            else player.ThroughADoor(x, y); // his trade and his shop close first, and he is shown again where he now is
         }
+    }
+
+    /// <summary>
+    /// Who enters the world on a plot of another guild's that has walls on it may be shut in between them, with no way out of his own: he is put
+    /// just outside the plot, at the nearest edge with free ground. Null for everybody else
+    /// </summary>
+    internal (int X, int Y)? OffAnotherPlot(Map map, PlayerEntity player)
+    {
+        foreach (var plot in _rows.Values.Where(x => _catalogue[x.Number].Walls is { Count: > 0 }).Select(x => _plots[x.PlotId]).Distinct())
+        {
+            if (plot.Map != map.Name || !_owners.TryGetValue(plot.Id, out var owner) || owner.Guild == player.Player.GuildId) continue;
+            var (left, top) = ((int)map.Position.X + plot.X * 100, (int)map.Position.Y + plot.Y * 100);
+            var (right, bottom) = (left + plot.Width * 100, top + plot.Height * 100);
+            var (x, y) = (player.PositionX, player.PositionY);
+            if (x < left || x > right || y < top || y > bottom) continue;
+            (int X, int Y)[] edges = [(left - 100, y), (right + 100, y), (x, top - 100), (x, bottom + 100)];
+            foreach (var edge in edges.OrderBy(e => Math.Abs(e.X - x) + Math.Abs(e.Y - y)))
+            {
+                if (((IMovementTerrain)map).IsWalkable(edge.X, edge.Y)) return edge;
+            }
+
+            return player.TownPointOn(map);
+        }
+
+        return null;
     }
 
     private void Remove(uint id)

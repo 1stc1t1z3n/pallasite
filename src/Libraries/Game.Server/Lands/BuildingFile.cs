@@ -15,6 +15,9 @@ internal sealed record Building(uint Number, string? Kind, Ground? Ground, uint 
 /// <summary><c>buildings.json</c> (docs/docs/Configuration/guild-land.md): what a guild may put on its plot</summary>
 internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
 {
+    /// <summary>The movement check lets half a metre of blocked path pass, so a wall is twice that or more</summary>
+    private const int ThinnestWall = 100;
+
     private const int MostCentimetres = 100_000; // no building is a kilometre from its middle
 
     private static readonly JsonSerializerOptions Options = new()
@@ -65,9 +68,10 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
             if (building.Materials?.Select(m => m!.Item).Distinct().Count() < building.Materials?.Count) return $"{name}: the same material is there twice";
             // a wall is a piece of the ground, given as the ground is; a side may be negative for a piece away from the middle
             if (building.Walls?.Any(w => w is null || w.Left > g.Left || w.Back > g.Back || w.Right > g.Right || w.Front > g.Front ||
-                                         (long)w.Left + w.Right <= 0 || (long)w.Back + w.Front <= 0 ||
+                                         (long)w.Left + w.Right < ThinnestWall || (long)w.Back + w.Front < ThinnestWall ||
                                          Math.Min(Math.Min(w.Left, w.Back), Math.Min(w.Right, w.Front)) < -MostCentimetres) == true)
-                return $"{name}: a wall is left, back, right and front as the ground, inside the ground";
+                return $"{name}: a wall is left, back, right and front as the ground, inside the ground, at least {ThinnestWall} cm wide and deep " +
+                       "(a thinner one can be walked across)";
             if (building.TurnX is < -360 or > 360 || building.TurnY is < -360 or > 360) return $"{name}: a turn goes from -360 to 360";
         }
 

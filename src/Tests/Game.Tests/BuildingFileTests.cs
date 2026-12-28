@@ -27,6 +27,8 @@ public class BuildingFileTests
         { File(Building(1, ", \"turnX\": 400")), "turn" },
         { File(Building(1, ", \"walls\": [{ \"left\": 101, \"back\": 1, \"right\": 1, \"front\": 1 }]")), "wall" },
         { File(Building(1, ", \"walls\": [{ \"left\": -50, \"back\": 1, \"right\": 50, \"front\": 1 }]")), "wall" },
+        { File(Building(1, ", \"walls\": [{ \"left\": 50, \"back\": 50, \"right\": 49, \"front\": 50 }]")), "100" },
+        { File(Building(1, ", \"walls\": [{ \"left\": 50, \"back\": 99, \"right\": 50, \"front\": 0 }]")), "100" },
         { File(Building(1, ", \"price\": 1")), "price" },
     };
 
