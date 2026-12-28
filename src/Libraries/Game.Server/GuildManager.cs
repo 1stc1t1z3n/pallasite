@@ -112,6 +112,7 @@ public class GuildManager : IGuildManager
             LadderPoints = _options.LadderStart,
             CreatedAt = Now,
             UpdatedAt = Now,
+            MaxMemberCount = GuildConstants.MaxMembers(1), // written for an older build, never read
             Members = withLeader
                 ? new List<GuildMember> { new GuildMember { PlayerId = leaderId, IsLeader = true, Rank = leaderRank } }
                 : new List<GuildMember>(),
@@ -406,7 +407,8 @@ public class GuildManager : IGuildManager
 
             await _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x
                 .SetProperty(g => g.Level, level)
-                .SetProperty(g => g.Experience, experience), token);
+                .SetProperty(g => g.Experience, experience)
+                .SetProperty(g => g.MaxMemberCount, GuildConstants.MaxMembers(level)), token); // as above
             // a level gained fills the spirit completely (null is full)
             if (level != guild.Level)
             {

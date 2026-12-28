@@ -40,6 +40,7 @@ public class GuildExperienceManager : IGuildExperienceManager, ILoadable
         const char DELIMITER = ';';
         await using var stream = file.CreateReadStream();
         using var reader = new StreamReader(stream);
+        int differing = 0, firstDiffering = 0;
         for (var i = 0; await reader.ReadLineAsync(token) is { } line; i++)
         {
             if (string.IsNullOrWhiteSpace(line))
@@ -59,6 +60,19 @@ public class GuildExperienceManager : IGuildExperienceManager, ILoadable
 
             // a second column (the number of members, in older files) is not read: the limit is GuildConstants.MaxMembers
             _experienceTable.Add(experience);
+            if (parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) &&
+                (!ushort.TryParse(parts[1], out var members) ||
+                 members != GuildConstants.MaxMembers((byte)Math.Min(i + 1, byte.MaxValue))))
+            {
+                if (differing++ == 0) firstDiffering = i + 1;
+            }
+        }
+
+        if (differing > 0)
+        {
+            _logger.LogWarning(
+                "exp_guild.csv: the number of members (second column) is no longer read; {Count} lines differ from the limit by level, the first is line {Line}",
+                differing, firstDiffering);
         }
     }
 }

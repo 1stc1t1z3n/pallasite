@@ -391,6 +391,22 @@ public class GuildTests(TestDatabases databases)
             .CountAsync(x => x.GuildId == guildId, ct)).Should().Be(32, "a full guild stays full");
     }
 
+    // an older build reads the column: it is kept right, though this one never reads it
+    [Fact]
+    public async Task MemberLimit_TheColumnOfAnOlderBuild_IsWrittenAtFoundingAndAtEachLevelAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var gm = services.GetRequiredService<IGuildManager>();
+        var db = services.GetRequiredService<GameDbContext>();
+        async Task<ushort> ColumnAsync() => await db.Guilds.AsNoTracking().Select(x => x.MaxMemberCount).SingleAsync(ct);
+        (await ColumnAsync()).Should().Be(32);
+
+        await gm.AddExperienceAsync(1, 1, 600_000, ct);
+
+        (await ColumnAsync()).Should().Be(34);
+    }
+
     [Theory]
     [InlineData(1, 32)]
     [InlineData(2, 34)]

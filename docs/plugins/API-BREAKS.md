@@ -23,7 +23,7 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 ## The guild experience table no longer gives the number of members
 
-`IGuildExperienceManager.GetMaxPlayers` is gone: the limit follows from the guild level (`GuildConstants.MaxMembers`, or `GuildData.MaxMemberCount`). A plugin that implements the interface removes the method. A plugin that replaces the server's table implements `ILoadable` too: the table is now loaded at start (before, it never was, and no guild could go up a level). The second column of `data/exp_guild.csv` is not read.
+`IGuildExperienceManager.GetMaxPlayers` is gone: the limit follows from the guild level (`GuildConstants.MaxMembers`, or `GuildData.MaxMemberCount`). A plugin that implements the interface removes the method. A plugin that replaces the server's table implements `ILoadable` too: the table is now loaded at start (before, it never was, and no guild could go up a level). The second column of `data/exp_guild.csv` is not read; the log warns once when it differs from the rule. The `Guilds.MaxMemberCount` column is still written, for an older build, and never read.
 
 ## An unknown option on the command line stops the start
 
