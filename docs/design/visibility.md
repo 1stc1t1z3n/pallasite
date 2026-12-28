@@ -132,6 +132,7 @@ Choices where the rules above say nothing (all ours):
   leader he is are answered as for somebody who is not in the game. His partner's ring says the same.
 - The log of the staff commands has a line when it starts and one when it ends, also when leaving the game or a lost permission ends it.
   A warp that never arrives leaves no line of its end, also when the connection drops in the middle of it.
+- `/view_equip` answers a staff member who does not see him as for a name nobody has.
 - The count of players that `/who` and the management API give leaves him out; the list of who is online still has him, so nothing
   treats his character as offline.
 

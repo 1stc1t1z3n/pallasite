@@ -10,7 +10,7 @@ namespace Pallasite.Game.World.Entities;
 // shop says the prices, and is checked, as always
 public partial class PlayerEntity
 {
-    internal const int MaxShopPrices = PrivateShop.Slots;
+    internal const int MaxShopPrices = WriteBehindQueue.MostShopPrices;
 
     private ShopPriceData[] _shopPrices = [];
     private bool _shopPricesSent; // once for each entry into the game: the client keeps them

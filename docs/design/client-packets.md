@@ -169,10 +169,18 @@ moment and who gets it.
 | A target let go | `SetTarget` 0x3F | vid 0, 0 % | who let it go |
 | Life given back at once | `SpecialEffect` 0x72 | effect 1 (red), vid | him and those near |
 | Spirit given back at once | `SpecialEffect` 0x72 | effect 2 (blue), vid | him and those near |
+| What a player wears, asked by staff | `ViewEquip` 0x63 (`TPacketGCViewEquip`), 1221 bytes | vid (u32), then 32 places of 38 bytes in the order of `EquipmentSlot`: item (u32), count (u8), 3 sockets (i32), 7 bonuses (type u8, value i16); every byte of an empty place is zero | who typed `/view_equip <name or vid>`; the player is not told |
+| The marks of the big map | `NpcPositionList` 0x73 (`TPacketGCNPCPosition`) | size (u16, the whole packet), number of entries (u16), then 34 bytes each: type (u8: 1 an NPC, 3 a portal to another map, 9 a portal inside the map), name (25 bytes, the last one zero), x, y (i32, centimetres from the corner of the map) | who enters a map, before the game phase |
 | A horse fed while it is called | `SpecialEffect` 0x72 | effect 1 (red), the vid of the horse | those near the horse, its owner too |
 
 A potion that heals over time has no glow. A speed potion has none either: its look is the lasting mark of its affect, in the affects of the character, which
 those who come later get as well.
+
+The marks are the single NPCs and the open portals of the map's spawn files that stand after its first tick, built once. A map without any sends nothing, and a copy
+of a map has none. The group lines, the closed portals and an NPC without a name for the players are left out. Our choice: a portal carries the name of the place it
+leads to, in the player's language (`Texts/Places.cs`; "Portal" for a place without a name there), and a name longer than 24 letters is cut on a whole letter.
+28 Dec 2026, the coordinator's decision: the portals are named after the place they lead to, on by default; no rule or number changes, only a name is shown; no
+public source, our choice.
 
 ## Packets only a newer client knows
 
