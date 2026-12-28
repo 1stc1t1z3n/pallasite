@@ -2006,6 +2006,7 @@ public class SpecialItemsOptions
         new() { Name = "double-items", Items = [70043, 72004, 72005, 72006], Effect = nameof(SpecialItemEffect.DropChance) },
         new() { Name = "experience", Items = [70005, 72001, 72002, 72003], Effect = nameof(SpecialItemEffect.Experience), Percent = 50 },
         new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
+        new() { Name = "language-ring", Items = [70006, 70047, 71005, 71006, 71007], Effect = nameof(SpecialItemEffect.LanguageRing) },
     ];
 
     /// <summary>The kinds in use: the operator's, or the classic ones unless <see cref="ClassicItems"/> is off</summary>

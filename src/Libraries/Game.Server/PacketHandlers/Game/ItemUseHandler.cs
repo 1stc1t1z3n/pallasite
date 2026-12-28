@@ -333,7 +333,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     var experience = entity.Player.Experience;
                     skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
-                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0, // a Combo book carries its own, in percent
+                        chance: BookChance(support?.Skill, itemProto),
                         guide: support is { Skill: ESkill.MINING });
                     spent = experience - entity.Player.Experience;
                     var delay = entity.Random.Next(_skillsOptions.SkillBookDelayMin,
@@ -539,6 +539,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         foreach (var quest in player.Quests.Values) if (quest is Quest.Scripts.ScriptQuest script && script.UseOf(item) is not null) return script;
         return null;
     }
+
+    /// <summary>The chance a support book carries, in percent: a Combo book in its first value, a language book in its second; 0: the usual 35</summary>
+    private static int BookChance(ESkill? skill, ItemData proto) => skill switch
+    {
+        ESkill.COMBO => proto.Values[0],
+        ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO => proto.Values.Length > 1 ? proto.Values[1] : 0,
+        _ => 0,
+    };
 
     /// <summary>The books of the Leadership, the Combo and the languages are told by their numbers: the skill and the book's place among the three</summary>
     private (ESkill Skill, uint Volume)? SupportBookOf(ItemData proto)

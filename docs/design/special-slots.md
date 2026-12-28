@@ -27,6 +27,7 @@ With no list, these work (`Game:Special:ClassicItems`, on; off, an empty list me
 | 70043, 72004 to 72006, Thief's Gloves | the chance of the items doubled | public wiki, "Other Items" |
 | 70005, 72001 to 72003, Experience Ring | 50 % more experience | public wiki, "Other Items" |
 | 70003, Leader's Book | 30 % for the party, worn by its leader | public wiki, "Buch des Anführers" |
+| 70006, 70047, 71005 to 71007, Language Ring | every kingdom is read, and reads the wearer (kingdom-languages.md) | the effect: the Language Ring page of the English and German wikis |
 | 70012, Goddess Tear | a death by a monster takes half (`Game:Death:HalfLossItems`) | public wiki, "Goddess Tear"; another page says "at most 1 %", we keep the half |
 | 70049, Lucy's Ring | at a death that takes items, the ring falls in place of them (`Game:Death:Items:GuardItems`) | public wiki, "Other Items" |
 

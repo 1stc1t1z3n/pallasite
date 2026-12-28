@@ -57,7 +57,7 @@ Section: `Game:Skills`
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
 |`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
-|`LanguageBookStartId`|`uint`|`50311`|`false`|`50311`|The first of the three language books: Shinsoo, Chunjo, Jinno. One book for every level up to 20; a read is that of the Leadership books (35 %). The item's own values are not read|
+|`LanguageBookStartId`|`uint`|`50311`|`false`|`50311`|The first of the three language books: Shinsoo, Chunjo, Jinno. One book for every level up to 20; a read costs `SkillBookNeededExperience` and sets the wait like the other books. The chance is the book's second value in percent; without one, 35|
 |`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
 |`MiningGuideId`|`uint`|`50600`|`false`|`50600`|The Mining Guide, the only book of the Mining skill. 0: none|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
@@ -174,7 +174,7 @@ The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of th
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50) and `leader-book` (70003, `LeaderBook`, 30). A list of your own replaces all of them, so write in it the ones you keep.
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50), `leader-book` (70003, `LeaderBook`, 30) and `language-ring` (70006, 70047, 71005 to 71007, `LanguageRing`). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 

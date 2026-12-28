@@ -29,8 +29,18 @@ while watching.
 
 ## The skills and the ring
 
-- The skills are 126 (Shinsoo), 127 (Chunjo) and 128 (Jinno); their rows of the skill table are the realm's data. The books are
-  `Game:Skills:LanguageBookStartId` (50311) and the two after it, in the order of the kingdoms; one book for every level up to 20, read as
-  the other support books (experience, wait, 35 %). The item's own values are not read. Nobody learns the language of the own kingdom: a
-  text says so and the book is kept.
-- The ring is the effect `LanguageRing` of a `Game:Special:Kinds` entry, which names the realm's item.
+- The skills are 126 (Shinsoo), 127 (Chunjo) and 128 (Jinno); their rows of the skill table are the realm's data.
+- The ring is the effect `LanguageRing` of a `Game:Special:Kinds` entry. With no list of the realm's own: 70006, 70047 and 71005 to 71007.
+
+## The books
+
+`Game:Skills:LanguageBookStartId` (50311) and the two after it, in the order of the kingdoms; one book for every level up to 20.
+
+| Rule | Value | Source |
+|---|---|---|
+| Chance of a read | the book's second value in percent; 0 or none: 35 % | no public source for the number |
+| Cost | 20,000 experience of the current level at each reading (`SkillBookNeededExperience`); none at the last level, as the other books | the official wiki: Portuguese and German pages (it costs), English (it requires) |
+| Wait | 18 to 30 hours after every reading, failed or not, for each language by itself (`SkillBookDelayMin`/`Max`) | the official wiki, English page |
+
+The scroll that lifts a wait and the reading bonus work as with the other books. The book is used up whether the read succeeds or fails. It
+is refused and kept: the own kingdom's, at level 20, while transformed, and without a skill school.

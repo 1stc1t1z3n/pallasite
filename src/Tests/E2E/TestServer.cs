@@ -921,7 +921,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData[] LanguageBooks = [.. Enumerable.Range(0, 3).Select(i => new ItemData
         {
             // the "use" kind with the skill's number and a second value, as the item tables give them
-            Id = LanguageBook + (uint)i, Name = "Language Book", Size = 1, Type = (byte)EItemType.USE, Values = [126 + i, 50, 0, 0, 0, 0],
+            Id = LanguageBook + (uint)i, Name = "Language Book", Size = 1, Type = (byte)EItemType.USE, Values = [126 + i, i == 2 ? 0 : 50, 0, 0, 0, 0], // Jinno's without a chance of its own
         })];
 
         private static readonly ItemData SkillBookProto = new()

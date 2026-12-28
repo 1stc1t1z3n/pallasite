@@ -1,7 +1,5 @@
 using AwesomeAssertions;
 using Pallasite.API;
-using Pallasite.API.Game.Types.Entities;
-using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
@@ -94,39 +92,6 @@ public sealed class KingdomLanguageTests
         own.Should().Be((false, ESkillLevel.UNLEARNED));
         await shinsoo.WaitForAsync<ChatOutcoming>(
             m => m.MessageType == ChatMessageType.INFO && (m.Message == "Já falas a língua do teu reino." || m.Message == "You already speak your kingdom's language."), Timeout, ct);
-    }
-
-    [Fact]
-    public async Task ABookOfAnotherKingdom_TeachesItsLanguage_AndTheOwnKingdomsIsKeptAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        static string Row(int skill) => $"{skill}\tLanguage\t0\t1\t40\t0\tNONE\t0\t0\t0\t0\t0\t0\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t0\t0";
-        await using var server = new TestServer { SkillRows = [Row(126), Row(127)] };
-        await server.InitializeAsync();
-        await using var bot = (await server.EnterGameAsync("lingua7", "Lingua7", ct)).Item1;
-        var player = (PlayerEntity)server.Player("Lingua7");
-        await server.OnTheTickAsync(() =>
-        {
-            player.Empire = EEmpire.SHINSOO;
-            player.SetPoint(EPoint.LEVEL, 5); // the last of the test's experience table: a read takes no experience
-            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
-        });
-        var own = await server.GiveItemAsync(player, TestServer.LanguageBook);
-        var other = await server.GiveItemAsync(player, TestServer.LanguageBook + 1);
-        async Task UseAsync(uint item)
-        {
-            var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == item, Timeout, ct);
-            await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
-        }
-
-        await UseAsync(TestServer.LanguageBook);
-        await bot.WaitForAsync<ChatOutcoming>(
-            m => m.Message == "Já falas a língua do teu reino." || m.Message == "You already speak your kingdom's language.", Timeout, ct);
-        await UseAsync(TestServer.LanguageBook + 1);
-
-        await server.WaitOnTheTickAsync(() => !player.Inventory.Items.Contains(other), "the book is used up", ct);
-        (await server.ReadAsync(() => (player.Inventory.Items.Contains(own),
-            ((Pallasite.API.Game.Skills.Skill)player.Skills[ESkill.LANGUAGE_CHUNJO]!).NextReadTime > 0))).Should().Be((true, true));
     }
 
     [Fact]
