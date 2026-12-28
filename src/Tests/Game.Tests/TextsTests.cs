@@ -36,6 +36,13 @@ public class TextsTests
         texts.Should().HaveCountGreaterThan(100);
     }
 
+    [Fact]
+    public void NoPortugueseText_SaysMasmorra()
+    {
+        Core().Concat(Features()).Where(t => t.Template(Language.Pt).Contains("masmorra", StringComparison.OrdinalIgnoreCase))
+            .Select(t => t.Id).Should().BeEmpty("the players say dungeon");
+    }
+
     /// <summary>A command typed, "/" and a letter: players never type commands, the interface sends them</summary>
     private static readonly Regex TypedCommand = new(@"(^|[\s(«""])/[A-Za-z]", RegexOptions.Compiled);
 

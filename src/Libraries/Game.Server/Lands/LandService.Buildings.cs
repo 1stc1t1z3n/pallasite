@@ -82,9 +82,10 @@ internal sealed partial class LandService
         var plot = _plots[row.PlotId];
         var (left, top) = ((int)map.Position.X + plot.X * 100, (int)map.Position.Y + plot.Y * 100);
         map.Cover(row.PlotId, (left, top, left + plot.Width * 100, top + plot.Height * 100), row.Id, ground);
+        map.Wall(row.Id, [.. _catalogue[row.Number].Walls?.Select(w => ground with { Ground = w! }) ?? []]); // none when its shape is not known
     }
 
-    /// <summary>Before the first monsters of a map: the ground its buildings cover, as read at the load</summary>
+    /// <summary>Before the first monsters of a map: the ground its buildings cover and their walls, as read at the load</summary>
     internal void Cover(Map map)
     {
         foreach (var row in _rows.Values)
@@ -105,12 +106,47 @@ internal sealed partial class LandService
         Cover(map, row, ground);
         map.SpawnEntity(entity);
         _built[row.Id] = entity;
+        // whoever is inside its walls (he came while it was written) is put at the nearest free ground
+        foreach (var inside in map.Entities.OfType<Entity>().Where(e => e is not (GroundItem or HorseEntity or BuildingEntity)).ToList())
+        {
+            if (!map.InWall(inside.PositionX, inside.PositionY)) continue;
+            var player = inside as PlayerEntity;
+            if ((map.OutOfWalls(inside.PositionX, inside.PositionY) ?? player?.TownPointOn(map)) is not var (x, y)) continue;
+            if (player is null) inside.PushAndTell(x, y);
+            else player.ThroughADoor(x, y); // his trade and his shop close first, and he is shown again where he now is
+        }
+    }
+
+    /// <summary>
+    /// Who enters the world on a plot of another guild's that has walls on it may be shut in between them, with no way out of his own: he is put
+    /// just outside the plot, at the nearest edge with free ground. Null for everybody else
+    /// </summary>
+    internal (int X, int Y)? OffAnotherPlot(Map map, PlayerEntity player)
+    {
+        foreach (var plot in _rows.Values.Where(x => _catalogue[x.Number].Walls is { Count: > 0 }).Select(x => _plots[x.PlotId]).Distinct())
+        {
+            if (plot.Map != map.Name || !_owners.TryGetValue(plot.Id, out var owner) || owner.Guild == player.Player.GuildId) continue;
+            var (left, top) = ((int)map.Position.X + plot.X * 100, (int)map.Position.Y + plot.Y * 100);
+            var (right, bottom) = (left + plot.Width * 100, top + plot.Height * 100);
+            var (x, y) = (player.PositionX, player.PositionY);
+            if (x < left || x > right || y < top || y > bottom) continue;
+            (int X, int Y)[] edges = [(left - 100, y), (right + 100, y), (x, top - 100), (x, bottom + 100)];
+            foreach (var edge in edges.OrderBy(e => Math.Abs(e.X - x) + Math.Abs(e.Y - y)))
+            {
+                if (((IMovementTerrain)map).IsWalkable(edge.X, edge.Y)) return edge;
+            }
+
+            return player.TownPointOn(map);
+        }
+
+        return null;
     }
 
     private void Remove(uint id)
     {
         if (!_rows.Remove(id, out var row) || RealMap(_plots[row.PlotId].Map!) is not { } map) return;
         map.Uncover(row.PlotId, id);
+        map.Unwall(id);
         if (_built.Remove(id, out var entity)) map.DespawnEntity(entity);
     }
 
@@ -149,7 +185,18 @@ internal sealed partial class LandService
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(line);
         if (!player.AllowCommand()) return;
-        if (line.StartsWith("/build d ", StringComparison.Ordinal)) return; // pulling down is a later change
+        if (line.StartsWith("/build d ", StringComparison.Ordinal))
+        {
+            // a number that is no id is what somebody typed
+            if (line.Length <= LongestLine && uint.TryParse(line.AsSpan("/build d ".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var vid))
+            {
+                if (Paced(player)) await PullDownAsync(player, vid);
+            }
+            else player.SendText(Texts.Lands.CannotBuild);
+
+            return;
+        }
+
         var read = Read(line, out var ask);
         if (read == LineRead.Forged)
         {
@@ -164,10 +211,65 @@ internal sealed partial class LandService
             return;
         }
 
+        if (Paced(player)) await BuildAsync(player, building, ask);
+    }
+
+    /// <summary>One building or pulling down a second for each character</summary>
+    private bool Paced(PlayerEntity player)
+    {
         var clock = time ?? TimeProvider.System;
-        if (player.LastBuildAsk != 0 && clock.GetElapsedTime(player.LastBuildAsk) < LeaderPace) return;
+        if (player.LastBuildAsk != 0 && clock.GetElapsedTime(player.LastBuildAsk) < LeaderPace) return false;
         player.LastBuildAsk = clock.GetTimestamp();
-        await BuildAsync(player, building, ask);
+        return true;
+    }
+
+    /// <summary>
+    /// The owner of the guild, standing on its plot, pulls a building of that plot down, by the id the client saw it with (our choice, no
+    /// public source). Nothing comes back. The row goes in one statement that checks the owner again, then the world follows the database.
+    /// </summary>
+    private async Task PullDownAsync(PlayerEntity player, uint vid)
+    {
+        if (player.Player.GuildId is not { } guild) return;
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var playerId = player.Player.Id;
+        if (!await db.Guilds.AnyAsync(x => x.Id == guild && x.OwnerId == playerId))
+        {
+            player.SendText(Texts.Lands.BuildNotLeader);
+            return;
+        }
+
+        if (player.Dead || player.WhyNot(Activity.Found) is not null) return;
+        if (OwnPlotUnder(player, guild) is not { } own)
+        {
+            player.SendText(Texts.Lands.NotOnPlot);
+            return;
+        }
+
+        // a building of another plot, or one that is gone: nothing
+        var id = _built.FirstOrDefault(x => x.Value.Vid == vid).Key; // no building has the id 0
+        if (!_rows.TryGetValue(id, out var row) || row.PlotId != own.Plot.Id) return;
+
+        var plotId = own.Plot.Id;
+        if (await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId &&
+                db.GuildLands.Any(l => l.PlotId == plotId && db.Guilds.Any(g => g.Id == l.GuildId && g.OwnerId == playerId))).ExecuteDeleteAsync() != 1)
+        {
+            return;
+        }
+
+        player.SendText(Texts.Lands.PulledDown);
+        await RefreshAsync();
+        if (sync is not null) await sync.AnnounceChangedAsync(guild, 0);
+    }
+
+    /// <summary>The guild's plot, when the player stands on it</summary>
+    private (Plot Plot, Map Map)? OwnPlotUnder(PlayerEntity player, uint guild)
+    {
+        var id = _owners.FirstOrDefault(x => x.Value.Guild == guild).Key; // no plot has the id 0
+        if (id == 0 || RealMap(_plots[id].Map!) is not { } map || !ReferenceEquals(player.Map, map)) return null;
+        var plot = _plots[id];
+        var (x, y) = (player.PositionX - (map.Position.X + plot.X * 100L), player.PositionY - (map.Position.Y + plot.Y * 100L));
+        return x < 0 || y < 0 || x > plot.Width * 100L || y > plot.Height * 100L ? null : (plot, map);
     }
 
     /// <summary>Everything about a building that the game knows now; null when it may be asked. Nothing waits in it</summary>
@@ -177,12 +279,11 @@ internal sealed partial class LandService
         if (player.Dead) return Text.None;
         if (player.WhyNot(Activity.Found) is { } why) return why.Text ?? Text.None;
         if (player.Player.GuildId is not { } guild) return Texts.Lands.BuildNotLeader;
-        var id = _owners.FirstOrDefault(x => x.Value.Guild == guild).Key; // no plot has the id 0
-        if (id == 0 || RealMap(_plots[id].Map!) is not { } map || !ReferenceEquals(player.Map, map)) return Texts.Lands.NotOnPlot;
-        var on = plot = _plots[id];
+        if (OwnPlotUnder(player, guild) is not var (on, map)) return Texts.Lands.NotOnPlot;
+        plot = on;
+        var id = on.Id;
         var (left, top) = (map.Position.X + on.X * 100L, map.Position.Y + on.Y * 100L);
         var (right, bottom) = (left + on.Width * 100L, top + on.Height * 100L);
-        if (player.PositionX < left || player.PositionX > right || player.PositionY < top || player.PositionY > bottom) return Texts.Lands.NotOnPlot;
 
         var (atX, atY) = ((long)map.Position.X + ask.X, (long)map.Position.Y + ask.Y);
         if (atX < left || atX > right || atY < top || atY > bottom) return Texts.Lands.NoRoom;

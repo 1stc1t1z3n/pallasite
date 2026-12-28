@@ -33,6 +33,114 @@ public sealed partial class GuildLandTests
             "ground": { "left": 200, "back": 200, "right": 200, "front": 200 } } ] }
         """;
 
+    // walls as wide as the ground (flush with the front), and a ring round the front with free ground inside it that nobody can walk to
+    private const uint Walled = 14201, Ring = 14202;
+
+    private static string WalledSmiths => $$"""
+        { "buildings": [
+          { "number": {{Smith}}, "kind": "smith-weapon", "npc": {{SmithNpc}}, "players": true, "yang": 0,
+            "ground": { "left": 200, "back": 200, "right": 200, "front": 200 } },
+          { "number": {{Walled}}, "kind": "smith-weapon", "npc": {{SmithNpc}}, "players": true, "yang": 0,
+            "ground": { "left": 200, "back": 200, "right": 200, "front": 200 },
+            "walls": [ { "left": 200, "back": 200, "right": 200, "front": 200 } ] },
+          { "number": {{Ring}}, "players": true, "yang": 0, "ground": { "left": 300, "back": 300, "right": 300, "front": 300 },
+            "walls": [ { "left": 300, "back": 300, "right": -150, "front": 300 }, { "left": -150, "back": 300, "right": 300, "front": 300 },
+              { "left": 300, "back": 300, "right": 300, "front": -150 }, { "left": 300, "back": -150, "right": 300, "front": 300 } ] }
+        ] }
+        """;
+
+    private static async Task AddBuildingAsync(TestServer server, uint number, int x, int y, CancellationToken ct)
+    {
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GuildBuildings.Add(new GuildBuilding { PlotId = 1, Number = number, X = x, Y = y });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<LandService>().RefreshAsync());
+    }
+
+    private static async Task<(int X, int Y)> SmithMovesAsync(TestServer server, Visitor who, (int X, int Y) from, CancellationToken ct)
+    {
+        IEntity? found = null;
+        await server.WaitOnTheTickAsync(() =>
+        {
+            var smiths = who.Player.NearbyEntities.Where(e => e is MonsterEntity && e.EntityClass == SmithNpc).ToList();
+            found = smiths is [var one] && (one.PositionX, one.PositionY) != from ? one : null;
+            return found is not null;
+        }, "one smith, somewhere else", ct);
+        return (found!.PositionX, found.PositionY);
+    }
+
+    [Fact]
+    public async Task ASmithWhoseFrontIsWalled_StandsOnTheNearestOpenGroundAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: WalledSmiths);
+        await using var owner = await OwnerAsync(server, "Murado", ct);
+        await using var visitor = await ArriveAsync(server, "Fora", ct);
+
+        // the front at 61210: inside a square of 50 that the wall touches
+        await AddBuildingAsync(server, Walled, 61_000, 61_010, ct);
+
+        var smith = await SmithOfAsync(server, visitor, ct);
+        (smith.PositionX, smith.PositionY).Should().NotBe(Spot(61_000, 61_210));
+        Math.Abs(smith.PositionX - Spot(61_000, 0).X).Should().BeLessThanOrEqualTo(100);
+        smith.PositionY.Should().BeInRange(Spot(0, 61_200).Y, Spot(0, 61_300).Y, "just out of the wall, on the front side");
+        (await WalksAsync(server, visitor, Spot(61_000, 61_800), (smith.PositionX, smith.PositionY))).Should().BeTrue();
+        (await RefineAsync(server, visitor, smith, ct)).Should().Be(TownFee);
+    }
+
+    [Fact]
+    public async Task ASmithShutInByANewBuilding_MovesOutToWhereHeCanBeReachedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: WalledSmiths);
+        await using var owner = await OwnerAsync(server, "Cercado", ct);
+        await AddBuildingAsync(server, Smith, 61_000, 60_800, ct);
+        var smith = await SmithOfAsync(server, owner, ct);
+        (smith.PositionX, smith.PositionY).Should().Be(Spot(61_000, 61_000));
+
+        await AddBuildingAsync(server, Ring, 61_000, 61_000, ct); // round his spot, which stays free ground
+
+        var (x, y) = await SmithMovesAsync(server, owner, Spot(61_000, 61_000), ct);
+        Math.Max(Math.Abs(x - Spot(61_000, 0).X), Math.Abs(y - Spot(0, 61_000).Y)).Should().BeGreaterThan(300, "out of the ring");
+    }
+
+    [Theory]
+    [InlineData(false)] // the owner pulls the building down
+    [InlineData(true)] // the plot is lost, no member entered the game
+    public async Task TheSmithGoes_WithHisBuildingPulledDown_AndWithThePlotLostAsync(bool lost)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new DayClock();
+        await using var server = await StartAsync(Lands, buildings: SmithBuilding("smith-weapon"), clock: clock, options: o => o.GuildLand.IdleDays = 1);
+        await using var visitor = await ArriveAsync(server, "Passante", ct);
+        await using var owner = await ArriveAsync(server, "Dono", ct, guild: "Donos");
+        await GivePlotAsync(server, owner, clock, ct);
+        await AddBuildingAsync(server, Smith, 61_000, 61_000, ct);
+        var smith = await SmithOfAsync(server, visitor, ct);
+
+        if (lost)
+        {
+            await owner.DisposeAsync();
+            await server.WaitForTheSessionToEndAsync("dono", ct);
+            clock.Days(1);
+            await PassAsync(server);
+        }
+        else
+        {
+            var building = (await SeesBuildingAsync(owner, Smith, ct)).Vid;
+            await PullAsync(owner, building, ct);
+            await HearsAsync(owner, Pt(Texts.Lands.PulledDown), ct);
+            await owner.DisposeAsync();
+        }
+
+        await server.WaitOnTheTickAsync(() => visitor.Player.NearbyEntities.All(e => e.Vid != smith.Vid), "the smith is gone", ct);
+        await server.OnTheTickAsync(() => visitor.Player.NearbyEntities.Should().NotContain(e => e is MonsterEntity && e.EntityClass == SmithNpc));
+    }
+
     /// <summary>The guild of <paramref name="owner"/> (plot 1) with a smith on it, at (61000, 61000) of the map</summary>
     private static async Task<uint> BuildSmithAsync(TestServer server, CancellationToken ct)
     {

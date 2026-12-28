@@ -289,7 +289,7 @@ The short name in the Source column is a link to the page.
 | Who casts, and when | the leader and the ranks with the right to use skills (a wiki of today's game says anyone), only in a running guild war, on every online member of the guild on that process; a new cast replaces the old effect | no public source | `S/GuildSkillActions.cs` | `E2E/GuildSkillsTests` | TESTED |
 | How long the effects last | 300 s Blood and Benediction, 180 s the others, plus the blocker's seconds; they end with the war and when the member leaves the guild | no public source | `Game:Guild:SkillSeconds`, `S/World/Entities/PlayerEntity.GuildSkills.cs` | `E2E/GuildSkillsTests` | TESTED |
 | A cast while riding or transformed | the spirit is spent and nobody gets anything | no public source | refused with a text, nothing is spent; riders still receive the effects, transformed members do not get the speeds | `E2E/GuildSkillsTests` | DIFFERENT ON PURPOSE |
-| Land and buildings | exist | [guild] | none (CG-14) | - | MISSING |
+| Land and buildings | exist | [guild] | plots from the Land Agent, buildings with the build mode, walls, pulling down, loss of a plot nobody visits, smiths (`Lands/`); not built yet: the altar of power, the emblem, smelting | `E2E/GuildLandTests` | CONFIRMED |
 
 ## 14. Trade, shops, storage, market
 

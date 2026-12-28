@@ -636,6 +636,15 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
 |`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
 
+### Guild land
+
+Section: `Game:GuildLand` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/guild-land.md))
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`IdleDays`|`int`|`90`|`false`|`30`|days the realm is up with no member entering the game after which a guild loses its plot and the buildings on it, from `0` (never) to `3650`|
+|`MaxDecorations`|`int`|`60`|`false`|`100`|the most buildings with no group (stones, trees) on one plot, from `0` to `500`|
+
 ## The quiz event
 
 Section: `Game:Quiz` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/quiz-event.md)). Staff lead it with `/quiz open`, `close` (the entry), `question`, `skip`, `prize <item> <count>`, `confirm`, `end` (home after 5 s), `stop` (at once) and `status`. With `Enabled` the server reads and checks the ground and `quiz.json`

@@ -10,11 +10,14 @@ internal sealed record Material(uint Item, int Count);
 
 /// <summary>A building of the file. A plot holds one of each <c>Group</c>; <c>NeedsGroup</c> has to stand there first</summary>
 internal sealed record Building(uint Number, string? Kind, Ground? Ground, uint Yang, IReadOnlyList<Material?>? Materials = null, string? Group = null,
-    string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false, uint Npc = 0);
+    string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false, IReadOnlyList<Ground?>? Walls = null, uint Npc = 0);
 
 /// <summary><c>buildings.json</c> (docs/docs/Configuration/guild-land.md): what a guild may put on its plot</summary>
 internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
 {
+    /// <summary>The movement check lets half a metre of blocked path pass, so a wall is twice that or more</summary>
+    private const int ThinnestWall = 100;
+
     private const int MostCentimetres = 100_000; // no building is a kilometre from its middle
 
     private static readonly JsonSerializerOptions Options = new()
@@ -63,6 +66,12 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
             if (building.Yang > int.MaxValue) return $"{name}: yang is at most {int.MaxValue}";
             if (building.Materials?.Any(m => m is null || m.Item == 0 || m.Count < 1) == true) return $"{name}: a material is an item and a count above 0";
             if (building.Materials?.Select(m => m!.Item).Distinct().Count() < building.Materials?.Count) return $"{name}: the same material is there twice";
+            // a wall is a piece of the ground, given as the ground is; a side may be negative for a piece away from the middle
+            if (building.Walls?.Any(w => w is null || w.Left > g.Left || w.Back > g.Back || w.Right > g.Right || w.Front > g.Front ||
+                                         (long)w.Left + w.Right < ThinnestWall || (long)w.Back + w.Front < ThinnestWall ||
+                                         Math.Min(Math.Min(w.Left, w.Back), Math.Min(w.Right, w.Front)) < -MostCentimetres) == true)
+                return $"{name}: a wall is left, back, right and front as the ground, inside the ground, at least {ThinnestWall} cm wide and deep " +
+                       "(a thinner one can be walked across)";
             var smith = building.Kind is "smith-weapon" or "smith-armor" or "smith-jewel";
             if (building.Kind?.StartsWith("smith-", StringComparison.Ordinal) == true && !smith) return $"{name}: a smith is smith-weapon, smith-armor or smith-jewel";
             if (smith != building.Npc > 0) return $"{name}: a smith needs an npc, and only a smith has one";

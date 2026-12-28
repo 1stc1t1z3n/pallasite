@@ -46,7 +46,7 @@ public static partial class Texts
             "O servidor está cheio. Tenta outra vez daqui a pouco.", "The server is busy. Try again soon.");
 
         public static readonly Text ServerFilling = new("dungeon.server-filling",
-            "Masmorras quase cheias: {0} de {1} monstros ocupados.", "Dungeons almost full: {0} of {1} monsters taken.");
+            "Dungeons quase cheias: {0} de {1} monstros ocupados.", "Dungeons almost full: {0} of {1} monsters taken.");
 
         public static readonly Text StoneStands = new("dungeon.stone-stands",
             "Parte a pedra: o grupo de quem der o último golpe sobe.", "Break the stone: the group of the last blow goes up.");
@@ -73,7 +73,7 @@ public static partial class Texts
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 
         public static readonly Text Shut = new("dungeon.shut",
-            "A masmorra está fechada. Volta a tentar daqui a {0} min.", "The dungeon is shut. Try again in {0} min.");
+            "A dungeon está fechada. Volta a tentar daqui a {0} min.", "The dungeon is shut. Try again in {0} min.");
 
         public static readonly Text GroundLost = new("dungeon.ground-lost",
             "O que ficar no chão perde-se quando esta cópia fechar.", "What is left on the ground is lost when this copy closes.");
@@ -142,7 +142,7 @@ public static partial class Texts
             "Esse item está em uso: tem de estar livre no inventário.", "That item is in use: it has to be free in the bag.");
 
         public static readonly Text GroupInside = new("dungeon.group-inside",
-            "O teu grupo já tem esta masmorra aberta.", "Your group already has this dungeon open.");
+            "O teu grupo já tem esta dungeon aberta.", "Your group already has this dungeon open.");
 
         public static readonly Text CopyLeft = new("dungeon.copy-left",
             "Faltam {0} min nesta cópia.", "{0} min left in this copy.");
@@ -151,7 +151,7 @@ public static partial class Texts
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
 
         public static readonly Text EnterChoice = new("dungeon.enter-choice",
-            "Entrar na masmorra", "Enter the dungeon");
+            "Entrar na dungeon", "Enter the dungeon");
 
         public static readonly Text GuardFar = new("dungeon.guard-far",
             "Aproxima-te do guarda.", "Come closer to the guard.");

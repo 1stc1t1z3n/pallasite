@@ -22,7 +22,7 @@ similar quest, without quoting it.
 Terms that Portuguese-speaking players already use and that we keep as they are: **Yang**, **Metin** (Metin
 stone), **Reino** (Shinsoo, Chunjo, Jinno), **Guild**, **Biólogo**, **Grupo** (party), **Duelo**,
 **Habilidade**, **Grão-Mestre**, **Poção Vermelha / Azul**, **Armazém**, **Pedra de Espírito**,
-**Dungeon** (or "masmorra" in narrative text), **XP** only in rewards ("Experiência" in text).
+**Dungeon** (never "masmorra"), **XP** only in rewards ("Experiência" in text).
 
 | Avoid (PT-BR or slang) | Use (PT-PT) |
 |---|---|

@@ -55,7 +55,7 @@ public sealed partial class GuildLandTests
     }
 
     private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null, string? buildings = null,
-        Action<GameOptions>? options = null)
+        Action<GameOptions>? options = null, TimeProvider? clock = null)
     {
         var files = new Dictionary<string, string>();
         if (regen is not null) files[$"maps/{TestServer.MapName}/regen.txt"] = regen;
@@ -68,6 +68,7 @@ public sealed partial class GuildLandTests
             {
                 if (attributes is not null) s.AddSingleton(attributes);
                 if (options is not null) s.PostConfigure(options);
+                if (clock is not null) s.AddSingleton(clock);
             },
         };
         await server.InitializeAsync();

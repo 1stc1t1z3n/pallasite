@@ -1546,7 +1546,93 @@ public class Map : IMap, IMovementTerrain
 
     internal bool IsAttr(Coordinates coords, EMapAttributes flags)
     {
+        // the walls of guild buildings count as objects of the map, on this map only; a map with none pays one null check
+        if (_walled is { } walled && (flags & EMapAttributes.OBJECT) != 0 && walled.Contains(WallCell((int)coords.X, (int)coords.Y))) return true;
         return _attributes?.GetAttributesAt(coords).HasAnyFlags(flags) ?? false;
+    }
+
+    /// <summary>Side of a cell of the walls of buildings, in map units</summary>
+    private const int WallCellSize = 50;
+
+    private static (int, int) WallCell(int x, int y) => (x / WallCellSize, y / WallCellSize);
+
+    private readonly Dictionary<uint, Lands.Footprint[]> _walls = [];
+    private HashSet<(int, int)>? _walled;
+
+    /// <summary>The pieces of a building nobody walks through (docs/design/guild-land.md); tick only</summary>
+    internal void Wall(uint building, Lands.Footprint[] pieces)
+    {
+        if (pieces.Length == 0) return;
+        _walls[building] = pieces;
+        Fill(_walled ??= [], pieces);
+    }
+
+    /// <summary>The building is gone: the ground is again what the map file says</summary>
+    internal void Unwall(uint building)
+    {
+        if (!_walls.Remove(building)) return;
+        _walled = _walls.Count == 0 ? null : [];
+        foreach (var pieces in _walls.Values) Fill(_walled!, pieces);
+    }
+
+    private static void Fill(HashSet<(int, int)> walled, Lands.Footprint[] pieces)
+    {
+        const int half = WallCellSize / 2;
+        var cell = new Lands.Ground(half, half, half, half);
+        foreach (var piece in pieces)
+        {
+            var corners = piece.Corners();
+            var (left, right) = ((int)corners.Min(c => c.X) / WallCellSize, (int)corners.Max(c => c.X) / WallCellSize);
+            var (top, bottom) = ((int)corners.Min(c => c.Y) / WallCellSize, (int)corners.Max(c => c.Y) / WallCellSize);
+            for (var x = left; x <= right; x++)
+            {
+                for (var y = top; y <= bottom; y++)
+                {
+                    // every cell the piece touches: by their middles alone a turned wall is thinner than it is, and could be walked across
+                    if (piece.Overlaps(new Lands.Footprint(x * WallCellSize + half, y * WallCellSize + half, cell, 0))) walled.Add((x, y));
+                }
+            }
+        }
+    }
+
+    internal bool InWall(int x, int y) => _walled?.Contains(WallCell(x, y)) == true;
+
+    /// <summary>
+    /// Where to put who stands inside a building's wall: the nearest free ground with the same PvP rules that no closed ground parts from him, a
+    /// place in a straight line that crosses nothing but walls first. No farther than a building and a little; null when there is none
+    /// </summary>
+    internal (int X, int Y)? OutOfWalls(int x, int y)
+    {
+        if (!InWall(x, y)) return null;
+        IMovementTerrain terrain = this;
+        var safe = IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.NON_PVP);
+        var most = _walls.Values.SelectMany(p => p).Max(p => Math.Sqrt(Math.Pow(p.Ground.Left + p.Ground.Right, 2) + Math.Pow(p.Ground.Back + p.Ground.Front, 2))) + 2 * WallCellSize;
+        (int, int)? behind = null;
+        for (var reach = WallCellSize; reach <= most; reach += WallCellSize)
+        {
+            for (var turn = 0; turn < 16; turn++)
+            {
+                var (sin, cos) = Math.SinCos(turn * Math.PI / 8);
+                var (px, py) = (x + (int)Math.Round(sin * reach), y + (int)Math.Round(cos * reach));
+                if (!terrain.IsWalkable(px, py) || terrain.Closed(x, y, px, py) || IsAttr(new Coordinates((uint)px, (uint)py), EMapAttributes.NON_PVP) != safe) continue;
+                if (OnlyWallsBetween(x, y, px, py)) return (px, py);
+                behind ??= (px, py);
+            }
+        }
+
+        return behind;
+    }
+
+    private bool OnlyWallsBetween(int fromX, int fromY, int toX, int toY)
+    {
+        var steps = (int)(Math.Sqrt(Math.Pow(toX - fromX, 2) + Math.Pow(toY - fromY, 2)) / 25) + 1;
+        for (var i = 1; i <= steps; i++)
+        {
+            var at = new Coordinates((uint)(fromX + (toX - fromX) * i / steps), (uint)(fromY + (toY - fromY) * i / steps));
+            if (_attributes?.GetAttributesAt(at).HasAnyFlags(EMapAttributes.BLOCK | EMapAttributes.OBJECT) == true) return false;
+        }
+
+        return true;
     }
 
     bool IMovementTerrain.Closed(int fromX, int fromY, int toX, int toY) => Rules?.Closed(fromX, fromY, toX, toY) ?? false;
