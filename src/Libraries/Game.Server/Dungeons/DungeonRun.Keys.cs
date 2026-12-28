@@ -78,8 +78,8 @@ internal sealed partial class DungeonRun : IKeyKeeper
 
     public void Lay(ItemInstance key, int x, int y)
     {
-        // the thing that is used to go on never goes from the ground: it may fall only once, from a boss that does not come back
-        var keeps = Now == Stage.Fighting && File.PhaseList[Phase].Until.Used is { On: 0 } used && used.Item == key.ItemId;
+        // the one thing the phase ends by never goes from the ground: from a boss that does not come back it falls only once (one that does drops another)
+        var keeps = Now == Stage.Fighting && File.PhaseList[Phase].EndsByTheOne(key.ItemId);
         var down = Copy.Lay(key, x, y, lifetime: keeps ? TimeSpan.FromSeconds(File.TimeLimitSeconds) : null);
         down.KeyOf = this;
         _keysDown.Add(down);

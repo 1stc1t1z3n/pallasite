@@ -128,9 +128,13 @@ public sealed partial class MonsterEntity : Entity
     /// <summary>The life it has when whole: the prototype's, or the one a dungeon grew it to for the party (<see cref="GrowLife"/>)</summary>
     public long MaxHealth => _maxHealth ?? Proto.Hp;
 
+    /// <summary>The percent of <see cref="GrowLife"/>, 0 when it was not grown</summary>
+    internal long GrownPercent { get; private set; }
+
     /// <summary>A dungeon puts it with more life for a bigger party: <paramref name="percent"/> of the prototype's, whole now. The life bar, the regeneration and the share of the damage follow</summary>
     internal void GrowLife(long percent)
     {
+        GrownPercent = percent;
         _maxHealth = Math.Max(1, Proto.Hp * percent / 100);
         Health = _maxHealth.Value;
     }

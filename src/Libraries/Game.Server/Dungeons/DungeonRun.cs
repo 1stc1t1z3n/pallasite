@@ -38,6 +38,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private static readonly int[] LeftMarks = [600, 300, 60]; // the seconds left of a phase that are said
     private int _mark; // the next of them
     private bool _falseFell, _lost;
+    private readonly Dictionary<uint, uint> _rises = file.RisesByVnum();
+    private MonsterEntity? _rising; // falling now with another already standing by `rises`: the pair counts once, at the second death
 
     public ILogger? Log { get; init; }
 
@@ -122,12 +124,14 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
-        CountForKeys(monster);
+        var rose = ReferenceEquals(_rising, monster);
+        if (rose) _rising = null;
+        CountForKeys(monster); // no key names one that gets up: the start refuses it
         if (monster.Line > 0 && --_lines[monster.Line - 1].Alive == 0)
             (_lines[monster.Line - 1].Since, _lines[monster.Line - 1].Wait) = (_now, File.PhaseList[Phase].Spawn![monster.Line - 1].BackAfterSeconds!.Value);
         if (_first.Remove(monster) && _true is { } real && real.Monster != monster) _falseFell = true; // only noted: Step says it
         Untrack(monster);
-        if (!_summoned.Remove(monster) && !monster.NoKill) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
+        if (!_summoned.Remove(monster) && !monster.NoKill && !rose) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
     }
 
     /// <summary>
@@ -145,9 +149,14 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
+    public uint RisesInto(MonsterEntity monster) => _rises.GetValueOrDefault(monster.Proto.Id, monster.Proto.ResurrectionId);
+
     public void Reborn(MonsterEntity dead, MonsterEntity next)
     {
         if (!_alive.Contains(dead)) return;
+        if (dead.GrownPercent > 0) next.GrowLife(dead.GrownPercent);
+        (next.NoLoot, next.HelpPercent) = (dead.NoLoot, dead.HelpPercent); // of a wave or of a call, as the dead one was
+        if (_rises.ContainsKey(dead.Proto.Id)) _rising = dead;
         Track(next);
         // next takes the place of dead in all the phase waits for: the first of the phase, the true one, a spawn line that comes back
         if (_first.Contains(dead)) _first.Add(next);
@@ -163,9 +172,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             _lines[dead.Line - 1].Alive++;
         }
 
-        if (!_summoned.Contains(dead)) return;
-        _summoned.Add(next);
-        (next.NoLoot, next.HelpPercent) = (true, dead.HelpPercent);
+        if (_summoned.Contains(dead)) _summoned.Add(next);
     }
 
     public void Gone(MonsterEntity monster)

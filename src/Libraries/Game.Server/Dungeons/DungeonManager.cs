@@ -22,7 +22,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null, GameEventManager? events = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -38,7 +38,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
     /// <summary>The items the prizes of the dungeons give, those of a dungeon that is off too: what waits is still paid</summary>
     internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item)
-        .Concat(_all.Values.Select(d => d.Entry.Takes?.Item ?? 0).Where(i => i != 0));
+        .Concat(_all.Values.SelectMany(d => d.PhaseList.Select(p => p.GoOn?.Takes).Append(d.Entry.Takes)).Select(t => t?.Item ?? 0).Where(i => i != 0));
     private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _mayMakeFrom = new(); // by account
     private readonly List<Waiting> _waiting = [];
@@ -266,6 +266,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         if (dungeon.Entry.Takes is { } takes && items is not null && items.GetItem(takes.Item) is null)
             throw new FatalLoadException($"dungeons/{dungeon.Id}: entry.takes has the item {takes.Item}, which is not in item_proto");
 
+        if (items is not null && dungeon.PhaseList.Select(p => p.GoOn?.Takes?.Item ?? 0).FirstOrDefault(i => i != 0 && items.GetItem(i) is null) is var missing and not 0)
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: goOn.takes has the item {missing}, which is not in item_proto");
+
         foreach (var item in dungeon.Prize?.ItemList ?? [])
         {
             if (items is null) continue;
@@ -273,6 +276,18 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             var most = PlayerUtils.Inventory.MostInOnePlace(proto.Flags);
             if (item.Count > most)
                 throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({most})");
+        }
+    }
+
+    private void CheckRises(DungeonFile dungeon)
+    {
+        if (monsters is null) return;
+        foreach (var (from, into) in dungeon.RisesByVnum())
+        {
+            if (monsters.GetMonster(from) is null || monsters.GetMonster(into) is not { } risen)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: rises {from} into {into}: both are monsters of mob_proto");
+            if (risen.ResurrectionId != 0)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: rises {from} into {into}, which has a resurrection number of its own: it would get up twice");
         }
     }
 
@@ -334,8 +349,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         foreach (var key in keys)
         {
             if (key.From!.FirstOrDefault(m => !put.Contains(m)) is var missing and not 0) throw Fault($"has a key from the monster {missing}, which the phase never puts");
-            // one thing that falls at the first kill and is used with a right click to go on cannot run out: nothing uses it up before that, and it stays on the ground
-            var once = phase.Until.Used is { On: 0 } used && used.Item == key.Item && key.EveryKills is [1, 1];
+            // one thing that falls at the first kill and ends the phase cannot run out: nothing uses it up before that, and it stays on the ground
+            var once = key.EveryKills is [1, 1] && phase.EndsByTheOne(key.Item);
             if (!once && !key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
         }
     }
@@ -371,6 +386,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             CheckPrizeItems(dungeon);
+            CheckRises(dungeon);
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
@@ -537,7 +553,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             throw new FatalLoadException($"dungeons/{dungeon.Id}: the {what} is on ground that cannot be walked");
     }
 
-    /// <summary>A click on an NPC: true when it is the guard of a dungeon (the caller does not look for a quest then). It runs on the tick</summary>
+    /// <summary>A click on an NPC: true when it is the guard of a dungeon (the caller does not look for a quest then: this does, for a step under way). It runs on the tick</summary>
     public bool Talks(IEntity npc, IPlayerEntity player)
     {
         if (player is not PlayerEntity entity) return false;
@@ -550,6 +566,23 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             entity.SendText(Texts.Dungeons.GuardFar);
             return true; // the guard's, and too far to talk: no quest of it either
+        }
+
+        // A quest step under way that asks for him has the click of who is at the door. Never of who is inside a copy or has a place in one:
+        // for him the guard is the way out or back
+        bool Outside() => entity.CopyPlace is null && ((World.World)world).PlaceOf(entity.Player.Id) is null;
+        if (resting is null && events is not null && Outside() &&
+            GameEventManager.AStepAsks(npc.EntityClass, entity))
+        {
+            GameEventManager.RunWithoutWaiting(events.OnNpcClickAsync(npc.EntityClass, entity, npc.Vid, (Texts.Dungeons.EnterChoice, () => RunOnTheTickAsync(() =>
+            {
+                // he read the choice for a while: with a place by now, "enter" would be the way out
+                if (!Outside()) return Task.CompletedTask;
+                if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange) entity.SendText(Texts.Dungeons.GuardFar);
+                else Talk(entity, dungeon!);
+                return Task.CompletedTask;
+            }))), logger);
+            return true;
         }
 
         _ = RunOnTheTickAsync(() =>

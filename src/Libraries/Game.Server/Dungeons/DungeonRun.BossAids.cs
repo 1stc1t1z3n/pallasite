@@ -106,7 +106,7 @@ internal sealed partial class DungeonRun
         for (var i = 0; i < _lifeBackAt.Length; i++)
         {
             var since = ctx.ElapsedSince(_lifeBackAt[i]).TotalSeconds;
-            if (since < 1) continue; // never oftener: the walk below is not for every tick
+            if (since < 1) continue; // never oftener than every second; until a changed line of the boss is due, its aids are counted on each tick (no allocation)
             var line = phase.LifeBack![i];
             var ofBoss = line.Monster == phase.Until.Vnum;
             long every = line.Every, percent = line.Percent;
