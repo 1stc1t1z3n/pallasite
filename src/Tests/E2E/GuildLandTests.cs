@@ -207,7 +207,7 @@ public sealed class GuildLandTests
                 await server.OnTheTickAsync(() => player.Die());
                 break;
             case "leadership":
-                await RunAsync(holder, $"UPDATE GuildMembers SET IsLeader = 0 WHERE GuildId = {guild}", ct);
+                await RunAsync(holder, $"UPDATE Guilds SET OwnerId = (SELECT Id FROM Players WHERE Id <> {id} LIMIT 1) WHERE Id = {guild}", ct);
                 break;
             default:
                 await RunAsync(holder, $"DELETE FROM Guilds WHERE Id = {guild}", ct);
@@ -350,6 +350,31 @@ public sealed class GuildLandTests
             await server.OnTheTickAsync(() => refused = Record.Exception(() => lands.Validate(world, monsters)));
             refused.Should().BeOfType<FatalLoadException>($"the line spawns a {kind}").Which.Message.Should().Contain("plot 1 lies over");
         }
+    }
+
+    /// <summary>A general has the leader's mark in the guild window, but the plot is bought by the one owner</summary>
+    [Fact]
+    public async Task AGeneralWhoIsNotTheOwner_CannotBuyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands);
+        await using var owner = await ArriveAsync(server, "Dono", ct, guild: "Gerais");
+        await using var general = await ArriveAsync(server, "General", ct);
+        var guild = owner.Player.Player.GuildId!.Value;
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GuildMembers.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildMember { GuildId = guild, PlayerId = general.Player.Player.Id, RankPosition = 2, IsLeader = true });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => ((PlayerEntity)general.Player).RefreshGuildAsync());
+        await OpenAsync(general, await AgentOfAsync(server, general, 1, ct), ct);
+        await BuyAsync(general, ct);
+
+        await HearsAsync(general, Pt(Texts.Lands.NotLeader), ct);
+        general.Player.GetPoint(EPoint.GOLD).Should().Be(Yang);
+        (await SavedAsync(server, general.Player.Player.Id)).Plots.Should().BeEmpty();
     }
 
     private static async Task<SqliteConnection> HoldAsync(TestServer server, CancellationToken ct)

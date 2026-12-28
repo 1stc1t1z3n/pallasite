@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Tests;
 using Xunit;
@@ -82,6 +83,7 @@ public partial class ItemDropPersistenceTests
         other.GuildLands.Add(new GuildLand { PlotId = 1, GuildId = theirs.Id, BoughtAt = DateTime.UtcNow, LastLoginAt = DateTime.UtcNow });
         await other.SaveChangesAsync(ct);
 
+        queue.AddMarketBalance(PLAYER_ID, Guid.NewGuid(), 5, null); // another unit of the same batch: it is not lost with the claim
         var claim = Task.Run(() => ClaimAsync(queue, 1, mine), ct);
         await Task.WhenAny(claim, Task.Delay(TimeSpan.FromSeconds(2), ct)); // time to read and to wait at the insert
         claim.IsCompleted.Should().BeFalse($"{provider}: the claim waits for the other writer");
@@ -92,25 +94,49 @@ public partial class ItemDropPersistenceTests
 #pragma warning restore VSTHRD003
         log.Errors.Should().Be(0, "a lost race is not a failed batch");
         (await PlotsAsync()).Should().Equal((1u, theirs.Id));
+        (await _db.MarketBalances.AsNoTracking().SumAsync(x => x.Yang, ct)).Should().Be(5);
+    }
+
+    /// <summary>The guild gets another owner; our player keeps his general's mark</summary>
+    private async Task OwnedByAnotherAsync(uint guild)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var other = await _db.Players.AsNoTracking().SingleAsync(x => x.Id == PLAYER_ID, ct);
+        (other.Id, other.Name, other.Slot) = (2, "Owner" + guild, 1);
+        _db.Players.Add(other);
+        await _db.SaveChangesAsync(ct);
+        await _db.Guilds.Where(x => x.Id == guild).ExecuteUpdateAsync(x => x.SetProperty(g => g.OwnerId, other.Id), ct);
+    }
+
+    [Fact]
+    public async Task AGeneralWhoIsNotTheOwner_ClaimsNothingAsync()
+    {
+        var guild = await LedGuildAsync();
+        await OwnedByAnotherAsync(guild);
+
+        var claim = () => ClaimAsync(Queue, 1, guild);
+
+        await claim.Should().ThrowAsync<StorageConflictException>();
+        (await PlotsAsync()).Should().BeEmpty();
     }
 
     /// <summary>
     /// The batch has read before it claims (the session numbers), and on MySQL that read fixes what later plain reads see. Another writer
-    /// takes the leadership in between: the claim must see it. Not on SQLite, whose transaction lets no other writer in
+    /// gives the guild another owner in between: the claim must see it. Not on SQLite, whose transaction lets no other writer in
     /// </summary>
     [Theory]
     [InlineData(DatabaseProvider.MYSQL)]
     [InlineData(DatabaseProvider.POSTGRESQL)]
-    public async Task ALeaderChangedByAnotherWriterAfterTheFirstRead_ClaimsNothingAsync(DatabaseProvider provider)
+    public async Task AnOwnerChangedByAnotherWriterAfterTheFirstRead_ClaimsNothingAsync(DatabaseProvider provider)
     {
         var ct = TestContext.Current.CancellationToken;
         var guild = await LedGuildAsync();
         using var scope = _services.CreateScope();
         var batch = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         await using var transaction = await batch.Database.BeginTransactionAsync(ct);
-        (await batch.GuildMembers.CountAsync(x => x.GuildId == guild && x.IsLeader, ct)).Should().Be(1, $"{provider}: the first read");
+        (await batch.Guilds.CountAsync(x => x.Id == guild && x.OwnerId == PLAYER_ID, ct)).Should().Be(1, $"{provider}: the first read");
 
-        await _db.GuildMembers.Where(x => x.GuildId == guild).ExecuteUpdateAsync(x => x.SetProperty(m => m.IsLeader, false), ct);
+        await OwnedByAnotherAsync(guild);
 
         (await GuildLand.ClaimAsync(batch, 1, guild, PLAYER_ID, DateTime.UtcNow, ct)).Should().BeFalse();
     }

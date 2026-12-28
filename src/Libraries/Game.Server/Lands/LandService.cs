@@ -251,12 +251,9 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
         var (id, playerId) = (player.Player.GuildId!.Value, player.Player.Id);
         using var scope = scopes.CreateScope(); // not the player's: another read of his may be running
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-        var guild = await db.Guilds.AsNoTracking().Where(x => x.Id == id).Select(x => new
-        {
-            x.Level,
-            HasLand = x.Land != null,
-            Leads = db.GuildMembers.Any(m => m.GuildId == id && m.PlayerId == playerId && m.IsLeader), // as the claim reads it
-        }).SingleOrDefaultAsync();
+        var guild = await db.Guilds.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new { x.Level, HasLand = x.Land != null, Leads = x.OwnerId == playerId }) // the owner, as the claim reads it
+            .SingleOrDefaultAsync();
         if (guild is not { Leads: true }) return (Texts.Lands.NotLeader, 0);
         if (guild.HasLand) return (Texts.Lands.OnePlot, 0);
         return guild.Level < plot.GuildLevel ? (Texts.Lands.Level, 0) : (null, id);
