@@ -22,7 +22,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 
     /// <summary>
     /// The phase ends by this one thing: used with a right click, or dragged onto the one object that takes it when it falls at the first kill.
-    /// Nothing uses it up before that, so it never goes from the ground while the phase runs and may fall only once
+    /// Nothing uses it up before that, so it never goes from the ground while the phase runs: a boss that does not come back may drop it only once
     /// </summary>
     public bool EndsByTheOne(uint item) =>
         Until?.Used is { } used && used.Item == item &&

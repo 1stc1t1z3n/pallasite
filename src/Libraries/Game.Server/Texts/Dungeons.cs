@@ -171,6 +171,14 @@ public static partial class Texts
 
         public static readonly Text RestGo = new("dungeon.rest-go", "Seguir", "Go on");
 
+        public static readonly Text RestClockTakes = new("dungeon.rest-clock-takes",
+            "No fim do tempo, o que é pedido para seguir é tirado a quem o tem; quem não o tem sai da dungeon.",
+            "When the time ends, what is asked to go on is taken from who has it, and who has none leaves the dungeon.");
+
+        public static readonly Text RestAskLacking = new("dungeon.rest-ask-lacking",
+            "Membros presentes sem o que é pedido, que saem da dungeon se seguirem: {0}.",
+            "Members present without what is asked, who leave the dungeon if you go on: {0}.");
+
         public static readonly Text RestStay = new("dungeon.rest-stay", "Ainda não", "Not yet");
 
         public static readonly Text SmithAsks = new("dungeon.smith-asks",
