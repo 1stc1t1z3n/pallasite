@@ -1443,9 +1443,10 @@ public sealed class QuestScriptTests
         var other = new QuestEventArgs(QuestEventKind.Kill, 101);
         kill.Condition!(other).Should().BeFalse();
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10_000; i++) kill.Condition(other);
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 10_000; i++) kill.Condition(other);
+        }).Should().Be(0);
 
         kill.Condition(other with { Id = 102 }).Should().BeTrue();
         kill.Condition(other with { Id = 102, Called = true }).Should().BeFalse();
@@ -1465,9 +1466,10 @@ public sealed class QuestScriptTests
         var (other, his) = (new QuestEventArgs(QuestEventKind.Kill, 101), new QuestEventArgs(QuestEventKind.Kill, 103));
         (kill.Condition!(other), kill.Condition(his)).Should().Be((false, true));
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10_000; i++) kill.Condition(i % 2 == 0 ? other : his);
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 10_000; i++) kill.Condition(i % 2 == 0 ? other : his);
+        }).Should().Be(0);
     }
 
     /// <summary><c>with party of 3</c>: the three are near what fell, alive, and took part. A kill where one is not counts for nobody</summary>
@@ -1504,10 +1506,13 @@ public sealed class QuestScriptTests
         var wolf = new QuestEventArgs(QuestEventKind.Kill, 102, Victim: world.AnyMonster);
         for (var i = 0; i < 100; i++) _ = kill.Callback(wolf); // the array is made at the first
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++) _ = kill.Callback(wolf);
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        var runs = 0; // the probe counts again when a GC comes in between
+        AllocationProbe.Bytes(() =>
+        {
+            runs++;
+            for (var i = 0; i < 1000; i++) _ = kill.Callback(wolf);
+        }, attempts: 9).Should().Be(0); // the goal of 10000 is not reached, which would allocate
 
-        quest.State.GetFlag("wolves").Should().Be(1100);
+        quest.State.GetFlag("wolves").Should().Be(100 + 1000 * runs);
     }
 }

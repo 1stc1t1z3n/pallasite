@@ -141,6 +141,14 @@ public sealed class HeadlessClient : IAsyncDisposable
         set => Game.AnswerPings = value;
     }
 
+    /// <summary>This client's own clock: a test sets it apart from the server's</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    private TimeSpan _serverAhead;
+
+    /// <summary>The server's time as this client has it: its own clock, set by the last <see cref="GameTime"/></summary>
+    public DateTimeOffset ServerNow => Clock.GetUtcNow() + _serverAhead;
+
     private PacketConnection Game => _game ?? throw new InvalidOperationException("Not connected to the game");
 
     private HeadlessClient(string username, TimeSpan timeout)
@@ -331,6 +339,8 @@ public sealed class HeadlessClient : IAsyncDisposable
     {
         await Game.SendAsync(new EnterGame(), cancellationToken);
         await Game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.GAME, _timeout, cancellationToken);
+        var time = await Game.WaitForAsync<GameTime>(null, _timeout, cancellationToken);
+        _serverAhead = DateTimeOffset.FromUnixTimeSeconds(time.Time) - Clock.GetUtcNow();
     }
 
     /// <summary>
@@ -536,6 +546,7 @@ public sealed class HeadlessClient : IAsyncDisposable
         LoginRequest login => new LoginRequest { Username = login.Username, Password = "***" },
         LoginSuccess success => new LoginSuccess { Result = success.Result },
         TokenLogin tokenLogin => new TokenLogin { Username = tokenLogin.Username },
+        Characters list => new Characters { CharacterList = list.CharacterList, GuildIds = list.GuildIds, GuildNames = list.GuildNames },
         _ => packet
     };
 

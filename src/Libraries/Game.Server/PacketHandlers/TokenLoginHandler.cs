@@ -14,6 +14,8 @@ using Pallasite.Extensions;
 using Game.Caching;
 using Pallasite.Game.Extensions;
 
+using Pallasite.Game.Marks;
+
 namespace Pallasite.Game.PacketHandlers;
 
 [PacketPhase(EPhase.LOGIN)]
@@ -30,12 +32,14 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     private readonly Channels.ChannelState? _channel;
     private readonly IStaffAccounts? _staff;
     private readonly ICachePlayerRepository? _playerCache;
+    private readonly MarkService? _marks;
 
     public TokenLoginHandler(ILogger<TokenLoginHandler> logger, ICacheManager cacheManager, IWorld world,
         IPlayerManager playerManager, IGuildManager guildManager, IOptionsMonitor<HostingOptions> hosting,
         ISanctionService? sanctions = null, IOptions<GameOptions>? game = null, Channels.ChannelState? channel = null,
-        IStaffAccounts? staff = null, ICachePlayerRepository? playerCache = null)
+        IStaffAccounts? staff = null, ICachePlayerRepository? playerCache = null, MarkService? marks = null)
     {
+        _marks = marks;
         _playerCache = playerCache;
         _channel = channel;
         _staff = staff;
@@ -234,6 +238,12 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             empire = charactersFromCacheOrDb[0].Empire;
             await _cacheManager.Server.SetAsync($"account:{ctx.Connection.AccountId}:game:select:selected-player",
                 charactersFromCacheOrDb[0].Id);
+        }
+
+        if (ctx.Connection is GameConnection listed && _marks is not null)
+        {
+            listed.MarkPair = await _marks.IssueAsync(token.AccountId, ctx.Packet.Key);
+            (characters.Unknown1, characters.Unknown2) = listed.MarkPair;
         }
 
         // TODO:: set player id to character?

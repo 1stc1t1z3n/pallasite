@@ -18,6 +18,11 @@ public class InMemoryRedisStore : IRedisStore
     private readonly Dictionary<string, (object Value, DateTime? Expiry)> _dict = new();
     private readonly List<InMemoryRedisSubscriber> _subscribers = [];
 
+    /// <summary>The clock the expiries go by</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    private DateTime Now => Time.GetUtcNow().UtcDateTime;
+
     /// <summary>Caller holds <see cref="_lock"/>. Drops the entry if it has expired.</summary>
     private bool TryGetLive(string key, out (object Value, DateTime? Expiry) value)
     {
@@ -26,7 +31,7 @@ public class InMemoryRedisStore : IRedisStore
             return false;
         }
 
-        if (value.Expiry is not null && value.Expiry < DateTime.UtcNow)
+        if (value.Expiry is not null && value.Expiry < Now)
         {
             _dict.Remove(key);
             return false;
@@ -35,7 +40,7 @@ public class InMemoryRedisStore : IRedisStore
         return true;
     }
 
-    private static bool IsLive((object Value, DateTime? Expiry) value) => value.Expiry is null || value.Expiry >= DateTime.UtcNow;
+    private bool IsLive((object Value, DateTime? Expiry) value) => value.Expiry is null || value.Expiry >= Now;
 
     public IRedisListWrapper<T> CreateList<T>(string name)
     {
@@ -80,7 +85,7 @@ public class InMemoryRedisStore : IRedisStore
         var copy = JsonSerializer.SerializeToUtf8Bytes(item);
         lock (_lock)
         {
-            _dict[key] = (copy, DateTime.UtcNow + expiry);
+            _dict[key] = (copy, Now + expiry);
         }
 
         return ValueTask.FromResult(key);
@@ -92,7 +97,7 @@ public class InMemoryRedisStore : IRedisStore
         lock (_lock)
         {
             if (TryGetLive(key, out _)) return ValueTask.FromResult(false);
-            _dict[key] = (copy, DateTime.UtcNow + expiry);
+            _dict[key] = (copy, Now + expiry);
             return ValueTask.FromResult(true);
         }
     }
@@ -138,7 +143,7 @@ public class InMemoryRedisStore : IRedisStore
                 return ValueTask.FromResult(0L);
             }
 
-            _dict[key] = (tuple.Value, DateTime.UtcNow + seconds);
+            _dict[key] = (tuple.Value, Now + seconds);
             return ValueTask.FromResult(1L);
         }
     }
@@ -231,7 +236,7 @@ public class InMemoryRedisStore : IRedisStore
                 return ValueTask.FromResult(0L);
             }
 
-            _dict[key] = (entry.Value, DateTime.UtcNow + expiry);
+            _dict[key] = (entry.Value, Now + expiry);
             return ValueTask.FromResult(1L);
         }
     }
@@ -252,12 +257,12 @@ public class InMemoryRedisStore : IRedisStore
     {
         if (!TryGetLive(key, out var entry))
         {
-            _dict[key] = (expected, DateTime.UtcNow + expiry);
+            _dict[key] = (expected, Now + expiry);
             return 2;
         }
 
         if (entry.Value is not byte[] json || !json.AsSpan().SequenceEqual(expected)) return 0;
-        _dict[key] = (entry.Value, DateTime.UtcNow + expiry);
+        _dict[key] = (entry.Value, Now + expiry);
         return 1;
     }
 
@@ -317,7 +322,7 @@ public class InMemoryRedisStore : IRedisStore
             }
 
             var incremented = (tuple.Value is byte[] json ? JsonSerializer.Deserialize<int>(json) : (int)tuple.Value) + 1;
-            _dict[key] = (incremented, expiry is { } ttl ? DateTime.UtcNow + ttl : tuple.Expiry);
+            _dict[key] = (incremented, expiry is { } ttl ? Now + ttl : tuple.Expiry);
             return incremented;
         }
     }

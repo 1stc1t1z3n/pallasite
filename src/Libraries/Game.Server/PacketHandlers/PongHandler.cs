@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
+using Pallasite.Game.Marks;
 using Pallasite.Game.World.Entities;
 using Pallasite.Networking;
 
@@ -16,8 +17,12 @@ public class PongHandler : IGamePacketHandler<Pong>
     private readonly ICacheManager _cacheManager;
     private readonly IOptionsMonitor<HostingOptions>? _hosting;
 
-    public PongHandler(ILogger<PongHandler> logger, ICacheManager cacheManager, IOptionsMonitor<HostingOptions>? hosting = null)
+    private readonly MarkService? _marks;
+
+    public PongHandler(ILogger<PongHandler> logger, ICacheManager cacheManager, IOptionsMonitor<HostingOptions>? hosting = null,
+        MarkService? marks = null)
     {
+        _marks = marks;
         _logger = logger;
         _cacheManager = cacheManager;
         _hosting = hosting;
@@ -61,6 +66,10 @@ public class PongHandler : IGamePacketHandler<Pong>
         {
             await _cacheManager.Server.ExpireAsync($"account:{ctx.Connection.AccountId}:game:select:selected-player",
                 expiration);
+            if (_marks is not null && ctx.Connection is GameConnection { AccountId: { } account, MarkPair.Handle: not 0 } listed)
+            {
+                await _marks.KeepAsync(listed.MarkPair, account, listed.SessionKey);
+            }
         }
 
         // Send a Ping packet to acknowledge the Pong. This won't be responded to with a Pong by the client
