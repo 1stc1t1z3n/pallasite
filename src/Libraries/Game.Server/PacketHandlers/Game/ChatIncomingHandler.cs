@@ -49,6 +49,14 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         }
 
         if (!watcher.AllowCommand()) return;
+        if (watcher.WarWatching)
+        {
+            if (_commandManager.CommandOfEveryPlayer(text) is "war_leave" or "logout" or "quit" or "phase_select" or "language")
+                await _commandManager.HandleAsync(ctx.Connection, text);
+            else watcher.RefuseWatching();
+            return;
+        }
+
         if (await watcher.Storage.HandleLineAsync(watcher, text)) return;
         if (_commandManager.CommandOfEveryPlayer(text) is { } name && name is not ("logout" or "quit" or "phase_select" or "language" or "sort_bag"))
         {
@@ -70,7 +78,9 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
 
         var text = PlayerText.Clean(ctx.Packet.Message);
         // before every branch that reads a line by itself, so that a later one is refused to who watches by default
-        if (ctx.Connection.Player is PlayerEntity { Invisible: true } watcher)
+        // (one who watches a war has ordinary lines and shouts of his own: they go on below, to the other watchers)
+        if (ctx.Connection.Player is PlayerEntity { Invisible: true } watcher &&
+            !(watcher.WarWatching && !text.StartsWith('/') && ctx.Packet.MessageType is ChatMessageType.NORMAL or ChatMessageType.SHOUT))
         {
             await WatcherLineAsync(watcher, ctx, text);
             return;
@@ -102,6 +112,12 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         if (entity is not null && await AccountMute.BlocksAsync(entity, _sanctions, _time, _logger, token)) return;
 
         if (string.IsNullOrWhiteSpace(text)) return; // only control characters (or spaces): nothing to say
+
+        if (entity is { WarWatching: true })
+        {
+            if (await PaidAsync(entity, text)) ChatManager.WatcherTalk(entity, ctx.Packet.MessageType, ChatManager.Line(entity.Name, text));
+            return;
+        }
 
         if (ctx.Packet.MessageType == ChatMessageType.NORMAL)
         {

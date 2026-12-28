@@ -21,12 +21,12 @@ public partial class PlayerEntity
 
     /// <summary>
     /// Whether <paramref name="viewer"/> may know him: always when he is not hidden, and himself and his party (same map, in view)
-    /// when he is; a staff member who watches sees him too, and one who watches is seen by staff of his rank or above only. The lists of who is near stay as they are (they are about space); this is asked when something about him is sent.
+    /// when he is; a staff member who watches sees him too, and one who watches is seen by staff of his rank or above only (one who watches a war by nobody). The lists of who is near stay as they are (they are about space); this is asked when something about him is sent.
     /// </summary>
     public bool IsSeenBy(IEntity viewer) =>
         !Hidden || ReferenceEquals(viewer, this) || (Invisible
-            ? viewer is PlayerEntity staff && !WatchesUnseenBy(staff.StaffRank)
-            : InMyParty(viewer) || viewer is PlayerEntity { Invisible: true });
+            ? !WarWatching && viewer is PlayerEntity staff && !WatchesUnseenBy(staff.StaffRank)
+            : InMyParty(viewer) || viewer is PlayerEntity { StaffWatching: true });
 
     /// <inheritdoc cref="IPlayerEntity.IsHiddenFrom"/>
     public bool IsHiddenFrom(IEntity viewer) => !IsSeenBy(viewer);
@@ -105,7 +105,7 @@ public partial class PlayerEntity
         var guildSent = false;
         foreach (var entity in NearbyEntities)
         {
-            if (entity is not PlayerEntity viewer || InMyParty(viewer) || viewer.Invisible) continue; // they had him
+            if (entity is not PlayerEntity viewer || InMyParty(viewer) || viewer.StaffWatching) continue; // they had him
             if (!guildSent)
             {
                 guildSent = true;

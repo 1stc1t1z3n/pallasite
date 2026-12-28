@@ -18,7 +18,7 @@ public class WhoCommand : ICommandHandler
     public Task ExecuteAsync(CommandContext context)
     {
         var everybody = context.Player.Map!.World.GetPlayers();
-        var players = everybody.Where(x => x is not PlayerEntity { Invisible: true }).ToList(); // who watches is not counted
+        var players = everybody.Where(x => x is not PlayerEntity { StaffWatching: true }).ToList(); // who watches is not counted
         var allPlayers = players.Count;
         var empire1Count = players.Count(x => x.Empire == EEmpire.SHINSOO);
         var empire2Count = players.Count(x => x.Empire == EEmpire.CHUNJO);

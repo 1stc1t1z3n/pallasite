@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Combat;
 using Microsoft.EntityFrameworkCore;
 using Pallasite.Game.Persistence;
 using Pallasite.API.Game.Types.Items;
@@ -40,6 +41,7 @@ public sealed class GuildWarMapServer : IAsyncLifetime
         {
             MoreMaps = [$"{Arena} 2048000 0 4 4"],
             RemoteMaps = [Elsewhere],
+            Npcs = [11001], // the Battle Bailiff
             GameSettings = o =>
             {
                 o.Guild.WarMinMembers = 1;
@@ -731,6 +733,106 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await Server.FollowWarpAsync("Count2", back, "Count2", ct);
         await HearsAsync(back, two, ct);
         await more.Should().ThrowAsync<TimeoutException>();
+    }
+
+    [Fact]
+    public async Task AWatcher_SeesTheWarUnseen_TakesNoPart_AndGoesBackWhereHeAskedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Watch1", "Watch2", "WatchA", "WatchB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Watch3", "Watch3", ct);
+        await using var ___ = ben;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var (x, y, index) = (0, 0, 0);
+        await Server.OnTheTickAsync(() =>
+        {
+            (x, y) = At((PlayerEntity)Server.Player("Watch3"));
+            index = wars.Watchable().FindIndex(w => w.Id == war.Id);
+        });
+        var bailiff = Server.SpawnMonster(11001, x + 300, y);
+        await Server.WaitOnTheTickAsync(() => Server.Player("Watch3").Map?.GetEntity(bailiff.Vid) is not null, "the bailiff on the map", ct);
+        Task AskAsync() => ben.SendAsync(new ClickNpc { Vid = bailiff.Vid }, ct);
+        async Task AnswerAsync()
+        {
+            await ben.WaitForAsync<QuestScript>(s => s.Source.Contains(Texts.War.WatchQuestion.Format(Language.Pt), StringComparison.Ordinal), Timeout, ct);
+            await ben.AnswerQuestAsync((byte)index, ct);
+        }
+
+        // no room: said, and he stays
+        Options.WarMaxWatchers = 0;
+        try
+        {
+            await AskAsync();
+            await AnswerAsync();
+            await HearsAsync(ben, Texts.War.WatchFull.Format(Language.Pt), ct);
+        }
+        finally
+        {
+            Options.WarMaxWatchers = 100;
+        }
+
+        await AskAsync();
+        await AnswerAsync();
+        await Server.FollowWarpAsync("Watch3", ben, "Watch3", ct);
+
+        // told as a watcher, counted as one and as no side's; the fighters hear the number
+        var one = $"WarUC {war.A} 1 {war.B} 1 1";
+        await ben.WaitForAsync<GuildWarState>(s => s.Guild == war.A && s.Enemy == war.B && s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        await HearsAsync(ben, one, ct);
+        await HearsAsync(ana, "ObserverCount 1", ct);
+        await HearsAsync(ana, one, ct);
+
+        // nobody sees him, nobody hurts him, and his own blow is refused
+        var life = 0L;
+        await Server.OnTheTickAsync(() =>
+        {
+            var (watcher, fighter) = ((PlayerEntity)Server.Player("Watch3"), (PlayerEntity)Server.Player("Watch1"));
+            (watcher.WarWatching, watcher.OnWarCopy).Should().Be((true, true));
+            At(watcher).Should().Be(((int)war.Copy!.Position.X + 14100, (int)war.Copy.Position.Y + 11700));
+            watcher.IsHiddenFrom(fighter).Should().BeTrue();
+            fighter.PlaceAt(watcher.PositionX + 100, watcher.PositionY);
+            watcher.Damage(fighter, EDamageType.NORMAL, 50).Should().Be(-1);
+            life = fighter.Health;
+        });
+        await ben.SendAsync(new Attack { Vid = Server.Player("Watch1").Vid }, ct);
+        await HearsAsync(ben, Texts.War.Watching.Format(Language.Pt), ct);
+        await Server.OnTheTickAsync(() => Server.Player("Watch1").Health.Should().Be(life));
+
+        // his line is for the watchers; no whisper to who fights
+        await ben.ChatAsync("boa guerra", ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == "Watch3 : boa guerra", Timeout, ct);
+        await ben.SendAsync(new WhisperIncoming { NameTo = "Watch1", Message = "psst" }, ct);
+        await HearsAsync(ben, Texts.War.Watching.Format(Language.Pt), ct);
+        var leaked = () => ana.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("boa guerra", StringComparison.Ordinal), TimeSpan.FromSeconds(1), ct);
+        await leaked.Should().ThrowAsync<TimeoutException>();
+        var whispered = () => ana.WaitForAsync<WhisperOutcoming>(null, TimeSpan.FromSeconds(1), ct);
+        await whispered.Should().ThrowAsync<TimeoutException>();
+
+        // he sees the fight
+        await KillAsync(ana, "Watch1", "Watch2", ct);
+        await ben.WaitForAsync<GuildWarPoint>(p => p.Gaining == war.A && p.Points == 1, Timeout, ct);
+
+        // a hidden member of the staff on the map is no watcher in any number
+        await Server.OnTheTickAsync(() =>
+        {
+            var staff = (PlayerEntity)Server.Player("Watch2");
+            staff.Revive(town: false);
+            var own = staff.Player.GuildId;
+            staff.Player.GuildId = null; // the staff switch refuses one whose guild is at war
+            staff.ToggleWatching().Should().NotBeNull();
+            staff.Player.GuildId = own;
+        });
+        await ben.ChatAsync("/war_leave", ct);
+        await Server.FollowWarpAsync("Watch3", ben, "Watch3", ct);
+        await HearsAsync(ana, "ObserverCount 0", ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            var back = (PlayerEntity)Server.Player("Watch3");
+            (back.WarWatching, back.Invisible, back.CopyPlace).Should().Be((false, false, null));
+            At(back).Should().Be((x, y));
+        });
     }
 
     private static (long Life, int? Left) Blessed(PlayerEntity player) =>

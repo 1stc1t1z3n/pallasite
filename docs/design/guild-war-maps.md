@@ -86,6 +86,7 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
   refused for as long as he watches, and so are party and guild lines.
 - `/war_leave` takes him back to where he asked.
+- He leaves his party when he goes in, and his guild skill effects end (our choice, no public source). A logout on the map puts him where he asked.
 
 ## 7. The numbers of members
 
@@ -94,8 +95,9 @@ Two command lines of the chat packet (`TPacketGCChat`, command type), no new pac
 - `ObserverCount <watchers>`
 - `WarUC <guild A> <count A> <guild B> <count B> <watchers>`, A the guild with the lower number.
 
-The count of a side is the different people who took part since the start; the watchers are those there now. The one who comes in gets both lines;
-the others on the map get them when a number changes, at an entry or a leaving (no leaving changes one before there are watchers, WM-6). On entry he also gets the state, both scores and the list, as at login. Nothing of this in a
+The count of a side is the different people who took part since the start; the watchers are those there now. A hidden member of the staff is in
+neither, so the numbers tell nothing of him. The one who comes in gets both lines;
+the others on the map get them when a number changes, at an entry or a leaving (a fighter's leaving changes none, a watcher's does). On entry he also gets the state, both scores and the list, as at login. Nothing of this in a
 field war.
 
 ## 8. The flag war

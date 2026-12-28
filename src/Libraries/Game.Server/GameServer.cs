@@ -106,7 +106,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         {
             if (connection is not IGameConnection { Player: { } player }) continue;
             ids.Add(player.Player.Id);
-            if (player is World.Entities.PlayerEntity { Invisible: true }) unseen++;
+            if (player is World.Entities.PlayerEntity { StaffWatching: true }) unseen++;
         }
 
         ids.Sort();

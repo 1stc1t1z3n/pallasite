@@ -27,6 +27,17 @@ public partial class PlayerEntity
         private set => _invisible = value;
     }
 
+    private volatile bool _warWatcher; // as _invisible: written by the tick, read also by the connection's thread
+
+    /// <summary>He watches a guild war from the Battle Bailiff (docs/design/guild-war-maps.md): <see cref="Invisible"/> as a staff member who watches is, to everybody, until he leaves the war's map</summary>
+    internal bool WarWatching => _warWatcher;
+
+    /// <summary>A staff member who watches: the one kind of watching that also hides that he is in the game</summary>
+    internal bool StaffWatching => Invisible && !_warWatcher;
+
+    /// <summary>He arrives on a war's copy to watch: before anybody gets him, and before he is in any map</summary>
+    internal void ArriveToWatchWar() => _warWatcher = _invisible = Hidden = true;
+
     /// <summary>2 for the operator group, 1 for any other permission group, 0 for none (as the sanctions rank accounts)</summary>
     internal int StaffRank => RankOf(Groups);
 
@@ -34,13 +45,13 @@ public partial class PlayerEntity
     internal static int RankOf(ICollection<Guid> groups) => groups.Contains(PermGroup.OperatorGroup) ? 2 : groups.Count > 0 ? 1 : 0;
 
     /// <summary>He watches, and somebody of this rank may not know of him</summary>
-    internal bool WatchesUnseenBy(int rank) => Invisible && rank < Math.Max(1, StaffRank);
+    internal bool WatchesUnseenBy(int rank) => StaffWatching && rank < Math.Max(1, StaffRank);
 
     /// <summary>He watches and does nothing in the game: refused with a text, and it does not end the watching</summary>
     internal bool RefuseWatching()
     {
         if (!Invisible) return false;
-        this.SendText(Texts.Gm.Watching);
+        this.SendText(WarWatching ? Texts.War.Watching : Texts.Gm.Watching);
         return true;
     }
 
@@ -123,7 +134,7 @@ public partial class PlayerEntity
             Groups.Clear();
             foreach (var group in groups) Groups.Add(group);
         });
-        if (Invisible && !Services.GetRequiredService<ICommandManager>().CanUseCommand(this, "invisible") && ToggleWatching() is { } ended)
+        if (StaffWatching && !Services.GetRequiredService<ICommandManager>().CanUseCommand(this, "invisible") && ToggleWatching() is { } ended)
             RecordWatching(ended + ": permission lost");
     }
 
@@ -147,7 +158,7 @@ public partial class PlayerEntity
         }
     }
 
-    private void LeaveHisParty()
+    internal void LeaveHisParty()
     {
         var parties = Services.GetRequiredService<IPartyManager>();
         if (parties.GetPartyByMemberId(Player.Id) is not { } party) return;

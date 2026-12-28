@@ -55,8 +55,13 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
 
         var packet = new GuildWarPoint { Gaining = guild, Other = war.Other(guild), Points = war.ScoreOf(guild) };
         foreach (var member in book.MembersOf(war.A, war.B)) member.Connection.Send(packet);
+        foreach (var watcher in Watchers(war)) watcher.Connection.Send(packet);
         return true;
     }
+
+    // those who watch this war and are of neither guild: a member of one is told as a member
+    private static IEnumerable<World.Entities.PlayerEntity> Watchers(War war) =>
+        war.Copy?.Entities.OfType<World.Entities.PlayerEntity>().Where(x => x.WarWatching && !(x.Player.GuildId is { } guild && war.Has(guild))) ?? [];
 
     public async Task FlushAsync(War war)
     {
@@ -114,6 +119,8 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
 
             GuildWarBook.Tell(member, war, GuildWarPhase.End);
         }
+
+        foreach (var watcher in Watchers(war)) watcher.Connection.Send(new GuildWarState { Guild = war.A, Enemy = war.B, Type = war.Type, Phase = GuildWarPhase.End });
 
         GuildWarBook.SendList(world.GetPlayers(), [(war.A, war.B)], end: true);
     }
