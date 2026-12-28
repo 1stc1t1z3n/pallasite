@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
@@ -121,7 +122,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
         if (player is PlayerEntity timed && timed.IsHeld(item))
         {
-            return; // expired (F2-05) or in the sash window (F2-04)
+            timed.SayWhyHeld(item); // expired (F2-05) or in the sash window (F2-04)
+            return;
         }
 
         // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's
@@ -196,7 +198,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 
                 if (item2 is not null)
                 {
-                    if (player is PlayerEntity worn && worn.IsHeld(item2)) return; // the one that would come out is ended or busy: it stays, as for every way out of a cell
+                    if (player is PlayerEntity worn && worn.IsHeld(item2))
+                    {
+                        worn.SayWhyHeld(item2); // the one that would come out is ended or busy: it stays, as for every way out of a cell
+                        return;
+                    }
+
                     // Both writes in one unit: the database never has the two items in one slot, and a refusal
                     // puts both back where they were
                     var (from, from2) = (item.Position, item2.Position);
@@ -332,7 +339,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 {
                     var experience = entity.Player.Experience;
                     skills.ReadSkillBook(skill, learned, currentTime, useUpAffects: false,
-                        chance: support is { Skill: ESkill.COMBO } ? itemProto.Values[0] : 0, // a Combo book carries its own, in percent
+                        chance: BookChance(support?.Skill, itemProto),
                         guide: support is { Skill: ESkill.MINING });
                     spent = experience - entity.Player.Experience;
                     var delay = entity.Random.Next(_skillsOptions.SkillBookDelayMin,
@@ -445,6 +452,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 case PlayerEntity.BoxResult.TooMuchYang:
                     player.SendText(Texts.Boxes.TooMuchYang);
                     break;
+                case PlayerEntity.BoxResult.Unavailable:
+                    opener.SayWhy(opener.WhyNoBox);
+                    break;
             }
         }
         else if (_marriage.WeddingRing != 0 && itemProto.Id == _marriage.WeddingRing && player is PlayerEntity ringed)
@@ -504,7 +514,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         else if (player is PlayerEntity idle && !StaysSilent(itemProto) && !(itemProto.IsType(EItemType.USE) && UseOnAnItem.Contains(itemProto.Subtype)))
         {
             // what no rule above takes: said, and not used up
-            idle.SendText(NothingYet(itemProto) ? Texts.Items.NoEffectYet : Texts.Items.NoUseAlone);
+            if (itemProto.WearFlags != 0 && idle.WhyNotWear(itemProto) is { } lacks) idle.SayWhy(lacks); // a piece he may not wear
+            else idle.SendText(NothingYet(itemProto) ? Texts.Items.NoEffectYet : Texts.Items.NoUseAlone);
         }
     }
 
@@ -521,7 +532,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         if (id is SKILL_SCROLL or SKILL_SCROLL_BOUND or GIVE_STAT_RESET_COUNT or WHITE_FLAG or HORSE_MEDAL or >= BLEACH and <= LAST_DYE || IsBraveryCape(id) || HorseRules.IsSeal(id) || HorseRules.IsFood(id) || ItemEffects.ExperienceFood(id) > 0) return true;
         if (options.Special.FireworkOf(id) is not null) return true;
         if (id == options.Horse.ManualItem || id == options.ZenBeanItem || id == options.Marriage.WeddingRing || id == options.PrivateShops.RequiredItem || id == options.PrivateShops.KeptItem) return true;
-        if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
+        if (id - options.Skills.LeadershipBookStartId < 3 || id - options.Skills.ComboBookStartId < 3 || id - options.Skills.LanguageBookStartId < 3 || id == options.Skills.MiningGuideId) return true;
         if (proto.IsType(EItemType.SKILLBOOK) || proto.IsType(EItemType.SKILLFORGET) || proto.IsType(EItemType.POLYMORPH) || proto.IsType(EItemType.BLEND) || proto.Type == TYPE_GIFTBOX) return true;
         return proto.IsType(EItemType.USE) && proto.Subtype switch
         {
@@ -539,13 +550,22 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         return null;
     }
 
-    /// <summary>The books of the Leadership and the Combo are told by their numbers: the skill and the book's place among the three</summary>
+    /// <summary>The chance a support book carries, in percent: a Combo book in its first value, a language book in its second; 0: the usual 35</summary>
+    internal static int BookChance(ESkill? skill, ItemData proto) => skill switch
+    {
+        ESkill.COMBO => proto.Values[0],
+        ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO => proto.Values.Length > 1 ? Math.Clamp(proto.Values[1], 0, 100) : 0,
+        _ => 0,
+    };
+
+    /// <summary>The books of the Leadership, the Combo and the languages are told by their numbers: the skill and the book's place among the three</summary>
     private (ESkill Skill, uint Volume)? SupportBookOf(ItemData proto)
     {
         // by number alone: the item tables give these books the ordinary "use" kind, not the skill book's
         var item = proto.Id;
         return item - _skillsOptions.LeadershipBookStartId < 3 ? (ESkill.LEADERSHIP, item - _skillsOptions.LeadershipBookStartId) // below the first wraps to a big number
             : item - _skillsOptions.ComboBookStartId < 3 ? (ESkill.COMBO, item - _skillsOptions.ComboBookStartId)
+            : item - _skillsOptions.LanguageBookStartId < 3 ? ((ESkill)((int)ESkill.LANGUAGE_SHINSOO + (int)(item - _skillsOptions.LanguageBookStartId)), 0u)
             : item != 0 && item == _skillsOptions.MiningGuideId ? (ESkill.MINING, 0u)
             : null;
     }
@@ -612,6 +632,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                     player.Health = Math.Max(1, player.Health - gaveHp);
                     player.Mana = Math.Max(0, player.Mana - gaveSp);
                 });
+            // the glow is for what was given back at once: a potion that heals over time has none
+            if (gaveHp > 0) player.SendSpecialEffect(ESpecialEffect.HP_RESTORED);
+            if (gaveSp > 0) player.SendSpecialEffect(ESpecialEffect.SP_RESTORED);
         }
         else
         {

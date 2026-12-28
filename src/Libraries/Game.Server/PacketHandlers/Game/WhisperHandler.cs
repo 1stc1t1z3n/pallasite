@@ -75,6 +75,10 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
 
         if (string.IsNullOrWhiteSpace(message)) return; // as the original (buflen > 0): nothing to whisper
 
+        // between kingdoms only the letters the reader knows leave the server
+        if (sender is PlayerEntity speaker && target is PlayerEntity reader)
+            message = KingdomLanguage.Scramble(message, 0, speaker.Empire, KingdomLanguage.ReadableShare(reader.Understands(speaker)));
+
         target.Connection.Send(new WhisperOutcoming
         {
             Type = WhisperType.CHAT,

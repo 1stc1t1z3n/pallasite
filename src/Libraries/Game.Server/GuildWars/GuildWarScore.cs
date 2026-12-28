@@ -17,6 +17,12 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         var points = victim.Player.Level;
         var war = book.Wars.Find(w => w.Status == GuildWarStatus.OnWar && !w.Over && w.Has(mine) && w.Has(victim.Player.GuildId!.Value));
         if (war is null) return false;
+        if (war.Type != 0)
+        {
+            // one point a kill, on the war's own map only; elsewhere the two are enemies too, and it counts for nothing
+            if (ReferenceEquals(killer.Map, war.Copy)) Score(war, mine, 1, 0);
+            return true;
+        }
 
         // a kill of a player the guild killed a moment ago scores less, then nothing (LadderRules.KillPoints)
         var key = (mine, victim.Player.Id);
@@ -25,9 +31,14 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         war.Recent[key] = (book.Now, recent + 1);
         var scored = LadderRules.KillPoints(points, recent);
         var fresh = known ? 0 : 1;
-        ApplyPoint(war, mine, scored, fresh);
-        book.Announce(book.Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (mine, scored, fresh)));
+        Score(war, mine, scored, fresh);
         return true;
+    }
+
+    private void Score(War war, uint guild, int points, int newKill)
+    {
+        ApplyPoint(war, guild, points, newKill);
+        book.Announce(book.Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (guild, points, newKill)));
     }
 
     public void ApplyPoint(War war, uint guild, int points, int newKill)
@@ -60,7 +71,7 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         if (end is null)
         {
             // another core ended it and its message is on the way; if it never comes, this core lets the war go quietly
-            if (++war.EndMisses >= 5 && book.Wars.Remove(war)) book.PublishRunning();
+            if (++war.EndMisses >= 5 && book.Remove(war)) book.PublishRunning();
             return;
         }
 
@@ -71,7 +82,7 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
 
     public void ApplyEnded(War war, Message end)
     {
-        if (!book.Wars.Remove(war)) return;
+        if (!book.Remove(war)) return;
         (war.ScoreA, war.ScoreB) = (end.ScoreA, end.ScoreB);
         book.PublishRunning();
         foreach (var member in book.MembersOf(war.A, war.B))

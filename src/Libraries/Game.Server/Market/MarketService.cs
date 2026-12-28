@@ -538,12 +538,18 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// still fits, seal in one unit that deletes the take. A take that is not sealed goes back to the balance by time (and at once when
     /// it cannot be paid). Two characters of one account collecting together never make a unit fail: the take is a conditional update.
     /// </summary>
-    private async Task<bool> CollectYangAsync(PlayerEntity p, IMarketRepository repo, Guid account)
+    /// <returns>True: collected. False: there is nothing to collect (the caller says it). Null: refused, and the player was told why</returns>
+    private async Task<bool?> CollectYangAsync(PlayerEntity p, IMarketRepository repo, Guid account)
     {
         var o = Settings;
         var balance = await repo.BalanceAsync(account);
+        if (balance <= 0) return false;
         var take = Math.Min(balance, YangLimit.Max - 1 - (long)p.Player.Gold);
-        if (take <= 0) return false;
+        if (take <= 0)
+        {
+            Say(p, Texts.Market.PurseFull, balance);
+            return null;
+        }
 
         var started = time.GetTimestamp();
         var row = await repo.TakeAsync(account, take, o.HoldSeconds);
@@ -559,7 +565,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             if (WhyNot(p, true) is not null || room < take || time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0)
             {
                 Say(p, Texts.Market.Window);
-                return false;
+                return null;
             }
 
             var committing = false;
@@ -590,7 +596,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                     unknown = true;
                 }
 
-                return false;
+                return null;
             }
         }
         finally
@@ -1004,7 +1010,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         [Texts.Market.Full.Id] = MarketCode.BoxFull, [Texts.Market.Item.Id] = MarketCode.BadItem, [Texts.Market.Price.Id] = MarketCode.BadPrice,
         [Texts.Market.Days.Id] = MarketCode.BadDays, [Texts.Market.TooMany.Id] = MarketCode.TooManyListings,
         [Texts.Market.NothingToCollect.Id] = MarketCode.NothingToCollect, [Texts.Market.NotYours.Id] = MarketCode.NotYours,
-        [Texts.Market.Space.Id] = MarketCode.NoSpace, [Texts.Market.Own.Id] = MarketCode.OwnListing, [Texts.Market.Changed.Id] = MarketCode.PriceChanged, [Texts.Market.Cooling.Id] = MarketCode.TooFast, [Texts.Market.Later.Id] = MarketCode.Failed,
+        [Texts.Market.Space.Id] = MarketCode.NoSpace, [Texts.Market.Own.Id] = MarketCode.OwnListing, [Texts.Market.Changed.Id] = MarketCode.PriceChanged, [Texts.Market.Cooling.Id] = MarketCode.TooFast, [Texts.Market.Later.Id] = MarketCode.Failed, [Texts.Market.PurseFull.Id] = MarketCode.PurseFull,
     };
 
     /// <summary>Says a line of the market to the player and remembers it: the reply code of a window request is made from the last one</summary>
@@ -1482,10 +1488,10 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         p.MarketBusy = true;
         try
         {
-            var yang = what != Collecting.Items && await CollectYangAsync(p, repo, account);
+            var yang = what == Collecting.Items ? false : await CollectYangAsync(p, repo, account);
             if (what == Collecting.Yang)
             {
-                if (!yang) Say(p, Texts.Market.NothingToCollect);
+                if (yang == false) Say(p, Texts.Market.NothingToCollect);
                 return;
             }
 
@@ -1493,7 +1499,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             if (number != 0) rows = [.. rows.Where(x => x.Number == number)];
             if (rows.Count == 0)
             {
-                if (!yang) Say(p, Texts.Market.NothingToCollect);
+                if (yang == false) Say(p, Texts.Market.NothingToCollect);
                 return;
             }
 

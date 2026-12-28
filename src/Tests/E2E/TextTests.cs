@@ -27,7 +27,7 @@ public sealed class TextTests(TestServer server) : IClassFixture<TestServer>
 
         // the server's echo to the speaker: the name, then the message as typed
         await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NORMAL &&
-                                                    m.Message == "Acentos: " + TEXT, HeadlessClient.DefaultTimeout, ct);
+                                                    m.Message == "Acentos : " + TEXT, HeadlessClient.DefaultTimeout, ct);
     }
 
     /// <summary>A line break (now a space) and a byte 1252 leaves unassigned (0x81) no longer reach the other players</summary>
@@ -46,7 +46,7 @@ public sealed class TextTests(TestServer server) : IClassFixture<TestServer>
         await from.SendAsync(new WhisperIncoming { NameTo = "Leitor", Message = "a\r\nb\u0081c" }, ct);
 
         await from.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NORMAL &&
-                                                     m.Message == "Controlo: " + Clean, HeadlessClient.DefaultTimeout, ct);
+                                                     m.Message == "Controlo : " + Clean, HeadlessClient.DefaultTimeout, ct);
         var whisper = await to.WaitForAsync<WhisperOutcoming>(w => w.Type == WhisperType.CHAT,
             HeadlessClient.DefaultTimeout, ct);
         whisper.Message.Should().Be("a  bc");

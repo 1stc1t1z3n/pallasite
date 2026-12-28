@@ -298,6 +298,13 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await RegisterAsync(site, "semarroba", "sem-arroba", Old, ct)).Should().Be("refused");
 
         var id = await AccountIdAsync(server, "novato");
+        using (var scope = server.Services.CreateScope())
+        {
+            var hash = (await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking().SingleAsync(a => a.Id == id, ct)).Password;
+            hash.Should().StartWith($"$2a${PasswordHasher.Cost}$");
+            PasswordHasher.NobodysHash[..7].Should().Be(hash[..7], "an unknown name and an account of the site take the same work");
+        }
+
         (await LoginAsync(server, "novato", Old, ct)).Should().Be("BLOCK"); // identifies itself, does not enter
         var mail = await MailAsync("novato@exemplo.pt", 1, ct);
         mail.Should().Contain("c\u00f3digo de confirma\u00e7\u00e3o"); // PT-PT, as asked
@@ -533,6 +540,9 @@ public sealed partial class ManagementAccountsTests : IDisposable
             var row = await db.AccountCodes.AsNoTracking().SingleAsync(x => x.AccountId == account.Id && x.Purpose == AccountCode.ResetPassword && x.UsedAt == null, ct);
             row.CodeHash.Should().NotBe(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{account.Id:N}:{AccountCode.ResetPassword}:{code}"))),
                 "eight digits tried one by one against the table must not find the code");
+            // the credential the game server has is not the key itself: the key is derived from it for this use alone
+            row.CodeHash.Should().NotBe(Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(new string('s', 40)),
+                Encoding.UTF8.GetBytes($"account-code:{account.Id:N}:{AccountCode.ResetPassword}:{code}"))));
         }
 
         (await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts/reset-password",

@@ -18,70 +18,40 @@ public partial class PlayerEntity
     private SpecialGains _specialGains;
 
     /// <summary>
-    /// The third hand: the yang of a kill (all its piles in one amount) goes straight to the purse, in one write, the way picking a pile up does (the higher yang is committed
-    /// before it counts). False when it cannot (no third hand, a yang unit of the market in flight, the limit of the purse, a player that was refused a write): the caller
-    /// leaves the piles on the ground. The call is on the tick; the commit is awaited without blocking it, a yang unit is open meanwhile (the snapshots wait and a logout
-    /// waits for it, <see cref="YangSettledAsync"/>), and what comes after the await is posted back to the tick through the event queue. Refused: the yang is taken
-    /// back and <paramref name="refused"/> runs on the tick (the piles fall to the ground). A failure of another kind is logged and the outcome is treated as unknown
-    /// (nothing of this player is written again in this session, as for the market). The write queue commits in batches (one transaction, up to 256 changes,
-    /// the last write of a player wins): the commit of a kill is written with whatever else was queued, and a refused batch refuses all of it, by the usual dead-letter rule.
+    /// The third hand: the yang of a kill (all its piles in one amount) goes straight to the purse, the way picking a pile up does: in a party the same shares
+    /// (<see cref="SharesOfYang"/>), each written alone and held while its answer is not known (<see cref="WriteShareAsync"/>). False when it cannot (no third hand,
+    /// a yang unit of his in flight, the limit of the purse, a player that was refused a write): the caller leaves the piles on the ground. The call is on the
+    /// tick; what comes after the write is posted back to the tick through the event queue. <paramref name="refused"/> runs there with the yang of each share that
+    /// was refused, which falls to the ground.
     /// </summary>
-    internal bool TryTakeYangAtOnce(uint amount, Action? refused = null)
+    internal bool TryTakeYangAtOnce(uint amount, Action<uint>? refused = null)
     {
         if (!_specialGains.ThirdHand || amount == 0 || !CanReceiveReward || YangBusy || _deadLettered || _yangUnknown || _handedOver ||
-            YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), amount) || _scope.ServiceProvider.GetService<EventSystem>() is not { } events) return false;
-        var gold = GetPoint(EPoint.GOLD);
-        var added = Math.Min(amount, uint.MaxValue - gold);
-        BeginYang(); // before the gold changes: no snapshot is written in between
-        SetPoint(EPoint.GOLD, gold + added);
-        GameEventManager.RunWithoutWaiting(CommitYangAsync(events, added, refused), _logger);
+            _scope.ServiceProvider.GetService<EventSystem>() is not { } events) return false;
+        var shares = SharesOfYang(amount);
+        if (YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, shares[0].Yang)) return false;
+        using var move = MoveScope.Begin(MoveReason.YangPickedUp);
+        foreach (var (player, yang) in shares) GameEventManager.RunWithoutWaiting(player.TakeShareOfKillAsync(events, yang, refused), _logger);
         return true;
     }
 
-    private async Task CommitYangAsync(EventSystem events, uint added, Action? refused)
+    private async Task TakeShareOfKillAsync(EventSystem events, uint yang, Action<uint>? refused)
     {
-        var (committed, unknown) = (false, false);
-        Exception? failure = null;
-        try
-        {
-            using var move = MoveScope.Begin(MoveReason.YangPickedUp);
-            SyncRow();
-            if (_writeBehind is not null) await _writeBehind.SavePlayerCommittedAsync(Player, _session);
-            committed = true;
-        }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-        {
-            // refused: nobody has it
-        }
-        catch (Exception e)
-        {
-            (unknown, failure) = (true, e); // the database may or may not have it
-        }
-
+        var failure = await WriteShareAsync(yang);
         // this part may be on another thread: the tick does it (the event queue is the one thing that is safe to ask from there)
         events.EnqueueEvent(() =>
         {
             try
             {
-                if (committed) this.SendPoints();
-                else if (!unknown)
-                {
-                    SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
-                    refused?.Invoke(); // the yang falls to the ground, as it does without the third hand
-                }
+                if (SettleShare(yang, failure)) refused?.Invoke(yang);
             }
             catch (Exception e)
             {
-                _logger.LogWarning(e, "The yang of a kill could not be given back (the map or the player is gone)"); // nothing thrown on the tick
-            }
-            finally
-            {
-                EndYang(unknown);
+                _logger.LogWarning(e, "A share of the yang of a kill could not be given or put down (the map or the player is gone)"); // nothing thrown on the tick
             }
 
             return TimeSpan.Zero;
         }, TimeSpan.Zero);
-        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); // seen by RunWithoutWaiting
     }
 
     /// <summary>What the two worn special items give, as of the last change of the equipment</summary>

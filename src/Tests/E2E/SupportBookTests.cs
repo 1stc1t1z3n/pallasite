@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
@@ -14,7 +15,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>The books of the Leadership, the Combo and the Mining: who reads which, what a read costs and gives, and the longer attack chain</summary>
+/// <summary>The books of the Leadership, the Combo, the languages and the Mining: who reads which, what a read costs and gives, and the longer attack chain</summary>
 public sealed class SupportBookTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
@@ -43,7 +44,7 @@ public sealed class SupportBookTests
     {
         await server.OnTheTickAsync(() =>
         {
-            foreach (var id in new[] { ESkill.LEADERSHIP, ESkill.COMBO, ESkill.MINING })
+            foreach (var id in new[] { ESkill.LEADERSHIP, ESkill.COMBO, ESkill.MINING, ESkill.LANGUAGE_CHUNJO, ESkill.LANGUAGE_JINNO })
             {
                 if (player.Skills[id] is Pallasite.API.Game.Skills.Skill skill) skill.NextReadTime = 0; // the wait is its own test
             }
@@ -194,6 +195,81 @@ public sealed class SupportBookTests
         await server.OnTheTickAsync(() => player.Random = new LowRandom());
         (await ReadFailingAsync(server, bot, player, WeiLiaoZi, ct)).Should().BeTrue();
         Level(player, ESkill.LEADERSHIP).Should().Be(30);
+    }
+
+    [Fact]
+    public async Task TheLanguageBooks_CostExperience_HaveTheirChanceAndAWaitForEachLanguageAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            SkillRows = [Row(126, "Shinsoo", 40), Row(127, "Chunjo", 40), Row(128, "Jinno", 40)],
+        };
+        await server.InitializeAsync();
+        var (bot, player) = await EnterAsync(server, "Poliglota", ct);
+        await using var _ = bot;
+        const uint Shinsoo = TestServer.LanguageBook, Chunjo = Shinsoo + 1, Jinno = Shinsoo + 2;
+        Task RollAsync(int roll) => server.OnTheTickAsync(() => player.Random = new FixedRandom(roll));
+        Pallasite.API.Game.Skills.Skill Of(ESkill skill) => (Pallasite.API.Game.Skills.Skill)player.Skills[skill]!;
+        await server.OnTheTickAsync(() =>
+        {
+            player.Empire = EEmpire.SHINSOO;
+            player.Player.Level = 3; // below the test table's last level, where no experience is asked for
+            player.Player.SkillGroup = ESkillGroup.UNKNOWN;
+        });
+
+        // refused and kept, with the experience: no skill school, then the own kingdom's
+        (await ReadAsync(server, bot, player, Chunjo, Texts.Skills.CannotLearn, ct, sure: false)).Should().BeFalse();
+        await server.OnTheTickAsync(() => player.Player.SkillGroup = ESkillGroup.BRANCH_A);
+        (await ReadAsync(server, bot, player, Shinsoo, Texts.Skills.OwnLanguage, ct, sure: false)).Should().BeFalse();
+        player.Player.Experience.Should().Be(100_000);
+
+        // the book's second value: 50 in a hundred. A failed read uses the book, takes the experience and sets the wait all the same
+        await RollAsync(50);
+        var before = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        (await ReadAsync(server, bot, player, Chunjo, Texts.Skills.BookFailed, ct, sure: false)).Should().BeTrue();
+        player.Player.Experience.Should().Be(80_000);
+        ((long)Of(ESkill.LANGUAGE_CHUNJO).NextReadTime - before).Should().BeInRange(18 * 3600, 30 * 3600 + 60);
+        Of(ESkill.LANGUAGE_JINNO).NextReadTime.Should().Be(0, "each language waits by itself");
+
+        // the wait holds the next book of that language
+        var held = await server.GiveItemAsync(player, Chunjo);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == Chunjo, Timeout, ct);
+        await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
+        await bot.SyncAsync(ct);
+        (await server.ReadAsync(() => (player.Inventory.Items.Contains(held), player.Player.Experience))).Should().Be((true, 80_000u));
+
+        await RollAsync(51);
+        (await ReadAsync(server, bot, player, Chunjo, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
+        Level(player, ESkill.LANGUAGE_CHUNJO).Should().Be(1);
+
+        // a book with no chance of its own: 35 in a hundred
+        await RollAsync(65);
+        (await ReadAsync(server, bot, player, Jinno, Texts.Skills.BookFailed, ct, sure: false)).Should().BeTrue();
+        await RollAsync(66);
+        (await ReadAsync(server, bot, player, Jinno, Texts.Skills.Learned, ct, sure: false)).Should().BeTrue();
+
+        // the reading bonus: the worst roll succeeds
+        await server.OnTheTickAsync(() => (player.Random, player.Player.Experience) = (new LowRandom(), 100_000));
+        (await ReadAsync(server, bot, player, Jinno, Texts.Skills.Learned, ct)).Should().BeTrue();
+        Level(player, ESkill.LANGUAGE_JINNO).Should().Be(2);
+
+        await server.OnTheTickAsync(() => player.Player.Experience = 19_999);
+        (await ReadAsync(server, bot, player, Chunjo, Texts.Skills.NotEnoughExperience, ct)).Should().BeFalse();
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Experience = 100_000;
+            player.StaffForm(TestServer.WildDog).Should().BeNull();
+        });
+        (await ReadAsync(server, bot, player, Chunjo, Texts.Polymorph.NotNow, ct)).Should().BeFalse();
+        await server.OnTheTickAsync(() =>
+        {
+            player.EndForm();
+            player.Skills.SetLevel(ESkill.LANGUAGE_CHUNJO, ESkillLevel.MASTER_M1);
+        });
+        (await ReadAsync(server, bot, player, Chunjo, Texts.Skills.CannotLearn, ct)).Should().BeFalse("understood in full");
+        player.Player.Experience.Should().Be(100_000);
     }
 
     [Fact]

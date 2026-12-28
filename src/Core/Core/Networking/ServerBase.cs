@@ -75,10 +75,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
 
         // Start server timer
         Clock = clock;
-        var desiredIpAddress = IPAddress.TryParse(hostingOptions.IpAddress, out var ipAddress)
-            ? ipAddress
-            : IPAddress.Loopback;
-        IpAddress = desiredIpAddress;
+        IpAddress = hostingOptions.ListenAddress;
         AdvertisedIpAddress = IPAddress.TryParse(hostingOptions.AdvertisedIpAddress, out var advertisedIp)
             ? advertisedIp
             : IpAddress;
@@ -283,7 +280,17 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
     protected void StartListening()
     {
         if (_stoppingToken.IsCancellationRequested) return; // stopped while it loaded: the port stays closed
-        Listener.Start();
+        try
+        {
+            // room for those who connect at the same moment (after a restart): past it the system refuses them. The
+            // default on Windows holds about 200
+            Listener.Start(512);
+        }
+        catch (SocketException e)
+        {
+            throw ServerStartException.PortNotFree(IpAddress, Port, e); // taken since the start asked for it
+        }
+
         _ = new AcceptLoop(Listener.AcceptTcpClientAsync, OnClientAccepted, _logger).RunAsync(_stoppingToken.Token);
         _listening.TrySetResult();
 

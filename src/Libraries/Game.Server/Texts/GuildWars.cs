@@ -91,6 +91,18 @@ public static partial class Texts
             "A guerra contra a Guild {0} começou! Dura {1} minuto(s).",
             "The war against the guild {0} started! It lasts {1} minute(s).");
 
+        public static readonly Text StartedMap = new("war.started-map",
+            "A guerra contra a Guild {0} começou!",
+            "The war against the guild {0} started!");
+
+        public static readonly Text GroundsReady = new("war.grounds-ready",
+            "O campo de guerra está pronto. A guerra começa dentro de {0} segundo(s).",
+            "The war grounds are ready. The war starts in {0} second(s).");
+
+        public static readonly Text MapCancelled = new("war.map-cancelled",
+            "A guerra entre {0} e {1} foi cancelada.",
+            "The war between {0} and {1} was cancelled.");
+
         public static readonly Text Won = new("war.won",
             "A tua Guild ganhou a guerra contra {0}: {1} a {2}.",
             "Your guild won the war against {0}: {1} to {2}.");

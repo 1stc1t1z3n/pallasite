@@ -103,7 +103,7 @@ public sealed class FloodLimitTests
         var closed = () => bot.WaitForAsync<object>(_ => false, Client.DefaultTimeout, ct);
         await closed.Should().ThrowAsync<IOException>();
         await listener.SyncAsync(ct); // its own line, after the 9 it was sent
-        Received(listener, ChatMessageType.NORMAL, "Inunda: linha ").Should().Be(chat.FloodLinesPerWindow - 1,
+        Received(listener, ChatMessageType.NORMAL, "Inunda : linha ").Should().Be(chat.FloodLinesPerWindow - 1,
             "the player next to the flooder sees the 9 that went out");
         server.Logs.Should().Contain(m => m.Contains("Closing the connection of Inunda: chat flood"));
     }
@@ -139,7 +139,7 @@ public sealed class FloodLimitTests
         player.Player.Level = 15;
         for (var i = 0; i < 5; i++) await ShoutAsync(bot, ct);
         await bot.SyncAsync(ct);
-        Received(bot, ChatMessageType.SHOUT, "Grita: grito").Should().Be(1, "the next waits 15 s");
+        Received(bot, ChatMessageType.SHOUT, "Grita : grito").Should().Be(1, "the next waits 15 s");
         server.Logs.Should().NotContain(m => m.Contains("chat flood"), "2 syncs and 6 shouts: 8 lines");
     }
 
@@ -227,8 +227,8 @@ public sealed class FloodLimitTests
 
         await listener.SyncAsync(ct);
         Whispers(listener).Should().Be(0);
-        Received(listener, ChatMessageType.NORMAL, "Calado:").Should().Be(0);
-        Received(listener, ChatMessageType.SHOUT, "Calado:").Should().Be(0);
+        Received(listener, ChatMessageType.NORMAL, "Calado :").Should().Be(0);
+        Received(listener, ChatMessageType.SHOUT, "Calado :").Should().Be(0);
 
         await server.OnTheTickAsync(() => player.RemoveAffects(PlayerEntity.ChatBlockAffect));
         for (var i = 0; i < new ChatOptions().WhispersPerBurst; i++) await bot.SendAsync(whisper, ct);

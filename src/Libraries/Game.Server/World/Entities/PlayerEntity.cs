@@ -2241,7 +2241,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>
     /// S2-10: the original's shout checks, before the prisms: from <see cref="ChatOptions.ShoutMinLevel"/> (below,
-    /// its message), then <see cref="ChatOptions.ShoutCooldownSeconds"/> after the last shout (dropped silently)
+    /// its message), then <see cref="ChatOptions.ShoutCooldownSeconds"/> after the last shout (dropped: <see cref="TellShoutWait"/>)
     /// </summary>
     internal bool CanShout()
     {
@@ -2251,7 +2251,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             return false;
         }
 
-        return Connection.Server.Clock.Elapsed.TotalMilliseconds - _lastShoutMs >= _chat.ShoutCooldownSeconds * 1000.0;
+        return ShoutWaitMs() <= 0;
+    }
+
+    private double ShoutWaitMs() => _chat.ShoutCooldownSeconds * 1000.0 - (Connection.Server.Clock.Elapsed.TotalMilliseconds - _lastShoutMs);
+
+    /// <summary>For a shout <see cref="CanShout"/> refused: the wait left, if that is why (the level has its own text there)</summary>
+    internal void TellShoutWait()
+    {
+        if (Player.Level >= _chat.ShoutMinLevel) this.SendText(Texts.Chat.ShoutTooSoon, (int)Math.Ceiling(ShoutWaitMs() / 1000));
     }
 
     /// <summary>S2-10: a shout went out; the next waits for <see cref="ChatOptions.ShoutCooldownSeconds"/></summary>
@@ -2832,6 +2840,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         InvalidateMates();
         if (!ReferenceEquals(old, party)) _callsRefusedFor = null; // a refusal of the calls lasts until he leaves that party
         if (!ReferenceEquals(old, party) && Map is not null) PartyChangedWhileNear(old);
+        // the state bit "in a party" changed: those who see him are told (who is leaving the world just vanishes)
+        if (old is null != party is null && Map is not null && SessionGoesOn) this.SendCharacterUpdate();
         if (_role != 0 || party is not null) LookAtRole(); // joined, left, or back after a logout: the role of this player is looked at now
     }
 
@@ -3075,8 +3085,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public void RecalculateStatusPoints()
     {
-        var steps = (byte)Math.Floor(
-            GetPoint(EPoint.EXPERIENCE) / (double)GetPoint(EPoint.NEEDED_EXPERIENCE) * 4);
+        var steps = LevelSteps(GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.NEEDED_EXPERIENCE));
         var shouldHavePoints = StatusPointRules.Total(Player.Level, steps);
 
         if (shouldHavePoints <= Player.GivenStatusPoints)
@@ -3125,7 +3134,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return false;
     }
 
-    /// <summary>Raises the level; <paramref name="send"/> false leaves all the points to the caller (once for several levels)</summary>
+    /// <summary>Raises the level; <paramref name="send"/> false is a level gained by experience: all the points are left to the caller (once for several levels)</summary>
     private bool LevelUp(int level = 1, bool send = true)
     {
         if (Player.Level + level > _experienceManager.MaxLevel)
@@ -3157,7 +3166,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             this.SendText(Texts.Skills.ChooseGroup);
         }
 
-        // todo: animation (I think this actually is a quest sent by the server on character login and not an actual packet at this stage)
+        // the flash of the level: a level given (staff, a quest) is for him alone, one gained by experience for all in sight
+        if (send)
+        {
+            this.SendPointChange(EPoint.LEVEL, level);
+        }
+        else
+        {
+            ShowPoint(EPoint.LEVEL_STEP, 0, 0);
+            ShowPoint(EPoint.LEVEL, level, Player.Level);
+        }
 
         foreach (var entity in NearbyEntities)
         {
@@ -3172,6 +3190,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
     }
+
+    /// <summary>A change of the level or of its quarter, to him and to all in sight: the client plays its flash from it</summary>
+    private void ShowPoint(EPoint point, int amount, int value) =>
+        SendToSight(new CharacterPointChange { Vid = Vid, Type = (byte)point, Amount = amount, Value = value });
 
     /// <summary>
     /// The attack grade as the original : twice the level plus the job's stat attack,
@@ -3636,15 +3658,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                         GetPoint(EPoint.NEEDED_EXPERIENCE));
                     if (partialLevelUps > 0)
                     {
-                        Health = GetPoint(EPoint.MAX_HP);
-                        Mana = GetPoint(EPoint.MAX_SP);
+                        if (!Dead)
+                        {
+                            Health = GetPoint(EPoint.MAX_HP);
+                            Mana = GetPoint(EPoint.MAX_SP);
+                        }
+
                         for (var i = 0; i < partialLevelUps; i++)
                         {
                             RecalculateStatusPoints();
                         }
                     }
 
-                    CheckLevelUp();
+                    var levelled = CheckLevelUp();
+                    if ((levelled || partialLevelUps > 0) && !AtLastLevel)
+                    {
+                        var needed = GetPoint(EPoint.NEEDED_EXPERIENCE); // a level gained starts its quarters again
+                        var done = LevelSteps(Player.Experience, needed);
+                        for (var step = levelled ? 1 : LevelSteps(before, needed) + 1; step <= done; step++) ShowPoint(EPoint.LEVEL_STEP, 1, step);
+                    }
                 }
 
                 break;
@@ -3725,12 +3757,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (after >= requiredForNextLevel) return 0;
 
-        const int CHUNK_AMOUNT = 4;
-        var chunk = requiredForNextLevel / CHUNK_AMOUNT;
-        var beforeChunk = (int)(before / (float)chunk);
-        var afterChunk = (int)(after / (float)chunk);
+        return LevelSteps(after, requiredForNextLevel) - LevelSteps(before, requiredForNextLevel);
+    }
 
-        return afterChunk - beforeChunk;
+    /// <summary>The quarters of a level done, 0 to 3: a quarter is the experience for the next level divided by four, rounded down</summary>
+    internal static int LevelSteps(uint experience, uint requiredForNextLevel)
+    {
+        var quarter = requiredForNextLevel / 4;
+        return quarter == 0 ? 0 : (int)Math.Min(3, experience / quarter);
     }
 
     public override void SetPoint(EPoint point, uint value)
@@ -4590,7 +4624,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (!CanUnequip(item))
         {
-            return; // the weapon stays on under a weapon costume (F2-05)
+            SayWhy(WhyNotTakeOff(item)); // the weapon stays on under a weapon costume (F2-05)
+            return;
         }
 
         // the flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag. The one way
@@ -4765,10 +4800,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         // Yang that would take the character to the limit stays on the ground, whole: nothing is split or lost, and the
         // pile is picked up when there is room (YangLimit)
-        if (groundItem.Item.ItemId == 1 && YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, groundItem.Amount))
+        List<(PlayerEntity Player, uint Yang)> shares = [];
+        if (groundItem.Item.ItemId == 1)
         {
-            this.SendText(Texts.Items.PickupTooMuchYang);
-            return;
+            shares = SharesOfYang(groundItem.Amount);
+            if (YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, shares[0].Yang))
+            {
+                this.SendText(Texts.Items.PickupTooMuchYang);
+                return;
+            }
+
+            if (YangBusy)
+            {
+                // another yang unit of his is not known yet: when it is, everything is asked again, the pile and who is near too
+                await YangSettledAsync();
+                if (_yangUnknown) throw new DeadLetterException("The outcome of a yang unit of this player is not known: nothing of it is written again");
+                await PickupAsync(groundItem);
+                return;
+            }
         }
 
         // The map only removes the item on the next tick: claim it now so a repeated (or parallel) pickup
@@ -4781,30 +4830,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var item = groundItem.Item;
         if (item.ItemId == 1)
         {
-            using var yangMove = MoveScope.Begin(MoveReason.YangPickedUp);
-            // The higher gold is committed before the gold leaves the ground; if it is refused (dead letter), the
-            // gold stays there for anyone (ADR-003 5b)
-            var gold = GetPoint(EPoint.GOLD);
-            var added = (uint)Math.Min(groundItem.Amount, uint.MaxValue - gold);
-            SetPoint(EPoint.GOLD, gold + added);
-            try
-            {
-                await SavePlayerCommittedAsync();
-            }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-            {
-                // Only a dead letter or a stopped queue (shutdown, also while the commit was awaited: S1-102) says
-                // the row was not written: nobody has the gold, so it goes back to the ground. Takes back only what this
-                // pickup added: the gold may have changed while the commit was awaited. Any other exception may come
-                // after the write: the claim stays, so the gold is never had twice.
-                SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
-                groundItem.ReleaseClaim();
-                throw;
-            }
-
-            this.SendPoints();
-            Map.DespawnEntity(groundItem);
-
+            // each higher purse is committed before the yang leaves the ground; what is refused goes back to it (ADR-003 5b)
+            await PickUpYangAsync(groundItem, shares);
             return;
         }
 
@@ -5099,46 +5126,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             return false;
         }
 
-        // Check anti flags
-        var antiFlags = (EAntiFlags)proto.AntiFlags;
-        if ((antiFlags & AntiFlagClass) == AntiFlagClass)
-        {
-            return false;
-        }
+        if (WhyNotWear(proto) is not null) return false;
 
-        if ((antiFlags & AntiFlagGender) == AntiFlagGender)
-        {
-            return false;
-        }
-
-        // the proto's limits, as the original checks before wearing: level and the four stats
-        foreach (var limit in proto.Limits)
-        {
-            var have = (ELimitType)limit.Type switch
-            {
-                ELimitType.LEVEL => Player.Level,
-                ELimitType.STR => BodyStat(Player.St, GetBonus(EApplyType.STR), 0, withHorse: false), // what he wears and eats counts, the horse's stats do not wear a piece
-                ELimitType.DEX => BodyStat(Player.Dx, GetBonus(EApplyType.DEX), 0, withHorse: false),
-                ELimitType.INT => BodyStat(Player.Iq, GetBonus(EApplyType.INT), 0, withHorse: false),
-                ELimitType.CON => BodyStat(Player.Ht, GetBonus(EApplyType.CON), 0, withHorse: false),
-                _ => long.MaxValue,
-            };
-            if (have < limit.Value)
-            {
-                return false;
-            }
-        }
-
-        // the weapon costume: only over a worn weapon of its type (VALUE3 = the weapon's subtype), and
-        // while it is worn no other weapon, rod or pick goes on (arrows do), so the look is never of another weapon
-        var equipment = Inventory.EquipmentWindow;
+        // the weapon costume: only over a worn weapon of its type (VALUE3 = the weapon's subtype)
         if (proto.IsType(EItemType.COSTUME) && proto.IsSubtype(EItemSubtype.COSTUME_WEAPON))
         {
-            return equipment.Weapon is { } weapon && _itemManager.GetItem(weapon.ItemId) is { } weaponProto &&
+            return Inventory.EquipmentWindow.Weapon is { } weapon && _itemManager.GetItem(weapon.ItemId) is { } weaponProto &&
                    weaponProto.IsType(EItemType.WEAPON) && weaponProto.Subtype == proto.Values.ElementAtOrDefault(3);
         }
 
-        return equipment.CostumeWeapon is null || !LooksLikeTheWeapon(proto);
+        return true;
     }
 
     /// <summary>

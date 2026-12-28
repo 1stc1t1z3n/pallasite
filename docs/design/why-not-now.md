@@ -29,6 +29,30 @@ Opening a trade (of both players) and a private shop also ask for the `Game:Port
 I would keep the new one in every row: each state in the table is a window or a write in flight, and the activities in the column move items or yang. The storage
 window and the sash window are not in the table (they cannot be opened in the test world); they are the same in the old and the new lists.
 
+## What is said
+
+An action that does nothing says why, with a text of its own or of `Texts.Refusal`. `PlayerEntity.SayWhy` sends it, each text at most once a second, so a key held down does not
+fill the chat. The text is about his own state and his own items only; nothing is said about a player he does not see.
+
+| Action | Said |
+|---|---|
+| A piece dragged onto the body, or used | what he lacks: class, sex, level, stats, or the weapon costume that is on; the place is taken |
+| An item moved in the bag to a cell with no room; put in, taken from or moved in the storage | the item does not fit there |
+| The weapon under a weapon costume moved, dropped or destroyed | the costume comes off first |
+| An item used whose time ended, or that a window or a write has; the worn piece it would replace likewise | its time ended, or it is in use |
+| A box opened while a reward or a write waits | the earlier request is not done |
+| A player's shop clicked while busy | the reason of `WhyNot(Visit)` |
+| The storage closed after the password | too far, or the reason of `WhyNot(Storage)` |
+| An NPC's shop, or the sash window: opened, or used, too far away or with another window open | too far, or the window |
+| A key of a dungeon picked up while the bag is being written, or moved in the bag | the earlier request is not done; the key stays in its place |
+
+28 Dec 2026, the coordinator's decision: these actions tell why, on by default; no rule or number changes, only a line is said; no public source, our choice.
+
+Whether the classic client already shows a line of its own for a piece that cannot be worn, or for a cell that is taken, is not checked with a real client: the public pages
+looked at do not say. If it does, ours goes for that action, so that nobody reads it twice.
+
+Silent on purpose: an item let go where it was, and a place of the body that is for another kind of item.
+
 ## Next
 
 Each module moves to it in its own PR: the portals (`WhyNotTravel`, which keeps the level, the kingdom and the fight timer and adds the duel and the war), the dungeons

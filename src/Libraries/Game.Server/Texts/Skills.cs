@@ -19,6 +19,10 @@ public static partial class Texts
             "Esta habilidade já é de Mestre: o livro não a faz esquecer e não foi gasto.",
             "This skill is already a Master one: the book cannot make you forget it and was not used up.");
 
+        public static readonly Text OwnLanguage = new("skills.own-language",
+            "Já falas a língua do teu reino.",
+            "You already speak your kingdom's language.");
+
         public static readonly Text CannotLearn = new("skills.cannot-learn",
             "Não podes aprender esta habilidade.",
             "You cannot learn this skill.");

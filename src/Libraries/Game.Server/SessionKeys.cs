@@ -23,6 +23,7 @@ public static class SessionKeys
             return;
         }
 
+        await cacheManager.Server.SetAsync($"token-given:{connection.SessionKey}", connection.Username, ExpiresIn.TenMinutes);
         var key = $"token:{connection.SessionKey}";
         // with its TTL in one command: a crash in between left a reusable key forever
         await cacheManager.Server.SetAsync(key, new Token

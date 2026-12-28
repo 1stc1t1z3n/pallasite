@@ -231,6 +231,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (_state != State.Asking || _hold is null || _checking || _npc is not { } npc) return;
         if (!Near(p, npc) || !p.CanReceiveReward || !CanStart(p))
         {
+            p.SayWhy(Near(p, npc) ? p.WhyNot(Activity.Storage)?.Text : Texts.Refusal.TooFar);
             Close(p);
             return;
         }
@@ -310,8 +311,9 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             var items = held ?? await ReadItemsAsync(p, epoch);
             if (items is null) return;
             if (epoch != _epoch) return;
-            if (p.WhyNot(Activity.Storage) is not null) // the reads took time: a market request or a yang unit may have begun
+            if (p.WhyNot(Activity.Storage) is { } why) // the reads took time: a market request or a yang unit may have begun
             {
+                p.SayWhy(why.Text);
                 Close(p);
                 return;
             }
@@ -666,7 +668,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
 
         var slot = packet.StoragePosition;
-        if (!Fits(slot, SizeOf(proto), null) || !Storable(item)) return; // out of the size, taken, or not storable
+        if (!Storable(item)) return;
+        if (!Fits(slot, SizeOf(proto), null)) // out of the size, or taken
+        {
+            p.SayWhy(Texts.Items.NoRoomThere);
+            return;
+        }
 
         _busy = true;
         var epoch = _epoch;
@@ -717,9 +724,14 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
         var (window, position) = p.ToInternalItemPosition(packet.Window, packet.Position);
         if (At(packet.StoragePosition) is not { } item || window != WindowType.INVENTORY ||
-            position >= p.Inventory.Size || !p.IsSpaceAvailable(item, WindowType.INVENTORY, packet.Position) ||
-            !Storable(item))
+            position >= p.Inventory.Size || !Storable(item))
         {
+            return;
+        }
+
+        if (!p.IsSpaceAvailable(item, WindowType.INVENTORY, packet.Position))
+        {
+            p.SayWhy(Texts.Items.NoRoomThere);
             return;
         }
 
@@ -824,7 +836,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
         else if (count == item.Count)
         {
-            if (!Fits(to, SizeOf(proto), item)) return;
+            if (!Fits(to, SizeOf(proto), item))
+            {
+                p.SayWhy(Texts.Items.NoRoomThere);
+                return;
+            }
+
             freeCells = CellsOf(to, SizeOf(proto));
             saves.Add((item, to));
         }

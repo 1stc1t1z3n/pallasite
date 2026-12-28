@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Pallasite.Auth.Email;
 using Pallasite.Auth.Persistence;
 using Pallasite.Auth.Persistence.Entities;
@@ -12,25 +13,32 @@ namespace Pallasite.Auth;
 internal static class AccountCodes
 {
     /// <summary>
-    /// What is stored of a code. Keyed with the secret the login server has outside the database (<c>Auth:Credential</c>) when it has one, so
-    /// that eight digits cannot be tried one by one against a copy of the table; a change of that secret ends the codes that are waiting
+    /// The key of the stored codes: <c>Auth:CodeKey</c>, a secret of the login server alone, else one derived from <c>Auth:Credential</c> for this
+    /// use only; null when it has neither. A value that is not usable throws
     /// </summary>
-    public static string Hash(string? secret, Guid account, short purpose, string code)
+    public static byte[]? Key(IConfiguration configuration) =>
+        ServiceCredential.Read(configuration, "CodeKey") is { } own ? Encoding.UTF8.GetBytes(own)
+        : ServiceCredential.Read(configuration) is { } shared ? HMACSHA256.HashData(Encoding.UTF8.GetBytes(shared), "pallasite:account-code-key"u8)
+        : null;
+
+    /// <summary>
+    /// What is stored of a code. Keyed (<see cref="Key"/>) so that eight digits cannot be tried one by one against a copy of the table; a change
+    /// of the key ends the codes that are waiting
+    /// </summary>
+    public static string Hash(byte[]? key, Guid account, short purpose, string code)
     {
-        var data = $"{account:N}:{purpose}:{code}";
-        return Convert.ToHexString(secret is null
-            ? SHA256.HashData(Encoding.UTF8.GetBytes(data))
-            : HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes("account-code:" + data)));
+        var data = Encoding.UTF8.GetBytes($"{account:N}:{purpose}:{code}");
+        return Convert.ToHexString(key is null ? SHA256.HashData(data) : HMACSHA256.HashData(key, data));
     }
 
     /// <summary>A new code replaces the unused ones of the same purpose; the caller saves (the row goes in the same unit as the email)</summary>
-    public static string Issue(AuthDbContext db, string? secret, Guid account, short purpose, TimeSpan life, DateTime now)
+    public static string Issue(AuthDbContext db, byte[]? key, Guid account, short purpose, TimeSpan life, DateTime now)
     {
         var code = RandomNumberGenerator.GetInt32(100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
         db.AccountCodes.RemoveRange(db.AccountCodes.Where(x => x.AccountId == account && x.Purpose == purpose && x.UsedAt == null));
         db.AccountCodes.Add(new AccountCode
         {
-            Id = Guid.NewGuid(), AccountId = account, Purpose = purpose, CodeHash = Hash(secret, account, purpose, code), CreatedAt = now, ExpiresAt = now + life,
+            Id = Guid.NewGuid(), AccountId = account, Purpose = purpose, CodeHash = Hash(key, account, purpose, code), CreatedAt = now, ExpiresAt = now + life,
         });
         return code;
     }

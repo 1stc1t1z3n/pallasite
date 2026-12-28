@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -64,11 +65,12 @@ public sealed record OwnPersonalDataReply(string Result, OwnPersonalData Data);
 /// </summary>
 public sealed partial class AuthSiteAccountsModule(IConfiguration configuration, TimeProvider? time = null) : IManagementModule
 {
-    public const int BcryptCost = 12, DeletionDays = 30, UnconfirmedHours = 24, RegistrationsPerHourPerAddress = 5;
+    public const int DeletionDays = 30, UnconfirmedHours = 24, RegistrationsPerHourPerAddress = 5;
     public const int PerAccountPerHour = 10, PerCredentialPerHour = 300, MaxCodeAttempts = 5;
     internal static readonly TimeSpan ConfirmLife = TimeSpan.FromHours(24), ResetLife = TimeSpan.FromMinutes(30);
     internal const int ResetMailsPerAccountPerHour = 3, MaxWaitingResets = 1000;
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly byte[]? _codeKey = AccountCodes.Key(configuration);
     private static readonly Regex UserNameRule = UserNameRegex();
 
     [GeneratedRegex("^[A-Za-z0-9_]{4,30}$")]
@@ -120,17 +122,12 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     }
 
     /// <summary>The hash of a password, or null when too many are being made already (the same few cores as the checks)</summary>
-    private static async Task<string?> HashAsync(string password, CancellationToken token)
+    private static async Task<string?> HashAsync(ManagementCall call, string password, IPAddress? address = null)
     {
-        if (!await AuthManagementModule.Hashing.WaitAsync(AuthManagementModule.HashWait, token)) return null;
-        try
-        {
-            return BCrypt.Net.BCrypt.HashPassword(password, BcryptCost);
-        }
-        finally
-        {
-            AuthManagementModule.Hashing.Release();
-        }
+        var hash = "";
+        var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(() => hash = BCrypt.Net.BCrypt.HashPassword(password, PasswordHasher.Cost),
+            address is null ? null : LoginFailures.IpKey(address), () => call.Token.IsCancellationRequested, site: true);
+        return turn == PasswordTurn.Done ? hash : null;
     }
 
     // ---- the codes: hashed, short, once, a few tries ----
@@ -152,7 +149,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (row is null) return false;
         if (await db.AccountCodes.Where(x => x.Id == row.Id && x.UsedAt == null && x.Attempts < 20)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Attempts, x => (short)(x.Attempts + 1)), token) == 0) return false;
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row.CodeHash), Encoding.ASCII.GetBytes(AccountCodes.Hash(ServiceCredential.Read(configuration), account, purpose, code)))) return false;
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row.CodeHash), Encoding.ASCII.GetBytes(AccountCodes.Hash(_codeKey, account, purpose, code)))) return false;
         if (await db.AccountCodes.Where(x => x.Id == row.Id && x.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedAt, now), token) != 1) return false;
         await shared.DelAsync(CountWindow.Key(pair, TimeSpan.FromHours(1), started));
         return true;
@@ -173,7 +170,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (await CountWindow.CountAsync(shared, "register:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1), _time.GetUtcNow()) > RegistrationsPerHourPerAddress ||
             await CountWindow.CountAsync(shared, "site-cap:register:all", TimeSpan.FromHours(1), _time.GetUtcNow()) > 200) return Reply("too-many-attempts");
         // the hash before the rest, always: the time says nothing about the name or the email being taken
-        if (await HashAsync(PasswordOk(body.Password) ? body.Password : "refused-password", call.Token) is not { } hash)
+        if (await HashAsync(call, PasswordOk(body.Password) ? body.Password : "refused-password", address) is not { } hash)
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         if (!UserNameRule.IsMatch(body.UserName ?? "") || !EmailOk(body.Email) || !PasswordOk(body.Password)) return Reply("refused");
 
@@ -204,7 +201,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
             Language = body.Language is "pt" or "en" ? body.Language : null, CreatedAt = now, UpdatedAt = now, DeleteCode = RandomNumberGenerator.GetInt32(10_000_000).ToString("D7", System.Globalization.CultureInfo.InvariantCulture),
         };
         db.Accounts.Add(account);
-        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(account.Email, Lang(body.Language ?? account.Language), AccountCodes.Issue(db, ServiceCredential.Read(configuration), account.Id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
+        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(account.Email, Lang(body.Language ?? account.Language), AccountCodes.Issue(db, _codeKey, account.Id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
         try
         {
             await db.SaveChangesAsync(call.Token);
@@ -233,7 +230,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (!await WithinCapsAsync(call, "send-code", id.ToString("N"))) return Reply("too-many-attempts");
         if (a.EmailConfirmed) return Reply("already-confirmed");
         var now = _time.GetUtcNow().UtcDateTime;
-        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(a.Email, Lang(body.Language ?? a.Language), AccountCodes.Issue(db, ServiceCredential.Read(configuration), id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
+        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(a.Email, Lang(body.Language ?? a.Language), AccountCodes.Issue(db, _codeKey, id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
         await db.SaveChangesAsync(call.Token);
         return Reply("sent");
     }
@@ -333,7 +330,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     /// <summary>The same steps after the proof, whatever the proof was: new hash, event, the unused login token and any open session go, the owner is told</summary>
     private async Task<IResult> SetPasswordAsync(ManagementCall call, AuthDbContext db, Account account, string newPassword, string? language, string kind)
     {
-        if (await HashAsync(newPassword, call.Token) is not { } hash) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        if (await HashAsync(call, newPassword) is not { } hash) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         var now = _time.GetUtcNow().UtcDateTime;
         await db.Accounts.Where(a => a.Id == account.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Password, hash).SetProperty(a => a.UpdatedAt, now), call.Token);
         Event(db, account.Id, kind);

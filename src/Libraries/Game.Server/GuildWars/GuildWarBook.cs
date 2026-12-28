@@ -6,6 +6,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Guild;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities.Guilds;
+using Pallasite.Game.World.Entities;
 using static Pallasite.Game.GuildWars.GuildWarManager;
 
 namespace Pallasite.Game.GuildWars;
@@ -41,11 +42,40 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
         _stop.Dispose();
     }
 
+    /// <summary>A war that is over in any way: out of memory, and its copy of the map closes</summary>
+    public bool Remove(War war)
+    {
+        if (!Wars.Remove(war)) return false;
+        if (war.Copy is { } copy) copy.Closing = true;
+        return true;
+    }
+
+    /// <summary>
+    /// This process is the one to open and cancel the war's copy: it serves the arena map, or there is no arena map at all (then the war is
+    /// cancelled for want of one)
+    /// </summary>
+    public bool HostsWarMap => Options.WarArenaMap.Length == 0 || world.GetMapByName(Options.WarArenaMap) is World.Map;
+
+    /// <summary>The copy of the war's map, told to the members on this process; false when none can be had</summary>
+    public bool OpenCopy(War war)
+    {
+        if (world is not World.World worlds || Options.WarArenaMap.Length == 0 ||
+            worlds.MakeCopy(Options.WarArenaMap, guildWarCap: Options.WarMapMaxCopies) is not { } copy) return false;
+        copy.IdleLimit = TimeSpan.FromHours(Options.WarMapStopHours + 1); // an empty one waits: the war ends it
+        war.Copy = copy;
+        var seconds = (int)Math.Max(0, Math.Round((war.StartsAt - Now).TotalSeconds));
+        foreach (var member in MembersOf(war.A, war.B)) member.SendText(Texts.War.GroundsReady, seconds);
+        return true;
+    }
+
     public void PublishRunning() =>
         Running = Wars.Where(w => w.Status == GuildWarStatus.OnWar && !w.Over).Select(w => (w.A, w.B, w.EndsAt.Ticks)).ToArray();
 
     /// <summary>A guild with a war that waits to start or runs (nothing else, a declaration does not hold a guild)</summary>
     public bool IsAtWar(uint guild) => Wars.Exists(w => w.Open && w.Has(guild));
+
+    // ponytail: on this process only; a leader on another one reads as offline
+    public bool IsOnline(uint player) => world.GetPlayerByPid(player) is not (null or PlayerEntity { Invisible: true });
 
     public List<IPlayerEntity> MembersOf(params uint[] guilds)
     {
@@ -149,16 +179,23 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
     /// <summary>The war did not happen (run out, cancelled): out of memory, the pair cools down, the leaders (or every member) are told</summary>
     public void ApplyDropped(War war, Text text, bool everyone)
     {
-        if (!Wars.Remove(war)) return;
+        if (!Remove(war)) return;
+        // a war on a map is cancelled for more than a guild that cannot fight, and every member is told
+        var onMap = war.Type != 0 && war.Open;
+        if (onMap && text == Texts.War.Cancelled) text = Texts.War.MapCancelled;
+        if (war.Status == GuildWarStatus.OnWar) PublishRunning();
         foreach (var member in MembersOf(war.A, war.B))
         {
-            if (everyone || IsLeaderNow(member)) member.SendText(text, war.NameA, war.NameB);
+            if (everyone || onMap || IsLeaderNow(member)) member.SendText(text, war.NameA, war.NameB);
+            if (onMap) Tell(member, war, GuildWarPhase.End);
         }
+
+        if (war.Status == GuildWarStatus.OnWar) SendList(world.GetPlayers(), [(war.A, war.B)], end: true);
     }
 
     public void ApplyRefused(War war, uint by)
     {
-        if (!Wars.Remove(war)) return;
+        if (!Remove(war)) return;
         foreach (var member in MembersOf(war.A, war.B))
         {
             var mine = member.Player.GuildId!.Value;
@@ -180,7 +217,9 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
         PublishRunning();
         foreach (var member in MembersOf(war.A, war.B))
         {
-            member.SendText(Texts.War.Started, war.NameOf(war.Other(member.Player.GuildId!.Value)), Math.Max(1, Options.WarSeconds / 60));
+            var enemy = war.NameOf(war.Other(member.Player.GuildId!.Value));
+            if (war.Type != 0) member.SendText(Texts.War.StartedMap, enemy);
+            else member.SendText(Texts.War.Started, enemy, Math.Max(1, Options.WarSeconds / 60));
             Tell(member, war, GuildWarPhase.OnWar);
         }
 

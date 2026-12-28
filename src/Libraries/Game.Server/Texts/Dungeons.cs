@@ -126,6 +126,9 @@ public static partial class Texts
         public static readonly Text KeyEnough = new("dungeon.key-enough",
             "Não podes levar mais destes.", "You cannot carry more of these.");
 
+        public static readonly Text KeyStays = new("dungeon.key-stays",
+            "Este item não muda de lugar no inventário.", "This item does not change its place in the bag.");
+
         public static readonly Text OtherKey = new("dungeon.other-key",
             "Isto pede outra chave.", "This asks for another key.");
 
