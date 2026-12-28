@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using Pallasite.Game.World;
 using Pallasite.Game.Dungeons;
@@ -282,6 +283,7 @@ public sealed class TestServer : IAsyncLifetime
 
     private readonly string _dataDir = Directory.CreateTempSubdirectory("qc-e2e-").FullName;
     private readonly CapturingLoggerProvider _logs = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string User, LoginStep Step, DateTime At)> _loginSteps = new();
     private IHost? _host;
     private bool _stopped;
 
@@ -615,7 +617,9 @@ public sealed class TestServer : IAsyncLifetime
 
         builder.Services.Replace(ServiceDescriptor.Singleton<IPasswordHasher, TestPasswords>());
         ReplaceServices(builder.Services);
-        return builder.Build();
+        var host = builder.Build();
+        if (host.Services.GetService<SlowLogins>() is { } logins) logins.Watch = (user, step) => _loginSteps.Enqueue((user, step, DateTime.UtcNow));
+        return host;
     }
 
     /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
@@ -1052,8 +1056,17 @@ public sealed class TestServer : IAsyncLifetime
             await WaitForTheSessionToEndAsync(username, cancellationToken);
         }
 
-        var bot = await HeadlessClient.ConnectAsync(Auth, Game, username, Password,
-            cancellationToken: cancellationToken);
+        HeadlessClient bot;
+        try
+        {
+            bot = await HeadlessClient.ConnectAsync(Auth, Game, username, Password,
+                cancellationToken: cancellationToken);
+        }
+        catch (TimeoutException e)
+        {
+            throw new TimeoutException($"{e.Message}{Environment.NewLine}{WhereTheLoginStood(username)}", e);
+        }
+
         try
         {
             var character = await bot.CreateOrSelectCharacterAsync(characterName, job,
@@ -1068,6 +1081,25 @@ public sealed class TestServer : IAsyncLifetime
             await bot.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// What a login that got no answer in time says with its failure: the queue of the password checks, the thread pool, the steps of
+    /// the logins of that name and the server's last lines
+    /// </summary>
+    internal string WhereTheLoginStood(string username)
+    {
+        var text = new System.Text.StringBuilder();
+        var now = DateTime.UtcNow;
+        var (waiting, running) = Services.GetRequiredService<PasswordChecks>().Snapshot();
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        text.AppendLine(CultureInfo.InvariantCulture, $"At {now:HH:mm:ss.fff}. Password checks: {waiting} wait, {running.Count} run, for {string.Join(", ", running.Select(x => $"{x.TotalMilliseconds:0} ms"))}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Thread pool: {ThreadPool.ThreadCount} threads, {ThreadPool.PendingWorkItemCount} items pending, minimum {workers} workers and {io} for I/O");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Steps of the logins of {username}:");
+        foreach (var (_, step, at) in _loginSteps.Where(x => x.User == username)) text.AppendLine(CultureInfo.InvariantCulture, $"  {at:HH:mm:ss.fff} {step}");
+        text.AppendLine("The server's last lines:");
+        foreach (var line in Logs.TakeLast(30)) text.AppendLine(CultureInfo.InvariantCulture, $"  {line}");
+        return text.ToString();
     }
 
     /// <summary>

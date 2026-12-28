@@ -23,6 +23,7 @@ public static class ServiceExtensions
         services.AddAuthDatabase();
         services.AddSingleton<PasswordChecks>();
         services.AddSingleton<PasswordRehash>();
+        services.AddSingleton(provider => new SlowLogins(provider.GetRequiredService<ILogger<PacketHandlers.LoginRequestHandler>>(), provider.GetService<TimeProvider>()));
         services.AddManagement();
         services.AddSingleton<IManagementModule, AuthManagementModule>();
         services.AddSingleton<IManagementModule, AuthSiteAccountsModule>();
