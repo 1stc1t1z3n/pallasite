@@ -6,20 +6,22 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
 
-public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
+internal sealed class WhisperHandler : IGamePacketHandler<WhisperIncoming>
 {
     private readonly ILogger<WhisperHandler> _logger;
     private readonly IItemManager _itemManager;
     private readonly ISanctionService? _sanctions;
     private readonly TimeProvider _time;
+    private readonly WhisperRelay? _relay;
 
     public WhisperHandler(ILogger<WhisperHandler> logger, IItemManager itemManager, ISanctionService? sanctions = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null, WhisperRelay? relay = null)
     {
         _logger = logger;
         _itemManager = itemManager;
         _sanctions = sanctions;
         _time = time ?? TimeProvider.System;
+        _relay = relay;
     }
 
     public async Task ExecuteAsync(GamePacketContext<WhisperIncoming> ctx, CancellationToken token = default)
@@ -45,13 +47,10 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
             watching.Connection.Send(new WhisperOutcoming { Type = type, NameFrom = sender.Name, Message = message });
         if (target is null || watching is not null)
         {
-            sender.Connection.Send(new WhisperOutcoming
-            {
-                Type = WhisperType.UNKNOWN_RECIPIENT,
-                NameFrom = ctx.Packet.NameTo,
-                Message = ""
-            });
-            _logger.LogDebug("Player tried to send a message to {Target}, but it does not exist", ctx.Packet.NameTo);
+            // the other processes of the realm are asked; for one who watches here too, so that both answers come the same way
+            if (counted is null) return;
+            if (_relay is null) WhisperRelay.NotInTheGame(counted, ctx.Packet.NameTo);
+            else _relay.Send(counted, ctx.Packet.NameTo, watching is null ? message : "");
             return;
         }
 

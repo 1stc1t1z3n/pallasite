@@ -264,6 +264,8 @@ public static class ServiceExtensions
         services.TryAddSingleton<Random>(SecureRandom.Instance);
         services.AddLoadable<IAnimationManager, AnimationManager>();
         services.AddLoadable<IChatManager, ChatManager>();
+        services.AddSingleton<WhisperRelay>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<WhisperRelay>());
         services.AddLoadable<IItemManager, ItemManager>();
         services.AddLoadable<IMonsterManager, MonsterManager>();
         services.AddLoadable<IExperienceManager, ExperienceManager>();
