@@ -287,8 +287,8 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         // and once a warp began the packets of this player change nothing any more: it is saved for the destination
         if (Player is PlayerEntity { WarpTo: not null } && packet is not Pong) return;
 
-        // a staff member who watches: what is not on the list is refused here, also a packet added later. Read off the tick: only a command of
-        // this same connection changes it, and the read of the next packet waits for that one
+        // a staff member who watches: what is not on the list is refused here, also a packet added later. Read off the tick (volatile): his own
+        // command changes it, and a lost permission, which may come while a packet is on its way
         if (Phase == EPhase.GAME && Player is PlayerEntity { Invisible: true } watcher && !PassesWhileWatching(packet))
         {
             await watcher.RunOnTheTickAsync(() =>

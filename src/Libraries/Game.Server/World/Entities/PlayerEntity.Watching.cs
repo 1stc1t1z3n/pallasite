@@ -18,8 +18,14 @@ namespace Pallasite.Game.World.Entities;
 /// </summary>
 public partial class PlayerEntity
 {
+    private volatile bool _invisible; // written by the tick, read also by the connection's thread
+
     /// <summary>Only the tick changes it. It goes with him through a warp (the key of the warp says so) and ends when he leaves the game</summary>
-    internal bool Invisible { get; private set; }
+    internal bool Invisible
+    {
+        get => _invisible;
+        private set => _invisible = value;
+    }
 
     /// <summary>2 for the operator group, 1 for any other permission group, 0 for none (as the sanctions rank accounts)</summary>
     internal int StaffRank => Groups.Contains(PermGroup.OperatorGroup) ? 2 : Groups.Count > 0 ? 1 : 0;

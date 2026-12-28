@@ -123,6 +123,9 @@ Choices where the rules above say nothing (all ours):
 - The rank is 2 for the operator group, 1 for any other permission group. Only staff see him, so a player without a group never does.
 - It is refused to who is dead, when he is in a fight or a match of any kind, or in a dungeon with a party (nobody leaves a party inside one).
 - A lost permission ends it at once, as a second `/invisible` would. While the permissions are being read the rank from before counts.
+- No guild skill reaches him, and he is not counted as somebody in its reach. An invitation to a party that he sent before is answered as
+  one whose inviter is gone. What he already has stays: effects run out as they would, and the marriage bonus works for both of a pair as
+  it did (his partner on the same map still gets it, while the heart says she is not near). A staff member who sees him can still choose him and cast a blessing on him.
 - A refused act answers with a text; a whisper to him skips his blocks and costs the sender no chat tag.
 - His friends see a logout and a login. A request for his friendship by name, a marriage proposal and the challenge of a guild war whose
   leader he is are answered as for somebody who is not in the game. His partner's ring says the same.
@@ -145,7 +148,10 @@ refuses the rest (`GameConnection.PassesWhileWatching`), so a packet added later
 
 Of the commands that every player may use, only `logout`, `quit`, `phase_select`, `language` and `sort_bag` run (the storage's own lines
 are read before them). Refused, among the rest: attacks and skills, guild skills and everything of the guild, party, trade, shops and the
-market, NPCs and quests, using an item or an item on another, refining, raising a skill, friends.
+market, NPCs and quests, using an item or an item on another, refining, raising a skill, friends, the lines of the build mode.
+
+The test that walks over the packets sees the server's own handlers: packets that a plugin's listener takes are not in it. They are refused
+all the same, since they are not on the list.
 
 ---
 

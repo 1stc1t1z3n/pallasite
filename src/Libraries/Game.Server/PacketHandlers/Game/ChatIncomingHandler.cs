@@ -39,6 +39,26 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         return false;
     }
 
+    /// <summary>A line of a staff member who watches: the storage's own lines, the staff commands and the ones that leave or tidy, no other</summary>
+    private async Task WatcherLineAsync(PlayerEntity watcher, GamePacketContext<ChatIncoming> ctx, string text)
+    {
+        if (ctx.Packet.MessageType != ChatMessageType.NORMAL || !text.StartsWith('/'))
+        {
+            watcher.RefuseWatching();
+            return;
+        }
+
+        if (!watcher.AllowCommand()) return;
+        if (await watcher.Storage.HandleLineAsync(watcher, text)) return;
+        if (_commandManager.CommandOfEveryPlayer(text) is { } name && name is not ("logout" or "quit" or "phase_select" or "language" or "sort_bag"))
+        {
+            watcher.RefuseWatching();
+            return;
+        }
+
+        await _commandManager.HandleAsync(ctx.Connection, text);
+    }
+
     public async Task ExecuteAsync(GamePacketContext<ChatIncoming> ctx, CancellationToken token = default)
     {
         if (ctx.Connection.Player is null)
@@ -49,6 +69,13 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         }
 
         var text = PlayerText.Clean(ctx.Packet.Message);
+        // before every branch that reads a line by itself, so that a later one is refused to who watches by default
+        if (ctx.Connection.Player is PlayerEntity { Invisible: true } watcher)
+        {
+            await WatcherLineAsync(watcher, ctx, text);
+            return;
+        }
+
         // the build mode's lines are an input of their own, whatever the kind of chat: never shown, never a command
         if ((text == "/build" || text.StartsWith("/build ", StringComparison.Ordinal)) && ctx.Connection.Player is PlayerEntity builder &&
             builder.Services.GetService<Lands.LandService>() is { Builds: true } lands)
@@ -62,13 +89,6 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
             if ((ctx.Connection.Player as PlayerEntity)?.AllowCommand() == false) return;
             // The storage lines carry a password: taken here, never by the command parser nor a log
             if (ctx.Connection.Player is PlayerEntity { } storage && await storage.Storage.HandleLineAsync(storage, text)) return;
-            if (ctx.Connection.Player is PlayerEntity { Invisible: true } watcher &&
-                _commandManager.CommandOfEveryPlayer(text) is { } name && name is not ("logout" or "quit" or "phase_select" or "language" or "sort_bag"))
-            {
-                watcher.RefuseWatching();
-                return;
-            }
-
             await _commandManager.HandleAsync(ctx.Connection, text);
             return;
         }

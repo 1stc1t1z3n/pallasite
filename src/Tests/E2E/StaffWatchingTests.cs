@@ -385,6 +385,105 @@ public sealed class StaffWatchingTests(TestServer server) : IClassFixture<TestSe
         (await LoggedAsync(pa.Player.Id, 2, ct)).Should().Equal("watching started", "watching ended: permission lost");
     }
 
+    [Fact]
+    public async Task WhatHePutsOn_ReachesNoPlayerNearAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Vaidoso", ct);
+        await using var _ = a;
+        var (b, _) = await server.EnterGameAsync("wMirone", "Mirone", ct);
+        await using var __ = b;
+        await OperatorAsync(pa, ct);
+        var sword = await server.GiveItemAsync(pa, TestServer.Sword);
+        var costume = await server.GiveItemAsync(pa, TestServer.BodyCostume);
+        var mark = await WatchAsync(a, pa, b, ct);
+
+        await server.OnTheTickAsync(() => pa.SetPoint(EPoint.LEVEL, 100));
+        foreach (var (item, slot) in new[] { (sword, EquipmentSlot.WEAPON), (costume, EquipmentSlot.COSTUME) })
+        {
+            await a.SendAsync(new ItemMove
+            {
+                FromWindow = item.Window, FromPosition = (ushort)item.Position, ToWindow = WindowType.INVENTORY,
+                ToPosition = (ushort)(pa.Inventory.Size + (long)slot), Count = 1
+            }, ct);
+        }
+
+        await HandledAsync(a, ct);
+        await b.SyncAsync(ct);
+
+        await server.OnTheTickAsync(() => new[] { sword.Position, costume.Position }.Should().OnlyContain(x => x >= pa.Inventory.Size, "both are worn"));
+        Since(b, mark).Where(p => p is CharacterUpdate or SpawnCharacter or CharacterInfo || Names(p, pa.Vid)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenThePermissionIsLost_EachRankOfStaffEndsWithOneOfHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Chefe", ct);
+        await using var _ = a;
+        var (c, pc) = await EnterAsync("Igual", ct);
+        await using var __ = c;
+        var (d, pd) = await EnterAsync("Menor", ct);
+        await using var ___ = d;
+        await OperatorAsync(pa, ct);
+        await OperatorAsync(pc, ct);
+        await server.OnTheTickAsync(() => pd.Groups.Add(Guid.NewGuid()));
+        var equal = await WatchAsync(a, pa, d, ct); // the lower rank loses him, the equal one keeps him
+        await c.SyncAsync(ct);
+        var (keeps, below) = (c.PacketLog.Count, d.PacketLog.Count);
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            await db.PermissionUsers.Where(x => x.PlayerId == pa.Player.Id).ExecuteDeleteAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => pa.ReloadPermissionsAsync());
+        await c.SyncAsync(ct);
+        await d.SyncAsync(ct);
+
+        Since(c, keeps).Where(p => p is SpawnCharacter s && s.Vid == pa.Vid || p is RemoveCharacter r && r.Vid == pa.Vid).Should().BeEmpty("he had him");
+        Since(d, below).OfType<SpawnCharacter>().Count(s => s.Vid == pa.Vid).Should().Be(1);
+        Since(d, below).OfType<RemoveCharacter>().Should().NotContain(r => r.Vid == pa.Vid);
+    }
+
+    // the one question of every guild skill: who may have it, and so whether somebody is in reach of it
+    [Fact]
+    public async Task AGuildSkillOfAMember_DoesNotReachWhoWatchesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Intruso", ct);
+        await using var _ = a;
+        await OperatorAsync(pa, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            pa.CanReceiveGuildSkill.Should().BeTrue();
+            pa.ToggleWatching().Should().NotBeNull();
+            pa.CanReceiveGuildSkill.Should().BeFalse();
+        });
+    }
+
+    [Fact]
+    public async Task AnInvitationFromBefore_AcceptedAfterHeBeganToWatch_MakesNoPartyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Convida", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Aceita", ct);
+        await using var __ = b;
+        await OperatorAsync(pa, ct);
+        var vid = pa.Vid;
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == vid, Timeout, ct);
+        await WatchAsync(a, pa, b, ct);
+
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = vid, Accept = 1 }, ct);
+        await b.SyncAsync(ct);
+
+        await server.OnTheTickAsync(() => (pa.Party, pb.Party).Should().Be((null, null)));
+        b.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Should().Contain(c => c.Message == Texts.Party.InviterGone.Format(Language.Pt));
+    }
+
     // "staff with the state on see a hidden player" (docs/design/visibility.md)
     [Fact]
     public async Task WhoWatches_SeesAHiddenPlayer_AndLosesHimWhenHeEndsItAsync()
