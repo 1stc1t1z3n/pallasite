@@ -79,6 +79,8 @@ public class KingdomLanguageTests
     [InlineData("item:13:0:0:0:0", true)]
     [InlineData("item:4e2a:1:28d5:0:0:1:2bc:35:-5", true)]
     [InlineData("item:1:0:0:0:0:1:1:2:2:3:3:4:4:5:5:6:6:7:7", true)]
+    [InlineData("item:ffffffff:ffffffff:ffffffff:ffffffff:ffffffff:ff:ffffffff:1:-32768", true)] // the longest a real item needs
+    [InlineData("item:13:0:0:0:0:100:1", false)] // a bonus is one byte
     [InlineData("segredo:13:0:0:0:0", false)]
     [InlineData("item:13:0:0:0", false)]
     [InlineData("item:13:0:0:0:0:1", false)]
