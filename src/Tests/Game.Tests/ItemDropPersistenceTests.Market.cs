@@ -703,6 +703,23 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task ASnapshotThatThrows_WhenTheOutcomeIsKnown_DoesNotHoldTheLogoutUp()
+    {
+        await MarketSceneAsync();
+        _player.BeginYang();
+        _player.SavePlayerSnapshot(); // due
+        var logout = _player.YangSettledAsync();
+        _player.Die();
+        _player.Restart = default; // no restart on the spot: the snapshot asks the map for the town
+        _player.Map!.TownCoordinates.Returns(_ => throw new InvalidOperationException("no town"));
+
+        _player.Invoking(p => p.EndYang()).Should().Throw<InvalidOperationException>();
+
+        _player.YangInFlight.Should().Be(0);
+        await logout.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task AUnitThatIsRefused_LeavesNothingInFlight()
     {
         await MarketSceneAsync();

@@ -42,13 +42,18 @@ public partial class PlayerEntity
         if (--_yangFlight > 0) return;
         var idle = _yangIdle;
         _yangIdle = null;
-        if (_snapshotDue && !_yangUnknown)
+        try
         {
-            _snapshotDue = false;
-            SavePlayerSnapshot();
+            if (_snapshotDue && !_yangUnknown)
+            {
+                _snapshotDue = false;
+                SavePlayerSnapshot();
+            }
         }
-
-        idle?.TrySetResult(); // a waiting logout goes on on its own (not inside the finally of the flow that ended)
+        finally
+        {
+            idle?.TrySetResult(); // a waiting logout goes on on its own (not inside the finally of the flow that ended), also when the snapshot throws: it saves the row itself
+        }
     }
 
     /// <summary>The unit's own snapshot is queued inside this scope (no await in it): it is the one that is written with the unit</summary>
