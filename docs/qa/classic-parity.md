@@ -40,7 +40,7 @@ The short name in the Source column is a link to the page.
 | HP a point of VIT, SP a point of INT, the start points too | 40 and 20 | [status] | `S/World/Entities/PlayerEntity.cs:527` | CP `StartingStats` | PROVEN |
 | Base HP and SP before VIT and INT | HP 600, 650, 650, 700; SP 200 | no public source | `S/Extensions/ConfigurationExtensions.cs:31` | CP `HpAndSp_AtTheStartAndALevel` | TESTED |
 | HP and SP gained a level | 36 to 44 HP and 18 to 22 SP, drawn once and kept | no public source | `S/World/Entities/PlayerEntity.cs:833` | CP `HpAndSp_AtTheStartAndALevel` | TESTED |
-| Status points | 1 a quarter of the level (its experience divided by four, rounded down), the fourth quarter levels up; none after level 90 | [exp], [status] | `S/StatusPointRules.cs:7` | CP `StatusPoints` | PROVEN |
+| Status points | 1 a quarter of the level (its experience divided by four; rounded down: no public source), the fourth quarter levels up; none after level 90 | [exp], [status] | `S/StatusPointRules.cs:7` | CP `StatusPoints` | PROVEN |
 | Each quarter of a level refills HP and SP | yes | no public source | `S/World/Entities/PlayerEntity.cs:3320` | `KillExperiencePacketTests` (the points are sent) | TESTED |
 | The flash of a level and of each quarter | seen by the player and by those near; a level that is given, by him alone | no public source; those near at a quarter is our choice | one message a level and one a quarter; `S/World/Entities/PlayerEntity.cs` (`ShowPoint`) | `KillExperiencePacketTests`, `E2E/SmallAnswersTests` | TESTED |
 | Most a stat can be raised | 90, the start value included | no public source | `S/Commands/StatValCommand.cs:18` | CP `OtherConfirmedNumbers` | TESTED |

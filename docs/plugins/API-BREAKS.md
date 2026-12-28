@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Command names without case
+
+Command names are compared without case (`/PKMode` is `/pkmode`). Two commands whose names differ only in case stop the start, as two with the same name do: a plugin with such a pair renames one. The right of a group is asked by the name as it is registered.
+
+Not breaking: `EPoint.LEVEL_STEP` (25) is new, only told to the client. A plugin that switches over every `EPoint` value takes it into account.
+
 ## A movement reason of its own for the mark of the scroll of return
 
 `MoveReason` gains `ReturnScrollMarked` (54): the line written when a scroll of return takes or loses its mark, which was `UpgradeSuccess` (6). Lines written before keep 6. A plugin that switches over every `MoveReason`, or that counts upgrades by 6, takes the new value into account and is recompiled.
