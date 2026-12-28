@@ -16,7 +16,7 @@ partial class PostgresqlAuthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222141941_AddAccountErasure";
+    public override string LastMigrationId => "20261228122725_AddEmailClaim";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -300,6 +300,12 @@ partial class PostgresqlAuthDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(4000)
                     .HasColumnType("character varying(4000)");
+
+                b.Property<Guid?>("ClaimedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime?>("ClaimedUntil")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");

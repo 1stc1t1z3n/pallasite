@@ -1,0 +1,189 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite.API;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets.Guild;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence.Entities.Guilds;
+using static Pallasite.Game.GuildWars.GuildWarManager;
+
+namespace Pallasite.Game.GuildWars;
+
+/// <summary>
+/// The wars this process has in memory, and what the parts of <see cref="GuildWarManager"/> share: who is in which guild, what is told to the other
+/// cores, and what a declaration, an answer and a start do to the players of this one. Changed on the tick only
+/// </summary>
+internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManager cache, IServiceScopeFactory scopes, GuildOptions options, IWorld world,
+    TimeProvider time) : IDisposable
+{
+    private readonly CancellationTokenSource _stop = new();
+    private volatile bool _loaded = true;
+
+    public GuildOptions Options { get; } = options;
+    public GuildWarStore Store { get; } = new(scopes);
+    public Guid Id { get; } = Guid.NewGuid();
+    public CancellationToken Stop => _stop.Token;
+    public DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>The wars of the database are in memory (false from the start until the first read works)</summary>
+    public bool Loaded { get => _loaded; set => _loaded = value; }
+
+    /// <summary>The wars that are not ended (tick only)</summary>
+    public List<War> Wars { get; } = [];
+
+    /// <summary>The pairs that fight: read by every hit; replaced, never changed</summary>
+    public (uint A, uint B, long EndsAt)[] Running { get; private set; } = [];
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+
+    public void PublishRunning() =>
+        Running = Wars.Where(w => w.Status == GuildWarStatus.OnWar && !w.Over).Select(w => (w.A, w.B, w.EndsAt.Ticks)).ToArray();
+
+    /// <summary>A guild with a war that waits to start or runs (nothing else, a declaration does not hold a guild)</summary>
+    public bool IsAtWar(uint guild) => Wars.Exists(w => w.Open && w.Has(guild));
+
+    public List<IPlayerEntity> MembersOf(params uint[] guilds)
+    {
+        var result = new List<IPlayerEntity>();
+        foreach (var p in world.GetPlayers())
+        {
+            if (p.Player.GuildId is { } g && Array.IndexOf(guilds, g) >= 0) result.Add(p);
+        }
+
+        return result;
+    }
+
+    public async Task<GuildData?> GuildAsync(uint id)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(id, Stop);
+    }
+
+    // ---- the other cores ----------------------------------------------------------------------------------------
+
+    public Message Of(MessageKind kind, War war, Action<Message>? more = null)
+    {
+        var message = new Message
+        {
+            OwnerCore = Id, Kind = kind, WarId = war.Id, A = war.A, B = war.B, NameA = war.NameA, NameB = war.NameB,
+            OwnerA = war.OwnerA, OwnerB = war.OwnerB, DeclaredBy = war.DeclaredBy, Type = war.Type,
+            ExpiresAt = war.ExpiresAt, StartsAt = war.StartsAt, EndsAt = war.EndsAt, ScoreA = war.ScoreA, ScoreB = war.ScoreB
+        };
+        more?.Invoke(message);
+        return message;
+    }
+
+    public void Announce(Message message) => _ = AnnounceAsync(message);
+
+    public async Task AnnounceAsync(Message message)
+    {
+        try
+        {
+            await cache.Shared.PublishAsync(GuildWarManager.Channel, message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "A guild war change was not sent to the other cores ({Kind}, war {WarId})", message.Kind, message.WarId);
+        }
+    }
+
+    // ---- what a change does here: the war in memory and the players of this core --------------------------------
+
+    /// <summary>The leader of the player's guild as the guild in memory has it now (a leader changed since the war began is the new one)</summary>
+    private static bool IsLeaderNow(IPlayerEntity player) => player.Guild is { } guild && guild.OwnerId == player.Player.Id;
+
+    public static void Tell(IPlayerEntity player, War war, GuildWarPhase phase)
+    {
+        var mine = player.Player.GuildId!.Value;
+        player.Connection.Send(new GuildName { Id = war.Other(mine), Name = war.NameOf(war.Other(mine)) });
+        player.Connection.Send(new GuildWarState { Guild = mine, Enemy = war.Other(mine), Type = war.Type, Phase = phase });
+    }
+
+    public static void SendList(IEnumerable<IPlayerEntity> to, IEnumerable<(uint A, uint B)> pairs, bool end)
+    {
+        var list = pairs.Select(p => new GuildWarPair { First = p.A, Second = p.B }).ToArray();
+        if (list.Length == 0) return;
+        foreach (var player in to)
+        {
+            if (end) player.Connection.Send(new GuildWarEndList { Pairs = list });
+            else player.Connection.Send(new GuildWarList { Pairs = list });
+        }
+    }
+
+    public void NoteDeclared(War war)
+    {
+        foreach (var member in MembersOf(war.A, war.B))
+        {
+            var mine = member.Player.GuildId!.Value;
+            if (!IsLeaderNow(member)) continue;
+            if (mine == war.DeclaredBy)
+            {
+                member.SendText(Texts.War.Declared, war.NameOf(war.Other(mine)));
+                Tell(member, war, GuildWarPhase.SendDeclare);
+            }
+            else
+            {
+                member.SendText(Texts.War.Asked, war.NameOf(war.Other(mine)));
+                Tell(member, war, GuildWarPhase.ReceiveDeclare);
+            }
+        }
+    }
+
+    public void ApplyAccepted(War war, DateTime starts, DateTime ends)
+    {
+        if (war.Status != GuildWarStatus.Declared) return;
+        (war.Status, war.StartsAt, war.EndsAt) = (GuildWarStatus.Waiting, starts, ends);
+        var seconds = (int)Math.Max(0, Math.Round((starts - Now).TotalSeconds));
+        foreach (var member in MembersOf(war.A, war.B))
+        {
+            member.SendText(Texts.War.Accepted, war.NameA, war.NameB, seconds);
+            Tell(member, war, GuildWarPhase.WaitStart);
+        }
+    }
+
+    /// <summary>The war did not happen (run out, cancelled): out of memory, the pair cools down, the leaders (or every member) are told</summary>
+    public void ApplyDropped(War war, Text text, bool everyone)
+    {
+        if (!Wars.Remove(war)) return;
+        foreach (var member in MembersOf(war.A, war.B))
+        {
+            if (everyone || IsLeaderNow(member)) member.SendText(text, war.NameA, war.NameB);
+        }
+    }
+
+    public void ApplyRefused(War war, uint by)
+    {
+        if (!Wars.Remove(war)) return;
+        foreach (var member in MembersOf(war.A, war.B))
+        {
+            var mine = member.Player.GuildId!.Value;
+            if (!IsLeaderNow(member)) continue;
+            if (mine == by) member.SendText(Texts.War.Refused, war.NameOf(war.Other(mine)));
+            else
+            {
+                member.SendText(Texts.War.RefusedBy, war.NameOf(by));
+                Tell(member, war, GuildWarPhase.Refuse);
+            }
+        }
+    }
+
+    public void ApplyStarted(War war)
+    {
+        if (war.Status == GuildWarStatus.OnWar || !Wars.Contains(war)) return;
+        war.Status = GuildWarStatus.OnWar;
+        war.LastFlush = Now;
+        PublishRunning();
+        foreach (var member in MembersOf(war.A, war.B))
+        {
+            member.SendText(Texts.War.Started, war.NameOf(war.Other(member.Player.GuildId!.Value)), Math.Max(1, Options.WarSeconds / 60));
+            Tell(member, war, GuildWarPhase.OnWar);
+        }
+
+        SendList(world.GetPlayers(), [(war.A, war.B)], end: false);
+    }
+}

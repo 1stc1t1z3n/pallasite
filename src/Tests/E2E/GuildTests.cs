@@ -2,7 +2,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Guild;
+using Pallasite;
+using Pallasite.API;
+using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.Game;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -95,6 +99,9 @@ public sealed class GuildTests(TestServer server) : IClassFixture<TestServer>
 
         await server.OnTheTickAsync(player.RefreshGuildAsync);
 
+        // a text tag is refused, as on a shop sign: the client would draw it
+        await bot.SendAsync(new GuildNewsAddPacket { Message = "|cffff0000aviso" }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Guild.BadNews.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new GuildNewsAddPacket { Message = "Ol\u00e1 a todos" }, ct);
         // the next packet is read in place: a sequence byte lost or doubled would eat or invent it
         await bot.SendAsync(new GuildNewsAddPacket { Message = "Segunda" }, ct);

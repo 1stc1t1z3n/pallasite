@@ -242,6 +242,7 @@ public partial class PlayerEntity
 
         if (add == sourceCount)
         {
+            ShortcutsGoOn(source);
             Inventory.RemoveItem(source);
             this.SendRemoveItem(WindowType.INVENTORY, from);
             await source.DestroyAsync(_cacheManager);
