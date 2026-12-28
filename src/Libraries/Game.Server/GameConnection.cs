@@ -8,6 +8,9 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.API.Packets.QuickBar;
+using Pallasite.API.Packets.Storage;
+using Pallasite.Core.Packets;
 using Pallasite.Caching;
 using Pallasite.Core.Event;
 using Pallasite.Core.Networking;
@@ -54,7 +57,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     internal bool ReplacedSession { get; set; }
 
     /// <summary>The key of this login was issued by a warp: for which character, and whether he rode. Read once, at EnterGame</summary>
-    internal (uint Character, bool Riding)? WarpArrival { get; set; }
+    internal (uint Character, bool Riding, bool Invisible)? WarpArrival { get; set; }
 
     private Channels.ChannelState? _counted;
 
@@ -284,6 +287,18 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         // and once a warp began the packets of this player change nothing any more: it is saved for the destination
         if (Player is PlayerEntity { WarpTo: not null } && packet is not Pong) return;
 
+        // a staff member who watches: what is not on the list is refused here, also a packet added later. Read off the tick (volatile): his own
+        // command changes it, and a lost permission, which may come while a packet is on its way
+        if (Phase == EPhase.GAME && Player is PlayerEntity { Invisible: true } watcher && !PassesWhileWatching(packet))
+        {
+            await watcher.RunOnTheTickAsync(() =>
+            {
+                watcher.RefuseWatching();
+                return Task.CompletedTask;
+            });
+            return;
+        }
+
         // S1-60 (ADR-001): movement and combat go to the player's inbox for the tick (TickPacketHandlers). The other
         // packets run on the tick too (step 3), after the tick ran the ones before them, so the order of the
         // connection holds; their awaits (database, cache) let the tick go meanwhile
@@ -316,6 +331,21 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
 
         await Server.CallListenerAsync(this, packet);
     }
+
+    /// <summary>
+    /// The packets of a staff member who watches (docs/design/visibility.md): he looks, walks, whispers, types commands and uses his storage and
+    /// inventory windows. The player commands of the chat are refused after this, where the command is read
+    /// </summary>
+    internal static bool PassesWhileWatching(IPacketSerializable packet) => packet switch
+    {
+        ChatIncoming chat => chat.MessageType == ChatMessageType.NORMAL && chat.Message.StartsWith('/'),
+        Pong or GcHandshake or API.Packets.Version or HackCheck => true,
+        CharacterMove or CharacterPosition => true,
+        TargetChange or TargetInfoLoad or WhisperIncoming => true,
+        ItemMove or QuickBarAdd or QuickBarRemove or QuickBarSwap => true,
+        SafeboxCheckin or SafeboxCheckout or SafeboxItemMove or MallCheckout => true,
+        _ => false
+    };
 
     /// <summary>S2-35: in game, a dropped packet counts on the abuse counter of the corrections and refused attacks</summary>
     protected override void OnPacketDropped(byte? header)

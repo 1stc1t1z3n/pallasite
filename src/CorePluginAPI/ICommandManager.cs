@@ -15,4 +15,10 @@ public interface ICommandManager
     bool CanUseCommand(IPlayerEntity player, string cmd);
     Task HandleAsync(IGameConnection connection, string chatline);
     Dictionary<Guid, PermissionGroup> Groups { get; }
+
+    /// <summary>
+    /// The name the chat line is read by ("" for none), or null when it runs a command that needs a permission, or the help: what a staff member
+    /// who watches may type. A manager without an override refuses him every line, also <c>/invisible</c> and leaving by the menu.
+    /// </summary>
+    string? CommandOfEveryPlayer(string chatline) => chatline;
 }

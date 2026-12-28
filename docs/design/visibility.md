@@ -1,7 +1,8 @@
 # Hidden players and invisible staff (S2-54)
 
-Status: the hidden player is built (S2-109); the invisible staff member is not (the second PR). The hiding follows the affect with the
-stealth flag: `PlayerEntity.Hidden`, asked through `IsSeenBy(viewer)` (himself and his party see him, nobody else). It is kept by the sending code
+Status: built, the hidden player (S2-109) and the staff member who watches (S2-54). Both go through `PlayerEntity.Hidden`, asked through
+`IsSeenBy(viewer)`: the hiding follows the affect with the stealth flag (himself and his party see him, and staff who watch), the watching
+follows `/invisible` (`PlayerEntity.Invisible`). It is kept by the sending code
 (`ShowEntity`/`HideEntity`, the broadcasts that name a vid, the character update, normal chat without the vid), by every handler that finds an
 entity by a vid (`PlayerEntity.Known`), by the monsters' look and by the refusals of trade and private shop (`Reason.Hidden`).
 A hit that lands on him (anything but poison and burning) ends the state before the damage goes out, and the state is not saved, so a warp or a
@@ -116,6 +117,42 @@ the server takes does. His death ends it too; the next restart in place gives a 
 5. Turning it on ends trade, shop and duel, and leaves the party.
 6. It lasts through a warp: on the new map he is invisible **before** anybody gets him. It ends on leaving the game.
 7. His own whispers arrive with his name: writing to somebody shows him to that person, by choice.
+
+Choices where the rules above say nothing (all ours):
+
+- The rank is 2 for the operator group, 1 for any other permission group. Only staff see him, so a player without a group never does.
+- It is refused to who is dead, when he is in a fight or a match of any kind, or in a dungeon with a party (nobody leaves a party inside one).
+- A lost permission ends it at once, as a second `/invisible` would. While the permissions are being read the rank from before counts.
+- No guild skill reaches him, and he is not counted as somebody in its reach. An invitation to a party that he sent before is answered as
+  one whose inviter is gone. What he already has stays: effects run out as they would. While one of a married pair watches, the two count as
+  apart, as the heart says: each keeps what his own lovers' items give, neither gets what the other's give, and no love points are gained
+  side by side. A staff member who sees him can still choose him and cast a blessing on him.
+- A refused act answers with a text; a whisper to him skips his blocks and costs the sender no chat tag.
+- His friends see a logout and a login. A request for his friendship by name, a marriage proposal and the challenge of a guild war whose
+  leader he is are answered as for somebody who is not in the game. His partner's ring says the same.
+- The log of the staff commands has a line when it starts and one when it ends, also when leaving the game or a lost permission ends it.
+  A warp that never arrives leaves no line of its end, also when the connection drops in the middle of it.
+- The count of players that `/who` and the management API give leaves him out; the list of who is online still has him, so nothing
+  treats his character as offline.
+
+**What he may send.** He looks, walks, whispers, uses the staff commands and his own storage and inventory windows, no more. One place
+refuses the rest (`GameConnection.PassesWhileWatching`), so a packet added later is refused until somebody puts it on this list:
+
+| Passes | |
+|---|---|
+| the connection | the handshake with the time, the pong, the client version, the hack check |
+| walking | move, sit and stand |
+| looking | choosing a target and asking about it |
+| whisper | |
+| his own windows | moving an item in his bag, the quick bar, putting into and taking from the storage, the mall checkout |
+| chat | only a command line |
+
+Of the commands that every player may use, only `logout`, `quit`, `phase_select`, `language` and `sort_bag` run (the storage's own lines
+are read before them). Refused, among the rest: attacks and skills, guild skills and everything of the guild, party, trade, shops and the
+market, NPCs and quests, using an item or an item on another, refining, raising a skill, friends, the lines of the build mode.
+
+The test that walks over the packets sees the server's own handlers: packets that a plugin's listener takes are not in it. They are refused
+all the same, since they are not on the list.
 
 ---
 

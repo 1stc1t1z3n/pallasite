@@ -9,6 +9,7 @@ using Pallasite.API.Game.Types.Monsters;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pallasite;
@@ -606,6 +607,7 @@ public sealed class TestServer : IAsyncLifetime
                 new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, copies));
         }
 
+        builder.Services.Replace(ServiceDescriptor.Singleton<IPasswordHasher, TestPasswords>());
         ReplaceServices(builder.Services);
         return builder.Build();
     }
@@ -1324,6 +1326,18 @@ public sealed class TestServer : IAsyncLifetime
         {
             throw new InvalidOperationException($"The world was read or changed off the tick: {offTheTick}");
         }
+    }
+
+    /// <summary>
+    /// Test accounts are hashed at BCrypt's lowest cost, which the login then verifies at too. At the server's cost a test
+    /// process starts with its methods still unoptimised, and many logins at once took over 10 s each in BCrypt alone:
+    /// "No Object on auth within 10 s".
+    /// </summary>
+    private sealed class TestPasswords : IPasswordHasher
+    {
+        public string HashPassword(AccountData account, string password) => BCrypt.Net.BCrypt.HashPassword(password, 4);
+
+        public bool VerifyHash(string hash, string password) => BCrypt.Net.BCrypt.Verify(password, hash);
     }
 
     // ponytail: the port can be taken between releasing it here and the server binding it (InitializeAsync

@@ -38,9 +38,10 @@ public sealed class TickStats
 }
 
 /// <summary>The ids of the characters in the game, sorted, and when the tick took them</summary>
-public sealed class OnlineSnapshot(DateTime atUtc, uint[] sortedPlayers)
+public sealed class OnlineSnapshot(DateTime atUtc, uint[] sortedPlayers, int unseen = 0)
 {
     public DateTime AtUtc { get; } = atUtc;
-    public int Count => sortedPlayers.Length;
+    /// <summary>The public count: a staff member who watches is in the game and not counted</summary>
+    public int Count => sortedPlayers.Length - unseen;
     public bool Contains(uint id) => Array.BinarySearch(sortedPlayers, id) >= 0;
 }
