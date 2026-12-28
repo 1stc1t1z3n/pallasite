@@ -22,7 +22,7 @@ namespace Pallasite.Game.Lands;
 /// is nothing: no agent, no packet. The database row decides who owns a plot; what is here is read from it and changes only after a commit.
 /// Tick only, but for the start.
 /// </summary>
-internal sealed class LandService(ILogger<LandService> logger, IFileProvider files, IServiceProvider services, IServiceScopeFactory scopes,
+internal sealed partial class LandService(ILogger<LandService> logger, IFileProvider files, IServiceProvider services, IServiceScopeFactory scopes,
     TimeProvider? time = null, SimulationThread? simulation = null, GuildSync? sync = null) : ILoadable
 {
     private const string FileName = "lands.json";
@@ -51,10 +51,17 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
             await using var stream = info.CreateReadStream();
             using var reader = new StreamReader(stream);
             Use(await reader.ReadToEndAsync(token));
+            await LoadCatalogueAsync(token);
             foreach (var row in await ReadRowsAsync(token))
             {
                 if (_plots.ContainsKey(row.Plot)) _owners[row.Plot] = (row.Guild, row.Name);
                 else logger.LogWarning("Guild land: the guild {GuildId} owns the plot {PlotId}, which {File} does not have: the row is kept and not used", row.Guild, row.Plot, FileName);
+            }
+
+            foreach (var row in await ReadBuildingsAsync(token))
+            {
+                if (Known(row)) _rows[row.Id] = row;
+                else logger.LogWarning("Guild land: the building {Id} (number {Number}, plot {PlotId}) is not in the files: the row is kept and not used", row.Id, row.Number, row.PlotId);
             }
         }
         catch (Exception e) when (e is not (OperationCanceledException or FatalLoadException))
@@ -102,11 +109,14 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
                 throw Fault($"plot {plot.Id}: the agent stands on ground that cannot be walked");
         }
 
+        ValidateCatalogue();
         _world = world;
         foreach (var plot in _plots.Values)
         {
             if (!_owners.ContainsKey(plot.Id)) PlaceAgent(plot);
         }
+
+        foreach (var row in _rows.Values) Place(row);
 
         static FatalLoadException Fault(string what) => new($"{FileName}: {what}");
     }
@@ -176,8 +186,10 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
         if (AgentNpc == 0) return;
         var asked = ++_asked;
         var rows = await ReadRowsAsync(CancellationToken.None);
+        var buildings = await ReadBuildingsAsync(CancellationToken.None);
         if (asked < _applied) return; // a later read is already here
         _applied = asked;
+        Apply(buildings);
         var now = rows.Where(r => _plots.ContainsKey(r.Plot)).ToDictionary(r => r.Plot, r => (r.Guild, r.Name));
         foreach (var plot in _plots.Values)
         {

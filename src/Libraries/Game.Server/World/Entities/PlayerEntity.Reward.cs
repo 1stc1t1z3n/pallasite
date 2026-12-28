@@ -3,6 +3,7 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -25,8 +26,12 @@ public partial class PlayerEntity
     /// <param name="SpendCount">How many of <paramref name="Spend"/> go (at most its stack): all of the item when it is its whole stack</param>
     /// <param name="Takes">Other stacks of the bag that go, each once, with how many of each</param>
     /// <param name="Cost">Yang that goes: refused as unavailable when he has less</param>
+    /// <param name="ConflictRefuses">
+    /// <paramref name="InUnit"/> queued a claim the database may refuse (<see cref="StorageConflictException"/>): that refusal writes nothing and
+    /// puts everything back, where for any other grant it means memory and database disagree and the session ends
+    /// </param>
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
-        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null, IReadOnlyList<(ItemInstance Item, byte Count)>? Takes = null, uint Cost = 0);
+        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1, Action? Undo = null, IReadOnlyList<(ItemInstance Item, byte Count)>? Takes = null, uint Cost = 0, bool ConflictRefuses = false);
 
     /// <summary>Why a grant was not made (nothing was touched), or that it was</summary>
     internal enum GrantOutcome { Granted, NoSpace, Unavailable, TooMuchYang }
@@ -166,7 +171,7 @@ public partial class PlayerEntity
             }
             catch (Exception e)
             {
-                if (WriteWasNotDone(e, committing, unit, "grant"))
+                if ((grant.ConflictRefuses && unit.IsOwner && e is StorageConflictException) || WriteWasNotDone(e, committing, unit, "grant"))
                 {
                     undo();
                     foreach (var (item, _, had) in spent) item.Count = had;

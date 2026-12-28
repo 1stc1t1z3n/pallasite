@@ -24,5 +24,14 @@ public static partial class Texts
         public static readonly Text NotEnoughYang = new("lands.not-enough-yang", "[Guild] Não tens yang suficiente.", "[Guild] You do not have enough yang.");
         public static readonly Text TooFar = new("lands.too-far", "[Guild] Estás demasiado longe.", "[Guild] You are too far away.");
         public static readonly Text TryAgain = new("lands.try-again", "[Guild] A compra não foi feita. Tenta outra vez.", "[Guild] The plot was not bought. Try again.");
+        public static readonly Text Built = new("lands.built", "[Guild] O edifício está construído.", "[Guild] The building is built.");
+        public static readonly Text BuildNotLeader = new("lands.build-not-leader", "[Guild] Só o líder da Guild pode construir.", "[Guild] Only the Guild's leader can build.");
+        public static readonly Text NotOnPlot = new("lands.not-on-plot", "[Guild] Tens de estar no terreno da tua Guild.", "[Guild] You have to be on your Guild's plot.");
+        public static readonly Text NoRoom = new("lands.no-room", "[Guild] Não podes construir aí.", "[Guild] You cannot build there.");
+        public static readonly Text HouseFirst = new("lands.house-first", "[Guild] Primeiro tens de construir a casa da Guild.", "[Guild] The Guild house has to be built first.");
+        public static readonly Text AlreadyBuilt = new("lands.already-built", "[Guild] O terreno já tem um edifício desses.", "[Guild] The plot already has such a building.");
+        public static readonly Text TooMany = new("lands.too-many", "[Guild] O terreno não aceita mais decorações.", "[Guild] The plot takes no more decorations.");
+        public static readonly Text NoMaterials = new("lands.no-materials", "[Guild] Faltam-te materiais.", "[Guild] You are missing materials.");
+        public static readonly Text BuildTryAgain = new("lands.build-try-again", "[Guild] O edifício não foi construído. Tenta outra vez.", "[Guild] The building was not built. Try again.");
     }
 }

@@ -137,6 +137,9 @@ public enum MoveReason : short
 
     /// <summary>The price of a plot of guild land (docs/design/guild-land.md): yang that leaves the game</summary>
     GuildLand = 48,
+
+    /// <summary>The yang and materials of a building on a guild's plot (docs/design/guild-land.md): they leave the game</summary>
+    GuildBuilding = 49,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

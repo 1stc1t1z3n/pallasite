@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228041910_AddGuildLands";
+    public override string LastMigrationId => "20261228060318_AddGuildBuildings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -285,6 +285,42 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(true, true, false);
 
                 b.ToTable("Guilds");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildBuilding", b =>
+            {
+                var id = b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int unsigned");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<int>("Level")
+                    .HasColumnType("int");
+
+                b.Property<uint>("Number")
+                    .HasColumnType("int unsigned");
+
+                b.Property<uint>("Ore")
+                    .HasColumnType("int unsigned");
+
+                b.Property<uint>("PlotId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("Turn")
+                    .HasColumnType("int");
+
+                b.Property<int>("X")
+                    .HasColumnType("int");
+
+                b.Property<int>("Y")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlotId");
+
+                b.ToTable("GuildBuildings");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
@@ -1628,6 +1664,15 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Leader");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildBuilding", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", null)
+                    .WithMany()
+                    .HasForeignKey("PlotId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>

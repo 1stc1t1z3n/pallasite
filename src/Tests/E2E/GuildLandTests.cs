@@ -22,7 +22,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>CG-14, the first step (docs/design/guild-land.md): a guild buys a plot from the Land Agent. The plots and the agent are the test's own</summary>
-public sealed class GuildLandTests
+public sealed partial class GuildLandTests
 {
     private const uint Agent = 9107, Price = 1_000_000, Yang = 1_500_000;
 
@@ -53,12 +53,15 @@ public sealed class GuildLandTests
         }
     }
 
-    private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null)
+    private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null, string? buildings = null)
     {
+        var files = new Dictionary<string, string>();
+        if (regen is not null) files[$"maps/{TestServer.MapName}/regen.txt"] = regen;
+        if (buildings is not null) files["buildings.json"] = buildings;
         var server = new TestServer
         {
             Npcs = [Agent], Lands = lands,
-            DataFiles = regen is null ? [] : new Dictionary<string, string> { [$"maps/{TestServer.MapName}/regen.txt"] = regen },
+            DataFiles = files,
             ReplaceServices = s =>
             {
                 if (attributes is not null) s.AddSingleton(attributes);

@@ -87,6 +87,20 @@ public class Map : IMap, IMovementTerrain
     /// <summary>What the spawn files of the map put in it (the party finder lists its bosses)</summary>
     internal IReadOnlyList<SpawnPoint> SpawnPoints => _spawnPoints;
 
+    /// <summary>The ground of the guild buildings of this map, by building: no monster appears on it. Kept by the land service</summary>
+    internal Dictionary<uint, Lands.Footprint> Built { get; } = [];
+
+    private bool IsBuiltOn(int x, int y)
+    {
+        if (Built.Count == 0) return false;
+        foreach (var ground in Built.Values)
+        {
+            if (ground.Holds(x, y)) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
     private int _spawnFailures;
     private bool _populating;
@@ -403,6 +417,7 @@ public class Map : IMap, IMovementTerrain
             await _cacheManager.PublishAsync("maps", $"{Name} {core}");
         }
 
+        _serviceProvider.GetService<Lands.LandService>()?.Cover(this); // before the first monsters appear
         var loadAttributesTask = _attributeProvider.GetAttributesAsync(Name, Position, Width, Height);
         var loadSpawnPointsTask = _spawnPointProvider.GetSpawnPointsForMapAsync(Name);
 
@@ -1426,7 +1441,8 @@ public class Map : IMap, IMovementTerrain
             }
 
             found = ignoreAttrCheck || (IsPositionInside(x, y) &&
-                                        !IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP));
+                                        !IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP) &&
+                                        !IsBuiltOn(x, y));
         }
 
         if (!found)

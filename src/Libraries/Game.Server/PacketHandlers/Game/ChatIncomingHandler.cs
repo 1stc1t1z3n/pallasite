@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
@@ -48,6 +49,14 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         }
 
         var text = PlayerText.Clean(ctx.Packet.Message);
+        // the build mode's lines are an input of their own, whatever the kind of chat: never shown, never a command
+        if (text == "/build" || text.StartsWith("/build ", StringComparison.Ordinal))
+        {
+            if (ctx.Connection.Player is PlayerEntity builder && builder.Services.GetService<Lands.LandService>() is { } lands)
+                await lands.BuildLineAsync(builder, text);
+            return;
+        }
+
         if (ctx.Packet.MessageType == ChatMessageType.NORMAL && text.StartsWith('/'))
         {
             if ((ctx.Connection.Player as PlayerEntity)?.AllowCommand() == false) return;
