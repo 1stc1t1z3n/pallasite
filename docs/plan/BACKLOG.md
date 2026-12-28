@@ -12,12 +12,12 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 606 (S2-122), 607 (S2-71) and 608 (S2-70) | persistence-engineer, qa-automation, devops-sre | Built |
+| 1 | What is in review: PR 606 (S2-122) and 608 (S2-70) | persistence-engineer, devops-sre | Built |
 | 2 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
 | 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
 | 5 | S2-54 (the staff member who watches, being built) and S2-114 | gameplay-engineer, security-engineer, qa-automation | What staff and players cannot see or check today |
-| 6 | DG-04, DG-08 and DG-21 (the load of the tower) | gameplay-engineer, protocol-engineer, qa-performance | The place, the connection and the load are what is left |
+| 6 | DG-04, DG-08, DG-21 (the load of the tower) and DG-26 (the whole runs on test files) | gameplay-engineer, protocol-engineer, qa-automation, qa-performance | The place, the connection and the load are what is left |
 | 7 | CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
 | 8 | QM-07 (end to end) and QC-09 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
 | 9 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
@@ -66,7 +66,6 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-57 | Retention of the `Movements` table in production: how long it is kept, how old rows are archived or removed without breaking the append-only rule, and the size to expect per 1000 players | persistence-engineer | S | A written policy, a configurable setting and a command or job; a test that pruning keeps recent rows and never changes a row it keeps | in progress: the setting and the job in small batches are done (PR 74, 88, 106, default: nothing deleted); the written policy and the size per 1000 players are left |
 | S2-58 | Contact address in `docs/` (security and conduct documents): put in the real one | devops-sre | S | No placeholder address left in the repository | to do (needs the address from the owner) |
 | S2-70 | The CI check that starts the Docker image starts the auth image too, not only the game's | devops-sre | S | CI starts both images and fails if either ends at once; a deliberately broken auth image turns the job red | in review (PR 608) |
-| S2-71 | A test that refuses a plain `BindConfiguration` in the options of the server: every options class goes through `BindOptions`, so a list in the configuration replaces its default | qa-automation | S | The test fails on a class that uses `BindConfiguration` directly and passes on the current ones | in review (PR 607) |
 | S2-115 | Tech debt: a guild skill cast reaches only the members on the caster's game process, while the spirit and the wait are paid by the whole guild. Carry the cast to the other processes through `IGuildSync` before more than one channel runs | gameplay-engineer | M | A test on two processes: a member on the other one receives the effect once, and it ends with the war; with one process nothing changes | to do |
 | S2-119 | Measurements still owed on a quiet machine: the load of the tower, 30 copies (PR 472), and the respawn ceiling with walking players (PR 456, 466). The last one before the next release: if the tick p99 is over 5 ms, the ceiling of groups without a leader goes from 10 to 5 | qa-performance | M | Numbers in `docs/perf/`, against `main` in alternating runs; the ceiling decided by its number | to do: the love points (PR 426) and the quest language (PR 444) are measured and settled (PR 593) |
 | S2-122 | A durable record of what a staff command changed. The command itself is already stored (who, what, the target and the outcome, S2-49); what it did is only a line of the server's log: the state of an event before and after, how far a prize got, the hold on an account before a market decision | persistence-engineer (with security-engineer) | S | The record of the command holds what changed, written off the tick; a test per command that changes an event or an account; the operator can read it where he reads the commands today | in review (PR 606) |
@@ -166,6 +165,7 @@ Plan in `docs/design/creating-content.md`. CT-07 and CT-08 are done. Dependencie
 | DG-12 | Pack of the first dungeon (depends on CT-01 to CT-05, CT-07, CT-08 and DG-01 to DG-11) | gameplay-engineer | M | The list of section 5.6 green and 5.8 complete; played by the owner | to do |
 | DG-13 | Dungeon on another core: shared group and place in the cache (depends on DG-04). Only if one core is not enough | server-core-engineer | L | E2E with two cores | to do |
 | DG-21 | Classic tower: the whole climb with bots, and the load of 30 copies | qa-automation (with qa-performance) | S | Tests 27 and 28 of the page; tick p99 below 20 ms | in progress: the whole tower is climbed by three bots and a probe of 20 runs exists (PR 472); left: the measurement of 30 copies (S2-119) |
+| DG-26 | The two group bosses and the seven floors of the Catacomb, each written as a made-up test dungeon file and played whole by bots, and the load measurement of the seven floors (`docs/design/dungeon-pieces.md`, `docs/design/catacomb-pieces.md`) | qa-automation (with qa-performance) | M | An E2E per dungeon from the entry to the prize; the tick of the seven floors in `docs/perf/` | in progress |
 
 ## Party finder, arenas and channels
 
@@ -774,12 +774,13 @@ Pull request numbers are the ones of this repository. Items still open after the
 | S2-126 | The Portuguese player texts say "dungeon", not "masmorra" | 592 |
 | (performance) | The cost of the lovers' items and of the quest drops, measured and written down; two more benchmark cases | 593, 594 |
 | (persistence) | `add-migration.ps1` writes a migration again | 591 |
-| DG-22 | The pieces for the two short group bosses; the guard says first what the player lacks. The two dungeon files belong to each server's content, not to this repository | 557, 560, 566, 567, 570 |
-| DG-24 | The pieces for the Devil's Catacomb, M1 to M12 and the clock lines. The dungeon file, and its load measurement, belong to each server's content, not to this repository | 563, 571, 576, 582 |
+| DG-22 | The pieces for the two short group bosses; the guard says first what the player lacks. The two dungeon files belong to each server's content, not to this repository; the whole runs on test files are DG-26 | 557, 560, 566, 567, 570 |
+| DG-24 | The pieces for the Devil's Catacomb, M1 to M12 and the clock lines. The dungeon file, and its load measurement, belong to each server's content, not to this repository; the whole run on a test file and its load are DG-26 | 563, 571, 576, 582 |
 | (performance) | The cost of a hit with the lovers' items and of the drops of script quests, measured | 598 |
 | (tests) | Four allocation counts keep the garbage collector out | 604 |
+| S2-71 | A test refuses options bound without `BindOptions` | 607 |
 
-Open pull requests on 28 December 2026: PR 606 (S2-122), 607 (S2-71) and 608 (S2-70).
+Open pull requests on 28 December 2026: PR 606 (S2-122) and 608 (S2-70).
 
 ## Done before the move
 
