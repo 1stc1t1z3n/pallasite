@@ -23,9 +23,10 @@ public class GuildAlchemistQuest : Quest
         foreach (var npc in _lands?.AlchemistNpcs ?? [])
         {
             RegisterNpcGiveEvent("Alchemist", npc, SmeltAsync,
-                (player, _, _) => player is PlayerEntity { Map: { } map } p && map.GetEntity(p.GivingTo) is { } to && _lands!.IsAlchemist(to));
+                (player, item, _) => player is PlayerEntity { Map: { } map } p && map.GetEntity(p.GivingTo) is { } to && _lands!.IsAlchemist(to) &&
+                                     _lands.IsOre(item.ItemId));
             RegisterNpcClickEvent("Ore", npc, ChangeAsync,
-                player => player.Player.GuildId is { } guild && _lands!.HasAlchemist(guild), label: Texts.Lands.OreButton);
+                player => player is PlayerEntity { Player.GuildId: { } guild } p && _lands!.IsAlchemistOf(p.ClickedVid, guild), label: Texts.Lands.OreButton);
         }
     }
 
@@ -33,7 +34,7 @@ public class GuildAlchemistQuest : Quest
     private async Task SmeltAsync(IPlayerEntity player, ItemInstance ore, byte count)
     {
         var p = (PlayerEntity)player;
-        var vid = p.GivingTo;
+        var (vid, cell) = (p.GivingTo, ore.Position);
         if (ore.Count < MiningRules.OrePerSmelt)
         {
             Text(Texts.Digging.SmeltFew.Format(p.Language, MiningRules.OrePerSmelt));
@@ -41,7 +42,12 @@ public class GuildAlchemistQuest : Quest
             return;
         }
 
-        if (_lands!.SmeltOffer(p, vid, ore) is not { } offer) return;
+        if (_lands!.SmeltOffer(p, vid, ore) is not { } offer)
+        {
+            Done(true);
+            return;
+        }
+
         Text(Texts.Lands.AlchemistOffer.Format(p.Language, MiningRules.OrePerSmelt, _lands.ItemName(ore.ItemId),
             _lands.ItemName(offer.Refined)));
         Text(Texts.Lands.AlchemistTerms.Format(p.Language, offer.Chance, offer.Fee));
@@ -67,7 +73,7 @@ public class GuildAlchemistQuest : Quest
         }
 
         Done(true); // before the smelting: an open dialogue counts as busy
-        if (await _lands.SmeltAtAsync(p, vid, ore, stone, offer.Fee) is not { } worked) return;
+        if (await _lands.SmeltAtAsync(p, vid, ore, cell, stone, offer) is not { } worked) return;
         Text(worked ? Say(Texts.Lands.AlchemistSucceeded, _lands.ItemName(offer.Refined)) : Say(Texts.Lands.AlchemistFailed));
         Done();
     }

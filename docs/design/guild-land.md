@@ -61,8 +61,8 @@ The guild house comes first [1] [3]. Materials: Foundation Stone (item 90010), T
 
 - Ore is dragged onto the alchemist. Nothing is smelted at the drag: a dialogue names the ore and what it gives, the chance, the price and the Spirit Stone needed, and asks yes or no. After the yes the player picks the stone in his bag, and the dialogue says how it went [7]. The dialogue is the ordinary one of a quest, with its item pick (no public source). The first place of the bag cannot be picked, and the page says so.
 - 100 ore of one stack give one refined stone: 60 % at the alchemist of that ore, 30 % at another [8]; nothing changes the chance. 3,000 yang (diamond 10,000). A Spirit Stone of +0 to +2, any of the three, is also taken, except for diamond (no public source). A failure takes ore, stone and yang.
-- A stack of less than 100 is told so, and nothing happens.
-- A member pays 90 % of the price, a stranger 100 %, one of another kingdom 300 %; of what a stranger pays, 10 % goes to the guild's money, at success and at failure (no public source). The price shown is the price charged: if it changed meanwhile, nothing happens.
+- A stack of less than 100 is told so, and nothing happens. The same when the ore was moved to another place of the bag before the stone is picked.
+- A member pays 90 % of the price, a stranger 100 %, one of another kingdom 300 %; of what a stranger pays, 10 % goes to the guild's money, at success and at failure (no public source). The price and chance shown are the ones used: if either changed meanwhile, nothing happens.
 - The leader changes the alchemist's ore for 3,000,000 yang of his own [1], by clicking the alchemist; nobody else is answered. The ores are listed, the present one marked as active and free to pick. No wait, no limit, no materials (no public source). The furnace stays where it stands, with the same turn. A second question comes before the yang goes (**our choice**).
 
 ### Altar of power

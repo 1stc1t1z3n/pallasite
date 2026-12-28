@@ -52,8 +52,8 @@ internal sealed partial class LandService
     /// <summary>The numbers of the alchemists' NPCs in the file</summary>
     internal IEnumerable<uint> AlchemistNpcs => _catalogue.Values.Where(x => x.Kind == BuildingFile.AlchemistKind).Select(x => x.Npc);
 
-    /// <summary>The guild has an alchemist standing</summary>
-    internal bool HasAlchemist(uint guild) => Furnace(x => x.Guild == guild) is not null;
+    /// <summary>This vid is the alchemist of this guild</summary>
+    internal bool IsAlchemistOf(uint vid, uint guild) => Furnace(x => x.Npc.Vid == vid && x.Guild == guild) is not null;
 
     /// <summary>The alchemist with this vid, if the player stands by him</summary>
     private (uint Row, Standing Alchemist)? Near(PlayerEntity player, uint vid) =>
@@ -69,11 +69,15 @@ internal sealed partial class LandService
             GuildSmith.Fee(kind.Price, member, Abroad(player, alchemist.Plot)), Mining.NeedsStone(kind));
     }
 
+    /// <summary>It is an ore of mining.json: what an alchemist is given to smelt</summary>
+    internal bool IsOre(uint item) => Mining.File.OreOf(item) is not null;
+
     /// <summary>
-    /// The smelting the player said yes to: everything is read again, and at another fee than the one he was told nothing happens. Returns
+    /// The smelting the player said yes to: everything is read again, and at another fee or chance than he was told nothing happens. Returns
     /// as <see cref="MiningService.SmeltAsync"/>. On the tick
     /// </summary>
-    internal async Task<bool?> SmeltAtAsync(PlayerEntity player, uint vid, ItemInstance ore, ItemInstance? stone, uint told)
+    /// <param name="cell">where the ore was when it was dragged: moved since, nothing is taken</param>
+    internal async Task<bool?> SmeltAtAsync(PlayerEntity player, uint vid, ItemInstance ore, uint cell, ItemInstance? stone, Smelting told)
     {
         if (SmeltOffer(player, vid, ore) is not { } offer || Near(player, vid) is not var (_, alchemist))
         {
@@ -87,7 +91,13 @@ internal sealed partial class LandService
             return null;
         }
 
-        if (offer.Fee != told)
+        if (ore.Position != cell)
+        {
+            player.SendText(Texts.Lands.AlchemistOreMoved);
+            return null;
+        }
+
+        if ((offer.Fee, offer.Chance) != (told.Fee, told.Chance))
         {
             player.SendText(Texts.Lands.AlchemistAgain);
             return null;

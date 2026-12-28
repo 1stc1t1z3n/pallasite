@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
@@ -48,10 +49,10 @@ public sealed partial class GuildLandTests
     }
 
     /// <summary>A guild on plot 1 with a copper alchemist on it, its owner and a stranger beside him</summary>
-    private static async Task<Forge> ForgeAsync(CancellationToken ct)
+    private static async Task<Forge> ForgeAsync(CancellationToken ct, IInterceptor? database = null)
     {
 #pragma warning disable CA2000 // the Forge disposes of the three
-        var server = await StartAsync(Lands, buildings: Furnaces, mining: SmeltFile);
+        var server = await StartAsync(Lands, buildings: Furnaces, mining: SmeltFile, database: database);
         server.Services.GetRequiredService<MiningService>().Roller = (min, _) => min; // every draw succeeds
         var owner = await OwnerAsync(server, "Forno", ct);
         var stranger = await ArriveAsync(server, "Fundidor", ct);
@@ -255,5 +256,209 @@ public sealed partial class GuildLandTests
 
         await HearsAsync(owner, Pt(Texts.Lands.OreNotChanged), ct);
         owner.Player.GetPoint(EPoint.GOLD).Should().Be(ChangeYang + 5);
+    }
+
+    private static async Task NothingTakenAsync(Forge forge, Visitor who, CancellationToken ct)
+    {
+        await who.Bot.SyncAsync(ct);
+        (await HasAsync(forge.Server, who, TestServer.RawOre)).Should().BeTrue();
+        (await HasAsync(forge.Server, who, TestServer.SpiritStone)).Should().BeTrue();
+        who.Player.GetPoint(EPoint.GOLD).Should().Be(Yang);
+        (await GuildGoldAsync(forge.Server, forge.Guild)).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData((byte)1)]
+    [InlineData((byte)100)]
+    public async Task WhatIsNoOre_OpensNoDialogueOfTheAlchemist_AndTheNextOreDoesAsync(byte count)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, who) = (forge.Server, forge.Stranger);
+        var alchemist = await AlchemistOfAsync(server, who, TestServer.Smith, ct);
+        var (ore, stone) = await OreAndStoneAsync(server, who);
+        await server.OnTheTickAsync(() => stone.Count = count);
+
+        await DragAsync(who, alchemist, stone, ct);
+        await who.Bot.SyncAsync(ct);
+
+        who.Bot.TryTake<QuestScript>(null, out _).Should().BeFalse();
+        await server.OnTheTickAsync(() => who.Player.CurrentQuest.Should().BeNull());
+        await DragAsync(who, alchemist, ore, ct);
+        await PageAsync(who, "[QUESTION", ct);
+    }
+
+    [Theory]
+    [InlineData("joins")]
+    [InlineData("leaves")]
+    [InlineData("chance")]
+    public async Task TermsThatChangedWhileTheDialogueWasOpen_TakeNothingAsync(string what)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, who) = (forge.Server, forge.Stranger);
+        if (what == "leaves") await SetMemberAsync(server, who, forge.Guild, true, ct);
+        var alchemist = await AlchemistOfAsync(server, who, TestServer.Smith, ct);
+        var (ore, stone) = await OreAndStoneAsync(server, who);
+        await ToTheStoneAsync(who, alchemist, ore, ct);
+
+        if (what == "chance")
+        {
+            MiningFile.TryParse(SmeltFile.Replace("{ \"spiritStones\"", "{ \"ownChance\": 50, \"spiritStones\"", StringComparison.Ordinal), out var file, out var error)
+                .Should().BeTrue(error);
+            await server.OnTheTickAsync(() => server.Services.GetRequiredService<MiningService>().Set(file));
+        }
+        else
+        {
+            await SetMemberAsync(server, who, forge.Guild, what == "joins", ct);
+        }
+
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct);
+
+        await HearsAsync(who, Pt(Texts.Lands.AlchemistAgain), ct);
+        await NothingTakenAsync(forge, who, ct);
+    }
+
+    [Fact]
+    public async Task OreThatIsNoLongerAHundredAtThePick_TakesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, who) = (forge.Server, forge.Stranger);
+        var alchemist = await AlchemistOfAsync(server, who, TestServer.Smith, ct);
+        var (ore, stone) = await OreAndStoneAsync(server, who);
+        await ToTheStoneAsync(who, alchemist, ore, ct);
+        await server.OnTheTickAsync(() => ore.Count = 40); // split, sold in part...
+
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct);
+
+        await HearsAsync(who, Pt(Texts.Digging.SmeltFew, 100), ct);
+        await NothingTakenAsync(forge, who, ct);
+    }
+
+    [Fact]
+    public async Task OreMovedToAnotherPlaceBeforeThePick_TakesNothing_AndHeIsToldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, who) = (forge.Server, forge.Stranger);
+        var alchemist = await AlchemistOfAsync(server, who, TestServer.Smith, ct);
+        var (ore, stone) = await OreAndStoneAsync(server, who);
+        await ToTheStoneAsync(who, alchemist, ore, ct);
+        var from = (ushort)ore.Position;
+        await who.Bot.SendAsync(new ItemMove { FromWindow = ore.Window, FromPosition = from, ToWindow = ore.Window, ToPosition = 30, Count = 100 }, ct);
+        await server.WaitOnTheTickAsync(() => ore.Position == 30, "the ore is moved", ct);
+
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct);
+
+        await HearsAsync(who, Pt(Texts.Lands.AlchemistOreMoved), ct);
+        await NothingTakenAsync(forge, who, ct);
+    }
+
+    [Fact]
+    public async Task AnAnswerToAChoiceAtTheItemPick_EndsTheDialogue_AndTakesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, who) = (forge.Server, forge.Stranger);
+        var alchemist = await AlchemistOfAsync(server, who, TestServer.Smith, ct);
+        var (ore, stone) = await OreAndStoneAsync(server, who);
+        await ToTheStoneAsync(who, alchemist, ore, ct);
+
+        await ChooseAsync(who, 0, ct);
+        await who.Bot.SyncAsync(ct);
+
+        await server.OnTheTickAsync(() => who.Player.CurrentQuest.Should().BeNull());
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct); // too late
+        await NothingTakenAsync(forge, who, ct);
+    }
+
+    [Fact]
+    public async Task ASecondDrag_AndAPickNobodyAskedFor_ChangeNothing_AndOneSmeltingIsMadeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, who) = (forge.Server, forge.Stranger);
+        var alchemist = await AlchemistOfAsync(server, who, TestServer.Smith, ct);
+        var (ore, stone) = await OreAndStoneAsync(server, who);
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct); // no dialogue at all
+
+        await DragAsync(who, alchemist, ore, ct);
+        await DragAsync(who, alchemist, ore, ct);
+        await PageAsync(who, "[QUESTION", ct);
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct); // at the yes or no
+        await who.Bot.SyncAsync(ct);
+        who.Bot.TryTake<QuestScript>(null, out _).Should().BeFalse("one dialogue, still at its question");
+        await NothingTakenAsync(forge, who, ct);
+
+        await ChooseAsync(who, 0, ct);
+        await PageAsync(who, "[SELECT_ITEM]", ct);
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct);
+        await who.Bot.SendAsync(new ScriptSelectItem { Selection = stone.Position }, ct);
+        await PageAsync(who, Pt(Texts.Lands.AlchemistSucceeded, "")[..10], ct);
+        await who.Bot.SyncAsync(ct);
+        who.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - SmeltPrice);
+    }
+
+    [Fact]
+    public async Task AMemberWhoIsNotTheOwner_GetsNoAnswerToAClickAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, member) = (forge.Server, forge.Stranger);
+        await SetMemberAsync(server, member, forge.Guild, true, ct);
+        var alchemist = await AlchemistOfAsync(server, member, TestServer.Smith, ct);
+
+        await member.Bot.SendAsync(new ClickNpc { Vid = alchemist.Vid }, ct);
+        await member.Bot.SyncAsync(ct);
+        await member.Bot.SyncAsync(ct); // the owner is asked of the database first
+
+        member.Bot.TryTake<QuestScript>(null, out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)] // the building is pulled down
+    [InlineData(false)] // the plot is lost
+    public async Task AChangeConfirmedAfterTheFurnaceIsNoLongerHis_ChargesNothingAsync(bool pulledDown)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var forge = await ForgeAsync(ct);
+        var (server, owner) = (forge.Server, forge.Owner);
+        await AskOreAsync(forge, ct);
+        await ChooseAsync(owner, 1, ct);
+        await PageAsync(owner, "[QUESTION", ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>(); // the world has not read it
+            if (pulledDown) await db.GuildBuildings.Where(x => x.Id == forge.Row).ExecuteDeleteAsync(ct);
+            else await db.GuildLands.ExecuteDeleteAsync(ct);
+        }
+
+        await ChooseAsync(owner, 0, ct);
+
+        await HearsAsync(owner, Pt(Texts.Lands.OreNotChanged), ct);
+        owner.Player.GetPoint(EPoint.GOLD).Should().Be(ChangeYang + 5);
+    }
+
+    [Fact]
+    public async Task AChangeWhoseAnswerWasLost_AndConfirmedTwice_IsMadeAndPaidOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lost = new LostAnswer("UPDATE \"GuildBuildings\"");
+        await using var forge = await ForgeAsync(ct, lost);
+        var (server, owner) = (forge.Server, forge.Owner);
+        await AskOreAsync(forge, ct);
+        await ChooseAsync(owner, 1, ct);
+        await PageAsync(owner, "[QUESTION", ct);
+        lost.Arm = 1;
+
+        await ChooseAsync(owner, 0, ct);
+        await ChooseAsync(owner, 0, ct);
+
+        await HearsAsync(owner, Pt(Texts.Lands.OreChanged), ct);
+        lost.Arm.Should().Be(0, "the change was the one whose answer was lost");
+        (await FurnaceNumberAsync(forge)).Should().Be(SilverFurnace);
+        await TestServer.WaitUntilAsync(async () => (await SavedAsync(server, owner.Player.Player.Id)).Gold == 5, "paid once", ct);
+        owner.Player.GetPoint(EPoint.GOLD).Should().Be(5);
     }
 }

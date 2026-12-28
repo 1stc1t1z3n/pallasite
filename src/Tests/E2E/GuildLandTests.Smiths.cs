@@ -265,7 +265,8 @@ public sealed partial class GuildLandTests
     }
 
     /// <summary>Once armed, the commit of the next delete of a building lands and is not answered, as a busy database may do</summary>
-    private sealed class LostPullDown : DbCommandInterceptor, IDbTransactionInterceptor
+    /// <summary>The commit of the transaction that ran the armed command lands, and its answer does not come back</summary>
+    private sealed class LostAnswer(string verb) : DbCommandInterceptor, IDbTransactionInterceptor
     {
         public int Arm;
         private DbContext? _delete;
@@ -273,7 +274,7 @@ public sealed partial class GuildLandTests
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.StartsWith("DELETE", StringComparison.Ordinal) && command.CommandText.Contains("GuildBuildings", StringComparison.Ordinal) &&
+            if (command.CommandText.StartsWith(verb, StringComparison.Ordinal) && command.CommandText.Contains("GuildBuildings", StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref Arm, 0) == 1) _delete = eventData.Context;
             return new(result);
         }
@@ -290,7 +291,7 @@ public sealed partial class GuildLandTests
     public async Task APullDownWhoseAnswerWasLost_StillLeavesTheWorldAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var lost = new LostPullDown();
+        var lost = new LostAnswer("DELETE");
         await using var server = await StartAsync(Lands, buildings: SmithBuilding("smith-weapon"), database: lost);
         await using var owner = await OwnerAsync(server, "Perdido", ct);
         await AddBuildingAsync(server, Smith, 61_000, 61_000, ct);

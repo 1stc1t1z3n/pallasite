@@ -63,7 +63,9 @@ public static partial class Texts
         public static readonly Text AlchemistFailed = new("lands.alchemist-failed",
             "A fundição falhou.", "The smelting failed.");
         public static readonly Text AlchemistGone = new("lands.alchemist-gone", "[Guild] O alquimista já se foi.", "[Guild] The alchemist is gone.");
-        public static readonly Text AlchemistAgain = new("lands.alchemist-again", "[Guild] O preço mudou. Tenta outra vez.", "[Guild] The price changed. Try again.");
+        public static readonly Text AlchemistOreMoved = new("lands.alchemist-ore-moved",
+            "[Guild] O minério mudou de lugar. Nada foi gasto.", "[Guild] The ore was moved. Nothing was spent.");
+        public static readonly Text AlchemistAgain = new("lands.alchemist-again", "[Guild] As condições mudaram. Tenta outra vez.", "[Guild] The terms changed. Try again.");
         public static readonly Text OreButton = new("lands.ore-button", "Trocar o minério", "Change the ore");
         public static readonly Text OreOffer = new("lands.ore-offer",
             "Trocar o minério do alquimista custa {0} yang. Que minério deve trabalhar?",
