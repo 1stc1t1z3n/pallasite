@@ -12,6 +12,7 @@ using NSubstitute;
 using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.Types;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -239,6 +240,14 @@ public class GuildTests(TestDatabases databases)
         await gm.RemoveMemberAsync(1, ct);
 
         (await gm.AddExperienceAsync(1, 1, 100, ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task APermission_AskedOfOneWhoIsNoMember_IsNotHisAsync()
+    {
+        var gm = await SetupGuildAsync();
+
+        (await gm.HasPermissionAsync(999, GuildRankPermissions.ADD_MEMBER, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     private static async Task<bool> MarkedAsync(IGuildManager guilds, uint playerId) =>

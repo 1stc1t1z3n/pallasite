@@ -204,7 +204,7 @@ public class GuildManager : IGuildManager
         var perms = await _db.GuildMembers
             .Where(x => x.PlayerId == playerId)
             .Select(x => x.Rank.Permissions)
-            .FirstAsync(token);
+            .FirstOrDefaultAsync(token); // no member, no right
 
         return perms.HasAnyFlags(perm);
     }

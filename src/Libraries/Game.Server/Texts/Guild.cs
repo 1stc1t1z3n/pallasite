@@ -52,8 +52,8 @@ public static partial class Texts
             "[Guild] That player is already in another guild.");
 
         public static readonly Text NoLeaderPermission = new("guild.no-leader-permission",
-            "[Guild] Não tens permissão para nomear um líder.",
-            "[Guild] You are not allowed to appoint a leader.");
+            "[Guild] Só o dono da Guild nomeia e retira líderes.",
+            "[Guild] Only the owner of the guild appoints and removes leaders.");
 
         public static readonly Text OwnerLeaderLocked = new("guild.owner-leader-locked",
             "[Guild] Não podes alterar o estado de líder do dono da Guild.",
@@ -167,7 +167,7 @@ public static partial class Texts
             "[Guild] A Guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
 
         public static readonly Text DisbandNotLeader = new("guild.disband.not-leader",
-            "Só o líder pode dissolver a Guild.", "Only the leader can disband the guild.");
+            "Só o dono da Guild a pode dissolver.", "Only the owner of the guild can disband it.");
 
         public static readonly Text DisbandNoGuild = new("guild.disband.no-guild",
             "Não pertences a nenhuma Guild.", "You are not in a guild.");

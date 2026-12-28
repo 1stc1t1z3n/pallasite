@@ -639,6 +639,19 @@ public class PartyGuildHandlerTests
             player.Connection.Received(1 - times).Send(Arg.Is<ChatOutcoming>(c => c.Message == text.Format(Language.Pt)));
     }
 
+    [Fact]
+    public async Task GuildRank_KeepsOnlyTheRightsThereAreAsync()
+    {
+        var (guildManager, owner, _) = GuildA();
+
+        await new GuildRankChangeHandler(guildManager, NoSync()).ExecuteAsync(new GamePacketContext<GuildRankChangePacket>(
+            new GuildRankChangePacket { Position = 3, Permission = (GuildRankPermissions)0xF5 }, owner.Connection), TestContext.Current.CancellationToken);
+
+        var kept = GuildRankPermissions.ADD_MEMBER | GuildRankPermissions.MODIFY_NEWS;
+        await guildManager.Received(1).ChangePermissionAsync(5, 3, kept, Arg.Any<CancellationToken>());
+        owner.Connection.Received(1).Send(Arg.Is<GuildRankPermissionPacket>(p => p.Permissions == kept));
+    }
+
     // no rank 0, 1 nor 16 to change, also for the owner
     [Theory]
     [InlineData((byte)0)]

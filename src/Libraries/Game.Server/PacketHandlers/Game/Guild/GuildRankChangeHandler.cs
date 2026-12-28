@@ -1,5 +1,6 @@
 ﻿using Pallasite.API;
 using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.PluginTypes;
 using Pallasite.Game.Extensions;
@@ -43,10 +44,11 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
         }
 
         var guildId = ctx.Connection.Player!.Player.GuildId.Value;
-        await _guildManager.ChangePermissionAsync(guildId, ctx.Packet.Position, ctx.Packet.Permission, token);
+        var permission = ctx.Packet.Permission & GuildRankPermissions.ALL; // the client's byte: only the rights there are
+        await _guildManager.ChangePermissionAsync(guildId, ctx.Packet.Position, permission, token);
 
         await _sync.AnnounceChangedAsync(guildId, 0);
         foreach (var member in ctx.Connection.Player!.Map!.World.GetGuildMembers(guildId))
-            member.Connection.SendGuildRankPermissions(ctx.Packet.Position, ctx.Packet.Permission);
+            member.Connection.SendGuildRankPermissions(ctx.Packet.Position, permission);
     }
 }
