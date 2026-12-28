@@ -20,13 +20,20 @@ public enum PasswordTurn
 /// <see cref="HostingOptions.PasswordChecksAtOnce"/> run at once, on threads of their own: whoever waits holds no thread,
 /// and what follows a check runs on the thread pool, behind no other check. First come, first served. No more wait
 /// than are served in <see cref="LongestWait"/>, at the speed of the fastest of the last ones, and no address holds more than
-/// <see cref="HostingOptions.MaxConnectionsPerIp"/> of the places.
+/// <see cref="HostingOptions.MaxConnectionsPerIp"/> of the places. The site's and the management's hold at most a third of
+/// the places: the rest is for the logins of the game.
 /// </summary>
 public sealed class PasswordChecks : IDisposable
 {
     internal static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(15);
 
-    private sealed record Waiting(Action Check, string? Address, Func<bool>? Gone, TaskCompletionSource<PasswordTurn> Turn);
+    // a hash of a low cost is checked in no time, and would leave the queue without a real bound
+    private const double Shortest = 0.05;
+
+    // looking for who left walks the queue under its lock: a crowd that finds it full does not do it one by one
+    private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(250);
+
+    private sealed record Waiting(Action Check, string? Address, bool Site, Func<bool>? Gone, TaskCompletionSource<PasswordTurn> Turn);
 
     // ponytail: a list under one lock, walked to count an address: a few hundred entries at most
     private readonly LinkedList<Waiting> _waiting = new();
@@ -36,6 +43,7 @@ public sealed class PasswordChecks : IDisposable
     // first checks of a fresh start, a burst of connections) and would leave the queue far shorter than what it serves
     private readonly double[] _ran = new double[16];
     private int _nextRan;
+    private long _looked;
     private bool _stopped;
 
     public PasswordChecks(IOptionsMonitor<HostingOptions> hosting)
@@ -65,7 +73,8 @@ public sealed class PasswordChecks : IDisposable
     /// <param name="check">The hashing, and nothing else</param>
     /// <param name="address">The key of who asks (<see cref="Core.Networking.LoginFailures.IpKey"/>); null: not counted per address</param>
     /// <param name="gone">True when nobody waits for the answer any more; asked before the check, from any thread</param>
-    public Task<PasswordTurn> RunAsync(Action check, string? address = null, Func<bool>? gone = null)
+    /// <param name="site">Not a login of the game: the site's or the management's, and what is done in the background</param>
+    public Task<PasswordTurn> RunAsync(Action check, string? address = null, Func<bool>? gone = null, bool site = false)
     {
         ArgumentNullException.ThrowIfNull(check);
         // the continuation goes to the thread pool: the thread of the check is free for the next one at once
@@ -73,18 +82,27 @@ public sealed class PasswordChecks : IDisposable
         lock (_waiting)
         {
             if (_stopped) return Task.FromResult(PasswordTurn.Full);
-            if (IsFull(address)) DropGone();
-            if (IsFull(address)) return Task.FromResult(PasswordTurn.Full);
-            _waiting.AddLast(new Waiting(check, address, gone, turn));
+            if (IsFull(address, site) && Stopwatch.GetElapsedTime(_looked) >= LookEvery)
+            {
+                _looked = Stopwatch.GetTimestamp();
+                DropGone();
+            }
+
+            if (IsFull(address, site)) return Task.FromResult(PasswordTurn.Full);
+            _waiting.AddLast(new Waiting(check, address, site, gone, turn));
             Monitor.Pulse(_waiting);
         }
 
         return turn.Task;
     }
 
-    private bool IsFull(string? address) =>
-        _waiting.Count >= Math.Max(_atOnce, (int)(_atOnce * _longestWait.TotalSeconds / _ran.Min())) ||
-        (address is not null && _perAddress > 0 && _waiting.Count(x => x.Address == address) >= _perAddress);
+    private bool IsFull(string? address, bool site)
+    {
+        var places = Math.Max(_atOnce, (int)(_atOnce * _longestWait.TotalSeconds / _ran.Min()));
+        return _waiting.Count >= places ||
+               (site && _waiting.Count(x => x.Site) >= Math.Max(1, places / 3)) ||
+               (address is not null && _perAddress > 0 && _waiting.Count(x => x.Address == address) >= _perAddress);
+    }
 
     private void DropGone()
     {
@@ -127,7 +145,7 @@ public sealed class PasswordChecks : IDisposable
                 var seconds = Stopwatch.GetElapsedTime(start).TotalSeconds;
                 lock (_waiting)
                 {
-                    _ran[_nextRan] = Math.Max(0.001, seconds);
+                    _ran[_nextRan] = Math.Max(Shortest, seconds);
                     _nextRan = (_nextRan + 1) % _ran.Length;
                 }
 

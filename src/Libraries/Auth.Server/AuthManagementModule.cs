@@ -104,8 +104,8 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         try
         {
             var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(
-                () => valid = BCrypt.Net.BCrypt.Verify(password, hash ?? DummyHash) && accountId is not null, // always hashes, found or not
-                ipKey, () => call.Token.IsCancellationRequested);
+                () => valid = BCrypt.Net.BCrypt.Verify(password, hash ?? PasswordHasher.NobodysHash) && accountId is not null, // always hashes, found or not
+                ipKey, () => call.Token.IsCancellationRequested, site: true);
             if (turn != PasswordTurn.Done) return "busy";
         }
         catch (Exception e) when (e is ArgumentException or BCrypt.Net.SaltParseException)
@@ -121,10 +121,9 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         }
 
         if (limits.MaxLoginFailuresPerAccount > 0) await shared.DelAsync(accountKey);
+        call.Services.GetRequiredService<PasswordRehash>().Later(accountId!.Value, hash!, password);
         return "ok";
     }
-
-    private static readonly string DummyHash = BCrypt.Net.BCrypt.HashPassword("not-a-password");
 
     /// <summary>
     /// The address of the player, written in full. One that cannot be a player's (this machine, 0.0.0.0) is refused: a
