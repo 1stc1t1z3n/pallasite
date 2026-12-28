@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Pallasite.Management;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Services;
@@ -87,8 +88,38 @@ public sealed partial class ManagementAccountsTests : IDisposable
 
     private string Address() => "192.0.2." + ++_next;
 
-    private static async Task<string> ResultAsync(HttpResponseMessage response, CancellationToken ct) =>
-        (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("result").GetString()!;
+    /// <summary>The "result" of an answer; one that is not a 200 with a body says its status and headers</summary>
+    private static async Task<string> ResultAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (response.StatusCode != System.Net.HttpStatusCode.OK || body.Length == 0)
+        {
+            throw new InvalidOperationException($"{response.RequestMessage?.RequestUri?.AbsolutePath} answered {(int)response.StatusCode}, " +
+                $"body '{body}', headers: {response.Headers}{response.Content.Headers}");
+        }
+
+        return JsonSerializer.Deserialize<JsonElement>(body).GetProperty("result").GetString()!;
+    }
+
+    private sealed class Failing : IManagementModule
+    {
+        public void Map(ManagementRoutes routes) =>
+            routes.Get("/test/failing", ManagementScope.Site, _ => throw new InvalidOperationException("made to fail"));
+    }
+
+    /// <summary>The management HTTP has no log of its own: a handler that fails must still leave a line in the server's</summary>
+    [Fact]
+    public async Task AHandlerThatFails_Answers500_AndTheServerLogSaysSoAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(replace: services => services.AddSingleton<IManagementModule, Failing>());
+        using var site = Http(Site);
+
+        using var response = await site.GetAsync("/management/v1/test/failing", ct);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.InternalServerError);
+        server.Logs.Should().Contain(x => x.Contains("GET /management/v1/test/failing failed", StringComparison.Ordinal) && x.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+    }
 
     private async Task<string> RegisterAsync(HttpClient site, string name, string email, string password, CancellationToken ct, string? language = null) =>
         await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts", new { userName = name, email, password, playerAddress = Address(), language }, ct), ct);

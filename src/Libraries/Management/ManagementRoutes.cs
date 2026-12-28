@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Pallasite.Management;
 
@@ -59,6 +60,13 @@ public sealed class ManagementRoutes
             catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
             {
                 return Results.StatusCode(StatusCodes.Status499ClientClosedRequest);
+            }
+            catch (Exception e)
+            {
+                // this HTTP has no log providers: unsaid here, the failure is a bare 500 and nothing anywhere. The route, not the path: no ids
+                _root.GetRequiredService<ILoggerFactory>().CreateLogger<ManagementRoutes>()
+                    .LogError(e, "Management request {Method} {Route} failed: {Error}", http.Request.Method, Prefix + path, e.GetType().Name);
+                return Results.StatusCode(StatusCodes.Status500InternalServerError);
             }
         }).WithMetadata(new RouteLimits(scope, maxBody));
     }
