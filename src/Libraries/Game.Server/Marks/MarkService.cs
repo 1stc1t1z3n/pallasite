@@ -9,6 +9,7 @@ using Pallasite.API;
 using Pallasite.API.Packets.Guild;
 using Pallasite.Caching;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities.Guilds;
 namespace Pallasite.Game.Marks;
 
 /// <summary>
@@ -17,13 +18,16 @@ namespace Pallasite.Game.Marks;
 /// </summary>
 public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes, ILogger<MarkService> logger, TimeProvider? time = null)
 {
-    /// <summary>Mark connections an account may hold at once, and requests it may make in a minute (our choice)</summary>
-    internal const int MostConnections = 2, MostRequests = 60;
+    /// <summary>Mark connections an account may hold at once, and requests and uploads it may make in a minute (our choice)</summary>
+    internal const int MostConnections = 2, MostRequests = 60, MostUploads = 5;
+
+    /// <summary>The guild level from which a guild may have a mark</summary>
+    internal const int FromGuildLevel = 3;
 
     private static readonly TimeSpan PairLife = TimeSpan.FromDays(1); // the session behind it is asked each time
 
     private readonly ConcurrentDictionary<Guid, int> _open = new();
-    private readonly ConcurrentDictionary<Guid, (long Since, int Count)> _asked = new();
+    private readonly ConcurrentDictionary<(Guid Account, bool Upload), (long Since, int Count)> _asked = new();
     private int _tooHighTold;
 
     /// <summary>A new pair for a session: what the client shows to open its mark connection, on any process of the realm</summary>
@@ -51,13 +55,56 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
     public void Release(Guid account) => _open.AddOrUpdate(account, 0, (_, open) => open - 1);
 
     /// <summary>The session still lives and has not asked too much</summary>
-    public async Task<bool> MayAskAsync(Guid account, uint sessionKey)
+    public async Task<bool> MayAskAsync(Guid account, uint sessionKey) =>
+        Count(account, upload: false) <= MostRequests && await AliveAsync(account, sessionKey);
+
+    /// <summary>One more of the account in this minute</summary>
+    private int Count(Guid account, bool upload)
     {
         var clock = time ?? TimeProvider.System;
         var now = clock.GetTimestamp();
-        var (_, count) = _asked.AddOrUpdate(account, (now, 1),
-            (_, was) => clock.GetElapsedTime(was.Since, now) >= TimeSpan.FromMinutes(1) ? (now, 1) : (was.Since, was.Count + 1));
-        return count <= MostRequests && await AliveAsync(account, sessionKey);
+        return _asked.AddOrUpdate((account, upload), (now, 1),
+            (_, was) => clock.GetElapsedTime(was.Since, now) >= TimeSpan.FromMinutes(1) ? (now, 1) : (was.Since, was.Count + 1)).Count;
+    }
+
+    /// <summary>
+    /// The guild's mark, when a character of the account owns the guild and the guild is high enough; anything else does nothing, the packet
+    /// has no answer. A picture of zeros takes the mark down and keeps the guild's number
+    /// </summary>
+    public async Task UploadAsync(Guid account, uint guildId, byte[] picture)
+    {
+        if (Count(account, upload: true) > MostUploads) return;
+        var mark = picture.AsSpan().ContainsAnyExcept((byte)0) ? picture : [];
+
+        // two first uploads at once may choose the same number: the unique index refuses one, which chooses again
+        for (var attempt = 1;; attempt++)
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            if (!await db.Guilds.AnyAsync(g => g.Id == guildId && g.Level >= FromGuildLevel &&
+                                               db.Players.Any(p => p.Id == g.OwnerId && p.AccountId == account))) return;
+
+            var row = await db.GuildMarks.FirstOrDefaultAsync(x => x.GuildId == guildId);
+            if (row is not null) row.Picture = mark;
+            else if (mark.Length == 0) return;
+            else
+            {
+                var taken = (await db.GuildMarks.Select(x => x.Number).ToListAsync()).ToHashSet();
+                var number = 0;
+                while (taken.Contains(number)) number++;
+                if (number >= MarkSheets.Sheets * MarkSheets.MarksPerSheet) return; // every place of the client is taken
+                db.GuildMarks.Add(new GuildMark { GuildId = guildId, Number = number, Picture = mark });
+            }
+
+            try
+            {
+                await db.SaveChangesAsync();
+                return;
+            }
+            catch (DbUpdateException) when (attempt < 3)
+            {
+            }
+        }
     }
 
     private async Task<bool> AliveAsync(Guid account, uint sessionKey) =>
@@ -69,7 +116,7 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
     {
         using var scope = scopes.CreateScope();
         var rows = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMarks.AsNoTracking()
-            .OrderBy(x => x.GuildId).Select(x => new { x.GuildId, x.Number }).ToListAsync();
+            .Where(x => x.Picture.Length > 0).OrderBy(x => x.GuildId).Select(x => new { x.GuildId, x.Number }).ToListAsync();
         // the packet has two bytes for the guild's number
         var told = rows.Where(x => x.GuildId <= ushort.MaxValue).Take(ushort.MaxValue).ToList();
         if (told.Count < rows.Count && Interlocked.Exchange(ref _tooHighTold, 1) == 0)
