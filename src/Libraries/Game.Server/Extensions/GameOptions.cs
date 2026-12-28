@@ -279,8 +279,9 @@ public class DungeonOptions
     public int MaxMonstersAtOnce { get; set; } = Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnce;
 
     /// <summary>
-    /// Monsters that the dungeon copies of the server may hold together (6000): each copy that runs counts with its own number at once (the file's
-    /// <c>monstersAtOnce</c>, else <see cref="MaxMonstersAtOnce"/>), and a new one that would pass this is refused at the entry
+    /// Monsters that the dungeon copies of the server are held to together (6000): a running copy counts with what lives in it, never less than half
+    /// of its number at once (the file's <c>monstersAtOnce</c>, else <see cref="MaxMonstersAtOnce"/>); a new one, counted whole, that would pass
+    /// this is refused at the entry. Copies that fill a floor at once can pass it
     /// </summary>
     public int MaxMonstersOfCopies { get; set; } = Pallasite.Game.Dungeons.DungeonLimits.DefaultMonstersOfCopies;
 
