@@ -54,9 +54,5 @@ public static partial class Texts
         public static readonly Text NotSaved = new("friends.not-saved",
             "Não foi possível guardar a amizade. Tenta outra vez mais tarde.",
             "The friendship could not be saved. Try again later.");
-
-        public static readonly Text BlockModeNotSaved = new("block-mode.not-saved",
-            "Não foi possível guardar o bloqueio.",
-            "The block setting could not be saved.");
     }
 }

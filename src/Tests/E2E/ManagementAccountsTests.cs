@@ -540,6 +540,9 @@ public sealed partial class ManagementAccountsTests : IDisposable
             var row = await db.AccountCodes.AsNoTracking().SingleAsync(x => x.AccountId == account.Id && x.Purpose == AccountCode.ResetPassword && x.UsedAt == null, ct);
             row.CodeHash.Should().NotBe(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{account.Id:N}:{AccountCode.ResetPassword}:{code}"))),
                 "eight digits tried one by one against the table must not find the code");
+            // the credential the game server has is not the key itself: the key is derived from it for this use alone
+            row.CodeHash.Should().NotBe(Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(new string('s', 40)),
+                Encoding.UTF8.GetBytes($"account-code:{account.Id:N}:{AccountCode.ResetPassword}:{code}"))));
         }
 
         (await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts/reset-password",

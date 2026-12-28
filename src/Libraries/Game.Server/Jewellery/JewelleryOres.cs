@@ -96,7 +96,7 @@ internal sealed class JewelleryOres(ILogger<JewelleryOres> logger, IFileProvider
                 problems.Add($"Game:Skills:MiningGuideId {guide} is not in the item data: there is no Mining Guide");
             }
             else if (!(book.IsType(EItemType.SKILLBOOK) || book.IsType(EItemType.USE) && book.Subtype == 0) ||
-                     guide - skills.LeadershipBookStartId < 3 || guide - skills.ComboBookStartId < 3 || guide == skills.GenericSkillBookId)
+                     guide - skills.LeadershipBookStartId < 3 || guide - skills.ComboBookStartId < 3 || guide - skills.LanguageBookStartId < 3 || guide == skills.GenericSkillBookId)
             {
                 problems.Add($"Game:Skills:MiningGuideId {guide} is already something else");
             }

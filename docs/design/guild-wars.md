@@ -160,6 +160,11 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | `WarMinMembers` | 8 | members a guild needs to declare, accept and start |
 | `WarSeconds` | 1800 | how long a war runs |
 | `WarStartSeconds` | 60 | wait between the accept and the start |
+| `WarMapsEnabled` | off | wars on maps of their own ([guild-war-maps.md](guild-war-maps.md)) |
+| `WarArenaMap` | empty | the map of the arena war; empty: none |
+| `WarMapReadySeconds` | 180 | from the accept of such a war to the copy of its map |
+| `WarMapStopHours` | 48 | such a war ends by its score after this |
+| `WarMapMaxCopies` | 16 | copies of war maps at once |
 | `DeclarationMinutes` | 5 | how long a declaration waits for the answer |
 | `DeclareCooldownMinutes` | 10 | wait before the same pair can declare again after a refusal, run-out or end |
 | `LadderStart` | 1000 | ladder points of a new guild (and of the guilds that exist when this ships) |

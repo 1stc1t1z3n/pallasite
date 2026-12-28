@@ -35,6 +35,10 @@ public static partial class Texts
             "Precisas de ser nível {0} para poderes usar o Chamar.",
             "You need to be level {0} to shout.");
 
+        public static readonly Text ShoutTooSoon = new("chat.shout-too-soon",
+            "Faltam {0} segundos para poderes voltar a usar o Chamar.",
+            "You can shout again in {0} seconds.");
+
         public static readonly Text Needed = new("chat.needed",
             "Precisas de {0}.",
             "You need {0}.");

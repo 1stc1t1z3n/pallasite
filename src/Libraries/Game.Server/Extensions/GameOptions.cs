@@ -937,6 +937,12 @@ public class AggroOptions
 public class ChatOptions
 {
     /// <summary>
+    /// The classic rule of the kingdoms' languages: an ordinary line or a whisper from another kingdom is read only as far as the reader knows that
+    /// language (docs/design/kingdom-languages.md). false: every line is read by everybody
+    /// </summary>
+    public bool KingdomLanguages { get; set; } = true;
+
+    /// <summary>
     /// The chat line (normal or shout) that makes this many in <see cref="WindowSeconds"/> is a flood:
     /// it and the next ones in the window are dropped, and <see cref="FloodAction"/> says what else happens. The
     /// original's chat flood counter: 10 in 5 s, so 9 pass. Commands do not count, as there (they have <see cref="CommandsPerWindow"/>). 0: no limit
@@ -963,8 +969,11 @@ public class ChatOptions
     /// </summary>
     public int DroppedMessagesToKick { get; set; } = 100;
 
-    /// <summary>Seconds between two shouts of a player, the original's 15; one sooner is dropped, as there. 0: none</summary>
+    /// <summary>Seconds between two shouts of a player, the original's 15; one sooner is dropped, as there, with a text. 0: none</summary>
     public int ShoutCooldownSeconds { get; set; } = 15;
+
+    /// <summary>The most chat lines (shouts and guild lines together) a process takes from the others each second; over it they are dropped. 0: no limit</summary>
+    public int RemoteLinesPerSecond { get; set; } = 200;
 
     /// <summary>Level a player needs to shout, the original's 15 (3 without a locale); below, its message. 0: any</summary>
     public int ShoutMinLevel { get; set; } = 15;
@@ -1036,6 +1045,21 @@ public class GuildOptions
 
     /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
     public int WarStartSeconds { get; set; } = 60;
+
+    /// <summary>Wars on maps of their own (docs/design/guild-war-maps.md). Off until a war can end by itself with members inside</summary>
+    public bool WarMapsEnabled { get; set; }
+
+    /// <summary>The map of the arena war (war type 1); empty: there are no arena wars</summary>
+    public string WarArenaMap { get; set; } = "";
+
+    /// <summary>Seconds from the accept of a war on a map of its own to the copy of the map; the war starts <see cref="WarStartSeconds"/> after that</summary>
+    public int WarMapReadySeconds { get; set; } = 180;
+
+    /// <summary>Hours after which a war on a map of its own ends by its score, whatever else (a safety stop)</summary>
+    public int WarMapStopHours { get; set; } = 48;
+
+    /// <summary>Copies of war maps at once; a war that gets none is cancelled</summary>
+    public int WarMapMaxCopies { get; set; } = 16;
 
     /// <summary>Minutes a declaration waits for the answer before it runs out</summary>
     public int DeclarationMinutes { get; set; } = 5;
@@ -1175,6 +1199,9 @@ public class SkillsOptions
 
     /// <summary>The first of the three books of the Leadership, in the order of the grades: to M1, M1 to G1, G1 to P</summary>
     public uint LeadershipBookStartId { get; set; } = 50301;
+
+    /// <summary>The first of the three language books, in the order of the kingdoms: Shinsoo, Chunjo, Jinno (docs/design/kingdom-languages.md)</summary>
+    public uint LanguageBookStartId { get; set; } = 50311;
 
     /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
     public uint ComboBookStartId { get; set; } = 50304;
@@ -1994,6 +2021,7 @@ public class SpecialItemsOptions
         new() { Name = "double-items", Items = [70043, 72004, 72005, 72006], Effect = nameof(SpecialItemEffect.DropChance) },
         new() { Name = "experience", Items = [70005, 72001, 72002, 72003], Effect = nameof(SpecialItemEffect.Experience), Percent = 50 },
         new() { Name = "leader-book", Items = [70003], Effect = nameof(SpecialItemEffect.LeaderBook), Percent = 30 },
+        new() { Name = "language-ring", Items = [70006, 70047, 71005, 71006, 71007], Effect = nameof(SpecialItemEffect.LanguageRing) },
     ];
 
     /// <summary>The kinds in use: the operator's, or the classic ones unless <see cref="ClassicItems"/> is off</summary>
