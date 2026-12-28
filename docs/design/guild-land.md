@@ -21,7 +21,7 @@ Marks: `[n]` is a public page of section 5; **our choice**; **no public source**
 | Guild disbanded | the buildings go, the plot is for sale again, nothing is paid back, no wait of its own | [1] (for sale again); the rest: no public source |
 
 - A Land Agent stands on each free plot and goes when the plot is sold; the whole server is told of the sale (no public source). A flag shows the guild that owns a plot [1].
-- **Where.** First villages: Yongan, Joan, Pyungmoo, 18 plots each. Second villages: Jungrang, Waryong, Imha, 18 each. Guild maps: Songpa, Daeyami, Miryang, 56 each [2] [5]. Which plot has which price, the sizes and the corners, and the prices on the guild maps are not known from public pages: they are fields of the realm's plot file (section 3).
+- **Where.** First villages: Yongan, Joan, Pyungmoo, 18 plots each. Second villages: Jungrang, Waryong, Imha, 18 each. Guild maps: Songpa, Daeyami, Miryang, 56 each [5] (counts of today's page). The German page lists where the Land Agents stand on Yongan, Pyungmoo, Waryong and Jungrang [2]. Which plot has which price, the sizes and corners of the plots, and the prices on the guild maps have no public source: they are fields of the realm's plot file (section 3).
 
 ### Who builds and pulls down
 
@@ -54,7 +54,7 @@ The guild house comes first [1] [3]. Materials: Foundation Stone (item 90010), T
 - Three kinds: weapons; body armour, shields and helmets; shoes, bracelets, earrings and necklaces [1] [3].
 - The window and the recipes of the village smith, with **ten points added to the chance, for everybody** (the pages say "10 % higher" [1] [3]; points: no public source). A failure destroys the item as in town (no public source).
 - **Fee:** a member pays 90 % of the town fee, a stranger of the kingdom 100 %, a stranger of another kingdom 300 % [4] (no public source for the classic time; today's page gives the 30 % discount of a later system and 3 times for other kingdoms). The kingdom is the map's.
-- **The guild's share:** 10 % of what a stranger pays goes to the guild's money at once, every time (today's page gives the same share [4]; that the money goes to the guild: [1] [3]).
+- **The guild's share:** 10 % of what a stranger pays goes to the guild's money at once, every time (today's page gives the same share and takes it from members too [4]; that the money goes to the guild: [1] [3]).
 - Anybody may use the buildings, also players of other kingdoms (no public source).
 
 ### Alchemist
