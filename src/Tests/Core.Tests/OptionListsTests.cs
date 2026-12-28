@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,7 @@ using Xunit;
 namespace Core.Tests;
 
 /// <summary>A list an operator configures replaces its default; the binder alone adds it to the default</summary>
-public class OptionListsTests
+public partial class OptionListsTests
 {
     private static IConfiguration Config(params (string Key, string Value)[] values) => new ConfigurationBuilder()
         .AddInMemoryCollection(values.Select(x => new KeyValuePair<string, string?>(x.Key, x.Value))).Build();
@@ -59,6 +60,44 @@ public class OptionListsTests
         var grown = ListsThatGrow(static (section, target) => section.BindOptions(target));
         grown.Should().BeEmpty();
     }
+
+    /// <summary>Every options class of the server is bound with BindOptions: with BindConfiguration alone, a list in the
+    /// configuration is added to its default. A scan of the sources but the tests'</summary>
+    [Fact]
+    public void NoOptionsClass_IsBoundWithBindConfigurationAlone()
+    {
+        var src = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(src.FullName, "Pallasite.slnx"))) src = src.Parent!;
+        var sep = Path.DirectorySeparatorChar;
+
+        var atFault = src.EnumerateFiles("*.cs", SearchOption.AllDirectories)
+            .Select(f => (File: f, Path: Path.GetRelativePath(src.FullName, f.FullName)))
+            .Where(x => !$"{sep}{x.Path}".Contains($"{sep}bin{sep}", StringComparison.Ordinal) &&
+                        !$"{sep}{x.Path}".Contains($"{sep}obj{sep}", StringComparison.Ordinal) &&
+                        !x.Path.StartsWith($"Tests{sep}", StringComparison.Ordinal) && x.File.Name != "OptionsExtensions.cs")
+            .SelectMany(x => PlainBindings(File.ReadAllText(x.File.FullName)).Select(type => $"{type} in {x.Path}"))
+            .ToList();
+
+        atFault.Should().BeEmpty("bind it with BindOptions, so that a configured list replaces its default");
+    }
+
+    [Theory]
+    [InlineData("services.AddOptions<SomeOptions>(mode)\n    .BindConfiguration(\"Some\")\n    .ValidateOnStart();", "SomeOptions")]
+    [InlineData("builder.BindConfiguration(path);", "a class")]
+    [InlineData("services.AddOptions<A>().BindOptions(\"A\");\n/// <see cref=\"BindConfiguration\"/> (and not this)", null)]
+    public void TheScan_NamesTheClassBoundPlainly(string source, string? type) =>
+        PlainBindings(source).Should().Equal(type is null ? [] : new[] { type });
+
+    /// <summary>The options type of each BindConfiguration in <paramref name="source"/></summary>
+    private static IEnumerable<string> PlainBindings(string source) => PlainBinding()
+        .Matches(CommentLine().Replace(source, ""))
+        .Select(m => m.Groups["type"] is { Success: true } type ? type.Value : "a class");
+
+    [GeneratedRegex(@"(?:AddOptions<(?<type>[\w.]+)>[^;]*?)?\bBindConfiguration\s*\(")]
+    private static partial Regex PlainBinding();
+
+    [GeneratedRegex(@"^\s*//.*$", RegexOptions.Multiline)]
+    private static partial Regex CommentLine();
 
     /// <summary>What the binder alone does to each list with a default: the options that were wrong</summary>
     internal static List<string> ListsThatGrow(Action<IConfiguration, object> bind)
