@@ -52,6 +52,13 @@ joining). Online members are told and their windows are refreshed.
   own description of both packets).
 - The text limits of the dialogue buttons and lines (30 characters per button, no automatic line breaks).
 
+## Members
+
+A guild takes 32 members at level 1 and 2 more for each level: 50 at level 10, 70 at level 20 (the table of the English wiki's
+page Guilds, which agrees up to level 18). The number follows from the level and is kept in one place,
+`GuildConstants.MaxMembers`: the guild window, the invitation and the accepting of it all use it, and whatever adds to it later
+is added there. A guild with more members than its limit keeps them and takes nobody.
+
 ## Leaving and expelling (S2-07)
 
 Both go through one piece of code (`GuildMembership`), so they follow the same rules:
@@ -69,7 +76,10 @@ Both go through one piece of code (`GuildMembership`), so they follow the same r
 Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `guild.expel.*`, `guild.expelled`.
 
 **Pace.** A player's leave, expel and rank commands go `Game:Guild:MembershipCommandSeconds` (2) apart; one that comes sooner gets
-`guild.too-fast` and does nothing (each one reads and writes the database).
+`guild.too-fast` and does nothing (each one reads and writes the database). The donations of experience go
+`Game:Guild:DonationCommandSeconds` (1) apart in the same way, and a player's next one is read only after the last is done.
+A donation is not announced to the other game servers: members there see the new experience and level when they next enter the
+game or when another change of the guild is announced; the member limit is read from the database, so it is right everywhere at once.
 
 **Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
 and only the owner expels a leader. The text is `guild.expel.above`.

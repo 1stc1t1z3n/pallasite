@@ -93,7 +93,6 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     {
         var experience = Substitute.For<IGuildExperienceManager>();
         experience.GetNeededExperience(Arg.Any<byte>()).Returns(600_000u);
-        experience.GetMaxPlayers(Arg.Any<byte>()).Returns((ushort)32);
         experience.MaxLevel.Returns((byte)3);
         var services = new ServiceCollection()
             .AddSingleton<TimeProvider>(_time)
