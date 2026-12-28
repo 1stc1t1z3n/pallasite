@@ -16,7 +16,6 @@ public static class OriginalClientPackets
     {
         [0x01] = 50, // login
         [0x6F] = 66, // login3 (defined on the auth server only)
-        [0x71] = 13, // symbol crc (no sequence)
         [0x74] = 51, // login5 openid
         [0xCA] = 11, // passpod answer
         [0xFB] = 261, // key agreement (no sequence)

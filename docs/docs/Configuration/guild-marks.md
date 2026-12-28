@@ -30,3 +30,14 @@ A guild gets the lowest free mark number with its first mark and keeps it. The m
 The guild's owner uploads the mark from the client, once the guild is level 3
 (the game's German and English wiki pages on guilds). An empty picture takes the mark down. The client gets no answer: an upload that is not allowed does nothing.
 An account may upload 5 times a minute in each game process (our choice).
+
+## Emblem
+
+A guild with a plot may show a picture of its own on it (see [guild land](guild-land.md)). The guild's owner uploads it from the client, on the
+same connection as the mark, and other players' clients fetch it when they see the plot. An account's uploads of marks and emblems are counted
+together (5 a minute), and it may ask for 240 emblems a minute (our choices).
+
+The server keeps a JPEG of 64 by 128 pixels, baseline or progressive, of at most 32 KB (our choice). It checks how the file is put together and
+does not decode the picture. Comments and the data a program adds to the file (EXIF, colour profile) are left out of what is kept, and the
+client that sent it then fetches the server's copy. An upload that is not allowed does nothing. The picture is deleted with the guild and kept when the plot is lost; while the guild has
+no plot, nobody is given it.

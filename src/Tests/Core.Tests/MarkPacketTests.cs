@@ -52,6 +52,45 @@ public class MarkPacketTests
     }
 
     [Fact]
+    public async Task EmblemUpload_IsSizeGuildAndImage_AndHasALimitOfItsOwn()
+    {
+        var upload = new GuildSymbolUpload { Handle = 0x01020304, Data = [0xAA, 0xBB] };
+        var bytes = Wire(upload);
+        bytes.Should().Equal(0x70, 9, 0, 4, 3, 2, 1, 0xAA, 0xBB);
+
+        var large = new GuildSymbolUpload { Handle = 1, Data = new byte[GuildSymbolUpload.MaxImage] };
+        using var stream = new MarkStream(Wire(large)[1..]);
+        ((GuildSymbolUpload)await GuildSymbolUpload.DeserializeFromStreamAsync(stream)).Data.Should().HaveCount(32 * 1024);
+
+        // on any other connection: the read buffer's size, and one byte more is refused before the image is read
+        foreach (var (length, fits) in new[] { (4096, true), (4097, false) })
+        {
+            using var plain = new MemoryStream(Wire(new GuildSymbolUpload { Data = new byte[length] })[1..]);
+            var reading = FluentActions.Awaiting(async () => await GuildSymbolUpload.DeserializeFromStreamAsync(plain));
+            if (fits) await reading.Should().NotThrowAsync();
+            else await reading.Should().ThrowAsync<InvalidDataException>();
+        }
+
+        foreach (var size in new[] { 6, 7 + GuildSymbolUpload.MaxImage + 1 })
+        {
+            using var bad = new MarkStream([(byte)size, (byte)(size >> 8), 1, 0, 0, 0]);
+            await FluentActions.Awaiting(async () => await GuildSymbolUpload.DeserializeFromStreamAsync(bad)).Should()
+                .ThrowAsync<InvalidDataException>();
+        }
+    }
+
+    [Fact]
+    public void EmblemRequest_IsGuildCrcAndSize()
+    {
+        var request = new GuildSymbolRequest { GuildId = 0x01020304, Crc = 0x05060708, Length = 9 };
+        Wire(request).Should().Equal(0x71, 4, 3, 2, 1, 8, 7, 6, 5, 9, 0, 0, 0);
+    }
+
+    [Fact]
+    public void Emblem_IsSizeGuildAndImage() =>
+        Wire(new GuildSymbol { GuildId = 0x01020304, Data = [0xAA] }).Should().Equal(0x85, 8, 0, 4, 3, 2, 1, 0xAA);
+
+    [Fact]
     public void Index_IsSizeCountAndPairs()
     {
         var index = new MarkIndex { Count = 1, Data = [9, 0, 2, 0] };
@@ -72,6 +111,11 @@ public class MarkPacketTests
         var bytes = Wire(characters);
         bytes[0].Should().Be(0x20);
         bytes[^8..].Should().Equal(4, 3, 2, 1, 8, 7, 6, 5);
+    }
+
+    private sealed class MarkStream(byte[] bytes) : MemoryStream(bytes), Pallasite.Networking.ILargePacketStream
+    {
+        public bool MayReadLargePackets => true;
     }
 
     private static byte[] Wire(Pallasite.Networking.IPacketSerializable packet)

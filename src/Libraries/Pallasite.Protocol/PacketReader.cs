@@ -44,14 +44,19 @@ public class PacketReader : IPacketReader
         return false;
     }
 
-    public async IAsyncEnumerable<object> EnumerateAsync(Stream stream,
+    public IAsyncEnumerable<object> EnumerateAsync(Stream stream, CancellationToken token = default) => ReadAsync(stream, null, token);
+
+    public IAsyncEnumerable<object> EnumerateAsync(Stream stream, Func<bool> mayReadLargePackets, CancellationToken token = default) =>
+        ReadAsync(stream, mayReadLargePackets, token);
+
+    private async IAsyncEnumerable<object> ReadAsync(Stream stream, Func<bool>? mayReadLargePackets,
         [EnumeratorCancellation] CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         var buffer = ArrayPool<byte>.Shared.Rent(_bufferSize);
         try
         {
-            using var input = new ReadBuffer(stream, buffer); // disposing it leaves the connection open
+            using var input = new ReadBuffer(stream, buffer, mayReadLargePackets); // disposing it leaves the connection open
             while (true)
             {
                 // read header
@@ -213,8 +218,10 @@ public class PacketReader : IPacketReader
     /// What is read ahead of a connection: one read takes all that has arrived, up to the buffer, instead of one read
     /// per field. It never waits for more than it is asked for, and reads again only when the buffer has not got it.
     /// </summary>
-    private sealed class ReadBuffer(Stream inner, byte[] buffer) : Stream
+    private sealed class ReadBuffer(Stream inner, byte[] buffer, Func<bool>? mayReadLargePackets) : Stream, ILargePacketStream
     {
+        public bool MayReadLargePackets => mayReadLargePackets?.Invoke() == true;
+
         private int _start; // the bytes not taken yet are _start.._end
         private int _end;
 
