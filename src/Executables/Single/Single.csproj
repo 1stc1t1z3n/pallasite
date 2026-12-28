@@ -4,9 +4,6 @@
         <OutputType>Exe</OutputType>
         <AssemblyName>Pallasite.Single</AssemblyName>
         <RootNamespace>Pallasite.Single</RootNamespace>
-        <!-- A method with a loop is compiled optimized at its first call. Otherwise it starts unoptimized and stays so while the process
-             compiles new code, as after a start: a password check then took over 10 s and logins got no answer -->
-        <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
         <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles> <!-- Workaround: https://github.com/dotnet/sdk/issues/25294 -->
         <EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile> <!-- Workaround https://github.com/dotnet/sdk/issues/56656 -->
     </PropertyGroup>

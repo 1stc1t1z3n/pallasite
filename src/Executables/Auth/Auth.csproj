@@ -5,7 +5,8 @@
         <AssemblyName>Pallasite.Auth</AssemblyName>
         <RootNamespace>Pallasite.Auth</RootNamespace>
         <!-- A method with a loop is compiled optimized at its first call. Otherwise it starts unoptimized and stays so while the process
-             compiles new code, as after a start: a password check then took over 10 s and logins got no answer -->
+             compiles new code, as after a start: a password check then took over 10 s and logins got no answer.
+             Only here: the game loses its profile-guided loops with it, and the tick pays for that (not in Single) -->
         <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
     </PropertyGroup>
 

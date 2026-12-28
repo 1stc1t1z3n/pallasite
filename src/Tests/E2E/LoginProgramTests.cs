@@ -6,20 +6,25 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The programs that check passwords are built with no quick JIT for methods with loops. With it, the hash starts unoptimized and stays so
-/// while the process compiles new code, so just after a start a check takes many times longer and logins go unanswered
+/// The auth program, and these tests, are built with no quick JIT for methods with loops. With it, the hash starts unoptimized and stays so
+/// while the process compiles new code, so just after a start a check takes many times longer and logins go unanswered. Single, which
+/// checks passwords too, is not built so: its world tick would take up to a third more instructions
 /// </summary>
 public class LoginProgramTests
 {
     private const string Setting = "System.Runtime.TieredCompilation.QuickJitForLoops";
 
     [Fact]
-    public void TheSingleServer_AndTheseTests_HaveNoQuickJitForLoops()
+    public void TheseTests_HaveNoQuickJitForLoops() =>
+        (AppContext.GetData(Setting)?.ToString()).Should().Be("false", "the tests' servers would leave their first logins unanswered");
+
+    [Fact]
+    public void TheSingleServer_KeepsTheQuickJit_ForItsTick()
     {
         using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Pallasite.Single.runtimeconfig.json")));
-        config.RootElement.GetProperty("runtimeOptions").GetProperty("configProperties").TryGetProperty(Setting, out var value).Should().BeTrue();
-        value.GetBoolean().Should().BeFalse();
-        AppContext.GetData(Setting)?.ToString().Should().Be("false", "the tests' servers are as the programs");
+        var options = config.RootElement.GetProperty("runtimeOptions");
+        (options.TryGetProperty("configProperties", out var properties) && properties.TryGetProperty(Setting, out _))
+            .Should().BeFalse("with it the game loses the profile-guided code of its loops");
     }
 
     [Fact]
