@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -36,15 +36,19 @@ hostBuilder.Services.Configure<ServiceProviderOptions>(opts =>
     opts.ValidateScopes = true;
 });
 var host = hostBuilder.Build();
-await using (var scope = host.Services.CreateAsyncScope())
+return await ServerStartException.RunAsync(async () =>
 {
-    var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-    var logger = host.Services.GetRequiredService<ILogger<Program>>();
-    logger.LogInformation("Migrating database if necessary...");
-    await db.LogNamesTheMigrationRenamesAsync(logger);
-    await db.Database.MigrateAsync();
-    await db.LogAsync(logger);
-    await db.RevokeSeedOperatorOutsideDevelopmentAsync();
-}
+    ServerStartException.EnsurePortsFree(host.Services, HostingOptions.MODE_GAME); // before anything is written to the database
+    await using (var scope = host.Services.CreateAsyncScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var logger = host.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogInformation("Migrating database if necessary...");
+        await db.LogNamesTheMigrationRenamesAsync(logger);
+        await db.Database.MigrateAsync();
+        await db.LogAsync(logger);
+        await db.RevokeSeedOperatorOutsideDevelopmentAsync();
+    }
 
-return await FatalLoadException.RunAsync(host);
+    await host.RunAsync();
+});
