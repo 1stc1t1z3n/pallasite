@@ -221,6 +221,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         LetFalseOnesGo();
         StepPhases(ctx);
         GiveLifeBack(ctx);
+        MoveBosses(ctx);
         WatchPresence(ctx);
         if (Broken is not null || _lost) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
@@ -558,6 +559,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         _summoned.Clear();
         _first.Clear();
         _alive.Clear();
+        _bosses.Clear();
         _byVnum.Clear();
         _places.Clear();
         _gates.Clear();
@@ -721,13 +723,23 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     private void Track(MonsterEntity monster)
     {
         if (!_alive.Add(monster)) return;
-        if (Held is { } held && held.Until.Vnum == monster.Proto.Id) monster.AidedBy = this; // whatever put it: a line, a call, one standing up again
+        if (Held is { } held && held.Until.Vnum == monster.Proto.Id)
+        {
+            monster.AidedBy = this; // whatever put it: a line, a call, one standing up again
+            if (held.Boss is { } boss)
+            {
+                monster.Moves = new BossClock(boss);
+                _bosses.Add(monster);
+            }
+        }
+
         _life += monster.MaxHealth; // the real life: grown for the party, if it was
         _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
     }
 
     private void Untrack(MonsterEntity monster)
     {
+        if (monster.Moves is not null) _bosses.Remove(monster);
         if (!_byVnum.TryGetValue(monster.Proto.Id, out var n)) return;
         if (n <= 1) _byVnum.Remove(monster.Proto.Id);
         else _byVnum[monster.Proto.Id] = n - 1;

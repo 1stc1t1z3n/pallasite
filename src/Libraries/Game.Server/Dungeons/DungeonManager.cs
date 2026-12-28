@@ -40,7 +40,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item)
         .Concat(_all.Values.SelectMany(d => d.PhaseList.Select(p => p.GoOn?.Takes).Append(d.Entry.Takes)).Select(t => t?.Item ?? 0).Where(i => i != 0));
     private readonly List<DungeonRun> _running = [];
-    private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
+    private readonly Dictionary<Guid, ServerTimestamp> _mayMakeFrom = new(); // by account
     private readonly List<Waiting> _waiting = [];
     private readonly Dictionary<uint, ServerTimestamp> _refusedUntil = new();
     private readonly List<Owed> _owed = [];
@@ -378,6 +378,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (loaded is Pallasite.Game.World.World world && guardMap.SpawnPoints.Count > 0 && !guardMap.SpawnPoints.Any(s => PartyFinding.FinderCatalogue.Spawned(s, world.GetGroup, world.GetGroupCollection).Contains(dungeon.Entry.Npc)))
                 throw new FatalLoadException($"dungeons/{dungeon.Id}: the guard {dungeon.Entry.Npc} does not stand on {dungeon.GuardMap} (entry.map): no spawn point of that map puts it, so nobody can enter");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
+            foreach (var phase in dungeon.PhaseList)
+            {
+                if (phase.Boss is not { } boss || monsters?.GetMonster(phase.Until.Vnum) is not { } row) continue;
+                foreach (var warning in BossWarnings(boss, row)) logger.LogWarning("dungeons/{Dungeon}: {Warning}", dungeon.Id, warning);
+            }
+
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             CheckPrizeItems(dungeon);
             CheckRises(dungeon);
@@ -476,6 +482,18 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster at ({s.X}, {s.Y}), where there is no ground that can be walked");
                 }
             }
+        }
+    }
+
+    /// <summary>What a boss with moves may be and is likely a mistake</summary>
+    internal static IEnumerable<string> BossWarnings(PhaseBoss boss, MonsterData row)
+    {
+        if (!boss.PlainBlows && (row.ImmuneFlag & Entity.ImmuneStun) == 0)
+            yield return $"the boss {row.Id} hits only by moves and is not immune to stun: stunned again and again it never acts";
+        foreach (var move in boss.Moves ?? [])
+        {
+            if (move.Reach * 100 < PlayerEntity.MELEE_REACH)
+                yield return $"the move {move.Id} reaches less than the melee reach of the boss {row.Id}: who hits it from the edge of his own reach is not touched";
         }
     }
 
@@ -671,14 +689,26 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         var account = leader.Connection.AccountId ?? Guid.Empty;
         if (TooManyRuns(leader)) return false;
 
-        var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
-        if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
+        if (EntryWaitSeconds(account, now) is > 0 and var seconds)
         {
-            leader.SendText(Texts.Dungeons.TooSoon, (int)Math.Ceiling((every - clock.ElapsedBetween(last, now)).TotalSeconds));
+            leader.SendText(Texts.Dungeons.TooSoon, seconds);
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>The longest wait after an entry that made a copy and did not happen: short, so it can be tried again, but not free</summary>
+    private const int FailedEntryWaitSeconds = 10;
+
+    internal int EntryWaitSeconds(Guid account, ServerTimestamp now) =>
+        _mayMakeFrom.TryGetValue(account, out var from) ? Math.Max(0, (int)Math.Ceiling(clock.ElapsedBetween(now, from).TotalSeconds)) : 0;
+
+    /// <summary>The wait until this account makes its next copy: all of <c>EntryEverySeconds</c> after an entry that went</summary>
+    private void WaitAfterEntry(Guid account, ServerTimestamp now, bool went)
+    {
+        var every = options.Value.Dungeons.EntryEverySeconds;
+        _mayMakeFrom[account] = clock.Advance(now, TimeSpan.FromSeconds(went ? every : Math.Min(FailedEntryWaitSeconds, every)));
     }
 
     /// <summary>The live copies of an account and of an address, at the guard and at a stone: true, and the leader is told, when he has as many as he may</summary>
@@ -716,6 +746,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return false;
         }
 
+        WaitAfterEntry(account, now, went: false); // until it has gone
         copy.IdleLimit = TimeSpan.FromSeconds(options.Value.Dungeons.EmptySeconds);
         copy.Horses = !dungeon.NoHorses; // before the places: a rider who takes one stays in the saddle
         var entry = Corner(copy, dungeon.Entry.X, dungeon.Entry.Y);
@@ -737,7 +768,6 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             made.Add(member);
         }
 
-        _lastMade[account] = now;
         var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds),
             options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null)
         {
@@ -782,6 +812,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             }
         }
 
+        WaitAfterEntry(account, now, went: true); // only an entry that went begins the leader's full wait
         _ = TakeAtEntryAsync(leader, dungeon, copy, made); // everything is taken before it first waits, in this tick
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
@@ -795,6 +826,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         var (takes, wait) = (dungeon.Entry.Takes, dungeon.Entry.Wait);
         if ((takes is null && wait is null) || !made.Exists(m => m.WarpTo is not null)) return;
+        var account = leader.Connection.AccountId ?? Guid.Empty; // read now: the session may be gone when the write ends
         using var unit = leader.BeginWriteUnit();
         foreach (var member in made)
         {
@@ -822,6 +854,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written, or may not have been: the copy closes", dungeon.Id, copy.Number);
             (copy.Rules as DungeonRun)?.Went.Clear(); // the run that never was begins no wait
             copy.Closing = true;
+            WaitAfterEntry(account, clock.Now, went: false);
         }
     }
 
@@ -1279,7 +1312,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             }
         }
 
-        if (_lastMade.Count > 256) PruneLastMade(ctx);
+        if (_mayMakeFrom.Count > 256) PruneLastMade(ctx);
         if (_refusedUntil.Count > 256) PruneRefused(ctx);
     }
 
@@ -1291,7 +1324,6 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
     private void PruneLastMade(TickContext ctx)
     {
-        var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
-        foreach (var account in _lastMade.Where(a => ctx.ElapsedSince(a.Value) >= every).Select(a => a.Key).ToList()) _lastMade.Remove(account);
+        foreach (var account in _mayMakeFrom.Where(a => ctx.ElapsedSince(a.Value) >= TimeSpan.Zero).Select(a => a.Key).ToList()) _mayMakeFrom.Remove(account);
     }
 }

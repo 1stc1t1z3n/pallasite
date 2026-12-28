@@ -12,7 +12,7 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
     IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null,
-    IReadOnlyList<PhaseBossAid>? BossAids = null)
+    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null)
 {
     public const int MaxTrueOnePlaces = 12;
 
@@ -106,7 +106,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             }
         }
 
-        return WhyAids() ?? WhyKeys();
+        if (Boss is not null && Until.Kind != PhaseEnd.EndKind.Vnum) return "boss is for a phase that ends by {\"killed\":vnum}";
+        return Boss?.Why() ?? WhyAids() ?? WhyKeys();
     }
 
     private string? WhyAids()
@@ -138,9 +139,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             return "smiths.drawnFrom is 1 to 10, each an npc and what he takes: weapon, armor or jewel";
         if (Smiths is { TriesEach: < 1 or > 10 } or { ChancePlus: < 0 or > 100 }) return "smiths.triesEach is 1 to 10 and chancePlus 0 to 100";
         if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
-        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null
+        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null && Boss is null
             ? null
-            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys or bossAids";
+            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys, bossAids or boss";
     }
 
     private string? WhyKeys()
