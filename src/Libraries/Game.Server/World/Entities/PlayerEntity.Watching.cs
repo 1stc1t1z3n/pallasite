@@ -91,7 +91,7 @@ public partial class PlayerEntity
         }
 
         Services.GetService<Friends.FriendsManager>()?.SetUnseen(this, on);
-        Services.GetService<Marriages.MarriageService>()?.OnlinePartnerOf(this)?.RefreshLovers();
+        RefreshLoversOfThePair();
         this.SendText(on ? Texts.Gm.WatchingOn : Texts.Gm.WatchingOff);
         return on ? "watching started" : "watching ended";
     }

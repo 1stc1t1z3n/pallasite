@@ -178,7 +178,7 @@ internal sealed partial class MarriageService(ILogger<MarriageService> logger, I
     /// distance at which a party shares experience
     /// </summary>
     private bool Beside(PlayerEntity player, PlayerEntity? partner) =>
-        partner is { LeftTheGame: false, Map: { } map } && ReferenceEquals(map, player.Map) &&
+        partner is { LeftTheGame: false, Invisible: false, Map: { } map } && !player.Invisible && ReferenceEquals(map, player.Map) && // who watches is apart, as the heart says
         (!Options.LoveSideBySide || MathUtils.DistanceApprox(partner.PositionX - player.PositionX, partner.PositionY - player.PositionY) < PartyExperience.Range);
 
     /// <summary>The love points of the player now; 0 when he has no pair</summary>
