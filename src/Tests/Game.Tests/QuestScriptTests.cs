@@ -1131,7 +1131,7 @@ public sealed class QuestScriptTests
     public void TheExamplesOfThePageForWriters_AreRightAndInForm()
     {
         var all = Documented();
-        all.Should().HaveCount(6);
+        all.Should().HaveCount(7);
         foreach (var (name, script) in all)
         {
             Compile(script, name).Faults.Should().BeEmpty(name);
@@ -1263,6 +1263,32 @@ public sealed class QuestScriptTests
         faults.Should().BeEmpty();
         quest!.Script!.Steps.Should().HaveCount(2).And.OnlyContain(s => s.PathChosen != null);
         Compile(ScriptTools.Format(script)!).Faults.Should().BeEmpty();
+    }
+
+    // ---- a quest that begins with an item
+
+    private static string Letter => Documented().First(d => d.Name == "old_letter.quest").Script;
+
+    [Theory]
+    [InlineData("    on use letter_of_old\n", "    from boss\n    on use letter_of_old\n", "only one of them")]
+    [InlineData("    on use letter_of_old\n", "    by itself\n    on use letter_of_old\n", "only one of them")]
+    [InlineData("    on use letter_of_old\n", "    on use letter_of_old\n    on use letter_of_old\n", "'on use' is there twice. Several items stand in one line")]
+    [InlineData("    on use letter_of_old\n", "    on use letter_of_old, letter_of_old\n", "'letter_of_old' is there twice.")]
+    [InlineData("    on use letter_of_old\n", "    on use rock\n", "there is no item called 'rock' in this quest.")]
+    [InlineData("    repeats\n", "    repeats\n    on accept {\n        go hunt\n    }\n", "'on accept' has no place in it.")]
+    [InlineData("    offer {\n        tell \"A carta pede a morte de 10 lobos. Aceitas?\" | \"The letter asks for the death of 10 wolves. Do you accept?\"\n    }\n", "    refuse \"Não.\" | \"No.\"\n", "nothing is asked: take 'accept'")]
+    public void AStartOnUse_SaysWhatIsWrong(string old, string wrong, string why)
+    {
+        Letter.Should().Contain(old);
+        Compile(Letter.Replace(old, wrong, StringComparison.Ordinal).Replace("\nitem", "\nnpc boss = 20355\nitem", StringComparison.Ordinal), "old_letter.quest").Faults.Should().Contain(f => f.Contains(why, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AStartOnUse_IsToldAndKeepsItsStep()
+    {
+        var script = Compile(Letter, "old_letter.quest").Quest!.Script!;
+        script.BeginsByUse.Should().BeTrue();
+        ScriptTools.Describe(script, pt: false, new GameMarkNames(null, null)).Should().Contain("Who: begins with the use of letter_of_old (50307), which is used up, level 5").And.Contain("hunt: kill 10 wolf (102)");
     }
 
     // ---- the use of an item

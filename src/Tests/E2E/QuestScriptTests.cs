@@ -4,6 +4,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Party;
@@ -1123,6 +1124,68 @@ public sealed class QuestScriptTests
         Npcs = [Newcomer.Captain, Newcomer.Guard],
         Copies = [Wolf],
     };
+
+    /// <summary>The letter goes with the first step and he has one hunt of it, also over a new login; a second is refused and kept, and begins the next round after the prize</summary>
+    [Fact]
+    public async Task AnItemThatBeginsAQuest_IsUsedUpOnce_AndTheNextOneWaitsAsync()
+    {
+        const string Id = "old_letter";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = HuntServer((Id, Example(Id).Replace("50307", $"{TestServer.QuestClaw}", StringComparison.Ordinal)));
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 4);
+        var characterId = s.Player.Player.Id;
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw);
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw);
+        int Letters() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => i.Count);
+        Task<int> LettersAsync() => server.ReadAsync(Letters);
+        // the step is there while the write is on its way, and the letter goes when it is confirmed (ItemDropPersistenceTests.OnUse holds that write)
+        Task LettersLeftAsync(int count) => server.WaitOnTheTickAsync(() => !s.Player.RewardPending && Letters() == count, $"{count} letters are left", ct);
+        async Task UseAsync()
+        {
+            await server.WaitOnTheTickAsync(() => !s.Player.RewardPending && s.Player.CurrentQuest is null, "nothing of the last answer is left", ct);
+            var slot = await server.ReadAsync(() => s.Player.Inventory.Items.First(i => i.ItemId == TestServer.QuestClaw).Position);
+            await s.Bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)slot }, ct);
+        }
+
+        await UseAsync();
+        (await s.ReadAsync()).Text.Should().Contain("Ainda não entendes");
+        await s.Bot.ContinueQuestAsync(ct);
+        (await LettersAsync()).Should().Be(2, "under the level he keeps it");
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, 5));
+
+        await UseAsync();
+        (await s.ReadAsync()).Text.Should().Contain("10 lobos");
+        (await LettersAsync()).Should().Be(2, "he has not accepted");
+        var first = await server.ReadAsync(() => s.Player.Inventory.Items.First(i => i.ItemId == TestServer.QuestClaw).Position);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)first }, ct); // again at once: held or gone, it does nothing
+        await s.WaitAsync(Id, "hunt");
+        await LettersLeftAsync(1);
+        (await SavedAsync(server, characterId, Id))?.State.Should().Be("hunt", "the step is written with the letter that went");
+
+        await UseAsync();
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("Já tens esta missão", StringComparison.Ordinal), Timeout, ct);
+        (await LettersAsync()).Should().Be(1, "it is refused and kept");
+
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Guioes") is null), "he is out", ct);
+        s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        (s.Of(Id).State.Name, await LettersAsync()).Should().Be(("hunt", 1));
+
+        var gold = await server.ReadAsync(() => s.Player.Player.Gold);
+        await s.KillAsync(Wolf, 10);
+        await s.WaitAsync(Id, "");
+        (await server.ReadAsync(() => s.Player.Player.Gold)).Should().Be(gold + 1000);
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("Cumpriste o que a carta pedia", StringComparison.Ordinal), Timeout, ct);
+
+        await UseAsync();
+        await s.ReadAsync();
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "hunt");
+        await LettersLeftAsync(0);
+    }
 
     /// <summary>He goes up a level and the line is there; the choice stays over a new login; the levels he passes meanwhile come one after the other</summary>
     [Fact]

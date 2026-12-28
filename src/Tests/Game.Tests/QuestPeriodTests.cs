@@ -126,7 +126,7 @@ public sealed class QuestPeriodTests : IDisposable
             expect [yang] +110
             talk guard
             expect You helped me already.
-            """.Replace("[saved] candle", "[saved] paid_candle", StringComparison.Ordinal));
+            """.Swap("[saved] candle", "[saved] paid_candle"));
         told.Split("\n[yang] +110").Should().HaveCount(3);
     }
 
@@ -188,7 +188,7 @@ public sealed class QuestPeriodTests : IDisposable
     [InlineData(0, "[step] gather")]
     [InlineData(1, "This is no longer available to you.")]
     public async Task AQuestionOfOnAccept_IsNotPastTheDoorAsync(int more, string shows) =>
-        await PlayAsync(Feast.Replace("""
+        await PlayAsync(Feast.Swap("""
             guard: "Trazes-me cera?" | "Will you bring me wax?"
                 }
             """, """
@@ -205,7 +205,7 @@ public sealed class QuestPeriodTests : IDisposable
                     }
                     go start
                 }
-            """, StringComparison.Ordinal), $"""
+            """), $"""
             wait 59 days
             wait 86398 seconds
             talk guard
@@ -284,7 +284,7 @@ public sealed class QuestPeriodTests : IDisposable
     [Fact]
     public async Task AKillCountsByTheMomentItHappenedAsync()
     {
-        var script = Feast.Replace("goal lumps: bring 2 wax to guard \"Cera\" | \"Wax\"", "goal wolves: kill 2 wolf \"Lobos\" | \"Wolves\"", StringComparison.Ordinal);
+        var script = Feast.Swap("goal lumps: bring 2 wax to guard \"Cera\" | \"Wax\"", "goal wolves: kill 2 wolf \"Lobos\" | \"Wolves\"");
         using var play = (await QuestPlay.StartAsync(Write("feast_wax.quest", script), new QuestPlayOptions(), 0, _ => { }, TestContext.Current.CancellationToken))!;
         play.Talk("guard");
         play.Answer(0);
@@ -359,7 +359,7 @@ public sealed class QuestPeriodTests : IDisposable
 
     [Fact]
     public async Task ADailyQuest_IsOfEachDayOfTheFeastAsync() =>
-        await PlayAsync(Feast.Replace(Mode, "daily \"Amanhã.\" | \"Tomorrow.\"", StringComparison.Ordinal), $"""
+        await PlayAsync(Feast.Swap(Mode, "daily \"Amanhã.\" | \"Tomorrow.\""), $"""
             talk guard
             0
             {ToThePrize}
@@ -380,8 +380,8 @@ public sealed class QuestPeriodTests : IDisposable
     [Fact]
     public async Task OneThatComesByItself_ComesWithThePeriodAsync()
     {
-        var script = Feast.Replace("from guard\n", "by itself\n", StringComparison.Ordinal)
-            .Replace(" otherwise \"Só na festa.\" | \"Only at the feast.\"", "", StringComparison.Ordinal).Replace(Mode, "each time", StringComparison.Ordinal).Replace("guard: \"Trazes-me", "tell \"Trazes-me", StringComparison.Ordinal);
+        var script = Feast.Swap("from guard\n", "by itself\n")
+            .Swap(" otherwise \"Só na festa.\" | \"Only at the feast.\"", "").Swap(Mode, "each time").Swap("guard: \"Trazes-me", "tell \"Trazes-me");
         using var play = (await QuestPlay.StartAsync(Write("feast_wax.quest", script), new QuestPlayOptions(), 0, _ => { }, TestContext.Current.CancellationToken))!;
         play.Waiting.Should().Be("The Lanterns");
         play.Season("feast", "over");
@@ -430,15 +430,14 @@ public sealed class QuestPeriodTests : IDisposable
     [InlineData("{left:feast}", "{left:feast|dias}", "takes no words")]
     public void AFaultIsSaid(string old, string wrong, string why)
     {
-        Feast.Should().Contain(old);
-        Read(Feast.Replace(old, wrong, StringComparison.Ordinal), out _).Faults.Where(f => f.Severity == ContentFault.Error).Should().Contain(f => f.Message.Contains(why, StringComparison.Ordinal));
+        Read(Feast.Swap(old, wrong), out _).Faults.Where(f => f.Severity == ContentFault.Error).Should().Contain(f => f.Message.Contains(why, StringComparison.Ordinal));
     }
 
     [Fact]
     public void WhoCouldStayInItForGood_IsAWarning()
     {
         Read(Feast, out _).Faults.Should().BeEmpty();
-        Read(Feast.Replace(" and 3 days after", "", StringComparison.Ordinal), out _).Faults.Should().ContainSingle().Which.Should().Match<ContentFault>(f => f.Severity == ContentFault.Warning && f.Message.Contains("only during a period"));
+        Read(Feast.Swap(" and 3 days after", ""), out _).Faults.Should().ContainSingle().Which.Should().Match<ContentFault>(f => f.Severity == ContentFault.Warning && f.Message.Contains("only during a period"));
     }
 
     private sealed class Items(params ItemData[] all) : IItemManager
@@ -475,14 +474,13 @@ public sealed class QuestPeriodTests : IDisposable
     {
         get
         {
-            var script = Feast.Replace("    drop wax from wolf 100% up to 2 during feast\n", "", StringComparison.Ordinal);
-            script.Should().NotContain("drop wax");
+            var script = Feast.Swap("    drop wax from wolf 100% up to 2 during feast\n", "");
             return script;
         }
     }
 
     /// <summary>It only changes thing for thing</summary>
-    private static string Exchange => WithoutItsDrop.Replace("pay candle {\n            yang 10\n        }\n", "", StringComparison.Ordinal).Replace("yang 100\n", "take 1 wax\n", StringComparison.Ordinal).Replace(Mode, "repeats", StringComparison.Ordinal);
+    private static string Exchange => WithoutItsDrop.Swap("pay candle {\n            yang 10\n        }\n", "").Swap("yang 100\n", "take 1 wax\n").Swap(Mode, "repeats");
 
     /// <summary>What an ordinary drop, a chest or a shop hands out can be gathered before the feast: a warning. What only the period drops cannot</summary>
     [Fact]
@@ -523,8 +521,8 @@ public sealed class QuestPeriodTests : IDisposable
         Errors(bought).Should().ContainSingle().Which.Should().Contain("is not bound (its flags lack DROP, SELL, GIVE, MYSHOP, SAFEBOX)").And.EndWith("table.");
         foreach (var way in new[] { EAntiFlags.GIVE, EAntiFlags.DROP, EAntiFlags.SELL, EAntiFlags.SAFEBOX, EAntiFlags.MYSHOP })
             Errors(bought, anti: Bound & ~(uint)way).Should().ContainSingle("every way out is closed, as for what a quest drops").Which.Should().Contain($"lack {way})");
-        Errors(bought.Replace(Mode, "once", StringComparison.Ordinal)).Should().ContainSingle("he may begin again at the next one");
-        Errors(bought.Replace(Mode, "once", StringComparison.Ordinal).Replace(" and 3 days after", "", StringComparison.Ordinal)).Should().BeEmpty("it is done once, for good");
+        Errors(bought.Swap(Mode, "once")).Should().ContainSingle("he may begin again at the next one");
+        Errors(bought.Swap(Mode, "once").Swap(" and 3 days after", "")).Should().BeEmpty("it is done once, for good");
         Errors(Exchange).Should().BeEmpty("it changes thing for thing, as the exchanges of the classic feasts");
     }
 
@@ -537,18 +535,18 @@ public sealed class QuestPeriodTests : IDisposable
     [InlineData("2027-10-25 06:00", 5_001, false)]
     public void ARound_IsHeldToTheLimitsOfADay_OrToItsPartOfOne(string end, int yang, bool fits)
     {
-        var script = Feast.Replace("yang 100\n", $"yang {yang - 10}\n", StringComparison.Ordinal);
+        var script = Feast.Swap("yang 100\n", $"yang {yang - 10}\n");
         var errors = Errors(script, Periods(end: end)).ToArray();
         errors.Should().HaveCount(fits ? 0 : 1);
         if (fits) return;
         errors[0].Should().Contain($"gives {yang} yang").And.Contain("MaxYangDaily is 20000");
-        Errors(script.Replace(Mode, "daily \"Amanhã.\" | \"Tomorrow.\"", StringComparison.Ordinal), Periods(end: end)).Any().Should().Be(yang > 20_000, "never looser than a daily one");
+        Errors(script.Swap(Mode, "daily \"Amanhã.\" | \"Tomorrow.\""), Periods(end: end)).Any().Should().Be(yang > 20_000, "never looser than a daily one");
     }
 
     [Fact]
     public void TheExperienceOfARound_ShrinksToo()
     {
-        var script = Feast.Replace("yang 100\n", "experience 3% of missing\n", StringComparison.Ordinal);
+        var script = Feast.Swap("yang 100\n", "experience 3% of missing\n");
         Errors(script, Periods()).Should().BeEmpty();
         Errors(script, Periods(end: "2027-10-25 06:00")).Should().ContainSingle().Which.Should().Contain("MaxExperiencePercentDaily is 10, and for a period of 6 h its part of a day is 2.");
     }
@@ -558,7 +556,7 @@ public sealed class QuestPeriodTests : IDisposable
     public async Task TheCheckReadsThePeriodsOfTheSettingsAsync()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "quests")).FullName;
-        await File.WriteAllTextAsync(Path.Combine(folder, "feast_wax.quest"), Feast.Replace("100% up", "50% up", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "feast_wax.quest"), Feast.Swap("100% up", "50% up"), TestContext.Current.CancellationToken);
 
         (await CheckAsync(null)).Code.Should().Be(0);
         (await CheckAsync("""{ "Game": { "Periods": { "Dates": { "halloween": { "Start": "2027-10-25 00:00", "End": "2027-11-02 00:00" } } } } }""")).Code.Should().Be(0);
@@ -581,5 +579,17 @@ public sealed class QuestPeriodTests : IDisposable
         await using var output = new StringWriter();
         await QuestCheck.RunAsync([ScriptTools.DescribeOption, Write("feast_wax.quest", Feast), "--language", "en", "--texts"], output, TestContext.Current.CancellationToken);
         output.ToString().Should().Contain("during 'halloween' and 72 h after, once in each").And.Contain("Only at the feast.").And.Contain("each time: You helped me already.").And.Contain("during 'halloween'\n".TrimEnd());
+    }
+}
+
+file static class ScriptEdits
+{
+    /// <summary>A replacement in a script that must find what it replaces, whatever the ends of the lines of this file are in the checkout</summary>
+    public static string Swap(this string script, string old, string wanted)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(wanted);
+        (script, old, wanted) = (script.ReplaceLineEndings("\n"), old.ReplaceLineEndings("\n"), wanted.ReplaceLineEndings("\n"));
+        return script.Contains(old, StringComparison.Ordinal) ? script.Replace(old, wanted, StringComparison.Ordinal) : throw new ArgumentException($"not in the script: {old}", nameof(old));
     }
 }

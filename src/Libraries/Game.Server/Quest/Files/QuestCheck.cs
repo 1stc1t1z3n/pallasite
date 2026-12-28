@@ -53,7 +53,7 @@ public static class QuestCheck
         var config = ValueOf(args, "--config");
         var shipped = ValueOf(args, "--shipped");
         var early = new ContentReport();
-        var (monsters, items, ordinary, alchemist) = data is null ? (null, null, null, null) : await LoadDataAsync(data, early, token);
+        var (monsters, items, ordinary, made, alchemist) = data is null ? (null, null, null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
         var (options, periods) = OptionsOf(config, early);
         if (periods is not null && ordinary is not null) ordinary = ordinary.Union(periods.Drops.Select(d => d.Item)).ToHashSet();
@@ -64,7 +64,7 @@ public static class QuestCheck
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods);
+            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods, made);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -121,7 +121,7 @@ public static class QuestCheck
         return (options, null);
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinition.IsQuest(f.Name)))
@@ -133,7 +133,7 @@ public static class QuestCheck
 
         var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist, periods);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist, periods, made: made);
         if (maps is not null)
         {
             foreach (var d in definitions)
@@ -143,6 +143,7 @@ public static class QuestCheck
 
         LastingBonuses(definitions, limits, report);
         UseClashes(definitions, report);
+        GivenAgain(definitions, report);
         DropClashes(definitions, report);
         FolderFaults(definitions, report);
         if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
@@ -235,7 +236,7 @@ public static class QuestCheck
         return (await File.ReadAllLinesAsync(list, token)).Select(l => l.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)).Where(l => l.Length > 0).Select(l => l[0]).ToHashSet(StringComparer.Ordinal);
     }
 
-    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?, Alchemist.AlchemistFile?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
+    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?, IReadOnlySet<uint>?, Alchemist.AlchemistFile?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
     {
         try
         {
@@ -244,13 +245,13 @@ public static class QuestCheck
             await monsters.LoadAsync(token);
             var items = new ItemManager(NullLogger<ItemManager>.Instance, provider, Options.Create(new GameOptions()));
             await items.LoadAsync(token);
-            var (ordinary, alchemist) = await OrdinaryItems.LoadAsync(provider, items, token);
-            return (monsters, items, ordinary, alchemist);
+            var (ordinary, made, alchemist) = await OrdinaryItems.LoadAsync(provider, items, token);
+            return (monsters, items, ordinary, made, alchemist);
         }
         catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException or FatalLoadException)
         {
             report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
-            return (null, null, null, null);
+            return (null, null, null, null, null);
         }
     }
 
@@ -262,6 +263,18 @@ public static class QuestCheck
             foreach (var use in d.Script.Uses)
                 if (!owner.TryAdd(use.Item, d.Id)) report.Error(d.Source, d.PlaceOf($"/takes/{use.Item}"), ContentCodes.BadValue, $"'{d.Id}' and '{owner[use.Item]}' both have an 'on use' for item {use.Item}. Only one quest can say what it does.");
     }
+
+    /// <summary>An item that begins a quest with 'repeats' is what each prize costs, so no quest that can be done again gives one: it would pay itself for ever</summary>
+    internal static void GivenAgain(IReadOnlyCollection<QuestDefinition> definitions, ContentReport report)
+    {
+        foreach (var d in definitions.Where(d => d.Script.Repeats && d.Script.BeginsByUse))
+            foreach (var use in d.Script.Uses)
+                if (definitions.FirstOrDefault(o => (o.Script.Repeats || o.Script.Rounds) && o.Script.Pays.Any(p => p.Reward.Items.Any(i => i.Item == use.Item))) is { } giver)
+                    report.Error(giver.Source, giver.PlaceOf("/pays/0"), BookSourceCode, $"'{giver.Id}' can be done again and gives item {use.Item}, which begins '{d.Id}', a quest that 'repeats': a prize without an end. Only a quest that is done once may give it.");
+    }
+
+    /// <summary>The item that begins a quest with 'repeats' can be had without an end</summary>
+    internal const string BookSourceCode = "endless_start";
 
     /// <summary>An item is bound to its owner for every quest, or for none: two drops of it say the same</summary>
     internal static void DropClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
