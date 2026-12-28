@@ -83,11 +83,11 @@ dragged onto an object** when `everyKills` is `[1, 1]` and the phase ends by tha
 ```
 
 `takes` has the shape of `entry.takes` (P13), always from each. When the group goes up, by the click or by the clock of the rest, the server checks and takes it from each member in that tick, in one
-write for each. **Who has none leaves** by the exit, with a line; who has it goes up. If nobody has it, the copy closes.
+write for all. **Who has none leaves** by the exit, with a line; who has it goes up. If nobody has it, the copy closes.
 
 - The Shrunken Head: the Portuguese page says it is handed in, the English one that all must carry it. We take it (our reading).
-- A member who is away at that moment loses his place (our choice): else a lost connection would be a way up without the thing.
-- A refused write: as P13.
+- A member who is away at that moment loses his place (our choice), and a line tells him when he is next in the game.
+- A write that is refused, or whose outcome is unknown, closes the copy, as at the entry (P13).
 - Nearly there: `goOn.minLevel` asks a level of one; `entry.takes` takes a thing at the door.
 - **Test:** three bots, one without: two go up with one thing less, one is outside; a relog gives nothing back; two clicks in one tick take once.
 

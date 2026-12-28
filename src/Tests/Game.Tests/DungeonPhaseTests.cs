@@ -141,6 +141,7 @@ public sealed partial class DungeonPhaseTests : IDisposable
                      """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 77 } } ] """,
                      """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "kills": [5, 2] } } ] """,
                      """ "deaths": 99 """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "restSeconds": 60, "goOn": { "npc": 50, "x": 1, "y": 1, "takes": { "item": 1, "from": "leader" } } }, { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": "all" } } ] """,
                      """ "experiencePercent": 0 """,
                      """ "rises": { "42": 43, "43": 44 } """,
                      """ "rises": { "dog": 43 } """,

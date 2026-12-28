@@ -28,6 +28,22 @@ public partial class World
     /// <summary>The places on a copy, in a list that is the caller's</summary>
     internal List<Place> PlacesOn(Map copy) => [.. _places.Values.Where(p => p.Map == copy)];
 
+    // ponytail: in memory, so a restart forgets the line (it closed every copy too); a saved flag if it must outlive one
+    private readonly HashSet<uint> _placeLost = [];
+
+    /// <summary>A character whose place was ended while he was away reads it now, or when he is next in the game</summary>
+    internal void TellPlaceLost(uint characterId)
+    {
+        if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false, SpawnedOn: not null } player) player.SendText(Texts.Dungeons.PlaceLost);
+        else _placeLost.Add(characterId);
+    }
+
+    /// <summary>At the entry in the game</summary>
+    internal void TellKeptLines(PlayerEntity player)
+    {
+        if (_placeLost.Remove(player.Player.Id)) player.SendText(Texts.Dungeons.PlaceLost);
+    }
+
     /// <summary>
     /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
     /// says (the row has the exit). Runs on the tick, which owns the position.

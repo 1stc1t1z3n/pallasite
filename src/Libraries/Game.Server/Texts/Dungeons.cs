@@ -152,6 +152,15 @@ public static partial class Texts
         public static readonly Text RestNeedsLevel = new("dungeon.rest-needs-level",
             "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");
 
+        public static readonly Text RestWithoutIt = new("dungeon.rest-without-it",
+            "Não tens o que é preciso para seguir: saíste da dungeon.", "You do not have what is asked to go on: you are out of the dungeon.");
+
+        public static readonly Text RestNobodyHasIt = new("dungeon.rest-nobody-has-it",
+            "Ninguém tem o que é preciso para seguir. A dungeon fecha.", "Nobody has what is asked to go on. The dungeon closes.");
+
+        public static readonly Text PlaceLost = new("dungeon.place-lost",
+            "O grupo seguiu enquanto estavas fora: perdeste o teu lugar na dungeon.", "The group went on while you were away: your place in the dungeon is gone.");
+
         public static readonly Text RestNobody = new("dungeon.rest-nobody",
             "Não há ninguém de nível {0} para seguir. A dungeon fecha.", "Nobody of level {0} is here to go on. The dungeon closes.");
 

@@ -504,4 +504,116 @@ public sealed class DungeonBossTests
         await two.B.SendAsync(new ItemGive { TargetVid = obelisk.Vid, Window = key.Window, Position = (ushort)key.Position, Count = 1 }, ct);
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Now == DungeonRun.Stage.Won), "the phase over", ct);
     }
+
+    private const uint Tortoise = 21_112;
+
+    private static string Shell(int count) => $$"""
+        {
+          "id": "boss_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 2, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [
+            { "at": { "x": 800, "y": 800 }, "restSeconds": 600,
+              "goOn": { "npc": {{Tortoise}}, "x": 803, "y": 800, "takes": { "item": {{TestServer.RefineMaterial}}, "count": {{count}} } } },
+            { "at": { "x": 830, "y": 800 }, "spawn": [ { "monster": 101, "x": 840, "y": 800 } ], "until": { "killed": "all" } }
+          ]
+        }
+        """;
+
+    private static TestServer ShellServer(WriteFailures? failures = null) => new()
+    {
+        Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = Shell(2) },
+        Npcs = [Tortoise],
+        ReplaceServices = s =>
+        {
+            if (failures is not null) s.AddSingleton<IInterceptor>(failures);
+        },
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+    };
+
+    /// <summary>
+    /// M4: the thing is taken from each who goes up, once however many say yes. Who has none is put out, who is away loses his place and reads why
+    /// when he is back, and keeps what he had
+    /// </summary>
+    [Fact]
+    public async Task GoingOnTakesAThingFromEach_AndWhoHasNoneOrIsAwayStaysBehindAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = ShellServer();
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "casco1", "casco2", ct);
+        var (c, _) = await server.EnterGameAsync("casco3", "Casco3", ct);
+        await using var _c = c;
+        var (d, _) = await server.EnterGameAsync("casco4", "Casco4", ct);
+        await using var _d = d;
+        foreach (var (bot, name) in new[] { (c, "Casco3"), (d, "Casco4") })
+        {
+            var more = (PlayerEntity)server.Player(name);
+            await two.A.SendAsync(new PartyInviteRequest { Vid = more.Vid }, ct);
+            await bot.WaitForAsync<PartyInvite>(p => p.LeaderVid == two.Leader.Vid, Timeout, ct);
+            await bot.SendAsync(new PartyInviteAnswer { LeaderVid = two.Leader.Vid, Accept = 1 }, ct);
+            await two.A.WaitForAsync<PartyLink>(p => p.Pid == more.Player.Id, Timeout, ct);
+        }
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("casco1", two.A, "Casco1", ct), server.FollowWarpAsync("casco2", two.B, "Casco2", ct),
+            server.FollowWarpAsync("casco3", c, "Casco3", ct), server.FollowWarpAsync("casco4", d, "Casco4", ct));
+        var (a, b, none, away) = ((PlayerEntity)server.Player("Casco1"), (PlayerEntity)server.Player("Casco2"), (PlayerEntity)server.Player("Casco3"),
+            (PlayerEntity)server.Player("Casco4"));
+        var (copy, run) = await server.RunOfAsync(a);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.GoOnNpc is not null), "the rest", ct);
+        foreach (var (player, count) in new[] { (a, 3), (b, 2), (away, 3) }) await server.GiveItemAsync(player, TestServer.RefineMaterial, i => i.Count = (byte)count);
+        await WaitForRowsAsync(server, away, 3, ct);
+        await d.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("casco4", ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            run.SaidGoOn(a);
+            run.SaidGoOn(b);
+        });
+
+        await WaitForRowsAsync(server, a, 1, ct);
+        await WaitForRowsAsync(server, b, 0, ct);
+        await c.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Dungeons.RestWithoutIt.Format(Language.Pt), Timeout, ct);
+        await server.FollowWarpAsync("casco3", c, "Casco3", ct);
+        (await server.ReadAsync(() => (((PlayerEntity)server.Player("Casco3")).CopyPlace, run.Phase, a.SpendableOf(TestServer.RefineMaterial))))
+            .Should().Be((null, 1, 1));
+
+        var (again, _) = await server.EnterGameAsync("casco4", "Casco4", ct);
+        await using var _again = again;
+        await again.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Dungeons.PlaceLost.Format(Language.Pt), Timeout, ct);
+        var back = (PlayerEntity)server.Player("Casco4");
+        (await server.ReadAsync(() => (back.CopyPlace, ((Map)back.SpawnedOn!).IsCopy, back.SpendableOf(TestServer.RefineMaterial)))).Should().Be((null, false, 3));
+    }
+
+    /// <summary>The database refuses the write of what going on took: the sessions end, the things are still theirs and the copy closes</summary>
+    [Fact]
+    public async Task ARefusedWriteOfGoingOn_EndsTheRunAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var failures = new WriteFailures();
+        await using var server = ShellServer(failures);
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "casco8", "casco9", ct);
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("casco8", two.A, "Casco8", ct), server.FollowWarpAsync("casco9", two.B, "Casco9", ct));
+        var (a, b) = ((PlayerEntity)server.Player("Casco8"), (PlayerEntity)server.Player("Casco9"));
+        var (copy, run) = await server.RunOfAsync(a);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.GoOnNpc is not null), "the rest", ct);
+        await server.GiveItemAsync(a, TestServer.RefineMaterial, i => i.Count = 6);
+        await server.GiveItemAsync(b, TestServer.RefineMaterial, i => i.Count = 6);
+        await WaitForRowsAsync(server, a, 6, ct);
+        await WaitForRowsAsync(server, b, 6, ct);
+
+        failures.On("UPDATE", "Items");
+        await server.OnTheTickAsync(() => run.SaidGoOn(a));
+        var queue = server.Services.GetRequiredService<WriteBehindQueue>();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(queue.DeadLettered > 0), "the write given up", TimeSpan.FromSeconds(60), ct);
+        failures.Stop();
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => copy.Closing), "the copy closes", ct);
+        (await InTheDatabaseAsync(server, a.Player.Id, TestServer.RefineMaterial, ct)).Should().Be(6);
+        (await InTheDatabaseAsync(server, b.Player.Id, TestServer.RefineMaterial, ct)).Should().Be(6);
+    }
 }
