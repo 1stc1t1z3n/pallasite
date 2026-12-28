@@ -105,7 +105,7 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         {
             var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(
                 () => valid = BCrypt.Net.BCrypt.Verify(password, hash ?? PasswordHasher.NobodysHash) && accountId is not null, // always hashes, found or not
-                ipKey, () => call.Token.IsCancellationRequested);
+                ipKey, () => call.Token.IsCancellationRequested, site: true);
             if (turn != PasswordTurn.Done) return "busy";
         }
         catch (Exception e) when (e is ArgumentException or BCrypt.Net.SaltParseException)

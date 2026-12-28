@@ -183,9 +183,6 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         // Generate authentication token
         var authToken = CoreRandom.GenerateUInt32();
 
-        // a token that reaches the game after its time is a slow login, not a guess: this says which were really given
-        await _cacheManager.Server.SetAsync($"token-given:{authToken}", account.Username, ExpiresIn.TenMinutes);
-
         // Store the auth token and relate the account to it, each with its TTL in one command: no core wipes these
         // at start any more, so a crash between a SET and its EXPIRE left the account in ALREADY forever and the
         // token reusable
@@ -205,6 +202,9 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             });
             return;
         }
+
+        // a token that reaches the game after its time is a slow login, not a guess: this says which were really given
+        await _cacheManager.Server.SetAsync($"token-given:{authToken}", account.Username, ExpiresIn.TenMinutes);
 
         // Send the auth token to the client and let it connect to our game server
         ctx.Connection.Send(new LoginSuccess { Key = authToken, Result = 1 });

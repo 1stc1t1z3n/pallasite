@@ -125,7 +125,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     {
         var hash = "";
         var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(() => hash = BCrypt.Net.BCrypt.HashPassword(password, PasswordHasher.Cost),
-            address is null ? null : LoginFailures.IpKey(address), () => call.Token.IsCancellationRequested);
+            address is null ? null : LoginFailures.IpKey(address), () => call.Token.IsCancellationRequested, site: true);
         return turn == PasswordTurn.Done ? hash : null;
     }
 

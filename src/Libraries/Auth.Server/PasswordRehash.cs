@@ -24,7 +24,7 @@ public sealed class PasswordRehash(PasswordChecks checks, IServiceScopeFactory s
         try
         {
             var anew = "";
-            if (await checks.RunAsync(() => anew = BCrypt.Net.BCrypt.HashPassword(password, PasswordHasher.Cost)) != PasswordTurn.Done) return;
+            if (await checks.RunAsync(() => anew = BCrypt.Net.BCrypt.HashPassword(password, PasswordHasher.Cost), site: true) != PasswordTurn.Done) return;
             await using var scope = scopes.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.Where(a => a.Id == accountId && a.Password == hash)
                 .ExecuteUpdateAsync(s => s.SetProperty(a => a.Password, anew));

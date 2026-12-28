@@ -17,12 +17,12 @@ public sealed class PasswordChecksTests : IDisposable
     private PasswordChecks Checks(int atOnce, int places, int perAddress = 0) =>
         _checks = new PasswordChecks(atOnce, perAddress, TimeSpan.FromSeconds((double)places / atOnce), 1);
 
-    private Task<PasswordTurn> SlowAsync(PasswordChecks checks, string? address = null, Func<bool>? gone = null) =>
+    private Task<PasswordTurn> SlowAsync(PasswordChecks checks, string? address = null, Func<bool>? gone = null, bool site = false) =>
         checks.RunAsync(() =>
         {
             _started.Release();
             _go.Wait(Soon, Ct);
-        }, address, gone);
+        }, address, gone, site);
 
     private async Task StartedAsync(int count)
     {
@@ -87,6 +87,7 @@ public sealed class PasswordChecksTests : IDisposable
         (await SlowAsync(checks).WaitAsync(Soon, Ct)).Should().Be(PasswordTurn.Full);
 
         Volatile.Write(ref left, true);
+        await Task.Delay(300, Ct); // who left is looked for now and then, not at every request
         var next = SlowAsync(checks);
 
         (await leaver.WaitAsync(Soon, Ct)).Should().Be(PasswordTurn.Gone);
@@ -123,6 +124,56 @@ public sealed class PasswordChecksTests : IDisposable
         waiting.Should().NotContain(x => x.IsCompleted, "both got a place");
         _go.Set();
         (await Task.WhenAll(waiting).WaitAsync(Soon, Ct)).Should().AllBeEquivalentTo(PasswordTurn.Done);
+    }
+
+    /// <summary>A hash of a low cost is checked in no time: the queue is not sized by it</summary>
+    [Fact]
+    public async Task QuickChecks_DoNotLetTheQueueGrowPastItsFloorAsync()
+    {
+        var checks = _checks = new PasswordChecks(1, 0, TimeSpan.FromSeconds(1), 0.5);
+        for (var i = 0; i < 16; i++) await checks.RunAsync(() => { }).WaitAsync(Soon, Ct);
+        _ = SlowAsync(checks);
+        await StartedAsync(1);
+
+        var waiting = Enumerable.Range(0, 21).Select(_ => SlowAsync(checks)).ToList();
+
+        waiting.Take(20).Should().NotContain(x => x.IsCompleted, "a check counts as 50 ms at least: 20 in a second");
+        (await waiting[20].WaitAsync(Soon, Ct)).Should().Be(PasswordTurn.Full);
+        _go.Set();
+        await Task.WhenAll(waiting).WaitAsync(Soon, Ct);
+    }
+
+    [Fact]
+    public async Task TheSiteHoldsNoMoreThanAThirdOfTheQueue_AndTheRestIsForTheGameAsync()
+    {
+        var checks = Checks(atOnce: 1, places: 6);
+        _ = SlowAsync(checks);
+        await StartedAsync(1);
+        var site = Enumerable.Range(0, 3).Select(_ => SlowAsync(checks, site: true)).ToList();
+
+        site.Select(x => x.IsCompleted).Should().Equal(false, false, true);
+        (await site[2].WaitAsync(Soon, Ct)).Should().Be(PasswordTurn.Full);
+        var game = Enumerable.Range(0, 5).Select(_ => SlowAsync(checks)).ToList();
+        game.Select(x => x.IsCompleted).Should().Equal(false, false, false, false, true);
+        _go.Set();
+        await Task.WhenAll(game).WaitAsync(Soon, Ct);
+    }
+
+    /// <summary>Looking for who left walks the queue under its lock: not once for each one that finds it full</summary>
+    [Fact]
+    public async Task WithTheQueueFull_WhoLeftIsLookedForNowAndThenAsync()
+    {
+        var checks = Checks(atOnce: 1, places: 1);
+        _ = SlowAsync(checks);
+        await StartedAsync(1);
+        var looks = 0;
+        _ = SlowAsync(checks, gone: () => Interlocked.Increment(ref looks) < 0);
+
+        var refused = Enumerable.Range(0, 10).Select(_ => SlowAsync(checks)).ToList();
+
+        refused.Should().OnlyContain(x => x.IsCompleted);
+        looks.Should().Be(1);
+        _go.Set();
     }
 
     [Fact]

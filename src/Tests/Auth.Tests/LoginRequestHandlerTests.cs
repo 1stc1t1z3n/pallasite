@@ -365,6 +365,24 @@ public sealed class LoginRequestHandlerTests : IDisposable
         }
     }
 
+    /// <summary>What says a token was given (a late one is then no failed login) goes only with a token that reaches the client</summary>
+    [Fact]
+    public async Task WhenTheAccountIsTakenMeanwhile_NoTokenCountsAsGivenAsync()
+    {
+        var reads = 0;
+        var connection = Connection(Victim);
+        connection.RemoteIpAddress.Returns(call =>
+        {
+            // the second read is the token being made: another login takes the account then
+            if (++reads == 2) _ = _shared.SetAsync(AccountTokenKey, 99u).AsTask(); // in memory: done at once
+            return Victim;
+        });
+
+        (await LoginAsync(connection)).Should().Be("ALREADY");
+
+        (await _server.KeysAsync("token-given:*")).Should().BeEmpty();
+    }
+
     private static IAuthConnection Connection(IPAddress ip)
     {
         var connection = Substitute.For<IAuthConnection>();
