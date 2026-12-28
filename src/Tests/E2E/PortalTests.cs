@@ -1,13 +1,19 @@
 using System.Collections.Immutable;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.Core.Packets;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -115,6 +121,43 @@ public sealed class PortalTests
         await bot.SyncAsync(ct);
         ((PlayerEntity)server.Player("Marks1")).SpawnedOn!.Name.Should().Be(Other);
         bot.PacketLog.Skip(before).Should().NotContain(e => e.Packet is NpcPositionList);
+    }
+
+    /// <summary>He stands on a map that is not open, and so is the start of his kingdom: the entry is refused, and nothing of the map goes before it</summary>
+    [Fact]
+    public async Task WhoMayNotEnterTheMap_GetsNoMarks_AndTheStaffGetsThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Dictionary<string, string>
+        {
+            [$"maps/{TestServer.MapName}/npc.txt"] = $"m\t702\t700\t0\t0\t0\t1\t1s\t100\t1\t{Smith}\n",
+        });
+        var (first, character) = await server.EnterGameAsync("marks3", "Marks3", ct);
+        await first.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("marks3", ct);
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Maps.Closed = [TestServer.MapName]);
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.PermissionUsers.Add(new PermUser { GroupId = PermGroup.OperatorGroup, PlayerId = character.Id });
+            await db.SaveChangesAsync(ct);
+        }
+
+        var (staff, _) = await server.EnterGameAsync("marks3", "Marks3", ct);
+        staff.PacketLog.Should().ContainSingle(e => e.Packet is NpcPositionList);
+        await staff.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("marks3", ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().PermissionUsers.Where(x => x.PlayerId == character.Id).ExecuteDeleteAsync(ct);
+        }
+
+        await using var refused = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "marks3", TestServer.Password, cancellationToken: ct);
+        await refused.CreateOrSelectCharacterAsync("Marks3", EPlayerClassGendered.SURA_MALE, ct);
+        await refused.EnterGameAsync(ct); // the game phase comes after the marks, so they would be in the log by now
+
+        refused.PacketLog.Should().NotContain(e => e.Packet is NpcPositionList);
+        await server.WaitOnTheTickAsync(() => server.World.GetPlayer("Marks3") is null, "nobody let in", ct);
     }
 
     /// <summary>S2-133: the map has marks, its copy at the same place has none</summary>
