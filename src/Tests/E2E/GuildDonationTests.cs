@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Packets;
+using Pallasite.HeadlessClient;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.API.Packets.Guild;
@@ -151,6 +153,58 @@ public sealed class GuildDonationTests
         }
 
         return (guild.Id, GuildRowAsync, StoredAsync);
+    }
+
+    [Fact]
+    public async Task Donation_TooSoonAfterAnother_IsRefusedAndChargesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            GameSettings = o => o.Guild.DonationCommandSeconds = 600,
+            ReplaceServices = services =>
+            {
+                services.RemoveAll<IGuildExperienceManager>();
+                services.AddSingleton<IGuildExperienceManager, SmallTable>();
+            }
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("doa4", "Doador4", ct);
+        await using var _ = bot;
+        var (_, guild, _) = await GuildOfAsync(server, "Doador4", "Depressa", 1, 0, 250, ct);
+
+        await bot.SendAsync(new GuildExperienceInvestPacket { Amount = 100 }, ct);
+        await bot.SendAsync(new GuildExperienceInvestPacket { Amount = 100 }, ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Guild.TooFast.Format(Language.Pt),
+            HeadlessClient.DefaultTimeout, ct);
+        (await guild()).Experience.Should().Be(100);
+        server.Player("Doador4").Player.Experience.Should().Be(150);
+    }
+
+    [Fact]
+    public async Task Donation_ThatGoesUpTwoLevels_GivesBothPointsAndFillsTheSpiritAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            DataFiles = new Dictionary<string, string> { ["exp_guild.csv"] = "100\n100\n500\n" }
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("doa5", "Doador5", ct);
+        await using var _ = bot;
+        var (id, guild, _) = await GuildOfAsync(server, "Doador5", "Salto", 1, 0, 250, ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == id)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.Spirit, 5), ct);
+        }
+
+        await bot.SendAsync(new GuildExperienceInvestPacket { Amount = 200 }, ct);
+
+        var skills = await bot.WaitForAsync<GuildSkillList>(p => p.Points == 2, HeadlessClient.DefaultTimeout, ct);
+        skills.Spirit.Should().Be(skills.SpiritMax).And.Be(GuildSkills.Wire(GuildSkills.MaxSpirit(3)));
+        (await guild()).Should().Be(((byte)3, 0u));
     }
 
     [Fact]

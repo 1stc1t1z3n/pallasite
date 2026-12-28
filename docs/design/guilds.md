@@ -76,7 +76,8 @@ Both go through one piece of code (`GuildMembership`), so they follow the same r
 Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `guild.expel.*`, `guild.expelled`.
 
 **Pace.** A player's leave, expel and rank commands go `Game:Guild:MembershipCommandSeconds` (2) apart; one that comes sooner gets
-`guild.too-fast` and does nothing (each one reads and writes the database).
+`guild.too-fast` and does nothing (each one reads and writes the database). The donations of experience go
+`Game:Guild:DonationCommandSeconds` (1) apart in the same way, and a player's next one is read only after the last is done.
 
 **Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
 and only the owner expels a leader. The text is `guild.expel.above`.

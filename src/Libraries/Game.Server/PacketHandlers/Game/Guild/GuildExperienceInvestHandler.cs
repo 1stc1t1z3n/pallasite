@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Entities;
@@ -15,10 +16,13 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
     private readonly IGuildManager _guildManager;
     private readonly IGuildExperienceManager _experienceManager;
     private readonly ILogger<GuildExperienceInvestHandler> _logger;
+    private readonly GuildOptions _options;
 
     public GuildExperienceInvestHandler(IGuildManager guildManager, IGuildExperienceManager experienceManager,
-        ILogger<GuildExperienceInvestHandler> logger)
+        ILogger<GuildExperienceInvestHandler> logger, IOptions<GameOptions> options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options.Value.Guild;
         _logger = logger;
         _guildManager = guildManager;
         _experienceManager = experienceManager;
@@ -38,8 +42,6 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             return;
         }
 
-        if (!await player.IsStillMemberAsync(_guildManager, token)) return;
-
         var amount = ctx.Packet.Amount / 100 * 100; // round to 100s
         if (amount == 0) return;
         if (player.Player.Experience < amount)
@@ -48,6 +50,18 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             return;
         }
 
+        // what follows reads and writes the database, so it has a pace. One donation at a time for each player is given by
+        // the connection, which reads the next packet only after this one is done
+        var now = player.UtcNow;
+        if (now < player.GuildDonationUntil)
+        {
+            player.SendText(Texts.Guild.TooFast);
+            return;
+        }
+
+        player.GuildDonationUntil = now.AddSeconds(_options.DonationCommandSeconds);
+        if (!await player.IsStillMemberAsync(_guildManager, token)) return;
+
         var guild = await _guildManager.GetGuildByIdAsync(guildId, token);
         if (guild is null)
         {
@@ -55,6 +69,7 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             return;
         }
 
+        var levelBefore = guild.Level;
         // only what fits up to the maximum level is charged
         amount = Math.Min(amount, GuildManager.Absorb(_experienceManager, guild.Level, guild.Experience, amount).Used);
         if (amount == 0)
@@ -116,6 +131,7 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
         foreach (var p in map.World.GetGuildMembers(guildId))
         {
             p.Connection.SendGuildInfo(guild);
+            if (guild.Level != levelBefore) p.Connection.SendGuildSkillList(guild); // the new points and the full spirit
         }
     }
 }
