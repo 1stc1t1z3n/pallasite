@@ -228,25 +228,42 @@ jobs:
           cd ..
           .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single/data/quests/shipped"
           .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/game/data/quests/shipped"
-      - name: The image of the game server starts
+      - name: The images of the game and auth servers start
         run: |
-          docker build --quiet --tag game --file src/Executables/Game/Dockerfile .
+          # both at once: each publishes its server inside the build, one after the other would double the wait
+          docker build --quiet --tag game --file src/Executables/Game/Dockerfile . & game=$!
+          docker build --quiet --tag auth --file src/Executables/Auth/Dockerfile src & auth=$!
+          wait "$game"
+          wait "$auth"
           # the quests that ship with the server are where it reads them (data/quests/shipped of the working folder, /app)
           docker create --name layout game
           docker cp layout:/app/data/quests/shipped "$RUNNER_TEMP/image-shipped"
           .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/image-shipped"
           docker network create --internal check
           docker run --detach --network check --name cache valkey/valkey:9.1.1-alpine3.24
-          docker run --detach --network check --name game --env Cache__Host=cache --env Database__Provider=sqlite \
-            --env 'Database__ConnectionString=Data Source=/tmp/game.db' --env "Auth__Credential=$(openssl rand -hex 24)" game
-          for _ in $(seq 60); do
-            if docker logs game 2>&1 | grep -q 'Start listening for connections'; then exit 0; fi
-            if [ "$(docker inspect --format '{{.State.Running}}' game)" != true ]; then break; fi
-            sleep 1
+          credential=$(openssl rand -hex 24)
+          for name in auth game; do
+            docker run --detach --network check --name "$name" --env Cache__Host=cache --env Database__Provider=sqlite \
+              --env "Database__ConnectionString=Data Source=/tmp/$name.db" --env "Auth__Credential=$credential" "$name"
           done
-          docker logs game
-          echo '::error::The image of the game server does not start'
-          exit 1
+          listens() { docker logs "$1" 2>&1 | grep -q 'Start listening for connections'; }
+          runs() { [ "$(docker inspect --format '{{.State.Running}}' "$1")" = true ]; }
+          for name in auth game; do
+            for _ in $(seq 60); do
+              if listens "$name" || ! runs "$name"; then break; fi
+              sleep 1
+            done
+          done
+          sleep 5 # one that listens and then ends at once is red too
+          status=0
+          for name in auth game; do
+            if ! listens "$name" || ! runs "$name"; then
+              docker logs "$name"
+              echo "::error::The image of the $name server does not start"
+              status=1
+            fi
+          done
+          exit $status
 
   publish_single:
     needs:
