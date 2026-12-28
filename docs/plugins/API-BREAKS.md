@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## A movement reason of its own for the mark of the scroll of return
+
+`MoveReason` gains `ReturnScrollMarked` (54): the line written when a scroll of return takes or loses its mark, which was `UpgradeSuccess` (6). Lines written before keep 6. A plugin that switches over every `MoveReason`, or that counts upgrades by 6, takes the new value into account and is recompiled.
+
 ## No question about the mark of a general
 
 `IGuildManager.IsLeaderAsync` is gone: the mark of a general gives no right by itself. A plugin that asked it asks who owns the guild (`GuildData.OwnerId`) or what the member's rank may do (`HasPermissionAsync`).

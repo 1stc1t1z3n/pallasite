@@ -173,7 +173,7 @@ public sealed partial class WriteBehindQueue
                 {
                     Line(af.PlayerId, af.PlayerId, af.Count, bf.ItemId); // changed into another: stays with its owner
                 }
-                else if (reason == MoveReason.UpgradeSuccess)
+                else if (reason is MoveReason.UpgradeSuccess or MoveReason.ReturnScrollMarked)
                 {
                     Line(af.PlayerId, af.PlayerId, af.Count); // improved (sockets, bonuses): stays with its owner
                 }
