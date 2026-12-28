@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using System.Net;
+﻿using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -184,7 +183,7 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
     {
         var id = Guid.Parse((string)call.Http.Request.RouteValues["id"]!);
         var body = await ManagementJson.ReadAsync<StaffPersonalDataRequest>(call.Http);
-        if (Clean(body?.Staff, 64) is not { } staff || Clean(body?.Reason, 200) is not { } reason) return Results.BadRequest();
+        if (LogText.Clean(body?.Staff, 64) is not { } staff || LogText.Clean(body?.Reason, 200) is not { } reason) return Results.BadRequest();
         var log = call.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pallasite.Auth.Management");
         // the backoffice reads a few an hour: with the credential in other hands, this is what keeps it from listing them all
         var today = await CountWindow.CountAsync(call.Services.GetRequiredService<ICacheManager>().Shared, "staff-personal-data", TimeSpan.FromDays(1),
@@ -201,14 +200,6 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         if (email is null) return ManagementJson.NotFound("account-not-found");
         log.LogInformation("The personal data of account {AccountId} was read with the credential Read by {Staff}: {Reason}", id, staff, reason);
         return Results.Json(new StaffPersonalData(email), ManagementJson.Strict);
-    }
-
-    /// <summary>A text that goes to the log: one line, no control or direction characters, cut to its size; null when nothing is left</summary>
-    private static string? Clean(string? text, int max)
-    {
-        var clean = string.Concat((text ?? "").Where(c => char.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format or
-            UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))).Trim();
-        return clean.Length == 0 ? null : clean.Length <= max ? clean : clean[..max];
     }
 
     private static async Task<IResult> SanctionsOfAsync(ManagementCall call)

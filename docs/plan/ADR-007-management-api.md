@@ -140,12 +140,18 @@ What the movement log (docs/design/item-history.md) and the guild's money moves 
 | `GET /items/{id}/movements` | of one item | (item, id) |
 | `GET /guilds/{id}/money-moves` | money into and out of one guild's funds, `{id, atUtc, playerId, amount}` | (guild, date) |
 
-- `staff` and `reason` are required (64 and 200 characters): the server writes a line in its log each time, with them and what was read.
+- `staff` and `reason` are required (64 and 200 characters, with at least one letter or digit): the server writes a line in its log for each
+  read, with them, the route's id, the period, `before-id` and `max`, and a warning when the read fails or is refused. The category
+  `Pallasite.Game.Management` must stay at Information, or those lines are not written.
+- Ceilings, for the whole staff together: `Management:HistoryReads:AtOnce` (2) reads at one time, so the database connections the game writes
+  with are not taken (the next waits 2 s and then gets 429), and `Management:HistoryReads:PerHour` (600); past it, 429.
 - `max` (1 to 200, 100 by default) and `before-id` (the last `id` of the page before): there is no offset. A period is `from` (included) and
   `to` (not included), in UTC, always inside one of the above: the log has no index by date alone, and no route reads it whole.
 - A line has ids, numbers, the name of the reason and instants; no character name, address, email or key. The totals of pooled items and yang are
   not an item's or a character's: the empty item id and the numbers of the storage and the market answer an empty list.
-- A `before-id` that no longer exists (the retention) answers an empty list.
+- `before-id` is the last `id` of the page before, of the same route. One that is somebody else's line only moves the date: the answer is
+  still of what was asked. One that no longer exists (the retention) answers an empty list.
+- Among guild moves of one instant the order is the database's own order of ids.
 
 Query plans in SQLite over tables of a million lines (2,000 players, pages of 200): every read is a search of the index above, without a sort
 and under 1 ms; only the guild's moves sort the last term (the id, among moves of one instant). Not measured on MySQL or PostgreSQL.

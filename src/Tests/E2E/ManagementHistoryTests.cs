@@ -62,7 +62,29 @@ public sealed partial class ManagementApiTests
         Ids(await RowsAsync(read, $"/accounts/{account}/item-movements?{Ask}", ct)).Should().Contain(line.GetProperty("id").GetInt64());
         (await RowsAsync(read, $"/items/{Guid.Empty}/movements?{Ask}", ct)).Should().BeEmpty("the totals of everybody are not an item");
         (await RowsAsync(read, $"/characters/{WriteBehindQueue.StorageOwner}/item-movements?{Ask}", ct)).Should().BeEmpty("the storage is not a character");
-        server.Logs.Should().Contain(l => l.Contains("item movements of account", StringComparison.Ordinal) && l.Contains("by Ana: theft report", StringComparison.Ordinal));
+        server.Logs.Should().Contain(l => l.Contains("item movements of account", StringComparison.Ordinal) && l.Contains("max 100)", StringComparison.Ordinal) &&
+                                          l.Contains("by Ana: theft report", StringComparison.Ordinal));
+        foreach (var nothing in new[] { "%E3%85%A4%E3%85%A4", "%E2%80%8B", "..." }) // Hangul fillers, a zero width space, only dots
+            (await read.GetAsync($"/management/v1/items/{given.Id}/movements?staff=Ana&reason={nothing}", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest, nothing);
+    }
+
+    [Fact]
+    public async Task HistoryReads_HaveACeilingAtOneTime_AndOneAnHourAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, port) = await StartAsync(extra: new() { ["Management:HistoryReads:AtOnce"] = "1", ["Management:HistoryReads:PerHour"] = "2" });
+        await using var _ = server;
+        using var read = Client(port, Read);
+        var url = $"/management/v1/guilds/1/money-moves?{Ask}";
+        var slots = server.Services.GetServices<Pallasite.Management.IManagementModule>().OfType<Pallasite.Game.GameManagementModule>().Single().HistorySlots;
+
+        await slots.WaitAsync(ct); // a read that is still running
+        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "the one place is taken");
+        slots.Release();
+        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await read.GetAsync(url, ct)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "two an hour here");
+        server.Logs.Should().Contain(l => l.Contains("history reads of an hour", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -105,7 +127,11 @@ public sealed partial class ManagementApiTests
 
         (await AllAsync($"/characters/{me}/item-movements", 2)).Should().Equal("1005", "1002", "1004", "1003", "1001");
         (await AllAsync($"/characters/{me}/yang-movements", 2)).Should().Equal("2005", "2004", "2003", "2002", "2001");
-        (await AllAsync("/guilds/77/money-moves", 2)).Should().BeEquivalentTo(guildMoves.Select(m => m.Id.ToString())).And.OnlyHaveUniqueItems().And.HaveCount(5);
+        var guild = await AllAsync("/guilds/77/money-moves", 2);
+        guild.Should().BeEquivalentTo(guildMoves.Select(m => m.Id.ToString())).And.OnlyHaveUniqueItems().And.HaveCount(5);
+        guild.Select(id => guildMoves.Single(m => m.Id.ToString() == id).At).Should().BeInDescendingOrder("newest first");
+        // a cursor that is somebody else's line gives only the asked character's lines
+        Ids(await RowsAsync(read, $"/characters/{other}/item-movements?{Ask}&before-id=1005", ct)).Should().Equal(1004, 1003);
         var period = $"from={Uri.EscapeDataString(day.AddDays(1).ToString("O"))}&to={Uri.EscapeDataString(day.AddDays(3).ToString("O"))}";
         Ids(await RowsAsync(read, $"/characters/{me}/item-movements?{Ask}&{period}", ct)).Should().Equal(1002, 1004, 1003);
         Ids(await RowsAsync(read, $"/characters/{me}/item-movements?{Ask}&before-id=999999", ct)).Should().BeEmpty("a line that is not there has nothing older");
