@@ -4,6 +4,8 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PacketHandlers.Game;
+using Pallasite.API.Core.Models;
 using Pallasite.Tests;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -60,9 +62,9 @@ public class KingdomLanguageTests
     [Fact]
     public void TheCodesOfALinkStay_AndItsVisibleTextDoesNot()
     {
-        const string link = "|cffffc700|Hitem:13:0:0:0|h[Espada]|h|r";
+        const string link = "|cffffc700|Hitem:13:0:0:0:0|h[Espada]|h|r";
         var read = Read(link);
-        read.Should().StartWith("|cffffc700|Hitem:13:0:0:0|h[").And.EndWith("]|h|r").And.NotContain("Espada");
+        read.Should().StartWith("|cffffc700|Hitem:13:0:0:0:0|h[").And.EndWith("]|h|r").And.NotContain("Espada");
     }
 
     [Theory] // nothing that only looks like a code carries clear letters past the table
@@ -71,6 +73,52 @@ public class KingdomLanguageTests
     [InlineData("|csegredo!!")]
     [InlineData("| segredo")]
     public void AFalseCode_IsReadAsText(string text) => Read(text).Should().NotContain("segredo");
+
+    [Theory] // only an item's link, in its shape: five numbers in hex, then pairs of a bonus and its value, seven pairs at the most
+    [InlineData("item:13:0:0:0:0", true)]
+    [InlineData("item:4e2a:1:28d5:0:0:1:2bc:35:-5", true)]
+    [InlineData("item:1:0:0:0:0:1:1:2:2:3:3:4:4:5:5:6:6:7:7", true)]
+    [InlineData("segredo:13:0:0:0:0", false)]
+    [InlineData("item:13:0:0:0", false)]
+    [InlineData("item:13:0:0:0:0:1", false)]
+    [InlineData("item:13:0:0:0:0:1:1:2:2:3:3:4:4:5:5:6:6:7:7:8:8", false)]
+    [InlineData("item:13:0:0:0:123456789", false)]
+    [InlineData("item:13:0:0:0:g", false)]
+    [InlineData("item:13:0:-1:0:0", false)]
+    public void OnlyAnItemsLink_KeepsItsData(string data, bool kept)
+    {
+        var line = $"|H{data}|h";
+        Read(line).StartsWith(line[..^2], StringComparison.Ordinal).Should().Be(kept);
+    }
+
+    [Theory] // letters that are not from a to z, of another alphabet or with a mark not listed, change too
+    [InlineData("\u03B1\u03B2\u03B3\u03B4\u0393")]
+    [InlineData("\u043F\u0440\u0438\u0432\u0435\u0442")]
+    [InlineData("\u0159\u015F\u0103\u0142\u017C")]
+    [InlineData("\u00AA\u00BA\u00B5")]
+    public void EveryLetterChanges_OneForOne(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var read = Read(text);
+        read.Should().HaveLength(text.Length);
+        read.All(char.IsAsciiLetter).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(50, 50)]
+    [InlineData(101, 100)]
+    [InlineData(int.MaxValue, 100)]
+    [InlineData(-5, 0)]
+    public void ALanguageBooksChance_IsAPercent(int value, int chance) =>
+        ItemUseHandler.BookChance(ESkill.LANGUAGE_JINNO, new ItemData { Values = [128, value, 0, 0, 0, 0] }).Should().Be(chance);
+
+    [Fact] // eight hex digits can spell words: a colour code stays only before the link it colours
+    public void AColourCode_StaysOnlyBeforeALink()
+    {
+        Read("|cfacebead ola").Should().NotContain("facebead");
+        Read("|cfacebead|r|cfacebead|Hsegredo:1|h").Should().NotContain("facebead").And.NotContain("segredo");
+        Read("|cfff1e6c0|Hitem:10:0:0:0:0|h[a]|h|r").Should().StartWith("|cfff1e6c0|Hitem:10:0:0:0:0|h[");
+    }
 
     [Fact] // CLAUDE.md rule 5: the rule costs a line nothing while nobody of another kingdom is near
     public void ALineAmongItsOwnKingdom_AllocatesItsPacketAndNoMore()

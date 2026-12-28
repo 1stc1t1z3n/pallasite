@@ -1,4 +1,4 @@
-using Pallasite.API;
+﻿using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Skills;
 
@@ -29,67 +29,86 @@ internal static class KingdomLanguage
 
     /// <summary>
     /// <paramref name="line"/> from <paramref name="from"/> on, as read with <paramref name="share"/> percent of its letters known. Only letters
-    /// change, one character for one, the capital kept; an accented letter is its base letter for the table. The codes of colours and links stay
+    /// change, one character for one, the capital kept; an accented letter is its base letter for the table, and every other letter one the table
+    /// has too. An item's link and the colour before it stay
     /// </summary>
     public static string Scramble(string line, int from, EEmpire kingdom, int share)
     {
         ArgumentNullException.ThrowIfNull(line);
         if (share >= 100 || kingdom is < EEmpire.SHINSOO or > EEmpire.JINNO) return line;
 
-        var table = Tables[(int)kingdom - (int)EEmpire.SHINSOO];
-        var chars = line.ToCharArray();
-        var letter = 0;
-        for (var i = from; i < chars.Length; i++)
+        return string.Create(line.Length, (Line: line, From: from, Table: Tables[(int)kingdom - (int)EEmpire.SHINSOO], Share: share), static (chars, s) =>
         {
-            var c = chars[i];
-            if (c == '|')
+            s.Line.CopyTo(chars);
+            var letter = 0;
+            for (var i = s.From; i < chars.Length; i++)
             {
-                i += CodeLength(line.AsSpan(i)) - 1;
-                continue;
+                var c = chars[i];
+                if (c == '|')
+                {
+                    i += CodeLength(s.Line.AsSpan(i)) - 1;
+                    continue;
+                }
+
+                var plain = PlainLetter(c);
+                // 37 and 100 share no factor: of every 100 letters in a row exactly <share> are known, spread over the line
+                if (plain == '\0' || letter++ * 37 % 100 < s.Share) continue;
+                var read = s.Table[plain - 'a'];
+                chars[i] = char.IsUpper(c) ? char.ToUpperInvariant(read) : read;
             }
-
-            var plain = PlainLetter(c);
-            // 37 and 100 share no factor: of every 100 letters in a row exactly <share> are known, spread over the line
-            if (plain == '\0' || letter++ * 37 % 100 < share) continue;
-            var read = table[plain - 'a'];
-            chars[i] = char.IsUpper(c) ? char.ToUpperInvariant(read) : read;
-        }
-
-        return new string(chars);
+        });
     }
 
     /// <summary>How many characters the code that starts here has; 1 (the sign alone) when it is none, so what follows is text</summary>
     private static int CodeLength(ReadOnlySpan<char> at)
     {
         if (at.Length < 2) return 1;
-        switch (at[1])
+        return at[1] switch
         {
-            case '|' or 'r' or 'h':
-                return 2;
-            case 'c':
-                return at.Length >= 10 && IsHex(at[2..10]) ? 10 : 1;
-            case 'H':
-                // a link's data only as the client writes it (a word, then numbers): anything else would carry clear text past the table
-                var end = at.IndexOf("|h", StringComparison.Ordinal);
-                if (end < 0) return 1;
-                var data = at[2..end];
-                var colon = data.IndexOf(':');
-                if (colon is < 1 or > 16) return 1;
-                foreach (var c in data[..colon]) if (!char.IsAsciiLetter(c)) return 1;
-                foreach (var c in data[colon..]) if (!char.IsAsciiHexDigit(c) && c is not (':' or '-')) return 1;
-                return end + 2;
-            default:
-                return 1;
-        }
-
-        static bool IsHex(ReadOnlySpan<char> text)
-        {
-            foreach (var c in text) if (!char.IsAsciiHexDigit(c)) return false;
-            return true;
-        }
+            '|' or 'r' or 'h' => 2,
+            // eight hex digits can spell words: a colour code stays only before the link it colours
+            'c' => at.Length >= 10 && IsHex(at[2..10]) && LinkLength(at[10..]) > 0 ? 10 : 1,
+            'H' => Math.Max(1, LinkLength(at)),
+            _ => 1,
+        };
     }
 
-    /// <summary>The letter from a to z that <paramref name="c"/> is or carries an accent of; '\0' when it is no letter</summary>
+    /// <summary>
+    /// The length of an item's link up to the end of its data, 0 when what starts here is none: <c>|Hitem:</c>, five numbers in hex (the item, its
+    /// flags, three sockets), then up to seven pairs of a bonus and its value (which may be negative), then <c>|h</c>. Anything else could carry
+    /// clear text past the table
+    /// </summary>
+    private static int LinkLength(ReadOnlySpan<char> at)
+    {
+        const string start = "|Hitem:";
+        const int numbers = 5, mostPairs = 7;
+        if (!at.StartsWith(start, StringComparison.Ordinal)) return 0;
+        var end = at.IndexOf("|h", StringComparison.Ordinal);
+        if (end < 0) return 0;
+
+        var data = at[start.Length..end];
+        var count = 0;
+        foreach (var range in data.Split(':'))
+        {
+            var number = data[range];
+            var value = count >= numbers && (count - numbers) % 2 == 1;
+            if (value && number.Length > 1 && number[0] == '-') number = number[1..];
+            if (number.Length > 8 || !IsHex(number) || ++count > numbers + 2 * mostPairs) return 0;
+        }
+
+        return count >= numbers && (count - numbers) % 2 == 0 ? end + 2 : 0;
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text) if (!char.IsAsciiHexDigit(c)) return false;
+        return !text.IsEmpty;
+    }
+
+    /// <summary>
+    /// The letter from a to z that <paramref name="c"/> is or carries an accent of; any other letter takes one by the number of its character;
+    /// '\0' when it is no letter
+    /// </summary>
     private static char PlainLetter(char c)
     {
         var lower = char.ToLowerInvariant(c);
@@ -109,7 +128,7 @@ internal static class KingdomLanguage
             '\u00FE' => 't',
             '\u017E' => 'z',
             '\u0192' => 'f',
-            _ => '\0',
+            _ => char.IsLetter(c) ? (char)('a' + lower % 26) : '\0',
         };
     }
 }

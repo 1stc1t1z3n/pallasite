@@ -541,10 +541,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     }
 
     /// <summary>The chance a support book carries, in percent: a Combo book in its first value, a language book in its second; 0: the usual 35</summary>
-    private static int BookChance(ESkill? skill, ItemData proto) => skill switch
+    internal static int BookChance(ESkill? skill, ItemData proto) => skill switch
     {
         ESkill.COMBO => proto.Values[0],
-        ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO => proto.Values.Length > 1 ? proto.Values[1] : 0,
+        ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO => proto.Values.Length > 1 ? Math.Clamp(proto.Values[1], 0, 100) : 0,
         _ => 0,
     };
 

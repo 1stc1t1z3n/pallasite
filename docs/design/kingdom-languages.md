@@ -7,8 +7,11 @@ page of the English and German Gameforge wikis (the ring), public pages ("unders
 ## What changes
 
 - Ordinary lines and whispers between kingdoms. Not shouts (their kingdom only), party or guild lines.
-- Only letters change, one for one, capitals kept. An accented letter counts as its base letter. "Name : ", digits, spaces, signs and the codes
-  of colours and links stay; the visible text of a link changes like any text. Each kingdom has its own table (ours).
+- Only letters change, one for one, capitals kept. An accented letter counts as its base letter; any other letter takes one of the table. "Name : ",
+  digits, spaces and signs stay. Each kingdom has its own table (ours). The tables are simple substitutions: the rule is against eyes, not
+  against programs.
+- The link of an item stays, with the colour code right before it; its visible text changes like any text. A link is `|Hitem:`, five numbers in
+  hex and up to seven pairs of a bonus and its value (our bound, no public source). Any other code is read as text.
 - The server makes the line: a reader who may not read it never gets it in clear. The kingdom field of the line is the reader's.
 
 ## How much is read
