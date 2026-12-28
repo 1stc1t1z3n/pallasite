@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,15 +28,29 @@ public sealed class LastValidOptionsCache<TOptions>(ILogger<LastValidOptionsCach
             }
             catch (Exception e) when (_last.TryGetValue(key, out var kept))
             {
-                logger.LogError(e, "Configuration reload refused, {Options} keeps the values before it: {Reason}", typeof(TOptions).Name, e.Message);
+                // not the exception: its text, and what it wraps, may carry the refused value
+                logger.LogError("Configuration reload refused, {Options} keeps the values before it: {Reason}", typeof(TOptions).Name,
+                    LastValidOptionsExtensions.Reason(e));
                 return kept;
             }
         });
     }
 }
 
-public static class LastValidOptionsExtensions
+public static partial class LastValidOptionsExtensions
 {
+    /// <summary>What was wrong, never the value that was refused: it may be anything somebody typed</summary>
+    internal static string Reason(Exception e) => e switch
+    {
+        OptionsValidationException refused => string.Join("; ", refused.Failures),
+        _ when UnreadKey().Match(e.Message) is { Success: true } unread => $"the value at {unread.Groups[1].Value} cannot be read",
+        _ => e.GetType().Name,
+    };
+
+    // the end of the binder's message: "... at 'Section:Key' to type 'System.Int32'."
+    [GeneratedRegex(@" at '([^']*)' to type '[^']*'\.?$")]
+    private static partial Regex UnreadKey();
+
     /// <summary>The monitor of <typeparamref name="TOptions"/> keeps the last values that could be read (<see cref="LastValidOptionsCache{TOptions}"/>)</summary>
     public static IServiceCollection KeepLastValidOptions<TOptions>(this IServiceCollection services) where TOptions : class =>
         services.AddSingleton<IOptionsMonitorCache<TOptions>, LastValidOptionsCache<TOptions>>();

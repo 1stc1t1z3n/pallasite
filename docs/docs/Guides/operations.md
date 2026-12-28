@@ -35,6 +35,10 @@ is started from: start each in its own folder), then environment variables (`Sec
 Run **one** `Pallasite.Auth`. Every copy of it sends the emails that are waiting, and the waiting emails are not claimed by a copy, so two copies can
 send one email twice. The server does not refuse a second copy on another port or machine.
 
+The one-time codes waiting in the database are stored under the key of the login server (`Auth:CodeKey`, or one derived from `Auth:Credential`,
+see [Auth](../Configuration/auth.md)). Changing the key, and the first start with a version that has it, end the codes that are waiting: whoever
+had one asks again.
+
 ## Channels
 
 One process runs one channel. With one channel there is nothing to write: the process is channel 1. With several, every process reads the same list,
