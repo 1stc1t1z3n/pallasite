@@ -5,6 +5,10 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Microsoft.Extensions.Logging.Abstractions;
+using Pallasite.API;
+using Pallasite.Core.Networking;
+using Pallasite.Game.Marks;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.HeadlessClient;
@@ -75,6 +79,9 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
             (await ClosedAsync(refused.GetStream(), ct)).Should().BeTrue($"{h}:{k}");
         }
 
+        var failures = await FailuresAsync();
+        failures.Should().BeGreaterThanOrEqualTo(3, "each wrong pair counts for the address");
+
         using var marks = new TcpClient();
         await OpenAsync(marks, handle, key, ct);
         var stream = marks.GetStream();
@@ -91,12 +98,19 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         await SendAsync(stream, new StateCheckPacket(), ct);
         (await ClosedAsync(stream, ct)).Should().BeTrue();
 
+        // an open connection ends with the session, without asking anything
+        using var open = new TcpClient();
+        await OpenAsync(open, handle, key, ct);
+        await ReadAsync(open.GetStream(), 2, ct);
+
         // the pair dies with the session
         await bot.DisposeAsync();
         await Server.WaitForTheSessionToEndAsync("markwrong", ct);
         using var late = new TcpClient();
         await OpenAsync(late, handle, key, ct);
         (await ClosedAsync(late.GetStream(), ct)).Should().BeTrue("the session of the pair is over");
+        (await ClosedAsync(open.GetStream(), ct)).Should().BeTrue("its session is over");
+        (await FailuresAsync()).Should().Be(failures, "a right pair of a session that ended is no wrong one");
     }
 
     [Fact]
@@ -166,6 +180,46 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         return guild.Id;
     }
 
+    [Fact]
+    public async Task TheListAndASheet_AreReadFromTheDatabaseOnce_UntilAMarkChangesAsync()
+    {
+        var scopes = new CountingScopes(Server.Services.GetRequiredService<IServiceScopeFactory>());
+        using var marks = new MarkService(Server.Services.GetRequiredService<ICacheManager>(), scopes, NullLogger<MarkService>.Instance);
+        var nothing = new uint[80];
+
+        await marks.IndexAsync();
+        await marks.SheetAsync(0, nothing);
+        await marks.SheetAsync(1, nothing);
+        scopes.Count.Should().Be(3);
+
+        await marks.IndexAsync();
+        await marks.SheetAsync(0, nothing);
+        await marks.SheetAsync(1, nothing);
+        scopes.Count.Should().Be(3, "nothing changed");
+
+        marks.Changed(1280); // the first mark of the second sheet
+        await marks.SheetAsync(0, nothing);
+        scopes.Count.Should().Be(3, "another sheet's mark");
+        await marks.SheetAsync(1, nothing);
+        await marks.IndexAsync();
+        scopes.Count.Should().Be(5);
+    }
+
+    /// <summary>One scope is one read of the database</summary>
+    private sealed class CountingScopes(IServiceScopeFactory inner) : IServiceScopeFactory
+    {
+        public int Count { get; private set; }
+
+        public IServiceScope CreateScope()
+        {
+            Count++;
+            return inner.CreateScope();
+        }
+    }
+
+    private async Task<int> FailuresAsync() => await Server.Services.GetRequiredService<ICacheManager>().Shared
+        .GetAsync<int>(LoginFailures.IpKey(System.Net.IPAddress.Loopback));
+
     private async Task<uint> SeedMarkAsync(string name, uint owner, int number, CancellationToken ct)
     {
         using var scope = Server.Services.CreateScope();
@@ -177,6 +231,7 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         picture.AsSpan().Fill(0x7F);
         db.GuildMarks.Add(new GuildMark { GuildId = guild.Id, Number = number, Picture = picture });
         await db.SaveChangesAsync(ct);
+        Server.Services.GetRequiredService<MarkService>().Changed(number); // written past the service
         return guild.Id;
     }
 
@@ -208,10 +263,21 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
     /// <summary>What follows the header and the 4 bytes of total size</summary>
     private static async Task<byte[]> ReadSizedAsync(NetworkStream stream, byte header, CancellationToken ct)
     {
-        var head = await ReadAsync(stream, 1, ct);
-        head[0].Should().Be(header);
+        var head = await ReadPastPingsAsync(stream, ct);
+        head.Should().Be(header);
         var size = BinaryPrimitives.ReadUInt32LittleEndian(await ReadAsync(stream, 4, ct));
         return await ReadAsync(stream, (int)size - 5, ct);
+    }
+
+    /// <summary>The next packet's header; the server's pings may come before it</summary>
+    private static async Task<byte> ReadPastPingsAsync(NetworkStream stream, CancellationToken ct)
+    {
+        while (true)
+        {
+            var header = (await ReadAsync(stream, 1, ct))[0];
+            if (header != Ping.Header) return header;
+            await ReadAsync(stream, new Ping().GetSize() - 1, ct);
+        }
     }
 
     private static async Task<bool> ClosedAsync(NetworkStream stream, CancellationToken ct)
@@ -220,7 +286,14 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         timeout.CancelAfter(HeadlessClient.DefaultTimeout);
         try
         {
-            return await stream.ReadAsync(new byte[1], timeout.Token) == 0;
+            var bytes = new byte[1];
+            while (await stream.ReadAsync(bytes, timeout.Token) != 0)
+            {
+                if (bytes[0] != Ping.Header) return false;
+                await stream.ReadExactlyAsync(new byte[new Ping().GetSize() - 1], timeout.Token);
+            }
+
+            return true;
         }
         catch (IOException)
         {

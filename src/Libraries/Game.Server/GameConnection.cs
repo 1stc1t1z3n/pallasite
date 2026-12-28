@@ -147,10 +147,18 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
             _pingEventId = _events.EnqueueEvent(() =>
             {
                 Send(ping);
+                if (Mark is var (account, sessionKey) && _marks is { } marks) CloseWhenSessionEnds(marks, account, sessionKey);
                 return pingInterval;
             }, pingInterval, retryAfter: pingInterval);
         }
     }
+
+    /// <summary>A mark connection ends with its login's session: looked at with each ping, off the tick</summary>
+    private void CloseWhenSessionEnds(Marks.MarkService marks, Guid account, uint sessionKey) =>
+        GameEventManager.RunWithoutWaiting(Task.Run(async () =>
+        {
+            if (!await marks.AliveAsync(account, sessionKey)) Close();
+        }), _log);
 
     private void StopPing()
     {
