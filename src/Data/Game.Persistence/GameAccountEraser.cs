@@ -157,7 +157,14 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         }
 
         var heldRows = await onTheMarket.CountAsync(token); // all of them are held by this erasure now
+        // every guild a character of theirs is in: the only ones that can be theirs to lead or to end, also if the leadership moves now
+        var theirs = await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).Select(x => x.GuildId)
+            .Union(db.Guilds.Where(x => ids.Contains(x.OwnerId)).Select(x => x.Id)).ToListAsync(token);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
+        // the rows of their guilds first, by id, as every change of a guild locks them (guild, then players: no player's row is held yet), and
+        // before anything is read: a deposit under way is waited for and seen, one that comes later waits and finds the guild as this leaves it
+        foreach (var id in theirs.Order())
+            await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
         // once more at the start of the transaction, where giving up costs nothing (the hold is let go): a character made staff, or a sanction, since the first look
         if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token))
         {

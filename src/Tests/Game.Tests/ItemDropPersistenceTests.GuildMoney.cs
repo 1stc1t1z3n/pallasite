@@ -98,6 +98,67 @@ public partial class ItemDropPersistenceTests
         (await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID).Select(x => x.Gold).SingleAsync(ct)).Should().Be(1000u);
     }
 
+    // the erasure of the only member and a deposit: it is in the money the erasure counts as gone, or it is refused
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ADepositAndTheErasureOfTheLastMemberAtOnce_LoseNoYangUnseenAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Unico"); // PLAYER_ID is of the staff: never erased
+        var account = Guid.NewGuid();
+        await _db.Players.Where(x => x.Id == 2).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, account), ct);
+        var guild = await GuildOfDonorsAsync(1, 0, 2);
+        await _db.Guilds.Where(x => x.Id == guild).ExecuteUpdateAsync(x => x.SetProperty(g => g.OwnerId, 2u), ct);
+        using var scope = _services.CreateScope();
+        var eraser = new GameAccountEraser(scope.ServiceProvider.GetRequiredService<GameDbContext>(), _time);
+        Task<GameErasure>? erasing = null;
+        _commits.Before = async () =>
+        {
+            erasing = Task.Run(() => eraser.EraseAsync(account, ct), ct);
+            await Task.WhenAny(erasing, Task.Delay(1000, ct));
+        };
+
+        (await MoveMoneyAsync(2, 100, Money(guild, 900))).Should().BeTrue();
+        (await erasing!).Should().Be(GameErasure.Done);
+
+        _db.ChangeTracker.Clear();
+        (await _db.Guilds.AnyAsync(x => x.Id == guild, ct)).Should().BeFalse();
+        (await _db.GuildMoneyMoves.Where(x => x.GuildId == guild).Select(x => x.Amount).ToListAsync(ct))
+            .Should().BeEquivalentTo([900L, -900L], $"{provider}: what went in is seen going with the guild");
+
+        // the other way round: the deposit comes while the erasure is inside its transaction
+        await AddPlayerRowAsync(3, "Outro");
+        var second = Guid.NewGuid();
+        await _db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, second), ct);
+        var later = await GuildOfDonorsAsync(1, 0, 3);
+        await _db.Guilds.Where(x => x.Id == later).ExecuteUpdateAsync(x => x.SetProperty(g => g.OwnerId, 3u), ct);
+        _contexts.Clear();
+        Task<bool>? depositing = null;
+        eraser.Proceed = async _ =>
+        {
+            depositing = Task.Run(() => MoveMoneyAsync(3, 100, Money(later, 900)), ct);
+            await Task.WhenAny(depositing, Task.Delay(1000, ct));
+            return true;
+        };
+
+        (await eraser.EraseAsync(second, ct)).Should().Be(GameErasure.Done);
+
+        // refused: the character is gone with the account by the time the write gets its turn
+        var written = false;
+        try
+        {
+            written = await depositing!;
+        }
+        catch (DeadLetterException)
+        {
+        }
+
+        written.Should().BeFalse($"{provider}: refused");
+        // SQLite has one writer at a time whatever is done; on the others it is the row lock that keeps the two apart
+        _contexts.Guilds.First().Should().StartWith("UPDATE", "the eraser locks the guild's row before it reads its money");
+        (await _db.GuildMoneyMoves.CountAsync(x => x.GuildId == later, ct)).Should().Be(0);
+    }
+
     // two game servers on one database: the second waits for the guild while the first commits, and counts from what it left
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
