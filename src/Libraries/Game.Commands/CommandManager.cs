@@ -291,6 +291,7 @@ internal class CommandManager : ICommandManager, ILoadable
                     var entry = Begin(connection, commandCache, argsWithoutCommand, options);
                     var result = GmCommandResult.FAILED;
                     string? detail = "unfinished";
+                    var change = GmCommandChange.Start();
                     try
                     {
                         var ctx = Activator.CreateInstance(
@@ -321,7 +322,7 @@ internal class CommandManager : ICommandManager, ILoadable
                     }
                     finally
                     {
-                        Finish(entry, result, detail);
+                        Finish(entry, result, detail, change.Text);
                     }
                 }
                 else
@@ -329,6 +330,7 @@ internal class CommandManager : ICommandManager, ILoadable
                     var entry = Begin(connection, commandCache, argsWithoutCommand, null);
                     var result = GmCommandResult.FAILED;
                     string? detail = "unfinished";
+                    var change = GmCommandChange.Start();
                     try
                     {
                         await using var scope = _serviceProvider.CreateAsyncScope();
@@ -345,7 +347,7 @@ internal class CommandManager : ICommandManager, ILoadable
                     }
                     finally
                     {
-                        Finish(entry, result, detail);
+                        Finish(entry, result, detail, change.Text);
                     }
                 }
             }
@@ -389,8 +391,10 @@ internal class CommandManager : ICommandManager, ILoadable
     }
 
     /// <summary>Hands the line to the queue of the log with its result; only a channel write, and a failure never stops the command</summary>
-    private void Finish(GmCommandRecord? entry, GmCommandResult result, string? detail)
+    private void Finish(GmCommandRecord? entry, GmCommandResult result, string? detail, string? change = null)
     {
+        // what failed first (the line is cut to its column), then what was changed before it did
+        if (change is not null) detail = detail is null ? change : $"{detail}; {change}";
         if (entry is null || _gmLog is null) return;
         try
         {

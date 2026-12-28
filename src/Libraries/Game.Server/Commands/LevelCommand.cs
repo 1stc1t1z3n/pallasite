@@ -27,8 +27,10 @@ public class LevelCommand : ICommandHandler<LevelCommandOptions>
         }
         else
         {
+            var before = target.GetPoint(EPoint.LEVEL);
             target.SetPoint(EPoint.LEVEL, context.Arguments.Level);
             target.SendPoints();
+            GmCommandChange.Note($"{target.Name}: level {before} -> {target.GetPoint(EPoint.LEVEL)}");
         }
 
         return Task.CompletedTask;

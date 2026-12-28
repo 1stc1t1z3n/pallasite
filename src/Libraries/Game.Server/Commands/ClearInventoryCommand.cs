@@ -1,4 +1,4 @@
-using Pallasite.API;
+﻿using Pallasite.API;
 using Pallasite.Game.World.Entities;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -18,10 +18,20 @@ public class ClearInventoryCommand : ICommandHandler
             .Concat(Enum.GetValues<EquipmentSlot>().Select(ctx.Player.Inventory.EquipmentWindow.GetItem))
             .OfType<ItemInstance>()
             .ToArray();
-        foreach (var item in items)
+        var destroyed = new List<string>();
+        try
         {
-            if (ctx.Player is PlayerEntity { } owner && owner.IsHeld(item)) continue; // expired, in a window or being written
-            await ctx.Player.DestroyItemAsync(item); // the row first: a refused one stays, in memory too
+            foreach (var item in items)
+            {
+                if (ctx.Player is PlayerEntity { } owner && owner.IsHeld(item)) continue; // expired, in a window or being written
+                var (id, count) = (item.ItemId, item.Count);
+                if (await ctx.Player.DestroyItemAsync(item)) destroyed.Add($"{id} x{count}"); // the row first: a refused one stays, in memory too
+            }
+        }
+        finally
+        {
+            // in the line of the command also when it stops half way
+            GmCommandChange.Note($"{ctx.Player.Name}: destroyed {destroyed.Count} items: {GmCommandChange.Listed(destroyed)}");
         }
 
         ctx.Player.SendInventory();

@@ -176,6 +176,9 @@ public sealed class FeatureTests
         await pt.WaitForAsync<ChatOutcoming>(m => m.Message == "O evento acabou. Obrigado a todos!", Timeout, ct);
         await en.WaitForAsync<ChatOutcoming>(m => m.Message == "The event is over. Thank you all!", Timeout, ct);
         (await SwordsAfterOneMoreDogAsync()).Should().Be(1, "only the one of the event");
+        // the record of the staff commands (S2-122)
+        await GmCommandChangeTests.SaysAsync(server, "event", "daily event: off -> on until ", ct);
+        await GmCommandChangeTests.SaysAsync(server, "event", " -> off", ct);
 
         // the swords the bot has seen on the ground so far, after one more kill
         async Task<int> SwordsAfterOneMoreDogAsync()

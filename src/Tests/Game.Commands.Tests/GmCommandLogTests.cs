@@ -131,6 +131,16 @@ public class GmCommandLogTests
         LogOkCommand.Ran.Should().Be(1);
     }
 
+    /// <summary>S2-122: what a command changed before it failed stays in its line, and the next command starts with nothing</summary>
+    [Fact]
+    public async Task ACommandThatChangesAndThenFails_KeepsWhyAndWhatAsync()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _commands.HandleAsync(_connection, "/lognote"));
+        await _commands.HandleAsync(_connection, "/logok Fulano");
+
+        _lines.Select(x => x.Detail).Should().Equal("InvalidOperationException; yang 1 -> 2", null);
+    }
+
     [Fact]
     public void Arguments_WithSecretOptions_AreMasked()
     {
@@ -185,6 +195,16 @@ public sealed class LogOkCommand : ICommandHandler<LogOptions>
 public sealed class LogFailCommand : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext ctx) => throw new InvalidOperationException("boom");
+}
+
+[Command("lognote", "test")]
+public sealed class LogNoteCommand : ICommandHandler
+{
+    public Task ExecuteAsync(CommandContext ctx)
+    {
+        GmCommandChange.Note("yang 1 -> 2");
+        throw new InvalidOperationException("boom");
+    }
 }
 
 [Command("logfree", "test")]

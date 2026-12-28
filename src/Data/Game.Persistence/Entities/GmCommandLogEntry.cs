@@ -26,7 +26,7 @@ public class GmCommandLogEntry
     [StringLength(64)] public string? Target { get; init; }
     public GmCommandResult Result { get; init; }
 
-    /// <summary>Why it was refused or what failed (a type name, never a message with data)</summary>
+    /// <summary>What the command changed (<c>GmCommandChange</c>), or why it was refused or what failed (a type name, never a message with data)</summary>
     [StringLength(255)] public string? Detail { get; set; }
 
     internal static void Configure(EntityTypeBuilder<GmCommandLogEntry> builder, DatabaseFacade database)

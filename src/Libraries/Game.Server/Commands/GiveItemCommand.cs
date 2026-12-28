@@ -52,6 +52,8 @@ public class GiveItemCommand : ICommandHandler<GiveCommandOptions>
                 context.Player.SendText(Texts.Gm.NoRoom);
                 return;
             }
+
+            GmCommandChange.Note($"{target.Name}: given item {item.Id} x{context.Arguments.Count}");
         }
     }
 }

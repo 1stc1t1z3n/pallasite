@@ -30,6 +30,7 @@ public class SetCommand : ICommandHandler<SetCommandOptions>
             return Task.CompletedTask;
         }
 
+        var (yang, experience, alignment) = (target.GetPoint(EPoint.GOLD), target.GetPoint(EPoint.EXPERIENCE), target.Alignment);
         switch (type)
         {
             case SetCommandType.GOLD:
@@ -52,6 +53,13 @@ public class SetCommand : ICommandHandler<SetCommandOptions>
         }
 
         target.SendPoints();
+        GmCommandChange.Note(type switch
+        {
+            SetCommandType.GOLD => $"{target.Name}: yang {yang} -> {target.GetPoint(EPoint.GOLD)}",
+            SetCommandType.EXP => $"{target.Name}: exp {experience} -> {target.GetPoint(EPoint.EXPERIENCE)}",
+            SetCommandType.ALIGN or SetCommandType.ALIGNMENT => $"{target.Name}: alignment {alignment} -> {target.Alignment}",
+            _ => $"{target.Name}: nothing changed",
+        });
 
         return Task.CompletedTask;
     }

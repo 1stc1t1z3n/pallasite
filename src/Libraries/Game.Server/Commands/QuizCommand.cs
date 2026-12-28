@@ -18,13 +18,16 @@ internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizComman
             return;
         }
 
+        var before = quiz.State;
         switch (context.Arguments.Action?.ToLowerInvariant())
         {
             case "prize":
                 quiz.Offer(player, context.Arguments.Item, context.Arguments.Count);
+                NoteChange(before);
                 return;
             case "confirm":
                 await quiz.ConfirmAsync(player);
+                NoteChange(before);
                 return;
         }
 
@@ -39,6 +42,7 @@ internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizComman
             "status" => quiz.Current is null ? Texts.Quiz.NotOpen : null,
             _ => Texts.Quiz.Usage,
         };
+        NoteChange(before);
         if (refusal is not null)
         {
             player.SendText(refusal);
@@ -49,6 +53,11 @@ internal sealed class QuizCommand(QuizService quiz) : ICommandHandler<QuizComman
             var entry = (run.EntryOpen ? Texts.Quiz.EntryIsOpen : Texts.Quiz.EntryIsClosed).Format(player.Language);
             player.SendText(Texts.Quiz.Status, entry, inside, Math.Max(0, run.Hall.PlayerCount - inside));
         }
+    }
+
+    private void NoteChange(string before)
+    {
+        if (quiz.State != before) GmCommandChange.Note($"quiz: {before} -> {quiz.State}");
     }
 }
 

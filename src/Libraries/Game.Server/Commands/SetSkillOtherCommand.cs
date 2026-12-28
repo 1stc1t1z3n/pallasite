@@ -16,8 +16,10 @@ public class SetSkillOtherCommand : ICommandHandler<SetSkillOtherCommandOptions>
             return Task.CompletedTask;
         }
 
+        var before = target.Skills[context.Arguments.SkillId]?.Level;
         target.Skills.SetLevel(context.Arguments.SkillId, context.Arguments.Level);
         target.Skills.Send();
+        GmCommandChange.Note($"{target.Name}: skill {context.Arguments.SkillId} {before} -> {target.Skills[context.Arguments.SkillId]?.Level}");
 
         return Task.CompletedTask;
     }
