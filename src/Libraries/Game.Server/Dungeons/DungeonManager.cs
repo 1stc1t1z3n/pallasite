@@ -699,6 +699,15 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return false;
         }
 
+        if (LacksOnHisOwn(leader, leader, dungeon)) return false; // before the number of players: a group does not mend it
+
+        // the shut place too: nobody is to gather a party for a door that does not open
+        if (dungeon.Entry.ShutSeconds is not null && ShutMinutes(dungeon, now) is > 0 and var minutes)
+        {
+            leader.SendText(Texts.Dungeons.Shut, minutes);
+            return false;
+        }
+
         var found = Members(real, leader, dungeon);
         if (found is null) return false;
         members = found;
@@ -711,12 +720,6 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         foreach (var member in members)
         {
             if (!Ready(real, member, leader, map, dungeon)) return false;
-        }
-
-        if (dungeon.Entry.ShutSeconds is not null && ShutMinutes(dungeon, now) is > 0 and var minutes)
-        {
-            leader.SendText(Texts.Dungeons.Shut, minutes);
-            return false;
         }
 
         var account = leader.Connection.AccountId ?? Guid.Empty;
@@ -955,16 +958,44 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         return members;
     }
 
-    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon, bool fromStone = false)
+    /// <summary>What a character lacks for himself, whoever he goes with: the level, the quest, the wait. True: the leader is told the first</summary>
+    private bool LacksOnHisOwn(PlayerEntity member, PlayerEntity leader, DungeonFile dungeon)
     {
         var entry = dungeon.Entry;
         var level = member.GetPoint(EPoint.LEVEL);
-        var deadToo = fromStone && dungeon.SharedFloor!.WholeFloor; // the whole floor takes its dead up
         if (level < entry.MinLevel || level > entry.MaxLevel)
         {
             leader.SendText(Texts.Dungeons.Level, member.Name, entry.MinLevel, entry.MaxLevel);
         }
-        else if (member.SpawnedOn != map || Math.Abs(member.PositionX - leader.PositionX) > MemberRange ||
+        else if (entry.NeedsQuest is { } needed && !member.Quests.Values.Any(q => q is Quest.Quest { State.Name: "done" } done && done.State.QuestId == needed))
+        {
+            // by its name when it has a title: one without a title is not on any page of his
+            var title = member.Quests.Values.OfType<Quest.Quest>().FirstOrDefault(q => q.State.QuestId == needed)?.Files?.Find(needed, "title");
+            if (title is null) leader.SendText(Texts.Dungeons.NeedsQuest, member.Name);
+            else leader.SendText(Texts.Dungeons.NeedsQuestNamed, member.Name, title.Format(leader.Language));
+        }
+        // with everyHoursFor "leader" only who starts waits: a member who clicks is told he is not the leader
+        else if (entry.EveryHours is { } hours && (!entry.LeaderWaits || (member == leader && (leader.Party is null || leader.Party.LeaderId == leader.Player.Id))) &&
+                 member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
+                 PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), hours, NowMinutes()) is > 0 and var left)
+        {
+            leader.SendText(Texts.Dungeons.NotYet, member.Name, left / 60, left % 60);
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon, bool fromStone = false)
+    {
+        var entry = dungeon.Entry;
+        var deadToo = fromStone && dungeon.SharedFloor!.WholeFloor; // the whole floor takes its dead up
+        if (LacksOnHisOwn(member, leader, dungeon)) return false;
+
+        if (member.SpawnedOn != map || Math.Abs(member.PositionX - leader.PositionX) > MemberRange ||
                  Math.Abs(member.PositionY - leader.PositionY) > MemberRange)
         {
             leader.SendText(Texts.Dungeons.TooFar, member.Name);
@@ -992,18 +1023,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
             leader.SendText(Texts.Dungeons.MemberWhy, member.Name, why.Text?.Format(leader.Language, why.Argument) ?? Texts.Dungeons.Busy.Format(leader.Language, member.Name));
         }
-        else if (entry.NeedsQuest is { } needed && !member.Quests.Values.Any(q => q is Quest.Quest { State.Name: "done" } done && done.State.QuestId == needed))
-        {
-            leader.SendText(Texts.Dungeons.NeedsQuest, member.Name);
-        }
         else if (entry.Takes is { } takes && (member == leader || !takes.LeaderOnly) && member.SpendableOf(takes.Item) < takes.Count)
         {
             leader.SendText(Texts.Dungeons.Lacks, member.Name, takes.Count, NameOfItem(takes.Item));
-        }
-        else if (entry.EveryHours is { } hours && (!entry.LeaderWaits || member == leader) && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
-                 PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), hours, NowMinutes()) is > 0 and var left)
-        {
-            leader.SendText(Texts.Dungeons.NotYet, member.Name, left / 60, left % 60);
         }
         else
         {
