@@ -38,6 +38,6 @@ same connection as the mark, and other players' clients fetch it when they see t
 together (5 a minute), and it may ask for 240 emblems a minute (our choices).
 
 The server keeps a JPEG of 64 by 128 pixels, baseline or progressive, of at most 32 KB (our choice). It checks how the file is put together and
-does not decode the picture. A file with a comment or with data of the program that made it is refused: save it as a plain JPEG, without
-metadata. An upload that is not allowed does nothing. The picture is deleted with the guild and kept when the plot is lost; while the guild has
+does not decode the picture. Comments and the data a program adds to the file (EXIF, colour profile) are left out of what is kept, and the
+client that sent it then fetches the server's copy. An upload that is not allowed does nothing. The picture is deleted with the guild and kept when the plot is lost; while the guild has
 no plot, nobody is given it.

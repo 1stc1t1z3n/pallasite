@@ -192,6 +192,10 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         (await EmblemAsync(mine, homeless, 0, 0, ct)).Should().BeNull();
         (await EmblemAsync(mine, landed, 0, 0, ct)).Should().BeNull();
 
+        // what an editor adds is left out of what is kept: here a comment
+        await SendAsync(mine, new GuildSymbolUpload { Handle = landed, Data = [.. picture[..2], 0xFF, 0xFE, 0, 3, 1, .. picture[2..]] }, ct);
+        (await EmblemAsync(mine, landed, 0, 0, ct)).Should().Equal(picture);
+
         // the largest a picture may be: fill bytes after the JFIF header
         byte[] large = [.. picture[..20], .. Enumerable.Repeat((byte)0xFF, GuildSymbolUpload.MaxImage - picture.Length), .. picture[20..]];
         await SendAsync(mine, new GuildSymbolUpload { Handle = landed, Data = large }, ct);

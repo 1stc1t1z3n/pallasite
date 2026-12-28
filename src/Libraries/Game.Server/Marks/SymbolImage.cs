@@ -4,8 +4,8 @@ namespace Pallasite.Game.Marks;
 
 /// <summary>
 /// Looks at the structure of an emblem before it is kept and handed to other players' clients: a JPEG, baseline or progressive, 8 bits, grey or
-/// three colours, 64 wide and 128 high. It checks the segments, their contents and the scans, and decodes no pixel. Nothing but the picture
-/// is let through: a plain JFIF header without a thumbnail, no other application data and no comment
+/// three colours, 64 wide and 128 high. It checks the segments, their contents and the scans, and decodes no pixel. What is kept is the picture
+/// alone: comments and application data are left out (editors write them by default), all but a plain JFIF header without a thumbnail at the start
 /// </summary>
 internal static class SymbolImage
 {
@@ -14,9 +14,13 @@ internal static class SymbolImage
     /// <summary>A common progressive encoder writes 10 scans for colour</summary>
     private const int MostScans = 16;
 
-    public static bool IsValid(ReadOnlySpan<byte> image)
+    /// <summary>The picture to keep, or null when the file sent is too large or is no such picture</summary>
+    public static byte[]? Clean(ReadOnlySpan<byte> image)
     {
-        if (image.Length > API.Packets.Guild.GuildSymbolUpload.MaxImage || image is not [0xFF, 0xD8, ..]) return false;
+        if (image.Length > API.Packets.Guild.GuildSymbolUpload.MaxImage || image is not [0xFF, 0xD8, ..]) return null;
+        var kept = new byte[image.Length];
+        image[..2].CopyTo(kept);
+        var size = 2;
         var at = 2;
         var scans = 0;
         var frame = ReadOnlySpan<byte>.Empty;
@@ -24,21 +28,29 @@ internal static class SymbolImage
         while (at + 1 < image.Length)
         {
             var start = at;
-            if (image[at++] != 0xFF) return false;
+            if (image[at++] != 0xFF) return null;
             while (at < image.Length && image[at] == 0xFF) at++; // fill bytes
-            if (at == image.Length) return false;
+            if (at == image.Length) return null;
             var marker = image[at++];
-            if (marker == 0xD9) return scans > 0 && at == image.Length; // the end, with nothing after it
+            if (marker == 0xD9)
+            {
+                if (scans == 0 || at != image.Length) return null; // the end, with nothing after it
+                image[start..].CopyTo(kept.AsSpan(size));
+                return kept[..(size + at - start)];
+            }
 
-            if (at + 2 > image.Length) return false;
+            if (at + 2 > image.Length) return null;
             var length = BinaryPrimitives.ReadUInt16BigEndian(image[at..]);
-            if (length < 2 || at + length > image.Length) return false;
+            if (length < 2 || at + length > image.Length) return null;
             var body = image.Slice(at + 2, length - 2);
             at += length;
 
+            var jfif = marker == 0xE0 && size == 2 && body is [(byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, _, _, _, _, _, _, _, 0, 0];
+            if (marker is 0xFE or (>= 0xE0 and <= 0xEF) && !jfif) continue; // left out
+
             var fits = marker switch
             {
-                0xE0 => start == 2 && body is [(byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, _, _, _, _, _, _, _, 0, 0],
+                0xE0 => true,
                 0xC0 or 0xC2 => frame.IsEmpty && IsFrame(body),
                 0xC4 => AreHuffmanTables(body),
                 0xDB => AreQuantisationTables(body),
@@ -46,7 +58,7 @@ internal static class SymbolImage
                 0xDA => !frame.IsEmpty && ++scans <= MostScans && IsScanHeader(body, frame, progressive),
                 _ => false,
             };
-            if (!fits) return false;
+            if (!fits) return null;
 
             if (marker is 0xC0 or 0xC2)
             {
@@ -58,9 +70,12 @@ internal static class SymbolImage
                 // the coded data runs to the next marker: FF 00 is a data byte FF, FF D0 to D7 restart inside the scan
                 while (at + 1 < image.Length && !(image[at] == 0xFF && image[at + 1] is not (0 or 0xFF or (>= 0xD0 and <= 0xD7)))) at++;
             }
+
+            image[start..at].CopyTo(kept.AsSpan(size));
+            size += at - start;
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>Precision, height, width, the number of components, then each one's id, sampling factors and quantisation table</summary>

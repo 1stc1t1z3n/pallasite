@@ -175,11 +175,11 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
 
     /// <summary>
     /// The guild's emblem, when a character of the account owns the guild, the guild has a plot and the picture passes
-    /// <see cref="SymbolImage"/>; anything else does nothing. Uploads are counted together with the marks'
+    /// <see cref="SymbolImage"/>, kept without its metadata; anything else does nothing. Uploads are counted together with the marks'
     /// </summary>
     public async Task UploadEmblemAsync(Guid account, uint guildId, byte[] image)
     {
-        if (Count(account, Kind.Upload) > MostUploads || !SymbolImage.IsValid(image)) return;
+        if (Count(account, Kind.Upload) > MostUploads || SymbolImage.Clean(image) is not { } picture) return;
 
         for (var attempt = 1;; attempt++)
         {
@@ -189,8 +189,8 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
                                                   db.Players.Any(p => p.Id == l.Guild.OwnerId && p.AccountId == account))) return;
 
             var row = await db.GuildSymbols.FirstOrDefaultAsync(x => x.GuildId == guildId);
-            if (row is null) db.GuildSymbols.Add(new GuildSymbol { GuildId = guildId, Image = image });
-            else row.Image = image;
+            if (row is null) db.GuildSymbols.Add(new GuildSymbol { GuildId = guildId, Image = picture });
+            else row.Image = picture;
 
             try
             {
