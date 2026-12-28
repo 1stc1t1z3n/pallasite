@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 
@@ -38,6 +39,7 @@ internal sealed partial class DungeonRun
         var minutes = (phase.RestSeconds + 59) / 60;
         if (goOn.MinLevel > 0) Tell(Texts.Dungeons.RestLevelClock, minutes, goOn.MinLevel);
         else Tell(Texts.Dungeons.RestClock, minutes);
+        if (goOn.Takes is not null) Tell(Texts.Dungeons.RestClockTakes); // at the end of the clock nobody is asked
     }
 
     private void StepRest(PhaseGoOn goOn, TickContext ctx)
@@ -54,11 +56,84 @@ internal sealed partial class DungeonRun
         }
 
         _goOn = false;
+        if (goOn.Takes is { } takes && !TakeToGoOn(takes))
+        {
+            Tell(Texts.Dungeons.RestNobodyHasIt);
+            _lost = true;
+            return;
+        }
+
         EndSmith();
         if (_goOnNpc is not null) world.DespawnEntity(_goOnNpc);
         _goOnNpc = null;
         foreach (var place in world.PlacesOn(Copy)) (place.Work, place.Casts, place.Acts) = (0, 0, 0); // a rest is no part of the floor that comes
         Begin(Phase + 1, ctx);
+    }
+
+    /// <summary>
+    /// Takes the thing from everybody who goes up, in one write. Who has none leaves by the exit, and who is away loses his place and is told when
+    /// he is back. False: nobody has it. The check, the taking and the places are one step of the tick
+    /// </summary>
+    private bool TakeToGoOn(DungeonTakes takes)
+    {
+        List<PlayerEntity> pay = [], without = [];
+        List<uint> away = [];
+        foreach (var place in world.PlacesOn(Copy))
+        {
+            if (Present(place.CharacterId) is not { } player) away.Add(place.CharacterId);
+            else if (!player.Dead || !OutOfDeaths(place.CharacterId)) (player.SpendableOf(takes.Item) >= takes.Count ? pay : without).Add(player); // one out of deaths is on his way out
+        }
+
+        if (pay.Count == 0) return false;
+        foreach (var character in away)
+        {
+            world.RemovePlace(character);
+            world.TellPlaceLost(character);
+        }
+
+        foreach (var player in without)
+        {
+            player.SendText(Texts.Dungeons.RestWithoutIt);
+            world.RemovePlace(player.Player.Id);
+            player.LeaveCopy();
+        }
+
+        _ = PayToGoOnAsync(takes, pay); // everything is taken before it first waits, in this tick
+        return true;
+    }
+
+    /// <summary>The character of a place when he is on the copy, connected and on no warp; else he counts as away</summary>
+    private PlayerEntity? Present(uint character) =>
+        PlayerOf(character) is { LeftTheGame: false, IsGone: false, WarpTo: null } player && player.SpawnedOn == Copy ? player : null;
+
+    /// <summary>How many of those present would be put out if the group went up now</summary>
+    private int Lacking(DungeonTakes takes) => world.PlacesOn(Copy).Count(place =>
+        Present(place.CharacterId) is { } player && !(player.Dead && OutOfDeaths(place.CharacterId)) && player.SpendableOf(takes.Item) < takes.Count);
+
+    /// <summary>As at the entry: the database gets all of it or none, and a write that is refused or of unknown outcome closes the copy</summary>
+    private async Task PayToGoOnAsync(DungeonTakes takes, List<PlayerEntity> pay)
+    {
+        using var unit = pay[0].BeginWriteUnit();
+        foreach (var member in pay)
+        {
+            if (member.Spend(takes.Item, takes.Count) is var took && took < takes.Count)
+                Log?.LogError("Dungeon {Id}: going on took {Took} of {Count} of the item {Item} from {Name}", File.Id, took, takes.Count, takes.Item, member.Name); // cannot happen: checked just before
+        }
+
+        try
+        {
+            await unit.CommitAsync();
+        }
+        catch (WriteBehindStoppedException)
+        {
+            // the server is stopping: the copy goes with it
+        }
+        catch (Exception e)
+        {
+            // refused, or not known whether it was written (the queue ends the sessions in both): nothing is given back in memory
+            Log?.LogError(e, "Dungeon {Id}: what going on took was not written, or may not have been: the copy closes", File.Id);
+            Copy.Closing = true;
+        }
     }
 
     private void EndSmith()
@@ -104,10 +179,15 @@ internal sealed partial class DungeonRun
 
             var language = player.Language;
             var phase = Phase;
-            if (await quest.AskAsync([Texts.Dungeons.RestAsk.Format(language)], Texts.Dungeons.RestGo.Format(language),
+            var takes = Rest?.Takes;
+            var told = takes is null ? 0 : Lacking(takes);
+            var ask = Texts.Dungeons.RestAsk.Format(language);
+            if (await quest.AskAsync(told > 0 ? [ask, Texts.Dungeons.RestAskLacking.Format(language, told)] : [ask], Texts.Dungeons.RestGo.Format(language),
                     Texts.Dungeons.RestStay.Format(language)) is not { } answer) return;
             quest.EndQuest();
-            if (answer == QuestionAnswer.Yes && Phase == phase) SaidGoOn(player);
+            if (answer != QuestionAnswer.Yes || Phase != phase) return;
+            if (takes is not null && Lacking(takes) > told) _ = AskGoOnAsync(player); // more would be put out than he was told: asked again
+            else SaidGoOn(player);
         }
         catch (Exception e)
         {

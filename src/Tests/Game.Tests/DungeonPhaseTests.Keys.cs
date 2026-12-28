@@ -485,6 +485,34 @@ public sealed partial class DungeonPhaseTests
         run.PhasesOver.Should().Be(1);
     }
 
+    /// <summary>M3: a boss's key for the one seal loads though he does not come back, and waits on the ground for the whole run</summary>
+    [Fact]
+    public void WhatABossLeavesForTheSeal_StaysOnTheGroundForTheWholeRun()
+    {
+        const string Phase = "\"timeLimitSeconds\": 600, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 520, \"y\": 520 } ], \"objects\": [ { \"npc\": 50, \"x\": 503, \"y\": 500 } ], \"keys\": [ { \"item\": 1, \"from\": [42], \"everyKills\": [1, 1] } ], \"until\": { \"used\": { \"item\": 1, \"on\": 50 } } } ]";
+        _tick.Get<IMonsterManager>().GetMonster(Seal).Returns(new MonsterData
+        {
+            Id = Seal, Name = "seal", TranslatedName = "Seal", Type = EEntityType.NPC, Hp = 1, Enchantments = new byte[6], Resists = new byte[11]
+        });
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", File(Phase))]);
+        ((Action)(() => Validated(manager))).Should().NotThrow();
+        var (run, copy) = Make(File(Phase));
+        var player = Player(copy);
+        Step(run);
+        Kill(run, 1);
+        _tick.Tick();
+
+        _tick.ServerTick(400_000, maxDelta: 400_000); // past the 5 minutes of a drop
+        var down = Down(copy).Should().ContainSingle().Which;
+        Pick(player, copy, down);
+        Give(player, copy, Keys(player).Single(), SealsOf(copy).Single());
+        Step(run);
+        Step(run);
+
+        run.PhasesOver.Should().Be(1);
+    }
+
     [Fact]
     public void AKeyNumberTheRealmKnows_AKeyThatCouldRunOut_AndAWrongFile_AreRefused()
     {

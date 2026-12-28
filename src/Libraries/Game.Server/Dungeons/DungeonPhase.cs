@@ -12,13 +12,21 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
     IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null,
-    IReadOnlyList<PhaseBossAid>? BossAids = null)
+    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null)
 {
     public const int MaxTrueOnePlaces = 12;
 
     /// <summary>What is put when the phase begins: the spawns, or one monster at each place of the true one among false ones</summary>
     public IReadOnlyList<PhaseSpawn> AtStart() =>
         TrueOne is { Places: { } places } t ? places.Select(p => new PhaseSpawn(t.Monster, p.X, p.Y)).ToList() : Spawn ?? [];
+
+    /// <summary>
+    /// The phase ends by this one thing: used with a right click, or dragged onto the one object that takes it when it falls at the first kill.
+    /// Nothing uses it up before that, so it never goes from the ground while the phase runs: a boss that does not come back may drop it only once
+    /// </summary>
+    public bool EndsByTheOne(uint item) =>
+        Until?.Used is { } used && used.Item == item &&
+        (used.On == 0 || (Objects?.Count(o => o?.Npc == used.On) == 1 && Keys?.Any(k => k?.Item == item && k.EveryKills is [1, 1]) == true));
 
     /// <summary>What is wrong with this phase, or null</summary>
     /// <param name="most">Monsters at once (<c>Game:Dungeons:MaxMonstersAtOnce</c>)</param>
@@ -87,7 +95,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             }
         }
 
-        return WhyAids() ?? WhyKeys();
+        if (Boss is not null && Until.Kind != PhaseEnd.EndKind.Vnum) return "boss is for a phase that ends by {\"killed\":vnum}";
+        return Boss?.Why() ?? WhyAids() ?? WhyKeys();
     }
 
     private string? WhyAids()
@@ -113,14 +122,15 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
     private string? WhyRest(PhaseGoOn goOn)
     {
         if (goOn.X < 0 || goOn.Y < 0 || goOn.MinLevel is < 0 or > 250) return "goOn needs a place that is not negative and a minLevel of 0 to 250";
+        if (goOn.Takes is { } takes && (takes.Why() ?? (takes.LeaderOnly ? "it is taken from each: leave from out" : null)) is { } takesWhy) return $"goOn.takes: {takesWhy}";
         if ((goOn.Npc == 0) != (Smiths is not null)) return "goOn needs an npc, or smiths one of whom stands there: not both";
         if (Smiths is { } s && (s.DrawnFrom is not { Count: >= 1 and <= 10 } || s.DrawnFrom.Any(w => w is null || w.Npc == 0 || w.Takes is not ("weapon" or "armor" or "jewel"))))
             return "smiths.drawnFrom is 1 to 10, each an npc and what he takes: weapon, armor or jewel";
         if (Smiths is { TriesEach: < 1 or > 10 } or { ChancePlus: < 0 or > 100 }) return "smiths.triesEach is 1 to 10 and chancePlus 0 to 100";
         if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
-        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null
+        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null && Boss is null
             ? null
-            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys or bossAids";
+            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys, bossAids or boss";
     }
 
     private string? WhyKeys()
@@ -160,7 +170,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 internal sealed record PhaseBossAid(uint Monster, bool Fallen = false, bool Shields = false, int LifeBackPercent = 0, int DefencePercent = 0, int DamagePercent = 0);
 
 /// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
-internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0);
+/// <param name="Takes">Taken from each member who goes up; who has none leaves (docs/design/catacomb-pieces.md, M4). Null: nothing is asked</param>
+internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0, DungeonTakes? Takes = null);
 
 /// <summary>One of <c>drawnFrom</c> stands at the place of <c>goOn</c> and raises a piece of his kind for each member</summary>
 /// <param name="ChancePlus">Points on top of the chance of the refine table</param>

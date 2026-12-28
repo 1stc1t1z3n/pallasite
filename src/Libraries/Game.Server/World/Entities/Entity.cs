@@ -1026,8 +1026,8 @@ public abstract partial class Entity : IEntity
         // a hit from a skill can leave less than nothing (the defence of a melee skill): no healing from it
         damage = Math.Max(0, damage);
 
-        if (this is MonsterEntity { AidedBy: { } aided }) damage = aided.Taken(damage);
-        if (monsterAttacker?.AidedBy is { } striking) damage = striking.Dealt(damage);
+        if (this is MonsterEntity { AidedBy: { } aided }) damage = aided.Taken(damage, (MonsterEntity)this);
+        if (monsterAttacker?.AidedBy is { } striking) damage = striking.Dealt(damage, monsterAttacker);
 
         // the states of a monster short of life and its death blow (docs/design/monster-states.md)
         if (damage > 1 && this is MonsterEntity { StoneSkinned: true }) damage /= 2; // a hit that did damage still does 1

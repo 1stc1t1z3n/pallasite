@@ -354,9 +354,9 @@ The short name in the Source column is a link to the page.
 | Marriage: the hall's music, night and snow | set at the Wedding Planner | [marriage] [marriage-fr] | either of the two, free (no public source for both); the march needs `Game:Marriage:WeddingMusic`, empty by default; `E2E/MarriageWeddingTests` | TESTED |
 | Marriage: love points | from 50 to 100 %, with time and faster from monsters fought together, twice as fast with the Feather of Lovers | [marriage] [marriage-fr] [item-shop] | `MarriageRules.LovePoints`, `Fight` (rates and caps: our numbers, options; no daily limit unless set); `MarriageRulesTests`, `E2E/MarriageLoveTests` | TESTED |
 | Marriage: the lovers' items | six items; one worn serves both on one map; stronger with more love points | [item-shop] | the effects `Lovers*` of `Game:Special:Kinds`, `Game:Marriage:Tiers`; married pairs only; `E2E/MarriageLoveTests` | TESTED |
-| Kingdom war | - | - | none (CG-13) | MISSING |
+| Kingdom war | an access ground for each kingdom, a key that opens the gate, two rounds on a shared ground, three falls and a player is out, a boss, a bonus for the winners | [war] | built, off by default (`Game:KingdomWar`); what no page gives is a setting (`docs/design/kingdom-war.md`) | `E2E/KingdomWarTests` | TESTED |
 | Quiz event (OX) | staff leads it; players stand on O or X, a wrong answer puts one out, those left get a prize | [quiz], [quizde] | the same, off until `Game:Quiz:Enabled`; question times have no public source; `docs/design/quiz-event.md` | `E2E/QuizTests` | CONFIRMED |
-| Classic dungeons (tower, caves, dragon) | - | - | the engine exists, not these | MISSING |
+| Classic dungeons (tower, caves, dragon) | - | - | the engine exists, and pieces for some of them are built; no dungeon file ships | MISSING |
 | Special items of features we lack | fugitive's cape (shown rank 0 in fights), language ring, orc stubbornness | no public source | none: the language and stamina features are missing (the fishing book is the effect `FishingBook`); the cape touches every rule that reads the rank (`docs/design/special-slots.md`) | - | MISSING |
 | Emotions for two, and the Emotion Mask | both consent; no (french) kiss of the same sex; emotions ask for the mask | [emotions] | seen by all around, the other is asked once; the mask only if `Game:Special:Kinds` has `EmotionMask` (no public item number); `docs/design/emotions.md` | E2E `EmotionTests` | PROVEN |
 
@@ -369,7 +369,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 | 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | a realm's script with the numbers of the game |
 | 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
 | 3 | Mining's guild smelter and change of kind, the special items of features we lack | MISSING | M | A table or E2E each |
-| 4 | Belt, guild land, Lycan, kingdom war, classic dungeons | MISSING | L | A design page, then an E2E each |
+| 4 | Belt, guild land, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 5 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
 [fear]: https://de-wiki.metin2.gameforge.com/index.php/Furcht
@@ -432,3 +432,4 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [silverchest]: https://en-wiki.metin2.gameforge.com/index.php/Silver_Treasure_Chest
 [goldkeyde]: https://de-wiki.metin2.gameforge.com/index.php/Goldener_Schl%C3%BCssel
 [combination]: https://en-wiki.metin2.gameforge.com/index.php/Combination_of_Buffing_Items
+[war]: https://de-wiki.metin2.gameforge.com/index.php/Reichsschlacht

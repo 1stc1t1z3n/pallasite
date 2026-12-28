@@ -13,7 +13,9 @@ public partial class MonsterEntity
     private int _lieSince; // the phases that were over at the death
 
     // only a death by a player's hand: a command, a stone that takes its calls with it or a dungeon that clears its floor raise nobody
-    private bool Resurrects => Slayer is not null && !NoKill && !IsHelper && Proto.ResurrectionId != 0 && _monsters.GetMonster(Proto.ResurrectionId) is not null;
+    private bool Resurrects => Slayer is not null && !NoKill && !IsHelper && RisesInto != 0 && _monsters.GetMonster(RisesInto) is not null;
+
+    private uint RisesInto => (_map as Map)?.Rules is { } rules ? rules.RisesInto(this) : Proto.ResurrectionId;
 
     private static bool IsReviver(MonsterEntity monster) => !monster.Dead && monster.Proto.RevivePoint > 0 && (monster.Proto.AiFlag & EAiFlags.REVIVE) != 0;
 
@@ -45,7 +47,7 @@ public partial class MonsterEntity
     {
         if (Resurrects)
         {
-            if (_map is Map map) map.SpawnInPlaceOf(Proto.ResurrectionId, this, next =>
+            if (_map is Map map) map.SpawnInPlaceOf(RisesInto, this, next =>
                 {
                     next.TakeOverCalls(this);
                     map.Rules?.Reborn(this, next);
