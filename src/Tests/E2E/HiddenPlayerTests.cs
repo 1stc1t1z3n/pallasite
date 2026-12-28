@@ -255,23 +255,32 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         var ct = TestContext.Current.CancellationToken;
         await using var s = await SceneAsync("mob", ct);
         var proto = server.Services.GetRequiredService<IMonsterManager>().GetMonster(TestServer.WildDog)!;
+        var sight = proto.AggressiveSight;
         proto.AiFlag |= EAiFlags.AGGRESSIVE;
         proto.AggressiveSight = 2000;
         var dog = server.SpawnMonster(TestServer.WildDog, s.PlayerA.PositionX + 300, s.PlayerA.PositionY);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target is not null), "the dog takes a target", ct);
-        await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
+        try
+        {
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target is not null), "the dog takes a target", ct);
+            await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
 
-        await HideAsync(s.PlayerA);
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
-        await server.OnTheTickAsync(() => dog.Target = null);
-        await Task.Delay(700, ct);
-        dog.Target.Should().NotBe(s.PlayerA, "it does not notice a hidden player");
+            await HideAsync(s.PlayerA);
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
+            await server.OnTheTickAsync(() => dog.Target = null);
+            await Task.Delay(700, ct);
+            dog.Target.Should().NotBe(s.PlayerA, "it does not notice a hidden player");
 
-        await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
-        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == s.PlayerA || dog.Target == s.PlayerB), "it looks again", ct);
-        proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
-        // it was spawned aggressive and stays so: left on the map, it hits the players of the next tests of this class
-        await server.OnTheTickAsync(() => dog.Map!.DespawnEntity(dog));
+            await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target == s.PlayerA || dog.Target == s.PlayerB), "it looks again", ct);
+        }
+        finally
+        {
+            // the kind is shared by the class, and the dog was spawned aggressive and stays so: left on the map, it hits the
+            // players of the next tests
+            proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
+            proto.AggressiveSight = sight;
+            await server.OnTheTickAsync(() => dog.Map!.DespawnEntity(dog));
+        }
     }
 
     // case 7: an attack that does not get through shows him all the same
