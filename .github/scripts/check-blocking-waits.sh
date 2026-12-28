@@ -16,6 +16,12 @@ git ls-files Core CorePluginAPI Libraries/Game.Server | grep '\.cs$' | xargs awk
   $0 ~ "SuppressMessage.*(" rules ")" { bad(FILENAME ":" FNR ": allow a wait at its line, with a #pragma") }
   END { if (open) bad(last ": not restored"); exit failed }'
 
+# a project file, of any project, does not name the rules: NoWarn and its like would switch one off for the whole project
+if git grep -nE "$rules" -- '*.csproj' '*.props' '*.targets'; then
+  echo "::error::A project file switches off a rule about blocking waits: allow a wait at its line, with a #pragma"
+  exit 1
+fi
+
 want=$(grep -n '// REFUSED' "$forms" | cut -d: -f1 | sort -n)
 status=0
 for project in Core CorePluginAPI Libraries/Game.Server; do

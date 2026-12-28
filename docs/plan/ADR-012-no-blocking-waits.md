@@ -32,9 +32,11 @@ A wait that is right:
 - **Any other reason** (a start, a stop): at its line, `#pragma warning disable VSTHRD002 // <reason>` and the `restore` after it. Not for a
   project, not for a file.
 
-`.github/scripts/check-blocking-waits.sh` runs in CI. It puts `blocking-waits.cs`, which has each form, in `Core`, `CorePluginAPI` and
+`.github/scripts/check-blocking-waits.sh` runs in CI, in a job of its own (`blocking-waits`) that the check `test` waits for. It puts `blocking-waits.cs`, which has each form, in `Core`, `CorePluginAPI` and
 `Libraries/Game.Server` in turn, builds, and wants exactly the marked lines refused: a rule switched off, for one project too, is a red
 run. It also refuses a `#pragma` for these rules without a reason or a `restore`, and a `SuppressMessage` for them.
+The rules hold in every other project through the same `.editorconfig`; the script refuses a project file (`.csproj`, `.props`,
+`.targets`) of any project that names one of them, as a `NoWarn` does.
 
 ## What main has today
 
