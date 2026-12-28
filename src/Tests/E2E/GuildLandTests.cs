@@ -12,6 +12,7 @@ using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -197,6 +198,23 @@ public sealed class GuildLandTests
         var saved = await SavedAsync(server, id);
         saved.Plots.Should().HaveCount(bought ? 1 : 0);
         saved.Gold.Should().Be(bought ? Yang - Price : Yang);
+    }
+
+    [Fact]
+    public async Task ADisbandedGuildsPlot_IsFreeAtOnce_AndItsAgentComesBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands);
+        await using var leader = await ArriveAsync(server, "Desfaz", ct, guild: "Fim");
+        await OpenAsync(leader, await AgentOfAsync(server, leader, 1, ct), ct);
+        await BuyAsync(leader, ct);
+        await HearsAsync(leader, Pt(Texts.Lands.Bought), ct);
+
+        await server.OnTheTickAsync(() => GuildFounding.DisbandAsync((PlayerEntity)leader.Player, ct));
+
+        await leader.Bot.WaitForAsync<LandList>(l => l.Lands is [{ Id: 1, GuildId: 0 }], HeadlessClient.DefaultTimeout, ct);
+        await AgentOfAsync(server, leader, 1, ct);
+        (await SavedAsync(server, leader.Player.Player.Id)).Plots.Should().BeEmpty();
     }
 
     /// <summary>Both leaders pass every check of the game while the database is held: only the database can refuse one of them</summary>
