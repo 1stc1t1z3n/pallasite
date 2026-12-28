@@ -113,10 +113,7 @@ internal static class GuildMembership
         }
     }
 
-    /// <summary>
-    /// The owner, or a member flagged as leader, gives a member another rank. A leader who is not the owner cannot touch a member
-    /// of their own rank or above, nor give a rank above their own; nobody changes the owner.
-    /// </summary>
+    /// <summary>The owner gives another member one of the ranks 2 to 15; nobody changes the owner</summary>
     public static async Task ChangeGradeAsync(PlayerEntity actor, uint targetId, byte grade, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -131,13 +128,10 @@ internal static class GuildMembership
         if (!await actor.IsStillMemberAsync(guilds, token)) return;
         var guild = await guilds.GetGuildByIdAsync(actor.Player.GuildId.Value, token);
         if (guild is null) return;
-        var me = guild.Members.FirstOrDefault(x => x.Id == actor.Player.Id);
         var target = guild.Members.FirstOrDefault(x => x.Id == targetId);
-        var owner = guild.OwnerId == actor.Player.Id;
-        if (me is null || !owner && !me.IsLeader) actor.SendText(Texts.Guild.GradeNoRight);
+        if (guild.OwnerId != actor.Player.Id) actor.SendText(Texts.Guild.GradeNoRight);
         else if (target is null) actor.SendText(Texts.Guild.ExpelNotMember);
         else if (targetId == guild.OwnerId) actor.SendText(Texts.Guild.GradeOwner);
-        else if (!owner && (targetId == me.Id || target.Rank <= me.Rank || grade < me.Rank)) actor.SendText(Texts.Guild.GradeAbove);
         else if (!await guilds.SetMemberRankAsync(guild.Id, targetId, grade, token)) await actor.RefreshGuildAsync();
         else
         {

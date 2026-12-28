@@ -5,24 +5,24 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 /// <inheritdoc />
-public partial class _20261228075829_AddGuildAltarStep : Migration
+public partial class _20261228073038_AddGuildLandCountedDay : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<byte>(
-            name: "AltarStepLevel",
-            table: "Guilds",
-            type: "tinyint unsigned",
+        migrationBuilder.AddColumn<int>(
+            name: "CountedDay",
+            table: "GuildLands",
+            type: "int",
             nullable: false,
-            defaultValue: (byte)0);
+            defaultValue: 0);
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropColumn(
-            name: "AltarStepLevel",
-            table: "Guilds");
+            name: "CountedDay",
+            table: "GuildLands");
     }
 }

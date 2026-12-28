@@ -52,6 +52,14 @@ public static class GuildExtensions
             .Where(p => p.Player.GuildId == guildId);
     }
 
+    /// <summary>Whether the player owns his guild, as the database has it. The mark of a general is not this, and gives no right by itself</summary>
+    public static async Task<bool> OwnsGuildAsync(this IPlayerEntity player, IGuildManager guilds, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(guilds);
+        return player.Player.GuildId is { } id && (await guilds.GetGuildByIdAsync(id, token))?.OwnerId == player.Player.Id;
+    }
+
     /// <summary>
     /// The row of the database decides: a message of another process can be lost, so a guild action asks whether the
     /// player is still in the guild the memory says. If not, the player is refreshed and the action stops.

@@ -92,6 +92,24 @@ public sealed partial class DungeonPhaseTests
         ToldExactly(breaker, Said(breaker, Texts.Dungeons.Level, low.Name, 5, 50)).Should().BeFalse("it is no matter of the breaker");
     }
 
+    [Fact]
+    public void TheStone_WithTheServerFull_TakesNobodyAndComesBackSooner()
+    {
+        var (manager, _) = SharedDungeon();
+        _tick.Get<IOptions<GameOptions>>().Value.Dungeons.MaxMonstersOfCopies = DungeonFile.MaxMonstersAtOnce - 1;
+        var breaker = OnTheFloor();
+
+        Break(Standing().Single(), breaker);
+        Turn(manager);
+        Turn(manager, 6_100);
+        Turn(manager);
+
+        _tick.World.Copies.Should().BeEmpty();
+        breaker.WarpTo.Should().BeNull();
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.ServerBusy)).Should().BeTrue();
+        ToldExactly(breaker, Said(breaker, Texts.Dungeons.StoneSooner, 20)).Should().BeTrue("the retry, not the whole wait");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

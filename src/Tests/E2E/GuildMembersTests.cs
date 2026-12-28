@@ -233,8 +233,8 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
     {
         var ct = TestContext.Current.CancellationToken;
         await using var ana = await EnterAsync("Cargo1", ct); // owner
-        await using var ben = await EnterAsync("Cargo2", ct); // leader, rank 4
-        await using var cris = await EnterAsync("Cargo3", ct); // rank 4, no leader flag
+        await using var ben = await EnterAsync("Cargo2", ct); // general, rank 4
+        await using var cris = await EnterAsync("Cargo3", ct); // rank 4, no mark
         await using var dan = await EnterAsync("Cargo4", ct); // rank 8
         var guild = await FoundAsync("Cargo1", "CargoA", ("Cargo2", 4), ("Cargo3", 4), ("Cargo4", 8));
         using (var scope = Server.Services.CreateScope())
@@ -245,18 +245,14 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         // a member who is not a leader cannot
         await AskAsync(cris, "Cargo4", 9);
         await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeNoRight), Timeout, ct);
-        // a leader who is not the owner: not the owner, not a peer, not above their own rank
-        await AskAsync(ben, "Cargo1", 5);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeOwner), Timeout, ct);
-        await AskAsync(ben, "Cargo3", 9);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeAbove), Timeout, ct);
-        await AskAsync(ben, "Cargo4", 2);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeAbove), Timeout, ct);
+        // nor can a general: the mark gives no right by itself
+        await AskAsync(ben, "Cargo4", 9);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeNoRight), Timeout, ct);
         (await RankAsync("Cargo4")).Should().Be(8);
 
-        // below their own rank it works: the guild is told, the rank is in the database, the other processes are told
-        await AskAsync(ben, "Cargo4", 9);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo4", 9), Timeout, ct);
+        // the owner can: the guild is told, the rank is in the database, the other processes are told
+        await AskAsync(ana, "Cargo4", 9);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo4", 9), Timeout, ct);
         var told = await cris.WaitForAsync<GuildMemberGradePacket>(p => p.PlayerId == Id("Cargo4"), Timeout, ct);
         told.Grade.Should().Be(9);
         (await RankAsync("Cargo4")).Should().Be(9);
@@ -265,7 +261,7 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         // the owner may give any rank from 2 down; rank 1 is the owner's
         await AskAsync(ana, "Cargo3", 2);
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo3", 2), Timeout, ct);
-        await AskAsync(ana, "Cargo3", 1);
+        foreach (var grade in new byte[] { 0, 1, 16, 255 }) await AskAsync(ana, "Cargo3", grade);
         await ana.SyncAsync(ct);
         (await RankAsync("Cargo3")).Should().Be(2);
     }

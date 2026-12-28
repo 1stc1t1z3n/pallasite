@@ -6,7 +6,7 @@
 
 $providers = 'Sqlite', 'Mysql', 'Postgresql'
 
-dotnet build $PSScriptRoot/../../Executables/Game > $null
+dotnet build $PSScriptRoot/../../Executables/Game -p:EfDesign=true > $null
 
 $providers | foreach {
   dotnet dotnet-ef migrations add $migrationName `

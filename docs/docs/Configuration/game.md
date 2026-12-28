@@ -481,7 +481,8 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`MaxLivePerAddress`|`int`|`10`|`false`|`10`|dungeon copies all the accounts of one address may have open at once; staff are not counted. 0 (no limit) to 500|
 |`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/instances.md`). 0 to 100|
-|`MaxMonstersAtOnce`|`int`|`60`|`false`|`60`|monsters that one step of a dungeon phase may put at once, groups counted. 1 to 300: raise it only after measuring the server's tick with that number|
+|`MaxMonstersAtOnce`|`int`|`60`|`false`|`60`|monsters that one step of a dungeon phase may put at once, groups counted. 1 to 1500: raise it only after measuring the server's tick with that number|
+|`MaxMonstersOfCopies`|`int`|`6000`|`false`|`6000`|monsters that the dungeon copies of the server are held to together: a running copy counts with what lives in it, never less than half of its own number at once, and a new one, counted whole, that would pass this is refused at the entry. Copies that fill a floor at once can pass it. A dungeon file whose own number passes it stops the start. Who raises `monstersAtOnce` in a file looks at `MaxLivePerAccount` and `MaxLivePerAddress` too: they say how many copies of that size one account or address holds. 1 to 1000000|
 |`PhaseActs`|`int`|`5`|`false`|`5`|the acts a character must have in a phase besides that share (a blow that did damage, a blow taken from a monster, a healing that gave life back). Two casts on members are enough alone. 0 to 100|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
 |`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|
@@ -537,6 +538,8 @@ Section: `Game:Guild`
 |`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
 |`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
 |`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
+|`MaxMoney`|`uint`|`2000000000`|`false`|`500000000`|the most yang a guild keeps (1 to 2147483647); a deposit above it is refused whole|
+|`MoneyWarningYang`|`uint`|`100000000`|`false`|`50000000`|when what was taken from a guild in 24 hours reaches this, the staff are told once and it is logged; nothing is stopped. 0: no warnings|
 |`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
 |`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
 |`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|
@@ -547,7 +550,7 @@ Section: `Game:Guild`
 |`LadderStart`|`int`|`1000`|`false`|`1000`|ladder points of a new guild; a guild with none cannot fight a war|
 |`SkillSeconds`|`int[]`|`300, 300, 180, 180, 180, 180`|`false`|`300, 300, 180, 180, 180, 180`|seconds each guild skill lasts, in the order Blood, Benediction, Holy Armour, Acceleration, Wrath, Casting Aid; a number that is missing or 0 uses the default|
 |`SkillCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two requests about the guild skills (raise, cast, refill), granted or refused|
-|`DonationCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two donations of experience to the guild|
+|`DonationCommandSeconds`|`int`|`1`|`false`|`1`|seconds a player waits between two donations of experience to the guild, and between two changes of the guild's money|
 |`SkillWaitSeconds`|`int[]`|`600, 600, 480, 480, 480, 480`|`false`|`600, 600, 480, 480, 480, 480`|seconds before the guild can cast the same skill again (one wait for the whole guild, on every channel); same order|
 |`LadderRepeatHours`|`int`|`12`|`false`|`12`|hours in which a repeat war of the same two guilds gives the winner half the ladder gain|
 |`LadderMinKills`|`int`|`5`|`false`|`5`|kills of different victims the winning guild needs in a war for the ladder to move (the war counts as won either way)|
@@ -632,6 +635,15 @@ Off by nothing: with no Old Lady (`OldLadyNpcs`), no guardian (`GuardianNpcs`) a
 |`Game:Marriage:LovePartnerActiveSeconds`|`int`|`0`|`false`|`0`|our choice, off by default: fighting points also need the partner to have dealt or taken a monster's hit in these last seconds; 0 to 3600|
 |`Game:Marriage:LoveSideBySide`|`bool`|`false`|`false`|`false`|our choice, off by default: the partner's items and the fighting points also need the two within the distance at which a party shares experience; off, the same map is enough|
 |`Game:Marriage:Tiers:<name>`|`int[4]`|see [marriage.md](../../design/marriage.md)|`false`|`[4,5,6,8]`|what a lovers' item gives at 50, 65, 80 and 100 love points; names `Pierce`, `Critical`, `Experience`, `Guard` (to 99), `Attack`, `Defence`|
+
+### Guild land
+
+Section: `Game:GuildLand` ([design](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/guild-land.md))
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`IdleDays`|`int`|`90`|`false`|`30`|days the realm is up with no member entering the game after which a guild loses its plot and the buildings on it, from `0` (never) to `3650`|
+|`MaxDecorations`|`int`|`60`|`false`|`100`|the most buildings with no group (stones, trees) on one plot, from `0` to `500`|
 
 ## The quiz event
 

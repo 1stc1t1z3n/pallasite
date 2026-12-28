@@ -42,6 +42,12 @@ public static partial class Texts
         public static readonly Text NoFreeCopy = new("dungeon.no-free-copy",
             "Não há nenhuma cópia livre agora. Tenta mais tarde.", "There is no free copy now. Try again later.");
 
+        public static readonly Text ServerBusy = new("dungeon.server-busy",
+            "O servidor está cheio. Tenta outra vez daqui a pouco.", "The server is busy. Try again soon.");
+
+        public static readonly Text ServerFilling = new("dungeon.server-filling",
+            "Dungeons quase cheias: {0} de {1} monstros ocupados.", "Dungeons almost full: {0} of {1} monsters taken.");
+
         public static readonly Text StoneStands = new("dungeon.stone-stands",
             "Parte a pedra: o grupo de quem der o último golpe sobe.", "Break the stone: the group of the last blow goes up.");
 
@@ -67,7 +73,7 @@ public static partial class Texts
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 
         public static readonly Text Shut = new("dungeon.shut",
-            "A masmorra está fechada. Volta a tentar daqui a {0} min.", "The dungeon is shut. Try again in {0} min.");
+            "A dungeon está fechada. Volta a tentar daqui a {0} min.", "The dungeon is shut. Try again in {0} min.");
 
         public static readonly Text GroundLost = new("dungeon.ground-lost",
             "O que ficar no chão perde-se quando esta cópia fechar.", "What is left on the ground is lost when this copy closes.");
@@ -136,7 +142,7 @@ public static partial class Texts
             "Esse item está em uso: tem de estar livre no inventário.", "That item is in use: it has to be free in the bag.");
 
         public static readonly Text GroupInside = new("dungeon.group-inside",
-            "O teu grupo já tem esta masmorra aberta.", "Your group already has this dungeon open.");
+            "O teu grupo já tem esta dungeon aberta.", "Your group already has this dungeon open.");
 
         public static readonly Text CopyLeft = new("dungeon.copy-left",
             "Faltam {0} min nesta cópia.", "{0} min left in this copy.");
@@ -145,7 +151,7 @@ public static partial class Texts
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
 
         public static readonly Text EnterChoice = new("dungeon.enter-choice",
-            "Entrar na masmorra", "Enter the dungeon");
+            "Entrar na dungeon", "Enter the dungeon");
 
         public static readonly Text GuardFar = new("dungeon.guard-far",
             "Aproxima-te do guarda.", "Come closer to the guard.");
@@ -163,6 +169,12 @@ public static partial class Texts
         public static readonly Text RestLevelClock = new("dungeon.rest-level-clock",
             "Só alguém de nível {1} ou mais pode mandar seguir. Daqui a {0} min seguem, se houver alguém desse nível; senão a dungeon fecha.",
             "Only somebody of level {1} or higher may say when to go on. In {0} min you go on if somebody of that level is here, else the dungeon closes.");
+
+        public static readonly Text RestNoClock = new("dungeon.rest-no-clock",
+            "Falem com quem guarda o andar para seguir.", "Talk to the keeper of this floor to go on.");
+
+        public static readonly Text RestLevelNoClock = new("dungeon.rest-level-no-clock",
+            "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");
 
         public static readonly Text RestNeedsLevel = new("dungeon.rest-needs-level",
             "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");

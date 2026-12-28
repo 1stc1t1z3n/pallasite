@@ -222,6 +222,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         options.Value.Dungeons.Limits.MaxMonsters = options.Value.Dungeons.MaxMonstersAtOnce;
+        options.Value.Dungeons.Limits.MaxOfCopies = options.Value.Dungeons.MaxMonstersOfCopies;
         var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report);
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning))
             logger.LogWarning("dungeons/{File} {Pointer}: {Message}", warning.File, warning.Pointer, warning.Message);
@@ -426,7 +427,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     }
 
                     CheckGround(map, Corner(map, goOn.X, goOn.Y), dungeon, $"phases[{i}].goOn");
-                    continue;
+                    if (phase.Spawn is null) continue;
                 }
 
                 CheckKeys(loaded as World.World, map, dungeon, phase, i);
@@ -443,7 +444,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     var wave = (phase.Waves?.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s));
                     if (phase.Waves is { } w && wave > w.MaxAlive)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].waves puts {wave} monsters at once and allows {w.MaxAlive} alive: no wave would ever come");
-                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills && !(phase.Spawn ?? []).Any(s => s.BackAfterSeconds is not null))
+                    if (phase.Waves is null && phase.GoOn is null && phase.Until.Kind == PhaseEnd.EndKind.Kills && !(phase.Spawn ?? []).Any(s => s.BackAfterSeconds is not null))
                     {
                         var put = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s)) +
                                   (phase.Thresholds ?? []).Sum(t => t.Group != 0 ? t.Count * (1 + (real.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
@@ -479,10 +480,14 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     CheckGround(map, Corner(map, end.X, end.Y), dungeon, $"door or its end at ({end.X}, {end.Y}) of phases[{i}]");
                 }
 
-                foreach (var s in phase.AtStart().Concat(phase.Waves?.Spawn ?? []))
+                // a line that draws its place is looked at in each of them
+                foreach (var s in phase.AtStart().Concat(phase.Waves?.Spawn ?? []).SelectMany(l => l.Places is { } spots ? spots.Select(p => l with { X = p.X, Y = p.Y }) : [l]))
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
+                    if (s.Group != 0 && phase.TrueOne is { } stone && (loaded as World.World)!.GetGroup(s.Group) is { } beside &&
+                        (beside.Leader == stone.Monster || beside.Members.Any(m => m.Id == stone.Monster)))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts beside trueOne the group {s.Group}, which holds the monster of the true one");
                     if (s.BackAfterSeconds is not null && s.Group != 0 && (loaded as World.World)!.GetGroup(s.Group) is { } back &&
                         back.Members.Select(m => m.Id).Append(back.Leader).FirstOrDefault(phase.Until.Names) is var ends and not 0)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends by the monster {ends}, which the group {s.Group} brings back");
@@ -587,7 +592,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// <summary>Where a character looks on a floor: toward the first thing the phase puts (null: it puts nothing, or it is on the floor's own point)</summary>
     internal static (int X, int Y)? LookOf(Map copy, DungeonPhase? phase, (int X, int Y) floor)
     {
-        var first = phase?.AtStart() is { Count: > 0 } own ? own[0] : phase?.Waves?.Spawn is { Count: > 0 } wave ? wave[0] : null;
+        // never toward a drawn place: the look is taken before the draw
+        var first = phase?.AtStart().FirstOrDefault(l => l.Places is null) is { } own ? own : phase?.Waves?.Spawn is { Count: > 0 } wave ? wave[0] : null;
         if (first is null) return null;
         var at = Corner(copy, first.X, first.Y);
         return at == floor ? null : at;
@@ -702,7 +708,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     }
 
     /// <summary>Everything that can refuse the entry, with nothing changed: the leader reads the first reason</summary>
-    private bool Check(PlayerEntity leader, DungeonFile dungeon, ServerTimestamp now, out List<PlayerEntity> members)
+    private bool Check(PlayerEntity leader, DungeonFile dungeon, ServerTimestamp now, out List<PlayerEntity> members, bool saidYes = false)
     {
         members = [];
         var real = (World.World)world;
@@ -751,7 +757,59 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return false;
         }
 
+        return !ServerFull(leader, dungeon, saidYes ? members : null); // last: who has a reason of his own reads that one
+    }
+
+    /// <summary>
+    /// What the copies count against the server's limit: none that is closing or won, which put nothing more; whole, one whose first floor has not
+    /// begun; else what lives in it, never under half its number at once, so that waves and calls have room to come back into
+    /// </summary>
+    internal int HeldMonsters()
+    {
+        var held = 0;
+        foreach (var run in _running)
+        {
+            if (run.Copy.Closing || run.Now == DungeonRun.Stage.Won) continue;
+            held += run.Phase < 0 ? run.MostAtOnce : Math.Max(run.Alive, (run.MostAtOnce + 1) / 2);
+        }
+
+        return held;
+    }
+
+    /// <summary>
+    /// True, and the leader and those who said yes are told, when one more copy of this file, counted whole, would pass the server's limit. Asked
+    /// only to make a copy, never of who goes back to one
+    /// </summary>
+    private bool ServerFull(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity>? saidYes = null)
+    {
+        var would = HeldMonsters() + MostAtOnce(dungeon);
+        if (would <= options.Value.Dungeons.MaxMonstersOfCopies) return false;
+        WarnFilling(would);
+        leader.SendText(Texts.Dungeons.ServerBusy);
+        foreach (var member in saidYes ?? [])
+        {
+            if (member != leader) member.SendText(Texts.Dungeons.ServerBusy);
+        }
+
         return true;
+    }
+
+    private static readonly TimeSpan FillingWarnEvery = TimeSpan.FromMinutes(10);
+    private ServerTimestamp? _warnedFilling;
+
+    /// <summary>Past four fifths of the limit: a line for the operator and a notice to the staff online, not more often than every ten minutes</summary>
+    private void WarnFilling(int reached)
+    {
+        var limit = options.Value.Dungeons.MaxMonstersOfCopies;
+        var now = clock.Now;
+        if (reached * 5L <= limit * 4L || (_warnedFilling is { } last && clock.ElapsedBetween(last, now) < FillingWarnEvery)) return;
+        _warnedFilling = now;
+        var held = HeldMonsters();
+        logger.LogWarning("Dungeons: {Held} monsters counted in the copies, of {Limit} (Game:Dungeons:MaxMonstersOfCopies): past four fifths, or a copy was refused", held, limit);
+        foreach (var player in world.GetPlayers())
+        {
+            if (player is PlayerEntity { IsStaff: true } staff) staff.SendText(Texts.Dungeons.ServerFilling, held, limit);
+        }
     }
 
     private int MostAtOnce(DungeonFile dungeon) => dungeon.MonstersAtOnce ?? options.Value.Dungeons.MaxMonstersAtOnce;
@@ -815,6 +873,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         var account = leader.Connection.AccountId ?? Guid.Empty;
         // never 0: a party id, or the character when it goes alone (below zero, so it is never a party's)
         var owner = leader.Party?.Id ?? -(long)leader.Player.Id;
+        if (ServerFull(leader, dungeon)) return false; // the stone and the object of an open floor come here with no Check: nothing is taken yet
         var copy = real.MakeCopy(dungeon.Map, owner);
         if (copy is null)
         {
@@ -857,6 +916,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         };
         copy.Rules = run;
         _running.Add(run);
+        WarnFilling(HeldMonsters());
         var leaderPays = toll is not null || dungeon.Entry.Takes is { LeaderOnly: true };
         if (leaderPays) (made[0], made[made.IndexOf(leader)]) = (leader, made[0]); // his travel begins first: nobody goes when he cannot
         foreach (var member in made)
@@ -1170,7 +1230,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (over.Go)
             {
                 // everything is asked again: the answers took time (a window opened, somebody walked away)
-                if (Check(waiting.Leader, waiting.Dungeon, ctx.Timestamp, out var members)) Go(waiting.Leader, waiting.Dungeon, members, ctx.Timestamp);
+                if (Check(waiting.Leader, waiting.Dungeon, ctx.Timestamp, out var members, saidYes: true)) Go(waiting.Leader, waiting.Dungeon, members, ctx.Timestamp);
                 else Wait(waiting.Leader, ctx.Timestamp);
             }
             else

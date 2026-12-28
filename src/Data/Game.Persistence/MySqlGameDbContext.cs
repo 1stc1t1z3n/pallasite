@@ -27,7 +27,9 @@ internal class MySqlGameDbContext : GameDbContext
     {
         base.OnConfiguring(optionsBuilder);
         var opts = _options.Get(HostingOptions.MODE_GAME);
-        optionsBuilder.UseMySql(opts.ConnectionString, Versions.GetOrAdd(opts.ConnectionString, ServerVersion.AutoDetect), mysql =>
+        optionsBuilder.UseMySql(opts.ConnectionString, Versions.GetOrAdd(opts.ConnectionString, static s => EF.IsDesignTime
+            ? new MySqlServerVersion(new Version(8, 4, 0)) // a migration is written without a server to ask
+            : ServerVersion.AutoDetect(s)), mysql =>
         {
             // because MySQL does not support schemas: https://github.com/PomeloFoundation/Pomelo.EntityFrameworkCore.MySql/issues/1100
             mysql.SchemaBehavior(MySqlSchemaBehavior.Translate, (schema, table) => $"{schema}.{table}");

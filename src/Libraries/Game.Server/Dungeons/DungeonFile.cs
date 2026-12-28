@@ -20,7 +20,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
-    public const int MaxMonstersAtOnceLimit = 300;
+    public const int MaxMonstersAtOnceLimit = 1500;
     public const int MaxRestSeconds = 600;
     public const int MaxRises = 50;
 
@@ -159,10 +159,13 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Prize is not null && PhaseList.Count == 0) Fail("/prize", "a dungeon with a prize has phases: with none nothing ever wins it");
         if (WhyRises() is { } risesWhy) Fail("/rises", $"rises: {risesWhy}");
         if (PhaseList.Count > MaxPhases) Fail("/phases", $"at most {MaxPhases} phases", ContentCodes.OverLimit);
+        if ((MonstersAtOnce ?? limits.MaxMonsters) > limits.MaxOfCopies)
+            Fail("/monstersAtOnce", $"{MonstersAtOnce ?? limits.MaxMonsters} monsters at once pass Game:Dungeons:MaxMonstersOfCopies ({limits.MaxOfCopies}): no copy could ever open");
         for (var i = 0; i < PhaseList.Count; i++)
         {
             if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
             if (phase.Why(MonstersAtOnce ?? limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+            else if (phase.GoOn?.MinLevel > Entry?.MaxLevel) Fail($"/phases/{i}", $"phases[{i}]: goOn.minLevel is above entry.maxLevel: nobody could say");
             else if (phase.GoOn is not null && i == PhaseList.Count - 1) Fail($"/phases/{i}", $"phases[{i}]: a rest is not the last phase: there is nowhere to go on to");
         }
     }

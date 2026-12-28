@@ -12,6 +12,7 @@ using NSubstitute;
 using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.Types;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
@@ -242,16 +243,27 @@ public class GuildTests(TestDatabases databases)
     }
 
     [Fact]
+    public async Task APermission_AskedOfOneWhoIsNoMember_IsNotHisAsync()
+    {
+        var gm = await SetupGuildAsync();
+
+        (await gm.HasPermissionAsync(999, GuildRankPermissions.ADD_MEMBER, TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    private static async Task<bool> MarkedAsync(IGuildManager guilds, uint playerId) =>
+        (await guilds.GetGuildForPlayerAsync(playerId, TestContext.Current.CancellationToken))!.Members.Single(x => x.Id == playerId).IsLeader;
+
+    [Fact]
     public async Task SetLeader_OtherGuild_DoesNotChangeMemberAsync()
     {
         var gm = await SetupGuildAsync();
         var guild = (await gm.GetGuildForPlayerAsync(1, TestContext.Current.CancellationToken))!;
 
         (await gm.SetLeaderAsync(guild.Id + 1, 1, false, TestContext.Current.CancellationToken)).Should().BeFalse();
-        (await gm.IsLeaderAsync(1, TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await MarkedAsync(gm, 1)).Should().BeTrue();
 
         (await gm.SetLeaderAsync(guild.Id, 1, false, TestContext.Current.CancellationToken)).Should().BeTrue();
-        (await gm.IsLeaderAsync(1, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await MarkedAsync(gm, 1)).Should().BeFalse();
     }
 
     [Fact]
@@ -607,7 +619,7 @@ public class GuildTests(TestDatabases databases)
         var founded = (await gm.GetGuildForPlayerAsync(2, ct))!;
         founded.Id.Should().Be(second.Id);
         founded.Members.Should().ContainSingle().Which.Id.Should().Be(2u);
-        (await gm.IsLeaderAsync(2, ct)).Should().BeTrue();
+        (await MarkedAsync(gm, 2)).Should().BeTrue();
         (await gm.CompleteFoundingAsync(second.Id, 2, ct)).Should().BeFalse("he is in a guild already");
         (await gm.CompleteFoundingAsync(999_999, 1, ct)).Should().BeFalse("the guild is gone");
 
@@ -660,9 +672,27 @@ public class GuildTests(TestDatabases databases)
             async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.All(x => x.Id != 2)),
         ("RemoveMember", async (gm, ct) => await gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct), (gm, ct) => gm.RemoveMemberAsync(2, ct),
             async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.All(x => x.Id != 2)),
-        ("Disband", (_, _) => Task.CompletedTask, (gm, ct) => gm.TryDisbandGuildAsync(1, ct),
+        ("Disband", (_, _) => Task.CompletedTask, (gm, ct) => gm.TryDisbandGuildAsync(1, 1, ct),
             async (gm, ct) => await gm.GetGuildByIdAsync(1, ct) is null),
     ];
+
+    // the database step checks who asks too: what was read before it may be out of date
+    [Fact]
+    public async Task Disbanding_AskedByAGeneralWhoIsNotTheOwner_ChangesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider());
+        await AddSecondPlayerAsync(services, ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+        (await gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
+        (await gm.SetLeaderAsync(1, 2, true, ct)).Should().BeTrue();
+
+        (await gm.TryDisbandGuildAsync(1, 2, ct)).Should().BeFalse();
+
+        (await gm.GetGuildByIdAsync(1, ct))!.Members.Should().HaveCount(2);
+        (await gm.GetJoinPenaltyAsync(2, ct)).Should().Be(new GuildJoinPenalty(0, 0));
+        (await gm.TryDisbandGuildAsync(1, 1, ct)).Should().BeTrue("the owner can");
+    }
 
     public static TheoryData<string> CommitUnitNames => [.. CommitUnits.Select(x => x.Unit)];
 

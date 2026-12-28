@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 [DbContext(typeof(MySqlGameDbContext))]
-[Migration("20261228075829_AddGuildAltarStep")]
-partial class _20261228075829_AddGuildAltarStep
+[Migration("20261228085535_AddGuildAltarStep")]
+partial class _20261228085535_AddGuildAltarStep
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -332,6 +332,9 @@ partial class _20261228075829_AddGuildAltarStep
                 b.Property<DateTime>("BoughtAt")
                     .HasColumnType("datetime(6)");
 
+                b.Property<int>("CountedDay")
+                    .HasColumnType("int");
+
                 b.Property<uint>("GuildId")
                     .HasColumnType("int unsigned");
 
@@ -374,6 +377,30 @@ partial class _20261228075829_AddGuildAltarStep
                 b.HasIndex("GuildId", "RankPosition");
 
                 b.ToTable("GuildMembers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMoneyMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("char(36)");
+
+                b.Property<long>("Amount")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("GuildId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("int unsigned");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId", "At");
+
+                b.ToTable("GuildMoneyMoves");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildNews", b =>

@@ -68,7 +68,7 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 
 `"falseGoesAtPercent"` (1 to 99, off when absent): a false one that has lost that much of its life goes away with the `sayFalse` line. False ones then leave no loot, give no experience and count as no kill, also when one blow kills them. The true one gives no sign.
 
-`Why()` refuses: fewer than 2 or more than 12 places, `spawn` or `waves` beside it, `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
+`Why()` refuses: fewer than 2 or more than 12 places, `waves` beside it (lines of `spawn` may stand beside it: [catacomb-pieces.md](catacomb-pieces.md), M10), `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
 
 **Later, a small field:** a false one that takes another with it (of 7, then 3 on average and 4 at most). It changes the luck of the floor, so it is not classic.
 
@@ -152,7 +152,20 @@ Without the field a line is put once, as today. `waves` stay as they are, for th
 - A place with no free ground at that moment moves the line's deadline 5 seconds later.
 
 **The limit of 60 monsters at once** (`MaxMonstersAtOnce`, groups counted) is too low for a floor of 40 to 50 groups. It becomes an option of the server, `Game:Dungeons:MaxMonstersAtOnce`, 60 by default
-and 300 at most. A realm passes test 28 with its own number before it raises it. The most dungeon monsters of a server are its copies times this limit.
+and 1500 at most (measured: one copy, eight players, 1,300 monsters, p99 of the tick 1.4 ms; table below). A realm passes test 28 with its own number before it raises it. The copies of the server hold together at most `Game:Dungeons:MaxMonstersOfCopies` monsters (6000 by default, our choice, no public source): a running copy counts with the monsters that live in it, never less than half of its own number at once (whole until its first floor begins; nothing once won or closing), and a new one counts whole; one that would pass the limit is refused at the entry, before anything is taken (the guard, the stone, the object of an open floor, a party or alone, staff too). Who has a place on a running copy is never refused. A file whose own number passes the limit stops the start. Past four fifths of it, or at a refusal, a line goes to the log and a notice to the staff online, at most once in ten minutes (looked at when a copy is asked for).
+
+The limit is soft: copies that fill a floor at the same time can hold more than it together. The margin is what was measured: 6,500 monsters all chasing, p99 of the tick 5.7 ms.
+
+What was measured (one machine of 10 cores, loopback bots that do not move or strike and cannot die, every monster chasing, one point; one run each):
+
+| copies x monsters | tick p50 / p99 / max, ms | time in ticks | longest tick as eight arrive, ms | one player: at the arrival, then per second |
+|---|---|---|---|---|
+| 1 x 300 | 0.08 / 0.31 / 34 | 1.0 % | 22 to 33 | 18 KiB, then 4 KiB |
+| 1 x 1300 | 0.12 / 1.4 / 32 | 1.7 % | 35 to 51 | 60 KiB, then 18 KiB |
+| 1 x 1500 | 0.14 / 1.1 / 34 | 1.9 % | 72 to 80 | 68 KiB, then 21 KiB |
+| 5 x 1300 | 1.1 / 5.7 / 59 (13.5 p99 with the machine full) | 13 % | 23 (110 with the machine full) | 60 KiB, then 18 KiB |
+
+A first measurement gave about 15 % too much for what is per second or a share of the time (its window was longer than counted): 1,300 monsters are about 650 hits a second on the players, not 758; its tick times stand.
 
 ### P4. Parts (later)
 
@@ -189,7 +202,7 @@ Today one prize can wait for room in the bag, and the state of the internal ques
 { "at": { }, "restSeconds": 600, "goOn": { "npc": 101, "x": 10, "y": 10, "minLevel": 60 } }
 ```
 
-**It extends the `restSeconds` that exists**, the pause after a phase (0 to 600). A phase with `goOn` is a **rest phase**: no `spawn`, `waves` or `until`, only its NPC and its pause.
+**It extends the `restSeconds` that exists**, the pause after a phase (0 to 600). A phase with `goOn` is a **rest phase**: no `waves` or `until`, only its NPC and its pause (monsters in it, and a rest with no pause: [catacomb-pieces.md](catacomb-pieces.md), M9).
 `Why()` lifts its two refusals ("it puts nothing", "until is missing") for this phase alone. It refuses a rest phase with monsters, with an end, with `restSeconds` 0, or as the last of the file.
 
 - **Any member of `goOn.minLevel` or more** clicks the NPC, says yes, and **everybody** in the copy goes up, whatever their level. Without the field any member may.
@@ -386,8 +399,8 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 
 ### P22. Numbers of one file
 
-`"wonSeconds"` and `"monstersAtOnce"` (1 to 300) on the file take the place of `Game:Dungeons:WonSeconds` and `MaxMonstersAtOnce` for that dungeon. `"entry": { "everyHours": 1, "everyHoursFor": "leader" }` (`each` when not said): only the one who starts is asked and only he begins to wait.
-- `wonSeconds` is 1 to 600. 300 is the ceiling of the server for `monstersAtOnce`, whatever the options say.
+`"wonSeconds"` and `"monstersAtOnce"` (1 to 1500) on the file take the place of `Game:Dungeons:WonSeconds` and `MaxMonstersAtOnce` for that dungeon. `"entry": { "everyHours": 1, "everyHoursFor": "leader" }` (`each` when not said): only the one who starts is asked and only he begins to wait.
+- `wonSeconds` is 1 to 600. 1500 is the ceiling of the server for `monstersAtOnce`, whatever the options say.
 
 ### Order of the PRs
 
@@ -483,7 +496,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 19 | P5 | property: win, claim, full bag, refused write, relog, stop | prizes given = prizes counted, or waiting; never two |
 | 20 | P6 | one of the level clicks; one below it; nobody, with one of the level inside; nobody, with none | all go up, the low ones too; a line; all go up at `restSeconds`; the copy closes and it was said at the start |
 | 21 | P6 | a rest among phases, prize asking for half of them; nobody acts in it for its whole time | the rest is not counted; the copy stays |
-| 21b | P6 | files: a rest phase; one with monsters, with `until`, last, without `restSeconds`; a phase with no `goOn` that puts nothing | good; refused, each with its reason |
+| 21b | P6 | files: a rest phase; one with waves, with `until`, last, without `restSeconds`; a phase with no `goOn` that puts nothing | good; refused, each with its reason |
 | 22 | P7 | each kind, byte for byte; a client that never asked | the bytes; nothing sent |
 | 23 | P7 | keys and the true one | no field changes with the kills or with the draw |
 | 24 | P8 | back 1 s before and 1 s after the time; alone and in a party; two floors later | the floor of now; the exit |
@@ -494,7 +507,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | the run is lost, everybody outside; won |
 | 30 | P11 | the time said, for limits of 900, 600, 90 and 30 | at the start and at 10, 5 and 1 minutes left, those that fit |
 | 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience, no kill; the same |
-| 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
+| 32 | P11, P1 | files: 1 place, 13 places, `waves` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
 | 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
 | 34 | P12 | the stone falls: the party of the last blow, a stranger; two groups in one tick; a dead, a far, a low member (on the whole floor the dead go up and pay the death once) | one copy 6 s later, the last blow only; who is not ready stays |
 | 35 | P12 | no free copy; fewer than `minPlayers`, breaker gone, nobody of the level, limit of account or address; a hit between players; a kill by command | back in `retrySeconds` only with no free copy; who was hit by a player stays; nobody moves |

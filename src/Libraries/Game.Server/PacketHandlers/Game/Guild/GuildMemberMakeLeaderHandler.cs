@@ -29,22 +29,21 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
 
         if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
 
-        var playerId = ctx.Connection.Player.Player.Id;
-        if (!await _guildManager.IsLeaderAsync(playerId, token))
+        var guild = await _guildManager.GetGuildByIdAsync(guildId.Value, token);
+        if (guild?.OwnerId != ctx.Connection.Player.Player.Id)
         {
             ctx.Connection.Player.SendText(Texts.Guild.NoLeaderPermission);
             return;
         }
 
         var targetPlayerId = ctx.Packet.PlayerId;
-        var guild = await _guildManager.GetGuildByIdAsync(guildId.Value, token);
-        if (guild!.OwnerId == targetPlayerId)
+        if (guild.OwnerId == targetPlayerId)
         {
             ctx.Connection.Player.SendText(Texts.Guild.OwnerLeaderLocked);
             return;
         }
 
-        // the target must belong to the requester's guild, else a leader of A could edit guild B (SEC-51)
+        // the target must belong to the requester's guild, else the owner of A could edit guild B (SEC-51)
         var isLeader = ctx.Packet.IsLeader;
         if (guild.Members.All(x => x.Id != targetPlayerId) ||
             !await _guildManager.SetLeaderAsync(guildId.Value, targetPlayerId, isLeader, token))

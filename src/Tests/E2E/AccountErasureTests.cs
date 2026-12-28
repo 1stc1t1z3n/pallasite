@@ -87,6 +87,23 @@ public sealed class AccountErasureTests : IAsyncLifetime
         return (gone, other);
     }
 
+    // the guild that ends with its last member takes its money out of the game, and says how much
+    [Fact]
+    public async Task AGuildThatEndsWithTheAccount_HasItsMoneyCountedAsGoneAsync()
+    {
+        var (gone, _) = await SeedAsync();
+        await using var scope = _server.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await db.Guilds.Where(x => x.Name == "Sozinha").ExecuteUpdateAsync(x => x.SetProperty(g => g.Gold, 7_001u));
+        var before = EconomyMeter.Total(yang: true, created: false, MoveReason.GuildRemoved);
+
+        (await scope.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(gone)).Should().Be(GameErasure.Done);
+
+        (await db.GuildMoneyMoves.AsNoTracking().Select(x => new { x.PlayerId, x.Amount }).ToListAsync())
+            .Should().ContainSingle().Which.Should().Be(new { PlayerId = 7002u, Amount = -7_001L });
+        (EconomyMeter.Total(yang: true, created: false, MoveReason.GuildRemoved) - before).Should().BeGreaterThanOrEqualTo(7_001);
+    }
+
     [Fact]
     public async Task WhenTheDaysAreOver_TheAccountAndWhatItOwnedAreGone_AndWhatTheAuditNeedsStaysWithNoNameAsync()
     {
@@ -404,7 +421,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
     /// A new table that points at a character or at an account must be thought through for the erasure: this fails until it is added to
     /// the lists below (and handled by <see cref="GameAccountEraser"/> or the worker, or left on purpose)
     /// </summary>
-    private static readonly string[] PLAYER_IDS_WITHOUT_FOREIGN_KEY = ["GmCommandLogEntry.PlayerId", "GuildWar.DeclaredBy", "MarketListing.SellerPlayerId", "PlayerSkill.PlayerId", "YangMovement.PlayerId"];
+    private static readonly string[] PLAYER_IDS_WITHOUT_FOREIGN_KEY = ["GmCommandLogEntry.PlayerId", "GuildMoneyMove.PlayerId", "GuildWar.DeclaredBy", "MarketListing.SellerPlayerId", "PlayerSkill.PlayerId", "YangMovement.PlayerId"];
 
     [Fact]
     public async Task EveryTableThatPointsAtACharacterOrAnAccount_HasBeenThoughtThroughAsync()
@@ -422,7 +439,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
         // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here
-        // (PlayerScoreEntry.OtherId, the opponent of a last match, is not in the list on purpose: it is an id in the history of another character, with no name once the character is gone; PlayerSkill: deleted by hand; MarketListing.SellerPlayerId: the rows of the account go, the one in a buyer's box is an id with the name blanked; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log and the yang log: ids only, kept)
+        // (PlayerScoreEntry.OtherId, the opponent of a last match, is not in the list on purpose: it is an id in the history of another character, with no name once the character is gone; PlayerSkill: deleted by hand; MarketListing.SellerPlayerId: the rows of the account go, the one in a buyer's box is an id with the name blanked; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log, the yang log and the changes of guild money: ids only, kept)
         var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         game.Model.GetEntityTypes().SelectMany(t => t.GetProperties().Where(p => p.ClrType == typeof(uint) && !p.IsPrimaryKey() && !p.IsForeignKey()
                 && (p.Name.Contains("PlayerId", StringComparison.Ordinal) || p.Name is "DeclaredBy" or "OwnerId" or "LeaderId" or "FriendId")).Select(p => t.ClrType.Name + "." + p.Name))

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using Pallasite.API.Core.Models;
 using System.Collections.Immutable;
 using EnumsNET;
 using Microsoft.EntityFrameworkCore;
@@ -204,7 +205,7 @@ public class GuildManager : IGuildManager
         var perms = await _db.GuildMembers
             .Where(x => x.PlayerId == playerId)
             .Select(x => x.Rank.Permissions)
-            .FirstAsync(token);
+            .FirstOrDefaultAsync(token); // no member, no right
 
         return perms.HasAnyFlags(perm);
     }
@@ -230,13 +231,6 @@ public class GuildManager : IGuildManager
             .ExecuteDeleteAsync(token) == 1;
     }
 
-    public Task<bool> IsLeaderAsync(uint playerId, CancellationToken token = default)
-    {
-        return _db.GuildMembers
-            .Where(x => x.PlayerId == playerId && x.IsLeader)
-            .AnyAsync(token);
-    }
-
     public async Task<ImmutableArray<GuildRankData>> GetRanksAsync(uint guildId, CancellationToken token)
     {
         return
@@ -257,23 +251,41 @@ public class GuildManager : IGuildManager
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, packetName), token);
     }
 
-    public Task RemoveGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, false, token);
+    public Task RemoveGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, null, token);
 
-    public Task<bool> TryDisbandGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, true, token);
+    public Task<bool> TryDisbandGuildAsync(uint guildId, uint ownerId, CancellationToken token = default) => RemoveAsync(guildId, ownerId, token);
 
     public Task<bool> IsAtWarAsync(uint guildId, CancellationToken token = default) => _db.GuildWars.AnyAsync(
         x => (x.GuildAId == guildId || x.GuildBId == guildId) &&
              (x.Status == GuildWarStatus.Waiting || x.Status == GuildWarStatus.OnWar), token);
 
-    private async Task<bool> RemoveAsync(uint guildId, bool unlessAtWar, CancellationToken token)
+    /// <param name="askedBy">the character who disbands, who must own the guild and is refused at war; null when the server removes it</param>
+    private async Task<bool> RemoveAsync(uint guildId, uint? askedBy, CancellationToken token)
     {
+        var lost = 0u; // money that goes with the guild: only the server's own removal finds any
         // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
-        return await TransientFailures.TransactionAsync(_db, async () =>
+        var removed = await TransientFailures.TransactionAsync(_db, async () =>
         {
             // one transaction: the penalties only count if the guild is really gone, and the other way round
-            if (unlessAtWar) await LockGuildAsync(guildId, token);
-            if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
+            lost = 0;
+            await LockGuildAsync(guildId, token); // before anything is read: no deposit slips in
+            if (askedBy is { } owner)
+            {
+                // with money in it the guild stays: read under the lock, so a deposit made at the same moment is not lost with the row
+                if (!await _db.Guilds.AnyAsync(x => x.Id == guildId && x.OwnerId == owner && x.Gold == 0, token)) return false;
+                if (await IsAtWarAsync(guildId, token)) return false;
+            }
             var now = Now;
+            if (askedBy is null && await _db.Guilds.Where(x => x.Id == guildId && x.Gold > 0).Select(x => new { x.Gold, x.OwnerId })
+                    .FirstOrDefaultAsync(token) is { } rich)
+            {
+                lost = rich.Gold;
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                _db.GuildMoneyMoves.Add(new GuildMoneyMove { Id = Guid.NewGuid(), GuildId = guildId, PlayerId = rich.OwnerId, Amount = -(long)lost, At = now });
+#pragma warning restore VSTHRD103
+                await _db.SaveChangesAsync(token);
+            }
+
             await _db.Players
                 .Where(x => x.Members.Any(m => m.GuildId == guildId))
                 .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now), token);
@@ -285,6 +297,8 @@ public class GuildManager : IGuildManager
                 .ExecuteDeleteAsync(token);
             return true;
         }, token);
+        if (removed && lost > 0) EconomyMeter.Yang(MoveReason.GuildRemoved, -(long)lost);
+        return removed;
     }
 
     public async Task ChangePermissionAsync(uint guildId, byte position, GuildRankPermissions permissions,

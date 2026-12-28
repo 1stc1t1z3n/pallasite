@@ -8,6 +8,13 @@
 
     <Import Project="..\ShipQuests.targets"/>
 
+    <!-- What dotnet-ef needs to write a migration (Data/Game.Persistence/add-migration.ps1); not part of the server that is built otherwise -->
+    <ItemGroup Condition="'$(EfDesign)' == 'true'">
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0"/>
+        <!-- the version Design loads; without it the tool stops with "Could not load ... Microsoft.CodeAnalysis.Workspaces" -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0"/>
+    </ItemGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="Game.Tests"/>
         <InternalsVisibleTo Include="Core.Tests"/>

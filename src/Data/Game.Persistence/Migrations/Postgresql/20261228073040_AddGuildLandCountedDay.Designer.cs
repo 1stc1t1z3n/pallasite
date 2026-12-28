@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 [DbContext(typeof(PostgresqlGameDbContext))]
-[Migration("20261228075831_AddGuildAltarStep")]
-partial class _20261228075831_AddGuildAltarStep
+[Migration("20261228073040_AddGuildLandCountedDay")]
+partial class _20261228073040_AddGuildLandCountedDay
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -212,9 +212,6 @@ partial class _20261228075831_AddGuildAltarStep
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<byte>("AltarStepLevel")
-                    .HasColumnType("smallint");
-
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("timestamp with time zone")
@@ -332,6 +329,9 @@ partial class _20261228075831_AddGuildAltarStep
                 b.Property<DateTime>("BoughtAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<int>("CountedDay")
+                    .HasColumnType("integer");
+
                 b.Property<long>("GuildId")
                     .HasColumnType("bigint");
 
@@ -374,6 +374,30 @@ partial class _20261228075831_AddGuildAltarStep
                 b.HasIndex("GuildId", "RankPosition");
 
                 b.ToTable("GuildMembers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMoneyMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("Amount")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("GuildId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("PlayerId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId", "At");
+
+                b.ToTable("GuildMoneyMoves");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildNews", b =>
@@ -1673,7 +1697,7 @@ partial class _20261228075831_AddGuildAltarStep
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildBuilding", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", null)
-                    .WithMany("Buildings")
+                    .WithMany()
                     .HasForeignKey("PlotId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -1939,11 +1963,6 @@ partial class _20261228075831_AddGuildAltarStep
                 b.Navigation("News");
 
                 b.Navigation("Ranks");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
-            {
-                b.Navigation("Buildings");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildRank", b =>

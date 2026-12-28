@@ -62,7 +62,17 @@ public partial class ItemDropPersistenceTests
 
         public int Distinct { get { lock (_seen) return _seen.Distinct().Count(); } }
 
-        public void Clear() { lock (_seen) _seen.Clear(); }
+        public void Clear()
+        {
+            lock (_seen)
+            {
+                _seen.Clear();
+                Guilds.Clear();
+            }
+        }
+
+        /// <summary>The commands on the guilds' table that touch its money or take its row, in order</summary>
+        public List<string> Guilds { get; } = [];
 
         /// <summary>How many claims of a listing (the UPDATE that holds it) the database still refuses as busy, and how many it refused</summary>
         public int RefuseHolds;
@@ -70,6 +80,10 @@ public partial class ItemDropPersistenceTests
 
         private void Note(DbCommand command, CommandEventData data)
         {
+            var sql = command.CommandText;
+            if (sql.Contains("Guilds", StringComparison.Ordinal) &&
+                (sql.Contains("Gold", StringComparison.Ordinal) || sql.Contains("LadderPoints", StringComparison.Ordinal)))
+                lock (_seen) Guilds.Add(sql);
             if (data.Context is { } context && command.CommandText.Contains("MarketListings", StringComparison.Ordinal))
                 lock (_seen) _seen.Add(context);
         }

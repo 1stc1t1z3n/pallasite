@@ -733,7 +733,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         {
             await using var scope = _services.CreateAsyncScope();
             var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
-            return disband ? await guilds.TryDisbandGuildAsync(_alpha) : await guilds.TryRemoveMemberAsync(_alpha, BEN);
+            return disband ? await guilds.TryDisbandGuildAsync(_alpha, ANA) : await guilds.TryRemoveMemberAsync(_alpha, BEN);
         }, ct);
         await Task.Delay(300, ct);
         removal.IsCompleted.Should().BeFalse("the removal waits for the row of the guild");
@@ -798,13 +798,13 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _wars.AcceptAsync(_cris.Entity, "Alpha");
         (await guilds.IsAtWarAsync(_alpha)).Should().BeTrue();
         (await guilds.IsAtWarAsync(_charlie)).Should().BeFalse();
-        (await guilds.TryDisbandGuildAsync(_bravo)).Should().BeFalse("waiting to start");
+        (await guilds.TryDisbandGuildAsync(_bravo, CRIS)).Should().BeFalse("waiting to start");
         await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
-        (await guilds.TryDisbandGuildAsync(_alpha)).Should().BeFalse("running");
+        (await guilds.TryDisbandGuildAsync(_alpha, ANA)).Should().BeFalse("running");
         (await guilds.GetGuildByIdAsync(_alpha)).Should().NotBeNull();
 
         await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
-        (await guilds.TryDisbandGuildAsync(_alpha)).Should().BeTrue("the war is over");
+        (await guilds.TryDisbandGuildAsync(_alpha, ANA)).Should().BeTrue("the war is over");
         (await guilds.GetGuildByIdAsync(_alpha)).Should().BeNull();
     }
 
@@ -814,7 +814,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         await using var scope = _services.CreateAsyncScope();
 
-        (await scope.ServiceProvider.GetRequiredService<IGuildManager>().TryDisbandGuildAsync(_alpha)).Should().BeTrue();
+        (await scope.ServiceProvider.GetRequiredService<IGuildManager>().TryDisbandGuildAsync(_alpha, ANA)).Should().BeTrue();
         _wars.GuildGone(_alpha, "Alpha");
 
         (await RowsAsync()).Should().BeEmpty();

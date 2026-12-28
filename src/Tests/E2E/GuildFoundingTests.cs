@@ -5,6 +5,8 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Guild;
+using Pallasite.API.Game.Guild;
+using Pallasite.Game.World.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
@@ -312,6 +314,41 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         // the waiting time applies to founding again
         await TalkAsync(leaderBot, npc, ct, 0);
         await leaderBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.FoundDisbanded, 1), HeadlessClient.DefaultTimeout, ct);
+    }
+
+    /// <summary>A general has the mark, not the guild: neither the manager nor the disbanding itself takes it from him</summary>
+    [Fact]
+    public async Task AGeneral_CannotDisband_AndTheOwnerStillCanAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ownerBot, owner, npc) = await ArriveAsync("Dono", ct);
+        await using var _ = ownerBot;
+        var (generalBot, general, _) = await ArriveAsync("Capitao", ct, gold: 0);
+        await using var __ = generalBot;
+        uint guildId;
+        using (var scope = Server.Services.CreateScope())
+        {
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            guildId = (await guilds.CreateGuildAsync("Chefia", owner.Player.Id, ct)).Id;
+            (await guilds.AddMemberAsync(guildId, general.Player.Id, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
+            (await guilds.SetLeaderAsync(guildId, general.Player.Id, true, ct)).Should().BeTrue();
+        }
+
+        await Server.OnTheTickAsync(async () =>
+        {
+            await ((PlayerEntity)owner).RefreshGuildAsync();
+            await ((PlayerEntity)general).RefreshGuildAsync();
+        });
+
+        await TalkAsync(generalBot, npc, ct, 1);
+        await generalBot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Guild.DisbandNotLeader), StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+
+        await Server.OnTheTickAsync(() => GuildFounding.DisbandAsync((PlayerEntity)general, ct));
+        await generalBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.DisbandNotLeader), HeadlessClient.DefaultTimeout, ct);
+        general.Player.GuildId.Should().Be(guildId);
+
+        await Server.OnTheTickAsync(() => GuildFounding.DisbandAsync((PlayerEntity)owner, ct));
+        await TestServer.WaitUntilAsync(() => Task.FromResult(owner.Player.GuildId is null && general.Player.GuildId is null), "the owner disbanded it", ct);
     }
 
     /// <summary>Two players ask for the same name (in other case) at once: one guild, one charge, the other is told</summary>

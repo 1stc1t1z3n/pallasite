@@ -278,8 +278,15 @@ public class DungeonOptions
     /// <summary>What the prize of a dungeon file may give (see <c>DungeonLimits</c>)</summary>
     public Pallasite.Game.Dungeons.DungeonLimits Limits { get; set; } = new();
 
-    /// <summary>Monsters that one step of a phase may put at once, groups counted (60; at most 300: a realm raises it after measuring its own tick)</summary>
+    /// <summary>Monsters that one step of a phase may put at once, groups counted (60; at most 1500: a realm raises it after measuring its own tick)</summary>
     public int MaxMonstersAtOnce { get; set; } = Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnce;
+
+    /// <summary>
+    /// Monsters that the dungeon copies of the server are held to together (6000): a running copy counts with what lives in it, never less than half
+    /// of its number at once (the file's <c>monstersAtOnce</c>, else <see cref="MaxMonstersAtOnce"/>); a new one, counted whole, that would pass
+    /// this is refused at the entry. Copies that fill a floor at once can pass it
+    /// </summary>
+    public int MaxMonstersOfCopies { get; set; } = Pallasite.Game.Dungeons.DungeonLimits.DefaultMonstersOfCopies;
 
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
@@ -353,9 +360,9 @@ public class DungeonOptions
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
                            FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 && MaxLivePerAddress is >= 0 and <= 500 && PhaseWorkPercent is >= 0 and <= 100 && PhaseActs is >= 0 and <= 100 &&
                            MaxArenaCopies is >= 0 and <= MaxCopiesLimit && (NoActCloseSeconds == 0 || NoActCloseSeconds is >= 30 and <= MaxSeconds) && ClaimTries is >= 1 and <= 20 &&
-                           MaxMonstersAtOnce is >= 1 and <= Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnceLimit && Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
+                           MaxMonstersAtOnce is >= 1 and <= Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnceLimit && MaxMonstersOfCopies is >= 1 and <= 1_000_000 && Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system, MaxMonstersAtOnce is 1 to 300";
+    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system, MaxMonstersAtOnce is 1 to 1500, MaxMonstersOfCopies is 1 to 1000000";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -1001,6 +1008,12 @@ public class GuildOptions
     /// </summary>
     public int DisbandDelayDays { get; set; } = 1;
 
+    /// <summary>The most yang a guild keeps: a deposit that would pass it is refused whole (docs/design/guild-land.md)</summary>
+    public uint MaxMoney { get; set; } = 2_000_000_000;
+
+    /// <summary>When what was taken from a guild in 24 hours reaches this, the staff are told once and it is logged; nothing is stopped. 0: never</summary>
+    public uint MoneyWarningYang { get; set; } = 100_000_000;
+
     /// <summary>Lowest level that can found a guild (original: 40)</summary>
     public byte CreateMinLevel { get; set; } = 40;
 
@@ -1388,6 +1401,16 @@ public class GuildLandOptions
     public const int MostDecorations = 500;
 
     public bool MaxDecorationsIsValid => MaxDecorations is >= 0 and <= MostDecorations;
+
+    /// <summary>
+    /// Days the realm is up with no member entering the game after which a guild loses its plot and the buildings on it. 0: never
+    /// </summary>
+    public int IdleDays { get; set; } = 90;
+
+    /// <summary>Ten years: more is a mistake in the file</summary>
+    public const int MostIdleDays = 3650;
+
+    public bool IdleDaysIsValid => IdleDays is >= 0 and <= MostIdleDays;
 }
 
 public class PortalOptions

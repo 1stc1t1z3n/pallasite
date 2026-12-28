@@ -89,13 +89,16 @@ public sealed partial class DungeonPhaseTests
     [InlineData(null, 61, 1)]
     [InlineData(300, 61, 0)]
     [InlineData(300, 301, 1)]
-    public void TheLimitAtOnce_IsAnOptionOfTheServer_ReadByTheCheckToo(int? option, int monsters, int exit)
+    [InlineData(300, 61, 0, 300)] // the number of the copies together holds one copy of it
+    [InlineData(300, 61, 1, 299)]
+    public void TheLimitAtOnce_IsAnOptionOfTheServer_ReadByTheCheckToo(int? option, int monsters, int exit, int? ofCopies = null)
     {
         var folder = Directory.CreateTempSubdirectory("dungeon");
         try
         {
             var settings = Path.Combine(folder.FullName, "settings.txt");
-            System.IO.File.WriteAllText(settings, option is null ? "{}" : $"{{ \"Game\": {{ \"Dungeons\": {{ \"MaxMonstersAtOnce\": {option} }} }} }}");
+            var copies = ofCopies is null ? "" : $", \"MaxMonstersOfCopies\": {ofCopies}";
+            System.IO.File.WriteAllText(settings, option is null ? "{}" : $"{{ \"Game\": {{ \"Dungeons\": {{ \"MaxMonstersAtOnce\": {option}{copies} }} }} }}");
             var file = Path.Combine(folder.FullName, "cave.json");
             System.IO.File.WriteAllText(file, File($"\"timeLimitSeconds\": 600, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {Spawn(monsters)} ], \"until\": {{ \"killed\": \"all\" }} }} ]"));
 
@@ -127,6 +130,13 @@ public sealed partial class DungeonPhaseTests
             .Should().Throw<FatalLoadException>().Which.Message.Should().Contain("brings back");
         ((Action)(() => Check("{ \"monster\": 42, \"x\": 500, \"y\": 500, \"backAfterSeconds\": 10 }", "{ \"kills\": [50, 50] }")))
             .Should().NotThrow("kills that come back can end it");
+
+        ((Action)(() =>
+        {
+            var manager = _tick.Get<DungeonManager>();
+            manager.Set([DungeonFile.Parse("cave.json", File(""" "timeLimitSeconds": 600, "phases": [ { "at": { "x": 500, "y": 500 }, "trueOne": { "monster": 42, "places": [ { "x": 500, "y": 500 }, { "x": 510, "y": 500 } ] }, "spawn": [ { "group": 7, "x": 500, "y": 500 } ], "until": { "killed": "true" } } ] """))]);
+            Validated(manager);
+        })).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("holds the monster of the true one");
     }
 
     private void MoveAway(Pallasite.Game.World.Entities.PlayerEntity player, Pallasite.Game.World.Map copy) => MoveTo(player, copy, 300, 300);

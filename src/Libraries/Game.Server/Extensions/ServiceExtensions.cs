@@ -60,6 +60,7 @@ public static class ServiceExtensions
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")
             .Validate(o => Languages.Parse(o.DefaultLanguage) is not null, "Game:DefaultLanguage is pt or en")
+            .Validate(o => o.Guild.MaxMoney is >= 1 and <= int.MaxValue, "Game:Guild:MaxMoney is 1 to 2147483647: the client's field is a signed 32-bit number")
             .Validate(o => o.Drops.Delta.IsValid,
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
@@ -116,6 +117,7 @@ public static class ServiceExtensions
             .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.GuildLand.MaxDecorationsIsValid, $"Game:GuildLand:MaxDecorations must be between 0 and {GuildLandOptions.MostDecorations}")
+            .Validate(o => o.GuildLand.IdleDaysIsValid, $"Game:GuildLand:IdleDays must be between 0 and {GuildLandOptions.MostIdleDays}")
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.Marriage.IsValid, Marriages.MarriageOptions.Error)
             .Validate(o => o.KingdomWar.IsValid, KingdomWar.KingdomWarOptions.Error)

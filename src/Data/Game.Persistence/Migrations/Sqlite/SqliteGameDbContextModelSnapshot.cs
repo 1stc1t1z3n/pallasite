@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228075826_AddGuildAltarStep";
+    public override string LastMigrationId => "20261228085532_AddGuildAltarStep";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -323,6 +323,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("BoughtAt")
                     .HasColumnType("TEXT");
 
+                b.Property<int>("CountedDay")
+                    .HasColumnType("INTEGER");
+
                 b.Property<uint>("GuildId")
                     .HasColumnType("INTEGER");
 
@@ -365,6 +368,30 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("GuildId", "RankPosition");
 
                 b.ToTable("GuildMembers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMoneyMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Amount")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("GuildId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId", "At");
+
+                b.ToTable("GuildMoneyMoves");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildNews", b =>

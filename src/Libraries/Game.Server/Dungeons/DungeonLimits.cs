@@ -12,6 +12,11 @@ public sealed class DungeonLimits
     /// <summary>Monsters at once in a step of a phase: <c>Game:Dungeons:MaxMonstersAtOnce</c>, put here by who reads the files (not a key of this section)</summary>
     internal int MaxMonsters { get; set; } = DungeonFile.MaxMonstersAtOnce;
 
+    public const int DefaultMonstersOfCopies = 6000;
+
+    /// <summary>Monsters of all the copies together: <c>Game:Dungeons:MaxMonstersOfCopies</c>, put here as <see cref="MaxMonsters"/></summary>
+    internal int MaxOfCopies { get; set; } = DefaultMonstersOfCopies;
+
     /// <summary>Yang of the prize of one win</summary>
     public uint MaxYang { get; set; } = 100_000;
 

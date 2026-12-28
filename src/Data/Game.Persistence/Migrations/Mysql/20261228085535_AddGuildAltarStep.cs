@@ -2,10 +2,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Pallasite.Game.Persistence.Migrations.Postgresql;
+namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 /// <inheritdoc />
-public partial class _20261228075831_AddGuildAltarStep : Migration
+public partial class _20261228085535_AddGuildAltarStep : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -13,7 +13,7 @@ public partial class _20261228075831_AddGuildAltarStep : Migration
         migrationBuilder.AddColumn<byte>(
             name: "AltarStepLevel",
             table: "Guilds",
-            type: "smallint",
+            type: "tinyint unsigned",
             nullable: false,
             defaultValue: (byte)0);
     }

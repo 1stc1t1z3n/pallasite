@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228075829_AddGuildAltarStep";
+    public override string LastMigrationId => "20261228085535_AddGuildAltarStep";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -334,6 +334,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("BoughtAt")
                     .HasColumnType("datetime(6)");
 
+                b.Property<int>("CountedDay")
+                    .HasColumnType("int");
+
                 b.Property<uint>("GuildId")
                     .HasColumnType("int unsigned");
 
@@ -376,6 +379,30 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("GuildId", "RankPosition");
 
                 b.ToTable("GuildMembers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMoneyMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("char(36)");
+
+                b.Property<long>("Amount")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("GuildId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("int unsigned");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId", "At");
+
+                b.ToTable("GuildMoneyMoves");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildNews", b =>

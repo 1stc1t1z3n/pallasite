@@ -201,7 +201,7 @@ internal static class GuildFounding
         }
     }
 
-    /// <summary>The leader disbands the guild (the dialogue asked for the confirmation): the penalties start for everybody</summary>
+    /// <summary>The owner disbands the guild (the dialogue asked for the confirmation): the penalties start for everybody</summary>
     public static async Task DisbandAsync(PlayerEntity player, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -213,17 +213,26 @@ internal static class GuildFounding
             return;
         }
 
-        if (!await guilds.IsLeaderAsync(player.Player.Id, token))
+        if (guild.OwnerId != player.Player.Id) // not IsLeaderAsync: a general is not the owner
         {
             player.SendText(Texts.Guild.DisbandNotLeader);
             return;
         }
 
+        if (guild.Gold > 0)
+        {
+            player.SendText(Texts.Guild.DisbandHasMoney);
+            return;
+        }
+
         var online = player.Map?.World.GetGuildMembers(guild.Id).OfType<PlayerEntity>().ToList() ?? [];
         if (!online.Contains(player)) online.Add(player);
-        if (!await guilds.TryDisbandGuildAsync(guild.Id, token))
+        if (!await guilds.TryDisbandGuildAsync(guild.Id, player.Player.Id, token))
         {
-            player.SendText(Texts.War.DisbandAtWar);
+            // the guild changed hands since the read, money came in, or it is at war
+            var now = await guilds.GetGuildByIdAsync(guild.Id, token);
+            player.SendText(now?.OwnerId != player.Player.Id ? Texts.Guild.DisbandNotLeader
+                : now.Gold > 0 ? Texts.Guild.DisbandHasMoney : Texts.War.DisbandAtWar);
             return;
         }
 

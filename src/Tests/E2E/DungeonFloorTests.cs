@@ -23,7 +23,7 @@ public sealed class DungeonFloorTests
     private const uint Obelisk = 21_110;
     private const string Floor = "metin2_map_base";
 
-    private static string Cave => $$"""
+    internal static string Cave => $$"""
         {
           "id": "boss_cave", "map": "{{Floor}}",
           "entry": { "npc": 101, "map": "metin2_map_a1", "minLevel": 1, "maxLevel": 100, "minPlayers": 2, "maxPlayers": 8, "x": 800, "y": 800, "needsQuest": "proof", "waitMinutes": 30 },
