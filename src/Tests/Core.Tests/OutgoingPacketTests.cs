@@ -111,6 +111,25 @@ public class OutgoingPacketTests
         bytes[bytes.Length - 8 - 1].Should().Be(1 | 8, "the state byte: dead and hostile");
     }
 
+    /// <summary>A player in a party: the state byte carries the group flag (16), in the spawn and in the update</summary>
+    [Fact]
+    public void SpawnAndUpdate_OfAPlayerInAParty_CarryTheGroupFlag()
+    {
+        var spawn = _serializer.Serialize(new SpawnCharacter
+        {
+            Vid = 1, Level = 0, AiFlag = 0, Angle = 0, PositionX = 2, PositionY = 3, PositionZ = 0,
+            CharacterType = Pallasite.API.Game.Types.Entities.EEntityType.PLAYER, Class = 1, MoveSpeed = 120, AttackSpeed = 100,
+            State = Pallasite.API.Game.Types.Entities.ESpawnStateFlags.IN_GROUP, Affects = 0
+        });
+        var update = _serializer.Serialize(new CharacterUpdate
+        {
+            Vid = 1, Parts = [0, 0, 0, 0, 0], State = Pallasite.API.Game.Types.Entities.ESpawnStateFlags.IN_GROUP
+        });
+
+        spawn[spawn.Length - 8 - 1].Should().Be(16);
+        update[1 + 4 + 10 + 2].Should().Be(16, "after the vid, the five parts and the two speeds");
+    }
+
     [Fact]
     public void RemoveCharacter()
     {

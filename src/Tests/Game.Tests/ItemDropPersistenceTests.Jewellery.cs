@@ -269,6 +269,7 @@ public partial class ItemDropPersistenceTests
     [InlineData(MINING_GUIDE, "81002 90000-90009", "90000-90009")] // nothing there
     [InlineData(NO_SUCH_ITEM, "81002 81004", "MiningGuideId")]
     [InlineData(50301, "81002 81004", "MiningGuideId")] // a Leadership book's number
+    [InlineData(50312, "81002 81004", "MiningGuideId")] // a language book's number
     [InlineData(81002, "81002 81004", "MiningGuideId")] // an ore's number
     public void TheLoadSaysWhatIsWrong(uint guide, string table, string? said)
     {

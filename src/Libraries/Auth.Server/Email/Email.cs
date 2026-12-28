@@ -78,9 +78,11 @@ public sealed class FolderEmailSender(IConfiguration configuration) : IEmailSend
 /// wrote so sends it again: at least once.
 /// </summary>
 public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmailSender sender, IConfiguration configuration,
-    ILogger<EmailOutboxWorker> logger, TimeProvider? time = null) : BackgroundService
+    ILogger<EmailOutboxWorker> logger, TimeProvider? time = null, IHostEnvironment? environment = null) : BackgroundService
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly byte[]? _codeKey = AccountCodes.Key(configuration); // read at start: an unusable value stops it
+
     private readonly Guid _me = Guid.NewGuid();
 
     /// <summary>How long a claim holds. A send is given up well before (<see cref="SendFor"/>), so it does not outlive its claim</summary>
@@ -92,6 +94,7 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
         // Email:Outbox:PollMilliseconds (2000 by default): how often it looks; tests ask for less
         var poll = int.TryParse(configuration["Email:Outbox:PollMilliseconds"], out var ms) && ms > 0 ? ms : 2000;
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(poll), _time);
+        if (_codeKey is null && environment?.IsDevelopment() != true) LogNoCodeKey(logger);
         do
         {
             try
@@ -231,7 +234,7 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
                     await CountWindow.CountAsync(shared, $"site-cap:forgot-account:{account.Id:N}", TimeSpan.FromHours(1), new DateTimeOffset(now, TimeSpan.Zero)) <= AuthSiteAccountsModule.ResetMailsPerAccountPerHour)
                 {
                     var language = request.Language is "pt" or "en" ? request.Language : account.Language;
-                    var code = AccountCodes.Issue(db, ServiceCredential.Read(configuration), account.Id, AccountCode.ResetPassword, AuthSiteAccountsModule.ResetLife, now);
+                    var code = AccountCodes.Issue(db, _codeKey, account.Id, AccountCode.ResetPassword, AuthSiteAccountsModule.ResetLife, now);
                     AccountCodes.Mail(db, EmailTexts.ResetPassword(account.Email, language is "pt" ? "pt" : "en", account.Username, code), now, now + AuthSiteAccountsModule.ResetLife);
                     db.AccountEvents.Add(new AccountEvent { Id = Guid.NewGuid(), AccountId = account.Id, Kind = "reset-requested", At = now });
                 }
@@ -248,6 +251,9 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Neither Auth:CodeKey nor Auth:Credential is set: the one-time codes of the site accounts are stored without a key")]
+    private static partial void LogNoCodeKey(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "An email could not be sent ({Reason}); it is tried again")]
     private static partial void LogFailed(ILogger logger, string reason);

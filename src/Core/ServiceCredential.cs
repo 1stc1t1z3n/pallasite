@@ -26,17 +26,20 @@ public static class ServiceCredential
     public const int MaxLength = 256;
 
     /// <summary>The credential configured, or null if there is none; throws if there is one that is not usable</summary>
-    public static string? Read(IConfiguration configuration)
+    public static string? Read(IConfiguration configuration) => Read(configuration, "Credential");
+
+    /// <summary>A secret of the section <c>Auth</c>, <c>{name}</c> or <c>{name}File</c>, under the rules of the credential</summary>
+    public static string? Read(IConfiguration configuration, string name)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection("Auth");
-        var file = section["CredentialFile"];
-        var value = !string.IsNullOrWhiteSpace(file) ? File.ReadAllText(file).Trim() : section["Credential"]?.Trim();
+        var file = section[name + "File"];
+        var value = !string.IsNullOrWhiteSpace(file) ? File.ReadAllText(file).Trim() : section[name]?.Trim();
         if (string.IsNullOrEmpty(value)) return null;
         if (value.Length is < MinLength or > MaxLength || value.Any(c => c <= ' ' || c > '~'))
         {
             throw new InvalidOperationException(
-                $"Auth:Credential: from {MinLength} to {MaxLength} printable characters, without spaces (the value is not shown)");
+                $"Auth:{name}: from {MinLength} to {MaxLength} printable characters, without spaces (the value is not shown)");
         }
 
         return value;

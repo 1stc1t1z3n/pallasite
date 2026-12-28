@@ -46,4 +46,7 @@ public enum MarketCode : ushort
 
     /// <summary>The listing is the buyer's own (the account's): nobody buys what is theirs</summary>
     OwnListing = 124,
+
+    /// <summary>The character holds all the yang it may: what waits in the box stays there</summary>
+    PurseFull = 125,
 }

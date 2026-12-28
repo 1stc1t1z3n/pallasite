@@ -976,12 +976,12 @@ public sealed partial class MonsterEntity : Entity
             total += pile.Amount;
         }
 
-        // the third hand takes all the piles of the kill in one write; if it is refused or does not fit, they fall to the ground as usual
+        // the third hand takes all the piles of the kill at once; what is refused falls to the ground as one pile, and when it does not fit they fall as usual
         // asked first, so a player without it makes no closure
         if (owner.HasThirdHand)
         {
             var (map, x, y) = (_map, PositionX, PositionY);
-            if (owner.TryTakeYangAtOnce((uint)Math.Min(total, uint.MaxValue), () => DropGold(map, x, y, gold))) return;
+            if (owner.TryTakeYangAtOnce((uint)Math.Min(total, uint.MaxValue), yang => map.AddGroundItem(gold[0].Item, x, y, yang))) return;
         }
 
         DropGold(_map, PositionX, PositionY, gold);
