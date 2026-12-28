@@ -12,6 +12,10 @@ public static partial class Texts
             "<Grupo> Não participas há {0} minutos: não recebes experiência do grupo. Luta, cura ou abençoa para voltares a receber.",
             "<Party> You have not taken part for {0} minutes: you get no experience from the party. Fight, heal or bless to receive it again.");
 
+        public static readonly Text NotInParty = new("party.not-in-party",
+            "<Grupo> Não estás num grupo.",
+            "<Party> You are not in a party.");
+
         public static readonly Text NotFound = new("party.not-found",
             "<Grupo> Jogador não encontrado.",
             "<Party> Player not found.");

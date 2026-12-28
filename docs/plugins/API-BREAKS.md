@@ -790,6 +790,10 @@ Not breaking: `MoveReason.Dismantled` (43) is new (a piece destroyed and the fra
 
 Not breaking: `MoveReason.Crystal` (44, the price of a crystal), `EPoint.ENERGY` (128) and `EItemType.BLEND` (27) are new. Two piles now join only when their sockets are equal, and items of the type `BLEND` stack with equal sockets that are not zero.
 
+## Party and guild chat
+
+Breaking: `IChatManager` has two new members, `PartyTalk` and `GuildTalkAsync`. A plugin that implements the interface adds them. A player's line is now "Name : text", with a space before the colon; a plugin that splits lines on ": " looks for " : ".
+
 ## Guild land
 
 Not breaking: `GuildData.HasLand` and `MoveReason.GuildLand` (48, the price of a plot, yang that leaves the game) are new, as are the packet `LandList` (GC 130), `WriteBehindQueue.ClaimGuildLand` and the table `GuildLands` (migration `AddGuildLands` on the three providers). A plugin that switches on every `MoveReason` value needs a case for it.

@@ -37,7 +37,7 @@ public sealed class ChatTagsTests(TestServer server) : IClassFixture<TestServer>
         await bot.ChatAsync(Link + " e " + Link, ct);
 
         await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NORMAL &&
-                                                   m.Message == "Prisma: " + Link + " e " + Link,
+                                                   m.Message == "Prisma : " + Link + " e " + Link,
             HeadlessClient.DefaultTimeout, ct);
         prisms.Count.Should().Be(1);
     }

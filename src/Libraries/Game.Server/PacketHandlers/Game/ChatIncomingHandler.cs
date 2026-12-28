@@ -80,9 +80,7 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         {
             if (await PaidAsync(ctx.Connection.Player, text))
             {
-                var message = ctx.Connection.Player.Name + ": " + text;
-
-                _chatManager.Talk(ctx.Connection.Player, message);
+                _chatManager.Talk(ctx.Connection.Player, ChatManager.Line(ctx.Connection.Player.Name, text));
             }
         }
 
@@ -91,9 +89,20 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
             await PaidAsync(ctx.Connection.Player, text))
         {
             entity?.Shouted();
-            var message = ctx.Connection.Player.Name + ": " + text;
+            await _chatManager.ShoutAsync(ChatManager.Line(ctx.Connection.Player.Name, text));
+        }
 
-            await _chatManager.ShoutAsync(message);
+        // the membership is what the server has now, never the packet; who has none is told so, before anything is taken
+        if (ctx.Packet.MessageType == ChatMessageType.GROUP && entity is not null)
+        {
+            if (entity.Party is null) entity.SendText(Texts.Party.NotInParty);
+            else if (await PaidAsync(entity, text)) _chatManager.PartyTalk(entity, ChatManager.Line(entity.Name, text));
+        }
+
+        if (ctx.Packet.MessageType == ChatMessageType.GUILD && entity is not null)
+        {
+            if (entity.Player.GuildId is null) entity.SendText(Texts.Guild.NotInGuild);
+            else if (await PaidAsync(entity, text)) await _chatManager.GuildTalkAsync(entity, ChatManager.Line(entity.Name, text));
         }
     }
 }
