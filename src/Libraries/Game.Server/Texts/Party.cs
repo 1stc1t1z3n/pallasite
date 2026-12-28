@@ -12,6 +12,58 @@ public static partial class Texts
             "<Grupo> Não participas há {0} minutos: não recebes experiência do grupo. Luta, cura ou abençoa para voltares a receber.",
             "<Party> You have not taken part for {0} minutes: you get no experience from the party. Fight, heal or bless to receive it again.");
 
+        public static readonly Text RequestSent = new("party.request-sent",
+            "<Grupo> Pediste para entrar no grupo de {0}.",
+            "<Party> You asked to join {0}'s party.");
+
+        public static readonly Text RequestAsks = new("party.request-asks",
+            "<Grupo> {0} pede para entrar no teu grupo.",
+            "<Party> {0} asks to join your party.");
+
+        public static readonly Text RequestPending = new("party.request-pending",
+            "<Grupo> Já tens um pedido à espera de resposta.",
+            "<Party> You already have a request waiting for an answer.");
+
+        public static readonly Text RequestTooMany = new("party.request-too-many",
+            "<Grupo> {0} já tem demasiados pedidos à espera.",
+            "<Party> {0} already has too many requests waiting.");
+
+        public static readonly Text RequestWait = new("party.request-wait",
+            "<Grupo> Espera um pouco antes de voltar a pedir a {0}.",
+            "<Party> Wait a little before asking {0} again.");
+
+        public static readonly Text RequestNoParty = new("party.request-no-party",
+            "<Grupo> {0} não está num grupo.",
+            "<Party> {0} is not in a party.");
+
+        public static readonly Text RequestYouInParty = new("party.request-you-in-party",
+            "<Grupo> Já estás num grupo.",
+            "<Party> You are already in a party.");
+
+        public static readonly Text RequestNotHere = new("party.request-not-here",
+            "<Grupo> Não podes pedir para entrar num grupo aqui.",
+            "<Party> You cannot ask to join a party here.");
+
+        public static readonly Text RequestLevelGap = new("party.request-level-gap",
+            "<Grupo> Entre ti e o líder há mais de 30 níveis.",
+            "<Party> You are more than 30 levels apart from the leader.");
+
+        public static readonly Text RequestLeaderInDungeon = new("party.request-leader-in-dungeon",
+            "<Grupo> O líder do grupo está numa dungeon.",
+            "<Party> The party's leader is in a dungeon.");
+
+        public static readonly Text RequestLeaderAway = new("party.request-leader-away",
+            "<Grupo> O líder do grupo não está disponível.",
+            "<Party> The party's leader is not available.");
+
+        public static readonly Text RequestDenied = new("party.request-denied",
+            "<Grupo> {0} recusou o teu pedido.",
+            "<Party> {0} refused your request.");
+
+        public static readonly Text RequestNoAnswer = new("party.request-no-answer",
+            "<Grupo> {0} não respondeu ao teu pedido.",
+            "<Party> {0} did not answer your request.");
+
         public static readonly Text NotFound = new("party.not-found",
             "<Grupo> Jogador não encontrado.",
             "<Party> Player not found.");
