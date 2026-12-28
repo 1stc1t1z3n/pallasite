@@ -138,8 +138,10 @@ public class CommandTests : IAsyncLifetime
 
     public CommandTests()
     {
+        var named = 0;
         _playerDataFaker = new AutoFaker<PlayerData>()
-            .RuleFor(x => x.Name, r => r.Name.FirstName()) // Mostly due to command param handling
+            // one word, for the command's arguments, and never twice: players are found by name, and two of one name made /tp find himself (S2-44)
+            .RuleFor(x => x.Name, r => r.Name.FirstName() + named++)
             .RuleFor(x => x.Level, _ => (byte)1)
             .RuleFor(x => x.Id, _ => 1u)
             .RuleFor(x => x.Iq, _ => (byte)1)
@@ -336,6 +338,10 @@ public class CommandTests : IAsyncLifetime
         player.Random = FixedRandom.Highest;
         player.RollInclusive(1, 100).Should().Be(100, "both ends are included");
     }
+
+    [Fact]
+    public void TheNamesOfTheTestPlayers_AreAllDifferent() =>
+        _playerDataFaker.Generate(500).Select(x => x.Name).Should().OnlyHaveUniqueItems();
 
     [Fact]
     public async Task CommandTeleportToAsync()
