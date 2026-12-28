@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Net;
 
 namespace Pallasite;
 
@@ -9,6 +10,9 @@ public class HostingOptions
     [Required] public ushort Port { get; set; }
     public string? IpAddress { get; set; }
     public string? AdvertisedIpAddress { get; set; }
+
+    /// <summary>The address the server listens on: <see cref="IpAddress"/>, this machine only when it says nothing that can be read</summary>
+    public IPAddress ListenAddress => IPAddress.TryParse(IpAddress, out var address) ? address : IPAddress.Loopback;
 
     /// <summary>A connection that sends no packet for this long closes (SEC-06): a packet that never arrives whole,
     /// or no Pong to the Ping the game server sends every 5 s. 60 s like the original (a ping every 60 s): a slow

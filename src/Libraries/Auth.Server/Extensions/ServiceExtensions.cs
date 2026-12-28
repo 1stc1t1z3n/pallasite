@@ -14,6 +14,7 @@ public static class ServiceExtensions
     public static IServiceCollection AddAuthServices(this IServiceCollection services)
     {
         services.AddPacketProvider<AuthPacketLocationProvider>(HostingOptions.MODE_AUTH);
+        services.KeepLastValidOptions<HostingOptions>(); // a refused reload keeps the values before it
         services.AddOptions<HostingOptions>(HostingOptions.MODE_AUTH).BindOptions("Hosting")
             .ConfigureCipher(HostingOptions.MODE_AUTH)
             .Validate(o => o.LoginLimitsAreValid, HostingOptions.LoginLimitsError)

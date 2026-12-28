@@ -1,6 +1,8 @@
 ﻿using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite;
 using Microsoft.Extensions.Options;
 using Pallasite.Game.Extensions;
 
@@ -52,10 +54,40 @@ public class BattleSettingsTests
         settings.MobDamageRate.Should().Be(120, "the next valid reload applies again");
     }
 
-    private static ServiceProvider Services(ReloadableConfiguration config, ListLogger<BattleSettings> logger) =>
-        new ServiceCollection().AddSingleton<IConfiguration>(config.Root).AddLogging()
-            .AddGameOptions().AddSingleton<Microsoft.Extensions.Logging.ILogger<BattleSettings>>(logger)
-            .BuildServiceProvider();
+    /// <summary>
+    /// The monitor is resolved at every start (ValidateOnStart reads it): a reload with an invalid value used to throw on the thread that
+    /// reloads, from the monitor's own callback
+    /// </summary>
+    [Theory]
+    [InlineData("-5")]
+    [InlineData("not a number")]
+    public void InvalidReload_WithTheMonitorResolved_ThrowsNowhere_AndKeepsTheLastValidOptions(string value)
+    {
+        var config = new ReloadableConfiguration();
+        config.Change("Game:Battle:MobDamageRate", "150");
+        var logger = new ListLogger<LastValidOptionsCache<GameOptions>>();
+        using var services = Services(config, new ListLogger<BattleSettings>(), s => s.AddSingleton<ILogger<LastValidOptionsCache<GameOptions>>>(logger));
+        var monitor = services.GetRequiredService<IOptionsMonitor<GameOptions>>();
+        monitor.CurrentValue.Battle.MobDamageRate.Should().Be(150);
+        var told = new List<int>();
+        using var listening = monitor.OnChange(x => told.Add(x.Battle.MobDamageRate));
+
+        config.Invoking(x => x.Change("Game:Battle:MobDamageRate", value)).Should().NotThrow();
+        monitor.CurrentValue.Battle.MobDamageRate.Should().Be(150);
+        told.Should().Equal(150);
+        logger.Messages.Should().ContainSingle().Which.Should().Contain("GameOptions");
+
+        config.Change("Game:Battle:MobDamageRate", "120");
+        monitor.CurrentValue.Battle.MobDamageRate.Should().Be(120, "the next valid reload applies");
+    }
+
+    private static ServiceProvider Services(ReloadableConfiguration config, ListLogger<BattleSettings> logger, Action<IServiceCollection>? more = null)
+    {
+        var services = new ServiceCollection().AddSingleton<IConfiguration>(config.Root).AddLogging()
+            .AddGameOptions().AddSingleton<ILogger<BattleSettings>>(logger);
+        more?.Invoke(services);
+        return services.BuildServiceProvider();
+    }
 }
 
 /// <summary>An in-memory configuration that reloads like a changed appsettings.json</summary>

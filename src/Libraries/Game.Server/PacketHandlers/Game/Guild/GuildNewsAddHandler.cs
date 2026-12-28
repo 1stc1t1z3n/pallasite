@@ -48,6 +48,12 @@ public class GuildNewsAddHandler : IGamePacketHandler<GuildNewsAddPacket>
         _logger.LogDebug("Received new guild news: {Value}", ctx.Packet.Message);
         var message = PlayerText.Clean(ctx.Packet.Message);
         if (message.Length == 0) return; // as the original: no empty news
+        if (message.Contains('|')) // a text tag, refused as on a shop sign
+        {
+            ctx.Connection.Player.SendText(Texts.Guild.BadNews);
+            return;
+        }
+
         await _guildManager.CreateNewsAsync(guildId.Value, message, player.Id, token);
         var news = await _guildManager.GetGuildNewsAsync(guildId.Value, token);
         ctx.Connection.SendGuildNews(news);

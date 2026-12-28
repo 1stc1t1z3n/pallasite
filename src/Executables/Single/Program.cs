@@ -9,5 +9,4 @@ if (args is [CreateAccountCommand.Name, ..]) return await CreateAccountCommand.R
 if (HostArguments.Check(args, Console.Error, [.. QuestCheck.Commands, "--check-dungeons", CreateAccountCommand.Name]) is { } refused) return refused;
 
 var host = SingleHost.CreateBuilder(args).Build();
-await SingleHost.MigrateAsync(host.Services);
-return await Pallasite.Game.FatalLoadException.RunAsync(host);
+return await SingleHost.RunAsync(host);

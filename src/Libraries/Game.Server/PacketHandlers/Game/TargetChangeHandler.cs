@@ -31,6 +31,15 @@ public class TargetChangeHandler : IGamePacketHandler<TargetChange>
             return;
         }
 
+        if (packet.TargetVid == 0) // the player let go of his target: the bar closes and stays closed
+        {
+            if (player.Target is not { } left) return; // nothing to close
+            left.TargetedBy.Remove(player);
+            player.Target = null;
+            player.SendTarget();
+            return;
+        }
+
         var entity = Pallasite.Game.World.Entities.PlayerEntity.Known(player.Map?.GetEntity(packet.TargetVid), player);
         if (entity is null)
         {

@@ -315,7 +315,8 @@ public class CommandTests : IAsyncLifetime
     [InlineData("/HELP", null)]
     [InlineData("/sort_bag", "sort_bag")]
     [InlineData("//  sort_bag", "sort_bag")]
-    [InlineData("/IP", "IP")]
+    [InlineData("/IP", null)]
+    [InlineData("/SORT_Bag", "sort_bag")] // the name as it is registered
     [InlineData("/build c 1", "build")]
     [InlineData("/", "")]
     [InlineData("///", "")]
@@ -328,7 +329,7 @@ public class CommandTests : IAsyncLifetime
 
         var run = () => _commandManager.HandleAsync(_connection, line);
         var sent = ((MockedGameConnection)_connection).SentMessages;
-        if (expected is "IP" or "build")
+        if (expected == "build")
         {
             await run.Should().ThrowAsync<CommandHandlerNotFoundException>(); // strict mode: no command of that name
             return;

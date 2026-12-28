@@ -64,6 +64,10 @@ public static partial class Texts
             "<Grupo> {0} não respondeu ao teu pedido.",
             "<Party> {0} did not answer your request.");
 
+        public static readonly Text NotInParty = new("party.not-in-party",
+            "<Grupo> Não estás num grupo.",
+            "<Party> You are not in a party.");
+
         public static readonly Text NotFound = new("party.not-found",
             "<Grupo> Jogador não encontrado.",
             "<Party> Player not found.");

@@ -45,6 +45,9 @@ public class EmailOutboxEntry
     public DateTime? SentAt { get; set; }
     /// <summary>When what it carries (a code) stops being worth sending; null when it never does</summary>
     public DateTime? ExpiresAt { get; init; }
+    /// <summary>The login server that is sending it, and until when the others leave it; both null when none is</summary>
+    public Guid? ClaimedBy { get; set; }
+    public DateTime? ClaimedUntil { get; set; }
 
     internal static void Configure(EntityTypeBuilder<EmailOutboxEntry> builder, DatabaseFacade database)
     {

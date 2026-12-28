@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
@@ -24,7 +25,8 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 {
-    private const byte USE_SCROLL = 1, USE_AFFECT = 8; // the item_proto use subtypes
+    private const byte USE_SCROLL = 1; // the item_proto use subtypes
+    internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
@@ -611,6 +613,9 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                     player.Health = Math.Max(1, player.Health - gaveHp);
                     player.Mana = Math.Max(0, player.Mana - gaveSp);
                 });
+            // the glow is for what was given back at once: a potion that heals over time has none
+            if (gaveHp > 0) player.SendSpecialEffect(ESpecialEffect.HP_RESTORED);
+            if (gaveSp > 0) player.SendSpecialEffect(ESpecialEffect.SP_RESTORED);
         }
         else
         {

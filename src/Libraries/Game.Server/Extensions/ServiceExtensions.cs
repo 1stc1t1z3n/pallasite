@@ -22,6 +22,7 @@ using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Quest;
 using Pallasite.Game.Services;
 using Pallasite.Game.Shops;
+using Pallasite.Game.Persistence;
 using Pallasite.Management;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.World.Entities;
@@ -36,6 +37,11 @@ public static class ServiceExtensions
     /// </summary>
     internal static IServiceCollection AddGameOptions(this IServiceCollection services)
     {
+        // ValidateOnStart resolves the monitor of each validated type: without this a refused reload throws on the thread that reloads.
+        // One by one: the logger's own options go through a monitor too, so the cache cannot be the open generic
+        services.KeepLastValidOptions<GameOptions>().KeepLastValidOptions<HostingOptions>().KeepLastValidOptions<MovementOptions>()
+            .KeepLastValidOptions<WriteBehindOptions>().KeepLastValidOptions<GmCommandLogOptions>();
+
         // the three numbers that were keys of Game:Special are entries of Game:Special:Kinds now: an old key is ignored, and the start says so
         services.AddOptions<GameOptions>().PostConfigure<IServiceProvider>((_, provider) =>
         {
