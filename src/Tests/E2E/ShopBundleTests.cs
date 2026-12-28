@@ -57,6 +57,66 @@ public sealed class ShopBundleTests
         await closeFirst;
     }
 
+    /// <summary>S2-135: he opens a shop, closes it, logs in again, and the silk bundle offers the prices once; the ordinary one offers none</summary>
+    [Fact]
+    public async Task TheSilkBundle_OffersThePricesOfTheLastShop_OnceForEachEntryAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.PrivateShops.RequiredItem = TestServer.Bundle };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("sedas", "Sedas", ct);
+        await using (bot)
+        {
+            var player = (PlayerEntity)server.Player("Sedas");
+            await server.GiveItemAsync(player, TestServer.Bundle, i => i.Count = 2);
+            var ordinary = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Bundle, Timeout, ct);
+            await server.GiveItemAsync(player, TestServer.SilkBundle);
+            var silk = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.SilkBundle, Timeout, ct);
+            await server.GiveItemAsync(player, TestServer.RedPotion, i => i.Count = 3);
+            var potions = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.RedPotion, Timeout, ct);
+
+            (await UseAsync(bot, ordinary, ct)).Should().Equal("OpenPrivateShop");
+            (await UseAsync(bot, silk, ct)).Should().Equal("MyShopPriceList 1 0", "OpenPrivateShop");
+            (await UseAsync(bot, silk, ct)).Should().Equal("OpenPrivateShop");
+
+            await bot.SendAsync(new MyShopBuild
+            {
+                Sign = "Loja", Items = [new MyShopItem { ItemId = potions.ItemId, Count = 3, Window = potions.Window, Position = potions.Position, Price = 1000, DisplayPosition = 0 }]
+            }, ct);
+            await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign == "Loja", Timeout, ct);
+            await bot.SendAsync(new MyShopBuild { Sign = "", Items = [] }, ct);
+            await bot.WaitForAsync<ShopSign>(s => s.Vid == player.Vid && s.Sign.Length == 0, Timeout, ct);
+        }
+
+        var (again, _) = await server.EnterGameAsync("sedas", "Sedas", ct);
+        await using var __ = again;
+        var back = (PlayerEntity)server.Player("Sedas");
+        Dictionary<uint, SetItem> bag = [];
+        await server.OnTheTickAsync(() => bag = back.Inventory.Items.ToDictionary(x => x.ItemId, x =>
+        {
+            var (window, position) = back.ToClientItemPosition(x.Window, x.Position);
+            return new SetItem { ItemId = x.ItemId, Window = window, Position = position };
+        }));
+
+        (await UseAsync(again, bag[TestServer.Bundle], ct)).Should().Equal("OpenPrivateShop");
+        (await UseAsync(again, bag[TestServer.SilkBundle], ct)).Should().Equal($"MyShopPriceList {TestServer.RedPotion} 333", "OpenPrivateShop");
+        (await UseAsync(again, bag[TestServer.SilkBundle], ct)).Should().Equal("OpenPrivateShop");
+    }
+
+    /// <summary>The shop commands a double-click brings, in their order, up to the one that opens the window</summary>
+    private static async Task<string[]> UseAsync(HeadlessClient bot, SetItem item, CancellationToken ct)
+    {
+        await DoubleClickAsync(bot, item, ct);
+        var commands = new List<string>();
+        do
+        {
+            commands.Add((await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.COMMAND &&
+                (m.Message == "OpenPrivateShop" || m.Message.StartsWith("MyShopPriceList", StringComparison.Ordinal)), Timeout, ct)).Message);
+        } while (commands[^1] != "OpenPrivateShop");
+
+        return [.. commands];
+    }
+
     [Fact]
     public async Task WithTheShopOpen_NothingIsGivenToAnNpcAsync()
     {

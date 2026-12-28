@@ -483,7 +483,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             // the bundle: the client opens its shop window, and its request is checked again; the item goes when the shop opens
             if (PrivateShop.WhyNotStart(seller, _shops) is { } refused) refused(seller);
-            else seller.SendChatCommand("OpenPrivateShop");
+            else
+            {
+                if (itemProto.Id == _shops.KeptItem) seller.SendShopPrices(); // the silk bundle remembers, the ordinary one does not
+                seller.SendChatCommand("OpenPrivateShop");
+            }
         }
         else if (itemProto.Id is >= BLEACH and <= LAST_DYE && player is PlayerEntity dyer)
         {

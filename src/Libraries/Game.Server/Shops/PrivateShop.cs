@@ -215,7 +215,8 @@ internal sealed class PrivateShop
 
         // the bundle: one that is not for sale in this shop; used up in the same write unit as the opening, and only now that nothing refused it.
         // The kept one (the silk bundle) takes its place and stays
-        if (options.RequiredItem != 0 && Carried(options.KeptItem) is null)
+        var kept = Carried(options.KeptItem) is not null;
+        if (options.RequiredItem != 0 && !kept)
         {
             if (Carried(options.RequiredItem) is not { } bundle)
             {
@@ -229,6 +230,7 @@ internal sealed class PrivateShop
         var shop = new PrivateShop(owner, sign, slots);
         owner.OwnShop = shop;
         shop.SendSign(null);
+        if (kept) owner.RememberShopPrices(slots);
         return shop;
 
         // one of the number in the bag that is free and not for sale in this shop

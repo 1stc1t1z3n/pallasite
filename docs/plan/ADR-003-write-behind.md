@@ -15,7 +15,7 @@ The session, the exit and the warp that use this queue are in [ADR-004](ADR-004-
 ## Decision
 
 1. **What is saved:** rows of `items` (per instance, `Guid`), of `players`, the affects, the skills and the quick
-   bar (`SaveAffects`, `SaveSkill`, `SaveQuickSlotsCommittedAsync`) and the quest state (`SaveQuestState`, QM-03). Out: guilds and permissions (see "Out").
+   bar (`SaveAffects`, `SaveSkill`, `SaveQuickSlotsCommittedAsync`), the prices of the last shops (`SaveShopPrices`) and the quest state (`SaveQuestState`, QM-03). Out: guilds and permissions (see "Out").
 2. **Snapshot:** an immutable copy at the moment of the request. Item: a `struct` with id, owner, vnum, window,
    position and quantity (no allocation per operation). Player: `PlayerData.Clone()`.
    No version number: the queue is FIFO with a single consumer, and the order of arrival is the version.

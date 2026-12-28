@@ -387,6 +387,39 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
             .Select(x => (x.Slot, x.Type, x.Value)).Should().Equal([((byte)0, (byte)1, (byte)20)]);
     }
 
+    // S2-135: the list is replaced whole, keeps its order, is each character's own, and goes with the character
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ShopPrices_AreReplacedWhole_AndGoWithTheCharacterAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        async Task<ShopPriceData[]> SavedAsync(uint player) => await _db.PlayerShopPrices.AsNoTracking().Where(x => x.PlayerId == player)
+            .OrderBy(x => x.Place).Select(x => new ShopPriceData(x.ItemId, x.Price)).ToArrayAsync(ct);
+        _queue.SaveShopPrices(_players[0], [new(19, 300), new(20, 7)], null);
+        _queue.SaveShopPrices(_players[1], [new(19, 1)], null);
+        await _queue.FlushAsync();
+
+        ShopPriceData[] next = [new(50, uint.MaxValue), new(20, 8), new(19, 300)];
+        _queue.SaveShopPrices(_players[0], [new(99, 1)], null); // the last of a batch wins
+        _queue.SaveShopPrices(_players[0], next, null);
+        await _queue.FlushAsync();
+
+        (await SavedAsync(_players[0])).Should().Equal(next);
+        (await SavedAsync(_players[1])).Should().Equal(new ShopPriceData(19, 1));
+
+        // a write the database refuses changes nothing: the delete is undone with it
+        _queue.RetryBaseDelay = TimeSpan.FromMilliseconds(1);
+        _writeFailures.On("INSERT", "PlayerShopPrices");
+        _queue.SaveShopPrices(_players[0], [new(77, 1)], null);
+        await _queue.FlushAsync();
+        _writeFailures.Stop();
+        (await SavedAsync(_players[0])).Should().Equal(next);
+
+        await _db.Players.Where(x => x.Id == _players[0]).ExecuteDeleteAsync(ct);
+        (await SavedAsync(_players[0])).Should().BeEmpty();
+        (await SavedAsync(_players[1])).Should().HaveCount(1);
+    }
+
     // Skills, quick bar and character queued in this order are written in this order: a refusal of the character
     // keeps what came before it, and the bar the database refuses leaves the character (queued before it) written
     [Fact]
