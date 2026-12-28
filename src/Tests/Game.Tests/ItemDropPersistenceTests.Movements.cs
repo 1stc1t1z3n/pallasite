@@ -513,6 +513,38 @@ public partial class ItemDropPersistenceTests
         (await _db.YangMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
     }
 
+    /// <summary>The copy an operator runs before the retention (docs/design/item-history.md), as the page has it, on each database</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheArchiveCopyOfThePage_TakesALineThatArrivesLate_AndNeverTwiceAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ClearLogAsync();
+        var page = new DirectoryInfo(AppContext.BaseDirectory);
+        while (page is not null && !File.Exists(Path.Combine(page.FullName, "docs", "design", "item-history.md"))) page = page.Parent;
+        var name = provider switch { DatabaseProvider.MYSQL => "MySQL", DatabaseProvider.POSTGRESQL => "PostgreSQL", _ => "SQLite" };
+        var block = (await File.ReadAllTextAsync(Path.Combine(page!.FullName, "docs", "design", "item-history.md"), ct)).ReplaceLineEndings("\n")
+            .Split("```sql\n").Single(x => x.StartsWith($"-- {name}\n", StringComparison.Ordinal)).Split("```")[0];
+        var statements = block[block.IndexOf('\n', StringComparison.Ordinal)..].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var copy = statements[^1];
+        foreach (var create in statements[..^1]) await _db.Database.ExecuteSqlRawAsync(create, ct);
+
+        async Task WriteAsync(long id, double daysAgo)
+        {
+            _db.ItemMovements.Add(new ItemMovement { Id = id, At = DateTime.UtcNow.AddDays(-daysAgo), Reason = R(MoveReason.Dropped), Count = 1 });
+            await _db.SaveChangesAsync(ct);
+        }
+
+        await WriteAsync(500_010, 3);
+        await WriteAsync(500_012, 3);
+        (await _db.Database.ExecuteSqlRawAsync(copy, ct)).Should().Be(2);
+
+        await WriteAsync(500_011, 3); // a lower id, committed late
+        await WriteAsync(500_013, 0); // of today: the next day's copy takes it
+        (await _db.Database.ExecuteSqlRawAsync(copy, ct)).Should().Be(1);
+        (await _db.Database.ExecuteSqlRawAsync(copy, ct)).Should().Be(0, "a rerun copies nothing twice");
+    }
+
     /// <summary>Stopped in the middle of a year of lines: what is deleted stays deleted, a pause does not hold the stop, and the next run goes on</summary>
     [Fact]
     public async Task Retention_StoppedInTheMiddle_GoesOnAtTheNextRunAsync()

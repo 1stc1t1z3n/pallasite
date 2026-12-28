@@ -164,27 +164,54 @@ reported in days, a copy of items shows in weeks, and it is what the logins of t
 ### Keeping a copy first
 
 A line deleted is gone, and only a backup has it. To keep the old lines, copy them to a table of their own before turning the retention on,
-and then once a day. Create it once, for `ItemMovements` and the same way for `YangMovements`:
+and then once a day. Create the table once and then run the copy, for `ItemMovements` and the same way for `YangMovements`.
+
+SQLite:
 
 ```sql
 -- SQLite
 CREATE TABLE ItemMovementsArchive AS SELECT * FROM ItemMovements WHERE 0;
 CREATE UNIQUE INDEX ItemMovementsArchiveId ON ItemMovementsArchive (Id);
--- MySQL
-CREATE TABLE ItemMovementsArchive LIKE ItemMovements;
--- PostgreSQL
-CREATE TABLE "ItemMovementsArchive" (LIKE "ItemMovements" INCLUDING INDEXES);
+INSERT INTO ItemMovementsArchive
+SELECT * FROM ItemMovements AS line
+WHERE line.Id > (SELECT COALESCE(MAX(Id), 0) FROM ItemMovementsArchive) - 100000
+  AND line.At < datetime('now', '-1 day')
+  AND NOT EXISTS (SELECT 1 FROM ItemMovementsArchive AS kept WHERE kept.Id = line.Id);
 ```
 
-Then copy what is new. The newest 10,000 lines wait for the next time, so that none still being written is passed over (PostgreSQL needs every
-name in quotes: `"ItemMovements"`, `"Id"`):
+MySQL:
 
 ```sql
+-- MySQL
+CREATE TABLE ItemMovementsArchive LIKE ItemMovements;
 INSERT INTO ItemMovementsArchive
-SELECT * FROM ItemMovements
-WHERE Id > (SELECT COALESCE(MAX(Id), 0) FROM ItemMovementsArchive)
-  AND Id <= (SELECT MAX(Id) FROM ItemMovements) - 10000;
+SELECT * FROM ItemMovements AS line
+WHERE line.Id > (SELECT COALESCE(MAX(Id), 0) FROM ItemMovementsArchive) - 100000
+  AND line.At < UTC_TIMESTAMP() - INTERVAL 1 DAY
+  AND NOT EXISTS (SELECT 1 FROM ItemMovementsArchive AS kept WHERE kept.Id = line.Id);
 ```
+
+PostgreSQL:
+
+```sql
+-- PostgreSQL
+CREATE TABLE "ItemMovementsArchive" (LIKE "ItemMovements" INCLUDING INDEXES);
+INSERT INTO "ItemMovementsArchive"
+SELECT * FROM "ItemMovements" AS line
+WHERE line."Id" > (SELECT COALESCE(MAX("Id"), 0) FROM "ItemMovementsArchive") - 100000
+  AND line."At" < now() - interval '1 day'
+  AND NOT EXISTS (SELECT 1 FROM "ItemMovementsArchive" AS kept WHERE kept."Id" = line."Id");
+```
+
+On MySQL and PostgreSQL a line with a lower `Id` can be committed after lines with higher ones, so the highest `Id` of the archive is not
+where the next copy starts:
+
+- only lines written more than a day ago are copied, when nothing is still committing them;
+- the copy looks again at a margin below the archive's highest `Id`. `100000` is about a day of lines of a server of 50 players: put about
+  one day of your own server there (a million for 1,000 players);
+- `NOT EXISTS` on the archive's unique `Id` skips what is there already, so running it again neither misses nor doubles a line.
+
+`Movements:RetentionDays` has to be well above that one day, or lines are deleted before they are copied.
 
 The first copy of a big table is long: do it in ranges of `Id`, or with the server stopped. The copy can then be exported and moved
 off the database.
