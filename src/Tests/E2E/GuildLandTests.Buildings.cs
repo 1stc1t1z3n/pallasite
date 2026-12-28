@@ -580,17 +580,24 @@ public sealed partial class GuildLandTests
     public async Task AStepOfTheAltarTakenWhileThisOneIsWrittenRefusesItAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(Lands, buildings: Buildings);
+        // an altar that costs yang and materials
+        var costly = Buildings.Replace(Altar(1), Altar(1).Replace("\"yang\": 0", $"\"yang\": {Cost}, \"materials\": [{{ \"item\": {TestServer.RedPotion}, \"count\": 1 }}]", StringComparison.Ordinal),
+            StringComparison.Ordinal);
+        await using var server = await StartAsync(Lands, buildings: costly);
         await using var owner = await OwnerAsync(server, "Degrau", ct);
+        await server.GiveItemAsync(owner.Player, TestServer.RedPotion);
+        await TestServer.WaitUntilAsync(async () => (await SavedAsync(server, owner.Player.Player.Id)).Gold == Yang, "the starting yang is saved", ct);
 
         await using var holder = await HoldAsync(server, ct);
         await SayAsync(owner, Line(AltarOne), ct);
-        await Task.Delay(1000, ct); // the tick has said yes and the write waits
+        await server.WaitOnTheTickAsync(() => owner.Player.GetPoint(EPoint.GOLD) == Yang - Cost, "the price is held", ct);
         await RunAsync(holder, "UPDATE Guilds SET AltarStepLevel = Level", ct); // the step of this level is taken meanwhile
         await RunAsync(holder, "COMMIT", ct);
 
         await HearsAsync(owner, Pt(Texts.Lands.BuildTryAgain), ct);
         (await BuiltAsync(server)).Should().BeEmpty();
+        owner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang);
+        (await CarriesAsync(server, owner, TestServer.RedPotion)).Should().Be(1);
     }
 
     /// <summary>New characters join the guild until it has <paramref name="members"/> or takes no more; how many it has then</summary>
@@ -611,6 +618,48 @@ public sealed partial class GuildLandTests
         }
 
         return count;
+    }
+
+    // what is sealed comes from the walls that stand now: the order they came in does not matter, it goes with them and stays on the plot
+    [Fact]
+    public async Task SealedSquaresFollowTheWallsThatStandAndStayOnThePlotAsync()
+    {
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var (x, y) = Spot(60_400, 60_400);
+            Footprint below = new(x - 150, y - 50, new Ground(150, 50, 150, 50), 0), beside = new(x + 50, y + 150, new Ground(50, 150, 50, 150), 0);
+            string Blocked()
+            {
+                var squares = new System.Text.StringBuilder();
+                for (var sx = -300; sx < 300; sx += 50)
+                    for (var sy = -300; sy < 300; sy += 50)
+                        squares.Append(map.InWall(x + sx + 25, y + sy + 25) ? '#' : '.');
+                return squares.ToString();
+            }
+
+            map.Wall(1, [below]);
+            var alone = Blocked();
+            map.Wall(2, [beside]);
+            var both = Blocked();
+            map.InWall(x - 75, y + 25).Should().BeTrue("a square that neither wall touches is sealed");
+            map.Unwall(2);
+            Blocked().Should().Be(alone);
+            map.Unwall(1);
+            map.Wall(2, [beside]);
+            map.Wall(1, [below]);
+            Blocked().Should().Be(both);
+
+            // a plot that ends half a metre above the corner: nothing is sealed past its edge
+            map.Unwall(1);
+            map.Unwall(2);
+            map.Cover(9, (x - 300, y - 300, x + 300, y + 50), 1, below);
+            map.Wall(1, [below], 9);
+            map.Wall(2, [beside], 9);
+            map.InWall(x - 75, y + 25).Should().BeTrue();
+            map.InWall(x - 75, y + 75).Should().BeFalse();
+        });
     }
 
     private static Task AppearAsync(TestServer server, GuildBuilding row, CancellationToken ct) => server.OnTheTickAsync(async () =>

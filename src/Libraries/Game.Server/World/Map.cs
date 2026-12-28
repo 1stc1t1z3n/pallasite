@@ -1556,25 +1556,50 @@ public class Map : IMap, IMovementTerrain
 
     private static (int, int) WallCell(int x, int y) => (x / WallCellSize, y / WallCellSize);
 
-    private readonly Dictionary<uint, Lands.Footprint[]> _walls = [];
+    private readonly Dictionary<uint, (uint Plot, Lands.Footprint[] Pieces, HashSet<(int, int)> Cells)> _walls = [];
+    private readonly Dictionary<uint, HashSet<(int X, int Y)>> _plotWalls = []; // the walls of a plot's buildings and what they seal
     private HashSet<(int, int)>? _walled;
 
-    /// <summary>The pieces of a building nobody walks through (docs/design/guild-land.md); tick only</summary>
-    internal void Wall(uint building, Lands.Footprint[] pieces)
+    /// <summary>The pieces of a building nobody walks through (docs/design/guild-land.md), on a plot <see cref="Cover"/> knows; tick only</summary>
+    internal void Wall(uint building, Lands.Footprint[] pieces, uint plot = 0)
     {
         if (pieces.Length == 0) return;
-        _walls[building] = pieces;
-        Fill(_walled ??= [], pieces);
-        SealCorners(_walled);
+        HashSet<(int, int)> cells = [];
+        Fill(cells, pieces);
+        _walls[building] = (plot, pieces, cells);
+        Rework(plot);
     }
 
     /// <summary>The building is gone: the ground is again what the map file says</summary>
     internal void Unwall(uint building)
     {
-        if (!_walls.Remove(building)) return;
-        _walled = _walls.Count == 0 ? null : [];
-        foreach (var pieces in _walls.Values) Fill(_walled!, pieces);
-        if (_walled is not null) SealCorners(_walled);
+        if (_walls.Remove(building, out var gone)) Rework(gone.Plot);
+    }
+
+    /// <summary>
+    /// The squares of a plot, from the walls that stand on it now and nothing older: a server that saw them come and go and one that has just read
+    /// them block the same ground. What is sealed stays on the plot
+    /// </summary>
+    private void Rework(uint plot)
+    {
+        HashSet<(int X, int Y)> now = [];
+        foreach (var wall in _walls.Values)
+        {
+            if (wall.Plot == plot) now.UnionWith(wall.Cells);
+        }
+
+        SealCorners(now, _built.TryGetValue(plot, out var on) ? on.Area : (0, 0, int.MaxValue, int.MaxValue));
+        if (now.Count == 0) _plotWalls.Remove(plot);
+        else _plotWalls[plot] = now;
+
+        if (_plotWalls.Count == 0)
+        {
+            _walled = null;
+            return;
+        }
+
+        _walled = [];
+        foreach (var cells in _plotWalls.Values) _walled.UnionWith(cells);
     }
 
     private static void Fill(HashSet<(int, int)> walled, Lands.Footprint[] pieces)
@@ -1604,7 +1629,7 @@ public class Map : IMap, IMovementTerrain
     /// Where two walls touch at one corner of the squares only, a step too short to be looked at slips between them: the squares round that corner,
     /// two each way, are blocked too
     /// </summary>
-    private static void SealCorners(HashSet<(int X, int Y)> walled)
+    private static void SealCorners(HashSet<(int X, int Y)> walled, (int Left, int Top, int Right, int Bottom) area)
     {
         List<(int X, int Y)>? corners = null;
         foreach (var (x, y) in walled)
@@ -1620,7 +1645,11 @@ public class Map : IMap, IMovementTerrain
         {
             for (var dx = -2; dx < 2; dx++)
             {
-                for (var dy = -2; dy < 2; dy++) walled.Add((x + dx, y + dy));
+                for (var dy = -2; dy < 2; dy++)
+                {
+                    var (left, top) = ((x + dx) * WallCellSize, (y + dy) * WallCellSize);
+                    if (left >= area.Left && top >= area.Top && left + WallCellSize <= area.Right && top + WallCellSize <= area.Bottom) walled.Add((x + dx, y + dy));
+                }
             }
         }
     }
@@ -1634,7 +1663,7 @@ public class Map : IMap, IMovementTerrain
     internal (int X, int Y)? OutOfWalls(int x, int y)
     {
         if (!InWall(x, y)) return null;
-        var most = _walls.Values.SelectMany(p => p).Max(p => Math.Sqrt(Math.Pow(p.Ground.Left + p.Ground.Right, 2) + Math.Pow(p.Ground.Back + p.Ground.Front, 2))) + 2 * WallCellSize;
+        var most = _walls.Values.SelectMany(w => w.Pieces).Max(p => Math.Sqrt(Math.Pow(p.Ground.Left + p.Ground.Right, 2) + Math.Pow(p.Ground.Back + p.Ground.Front, 2))) + 2 * WallCellSize;
         (int, int)? behind = null;
         for (var reach = WallCellSize; reach <= most; reach += WallCellSize)
         {

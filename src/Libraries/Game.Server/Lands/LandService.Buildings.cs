@@ -7,6 +7,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
@@ -83,7 +84,7 @@ internal sealed partial class LandService
         var plot = _plots[row.PlotId];
         var (left, top) = ((int)map.Position.X + plot.X * 100, (int)map.Position.Y + plot.Y * 100);
         map.Cover(row.PlotId, (left, top, left + plot.Width * 100, top + plot.Height * 100), row.Id, ground);
-        map.Wall(row.Id, [.. _catalogue[row.Number].Walls?.Select(w => ground with { Ground = w! }) ?? []]); // none when its shape is not known
+        map.Wall(row.Id, [.. _catalogue[row.Number].Walls?.Select(w => ground with { Ground = w! }) ?? []], row.PlotId); // none when its shape is not known
     }
 
     /// <summary>Before the first monsters of a map: the ground its buildings cover and their walls, as read at the load</summary>
@@ -107,8 +108,9 @@ internal sealed partial class LandService
         Cover(map, row, ground);
         map.SpawnEntity(entity);
         _built[row.Id] = entity;
-        // whoever is inside its walls (he came while it was written) is put at the nearest free ground
-        foreach (var inside in map.Entities.OfType<Entity>().Where(e => e is not (GroundItem or HorseEntity or BuildingEntity)).ToList())
+        // whoever is inside its walls (he came while it was written) is put at the nearest free ground: players, monsters and stones, never an NPC
+        foreach (var inside in map.Entities.OfType<Entity>()
+                     .Where(e => e is PlayerEntity or MonsterEntity { Proto.Type: EEntityType.MONSTER or EEntityType.STONE }).ToList())
         {
             if (!map.InWall(inside.PositionX, inside.PositionY)) continue;
             var player = inside as PlayerEntity;
@@ -259,11 +261,14 @@ internal sealed partial class LandService
         if (!_rows.TryGetValue(id, out var row) || row.PlotId != own.Plot.Id) return;
 
         var plotId = own.Plot.Id;
-        if (await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId &&
-                db.GuildLands.Any(l => l.PlotId == plotId && db.Guilds.Any(g => g.Id == l.GuildId && g.OwnerId == playerId))).ExecuteDeleteAsync() != 1)
+        // under the guild's lock, as the claim and a new member take it: a member is never counted against an altar that is going
+        var deleted = await TransientFailures.TransactionAsync(db, async () =>
         {
-            return;
-        }
+            await Persistence.Entities.Guilds.Guild.LockAsync(db, guild, CancellationToken.None);
+            return await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId &&
+                    db.GuildLands.Any(l => l.PlotId == plotId && db.Guilds.Any(g => g.Id == l.GuildId && g.OwnerId == playerId))).ExecuteDeleteAsync() == 1;
+        }, CancellationToken.None);
+        if (!deleted) return;
 
         player.SendText(Texts.Lands.PulledDown);
         var wasAltar = row.Level > 0;
