@@ -2239,7 +2239,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>
     /// S2-10: the original's shout checks, before the prisms: from <see cref="ChatOptions.ShoutMinLevel"/> (below,
-    /// its message), then <see cref="ChatOptions.ShoutCooldownSeconds"/> after the last shout (dropped silently)
+    /// its message), then <see cref="ChatOptions.ShoutCooldownSeconds"/> after the last shout (dropped: <see cref="TellShoutWait"/>)
     /// </summary>
     internal bool CanShout()
     {
@@ -2249,7 +2249,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             return false;
         }
 
-        return Connection.Server.Clock.Elapsed.TotalMilliseconds - _lastShoutMs >= _chat.ShoutCooldownSeconds * 1000.0;
+        return ShoutWaitMs() <= 0;
+    }
+
+    private double ShoutWaitMs() => _chat.ShoutCooldownSeconds * 1000.0 - (Connection.Server.Clock.Elapsed.TotalMilliseconds - _lastShoutMs);
+
+    /// <summary>For a shout <see cref="CanShout"/> refused: the wait left, if that is why (the level has its own text there)</summary>
+    internal void TellShoutWait()
+    {
+        if (Player.Level >= _chat.ShoutMinLevel) this.SendText(Texts.Chat.ShoutTooSoon, (int)Math.Ceiling(ShoutWaitMs() / 1000));
     }
 
     /// <summary>S2-10: a shout went out; the next waits for <see cref="ChatOptions.ShoutCooldownSeconds"/></summary>
