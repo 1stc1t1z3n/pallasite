@@ -3,6 +3,7 @@ using System.Net;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Pallasite;
 using Pallasite.API;
@@ -52,6 +53,39 @@ public sealed class LoginRequestHandlerTests : IDisposable
         new(_accounts, _log, _cache, Hosting(_limits), Substitute.For<ISanctionService>(), checks);
 
     public void Dispose() => _checks.Dispose();
+
+    /// <summary>A login that ends long after its request says so once, with its times and no name; a quick one says nothing</summary>
+    [Fact]
+    public async Task ASlowLogin_LeavesOneWarningWithItsTimes_AtMostEveryTenSecondsAsync()
+    {
+        var clock = new FakeTimeProvider();
+        var slow = new SlowLogins(_log, clock);
+        var handler = new LoginRequestHandler(_accounts, _log, _cache, Hosting(_limits), Substitute.For<ISanctionService>(), _checks, slow: slow);
+        var account = await _accounts.FindByNameAsync(USERNAME);
+        var takes = TimeSpan.Zero;
+        _accounts.FindByNameAsync(USERNAME).Returns(_ =>
+        {
+            clock.Advance(takes);
+            return account;
+        });
+        IEnumerable<string> Said() => _log.Lines.Where(l => l.StartsWith("A login ended", StringComparison.Ordinal));
+
+        takes = SlowLogins.Slow;
+        await LoginAsync(password: WRONG, handler: handler);
+        Said().Should().BeEmpty("five seconds is not more than five");
+
+        takes = TimeSpan.FromSeconds(6);
+        await LoginAsync(password: WRONG, handler: handler);
+        Said().Should().ContainSingle().Which.Should().Contain("6000 ms after its request").And.Contain("asked at 6000 ms")
+            .And.Contain("0 more").And.NotContain(USERNAME).And.NotContain(Attacker.ToString());
+
+        takes = TimeSpan.FromSeconds(6);
+        await LoginAsync(password: WRONG, handler: handler); // 6 s after the line: counted only
+        Said().Should().ContainSingle();
+
+        await LoginAsync(password: WRONG, handler: handler); // 12 s after it
+        Said().Should().HaveCount(2).And.Contain(l => l.Contains("1 more"));
+    }
 
     /// <summary>A login that finds no place for its password check is answered at once, and is no failed login</summary>
     [Fact]

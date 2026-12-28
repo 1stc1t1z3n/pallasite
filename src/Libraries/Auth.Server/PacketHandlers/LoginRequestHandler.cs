@@ -58,6 +58,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     private readonly AccountLoginRecorder? _logins;
     private readonly PasswordChecks _checks;
     private readonly PasswordRehash? _rehash;
+    private readonly SlowLogins _slow;
 
     /// <summary>
     /// One close of the session in the game per account in this time: two people with the same account taking turns
@@ -75,8 +76,9 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
 
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
-        PasswordChecks checks, AccountLoginRecorder? logins = null, PasswordRehash? rehash = null)
+        PasswordChecks checks, AccountLoginRecorder? logins = null, PasswordRehash? rehash = null, SlowLogins? slow = null)
     {
+        _slow = slow ?? new SlowLogins(logger);
         _rehash = rehash;
         _checks = checks;
         _logins = logins;
@@ -89,138 +91,159 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
 
     public async Task ExecuteAsync(AuthPacketContext<LoginRequest> ctx, CancellationToken token = default)
     {
-        var limits = _hosting.Get(HostingOptions.MODE_AUTH);
-        var ipKey = LoginFailures.IpKey(ctx.Connection.RemoteIpAddress);
-        var ipFailures = await LoginFailures.FailuresAsync(_cacheManager.Shared, ipKey, limits.MaxLoginFailuresPerIp);
-        if (limits.MaxLoginFailuresPerIp > 0 && ipFailures >= limits.MaxLoginFailuresPerIp)
-        {
-            Refuse(ctx, limits);
-            return;
-        }
-
-        var account = await _accountRepository.FindByNameAsync(ctx.Packet.Username);
-        var accountKey = account is null ? LoginFailures.NameKey(ctx.Packet.Username) : LoginFailures.AccountKey(account.Id);
-        // A locked account still lets in an IP without failures (when they are counted per IP): its owner gets in
-        // from where nobody guessed, and a guess from a new IP counts there, so that IP is refused from then on. A
-        // distributed attack keeps one guess per IP per lock, and cannot keep the owner out.
-        if (limits.MaxLoginFailuresPerAccount > 0 &&
-            (ipFailures > 0 || limits.MaxLoginFailuresPerIp <= 0) &&
-            await LoginFailures.FailuresAsync(_cacheManager.Shared, accountKey, limits.MaxLoginFailuresPerAccount) >=
-            limits.MaxLoginFailuresPerAccount)
-        {
-            Refuse(ctx, limits);
-            return;
-        }
-
-        // One way for a name with and without an account, so that both take the same work
-        var valid = false;
+        long read = _slow.Now, asked = 0, begun = 0, done = 0;
+        Step(ctx, LoginStep.Read);
         try
         {
-            if (!await HadItsTurnAsync(ctx, ipKey, () => valid = BCrypt.Net.BCrypt.Verify(ctx.Packet.Password, account?.Password ?? PasswordHasher.NobodysHash))) return;
-        }
-        catch (Exception e)
-        {
-            _logger.LogWarning("Failed to verify password for account {Username}: {Message}", ctx.Packet.Username,
-                e.Message);
-            valid = false;
-        }
-
-        if (account is null)
-        {
-            _logger.LogDebug("Account {Username} not found", ctx.Packet.Username);
-            await FailAsync(ctx, limits, ipKey, accountKey);
-            return;
-        }
-
-        // A wrong password stops here: it also went on to the ALREADY check below, and its second try dropped the
-        // session in the game, so anyone who knew a username could kick that player
-        if (!valid)
-        {
-            _logger.LogDebug("Wrong password supplied for account {Username}", ctx.Packet.Username);
-            _logins?.Record(account.Id, false); // the answer does not wait for the record
-            await FailAsync(ctx, limits, ipKey, accountKey);
-            return;
-        }
-
-        _rehash?.Later(account.Id, account.Password, ctx.Packet.Password);
-
-        // The right password clears the account's failures; not the IP's, or logging into one's own account
-        // between tries would reset them
-        if (limits.MaxLoginFailuresPerAccount > 0)
-        {
-            await _cacheManager.Shared.DelAsync(accountKey);
-        }
-
-        // Check account status stored in the database
-        var status = account.AccountStatus.AllowLogin ? "" : account.AccountStatus.ClientStatus;
-
-        // A suspension or a ban in force (S2-50): the same message as a locked account, and not the reason: it goes to
-        // whoever proved the password, and the client has no place for it
-        if (string.IsNullOrWhiteSpace(status) && await _sanctions.GetLoginBlockAsync(account.Id, token) is not null)
-        {
-            status = LoginFailedBecause.LOCKED.AsString(EnumFormat.EnumMemberValue)!;
-        }
-
-        // An account made on the site enters the game only after its email is confirmed, and one whose owner asked to delete it does not
-        // enter while it waits (ADR-007)
-        if (string.IsNullOrWhiteSpace(status) && !account.EmailConfirmed)
-        {
-            status = LoginFailedBecause.EMAIL_NOT_CONFIRMED.AsString(EnumFormat.EnumMemberValue)!;
-        }
-
-        if (string.IsNullOrWhiteSpace(status) && account.DeletionDueAt is not null)
-        {
-            status = LoginFailedBecause.DELETION_PENDING.AsString(EnumFormat.EnumMemberValue)!;
-        }
-
-        // Already in the game (or its session is closing): the right password closes that session and waits for it
-        var replaced = false;
-        if (string.IsNullOrWhiteSpace(status) && await CheckExistingConnectionOfAsync(account))
-        {
-            replaced = await TakeOverAsync(ctx, account, limits, token);
-            if (!replaced) status = LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!;
-        }
-
-        // If the status is not empty send a failed login response to the client
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            ctx.Connection.Send(new LoginFailed { Status = status });
-
-            return;
-        }
-
-        _logins?.Record(account.Id, true);
-
-        // Generate authentication token
-        var authToken = CoreRandom.GenerateUInt32();
-
-        // Store the auth token and relate the account to it, each with its TTL in one command: no core wipes these
-        // at start any more, so a crash between a SET and its EXPIRE left the account in ALREADY forever and the
-        // token reusable
-        await _cacheManager.Server.SetAsync($"token:{authToken}",
-            new Token
+            var limits = _hosting.Get(HostingOptions.MODE_AUTH);
+            var ipKey = LoginFailures.IpKey(ctx.Connection.RemoteIpAddress);
+            var ipFailures = await LoginFailures.FailuresAsync(_cacheManager.Shared, ipKey, limits.MaxLoginFailuresPerIp);
+            if (limits.MaxLoginFailuresPerIp > 0 && ipFailures >= limits.MaxLoginFailuresPerIp)
             {
-                Username = account.Username, AccountId = account.Id, Ip = ctx.Connection.RemoteIpAddress.ToString(),
-                Language = account.Language, ReplacedSession = replaced,
-            }, ExpiresIn.ThirtySeconds);
-        // only if no other login took the account meanwhile (two that waited for the same close wake together)
-        if (!await _cacheManager.Shared.SetIfAbsentAsync($"account:token:{account.Id}", authToken, ExpiresIn.ThirtySeconds))
-        {
-            await _cacheManager.Server.DelAsync($"token:{authToken}");
-            ctx.Connection.Send(new LoginFailed
+                Refuse(ctx, limits);
+                return;
+            }
+
+            var account = await _accountRepository.FindByNameAsync(ctx.Packet.Username);
+            var accountKey = account is null ? LoginFailures.NameKey(ctx.Packet.Username) : LoginFailures.AccountKey(account.Id);
+            // A locked account still lets in an IP without failures (when they are counted per IP): its owner gets in
+            // from where nobody guessed, and a guess from a new IP counts there, so that IP is refused from then on. A
+            // distributed attack keeps one guess per IP per lock, and cannot keep the owner out.
+            if (limits.MaxLoginFailuresPerAccount > 0 &&
+                (ipFailures > 0 || limits.MaxLoginFailuresPerIp <= 0) &&
+                await LoginFailures.FailuresAsync(_cacheManager.Shared, accountKey, limits.MaxLoginFailuresPerAccount) >=
+                limits.MaxLoginFailuresPerAccount)
             {
-                Status = LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!
-            });
-            return;
+                Refuse(ctx, limits);
+                return;
+            }
+
+            // One way for a name with and without an account, so that both take the same work
+            var valid = false;
+            try
+            {
+                asked = _slow.Now;
+                Step(ctx, LoginStep.TurnAsked);
+                if (!await HadItsTurnAsync(ctx, ipKey, () =>
+                    {
+                        begun = _slow.Now;
+                        Step(ctx, LoginStep.CheckBegun);
+                        valid = BCrypt.Net.BCrypt.Verify(ctx.Packet.Password, account?.Password ?? PasswordHasher.NobodysHash);
+                        done = _slow.Now;
+                        Step(ctx, LoginStep.CheckDone);
+                    })) return;
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning("Failed to verify password for account {Username}: {Message}", ctx.Packet.Username,
+                    e.Message);
+                valid = false;
+            }
+
+            if (account is null)
+            {
+                _logger.LogDebug("Account {Username} not found", ctx.Packet.Username);
+                await FailAsync(ctx, limits, ipKey, accountKey);
+                return;
+            }
+
+            // A wrong password stops here: it also went on to the ALREADY check below, and its second try dropped the
+            // session in the game, so anyone who knew a username could kick that player
+            if (!valid)
+            {
+                _logger.LogDebug("Wrong password supplied for account {Username}", ctx.Packet.Username);
+                _logins?.Record(account.Id, false); // the answer does not wait for the record
+                await FailAsync(ctx, limits, ipKey, accountKey);
+                return;
+            }
+
+            _rehash?.Later(account.Id, account.Password, ctx.Packet.Password);
+
+            // The right password clears the account's failures; not the IP's, or logging into one's own account
+            // between tries would reset them
+            if (limits.MaxLoginFailuresPerAccount > 0)
+            {
+                await _cacheManager.Shared.DelAsync(accountKey);
+            }
+
+            // Check account status stored in the database
+            var status = account.AccountStatus.AllowLogin ? "" : account.AccountStatus.ClientStatus;
+
+            // A suspension or a ban in force (S2-50): the same message as a locked account, and not the reason: it goes to
+            // whoever proved the password, and the client has no place for it
+            if (string.IsNullOrWhiteSpace(status) && await _sanctions.GetLoginBlockAsync(account.Id, token) is not null)
+            {
+                status = LoginFailedBecause.LOCKED.AsString(EnumFormat.EnumMemberValue)!;
+            }
+
+            // An account made on the site enters the game only after its email is confirmed, and one whose owner asked to delete it does not
+            // enter while it waits (ADR-007)
+            if (string.IsNullOrWhiteSpace(status) && !account.EmailConfirmed)
+            {
+                status = LoginFailedBecause.EMAIL_NOT_CONFIRMED.AsString(EnumFormat.EnumMemberValue)!;
+            }
+
+            if (string.IsNullOrWhiteSpace(status) && account.DeletionDueAt is not null)
+            {
+                status = LoginFailedBecause.DELETION_PENDING.AsString(EnumFormat.EnumMemberValue)!;
+            }
+
+            // Already in the game (or its session is closing): the right password closes that session and waits for it
+            var replaced = false;
+            if (string.IsNullOrWhiteSpace(status) && await CheckExistingConnectionOfAsync(account))
+            {
+                replaced = await TakeOverAsync(ctx, account, limits, token);
+                if (!replaced) status = LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!;
+            }
+
+            // If the status is not empty send a failed login response to the client
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                ctx.Connection.Send(new LoginFailed { Status = status });
+
+                return;
+            }
+
+            _logins?.Record(account.Id, true);
+
+            // Generate authentication token
+            var authToken = CoreRandom.GenerateUInt32();
+
+            // Store the auth token and relate the account to it, each with its TTL in one command: no core wipes these
+            // at start any more, so a crash between a SET and its EXPIRE left the account in ALREADY forever and the
+            // token reusable
+            await _cacheManager.Server.SetAsync($"token:{authToken}",
+                new Token
+                {
+                    Username = account.Username, AccountId = account.Id, Ip = ctx.Connection.RemoteIpAddress.ToString(),
+                    Language = account.Language, ReplacedSession = replaced,
+                }, ExpiresIn.ThirtySeconds);
+            // only if no other login took the account meanwhile (two that waited for the same close wake together)
+            if (!await _cacheManager.Shared.SetIfAbsentAsync($"account:token:{account.Id}", authToken, ExpiresIn.ThirtySeconds))
+            {
+                await _cacheManager.Server.DelAsync($"token:{authToken}");
+                ctx.Connection.Send(new LoginFailed
+                {
+                    Status = LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!
+                });
+                return;
+            }
+
+            // a token that reaches the game after its time is a slow login, not a guess: this says which were really given
+            await _cacheManager.Server.SetAsync($"token-given:{authToken}", account.Username, ExpiresIn.TenMinutes);
+
+            // Send the auth token to the client and let it connect to our game server
+            ctx.Connection.Send(new LoginSuccess { Key = authToken, Result = 1 });
+            (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
         }
-
-        // a token that reaches the game after its time is a slow login, not a guess: this says which were really given
-        await _cacheManager.Server.SetAsync($"token-given:{authToken}", account.Username, ExpiresIn.TenMinutes);
-
-        // Send the auth token to the client and let it connect to our game server
-        ctx.Connection.Send(new LoginSuccess { Key = authToken, Result = 1 });
-        (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
+        finally
+        {
+            Step(ctx, LoginStep.Ended);
+            _slow.Ended(read, asked, begun, done);
+        }
     }
+
+    private void Step(AuthPacketContext<LoginRequest> ctx, LoginStep step) => _slow.Watch?.Invoke(ctx.Packet.Username, step);
 
     /// <summary>
     /// The password work of this login, in its turn (<see cref="PasswordChecks"/>). False: it was not done and the login
