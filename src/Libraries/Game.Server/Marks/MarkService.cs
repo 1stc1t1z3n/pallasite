@@ -131,6 +131,8 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
             {
                 await db.SaveChangesAsync();
                 Changed(row.Number); // this process serves it at once
+                logger.LogInformation("Guild mark of the guild {GuildId} {Change} by the account {AccountId}",
+                    guildId, mark.Length == 0 ? "taken down" : "set", account);
                 return;
             }
             catch (DbUpdateException) when (attempt < 3)
