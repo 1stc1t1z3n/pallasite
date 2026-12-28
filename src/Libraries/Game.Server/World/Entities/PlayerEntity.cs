@@ -959,6 +959,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         await Inventory.LoadAsync();
         RecalculateEquipmentBonus(); // the load puts the equipment on without OnSlotChanged
         await QuickSlotBar.LoadAsync();
+        await LoadShopPricesAsync();
         RecalculateMaxHpSp();
         _savedLife = (Player.Health, Player.Mana);
         _lifeToRestore = true;

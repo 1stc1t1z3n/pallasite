@@ -24,7 +24,7 @@ namespace Pallasite.Game.Persistence;
 /// Changes made inside <see cref="BeginUnit"/> (gold and item of a shop deal) are never split between batches.
 /// A player's affects are written whole (<see cref="SaveAffects"/>), coalesced like the player row; a skill row
 /// (<see cref="SaveSkill"/>) is coalesced per player and skill, a player's quick slots
-/// (<see cref="SaveQuickSlotsCommittedAsync"/>) whole, like the affects.
+/// (<see cref="SaveQuickSlotsCommittedAsync"/>) and the prices of the last shops (<see cref="SaveShopPrices"/>) whole, like the affects.
 /// Every change carries the character and the session number of whoever wrote it (<see cref="PlayerSession"/>):
 /// the batch's transaction first locks the rows of those characters and reads their number, and a change of a
 /// session older than the database's is refused, so a core that holds a character that was selected again since
@@ -406,6 +406,22 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
 
         Enqueue(new Op(default, null, null, null, null, new AffectsOp(playerId, affects, writer)));
+    }
+
+    /// <summary>
+    /// Replaces the saved prices of the player's last shops with <paramref name="prices"/>, one of each item, in their order (the array is kept, so pass
+    /// a new one). No I/O: safe in the tick. Discarded once the player is dead-lettered, as <see cref="SavePlayer"/>.
+    /// </summary>
+    public void SaveShopPrices(uint playerId, ShopPriceData[] prices, PlayerSession? session)
+    {
+        ArgumentNullException.ThrowIfNull(prices);
+        var writer = WriterOf(playerId, session);
+        if (_deadPlayers.ContainsKey(KeyOf(writer, playerId)))
+        {
+            return;
+        }
+
+        Enqueue(new Op(default, null, null, null, null, new ShopPricesOp(playerId, prices, writer)));
     }
 
     /// <summary>
@@ -1034,6 +1050,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         AffectsOp affects => KeyOf(affects.Session, affects.PlayerId),
         SkillOp skill => KeyOf(skill.Session, skill.Skill.PlayerId),
         QuickSlotsOp quickSlots => KeyOf(quickSlots.Session, quickSlots.PlayerId),
+        ShopPricesOp prices => KeyOf(prices.Session, prices.PlayerId),
         QuestOp quest => KeyOf(quest.Session, quest.PlayerId),
         StorageItemOp storage => KeyOf(storage.Session, storage.PlayerId),
         StorageSettingsOp settings => KeyOf(settings.Session, settings.PlayerId),
@@ -1123,6 +1140,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 .Concat(affects.Select(x => $"player {x.Key} affects {string.Join(",", x.Value.Select(a => a.Type))}"))
                 .Concat(skills.Values.Select(x => $"player {x.PlayerId} skill {x.SkillId} level {x.Level}"))
                 .Concat(quickSlots.Select(x => $"player {x.Key} quick slots {x.Value.Rows.Length}"))
+                .Concat(_changes.ShopPrices.Select(x => $"player {x.Key} shop prices {x.Value.Rows.Length}"))
                 .Concat(_changes.Quests.Values.Select(x =>
                     $"player {x.PlayerId} quest {x.Data.QuestId} state {x.Data.State} flags {x.Data.Flags.Count}"))));
         Report();
@@ -1447,6 +1465,16 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                         });
 #pragma warning restore VSTHRD103
                     }
+                }
+            }
+
+            if (_changes.ShopPrices.Count > 0)
+            {
+                var owners = _changes.ShopPrices.Keys.ToList();
+                await db.PlayerShopPrices.Where(x => owners.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
+                foreach (var (playerId, op) in _changes.ShopPrices)
+                {
+                    db.PlayerShopPrices.AddRange(op.Rows.Select((x, i) => new PlayerShopPrice { PlayerId = playerId, ItemId = x.ItemId, Place = (byte)i, Price = x.Price }));
                 }
             }
 
@@ -1877,6 +1905,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>The whole quick bar of a player, replacing the saved one</summary>
     private sealed record QuickSlotsOp(uint PlayerId, QuickSlotRow[] Rows, PlayerSession? Session);
 
+    /// <summary>All the prices of a player's last shops, replacing the saved ones</summary>
+    private sealed record ShopPricesOp(uint PlayerId, ShopPriceData[] Rows, PlayerSession? Session);
+
     /// <summary>What a batch writes: its ops joined, the last change of each item, player, skill... winning</summary>
     private sealed class Changes
     {
@@ -1887,6 +1918,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<uint, AffectData[]> Affects = new();
         public readonly Dictionary<(uint, ESkill), Skill> Skills = new();
         public readonly Dictionary<uint, QuickSlotsOp> QuickSlots = new();
+        public readonly Dictionary<uint, ShopPricesOp> ShopPrices = new();
         public readonly Dictionary<(uint, string), QuestOp> Quests = new();
         public readonly Dictionary<string, FlagOp> Flags = new();
         public readonly Dictionary<uint, PairPointsOp> PairPoints = new();
@@ -1902,7 +1934,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
-                               QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && PairPoints.Count == 0 && StorageItems.Count == 0 &&
+                               QuickSlots.Count == 0 && ShopPrices.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && PairPoints.Count == 0 && StorageItems.Count == 0 &&
                                StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0 && !HasSpiritFill && !HasPair && !HasLand; // a refill of the spirit is its own update (a change); a unit that only checks storage or the market has nothing to write and returns early
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
@@ -1919,6 +1951,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             Affects.Clear();
             Skills.Clear();
             QuickSlots.Clear();
+            ShopPrices.Clear();
             Quests.Clear();
             Flags.Clear();
             PairPoints.Clear();
@@ -2034,6 +2067,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 Sessions.Add(KeyOf(quickSlots.Session, quickSlots.PlayerId));
                 QuickSlots[quickSlots.PlayerId] = quickSlots;
             }
+            else if (op.Row is ShopPricesOp prices)
+            {
+                Sessions.Add(KeyOf(prices.Session, prices.PlayerId));
+                ShopPrices[prices.PlayerId] = prices;
+            }
             else if (op.Player is not null)
             {
                 Sessions.Add(KeyOf(op.Row as PlayerSession, op.Player.Id));
@@ -2051,7 +2089,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>
     /// One change, a flush marker, or a unit of changes; <c>Done</c> completes when it is committed. <c>Row</c> is
-    /// an <see cref="AffectsOp"/>, a <see cref="SkillOp"/>, a <see cref="QuestOp"/> or a <see cref="QuickSlotsOp"/>, and for an item or a player
+    /// an <see cref="AffectsOp"/>, a <see cref="SkillOp"/>, a <see cref="QuestOp"/>, a <see cref="QuickSlotsOp"/> or a <see cref="ShopPricesOp"/>, and for an item or a player
     /// the <see cref="PlayerSession"/> that wrote it (null: session 0): one field for them keeps the op, which every
     /// change of the tick copies into the queue, as small as it was
     /// </summary>

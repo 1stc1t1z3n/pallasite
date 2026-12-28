@@ -87,6 +87,7 @@ public class Player
     public ICollection<GuildMember> Members { get; set; } = null!;
     public ICollection<GuildNews> WrittenGuildNews { get; set; } = null!;
     public ICollection<PlayerQuickSlot> QuickSlots { get; set; } = null!;
+    public ICollection<PlayerShopPrice> ShopPrices { get; set; } = null!;
     public ICollection<PlayerAffect> Affects { get; set; } = null!;
 
     /// <summary>One character per slot of an account: two creates that race for a slot, the index decides</summary>

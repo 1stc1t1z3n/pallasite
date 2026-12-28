@@ -144,6 +144,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The bundle that opens a private shop</summary>
     public const uint Bundle = 50200;
 
+    /// <summary>The silk bundle: it opens a shop, is not used up and remembers the prices</summary>
+    public const uint SilkBundle = 71049;
+
     public const uint BraveryCape = 70038;
 
     /// <summary>A hair style costume and the shape it puts on the head</summary>
@@ -945,6 +948,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData PlainMaterialProto = new() { Id = PlainMaterial, Name = "Material", Size = 1, Type = 5 };
 
         private static readonly ItemData BundleProto = Stackable(UseProto(Bundle, 10));
+        private static readonly ItemData SilkBundleProto = UseProto(SilkBundle, 10);
 
         private static readonly ItemData HairStyleProto = new()
         {
@@ -984,7 +988,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => id is >= LanguageBook and < LanguageBook + 3 ? LanguageBooks[id - LanguageBook] : id is >= LeadershipBook and < LeadershipBook + 6 ? SupportBooks[id - LeadershipBook] : Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= Pickaxe0 and < Pickaxe0 + 10 ? PickaxeProtos[id - Pickaxe0] : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Herb => HerbProto, Lilac => LilacProto, Bottle => BottleProto, Juice => JuiceProto, Water => WaterProto, Dew => DewProto,
-            HairStyle => HairStyleProto, >= 70201 and <= 70206 => Stackable(UseProto(id, 10)), Bundle => BundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
+            HairStyle => HairStyleProto, >= 70201 and <= 70206 => Stackable(UseProto(id, 10)), Bundle => BundleProto, SilkBundle => SilkBundleProto, PlainMaterial => PlainMaterialProto, Diamond => DiamondProto, CopperOre => CopperOreProto, JadeOre => JadeOreProto, Bracelet => BraceletItemProto, BraceletUpgraded => BraceletUpgradedProto, MiningGuide => MiningGuideProto,
             Fragment => FragmentProto, Crystal => CrystalProto, Sword50 => Sword50Proto, Sword34 => Sword34Proto, Sword55 => Sword55Proto,
             RefineStone => RefineStoneProto, Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, ZenBean => ZenBeanProto, GrilledSweetfish => GrilledSweetfishProto, GrilledGoldfish => GrilledGoldfishProto, SkillResetDocument => SkillResetDocumentProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,

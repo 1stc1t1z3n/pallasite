@@ -433,9 +433,9 @@ public sealed class AccountErasureTests : IAsyncLifetime
         // characters: removed with the player (cascade) or by the eraser itself; the tables with a player id and no foreign key
         // (skills) are deleted by the eraser by hand
         Dependents(scope.ServiceProvider.GetRequiredService<GameDbContext>(), typeof(Player)).Should().Equal(
-            "Guild", "GuildMember", "GuildNews", "Item", "Marriage", "MarriageRefund", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry");
+            "Guild", "GuildMember", "GuildNews", "Item", "Marriage", "MarriageRefund", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry", "PlayerShopPrice");
         scope.ServiceProvider.GetRequiredService<GameDbContext>().Model.GetEntityTypes()
-            .Where(t => new[] { "Item", "Marriage", "MarriageRefund", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry" }.Contains(t.ClrType.Name))
+            .Where(t => new[] { "Item", "Marriage", "MarriageRefund", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry", "PlayerShopPrice" }.Contains(t.ClrType.Name))
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
         // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here
