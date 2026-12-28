@@ -5,6 +5,7 @@ using Pallasite.API.Game.Types.Monsters;
 using Pallasite.HeadlessClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
@@ -37,8 +38,16 @@ public sealed partial class GuildLandTests
             "ground": { "left": 200, "back": 200, "right": 200, "front": 200 } },
           { "number": {{Big}}, "players": true, "yang": 0, "ground": { "left": 800, "back": 800, "right": 800, "front": 800 } },
           { "number": {{Stone}}, "players": true, "yang": {{Cost}}, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } },
-          { "number": {{NotForPlayers}}, "yang": 0, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } }
+          { "number": {{NotForPlayers}}, "yang": 0, "ground": { "left": 100, "back": 100, "right": 100, "front": 100 } },
+          {{Altar(1)}}, {{Altar(2)}}, {{Altar(3)}}
         ] }
+        """;
+
+    private const uint AltarOne = 14101;
+
+    private static string Altar(int level) => $$"""
+        { "number": {{AltarOne - 1 + level}}, "group": "altar", "altarLevel": {{level}}, "players": true, "yang": 0,
+          "ground": { "left": 100, "back": 100, "right": 100, "front": 100 }, "walls": [{ "left": 60, "back": 60, "right": 60, "front": 60 }] }
         """;
 
     // centimetres from the map's corner: plot 1 goes from 60000 to 62000 each way
@@ -414,6 +423,243 @@ public sealed partial class GuildLandTests
         await server.OnTheTickAsync(() => ((PlayerEntity)owner.Player).Trade.Should().BeNull());
         InTheHouse(owner).Should().BeFalse();
         InTheHouse(other).Should().BeFalse();
+    }
+
+    // two walls that touch at one corner of the blocked squares and nowhere else (every number a multiple of 50 from the map's corner)
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task NoShortStepSlipsBetweenTwoWallsThatTouchAtACornerAsync(int side)
+    {
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        var crossed = new List<string>();
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var (x, y) = Spot(60_400, 60_400);
+            var (cx, cy) = (x + side * 150, y - 150);
+            // below, ending at the corner, and beside it, beginning there
+            map.Wall(990, [new Footprint(cx - side * 150, cy - 50, new Ground(150, 50, 150, 50), 0)]);
+            map.Wall(991, [new Footprint(cx + side * 50, cy + 150, new Ground(50, 150, 50, 150), 0)]);
+            var terrain = (IMovementTerrain)map;
+            for (var a = 1; a < 120; a += 3)
+            for (var b = -40; b < 120; b += 3)
+            for (var c = -40; c < 120; c += 3)
+            for (var d = 1; d < 120; d += 3)
+            {
+                // from the inner side of the corner to the outer one
+                var (from, to) = ((X: cx - side * a, Y: cy + b), (X: cx + side * c, Y: cy - d));
+                if (Math.Abs(to.X - from.X) > 110 || Math.Abs(to.Y - from.Y) > 110 || !terrain.IsWalkable(from.X, from.Y) || !terrain.IsWalkable(to.X, to.Y)) continue;
+                if (crossed.Count == 0 && new MovementValidator(from.X, from.Y).Check(to.X, to.Y, 0, 10, map) == MovementVerdict.Accepted)
+                    crossed.Add($"{from.X - cx} {from.Y - cy} to {to.X - cx} {to.Y - cy}");
+            }
+        });
+
+        crossed.Should().BeEmpty();
+    }
+
+    // ground that says what the test makes it say, once the world is up
+    private sealed class Painted : IMapAttributeProvider, IMapAttributeSet
+    {
+        public Func<int, int, EMapAttributes> Paint { get; set; } = (_, _) => default;
+
+        public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
+            CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
+
+        public EMapAttributes GetAttributesAt(Coordinates coords) => Paint((int)coords.X - 409_600, (int)coords.Y - 896_000);
+    }
+
+    [Fact]
+    public async Task WhoIsPutOffAnotherGuildsPlot_KeepsItsPvpRules_OrGoesToTheMapsTownAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ground = new Painted();
+        await using var server = await StartAsync(Lands, ground, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Vizinho", ct);
+        await using var visitor = await ArriveAsync(server, "Visita", ct);
+        await AppearAsync(server, new GuildBuilding { PlotId = 1, Number = House, X = 61_000, Y = 61_000 }, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var lands = server.Services.GetRequiredService<LandService>();
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var player = (PlayerEntity)visitor.Player;
+            var (x, y) = Spot(60_100, 60_400);
+            player.Move(x, y);
+            lands.OffAnotherPlot(map, player).Should().Be((Spot(59_900, 0).X, y), "the nearest edge");
+
+            ground.Paint = (px, _) => px < 60_000 ? EMapAttributes.NON_PVP : default;
+            var put = lands.OffAnotherPlot(map, player)!.Value;
+            put.X.Should().BeGreaterThanOrEqualTo(Spot(60_000, 0).X, "not onto safe ground from ground that is not");
+
+            ground.Paint = (px, py) => px is < 60_000 or > 62_000 || py is < 60_000 or > 62_000 ? EMapAttributes.BLOCK : default;
+            var town = lands.OffAnotherPlot(map, player);
+            town.Should().NotBeNull().And.Be(player.TownPointOn(map));
+            map.InWall(town!.Value.X, town.Value.Y).Should().BeFalse();
+        });
+    }
+
+    [Fact]
+    public async Task ABuildingThatIsNoLongerInTheFileStopsNobodyFromEnteringAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Antigo", ct);
+        var gone = await ArriveAsync(server, "Passante", ct);
+        var (x, y) = Spot(60_100, 60_400);
+        await server.OnTheTickAsync(() => gone.Player.Move(x, y));
+        await gone.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("passante", ct);
+        await AppearAsync(server, new GuildBuilding { PlotId = 1, Number = 999, X = 61_000, Y = 61_000 }, ct);
+
+        await using var back = await ArriveAgainAsync(server, "Passante", ct);
+
+        back.Player.PositionX.Should().Be(x, "a building nobody knows moves nobody");
+    }
+
+    [Fact]
+    public async Task TheAltarRaisesTheMemberLimit_OneStepForEachLevelOfTheGuild_AndNobodyIsExpelledWithoutItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Altar", ct);
+        var guild = owner.Player.Player.GuildId!.Value;
+        Task WindowSaysAsync(int limit) => server.WaitOnTheTickAsync(() => owner.Player.Guild?.MaxMemberCount == limit, $"the window says {limit}", ct);
+        async Task SetAsync(byte level)
+        {
+            using var scope = server.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == guild)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.Level, level), ct);
+        }
+
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.AltarOneByOne, ct);
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.Built, ct);
+        await WindowSaysAsync(32 + 6);
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.AlreadyBuilt, ct);
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.AltarNeedsLevel, ct);
+
+        await SetAsync(2);
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.Built, ct); // where the lower one stands, its walls in the way of nothing
+        await WindowSaysAsync(34 + 12);
+        (await BuiltAsync(server)).Should().Equal((AltarOne + 1, 0));
+        await AskAsync(owner, Line(AltarOne + 2), Texts.Lands.AltarNeedsLevel, ct);
+
+        // the limit is asked as a member is added: 45 members take one more, 46 take none
+        (await JoinUpToAsync(server, guild, 46, ct)).Should().Be(46);
+        uint altar = 0;
+        await server.OnTheTickAsync(() => altar = owner.Player.NearbyEntities.Single(e => e is BuildingEntity).Vid);
+        await Task.Delay(1100, ct);
+        await PullAsync(owner, altar, ct);
+        await WindowSaysAsync(34);
+        using (var scope = server.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.CountAsync(x => x.GuildId == guild, ct)).Should().Be(46);
+        }
+
+        (await JoinUpToAsync(server, guild, 47, ct)).Should().Be(46, "nobody joins above the limit");
+
+        // pulled down and built again, the step is still the guild's: not without a level, except at the highest one
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.AltarNeedsLevel, ct);
+        await SetAsync(20);
+        await AskAsync(owner, Line(AltarOne), Texts.Lands.Built, ct);
+        await AskAsync(owner, Line(AltarOne + 1), Texts.Lands.Built, ct);
+        await AskAsync(owner, Line(AltarOne + 2), Texts.Lands.Built, ct);
+        await WindowSaysAsync(70 + 18);
+
+        // the plot goes: the altar with it, and the limit
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            await db.GuildLands.Where(x => x.GuildId == guild).ExecuteDeleteAsync(ct);
+            var after = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(guild, ct);
+            (after!.MaxMemberCount, after.Members.Length).Should().Be(((ushort)70, 46));
+        }
+    }
+
+    [Fact]
+    public async Task AStepOfTheAltarTakenWhileThisOneIsWrittenRefusesItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // an altar that costs yang and materials
+        var costly = Buildings.Replace(Altar(1), Altar(1).Replace("\"yang\": 0", $"\"yang\": {Cost}, \"materials\": [{{ \"item\": {TestServer.RedPotion}, \"count\": 1 }}]", StringComparison.Ordinal),
+            StringComparison.Ordinal);
+        await using var server = await StartAsync(Lands, buildings: costly);
+        await using var owner = await OwnerAsync(server, "Degrau", ct);
+        await server.GiveItemAsync(owner.Player, TestServer.RedPotion);
+        await TestServer.WaitUntilAsync(async () => (await SavedAsync(server, owner.Player.Player.Id)).Gold == Yang, "the starting yang is saved", ct);
+
+        await using var holder = await HoldAsync(server, ct);
+        await SayAsync(owner, Line(AltarOne), ct);
+        await server.WaitOnTheTickAsync(() => owner.Player.GetPoint(EPoint.GOLD) == Yang - Cost, "the price is held", ct);
+        await RunAsync(holder, "UPDATE Guilds SET AltarStepLevel = Level", ct); // the step of this level is taken meanwhile
+        await RunAsync(holder, "COMMIT", ct);
+
+        await HearsAsync(owner, Pt(Texts.Lands.BuildTryAgain), ct);
+        (await BuiltAsync(server)).Should().BeEmpty();
+        owner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang);
+        (await CarriesAsync(server, owner, TestServer.RedPotion)).Should().Be(1);
+    }
+
+    /// <summary>New characters join the guild until it has <paramref name="members"/> or takes no more; how many it has then</summary>
+    private static async Task<int> JoinUpToAsync(TestServer server, uint guild, int members, CancellationToken ct)
+    {
+        using var scope = server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var manager = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var count = await db.GuildMembers.CountAsync(x => x.GuildId == guild, ct);
+        while (count < members)
+        {
+            var one = await db.Players.AsNoTracking().OrderByDescending(x => x.Id).FirstAsync(ct);
+            (one.Id, one.Name, one.GuildId, one.AccountId) = (one.Id + 1, $"Vaga{one.Id + 1}", null, Guid.NewGuid());
+            db.Players.Add(one);
+            await db.SaveChangesAsync(ct);
+            if (!await manager.AddMemberAsync(guild, one.Id, GuildConstants.DEFAULT_JOIN_RANK, ct)) break;
+            count++;
+        }
+
+        return count;
+    }
+
+    // what is sealed comes from the walls that stand now: the order they came in does not matter, it goes with them and stays on the plot
+    [Fact]
+    public async Task SealedSquaresFollowTheWallsThatStandAndStayOnThePlotAsync()
+    {
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var (x, y) = Spot(60_400, 60_400);
+            Footprint below = new(x - 150, y - 50, new Ground(150, 50, 150, 50), 0), beside = new(x + 50, y + 150, new Ground(50, 150, 50, 150), 0);
+            string Blocked()
+            {
+                var squares = new System.Text.StringBuilder();
+                for (var sx = -300; sx < 300; sx += 50)
+                    for (var sy = -300; sy < 300; sy += 50)
+                        squares.Append(map.InWall(x + sx + 25, y + sy + 25) ? '#' : '.');
+                return squares.ToString();
+            }
+
+            map.Wall(1, [below]);
+            var alone = Blocked();
+            map.Wall(2, [beside]);
+            var both = Blocked();
+            map.InWall(x - 75, y + 25).Should().BeTrue("a square that neither wall touches is sealed");
+            map.Unwall(2);
+            Blocked().Should().Be(alone);
+            map.Unwall(1);
+            map.Wall(2, [beside]);
+            map.Wall(1, [below]);
+            Blocked().Should().Be(both);
+
+            // a plot that ends half a metre above the corner: nothing is sealed past its edge
+            map.Unwall(1);
+            map.Unwall(2);
+            map.Cover(9, (x - 300, y - 300, x + 300, y + 50), 1, below);
+            map.Wall(1, [below], 9);
+            map.Wall(2, [beside], 9);
+            map.InWall(x - 75, y + 25).Should().BeTrue();
+            map.InWall(x - 75, y + 75).Should().BeFalse();
+        });
     }
 
     private static Task AppearAsync(TestServer server, GuildBuilding row, CancellationToken ct) => server.OnTheTickAsync(async () =>

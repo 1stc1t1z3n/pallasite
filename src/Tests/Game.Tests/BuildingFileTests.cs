@@ -29,6 +29,7 @@ public class BuildingFileTests
         { File(Building(1, ", \"walls\": [{ \"left\": -50, \"back\": 1, \"right\": 50, \"front\": 1 }]")), "wall" },
         { File(Building(1, ", \"walls\": [{ \"left\": 50, \"back\": 50, \"right\": 49, \"front\": 50 }]")), "100" },
         { File(Building(1, ", \"walls\": [{ \"left\": 50, \"back\": 99, \"right\": 50, \"front\": 0 }]")), "100" },
+        { File(Building(1, ", \"altarLevel\": 4")), "altar level" },
         { File(Building(1, ", \"price\": 1")), "price" },
         { File(Building(1, ", \"kind\": \"smith-weapon\"")), "npc" },
         { File(Building(1, ", \"npc\": 20044")), "npc" },

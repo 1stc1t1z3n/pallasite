@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pallasite.API.Game.Guild;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Pallasite.Game.Persistence.Entities.Guilds;
@@ -20,7 +21,7 @@ public class GuildBuilding
     /// <summary>The turn about the vertical, in degrees; the other two are the file's</summary>
     public int Turn { get; set; }
 
-    /// <summary>For the altar of power (a later change): not read yet</summary>
+    /// <summary>The level of an altar of power, 0 for any other building: the member limit is read from it</summary>
     public int Level { get; set; }
 
     /// <summary>For the alchemist (a later change): not read yet</summary>
@@ -29,7 +30,15 @@ public class GuildBuilding
     internal static void Configure(EntityTypeBuilder<GuildBuilding> builder)
     {
         builder.HasKey(x => x.Id);
-        builder.HasOne<GuildLand>().WithMany().HasForeignKey(x => x.PlotId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<GuildLand>().WithMany(x => x.Buildings).HasForeignKey(x => x.PlotId).OnDelete(DeleteBehavior.Cascade);
+    }
+
+    /// <summary>The level of the altar that stands on the guild's plot, 0 without one</summary>
+    public static async Task<int> AltarLevelAsync(GameDbContext db, uint guildId, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return await db.GuildBuildings.Where(b => db.GuildLands.Any(l => l.PlotId == b.PlotId && l.GuildId == guildId))
+            .MaxAsync(b => (int?)b.Level, token) ?? 0;
     }
 
     /// <summary>
@@ -52,7 +61,15 @@ public class GuildBuilding
         await plot.ExecuteUpdateAsync(x => x.SetProperty(b => b.Level, b => b.Level + 1), token);
         await plot.ExecuteUpdateAsync(x => x.SetProperty(b => b.Level, b => b.Level - 1), token);
         if (!claim.Fits(await plot.AsNoTracking().ToListAsync(token))) return false;
-        db.GuildBuildings.Add(new GuildBuilding { PlotId = plotId, Number = claim.Number, X = claim.X, Y = claim.Y, Turn = claim.Turn });
+        if (claim.AltarLevel > 0)
+        {
+            // a step of the altar takes a guild level gained since the last one (none at the highest level); the mark is the guild's
+            if (await db.Guilds.Where(x => x.Id == guildId && (x.Level > x.AltarStepLevel || x.Level >= GuildConstants.MAX_LEVEL))
+                    .ExecuteUpdateAsync(x => x.SetProperty(g => g.AltarStepLevel, g => g.Level), token) != 1) return false;
+            await plot.Where(x => x.Level > 0).ExecuteDeleteAsync(token); // the higher altar stands instead of the lower
+        }
+
+        db.GuildBuildings.Add(new GuildBuilding { PlotId = plotId, Number = claim.Number, X = claim.X, Y = claim.Y, Turn = claim.Turn, Level = claim.AltarLevel });
         await db.SaveChangesAsync(token); // seen by a second claim of the same batch
         return true;
     }
@@ -60,4 +77,4 @@ public class GuildBuilding
 
 /// <summary>A building a guild asks to have (<c>WriteBehindQueue.ClaimGuildBuilding</c>)</summary>
 /// <param name="Fits">Whether the plot takes it beside these buildings; asked in the write's transaction, off the tick: it reads nothing that changes</param>
-public sealed record GuildBuildingClaim(uint GuildId, uint PlotId, uint Number, int X, int Y, int Turn, Func<IReadOnlyList<GuildBuilding>, bool> Fits);
+public sealed record GuildBuildingClaim(uint GuildId, uint PlotId, uint Number, int X, int Y, int Turn, Func<IReadOnlyList<GuildBuilding>, bool> Fits, int AltarLevel = 0);

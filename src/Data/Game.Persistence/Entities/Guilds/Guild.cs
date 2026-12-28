@@ -25,6 +25,9 @@ public class Guild
     public DateTime UpdatedAt { get; set; }
     public uint OwnerId { get; set; }
     public byte Level { get; set; }
+
+    /// <summary>The level the guild had at the last step of its altar of power: the next one takes a higher one</summary>
+    public byte AltarStepLevel { get; set; }
     public uint Experience { get; set; }
     /// <summary>
     /// Written at founding and at each level (<c>GuildConstants.MaxMembers</c>) so that an older build finds the right number;

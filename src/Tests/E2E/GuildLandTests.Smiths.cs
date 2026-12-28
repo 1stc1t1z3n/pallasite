@@ -1,5 +1,8 @@
 using Text = Pallasite.API.Text;
+using System.Data.Common;
 using AwesomeAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -139,6 +142,47 @@ public sealed partial class GuildLandTests
 
         await server.WaitOnTheTickAsync(() => visitor.Player.NearbyEntities.All(e => e.Vid != smith.Vid), "the smith is gone", ct);
         await server.OnTheTickAsync(() => visitor.Player.NearbyEntities.Should().NotContain(e => e is MonsterEntity && e.EntityClass == SmithNpc));
+    }
+
+    /// <summary>Once armed, the commit of the next delete of a building lands and is not answered, as a busy database may do</summary>
+    private sealed class LostPullDown : DbCommandInterceptor, IDbTransactionInterceptor
+    {
+        public int Arm;
+        private DbContext? _delete;
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("DELETE", StringComparison.Ordinal) && command.CommandText.Contains("GuildBuildings", StringComparison.Ordinal) &&
+                Interlocked.Exchange(ref Arm, 0) == 1) _delete = eventData.Context;
+            return new(result);
+        }
+
+        public Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (_delete is null || !ReferenceEquals(eventData.Context, _delete)) return Task.CompletedTask;
+            _delete = null;
+            throw new SqliteException("database is locked", 5);
+        }
+    }
+
+    [Fact]
+    public async Task APullDownWhoseAnswerWasLost_StillLeavesTheWorldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lost = new LostPullDown();
+        await using var server = await StartAsync(Lands, buildings: SmithBuilding("smith-weapon"), database: lost);
+        await using var owner = await OwnerAsync(server, "Perdido", ct);
+        await AddBuildingAsync(server, Smith, 61_000, 61_000, ct);
+        var smith = await SmithOfAsync(server, owner, ct);
+        var building = (await SeesBuildingAsync(owner, Smith, ct)).Vid;
+        lost.Arm = 1;
+
+        await PullAsync(owner, building, ct);
+
+        await server.WaitOnTheTickAsync(() => owner.Player.NearbyEntities.All(e => e.Vid != building && e.Vid != smith.Vid), "both gone", ct);
+        lost.Arm.Should().Be(0, "the delete was the one whose answer was lost");
+        (await BuiltAsync(server)).Should().BeEmpty();
     }
 
     /// <summary>The guild of <paramref name="owner"/> (plot 1) with a smith on it, at (61000, 61000) of the map</summary>

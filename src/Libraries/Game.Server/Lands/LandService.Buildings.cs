@@ -5,7 +5,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
@@ -82,7 +84,7 @@ internal sealed partial class LandService
         var plot = _plots[row.PlotId];
         var (left, top) = ((int)map.Position.X + plot.X * 100, (int)map.Position.Y + plot.Y * 100);
         map.Cover(row.PlotId, (left, top, left + plot.Width * 100, top + plot.Height * 100), row.Id, ground);
-        map.Wall(row.Id, [.. _catalogue[row.Number].Walls?.Select(w => ground with { Ground = w! }) ?? []]); // none when its shape is not known
+        map.Wall(row.Id, [.. _catalogue[row.Number].Walls?.Select(w => ground with { Ground = w! }) ?? []], row.PlotId); // none when its shape is not known
     }
 
     /// <summary>Before the first monsters of a map: the ground its buildings cover and their walls, as read at the load</summary>
@@ -106,8 +108,9 @@ internal sealed partial class LandService
         Cover(map, row, ground);
         map.SpawnEntity(entity);
         _built[row.Id] = entity;
-        // whoever is inside its walls (he came while it was written) is put at the nearest free ground
-        foreach (var inside in map.Entities.OfType<Entity>().Where(e => e is not (GroundItem or HorseEntity or BuildingEntity)).ToList())
+        // whoever is inside its walls (he came while it was written) is put at the nearest free ground: players, monsters and stones, never an NPC
+        foreach (var inside in map.Entities.OfType<Entity>()
+                     .Where(e => e is PlayerEntity or MonsterEntity { Proto.Type: EEntityType.MONSTER or EEntityType.STONE }).ToList())
         {
             if (!map.InWall(inside.PositionX, inside.PositionY)) continue;
             var player = inside as PlayerEntity;
@@ -130,10 +133,17 @@ internal sealed partial class LandService
             var (right, bottom) = (left + plot.Width * 100, top + plot.Height * 100);
             var (x, y) = (player.PositionX, player.PositionY);
             if (x < left || x > right || y < top || y > bottom) continue;
-            (int X, int Y)[] edges = [(left - 100, y), (right + 100, y), (x, top - 100), (x, bottom + 100)];
+            // along each edge: beside him, and at every quarter of it
+            var edges = new List<(int X, int Y)> { (left - 100, y), (right + 100, y), (x, top - 100), (x, bottom + 100) };
+            for (var i = 0; i <= 4; i++)
+            {
+                var (alongX, alongY) = (left + (right - left) * i / 4, top + (bottom - top) * i / 4);
+                edges.AddRange([(left - 100, alongY), (right + 100, alongY), (alongX, top - 100), (alongX, bottom + 100)]);
+            }
+
             foreach (var edge in edges.OrderBy(e => Math.Abs(e.X - x) + Math.Abs(e.Y - y)))
             {
-                if (((IMovementTerrain)map).IsWalkable(edge.X, edge.Y)) return edge;
+                if (map.CanBePut(x, y, edge.X, edge.Y)) return edge;
             }
 
             return player.TownPointOn(map);
@@ -251,15 +261,25 @@ internal sealed partial class LandService
         if (!_rows.TryGetValue(id, out var row) || row.PlotId != own.Plot.Id) return;
 
         var plotId = own.Plot.Id;
-        if (await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId &&
-                db.GuildLands.Any(l => l.PlotId == plotId && db.Guilds.Any(g => g.Id == l.GuildId && g.OwnerId == playerId))).ExecuteDeleteAsync() != 1)
+        // under the guild's lock, as the claim and a new member take it: a member is never counted against an altar that is going
+        var deleted = await TransientFailures.TransactionAsync(db, async () =>
         {
-            return;
-        }
-
-        player.SendText(Texts.Lands.PulledDown);
+            await Persistence.Entities.Guilds.Guild.LockAsync(db, guild, CancellationToken.None);
+            return await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId &&
+                    db.GuildLands.Any(l => l.PlotId == plotId && db.Guilds.Any(g => g.Id == l.GuildId && g.OwnerId == playerId))).ExecuteDeleteAsync() == 1;
+        }, CancellationToken.None);
+        if (deleted) player.SendText(Texts.Lands.PulledDown);
+        // also when nothing was deleted: the answer of a delete that landed may have been lost, and the world follows the database
+        var wasAltar = row.Level > 0;
         await RefreshAsync();
+        if (wasAltar) TellMemberLimit(guild);
         if (sync is not null) await sync.AnnounceChangedAsync(guild, 0);
+    }
+
+    /// <summary>The altar changed the member limit: the members here read it again for their guild window (the announcement does the other processes)</summary>
+    private void TellMemberLimit(uint guild)
+    {
+        foreach (var member in _world!.GetGuildMembers(guild)) GameEventManager.RunWithoutWaiting(member.RefreshGuildAsync(), logger);
     }
 
     /// <summary>The guild's plot, when the player stands on it</summary>
@@ -291,7 +311,7 @@ internal sealed partial class LandService
         if (ground.Corners().Any(c => c.X < left - 0.5 || c.X > right + 0.5 || c.Y < top - 0.5 || c.Y > bottom + 0.5) ||
             map.Entities.Any(e => e is not (GroundItem or HorseEntity or BuildingEntity) && !e.Dead && ground.Holds(e.PositionX, e.PositionY)) ||
             ground.Points(100).Any(p => !map.IsPositionInside(p.X, p.Y) ||
-                                        map.IsAttr(new Coordinates((uint)p.X, (uint)p.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.WATER)))
+                                        map.IsMapAttr(new Coordinates((uint)p.X, (uint)p.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.WATER)))
             return Texts.Lands.NoRoom;
 
         if (PlotRefuses(building, ask, _rows.Values.Where(x => x.PlotId == id), MaxDecorations) is { } taken) return taken;
@@ -324,6 +344,14 @@ internal sealed partial class LandService
     private Text? PlotRefuses(Building building, Ask ask, IEnumerable<GuildBuilding> rows, int most)
     {
         var there = rows.Where(x => _catalogue.ContainsKey(x.Number)).ToList();
+        if (building.AltarLevel > 0)
+        {
+            var standing = there.Max(x => (int?)_catalogue[x.Number].AltarLevel) ?? 0;
+            if (building.AltarLevel <= standing) return Texts.Lands.AlreadyBuilt;
+            if (building.AltarLevel > standing + 1) return Texts.Lands.AltarOneByOne;
+            there.RemoveAll(x => _catalogue[x.Number].AltarLevel > 0); // the lower one goes: it is in the way of nothing
+        }
+
         if (building.NeedsGroup is { } needed && !there.Any(x => _catalogue[x.Number].Group == needed)) return Texts.Lands.HouseFirst;
         if (building.Group is { } group && there.Any(x => _catalogue[x.Number].Group == group)) return Texts.Lands.AlreadyBuilt;
         if (building.Group is null && there.Count(x => _catalogue[x.Number].Group is null) >= most) return Texts.Lands.TooMany;
@@ -339,17 +367,22 @@ internal sealed partial class LandService
     {
         // first who asks: only the guild's owner, not any general, and nobody else learns anything about the plot
         var owns = false;
+        var levelUp = true; // for a step of the altar: a level gained since the last one, or the highest there is
         if (player.Player.GuildId is { } asked)
         {
             using var scope = scopes.CreateScope();
             var playerId = player.Player.Id;
-            owns = await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.AnyAsync(x => x.Id == asked && x.OwnerId == playerId);
+            var row = await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == asked && x.OwnerId == playerId)
+                .Select(x => new { x.Level, x.AltarStepLevel }).FirstOrDefaultAsync();
+            owns = row is not null;
+            levelUp = row is not null && (row.Level > row.AltarStepLevel || row.Level >= GuildConstants.MAX_LEVEL);
         }
 
         // then everything else, with no wait from here to the charge
         var takes = new List<(ItemInstance Item, byte Count)>();
         Plot? plot = null;
         var refusal = owns ? RefusesBuilding(player, building, ask, out plot, out takes) : Texts.Lands.BuildNotLeader;
+        if (refusal is null && building.AltarLevel > 0 && !levelUp) refusal = Texts.Lands.AltarNeedsLevel;
         if (refusal is null && player.WriteBehind is null) refusal = Texts.Lands.BuildTryAgain;
         if (refusal is not null)
         {
@@ -359,7 +392,7 @@ internal sealed partial class LandService
 
         var guild = player.Player.GuildId!.Value;
         var most = MaxDecorations;
-        var claim = new GuildBuildingClaim(guild, plot!.Id, building.Number, ask.X, ask.Y, ask.Turn, rows => PlotRefuses(building, ask, rows, most) is null);
+        var claim = new GuildBuildingClaim(guild, plot!.Id, building.Number, ask.X, ask.Y, ask.Turn, rows => PlotRefuses(building, ask, rows, most) is null, building.AltarLevel);
         try
         {
             using var move = MoveScope.Begin(MoveReason.GuildBuilding);
@@ -381,6 +414,7 @@ internal sealed partial class LandService
 
         player.SendText(Texts.Lands.Built);
         await RefreshAsync();
+        if (building.AltarLevel > 0) TellMemberLimit(guild);
         if (sync is not null) await sync.AnnounceChangedAsync(guild, 0); // the other channels show it too
     }
 }

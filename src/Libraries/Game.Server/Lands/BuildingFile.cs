@@ -1,5 +1,6 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
+using Pallasite.API.Game.Guild;
 
 namespace Pallasite.Game.Lands;
 
@@ -72,6 +73,7 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
                                          Math.Min(Math.Min(w.Left, w.Back), Math.Min(w.Right, w.Front)) < -MostCentimetres) == true)
                 return $"{name}: a wall is left, back, right and front as the ground, inside the ground, at least {ThinnestWall} cm wide and deep " +
                        "(a thinner one can be walked across)";
+            if (building.AltarLevel is < 0 or > GuildConstants.ALTAR_MAX_LEVEL) return $"{name}: an altar level goes from 1 to {GuildConstants.ALTAR_MAX_LEVEL}";
             var smith = building.Kind is "smith-weapon" or "smith-armor" or "smith-jewel";
             if (building.Kind?.StartsWith("smith-", StringComparison.Ordinal) == true && !smith) return $"{name}: a smith is smith-weapon, smith-armor or smith-jewel";
             if (smith != building.Npc > 0) return $"{name}: a smith needs an npc, and only a smith has one";
