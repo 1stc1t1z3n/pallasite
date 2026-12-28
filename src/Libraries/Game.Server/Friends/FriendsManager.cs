@@ -82,6 +82,9 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         /// <summary>A staff member who watches: offline to his friends</summary>
         public bool Unseen { get; set; }
 
+        /// <summary>The last announcement of this member (online or offline): the next one begins after it</summary>
+        public Task Told { get; set; } = Task.CompletedTask;
+
         /// <summary>The ids of the players who asked this one and wait for the answer, and until when</summary>
         public Dictionary<uint, (string Name, DateTimeOffset Until)> Incoming { get; } = new();
 
@@ -183,7 +186,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             return;
         }
 
-        await PresentAsync(member, me.Id, me.Name);
+        member.Told = PresentAsync(member, me.Id, me.Name);
+        await member.Told;
     }
 
     private static bool Unseen(IPlayerEntity player, IPlayerEntity by) =>
@@ -201,7 +205,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         var me = player.Player;
         if (!_members.TryGetValue(me.Id, out var member) || member.Player != player) return;
         member.Unseen = unseen;
-        _ = unseen ? LeftAsync(member, me.Id, me.Name, [.. member.Outgoing.Keys]) : PresentAsync(member, me.Id, me.Name);
+        uint[] asked = [.. member.Outgoing.Keys];
+        Tell(member, unseen ? () => LeftAsync(member, me.Id, me.Name, asked) : () => PresentAsync(member, me.Id, me.Name));
     }
 
     /// <summary>The player left this core (a logout, a lost connection or a warp to another core). Tick.</summary>
@@ -212,7 +217,19 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         if (!_members.TryGetValue(me.Id, out var member) || member.Player != player) return;
         Forget(member);
         if (member.Unseen) return; // offline to everybody already: no second logout
-        _ = LeftAsync(member, me.Id, me.Name, [.. member.Outgoing.Keys]);
+        uint[] asked = [.. member.Outgoing.Keys];
+        Tell(member, () => LeftAsync(member, me.Id, me.Name, asked));
+    }
+
+    /// <summary>After the one before, also when that one failed: a quick on and off is heard in the order it happened. Tick</summary>
+    private static void Tell(Member member, Func<Task> next) => member.Told = AfterAsync(member.Told, next);
+
+    private static async Task AfterAsync(Task before, Func<Task> next)
+    {
+#pragma warning disable VSTHRD003 // our own task, begun on the tick as this one is
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+#pragma warning restore VSTHRD003
+        await next();
     }
 
     private void Forget(Member member)
