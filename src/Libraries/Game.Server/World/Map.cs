@@ -26,7 +26,7 @@ using Pallasite.Game.World.Entities;
 #pragma warning disable CA5394
 namespace Pallasite.Game.World;
 
-public class Map : IMap, IMovementTerrain
+public partial class Map : IMap, IMovementTerrain
 {
     public const uint MAP_UNIT = 25600;
     private const int SPAWN_BASE_OFFSET = 5;
@@ -639,6 +639,8 @@ public class Map : IMap, IMovementTerrain
                 }
             }
         }
+
+        if (Ticks == 1 && !IsCopy) BuildMarks();
 
         while (_pendingRemovals.TryDequeue(out var entity))
         {

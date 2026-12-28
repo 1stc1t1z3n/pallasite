@@ -92,8 +92,9 @@ internal static class KingdomLanguage
         {
             var number = data[range];
             var value = count >= numbers && (count - numbers) % 2 == 1;
+            var bonus = count >= numbers && !value; // one byte in the item: two digits at most
             if (value && number.Length > 1 && number[0] == '-') number = number[1..];
-            if (number.Length > 8 || !IsHex(number) || ++count > numbers + 2 * mostPairs) return 0;
+            if (number.Length > (bonus ? 2 : 8) || !IsHex(number) || ++count > numbers + 2 * mostPairs) return 0;
         }
 
         return count >= numbers && (count - numbers) % 2 == 0 ? end + 2 : 0;

@@ -3,8 +3,10 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.Core.Packets;
 using Pallasite.Game;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
@@ -16,7 +18,7 @@ namespace E2E;
 /// <summary>CT-09: a bot walks into a portal and is on the other map, or elsewhere on its own</summary>
 public sealed class PortalTests
 {
-    private const uint ToTheOther = 10_001, Back = 10_002, Inside = 10_003, Nowhere = 10_004;
+    private const uint ToTheOther = 10_001, Back = 10_002, Inside = 10_003, Nowhere = 10_004, Smith = 10_005, LongName = 10_006, NoName = 10_007;
     private const string Other = "metin2_map_other";
     private const int OtherX = 0, OtherY = 0; // the corner of the other map
     private const int ArriveX = 50_000, ArriveY = 60_000; // 400 units from the portal back, as in the usual data
@@ -35,6 +37,7 @@ public sealed class PortalTests
         [
             Portal(ToTheOther, EEntityType.WARP, "a.500  600"), Portal(Back, EEntityType.WARP, "b 4750 9661"),
             Portal(Inside, EEntityType.GOTO, "c 700 750"), Portal(Nowhere, EEntityType.WARP, "d 90000 1"),
+            Portal(Smith, EEntityType.NPC, "Ferreiro"), Portal(LongName, EEntityType.NPC, "Guardião do Portão do Sul"), Portal(NoName, EEntityType.NPC, ""),
         ];
 
         public Task LoadAsync(CancellationToken token = default) => monsters.LoadAsync(token);
@@ -42,10 +45,11 @@ public sealed class PortalTests
         public ImmutableArray<MonsterData> GetMonsters() => [.. monsters.GetMonsters(), .. _portals];
     }
 
-    private static async Task<TestServer> StartAsync()
+    private static async Task<TestServer> StartAsync(Dictionary<string, string>? files = null)
     {
         var server = new TestServer
         {
+            DataFiles = files ?? [],
             GameSettings = o => o.Portals.WarpSeconds = 0, // the wait has its own test
             MoreMaps = [$"{Other} {OtherX} {OtherY} 4 4"],
             ReplaceServices = services =>
@@ -69,6 +73,78 @@ public sealed class PortalTests
             return seen;
         }, "the portal on the map", ct);
         return (PlayerEntity)server.Player(name);
+    }
+
+    /// <summary>S2-133: the big map gets the single NPCs and the open portals of the spawn files, before the game phase</summary>
+    [Fact]
+    public async Task AtTheEntry_TheMarksOfTheMapArrive_AndNoneForAMapWithoutThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        static string Line(string type, int x, int y, uint vnum) => $"{type}\t{x}\t{y}\t0\t0\t0\t1\t1s\t100\t1\t{vnum}\n";
+        await using var server = await StartAsync(new Dictionary<string, string>
+        {
+            ["group.txt"] = $"Group\tSmiths\n{{\n\tVnum\t900\n\tLeader\tSmith\t{Smith}\n\t1\tSmith\t{Smith}\n}}\n",
+            [$"maps/{TestServer.MapName}/npc.txt"] = Line("m", 702, 700, Smith) + Line("m", 720, 700, ToTheOther) +
+                Line("m", 700, 720, Inside) + Line("m", 710, 730, Nowhere) +
+                Line("m", 690, 700, LongName) + Line("m", 690, 690, NoName) + Line("g", 680, 700, 900),
+            [$"maps/{TestServer.MapName}/regen.txt"] = Line("m", 650, 650, TestServer.WildDog),
+        });
+        var (bot, _) = await server.EnterGameAsync("marks1", "Marks1", ct);
+        await using var _ = bot;
+
+        var log = bot.PacketLog.Where(e => !e.Sent).Select(e => e.Packet).ToList();
+        var marks = log.OfType<NpcPositionList>().Should().ContainSingle().Subject;
+        marks.Entries.Select(e => (e.Type, e.Name)).Should().Equal(((byte)1, "Ferreiro"), ((byte)3, "Portal"), ((byte)9, "Yongan"), ((byte)1, "Guardião do Portão do Su"));
+        // from the corner of the map, in centimetres; what may walk stands up to 500 from its line
+        foreach (var (entry, (x, y)) in marks.Entries.Zip(new[] { (70_200, 70_000), (72_000, 70_000), (70_000, 72_000), (69_000, 70_000) }))
+        {
+            entry.X.Should().BeInRange(x - 500, x + 500);
+            entry.Y.Should().BeInRange(y - 500, y + 500);
+        }
+        log.IndexOf(marks).Should().BeLessThan(log.FindIndex(p => p is GcPhase { Phase: EPhase.GAME }));
+
+        // the two of the group line stand there too, without a mark
+        await server.OnTheTickAsync(() => server.Player("Marks1").Map!.Entities.OfType<MonsterEntity>().Count(m => m.Proto.Id == Smith).Should().Be(3));
+
+        // the other map has no spawn file
+        var portal = server.SpawnMonster(ToTheOther, TestServer.StartX + 2_000, TestServer.StartY);
+        await OnTheMapAsync(server, "Marks1", portal.Vid, ct);
+        var before = bot.PacketLog.Count;
+        await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
+        await server.FollowWarpAsync("marks1", bot, "Marks1", ct);
+        await bot.SyncAsync(ct);
+        ((PlayerEntity)server.Player("Marks1")).SpawnedOn!.Name.Should().Be(Other);
+        bot.PacketLog.Skip(before).Should().NotContain(e => e.Packet is NpcPositionList);
+    }
+
+    /// <summary>S2-133: the map has marks, its copy at the same place has none</summary>
+    [Fact]
+    public async Task ACopyOfAMapWithMarks_SendsNoneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(new Dictionary<string, string>
+        {
+            [$"maps/{TestServer.MapName}/npc.txt"] = $"m\t702\t700\t0\t0\t0\t1\t1s\t100\t1\t{Smith}\n",
+        });
+        var (bot, _) = await server.EnterGameAsync("marks2", "Marks2", ct);
+        await using var _ = bot;
+        bot.PacketLog.Should().ContainSingle(e => e.Packet is NpcPositionList);
+        var before = bot.PacketLog.Count;
+
+        await server.WaitOnTheTickAsync(() => server.Player("Marks2").Map is not null, "on the map", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)server.Player("Marks2");
+            var world = (World)server.World;
+            var at = (TestServer.StartX, TestServer.StartY);
+            world.Enter(player.Player.Id, world.MakeCopy(TestServer.MapName, owner: -1)!, at, at).Should().NotBeNull();
+            player.EnterCopy(TestServer.StartX, TestServer.StartY);
+        });
+        await server.FollowWarpAsync("marks2", bot, "Marks2", ct);
+        await bot.SyncAsync(ct);
+
+        ((Map)((PlayerEntity)server.Player("Marks2")).SpawnedOn!).IsCopy.Should().BeTrue();
+        bot.PacketLog.Skip(before).Should().NotContain(e => e.Packet is NpcPositionList);
     }
 
     [Fact]

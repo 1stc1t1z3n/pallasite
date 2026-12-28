@@ -33,6 +33,14 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
             return Task.CompletedTask;
         }
 
+        // the marks of the big map come before the game phase; who has a place on a copy gets none
+        if (player is PlayerEntity { PutAtEntry: null } &&
+            _world.GetMapAt((uint)player.PositionX, (uint)player.PositionY) is World.Map map &&
+            map.Marks(player.Language) is { } marks)
+        {
+            ctx.Connection.Send(marks);
+        }
+
         // Enable game phase
         ctx.Connection.SetPhase(EPhase.GAME);
 
