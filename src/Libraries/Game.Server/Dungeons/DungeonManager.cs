@@ -37,7 +37,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     internal IEnumerable<uint> GuardNpcs => _byNpc.Keys;
 
     /// <summary>The items the prizes of the dungeons give, those of a dungeon that is off too: what waits is still paid</summary>
-    internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item);
+    internal IEnumerable<uint> PrizeItems => _all.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item)
+        .Concat(_all.Values.Select(d => d.Entry.Takes?.Item ?? 0).Where(i => i != 0));
     private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
     private readonly List<Waiting> _waiting = [];
@@ -239,8 +240,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
         var withPrize = _all.Values.Count(d => d.Prize is not null);
-        if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
-            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
+        var withWait = _all.Values.Count(d => d.Entry.EveryHours is not null); // one more flag each
+        if (withPrize * 2 + withWait + 1 > QuestState.MaxFlagsPerQuest)
+            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize and {withWait} a wait between entries, and the state of a character holds {QuestState.MaxFlagsPerQuest - 1} values (two for a prize, one for a wait)");
         var faults = new List<string>();
         foreach (var dungeon in _all.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList())
         {
@@ -261,6 +263,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     // the prize and the exit of a dungeon are used while it is off too (what waits is paid, a player saved inside comes out)
     private void CheckPrizeItems(DungeonFile dungeon)
     {
+        if (dungeon.Entry.Takes is { } takes && items is not null && items.GetItem(takes.Item) is null)
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: entry.takes has the item {takes.Item}, which is not in item_proto");
+
         foreach (var item in dungeon.Prize?.ItemList ?? [])
         {
             if (items is null) continue;
@@ -268,6 +273,16 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             var most = PlayerUtils.Inventory.MostInOnePlace(proto.Flags);
             if (item.Count > most)
                 throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({most})");
+        }
+    }
+
+    /// <summary>A quest that nobody could have finished stops the start: called when the quests are loaded</summary>
+    internal void CheckNeededQuests(Func<string, string?> why)
+    {
+        foreach (var dungeon in _byId.Values.Where(d => d.Enabled))
+        {
+            if (dungeon.Entry.NeedsQuest is { } quest && why(quest) is { } fault)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: entry.needsQuest \"{quest}\": {fault}");
         }
     }
 
@@ -319,7 +334,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         foreach (var key in keys)
         {
             if (key.From!.FirstOrDefault(m => !put.Contains(m)) is var missing and not 0) throw Fault($"has a key from the monster {missing}, which the phase never puts");
-            if (!key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
+            // one thing that falls at the first kill and is used with a right click to go on cannot run out: nothing uses it up before that, and it stays on the ground
+            var once = phase.Until.Used is { On: 0 } used && used.Item == key.Item && key.EveryKills is [1, 1];
+            if (!once && !key.From!.Any(again.Contains)) throw Fault($"has a key ({key.Item}) from monsters that never come back (backAfterSeconds or waves): its keys could run out");
         }
     }
 
@@ -649,7 +666,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     }
 
     /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
-    private bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    internal bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
     {
         var real = (World.World)world;
         var account = leader.Connection.AccountId ?? Guid.Empty;
@@ -696,6 +713,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         };
         copy.Rules = run;
         _running.Add(run);
+        var leaderPays = dungeon.Entry.Takes is { LeaderOnly: true };
+        if (leaderPays) (made[0], made[made.IndexOf(leader)]) = (leader, made[0]); // his travel begins first: nobody goes when he cannot
         foreach (var member in made)
         {
             var slot = member.CopyPlace?.Slot ?? 0;
@@ -705,15 +724,74 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             member.EnterCopy(at.X, at.Y);
             if (member.WarpTo is null)
             {
+                if (leaderPays && member == leader)
+                {
+                    // nobody goes when the leader who pays cannot go: nothing is taken and the copy ends
+                    foreach (var other in made)
+                    {
+                        real.RemovePlace(other.Player.Id);
+                        if (other != leader) other.SendText(Texts.Dungeons.Left, leader.Name);
+                    }
+
+                    logger.LogWarning("Dungeon {Id}: the warp of the leader {Name} to the entry was refused: nobody goes", dungeon.Id, leader.Name);
+                    copy.Closing = true;
+                    return false;
+                }
+
                 // the warp cannot be made (no core for the entry): this one stays, and its place goes
                 real.RemovePlace(member.Player.Id);
                 logger.LogWarning("Dungeon {Id}: the warp of {Name} to the entry was refused", dungeon.Id, member.Name);
             }
         }
 
+        _ = TakeAtEntryAsync(leader, dungeon, copy, made); // everything is taken before it first waits, in this tick
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
     }
+
+    /// <summary>
+    /// What the entry takes and the wait it begins, only of those who are on their way up, in one write: the database gets all of it or none.
+    /// Nothing waits between the check and this, so what was there is there
+    /// </summary>
+    private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made)
+    {
+        var (takes, hours) = (dungeon.Entry.Takes, dungeon.Entry.EveryHours);
+        if ((takes is null && hours is null) || !made.Exists(m => m.WarpTo is not null)) return;
+        using var unit = leader.BeginWriteUnit();
+        foreach (var member in made)
+        {
+            var going = member.WarpTo is not null;
+            if (!going) continue; // never the leader who pays for all: nobody goes then
+            if (takes is not null && (!takes.LeaderOnly || member == leader) && member.Spend(takes.Item, takes.Count) is var took && took < takes.Count)
+                logger.LogError("Dungeon {Id}: the entry took {Took} of {Count} of the item {Item} from {Name}", dungeon.Id, took, takes.Count, takes.Item, member.Name); // cannot happen: checked just before
+            if (hours is null) continue;
+            if (member.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), NowMinutes()))
+                logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, member.Name);
+        }
+
+        try
+        {
+            await unit.CommitAsync();
+        }
+        catch (WriteBehindStoppedException)
+        {
+            // the server is stopping: the copy goes with it
+        }
+        catch (Exception e)
+        {
+            // refused, or not known whether it was written (the queue ends the sessions in both), or a fault: the run ends too, or they
+            // would come back to it with what it was to take. Nothing is given back in memory: the next login reads the database
+            logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written, or may not have been: the copy closes", dungeon.Id, copy.Number);
+            copy.Closing = true;
+        }
+    }
+
+    /// <summary>Files that share the count of the day's prizes (one cave, a guard in each kingdom) share the wait too</summary>
+    private static string WaitKey(DungeonFile dungeon) => dungeon.Prize?.CountKey(dungeon.Id) ?? dungeon.Id;
+
+    private int NowMinutes() => (int)(_time.GetUtcNow().ToUnixTimeSeconds() / 60);
+
+    private string NameOfItem(uint item) => items?.GetItem(item)?.TranslatedName ?? item.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static List<PlayerEntity>? Members(World.World real, PlayerEntity leader, DungeonFile dungeon)
     {
@@ -788,6 +866,19 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
             // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
             leader.SendText(Texts.Dungeons.MemberWhy, member.Name, why.Text?.Format(leader.Language, why.Argument) ?? Texts.Dungeons.Busy.Format(leader.Language, member.Name));
+        }
+        else if (entry.NeedsQuest is { } needed && !member.Quests.Values.Any(q => q is Quest.Quest { State.Name: "done" } done && done.State.QuestId == needed))
+        {
+            leader.SendText(Texts.Dungeons.NeedsQuest, member.Name);
+        }
+        else if (entry.Takes is { } takes && (member == leader || !takes.LeaderOnly) && member.SpendableOf(takes.Item) < takes.Count)
+        {
+            leader.SendText(Texts.Dungeons.Lacks, member.Name, takes.Count, NameOfItem(takes.Item));
+        }
+        else if (entry.EveryHours is { } hours && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
+                 PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), hours, NowMinutes()) is > 0 and var left)
+        {
+            leader.SendText(Texts.Dungeons.NotYet, member.Name, left / 60, left % 60);
         }
         else
         {

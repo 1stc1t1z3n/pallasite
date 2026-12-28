@@ -132,7 +132,7 @@ At each road the server asks again: the key is of **this** copy and the copy is 
 
 Closing an object counts as one cast on a member for [taking part](party-taking-part.md), where a prize asks for it.
 
-`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; `mostInBag` outside 1 to 45; and **a phase with a key of which no `from` comes back** (P3 or `waves`), for its keys could run out.
+`Why()` and the start refuse: an item that does not exist or is larger than one cell; an item that **anything asks for or uses up** by its number (a quest, a recipe, a scroll or material of the upgrades, the horse's and the Biologist's lists, the return scroll); a `from` that the phase never puts; `used` with no object of that NPC; `used` with a false key; `everyKills` outside 1 to 500; `everyOpened` outside 1 to 20; `mostInBag` outside 1 to 45; and **a phase with a key of which no `from` comes back** (P3 or `waves`), for its keys could run out. One case cannot run out and loads: the key the phase ends by, used with a right click (`until.used` without `on`), with `everyKills` `[1, 1]`; the thing a phase ends by that way never goes from the ground.
 
 ### P3. Monsters that come back
 
@@ -267,6 +267,59 @@ The first floor is the guard's map itself (`entry.map`, or `map`), an ordinary o
 - Nothing is saved: after a restart a stone stands at once.
 
 Without the field the guard makes the copy at once, as today.
+
+## 2b. For two short group bosses (27 Dec 2026)
+
+Two classic bosses ([Dragon's Temple](https://en-wiki.metin2.gameforge.com/index.php/Dragon%27s_Temple), [Spider Queen's Nest](https://en-wiki.metin2.gameforge.com/index.php/Spider_Queen%27s_Nest)) need little that the tower did not.
+
+**There already:** at least N players (`entry.minPlayers`); an hour or 20 minutes (`timeLimitSeconds`); stones that come back from time to time (`backAfterSeconds` on their spawn line, with `limitSeconds`; `noDrops` if they should leave nothing); a thing that calls a second boss, only in that copy and once (a phase whose `keys` fall from the first boss and that ends by `until.used` without `on`; the next phase spawns the second boss: the key is a cell in memory, ends with its phase and never leaves the copy; the first boss does not come back, see the end of P2).
+
+**Missing:** P13, P14, P15.
+
+### P13. A thing taken at the entry
+
+`"entry": { ..., "takes": { "item": 1, "count": 5, "from": "each" } }`, `from` is `each` (every member) or `leader` (the leader alone), `count` 1 to 200.
+- Asked with the other rules of the entry, so also again after the party's yes. The first who has not got it is named and nobody goes.
+- Taken only when the party goes up, in the same tick and in one write: all or nothing with the entry. A member whose travel does not begin pays nothing; nobody goes when the leader who pays cannot go (`leader`): nothing is taken and the copy closes. The copy closes too when the write of what was taken is refused, or when it is not known whether it was written.
+- If the database refuses that write, the sessions in it end, the things are still theirs and the copy closes: nobody comes back to the run with them. Only free stacks of the bag count (not worn, not in a trade, a shop or the sash window, not expired).
+- Nothing is given back after that: not at a death, a lost connection, leaving, a lost run or a server that stops. Coming back to the copy asks nothing again.
+- Not with `sharedFloor`.
+
+The thing that calls a second boss (see "There already") is in the bag of whoever picked it up: a member may hold it and never use it, and the run then ends by its time.
+
+### P14. Once in so many hours
+
+`"entry": { ..., "everyHours": 24 }` (1 to 168), for each character, counted from the moment it goes up; the daily limit of the prize (`prize.perDay`) stays as it is and is another thing.
+- Saved with the character (the quest `dungeon`), in the same write as P13. Files with the same `prize.countsAs` share the wait.
+- Leaving, dying, a lost connection or a lost run do not give it back; coming back to the copy is not a new entry. A member who is waiting is named with the time left, and nobody goes.
+- Not with `sharedFloor`.
+
+### P15. A boss that its stones and eggs hold up
+
+On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
+
+```json
+"bossAids": [
+  { "monster": 1, "shields": true },
+  { "monster": 2, "lifeBackPercent": 2 },
+  { "monster": 3, "damagePercent": 10 },
+  { "monster": 4, "fallen": true, "defencePercent": -15, "damagePercent": 10 }
+]
+```
+
+`monster` is one that a `spawn` line of the phase puts (not the boss). Each effect counts once for every one of them **standing**, or, with `"fallen": true`, for every one the phase puts that is **not** standing (broken eggs; one that comes back counts as standing again).
+- `shields`: while one stands, a blow does nothing to the boss (it reads as a block, and the boss still turns on who hit).
+- `lifeBackPercent` (1 to 20): that share of his whole life, every 5 seconds.
+- `defencePercent` (-100 to 90): he takes that much less damage (below zero, more). Together never below a tenth nor above three times.
+- `damagePercent` (-50 to 200): his blows do that much more. Together never below a tenth nor above five times.
+- A shielding monster that comes back quickly (`backAfterSeconds`) can make the boss impossible to kill: the writer of the file weighs that against how long the party takes to break them all.
+- Asked at each blow from the monsters that are in the copy at that moment: nothing is counted and kept, so it cannot go wrong when one is removed, comes back or stands up again. Deaths and departures of players change nothing.
+
+### P16. A quest before entering
+
+`"entry": { ..., "needsQuest": "name" }`: the id of one quest that every member has finished (its state is `done`). Asked with the other rules of the entry; the first who has not is named and nobody goes. Coming back to the copy asks nothing.
+- The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
+- Not with `sharedFloor`.
 
 ## 3. Words of the quest language?
 

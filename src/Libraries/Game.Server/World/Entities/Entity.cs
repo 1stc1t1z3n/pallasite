@@ -943,6 +943,13 @@ public abstract partial class Entity : IEntity
             return 0;
         }
 
+        // a boss that others hold up (docs/design/dungeon-pieces.md, P15), asked at this blow: it reads as a block, and it still turns on who hit
+        if (this is MonsterEntity { AidedBy: { } held } && held.Shielded())
+        {
+            SendDamageInfo(attacker as PlayerEntity, 0, EDamageFlags.BLOCKED);
+            return 0;
+        }
+
         // a hit that lands (not one blocked or dodged) on a hidden player shows him before the damage goes out: an area, or a monster that strikes
         // around itself. Poison and burning go on without it
         if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
@@ -1018,6 +1025,9 @@ public abstract partial class Entity : IEntity
 
         // a hit from a skill can leave less than nothing (the defence of a melee skill): no healing from it
         damage = Math.Max(0, damage);
+
+        if (this is MonsterEntity { AidedBy: { } aided }) damage = aided.Taken(damage);
+        if (monsterAttacker?.AidedBy is { } striking) damage = striking.Dealt(damage);
 
         // the states of a monster short of life and its death blow (docs/design/monster-states.md)
         if (damage > 1 && this is MonsterEntity { StoneSkinned: true }) damage /= 2; // a hit that did damage still does 1

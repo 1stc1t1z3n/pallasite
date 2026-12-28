@@ -118,6 +118,11 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
                 Fail("/entry", "entry.minPlayers and maxPlayers are 1 to 8, the first not above the second");
             if (Entry.X < 0 || Entry.Y < 0 || (Exit?.X ?? 0) < 0 || (Exit?.Y ?? 0) < 0) Fail("/entry", "a coordinate is not negative");
             if (Entry.Guard is { } at && (at.X < 0 || at.Y < 0)) Fail("/entry/guard", "a coordinate is not negative");
+            if (Entry.Takes?.Why() is { } takesWhy) Fail("/entry/takes", $"entry.takes: {takesWhy}");
+            if (Entry.Takes is not null && SharedFloor is not null) Fail("/entry/takes", "entry.takes is not for a dungeon with sharedFloor: nobody talks to the guard there");
+            if (Entry.NeedsQuest is not null && SharedFloor is not null) Fail("/entry/needsQuest", "entry.needsQuest is not for a dungeon with sharedFloor: nobody talks to the guard there");
+            if (Entry.EveryHours is < 1 or > 168) Fail("/entry/everyHours", "entry.everyHours is 1 to 168");
+            if (Entry.EveryHours is not null && SharedFloor is not null) Fail("/entry/everyHours", "entry.everyHours is not for a dungeon with sharedFloor: nobody talks to the guard there");
         }
 
         if (SharedFloor?.Why() is { } floorWhy) Fail("/sharedFloor", $"sharedFloor: {floorWhy}");
@@ -148,7 +153,21 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 /// The guard and who may pass; X and Y are where they land on <c>map</c>. <c>Map</c> is where the guard stands: the map of the dungeon when not said.
 /// <c>Guard</c> is where on that map, for a file that wants only the one there: a click on the same NPC elsewhere is not the dungeon's
 /// </summary>
-internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null, DungeonPoint? Guard = null);
+internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null, DungeonPoint? Guard = null,
+    DungeonTakes? Takes = null, int? EveryHours = null, string? NeedsQuest = null);
+
+/// <summary>What is taken when the party goes up (docs/design/dungeon-pieces.md, P13): <c>Count</c> of <c>Item</c>, <c>From</c> <c>each</c> member or the <c>leader</c> alone</summary>
+internal sealed record DungeonTakes(uint Item, int Count = 1, string From = "each")
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LeaderOnly => From == "leader";
+
+    public string? Why() =>
+        Item == 0 ? "item is the vnum of the item"
+        : Count is < 1 or > 200 ? "count is 1 to 200"
+        : From is not ("each" or "leader") ? "from is each or leader"
+        : null;
+}
 
 internal sealed record DungeonExit(string Map, int X, int Y);
 
