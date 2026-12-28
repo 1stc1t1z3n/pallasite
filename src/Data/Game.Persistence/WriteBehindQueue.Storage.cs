@@ -95,6 +95,8 @@ public sealed partial class WriteBehindQueue
 
             if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
             if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
+            // the donation is the update, as the fill: its unit has no other expectation
+            if (e.Donation is { } donation && !await GuildExperience.DonateAsync(db, e.PlayerId, donation, token)) return false;
 
             foreach (var row in e.InStorage)
             {

@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## A donation of experience no longer goes through `IGuildManager.AddExperienceAsync`
+
+The player's charge and the guild's credit are written together (`WriteBehindQueue.DonateGuildExperienceAsync`). The method stays in the interface, but a plugin that replaces or wraps it is no longer called for a player's donation.
+
 ## The guild experience table no longer gives the number of members
 
 `IGuildExperienceManager.GetMaxPlayers` is gone: the limit follows from the guild level (`GuildConstants.MaxMembers`, or `GuildData.MaxMemberCount`). A plugin that implements the interface removes the method. A plugin that replaces the server's table implements `ILoadable` too: the table is now loaded at start (before, it never was, and no guild could go up a level). The second column of `data/exp_guild.csv` is not read; the log warns once when it differs from the rule. The `Guilds.MaxMemberCount` column is still written, for an older build, and never read.

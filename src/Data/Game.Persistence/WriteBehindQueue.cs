@@ -567,6 +567,25 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// A member's experience donation as one unit: <paramref name="charged"/>, the player as he is without the experience, and the guild's credit.
+    /// The check is the update, under the guild row's lock: a donor who is no member, or a guild that cannot take all of it, refuses the unit whole
+    /// with a <see cref="StorageConflictException"/>. As a trade, it does not skip a dead-lettered character: the consumer refuses it. Completes when
+    /// it is committed; throws if it was refused. No I/O: safe in the tick.
+    /// </summary>
+    public Task DonateGuildExperienceAsync(PlayerData charged, GuildDonation donation, PlayerSession? session)
+    {
+        ArgumentNullException.ThrowIfNull(charged);
+        ArgumentNullException.ThrowIfNull(donation);
+        var writer = WriterOf(charged.Id, session);
+        var expect = new StorageExpectOp(charged.Id, default, [], [], [], [], writer, null, null, null, null, donation);
+        return EnqueueCommittedAsync(new Op(default, null, null,
+        [
+            new Op(default, charged.Clone(), null, null, null, writer, MoveScope.Current),
+            new Op(default, null, null, null, null, expect),
+        ], null), alone: true);
+    }
+
+    /// <summary>
     /// Counts a wrong password of the storage with one atomic update of the row (two cores never overwrite each other's
     /// count) and completes when it is committed. At <paramref name="maxTries"/> the storage is locked until
     /// <paramref name="lockedUntil"/> and the count starts again. Returns whether this try locked it.
@@ -1762,7 +1781,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
-        SpiritFill? Fill = null, PairChange? Pair = null);
+        SpiritFill? Fill = null, PairChange? Pair = null, GuildDonation? Donation = null);
 
     /// <summary>The spirit a member adds to his guild (<see cref="FillGuildSpirit"/>)</summary>
     private sealed record SpiritFill(uint GuildId, int Add);

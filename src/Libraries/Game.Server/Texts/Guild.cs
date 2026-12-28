@@ -232,6 +232,10 @@ public static partial class Texts
             "[Guild] Foste expulso da Guild {0}. Aguarda {1} dia(s) antes de entrares noutra ou fundares uma.",
             "[Guild] You were expelled from the guild {0}. Wait {1} day(s) before joining another or founding one.");
 
+        public static readonly Text DonationRefused = new("guild.donation-refused",
+            "[Guild] A Guild mudou entretanto: não te foi retirada experiência. Tenta outra vez.",
+            "[Guild] The guild changed meanwhile: no experience was taken. Try again.");
+
         public static readonly Text TooFast = new("guild.too-fast",
             "[Guild] Aguarda um momento antes do próximo comando da Guild.",
             "[Guild] Wait a moment before the next guild command.");
