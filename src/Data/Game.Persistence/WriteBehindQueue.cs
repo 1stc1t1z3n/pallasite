@@ -408,13 +408,22 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         Enqueue(new Op(default, null, null, null, null, new AffectsOp(playerId, affects, writer)));
     }
 
+    /// <summary>The prices of the last shops that a character keeps</summary>
+    public const int MostShopPrices = 40;
+
     /// <summary>
-    /// Replaces the saved prices of the player's last shops with <paramref name="prices"/>, one of each item, in their order (the array is kept, so pass
+    /// Replaces the saved prices of the player's last shops with <paramref name="prices"/>, one of each item and at most <see cref="MostShopPrices"/>, in their order (the array is kept, so pass
     /// a new one). No I/O: safe in the tick. Discarded once the player is dead-lettered, as <see cref="SavePlayer"/>.
     /// </summary>
     public void SaveShopPrices(uint playerId, ShopPriceData[] prices, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(prices);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(prices.Length, MostShopPrices);
+        if (prices.DistinctBy(x => x.ItemId).Count() != prices.Length)
+        {
+            throw new ArgumentException("An item is there twice", nameof(prices)); // here, and not as a batch the database refuses
+        }
+
         var writer = WriterOf(playerId, session);
         if (_deadPlayers.ContainsKey(KeyOf(writer, playerId)))
         {
