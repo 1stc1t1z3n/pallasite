@@ -105,6 +105,7 @@ public class Shop : IShop
         p.Storage.EndQuestion(p); // a password asked and not answered is no reason
         if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
         {
+            if (npc is not null) p.SayWhy(p.Trade is not null ? Texts.Refusal.Trade : p.Storage.IsActive ? Texts.Refusal.Window : Texts.Refusal.TooFar);
             return;
         }
 
@@ -151,8 +152,10 @@ public class Shop : IShop
 
     public async Task BuyAsync(IPlayerEntity player, byte position, byte count)
     {
-        if (player is not PlayerEntity p || !IsNearShopKeeper(p))
+        if (player is not PlayerEntity p) return;
+        if (!IsNearShopKeeper(p))
         {
+            p.SayWhy(Texts.Refusal.TooFar);
             return;
         }
 
@@ -280,8 +283,10 @@ public class Shop : IShop
 
     public async Task SellAsync(IPlayerEntity player, byte position, byte count = 0)
     {
-        if (player is not PlayerEntity p || !IsNearShopKeeper(p))
+        if (player is not PlayerEntity p) return;
+        if (!IsNearShopKeeper(p))
         {
+            p.SayWhy(Texts.Refusal.TooFar);
             return;
         }
 
