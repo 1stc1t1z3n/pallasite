@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 # the context is the root of the repository: the quests that ship with the server are in content/
 COPY src /src
 COPY content /content
