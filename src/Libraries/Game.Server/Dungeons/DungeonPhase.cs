@@ -20,6 +20,14 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
     public IReadOnlyList<PhaseSpawn> AtStart() =>
         TrueOne is { Places: { } places } t ? places.Select(p => new PhaseSpawn(t.Monster, p.X, p.Y)).ToList() : Spawn ?? [];
 
+    /// <summary>
+    /// The phase ends by this one thing: used with a right click, or dragged onto the one object that takes it when it falls at the first kill.
+    /// Nothing uses it up before that, so it never goes from the ground while the phase runs and may fall only once
+    /// </summary>
+    public bool EndsByTheOne(uint item) =>
+        Until?.Used is { } used && used.Item == item &&
+        (used.On == 0 || (Objects?.Count(o => o?.Npc == used.On) == 1 && Keys?.Any(k => k?.Item == item && k.EveryKills is [1, 1]) == true));
+
     /// <summary>What is wrong with this phase, or null</summary>
     /// <param name="most">Monsters at once (<c>Game:Dungeons:MaxMonstersAtOnce</c>)</param>
     public string? Why(int most = DungeonFile.MaxMonstersAtOnce)

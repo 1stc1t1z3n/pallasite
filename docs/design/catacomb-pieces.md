@@ -72,7 +72,7 @@ refuses a step into blocked ground. The ground of the map is open there, so the 
 ### M3. A boss's key that cannot be lost
 
 No new word. Today a key phase is refused when its monsters never come back, because the keys could run out; the one case that loads is the key used with a right click. **The same holds for a key
-dragged onto an object** when `everyKills` is `[1, 1]` and the phase ends by that one key: it never goes from the ground while the phase runs. A leaver's key falls and lies there.
+dragged onto an object** when `everyKills` is `[1, 1]` and the phase ends by that one key, on the only object of that NPC: it never goes from the ground while the phase runs. A leaver's key falls and lies there.
 
 - **Test:** the boss dies, the key falls, ten minutes pass, it is still there; a holder leaves and another picks it up and ends the phase.
 

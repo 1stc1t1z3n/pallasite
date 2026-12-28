@@ -449,4 +449,59 @@ public sealed class DungeonBossTests
         });
         counted.Should().Be((0, 1));
     }
+
+    /// <summary>M3: the boss's key for the obelisk. Who holds it leaves, it lies there, the other picks it up and ends the phase</summary>
+    [Fact]
+    public async Task ABossKeyForTheObelisk_ALeaverLeavesItAndTheOtherEndsThePhaseAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const uint Totem = TestServer.RefineStone, Obelisk = 21_111;
+        var File = $$"""
+            {
+              "id": "boss_cave", "map": "metin2_map_a1",
+              "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 2, "maxPlayers": 8, "x": 800, "y": 800 },
+              "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+              "timeLimitSeconds": 600,
+              "phases": [
+                { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 802, "y": 800 } ],
+                  "objects": [ { "npc": {{Obelisk}}, "x": 805, "y": 800 } ],
+                  "keys": [ { "item": {{Totem}}, "from": [ 101 ], "everyKills": [1, 1] } ],
+                  "until": { "used": { "item": {{Totem}}, "on": {{Obelisk}} } } }
+              ]
+            }
+            """;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File },
+            Npcs = [Obelisk],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "totem1", "totem2", ct);
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("totem1", two.A, "Totem1", ct), server.FollowWarpAsync("totem2", two.B, "Totem2", ct));
+        var (a, b) = ((PlayerEntity)server.Player("Totem1"), (PlayerEntity)server.Player("Totem2"));
+        var (copy, run) = await server.RunOfAsync(a);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 1 }), "the boss", ct);
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single().Damage(a, EDamageType.NORMAL, 1_000_000));
+
+        async Task PickAsync(HeadlessClient bot, PlayerEntity player)
+        {
+            var down = await server.ReadAsync(() => run.KeysDown.Single(g => !g.Gone));
+            await server.OnTheTickAsync(() => player.Move(down.PositionX, down.PositionY));
+            await bot.SendAsync(new ItemPickup { Vid = down.Vid }, ct);
+            await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.KeysOf(Totem) == 1), "the key in the bag", ct);
+        }
+
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.KeysDown.Any(g => !g.Gone && g.Map is not null)), "the key down", ct);
+        await PickAsync(two.A, a);
+        await two.A.ChatAsync("/logout", ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.KeysDown.Any(g => !g.Gone)), "the key down again", TimeSpan.FromSeconds(40), ct);
+
+        await PickAsync(two.B, b);
+        var (key, obelisk) = await server.ReadAsync(() => (b.Inventory.Items.Single(i => i.IsKey), copy.Entities.OfType<MonsterEntity>().Single(m => m.Proto.Id == Obelisk)));
+        await server.OnTheTickAsync(() => b.Move(obelisk.PositionX, obelisk.PositionY));
+        await two.B.SendAsync(new ItemGive { TargetVid = obelisk.Vid, Window = key.Window, Position = (ushort)key.Position, Count = 1 }, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Now == DungeonRun.Stage.Won), "the phase over", ct);
+    }
 }
