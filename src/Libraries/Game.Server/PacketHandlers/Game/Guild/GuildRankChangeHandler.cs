@@ -1,5 +1,6 @@
 ﻿using Pallasite.API;
 using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.PluginTypes;
 using Pallasite.Game.Extensions;
@@ -27,7 +28,7 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
 
         if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
 
-        if (!await _guildManager.IsLeaderAsync(ctx.Connection.Player!.Player.Id, token))
+        if (!await ctx.Connection.Player!.OwnsGuildAsync(_guildManager, token))
         {
             ctx.Connection.Player.SendText(Texts.Guild.NoRankPermission);
             return;
@@ -37,12 +38,17 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
             ctx.Connection.Player.SendText(Texts.Guild.LeaderRankLocked);
             return;
         }
+        else if (ctx.Packet.Position is < GuildConstants.LEADER_RANK_POSITION or > GuildConstants.RANKS_LENGTH)
+        {
+            return; // no such rank: nothing to tell the others
+        }
 
         var guildId = ctx.Connection.Player!.Player.GuildId.Value;
-        await _guildManager.ChangePermissionAsync(guildId, ctx.Packet.Position, ctx.Packet.Permission, token);
+        var permission = ctx.Packet.Permission & GuildRankPermissions.ALL; // the client's byte: only the rights there are
+        await _guildManager.ChangePermissionAsync(guildId, ctx.Packet.Position, permission, token);
 
         await _sync.AnnounceChangedAsync(guildId, 0);
         foreach (var member in ctx.Connection.Player!.Map!.World.GetGuildMembers(guildId))
-            member.Connection.SendGuildRankPermissions(ctx.Packet.Position, ctx.Packet.Permission);
+            member.Connection.SendGuildRankPermissions(ctx.Packet.Position, permission);
     }
 }

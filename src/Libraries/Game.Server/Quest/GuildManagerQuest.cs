@@ -69,8 +69,7 @@ public class GuildManagerQuest : Quest
         else if (choice == 1)
         {
             var guild = await p.Services.GetRequiredService<Pallasite.API.Game.Guild.IGuildManager>().GetGuildForPlayerAsync(p.Player.Id);
-            var leader = guild is not null && await p.Services.GetRequiredService<Pallasite.API.Game.Guild.IGuildManager>().IsLeaderAsync(p.Player.Id);
-            if (!leader)
+            if (guild?.OwnerId != p.Player.Id) // the owner, not any leader (general)
             {
                 Say(guild is null ? Texts.Guild.DisbandNoGuild : Texts.Guild.DisbandNotLeader);
                 Done();

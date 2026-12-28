@@ -25,7 +25,7 @@ public class GuildRenameRankHandler : IGamePacketHandler<GuildRenameRank>
 
         if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
 
-        if (!await _guildManager.IsLeaderAsync(ctx.Connection.Player.Player.Id, token))
+        if (!await ctx.Connection.Player!.OwnsGuildAsync(_guildManager, token))
         {
             ctx.Connection.Player.SendText(Texts.Guild.NoRenamePermission);
             return;
@@ -36,6 +36,8 @@ public class GuildRenameRankHandler : IGamePacketHandler<GuildRenameRank>
             ctx.Connection.Player.SendText(Texts.Guild.LeaderRankNameLocked);
             return;
         }
+
+        if (ctx.Packet.Position is < GuildConstants.LEADER_RANK_POSITION or > GuildConstants.RANKS_LENGTH) return; // no such rank
 
         var name = PlayerText.Clean(ctx.Packet.Name);
         if (string.IsNullOrWhiteSpace(name)) return; // no rank without a name

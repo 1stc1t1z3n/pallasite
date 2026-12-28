@@ -38,18 +38,17 @@ public interface IGuildManager
     Task<ImmutableArray<GuildNewsData>> GetGuildNewsAsync(uint guildId, CancellationToken token = default);
     /// <param name="authorId">only delete the news if this player wrote it; <c>null</c> deletes any news of the guild</param>
     Task<bool> DeleteNewsAsync(uint guildId, uint newsId, uint? authorId, CancellationToken token = default);
-    Task<bool> IsLeaderAsync(uint playerId, CancellationToken token = default);
     Task<ImmutableArray<GuildRankData>> GetRanksAsync(uint guildId, CancellationToken token = default);
     Task RenameRankAsync(uint guildId, byte position, string packetName, CancellationToken token = default);
     /// <summary>Removes the guild, starts the withdraw penalty of every member and the disband penalty of the owner</summary>
     Task RemoveGuildAsync(uint guildId, CancellationToken token = default);
 
     /// <summary>
-    /// <see cref="RemoveGuildAsync"/>, unless the guild has a guild war that waits to start or runs: that is checked in
+    /// <see cref="RemoveGuildAsync"/> asked by <paramref name="ownerId"/>, unless he is not the owner of the guild or the guild has a guild war that waits to start or runs: that is checked in
     /// the same transaction as the removal, so no other core slips past it
     /// </summary>
-    /// <returns><c>false</c> if the guild is at war (nothing changed)</returns>
-    Task<bool> TryDisbandGuildAsync(uint guildId, CancellationToken token = default);
+    /// <returns><c>false</c> if he does not own it or it is at war (nothing changed)</returns>
+    Task<bool> TryDisbandGuildAsync(uint guildId, uint ownerId, CancellationToken token = default);
 
     /// <summary>Whether the guild has a guild war that waits to start or runs</summary>
     Task<bool> IsAtWarAsync(uint guildId, CancellationToken token = default);

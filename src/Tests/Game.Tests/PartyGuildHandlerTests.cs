@@ -567,7 +567,6 @@ public class PartyGuildHandlerTests
         _world.GetPlayers().Returns([leader, member, outsider]);
         var guildManager = Substitute.For<IGuildManager>();
         guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
-        guildManager.IsLeaderAsync(1, Arg.Any<CancellationToken>()).Returns(true);
         guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>()).Returns(new GuildData
         {
             Id = 5, OwnerId = 1, Members = [new GuildMemberData { Id = 1 }, new GuildMemberData { Id = 2 }]
@@ -609,16 +608,82 @@ public class PartyGuildHandlerTests
             .Send(Arg.Is<GuildMemberLeaderChangePacket>(p => p.PlayerId == 2 && p.IsLeader));
     }
 
-    // S1-29: like the original, a guild leader deletes any news of the guild, other members only their own
+    // the mark of a general gives no right by itself: the owner may, the general may not
+    [Theory]
+    [InlineData(1u, true)]
+    [InlineData(2u, false)]
+    public async Task GuildGeneral_MayNotMakeGeneralsNorTouchRanks_TheOwnerMayAsync(uint actor, bool allowed)
+    {
+        var (guildManager, owner, member) = GuildA();
+        var player = actor == 1 ? owner : member;
+        guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>()).Returns(new GuildData
+        {
+            Id = 5, OwnerId = 1, Members = [new GuildMemberData { Id = 1 }, new GuildMemberData { Id = 2, IsLeader = true }, new GuildMemberData { Id = 4 }]
+        });
+        guildManager.SetLeaderAsync(5, 4, true, Arg.Any<CancellationToken>()).Returns(true);
+        guildManager.GetRanksAsync(5, Arg.Any<CancellationToken>()).Returns([]);
+        var ct = TestContext.Current.CancellationToken;
+
+        await new GuildMemberMakeLeaderHandler(guildManager, NoSync()).ExecuteAsync(new GamePacketContext<GuildMemberMakeLeaderPacket>(
+            new GuildMemberMakeLeaderPacket { PlayerId = 4, IsLeader = true }, player.Connection), ct);
+        await new GuildRankChangeHandler(guildManager, NoSync()).ExecuteAsync(new GamePacketContext<GuildRankChangePacket>(
+            new GuildRankChangePacket { Position = 3, Permission = GuildRankPermissions.ALL }, player.Connection), ct);
+        await new GuildRenameRankHandler(guildManager).ExecuteAsync(new GamePacketContext<GuildRenameRank>(
+            new GuildRenameRank { Position = 3, Name = "novo" }, player.Connection), ct);
+
+        var times = allowed ? 1 : 0;
+        await guildManager.Received(times).SetLeaderAsync(5, 4, true, Arg.Any<CancellationToken>());
+        await guildManager.Received(times).ChangePermissionAsync(5, 3, GuildRankPermissions.ALL, Arg.Any<CancellationToken>());
+        await guildManager.Received(times).RenameRankAsync(5, 3, "novo", Arg.Any<CancellationToken>());
+        foreach (var text in new[] { Texts.Guild.NoLeaderPermission, Texts.Guild.NoRankPermission, Texts.Guild.NoRenamePermission })
+            player.Connection.Received(1 - times).Send(Arg.Is<ChatOutcoming>(c => c.Message == text.Format(Language.Pt)));
+    }
+
+    [Fact]
+    public async Task GuildRank_KeepsOnlyTheRightsThereAreAsync()
+    {
+        var (guildManager, owner, _) = GuildA();
+
+        await new GuildRankChangeHandler(guildManager, NoSync()).ExecuteAsync(new GamePacketContext<GuildRankChangePacket>(
+            new GuildRankChangePacket { Position = 3, Permission = (GuildRankPermissions)0xF5 }, owner.Connection), TestContext.Current.CancellationToken);
+
+        var kept = GuildRankPermissions.ADD_MEMBER | GuildRankPermissions.MODIFY_NEWS;
+        await guildManager.Received(1).ChangePermissionAsync(5, 3, kept, Arg.Any<CancellationToken>());
+        owner.Connection.Received(1).Send(Arg.Is<GuildRankPermissionPacket>(p => p.Permissions == kept));
+    }
+
+    // no rank 0, 1 nor 16 to change, also for the owner
+    [Theory]
+    [InlineData((byte)0)]
+    [InlineData((byte)1)]
+    [InlineData((byte)16)]
+    public async Task GuildRank_OutsideTwoToFifteen_IsNotChangedAsync(byte position)
+    {
+        var (guildManager, owner, _) = GuildA();
+        var ct = TestContext.Current.CancellationToken;
+
+        await new GuildRankChangeHandler(guildManager, NoSync()).ExecuteAsync(new GamePacketContext<GuildRankChangePacket>(
+            new GuildRankChangePacket { Position = position, Permission = GuildRankPermissions.ALL }, owner.Connection), ct);
+        await new GuildRenameRankHandler(guildManager).ExecuteAsync(new GamePacketContext<GuildRenameRank>(
+            new GuildRenameRank { Position = position, Name = "novo" }, owner.Connection), ct);
+
+        await guildManager.DidNotReceive().ChangePermissionAsync(Arg.Any<uint>(), Arg.Any<byte>(), Arg.Any<GuildRankPermissions>(), Arg.Any<CancellationToken>());
+        await guildManager.DidNotReceive().RenameRankAsync(Arg.Any<uint>(), Arg.Any<byte>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    // the owner deletes any news of the guild, a general like any member only his own
     [Theory]
     [InlineData(false, 2u)]
     [InlineData(true, null)]
-    public async Task GuildNewsDelete_ScopesByAuthorUnlessLeaderAsync(bool isLeader, uint? expectedAuthor)
+    public async Task GuildNewsDelete_ScopesByAuthorUnlessOwnerAsync(bool isOwner, uint? expectedAuthor)
     {
         var player = Player(pid: 2, vid: 12, guildId: 5);
         var guildManager = Substitute.For<IGuildManager>();
         guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
-        guildManager.IsLeaderAsync(2, Arg.Any<CancellationToken>()).Returns(isLeader);
+        guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>()).Returns(new GuildData
+        {
+            Id = 5, OwnerId = isOwner ? 2u : 1u, Members = [new GuildMemberData { Id = 2, IsLeader = true }]
+        });
         guildManager.DeleteNewsAsync(5, 7, expectedAuthor, Arg.Any<CancellationToken>()).Returns(true);
         guildManager.GetGuildNewsAsync(5, Arg.Any<CancellationToken>()).Returns([]);
 
