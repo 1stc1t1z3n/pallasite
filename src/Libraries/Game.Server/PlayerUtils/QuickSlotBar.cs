@@ -55,6 +55,8 @@ public class QuickSlotBar : IQuickSlotBar
         }
     }
 
+    private void LookAgain() => (Player as PlayerEntity)?.LookAtQuickBar();
+
     /// <summary>Queues the bar and completes when it is committed; throws if the database refused it</summary>
     public Task PersistAsync()
     {
@@ -100,6 +102,7 @@ public class QuickSlotBar : IQuickSlotBar
                 if (i != position && _slots[i] is { } other && other.Type == slot.Type && other.Position == slot.Position) Remove(i);
             }
 
+            LookAgain();
             _slots[position] = slot;
             _seen[position] = slot.Type == ItemType ? Player.Inventory.GetItem((ushort)slot.Position) : null;
         }
@@ -118,6 +121,7 @@ public class QuickSlotBar : IQuickSlotBar
 
         var slot1 = _slots[position1];
         var slot2 = _slots[position2];
+        LookAgain();
         _slots[position1] = slot2;
         _slots[position2] = slot1;
         (_seen[position1], _seen[position2]) = (_seen[position2], _seen[position1]);
@@ -154,6 +158,7 @@ public class QuickSlotBar : IQuickSlotBar
     internal void Follow(Func<ushort, ushort> cellOf)
     {
         ArgumentNullException.ThrowIfNull(cellOf);
+        LookAgain();
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i] is not { Type: ItemType } slot) continue;
@@ -167,7 +172,7 @@ public class QuickSlotBar : IQuickSlotBar
     }
 
     /// <summary>
-    /// Once a tick: each shortcut to an item of the bag goes where its item went and goes away with it. Here and not where
+    /// Once a tick, and only after the bag or the bar changed: each shortcut to an item of the bag goes where its item went and goes away with it. Here and not where
     /// cells are written, since a move takes an item out of one cell and puts it in the next with a write between.
     /// One whose item was put on in place of a worn piece stays, on the piece taken off (players swap weapons with a key).
     /// </summary>
@@ -216,6 +221,7 @@ public class QuickSlotBar : IQuickSlotBar
     {
         if (position < Places)
         {
+            LookAgain();
             _slots[position] = null;
             _seen[position] = null;
         }

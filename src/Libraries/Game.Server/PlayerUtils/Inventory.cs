@@ -21,13 +21,15 @@ public class Inventory : IInventory
     private class Page
     {
         private readonly IItemManager _itemManager;
+        private readonly Inventory _bag;
         private ushort _width;
         private ushort _height;
 
         private readonly Grid<ItemInstance?> _grid;
 
-        public Page(IItemManager itemManager, ushort width, ushort height)
+        public Page(Inventory bag, IItemManager itemManager, ushort width, ushort height)
         {
+            _bag = bag;
             _itemManager = itemManager;
             _width = width;
             _height = height;
@@ -66,6 +68,7 @@ public class Inventory : IInventory
                 _grid.Set(x, y + i, null);
             }
 
+            _bag.Written?.Invoke();
             return true;
         }
 
@@ -102,6 +105,7 @@ public class Inventory : IInventory
                 _grid.Set(x, y + i, item);
             }
 
+            _bag.Written?.Invoke();
             return true;
         }
 
@@ -213,11 +217,11 @@ public class Inventory : IInventory
         _pages = new Page[pages];
         for (var i = 0; i < pages; i++)
         {
-            _pages[i] = new Page(_itemManager, width, height);
+            _pages[i] = new Page(this, _itemManager, width, height);
         }
 
         // Initialize equipment
-        EquipmentWindow = new Equipment(Owner, Size);
+        EquipmentWindow = new Equipment(Owner, Size) { Written = () => Written?.Invoke() };
     }
 
     public async Task LoadAsync()
@@ -436,7 +440,23 @@ public class Inventory : IInventory
     /// The bag takes no new item (a sort is being written): every way an item is placed here answers as a full bag, so
     /// a pickup, a purchase, a reward, a trade or an unequip waits for another time. Only the tick changes it.
     /// </summary>
-    internal bool Sealed { get; set; }
+    internal bool Sealed
+    {
+        get => _sealed;
+        set
+        {
+            _sealed = value;
+            Written?.Invoke();
+        }
+    }
+
+    private bool _sealed;
+
+    /// <summary>
+    /// Told at every write of a cell, of the bag or worn, and when a seal or a busy item ends: what follows the bag is
+    /// looked at again only then, so a quiet tick does not reach for it
+    /// </summary>
+    internal Action? Written { get; set; }
 
     /// <summary>In memory only: the items leave their cells and the list (the first half of moving them, see <see cref="Attach"/>)</summary>
     internal bool Detach(IEnumerable<ItemInstance> items)
@@ -574,7 +594,11 @@ public class Inventory : IInventory
     {
         var left = _busy.GetValueOrDefault(item) - 1;
         if (left > 0) _busy[item] = left;
-        else _busy.Remove(item);
+        else
+        {
+            _busy.Remove(item);
+            Written?.Invoke();
+        }
     }
 
     private bool IsStoredAt(ItemInstance item, uint position) =>

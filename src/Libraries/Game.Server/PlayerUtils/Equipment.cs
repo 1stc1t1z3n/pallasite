@@ -27,6 +27,9 @@ public class Equipment : IEquipment
 
     private long _offset;
 
+    /// <summary>Told at every write of a place (<see cref="Inventory.Written"/>)</summary>
+    internal Action? Written { get; init; }
+
     public Equipment(uint owner, long offset)
     {
         Owner = owner;
@@ -41,6 +44,7 @@ public class Equipment : IEquipment
 
     public bool SetItem(ItemInstance item, ushort position)
     {
+        Written?.Invoke(); // before the write: the tick looks after this is over
         switch ((EquipmentSlot)(position - _offset))
         {
             case EquipmentSlot.BODY:
@@ -140,6 +144,7 @@ public class Equipment : IEquipment
     public bool RemoveItem(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        Written?.Invoke();
         switch ((EquipmentSlot)(item.Position - _offset))
         {
             case EquipmentSlot.BODY:
