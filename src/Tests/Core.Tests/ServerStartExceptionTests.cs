@@ -14,7 +14,11 @@ public class ServerStartExceptionTests
     [InlineData(SocketError.AddressNotAvailable, false)]
     public void OnlyAPortInUse_AsksAboutASecondServer(SocketError error, bool asks)
     {
-        var message = ServerStartException.PortNotFree(IPAddress.Loopback, 11002, new SocketException((int)error)).Message;
+        var cause = new SocketException((int)error);
+        var refused = ServerStartException.PortNotFree(IPAddress.Loopback, 11002, cause);
+        var message = refused.Message;
+
+        refused.InnerException.Should().BeSameAs(cause, "who tries again asks it which error it was");
 
         message.Should().Contain("11002").And.Contain(new SocketException((int)error).Message);
         message.Contains("already running", StringComparison.Ordinal).Should().Be(asks);
