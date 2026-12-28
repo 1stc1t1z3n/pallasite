@@ -25,6 +25,8 @@ public class BuildingFileTests
         { File(Building(1, ", \"materials\": [{ \"item\": 1, \"count\": 1 }, { \"item\": 1, \"count\": 2 }]")), "twice" },
         { File(Building(1, ", \"needsGroup\": \"house\"")), "which no building has" },
         { File(Building(1, ", \"turnX\": 400")), "turn" },
+        { File(Building(1, ", \"walls\": [{ \"left\": 101, \"back\": 1, \"right\": 1, \"front\": 1 }]")), "wall" },
+        { File(Building(1, ", \"walls\": [{ \"left\": -50, \"back\": 1, \"right\": 50, \"front\": 1 }]")), "wall" },
         { File(Building(1, ", \"price\": 1")), "price" },
     };
 

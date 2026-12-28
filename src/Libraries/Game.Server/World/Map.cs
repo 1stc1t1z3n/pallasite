@@ -1546,7 +1546,68 @@ public class Map : IMap, IMovementTerrain
 
     internal bool IsAttr(Coordinates coords, EMapAttributes flags)
     {
+        // the walls of guild buildings count as objects of the map, on this map only; a map with none pays one null check
+        if (_walled is { } walled && (flags & EMapAttributes.OBJECT) != 0 && walled.Contains(WallCell((int)coords.X, (int)coords.Y))) return true;
         return _attributes?.GetAttributesAt(coords).HasAnyFlags(flags) ?? false;
+    }
+
+    /// <summary>Side of a cell of the walls of buildings, in map units</summary>
+    private const int WallCellSize = 50;
+
+    private static (int, int) WallCell(int x, int y) => (x / WallCellSize, y / WallCellSize);
+
+    private readonly Dictionary<uint, Lands.Footprint[]> _walls = [];
+    private HashSet<(int, int)>? _walled;
+
+    /// <summary>The pieces of a building nobody walks through (docs/design/guild-land.md); tick only</summary>
+    internal void Wall(uint building, Lands.Footprint[] pieces)
+    {
+        if (pieces.Length == 0) return;
+        _walls[building] = pieces;
+        Fill(_walled ??= [], pieces);
+    }
+
+    /// <summary>The building is gone: the ground is again what the map file says</summary>
+    internal void Unwall(uint building)
+    {
+        if (!_walls.Remove(building)) return;
+        _walled = _walls.Count == 0 ? null : [];
+        foreach (var pieces in _walls.Values) Fill(_walled!, pieces);
+    }
+
+    private static void Fill(HashSet<(int, int)> walled, Lands.Footprint[] pieces)
+    {
+        const int half = WallCellSize / 2;
+        foreach (var piece in pieces)
+        {
+            var corners = piece.Corners();
+            var (left, right) = ((int)corners.Min(c => c.X) / WallCellSize, (int)corners.Max(c => c.X) / WallCellSize);
+            var (top, bottom) = ((int)corners.Min(c => c.Y) / WallCellSize, (int)corners.Max(c => c.Y) / WallCellSize);
+            for (var x = left; x <= right; x++)
+            {
+                for (var y = top; y <= bottom; y++)
+                {
+                    if (piece.Holds(x * WallCellSize + half, y * WallCellSize + half)) walled.Add((x, y));
+                }
+            }
+        }
+    }
+
+    /// <summary>The nearest free ground for who stands inside a building's wall; null when the place is in none</summary>
+    internal (int X, int Y)? OutOfWalls(int x, int y)
+    {
+        if (_walled is not { } walled || !walled.Contains(WallCell(x, y))) return null;
+        for (var reach = WallCellSize; reach <= 100 * WallCellSize; reach += WallCellSize)
+        {
+            for (var turn = 0; turn < 16; turn++)
+            {
+                var (sin, cos) = Math.SinCos(turn * Math.PI / 8);
+                var (px, py) = (x + (int)Math.Round(sin * reach), y + (int)Math.Round(cos * reach));
+                if (((IMovementTerrain)this).IsWalkable(px, py)) return (px, py);
+            }
+        }
+
+        return null;
     }
 
     bool IMovementTerrain.Closed(int fromX, int fromY, int toX, int toY) => Rules?.Closed(fromX, fromY, toX, toY) ?? false;
