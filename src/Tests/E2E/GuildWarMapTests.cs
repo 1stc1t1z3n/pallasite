@@ -114,6 +114,34 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task ThePairsWait_IsTheFieldWarsAloneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await Server.EnterGameAsync("arena5", "Arena5", ct);
+        await using var _ = ana;
+        var (cris, _) = await Server.EnterGameAsync("arena6", "Arena6", ct);
+        await using var __ = cris;
+        var alpha = await FoundAsync(Server.Player("Arena5"), "ArenaE");
+        var bravo = await FoundAsync(Server.Player("Arena6"), "ArenaF");
+        var store = new GuildWarStore(Server.Services.GetRequiredService<IServiceScopeFactory>());
+
+        // an arena war of the two has just ended: it makes no field declaration wait
+        var now = DateTime.UtcNow;
+        await store.DropAsync(await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.FromMinutes(10), ct), now, ct);
+        await ana.ChatAsync("/war ArenaF 0", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 0, Timeout, ct);
+
+        // the field declaration refused: an arena one does not wait for it, the next field one does
+        await cris.ChatAsync("/nowar ArenaE", ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.War.Refused.Format(Language.Pt, "ArenaF") ||
+                                                   m.Message == Texts.War.RefusedBy.Format(Language.Pt, "ArenaF"), Timeout, ct);
+        await ana.ChatAsync("/war ArenaF 0", ct);
+        await SaysAsync(ana, Texts.War.Cooldown.Format(Language.Pt, 10, "ArenaF"), ct);
+        await ana.ChatAsync("/war ArenaF 1", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 1, Timeout, ct);
+    }
+
+    [Fact]
     public async Task AMapWarFoundAtTheStart_IsCancelledAsync()
     {
         var ct = TestContext.Current.CancellationToken;
