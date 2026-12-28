@@ -15,6 +15,11 @@ internal sealed partial class LandService
     /// <summary>How often the count is looked at. A day counts once, however often</summary>
     internal static readonly TimeSpan PassPace = TimeSpan.FromMinutes(10);
 
+    private int IdleDays => services.GetRequiredService<IOptions<GameOptions>>().Value.GuildLand.IdleDays;
+
+    /// <summary>There are plots and a number of days after which they are lost</summary>
+    internal bool LosesPlots => _plots.Count > 0 && IdleDays > 0;
+
     private DateTime UtcNow => (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
     /// <summary>The login of each guild that this process wrote last: its day and the write</summary>
@@ -55,7 +60,7 @@ internal sealed partial class LandService
     /// </summary>
     internal async Task PassAsync()
     {
-        var days = services.GetRequiredService<IOptions<GameOptions>>().Value.GuildLand.IdleDays;
+        var days = IdleDays;
         if (days == 0 || _world is null) return;
         // any plot's guild, also one of a map that another process runs: only this process sees these members
         var here = _owners.Where(x => _world.GetGuildMembers(x.Value.Guild).Any())
