@@ -116,7 +116,7 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | S2-129 | The cost of the quick bar in the tick: look at the bag only after a write | server-core-engineer | S | A quiet tick reads nothing of the bag for the quick bar, measured | in review (PR 638) |
 | S2-130 | An action that does nothing says why | gameplay-engineer | M | Each refusal of the table of the design answers with a text, at most once a second | in review (PR 645) |
 | S2-131 | One cost for every password hash | security-engineer | S | One name for the cost; a hash of another cost is written anew after a good password | in review (PR 647) |
-| S2-132 | The words at login | gameplay-engineer | S | As the pull request states it | in progress |
+| S2-132 | When the password is right and the login is refused, a status word says why (e-mail not confirmed, account being erased, blocked, the server is ending, no map for the character) instead of a silent close; the packet is the existing `TPacketGCLoginFailure` | gameplay-engineer | S | Each refusal has its word, with an E2E test | in progress (branch `fix/login-says-why`, no PR yet) |
 | S2-133 | **Low priority.** The marks of the NPCs on the big map (packet 0x73) | protocol-engineer | S | Byte test of the packet; the NPCs of the map are sent | to do |
 | S2-134 | **Low priority.** View the equipment of another player | gameplay-engineer | S | Byte tests of the packets; a headless scenario | to do |
 | S2-135 | **Low priority.** The shop remembers its prices | gameplay-engineer | S | A shop opened again offers the last prices; a headless scenario | to do |
@@ -805,6 +805,10 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (accounts) | A key of its own for the stored codes | 640 |
 | (chat) | The languages of the kingdoms | 641 |
 | (performance) | Many logins at once wait in a queue and do not slow the game | 642 |
+| (server) | A second server on a taken port ends before the database; a waiting email is claimed before it is sent | 618 |
+| (guilds) | Pulling a building down has its own words for who is not the owner of the Guild | 630 |
+| (tests) | Test accounts are hashed at the lowest cost, so a login is not late under load | 631 |
+| (monsters) | A monster that gave up walks back also when its next attacker is too far | 633 |
 | (market) | Collecting yang with a full purse says so | 643 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
