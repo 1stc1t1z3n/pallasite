@@ -440,6 +440,21 @@ public class OriginalPacketSizeTests
         bytes.Should().Equal(new byte[] { 0x04, 22, 0, (byte)ChatMessageType.COMMAND, 0, 0, 0, 0, 0 }.Concat("DayMode dark"u8.ToArray()).Append((byte)0));
     }
 
+    // TPacketGCChat (GC 4) with a price of the silk bundle: the item number and the yang of one piece, both as unsigned 32 bit numbers
+    [Theory]
+    [InlineData(19u, 300u, "MyShopPriceList 19 300")]
+    [InlineData(1u, 0u, "MyShopPriceList 1 0")]
+    [InlineData(uint.MaxValue, uint.MaxValue, "MyShopPriceList 4294967295 4294967295")]
+    public void Chat_OfAShopPrice(uint item, uint price, string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var packet = new ChatOutcoming { MessageType = ChatMessageType.COMMAND, Message = $"MyShopPriceList {item} {price}" };
+        var bytes = Serialize(packet, 9 + line.Length + 1, header: 0x04, sequence: false);
+
+        bytes.Should().Equal(new byte[] { 0x04, (byte)(9 + line.Length + 1), 0, (byte)ChatMessageType.COMMAND, 0, 0, 0, 0, 0 }
+            .Concat(System.Text.Encoding.ASCII.GetBytes(line)).Append((byte)0));
+    }
+
     // TPacketGCLovePointUpdate (GC 132): header, the love points (1)
     [Fact]
     public void LovePointUpdate_Is2()

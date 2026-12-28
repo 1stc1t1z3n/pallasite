@@ -298,6 +298,42 @@ public partial class ItemDropPersistenceTests
         _player.Inventory.Items.Should().Contain(kept);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Open_OnlyWithTheKeptBundle_RemembersThePricesAsync(bool silk)
+    {
+        await GetReadyToSellAsync();
+        _shopOptions.PrivateShops.RequiredItem = VNUM;
+        _shopOptions.PrivateShops.KeptItem = WEAPON_B;
+        await HoldAsync(_player, silk ? WEAPON_B : VNUM);
+        var item = await HoldAsync(_player, WEAPON_A);
+        await OpenShopAsync(_player, "Loja", Entry(item, 0)); // refused: nothing to remember
+        await Queue.FlushAsync();
+        (await _db.PlayerShopPrices.AsNoTracking().CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+
+        await OpenShopAsync(_player, "Loja", Entry(item, 5));
+
+        _player.OwnShop.Should().NotBeNull();
+        await Queue.FlushAsync();
+        (await _db.PlayerShopPrices.AsNoTracking().Where(x => x.PlayerId == _player.Player.Id).ToListAsync(TestContext.Current.CancellationToken))
+            .Select(x => (x.ItemId, x.Price)).Should().Equal(silk ? [(WEAPON_A, 5u)] : Array.Empty<(uint, uint)>());
+    }
+
+    [Fact]
+    public async Task Open_WithTheOnlyKeptBundleOnSale_RemembersNothingAsync()
+    {
+        await GetReadyToSellAsync();
+        _shopOptions.PrivateShops.KeptItem = WEAPON_B;
+        var kept = await HoldAsync(_player, WEAPON_B);
+
+        await OpenShopAsync(_player, "Loja", Entry(kept, 5));
+
+        _player.OwnShop.Should().NotBeNull();
+        await Queue.FlushAsync();
+        (await _db.PlayerShopPrices.AsNoTracking().CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+    }
+
     [Fact]
     public async Task Open_ThatIsRefused_SpendsNoBundleAsync()
     {

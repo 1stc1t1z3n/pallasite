@@ -309,6 +309,7 @@ The short name in the Source column is a link to the page.
 | Private shop slots | 40 | [shop] | `src/Libraries/Pallasite.Protocol/Packets/Game/PrivateShop/MyShopBuild.cs:14` | CP `YangAndShopLimits` | PROVEN |
 | Level to open a shop | none | [shop] | none (`MinLevel` 0); `S/Extensions/GameOptions.cs` | `ItemDropPersistenceTests` (defaults), `E2E/ClassicBasicsTests` | CONFIRMED |
 | Item needed to open a shop | a bundle (50200), used up at each opening | [shop] | the bundle, one used up in the write unit of the opening, nothing spent when it is refused; `S/Shops/PrivateShop.cs` | `ItemDropPersistenceTests`, `E2E/ClassicBasicsTests` | CONFIRMED |
+| Prices of the last shop | the silk bundle remembers the prices typed, and suggests them the next time | [silk-bundle] | the silk bundle (71049) offers the price of one piece of at most 40 items, kept with the character, on its first use after each entry; the ordinary bundle offers none; `S/World/Entities/PlayerEntity.ShopPrices.cs` | `ShopPricesTests`, `E2E/ShopBundleTests` | CONFIRMED |
 | Where a shop may open | anywhere, with the body armour off | no public source | any map (`SafeZoneOnly` false); body armour off (`BodyArmourOff`); never in a match | `E2E/PrivateShopPlaceTests` | TESTED |
 | Worn body armour while opening a shop | off | no public source | must be off (`Game:PrivateShops:BodyArmourOff`); a shop does not open inside a copy of a map or in a guild war, nor near an NPC, a warp or an entrance (`MinDistance`); while it is open nothing in the bag or on the body moves | `E2E/PrivateShopPlaceTests` | TESTED |
 | Price limits | no bound items; own yang plus all prices under 2,000 million | no public source | `S/Shops/PrivateShop.cs:197` | `E2E/PrivateShopTests` | TESTED |
@@ -418,6 +419,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [guildland]: https://pt-wiki.metin2.gameforge.com/index.php/Terreno_de_Guild
 [magic-stone]: https://en-wiki.metin2.gameforge.com/index.php/Magic_Stone
 [shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
+[silk-bundle]: https://de-wiki.metin2.gameforge.com/index.php/Seidenb%C3%BCndel
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
 [horse]: https://en-wiki.metin2.gameforge.com/index.php/Horse
 [goldfish]: https://en-wiki.metin2.gameforge.com/index.php/Grilled_Goldfish
