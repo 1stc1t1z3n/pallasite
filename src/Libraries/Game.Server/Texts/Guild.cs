@@ -67,6 +67,10 @@ public static partial class Texts
             "[Guild] Não tens permissão para criar notícias da Guild.",
             "[Guild] You are not allowed to post guild news.");
 
+        public static readonly Text BadNews = new("guild.bad-news",
+            "[Guild] Uma notícia não pode ter o carácter |.",
+            "[Guild] A news entry cannot contain the character |.");
+
         public static readonly Text NewsCannotDelete = new("guild.news-cannot-delete",
             "[Guild] Esta mensagem não pode ser apagada.",
             "[Guild] This message cannot be deleted.");
