@@ -49,6 +49,16 @@ public class GuildHeaderSizeTests
 
     public static TheoryData<string> Names() => [.. SubPackets().Select(t => t.Name)];
 
+    // the window of the guild shows its money (TPacketGCGuildInfo), byte for byte
+    [Fact]
+    public void GuildInfo_CarriesTheMoneyOfTheGuild()
+    {
+        var (_, bytes) = Wire(new GuildInfo { MemberCount = 2, MaxMemberCount = 32, GuildId = 5, LeaderId = 1, Exp = 9, Level = 3, Name = "Lobos", Gold = 2_000_000_000 });
+
+        Convert.ToHexString(bytes).Should().Be("4B270008" + "0200" + "2000" + "05000000" + "01000000" + "09000000" + "03" +
+                                               "4C6F626F730000000000000000" + "00943577" + "00");
+    }
+
     [Theory]
     [MemberData(nameof(Names))]
     public void SizeField_IsTheWholePacket(string name)

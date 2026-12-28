@@ -56,6 +56,7 @@ public abstract class GameDbContext : DbContext
     public DbSet<GuildWar> GuildWars { get; set; } = null!;
     public DbSet<GuildLand> GuildLands { get; set; } = null!;
     public DbSet<GuildBuilding> GuildBuildings { get; set; } = null!;
+    public DbSet<GuildMoneyMove> GuildMoneyMoves { get; set; } = null!;
     public DbSet<Marriage> Marriages { get; set; } = null!;
     public DbSet<MarriageRefund> MarriageRefunds { get; set; } = null!;
     public DbSet<PendingNameScrub> PendingNameScrubs { get; set; } = null!;
@@ -98,6 +99,7 @@ public abstract class GameDbContext : DbContext
         GuildWar.Configure(modelBuilder.Entity<GuildWar>(), Database);
         GuildLand.Configure(modelBuilder.Entity<GuildLand>());
         GuildBuilding.Configure(modelBuilder.Entity<GuildBuilding>());
+        GuildMoneyMove.Configure(modelBuilder.Entity<GuildMoneyMove>());
         Marriage.Configure(modelBuilder.Entity<Marriage>(), Database);
         MarriageRefund.Configure(modelBuilder.Entity<MarriageRefund>());
     }

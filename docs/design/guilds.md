@@ -33,7 +33,9 @@ without regard to case (`IX_Guilds_Name_IgnoreCase`).
 
 Only the leader who owns the guild (a general cannot), at the same NPC, after a confirmation that says the waiting time. The guild goes with its members;
 every member gets the waiting time after leaving and the leader the one after disbanding (both block founding and
-joining). Online members are told and their windows are refreshed.
+joining). Online members are told and their windows are refreshed. A guild with money is not disbanded: the owner takes it
+out first (asked again under the guild row's lock, so a deposit at the same moment is not lost). A guild removed by the
+erasure of its last member's account, or by the staff, loses its money with it.
 
 ## Settings (`Game:Guild`)
 
@@ -41,6 +43,8 @@ joining). Online members are told and their windows are refreshed.
 |---|---|---|
 | `CreateMinLevel` | 40 | lowest level that can found |
 | `CreateFee` | 200000 | yang paid to the manager |
+| `MaxMoney` | 2000000000 | the most yang a guild keeps |
+| `MoneyWarningYang` | 100000000 | withdrawals of this much in 24 hours warn the staff, once; 0: never |
 | `WithdrawDelayDays` | 1 | days without founding or joining after leaving |
 | `DisbandDelayDays` | 1 | days without founding or joining after disbanding |
 | `ManagerNpcs` | `[11000, 11002, 11004]` | NPC ids that act as the guild manager: the guard on the square of each village |
@@ -115,7 +119,7 @@ does not make the read add the war twice (wars are kept by id).
 | Make a member a leader 0x50/10 | handled: the owner only |
 | Change the rank of a member 0x50/8 | done now: the owner only, to 2 to 15; nobody changes the owner; the guild gets GC 75 sub 11 (member, rank), the member is refreshed, the other processes are told |
 | Guild skills 0x50/9 (the cast), the refill of the spirit 0x50/12 (the packet carries points of spirit, not yang), and the chat command `gskillup` | handled, see "Guild skills, points and spirit" below |
-| Money to and from the guild 0x50/13, 14 | missing, medium: a guild account with the same audit as a trade |
+| Money to and from the guild 0x50/13, 14 | done: any member deposits, only the owner withdraws, at most `MaxMoney`; each change is a `GuildMoneyMoves` row written with the player's row (guild-land.md) |
 | Symbol 0x70 | missing, large: storing and serving an image, and the client downloads it separately |
 | The guild's land and buildings | missing, large: a map with owners, buildings, and the war on it |
 | Guild wars | handled, see `guild-wars.md` |

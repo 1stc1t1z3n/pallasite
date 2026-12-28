@@ -1008,6 +1008,12 @@ public class GuildOptions
     /// </summary>
     public int DisbandDelayDays { get; set; } = 1;
 
+    /// <summary>The most yang a guild keeps: a deposit that would pass it is refused whole (docs/design/guild-land.md)</summary>
+    public uint MaxMoney { get; set; } = 2_000_000_000;
+
+    /// <summary>When what was taken from a guild in 24 hours reaches this, the staff are told once and it is logged; nothing is stopped. 0: never</summary>
+    public uint MoneyWarningYang { get; set; } = 100_000_000;
+
     /// <summary>Lowest level that can found a guild (original: 40)</summary>
     public byte CreateMinLevel { get; set; } = 40;
 

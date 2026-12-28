@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228060321_AddGuildBuildings";
+    public override string LastMigrationId => "20261228071058_AddGuildMoneyMoves";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -373,6 +373,30 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("GuildId", "RankPosition");
 
                 b.ToTable("GuildMembers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMoneyMove", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("Amount")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("GuildId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("PlayerId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildId", "At");
+
+                b.ToTable("GuildMoneyMoves");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildNews", b =>

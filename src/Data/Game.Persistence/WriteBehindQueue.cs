@@ -607,6 +607,24 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// A change of a guild's money and the player's row with it (<paramref name="player"/> as he is after it), as one unit. The check is the update,
+    /// under the guild row's lock (<see cref="GuildMoney.ApplyAsync"/>): a change that cannot be made refuses the unit whole with a
+    /// <see cref="StorageConflictException"/>. Completes when it is committed; throws if it was refused. No I/O: safe in the tick.
+    /// </summary>
+    public Task MoveGuildMoneyAsync(PlayerData player, GuildMoney money, PlayerSession? session)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(money);
+        var writer = WriterOf(player.Id, session);
+        var expect = new StorageExpectOp(player.Id, default, [], [], [], [], writer, Money: money);
+        return EnqueueCommittedAsync(new Op(default, null, null,
+        [
+            new Op(default, player.Clone(), null, null, null, writer, MoveScope.Current),
+            new Op(default, null, null, null, null, expect),
+        ], null), alone: true);
+    }
+
+    /// <summary>
     /// Counts a wrong password of the storage with one atomic update of the row (two cores never overwrite each other's
     /// count) and completes when it is committed. At <paramref name="maxTries"/> the storage is locked until
     /// <paramref name="lockedUntil"/> and the count starts again. Returns whether this try locked it.
@@ -1804,7 +1822,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
         SpiritFill? Fill = null, PairChange? Pair = null, LandClaim? Land = null, GuildDonation? Donation = null,
-        GuildBuildingClaim? Building = null);
+        GuildBuildingClaim? Building = null, GuildMoney? Money = null);
 
     /// <summary>The plot a guild takes (<see cref="ClaimGuildLand"/>)</summary>
     private sealed record LandClaim(uint PlotId, uint GuildId, DateTime Now);

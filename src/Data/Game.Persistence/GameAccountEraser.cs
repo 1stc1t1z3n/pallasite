@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 
 namespace Pallasite.Game.Persistence;
 
@@ -156,7 +157,14 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         }
 
         var heldRows = await onTheMarket.CountAsync(token); // all of them are held by this erasure now
+        // every guild a character of theirs is in: the only ones that can be theirs to lead or to end, also if the leadership moves now
+        var theirs = await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).Select(x => x.GuildId)
+            .Union(db.Guilds.Where(x => ids.Contains(x.OwnerId)).Select(x => x.Id)).ToListAsync(token);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
+        // the rows of their guilds first, by id, as every change of a guild locks them (guild, then players: no player's row is held yet), and
+        // before anything is read: a deposit under way is waited for and seen, one that comes later waits and finds the guild as this leaves it
+        foreach (var id in theirs.Order())
+            await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
         // once more at the start of the transaction, where giving up costs nothing (the hold is let go): a character made staff, or a sanction, since the first look
         if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token))
         {
@@ -173,6 +181,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         var operation = Guid.NewGuid();
 
         // the guilds they own: the leadership goes on, or the guild ends with its last member
+        var guildYang = 0L; // the money of those that end
         foreach (var guildId in await db.Guilds.Where(x => ids.Contains(x.OwnerId)).Select(x => x.Id).ToListAsync(token))
         {
             var next = await db.GuildMembers.Where(x => x.GuildId == guildId && !ids.Contains(x.PlayerId))
@@ -187,6 +196,13 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
             }
             else
             {
+                var gone = await db.Guilds.Where(x => x.Id == guildId).Select(x => new { x.Gold, x.OwnerId }).SingleAsync(token);
+                if (gone.Gold > 0)
+                {
+                    db.GuildMoneyMoves.Add(new GuildMoneyMove { Id = Guid.NewGuid(), GuildId = guildId, PlayerId = gone.OwnerId, Amount = -(long)gone.Gold, At = now });
+                    guildYang += gone.Gold;
+                }
+
                 await db.GuildNews.Where(x => x.GuildId == guildId).ExecuteDeleteAsync(token);
                 await db.GuildMembers.Where(x => x.GuildId == guildId).ExecuteDeleteAsync(token);
                 await db.GuildRanks.Where(x => x.GuildId == guildId).ExecuteDeleteAsync(token);
@@ -254,6 +270,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
         await db.Players.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token); // the rest (shortcuts, affects, quests) goes with them
         await transaction.CommitAsync(token);
         committed = true;
+        if (guildYang > 0) EconomyMeter.Yang(MoveReason.GuildRemoved, -guildYang);
         }
         catch (Exception) when (!committed)
         {

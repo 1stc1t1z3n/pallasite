@@ -219,13 +219,20 @@ internal static class GuildFounding
             return;
         }
 
+        if (guild.Gold > 0)
+        {
+            player.SendText(Texts.Guild.DisbandHasMoney);
+            return;
+        }
+
         var online = player.Map?.World.GetGuildMembers(guild.Id).OfType<PlayerEntity>().ToList() ?? [];
         if (!online.Contains(player)) online.Add(player);
         if (!await guilds.TryDisbandGuildAsync(guild.Id, player.Player.Id, token))
         {
-            // the guild changed hands since the read, or it is at war
-            var owned = (await guilds.GetGuildByIdAsync(guild.Id, token))?.OwnerId == player.Player.Id;
-            player.SendText(owned ? Texts.War.DisbandAtWar : Texts.Guild.DisbandNotLeader);
+            // the guild changed hands since the read, money came in, or it is at war
+            var now = await guilds.GetGuildByIdAsync(guild.Id, token);
+            player.SendText(now?.OwnerId != player.Player.Id ? Texts.Guild.DisbandNotLeader
+                : now.Gold > 0 ? Texts.Guild.DisbandHasMoney : Texts.War.DisbandAtWar);
             return;
         }
 
