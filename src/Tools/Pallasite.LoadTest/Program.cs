@@ -272,6 +272,7 @@ namespace Pallasite.LoadTest
             {
                 client = await HeadlessClient.HeadlessClient.ConnectAsync(auth, game, o.Prefix + bot.Index,
                     o.Password);
+                client.PacketLogLimit = 1_000; // hundreds of bots for an hour
                 var classes = Enum.GetValues<EPlayerClassGendered>();
                 bot.Character = await client.CreateOrSelectCharacterAsync($"Lt{bot.Index}",
                     o.War ? EPlayerClassGendered.WARRIOR_MALE : classes[bot.Index % classes.Length]);
