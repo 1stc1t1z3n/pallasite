@@ -253,12 +253,36 @@ public sealed class DungeonBossTests
         await server.OnTheTickAsync(() => two.Leader.QuestOf("proof").State.SetName("done"));
 
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
-        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuest.Format(Language.Pt, "Prova2"), Timeout, ct);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNamed.Format(Language.Pt, "Prova2", "Um"), Timeout, ct);
         (await server.ReadAsync(() => two.Leader.CopyPlace)).Should().BeNull();
 
         await server.OnTheTickAsync(() => two.Member.QuestOf("proof").State.SetName("done"));
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("prova1", two.A, "Prova1", ct), server.FollowWarpAsync("prova2", two.B, "Prova2", ct));
+    }
+
+    /// <summary>Alone, where two are asked: first what no group mends, then the number of players</summary>
+    [Fact]
+    public async Task AloneHeReadsWhatHeLacksBeforeTheNumberOfPlayersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NeedsQuestServer("proof", Newcomer.Stub("proof", Elder));
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("sozinho", "Sozinho", ct);
+        await using var _a = a;
+        var player = (PlayerEntity)server.Player("Sozinho");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var count = Texts.Dungeons.Members.Format(Language.Pt, 2, 8);
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNamed.Format(Language.Pt, "Sozinho", "Um"), Timeout, ct);
+        await a.SyncAsync(ct);
+        a.TryTake<ChatOutcoming>(c => c.Message == count, out _).Should().BeFalse("one line: the quest first");
+
+        await server.OnTheTickAsync(() => player.QuestOf("proof").State.SetName("done"));
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == count, Timeout, ct);
     }
 
     [Theory]
