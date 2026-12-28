@@ -36,6 +36,7 @@ internal static class SanctionCommandHelper
         {
             await sanctions.ApplyAsync(ctx.Player.Connection.AccountId, ctx.Player.Name, account.Value, kind,
                 ctx.Arguments.Reason, endsAt);
+            GmCommandChange.Note($"account {account}: {kind} {(endsAt is { } end ? $"until {end:u}" : "until lifted")}");
             ctx.Player.SendText(kind switch
             {
                 SanctionKind.BAN => Texts.Gm.Banned,
@@ -110,6 +111,7 @@ public sealed class LiftSanctionCommand(RankedSanctions sanctions) : ICommandHan
         {
             var lifted = await sanctions.LiftAllAsync(ctx.Player.Connection.AccountId, ctx.Player.Name, account.Value,
                 ctx.Arguments.Reason);
+            GmCommandChange.Note($"account {account}: {lifted} sanctions lifted");
             ctx.Player.SendText(Texts.Gm.Lifted, lifted, ctx.Arguments.Target);
         }
         catch (SanctionNotAllowedException e)

@@ -15,9 +15,7 @@ public static class OriginalClientPackets
     public static readonly FrozenDictionary<byte, int> Sizes = new Dictionary<byte, int>
     {
         [0x01] = 50, // login
-        [0x66] = 773, // mark upload (no sequence)
         [0x6F] = 66, // login3 (defined on the auth server only)
-        [0x71] = 13, // symbol crc (no sequence)
         [0x74] = 51, // login5 openid
         [0xCA] = 11, // passpod answer
         [0xFB] = 261, // key agreement (no sequence)

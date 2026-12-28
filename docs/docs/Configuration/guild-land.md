@@ -87,3 +87,8 @@ The smith stands at the middle of the building's front edge. When a wall or clos
 - A row that names a plot the file no longer has is logged at the start and kept. That Guild cannot buy another plot while the row is there.
 - A disbanded Guild's plot is free at once: its row is deleted with the Guild, the agent comes back and nothing is paid back.
 - A server that only runs some of the maps places agents on those maps; the others learn of a sale through the shared cache.
+
+## The emblem
+
+The building that shows the guild's emblem is built and paid like any other. Its picture is the one the guild's owner uploads (see
+[guild marks](guild-marks.md)). A client with no picture for the guild shows the building's own.

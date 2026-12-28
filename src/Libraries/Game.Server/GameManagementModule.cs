@@ -52,7 +52,7 @@ public sealed record RankedCharacter(int Rank, string Name, int Level, string Cl
 /// <summary>A line of the public ranking of guilds; without a leader when his account is banned</summary>
 public sealed record RankedGuild(int Rank, string Name, int Level, int Members, string? Leader);
 
-public sealed record ManagedGmCommand(long Id, DateTime AtUtc, string Author, string Command, string? Target, string Result);
+public sealed record ManagedGmCommand(long Id, DateTime AtUtc, string Author, string Command, string? Target, string Result, string? Detail);
 
 /// <summary>The part of the management API (ADR-007) that belongs to the game: status, health, character sheets, the GM command log</summary>
 public sealed class GameManagementModule(IConfiguration configuration, TickStats tickStats, ManagementCommandService commands,
@@ -203,10 +203,10 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var rows = await db.GmCommandLog.AsNoTracking()
             .Where(e => before == null || e.OccurredAt < before || (beforeId != null && e.OccurredAt == before && e.Id < beforeId))
             .OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).Take(max)
-            .Select(e => new { e.Id, e.OccurredAt, e.PlayerName, e.Command, e.Target, Outcome = EF.Property<GmCommandResult>(e, "Result") })
+            .Select(e => new { e.Id, e.OccurredAt, e.PlayerName, e.Command, e.Target, Outcome = EF.Property<GmCommandResult>(e, "Result"), e.Detail })
             .ToListAsync(call.Token);
         return Results.Json(rows.Select(e => new ManagedGmCommand(e.Id, DateTime.SpecifyKind(e.OccurredAt, DateTimeKind.Utc), e.PlayerName,
-            e.Command, e.Target, e.Outcome.ToString().ToLowerInvariant())), ManagementJson.Strict);
+            e.Command, e.Target, e.Outcome.ToString().ToLowerInvariant(), e.Detail)), ManagementJson.Strict);
     }
 
     // ---- rankings (credential Site): what the site shows to everyone ---------------------------------------------

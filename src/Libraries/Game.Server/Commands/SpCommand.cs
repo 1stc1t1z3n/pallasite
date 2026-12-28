@@ -29,8 +29,10 @@ public class SpCommand : ICommandHandler<SpOtherOptions>
         }
         else
         {
+            var before = target.GetPoint(EPoint.SP);
             target.AddPoint(EPoint.SP, context.Arguments.Value);
             target.SendPoints();
+            GmCommandChange.Note($"{target.Name}: sp {before} -> {target.GetPoint(EPoint.SP)}");
         }
 
         return Task.CompletedTask;

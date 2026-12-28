@@ -40,6 +40,7 @@ public class AffectAddCommand : ICommandHandler<AffectAddCommandOptions>
         var affectType = SavedAffectRows.Command + (uint)applyType;
         player.AddAffect(affectType, applyType, context.Arguments.Value, 0,
             context.Arguments.Duration, 0);
+        GmCommandChange.Note($"{player.Name}: affect {applyType} +{context.Arguments.Value} for {context.Arguments.Duration} s");
 
         context.Player.SendText(Texts.Gm.AffectAdded, $"{applyType} +{context.Arguments.Value}",
             context.Arguments.Duration, player.Name);

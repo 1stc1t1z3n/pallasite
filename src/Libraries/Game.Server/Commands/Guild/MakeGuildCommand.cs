@@ -63,6 +63,8 @@ public class GuildCreateCommand : ICommandHandler<GuildCreateCommandOptions>
             return;
         }
 
+        GmCommandChange.Note($"guild {guild.Name} (#{guild.Id}) made, its master is {context.Player.Name}");
+
         foreach (var nearbyPlayer in context.Player.NearbyPlayers)
         {
             nearbyPlayer.Connection.Send(new GuildName { Id = guild.Id, Name = guild.Name });

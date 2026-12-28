@@ -4,7 +4,6 @@ using Pallasite.API.Game;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.KingdomWar;
-
 namespace Pallasite.Game.Commands;
 
 [Command("kingdomwar", "Leads the kingdom war: /kingdomwar announce <minutes> | open | status | close | stop")]
@@ -32,6 +31,9 @@ internal sealed class KingdomWarCommand(KingdomWarService war, ILogger<KingdomWa
         };
         if (refusal != Texts.KingdomWar.Usage)
             logger.LogInformation("Kingdom war: {Who} (account {Account}) used {Action}: {Before} -> {After}", player.Name, player.Player.AccountId, action, before, war.State); // the time is the log's
+
+        if (refusal is null && action != "status")
+            GmCommandChange.Note(action == "announce" ? $"war announced in {context.Arguments.Minutes} min" : $"war: {before} -> {war.State}");
 
         if (refusal is not null)
         {

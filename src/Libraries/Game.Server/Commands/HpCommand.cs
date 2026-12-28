@@ -29,8 +29,10 @@ public class HpCommand : ICommandHandler<HpOtherOptions>
         }
         else
         {
+            var before = target.GetPoint(EPoint.HP);
             target.AddPoint(EPoint.HP, context.Arguments.Value);
             target.SendPoints();
+            GmCommandChange.Note($"{target.Name}: hp {before} -> {target.GetPoint(EPoint.HP)}");
         }
 
         return Task.CompletedTask;

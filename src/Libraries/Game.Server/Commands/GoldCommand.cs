@@ -35,8 +35,10 @@ public class GoldCommand : ICommandHandler<GoldCommandOptions>
             return Task.CompletedTask;
         }
 
+        var before = target.GetPoint(EPoint.GOLD);
         target.AddPoint(EPoint.GOLD, context.Arguments.Value);
         target.SendPoints();
+        GmCommandChange.Note($"{target.Name}: yang {before} -> {target.GetPoint(EPoint.GOLD)}");
 
         return Task.CompletedTask;
     }

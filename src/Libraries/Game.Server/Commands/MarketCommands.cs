@@ -153,6 +153,8 @@ internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScop
                 return;
             }
 
+            // no reason in it: a free text, already in the arguments of the command
+            GmCommandChange.Note($"account {account.Value}: hold {(before is { } old ? $"by {old.By} at {old.At:u}" : "none")} -> {(act == "hold" ? "held" : "none")}");
             // release is not for a higher rank: the log says who let it go, and who had put the hold
             logger.LogWarning("Market: {Staff} did {Action} on account {Account}: {Reason} (hold before: {Before})", staff.Name, act, account.Value,
                 context.Arguments.Reason, before is { } h ? $"{h.By} {h.At:u} {h.Reason}" : "none");

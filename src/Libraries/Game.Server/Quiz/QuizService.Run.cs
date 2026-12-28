@@ -49,6 +49,14 @@ public sealed partial class QuizService
     /// <summary>The run that is on, or null: one whose hall the world closed is over</summary>
     internal Run? Current => _run is { Hall.Closing: false } run ? run : null;
 
+    /// <summary>The state of the quiz, as the log of staff commands names it</summary>
+    internal string State => Current is { } run
+        ? $"{(run.EntryOpen ? "open" : "closed")}, {run.Players.Count} in" +
+          (run.Asking is not null ? ", question asked" : "") +
+          (run.Pending is { } prize ? $", item {prize.Vnum} x{prize.Count} waits for {prize.Winners.Count}" : "") +
+          (run.EndingAt is not null ? ", ending" : "")
+        : "no quiz";
+
     /// <summary>Opens a run; null when it did, otherwise why not</summary>
     internal Text? Open()
     {

@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228090543_AddGuildMarks";
+    public override string LastMigrationId => "20261228092022_AddGuildSymbols";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -478,6 +478,21 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildSymbol", b =>
+            {
+                b.Property<long>("GuildId")
+                    .HasColumnType("bigint");
+
+                b.Property<byte[]>("Image")
+                    .IsRequired()
+                    .HasMaxLength(32768)
+                    .HasColumnType("bytea");
+
+                b.HasKey("GuildId");
+
+                b.ToTable("GuildSymbols");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
@@ -1802,6 +1817,15 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Guild");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildSymbol", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", null)
+                    .WithOne()
+                    .HasForeignKey("Pallasite.Game.Persistence.Entities.Guilds.GuildSymbol", "GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>

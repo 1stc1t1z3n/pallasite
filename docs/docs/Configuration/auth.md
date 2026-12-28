@@ -30,3 +30,5 @@ check (`/internal/sanctions/...`). In the single process it is the same service,
 ## GM command log
 
 `gm_command_log` is in the game database, written outside the tick by a queue of its own (a failing database logs a warning and the game goes on). Commands every player may use are not recorded. `GmCommandLog:RetentionDays` (default `0`, keep everything) removes older lines once a day when set.
+
+A line also says what the command changed, in its `detail` (255 characters; the management API returns it in `/gm-commands`): the state of an event before and after, how far the quiz prize got, the sanction given or lifted, the hold on a market account before and after, and the yang, levels and items given, set or destroyed. For a refused or failed command it says why. The values after a command are those the server held in memory when it ended, whose write to the database may still be queued. The detail names accounts by their id.

@@ -109,6 +109,8 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         FlushTick();
     }
 
+    protected override Func<bool>? LargePackets => () => Mark is not null;
+
     protected override bool LoggedIn => AccountId is not null || Mark is not null;
 
     /// <summary>The guild mark connection: the session whose pair opened it. It has no account or player of its own and takes only the mark packets</summary>
@@ -270,7 +272,8 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
 
     protected override async Task OnReceiveAsync(IPacketSerializable packet)
     {
-        if (Mark is not null && packet is not (Pong or MarkIndexRequest or MarkSheetRequest))
+        if (Mark is not null && packet is not (Pong or MarkIndexRequest or MarkSheetRequest or MarkUpload
+                or GuildSymbolUpload or GuildSymbolRequest))
         {
             Close();
             return;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommandLine;
 using Pallasite.Game;
 using Pallasite.API.Game;
@@ -11,15 +12,22 @@ internal sealed class DailyEventCommand(DailyEvent daily) : ICommandHandler<Dail
     public Task ExecuteAsync(CommandContext<DailyEventCommandOptions> context)
     {
         var (player, arguments) = (context.Player, context.Arguments);
+        var before = State();
         switch (arguments.Action?.ToLowerInvariant())
         {
             case "start" when arguments.Minutes is >= 1 and <= 1440:
-                if (daily.Start(arguments.Minutes)) break; // everybody hears the start, the GM too
+                if (daily.Start(arguments.Minutes))
+                {
+                    GmCommandChange.Note($"daily event: {before} -> {State()}"); // everybody hears the start, the GM too
+                    break;
+                }
+
                 if (daily.EndsAt is null) player.SendText(DailyEventTexts.NoMinutesLeft, daily.StaffMinutesLeft);
                 else ShowStatus();
                 break;
             case "stop":
-                if (!daily.Stop()) ShowStatus();
+                if (daily.Stop()) GmCommandChange.Note($"daily event: {before} -> {State()}");
+                else ShowStatus();
                 break;
             case "status":
                 ShowStatus();
@@ -30,6 +38,8 @@ internal sealed class DailyEventCommand(DailyEvent daily) : ICommandHandler<Dail
         }
 
         return Task.CompletedTask;
+
+        string State() => daily.EndsAt is { } until ? string.Create(CultureInfo.InvariantCulture, $"on until {until:u}") : "off";
 
         void ShowStatus()
         {

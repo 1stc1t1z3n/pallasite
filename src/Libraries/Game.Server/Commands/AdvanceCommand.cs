@@ -33,8 +33,12 @@ public class AdvanceCommand : ICommandHandler<AdvanceCommandOptions>
                 context.Arguments.Level = 1;
             }
 
+            var before = target.GetPoint(EPoint.LEVEL);
             target.AddPoint(EPoint.LEVEL, context.Arguments.Level);
-            target.SendText(Texts.Gm.Advanced, target.GetPoint(EPoint.LEVEL));
+            GmCommandChange.Note($"{target.Name}: level {before} -> {target.GetPoint(EPoint.LEVEL)}");
+            // refused when it would pass the last level: the target is not told he advanced
+            if (target.GetPoint(EPoint.LEVEL) == before) context.Player.SendText(Texts.Gm.NotAdvanced, target.Name, before);
+            else target.SendText(Texts.Gm.Advanced, target.GetPoint(EPoint.LEVEL));
         }
     }
 }

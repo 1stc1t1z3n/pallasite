@@ -19,6 +19,10 @@ public static partial class Texts
             "Subiste para o nível {0}.",
             "You have advanced to level {0}.");
 
+        public static readonly Text NotAdvanced = new("gm.not-advanced",
+            "{0} fica no nível {1}: passaria do nível máximo.",
+            "{0} stays at level {1}: that would pass the last level.");
+
         public static readonly Text UnknownApply = new("gm.unknown-apply",
             "Tipo de bónus desconhecido: {0}",
             "Unknown apply type: {0}");
