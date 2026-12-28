@@ -178,6 +178,8 @@ those who come later get as well.
 The marks are the single NPCs and the open portals of the map's spawn files that stand after its first tick, built once. A map without any sends nothing, and a copy
 of a map has none. The group lines, the closed portals and an NPC without a name for the players are left out. Our choice: a portal carries the name of the place it
 leads to, in the player's language (`Texts/Places.cs`; "Portal" for a place without a name there), and a name longer than 24 letters is cut on a whole letter.
+28 Dec 2026, the coordinator's decision: the portals are named after the place they lead to, on by default; no rule or number changes, only a name is shown; no
+public source, our choice.
 
 ## Packets only a newer client knows
 
