@@ -78,6 +78,8 @@ Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `gui
 **Pace.** A player's leave, expel and rank commands go `Game:Guild:MembershipCommandSeconds` (2) apart; one that comes sooner gets
 `guild.too-fast` and does nothing (each one reads and writes the database). The donations of experience go
 `Game:Guild:DonationCommandSeconds` (1) apart in the same way, and a player's next one is read only after the last is done.
+A donation is not announced to the other game servers: members there see the new experience and level when they next enter the
+game or when another change of the guild is announced; the member limit is read from the database, so it is right everywhere at once.
 
 **Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
 and only the owner expels a leader. The text is `guild.expel.above`.
