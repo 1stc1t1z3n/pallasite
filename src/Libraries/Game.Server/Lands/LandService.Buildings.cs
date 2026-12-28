@@ -130,10 +130,17 @@ internal sealed partial class LandService
             var (right, bottom) = (left + plot.Width * 100, top + plot.Height * 100);
             var (x, y) = (player.PositionX, player.PositionY);
             if (x < left || x > right || y < top || y > bottom) continue;
-            (int X, int Y)[] edges = [(left - 100, y), (right + 100, y), (x, top - 100), (x, bottom + 100)];
+            // along each edge: beside him, and at every quarter of it
+            var edges = new List<(int X, int Y)> { (left - 100, y), (right + 100, y), (x, top - 100), (x, bottom + 100) };
+            for (var i = 0; i <= 4; i++)
+            {
+                var (alongX, alongY) = (left + (right - left) * i / 4, top + (bottom - top) * i / 4);
+                edges.AddRange([(left - 100, alongY), (right + 100, alongY), (alongX, top - 100), (alongX, bottom + 100)]);
+            }
+
             foreach (var edge in edges.OrderBy(e => Math.Abs(e.X - x) + Math.Abs(e.Y - y)))
             {
-                if (((IMovementTerrain)map).IsWalkable(edge.X, edge.Y)) return edge;
+                if (map.CanBePut(x, y, edge.X, edge.Y)) return edge;
             }
 
             return player.TownPointOn(map);

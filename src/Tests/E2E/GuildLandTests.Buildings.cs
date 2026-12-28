@@ -416,6 +416,98 @@ public sealed partial class GuildLandTests
         InTheHouse(other).Should().BeFalse();
     }
 
+    // two walls that touch at one corner of the blocked squares and nowhere else (every number a multiple of 50 from the map's corner)
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task NoShortStepSlipsBetweenTwoWallsThatTouchAtACornerAsync(int side)
+    {
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        var crossed = new List<string>();
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var (x, y) = Spot(60_400, 60_400);
+            var (cx, cy) = (x + side * 150, y - 150);
+            // below, ending at the corner, and beside it, beginning there
+            map.Wall(990, [new Footprint(cx - side * 150, cy - 50, new Ground(150, 50, 150, 50), 0)]);
+            map.Wall(991, [new Footprint(cx + side * 50, cy + 150, new Ground(50, 150, 50, 150), 0)]);
+            var terrain = (IMovementTerrain)map;
+            for (var a = 1; a < 120; a += 3)
+            for (var b = -40; b < 120; b += 3)
+            for (var c = -40; c < 120; c += 3)
+            for (var d = 1; d < 120; d += 3)
+            {
+                // from the inner side of the corner to the outer one
+                var (from, to) = ((X: cx - side * a, Y: cy + b), (X: cx + side * c, Y: cy - d));
+                if (Math.Abs(to.X - from.X) > 110 || Math.Abs(to.Y - from.Y) > 110 || !terrain.IsWalkable(from.X, from.Y) || !terrain.IsWalkable(to.X, to.Y)) continue;
+                if (crossed.Count == 0 && new MovementValidator(from.X, from.Y).Check(to.X, to.Y, 0, 10, map) == MovementVerdict.Accepted)
+                    crossed.Add($"{from.X - cx} {from.Y - cy} to {to.X - cx} {to.Y - cy}");
+            }
+        });
+
+        crossed.Should().BeEmpty();
+    }
+
+    // ground that says what the test makes it say, once the world is up
+    private sealed class Painted : IMapAttributeProvider, IMapAttributeSet
+    {
+        public Func<int, int, EMapAttributes> Paint { get; set; } = (_, _) => default;
+
+        public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
+            CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
+
+        public EMapAttributes GetAttributesAt(Coordinates coords) => Paint((int)coords.X - 409_600, (int)coords.Y - 896_000);
+    }
+
+    [Fact]
+    public async Task WhoIsPutOffAnotherGuildsPlot_KeepsItsPvpRules_OrGoesToTheMapsTownAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ground = new Painted();
+        await using var server = await StartAsync(Lands, ground, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Vizinho", ct);
+        await using var visitor = await ArriveAsync(server, "Visita", ct);
+        await AppearAsync(server, new GuildBuilding { PlotId = 1, Number = House, X = 61_000, Y = 61_000 }, ct);
+
+        await server.OnTheTickAsync(() =>
+        {
+            var lands = server.Services.GetRequiredService<LandService>();
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var player = (PlayerEntity)visitor.Player;
+            var (x, y) = Spot(60_100, 60_400);
+            player.Move(x, y);
+            lands.OffAnotherPlot(map, player).Should().Be((Spot(59_900, 0).X, y), "the nearest edge");
+
+            ground.Paint = (px, _) => px < 60_000 ? EMapAttributes.NON_PVP : default;
+            var put = lands.OffAnotherPlot(map, player)!.Value;
+            put.X.Should().BeGreaterThanOrEqualTo(Spot(60_000, 0).X, "not onto safe ground from ground that is not");
+
+            ground.Paint = (px, py) => px is < 60_000 or > 62_000 || py is < 60_000 or > 62_000 ? EMapAttributes.BLOCK : default;
+            var town = lands.OffAnotherPlot(map, player);
+            town.Should().NotBeNull().And.Be(player.TownPointOn(map));
+            map.InWall(town!.Value.X, town.Value.Y).Should().BeFalse();
+        });
+    }
+
+    [Fact]
+    public async Task ABuildingThatIsNoLongerInTheFileStopsNobodyFromEnteringAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Antigo", ct);
+        var gone = await ArriveAsync(server, "Passante", ct);
+        var (x, y) = Spot(60_100, 60_400);
+        await server.OnTheTickAsync(() => gone.Player.Move(x, y));
+        await gone.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("passante", ct);
+        await AppearAsync(server, new GuildBuilding { PlotId = 1, Number = 999, X = 61_000, Y = 61_000 }, ct);
+
+        await using var back = await ArriveAgainAsync(server, "Passante", ct);
+
+        back.Player.PositionX.Should().Be(x, "a building nobody knows moves nobody");
+    }
+
     private static Task AppearAsync(TestServer server, GuildBuilding row, CancellationToken ct) => server.OnTheTickAsync(async () =>
     {
         using var scope = server.Services.CreateScope();

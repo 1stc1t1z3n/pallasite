@@ -1565,6 +1565,7 @@ public class Map : IMap, IMovementTerrain
         if (pieces.Length == 0) return;
         _walls[building] = pieces;
         Fill(_walled ??= [], pieces);
+        SealCorners(_walled);
     }
 
     /// <summary>The building is gone: the ground is again what the map file says</summary>
@@ -1573,6 +1574,7 @@ public class Map : IMap, IMovementTerrain
         if (!_walls.Remove(building)) return;
         _walled = _walls.Count == 0 ? null : [];
         foreach (var pieces in _walls.Values) Fill(_walled!, pieces);
+        if (_walled is not null) SealCorners(_walled);
     }
 
     private static void Fill(HashSet<(int, int)> walled, Lands.Footprint[] pieces)
@@ -1595,6 +1597,31 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>
+    /// Where two walls touch at one corner of the squares only, a step too short to be looked at slips between them: the squares round that corner,
+    /// two each way, are blocked too
+    /// </summary>
+    private static void SealCorners(HashSet<(int X, int Y)> walled)
+    {
+        List<(int X, int Y)>? corners = null;
+        foreach (var (x, y) in walled)
+        {
+            foreach (var side in (ReadOnlySpan<int>)[-1, 1])
+            {
+                if (walled.Contains((x + side, y + 1)) && !walled.Contains((x + side, y)) && !walled.Contains((x, y + 1)))
+                    (corners ??= []).Add((side > 0 ? x + 1 : x, y + 1));
+            }
+        }
+
+        foreach (var (x, y) in corners ?? [])
+        {
+            for (var dx = -2; dx < 2; dx++)
+            {
+                for (var dy = -2; dy < 2; dy++) walled.Add((x + dx, y + dy));
+            }
+        }
+    }
+
     internal bool InWall(int x, int y) => _walled?.Contains(WallCell(x, y)) == true;
 
     /// <summary>
@@ -1604,8 +1631,6 @@ public class Map : IMap, IMovementTerrain
     internal (int X, int Y)? OutOfWalls(int x, int y)
     {
         if (!InWall(x, y)) return null;
-        IMovementTerrain terrain = this;
-        var safe = IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.NON_PVP);
         var most = _walls.Values.SelectMany(p => p).Max(p => Math.Sqrt(Math.Pow(p.Ground.Left + p.Ground.Right, 2) + Math.Pow(p.Ground.Back + p.Ground.Front, 2))) + 2 * WallCellSize;
         (int, int)? behind = null;
         for (var reach = WallCellSize; reach <= most; reach += WallCellSize)
@@ -1614,13 +1639,23 @@ public class Map : IMap, IMovementTerrain
             {
                 var (sin, cos) = Math.SinCos(turn * Math.PI / 8);
                 var (px, py) = (x + (int)Math.Round(sin * reach), y + (int)Math.Round(cos * reach));
-                if (!terrain.IsWalkable(px, py) || terrain.Closed(x, y, px, py) || IsAttr(new Coordinates((uint)px, (uint)py), EMapAttributes.NON_PVP) != safe) continue;
+                if (!CanBePut(x, y, px, py)) continue;
                 if (OnlyWallsBetween(x, y, px, py)) return (px, py);
                 behind ??= (px, py);
             }
         }
 
         return behind;
+    }
+
+    /// <summary>
+    /// Whether who stands at (fromX, fromY) may be put at (x, y): free ground, no closed ground between, the same PvP rules
+    /// </summary>
+    internal bool CanBePut(int fromX, int fromY, int x, int y)
+    {
+        IMovementTerrain terrain = this;
+        return terrain.IsWalkable(x, y) && !terrain.Closed(fromX, fromY, x, y) &&
+               IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.NON_PVP) == IsAttr(new Coordinates((uint)fromX, (uint)fromY), EMapAttributes.NON_PVP);
     }
 
     private bool OnlyWallsBetween(int fromX, int fromY, int toX, int toY)
