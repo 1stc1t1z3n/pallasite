@@ -160,7 +160,8 @@ public sealed class DungeonBossTests
         (await server.ReadAsync(() => (two.Leader.CopyPlace, two.Member.CopyPlace, two.Member.WarpTo, two.Leader.SpendableOf(TestServer.RefineMaterial))))
             .Should().Be((null, null, null, 3));
         (await server.ReadAsync(() => EntryWait(server, two.Leader))).Should().BeInRange(1, 10, "a failed try is not free, and is not the whole wait");
-        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => EntryWait(server, two.Leader) == 0), "the short wait over", ct);
+        // the short wait is 10 s by design: as long as the usual time given to a condition
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => EntryWait(server, two.Leader) == 0), "the short wait over", TimeSpan.FromSeconds(30), ct);
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("parado1", two.A, "Parado1", ct), server.FollowWarpAsync("parado2", two.B, "Parado2", ct));
         await WaitForRowsAsync(server, two.Leader, 1, ct);
@@ -235,7 +236,8 @@ public sealed class DungeonBossTests
         again.Leader.Should().NotBeSameAs(two.Leader);
         (await server.ReadAsync(() => (again.Leader.SpendableOf(TestServer.RefineMaterial), ((Map)again.Leader.SpawnedOn!).IsCopy, again.Leader.CopyPlace))).Should().Be((left, false, null));
 
-        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => EntryWait(server, again.Leader) == 0), "the short wait over", ct);
+        // the short wait is 10 s by design: as long as the usual time given to a condition
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => EntryWait(server, again.Leader) == 0), "the short wait over", TimeSpan.FromSeconds(30), ct);
         await again.A.SendAsync(new ClickNpc { Vid = again.Guard }, ct);
         if (committed)
         {
@@ -1208,7 +1210,7 @@ public sealed class DungeonBossTests
               "timeLimitSeconds": 600,
               "phases": [
                 { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 9902, "x": 815, "y": 800 } ],
-                  "waves": { "spawn": [ { "monster": 101 } ], "everySeconds": 5, "maxAlive": 2, "around": 9902, "experienceFor": 2 }, "until": { "killed": 9902 } }
+                  "waves": { "spawn": [ { "monster": 101 } ], "everySeconds": 5, "maxAlive": 1, "around": 9902, "experienceFor": 2 }, "until": { "killed": 9902 } }
               ]
             }
             """;

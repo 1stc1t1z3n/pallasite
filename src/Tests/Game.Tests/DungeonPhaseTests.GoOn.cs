@@ -211,7 +211,8 @@ public sealed partial class DungeonPhaseTests
         const string Npc = """ "goOn": { "npc": 42, "x": 1, "y": 1 } """;
         foreach (var bad in new[]
                  {
-                     $$"""{ {{At}} "restSeconds": 60, "spawn": [ {{Spawn(1)}} ], {{Npc}} }, {{Floor()}} """,
+                     $$"""{ {{At}} "restSeconds": 60, "spawn": [ { "monster": 42, "x": 1, "y": 1, "backAfterSeconds": 5 } ], {{Npc}} }, {{Floor()}} """,
+                     $$"""{ {{At}} "restSeconds": 60, "goOn": { "npc": 42, "x": 1, "y": 1, "noClock": true } }, {{Floor()}} """,
                      $$"""{ {{At}} "restSeconds": 60, "until": { "kills": [1, 1] }, {{Npc}} }, {{Floor()}} """,
                      $$"""{ {{At}} "restSeconds": 60, "limitSeconds": 60, {{Npc}} }, {{Floor()}} """,
                      $$"""{ {{At}} {{Npc}} }, {{Floor()}} """,

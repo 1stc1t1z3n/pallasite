@@ -37,16 +37,18 @@ internal sealed partial class DungeonRun
         if (_goOnNpc is null) Broken = $"the npc {npc} of a rest phase could not be put";
         else if (smith is not null) _smith = new DungeonSmith(phase.Smiths!, smith.Takes!, _goOnNpc, _smithTries);
         var minutes = (phase.RestSeconds + 59) / 60;
-        if (goOn.MinLevel > 0) Tell(Texts.Dungeons.RestLevelClock, minutes, goOn.MinLevel);
+        if (goOn.NoClock && goOn.MinLevel > 0) Tell(Texts.Dungeons.RestLevelNoClock, goOn.MinLevel);
+        else if (goOn.NoClock) Tell(Texts.Dungeons.RestNoClock);
+        else if (goOn.MinLevel > 0) Tell(Texts.Dungeons.RestLevelClock, minutes, goOn.MinLevel);
         else Tell(Texts.Dungeons.RestClock, minutes);
-        if (goOn.Takes is not null) Tell(Texts.Dungeons.RestClockTakes); // at the end of the clock nobody is asked
+        if (goOn.Takes is not null && !goOn.NoClock) Tell(Texts.Dungeons.RestClockTakes); // at the end of the clock nobody is asked
     }
 
     private void StepRest(PhaseGoOn goOn, TickContext ctx)
     {
         if (!_goOn)
         {
-            if (ctx.ElapsedSince(_since) < TimeSpan.FromSeconds(File.PhaseList[Phase].RestSeconds)) return;
+            if (goOn.NoClock || ctx.ElapsedSince(_since) < TimeSpan.FromSeconds(File.PhaseList[Phase].RestSeconds)) return;
             if (!SomebodyHasLevel(goOn))
             {
                 Tell(Texts.Dungeons.RestNobody, goOn.MinLevel);
@@ -66,6 +68,7 @@ internal sealed partial class DungeonRun
         EndSmith();
         if (_goOnNpc is not null) world.DespawnEntity(_goOnNpc);
         _goOnNpc = null;
+        TakeAway(); // what the rest put does not walk into the next phase
         foreach (var place in world.PlacesOn(Copy)) (place.Work, place.Casts, place.Acts) = (0, 0, 0); // a rest is no part of the floor that comes
         Begin(Phase + 1, ctx);
     }

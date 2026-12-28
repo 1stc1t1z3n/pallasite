@@ -164,6 +164,12 @@ public static partial class Texts
             "Só alguém de nível {1} ou mais pode mandar seguir. Daqui a {0} min seguem, se houver alguém desse nível; senão a dungeon fecha.",
             "Only somebody of level {1} or higher may say when to go on. In {0} min you go on if somebody of that level is here, else the dungeon closes.");
 
+        public static readonly Text RestNoClock = new("dungeon.rest-no-clock",
+            "Falem com quem guarda o andar para seguir.", "Talk to the keeper of this floor to go on.");
+
+        public static readonly Text RestLevelNoClock = new("dungeon.rest-level-no-clock",
+            "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");
+
         public static readonly Text RestNeedsLevel = new("dungeon.rest-needs-level",
             "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");
 

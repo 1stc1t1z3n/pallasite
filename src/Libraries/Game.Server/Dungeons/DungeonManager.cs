@@ -426,7 +426,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     }
 
                     CheckGround(map, Corner(map, goOn.X, goOn.Y), dungeon, $"phases[{i}].goOn");
-                    continue;
+                    if (phase.Spawn is null) continue;
                 }
 
                 CheckKeys(loaded as World.World, map, dungeon, phase, i);
@@ -443,7 +443,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     var wave = (phase.Waves?.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s));
                     if (phase.Waves is { } w && wave > w.MaxAlive)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].waves puts {wave} monsters at once and allows {w.MaxAlive} alive: no wave would ever come");
-                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills && !(phase.Spawn ?? []).Any(s => s.BackAfterSeconds is not null))
+                    if (phase.Waves is null && phase.GoOn is null && phase.Until.Kind == PhaseEnd.EndKind.Kills && !(phase.Spawn ?? []).Any(s => s.BackAfterSeconds is not null))
                     {
                         var put = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s)) +
                                   (phase.Thresholds ?? []).Sum(t => t.Group != 0 ? t.Count * (1 + (real.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
@@ -479,7 +479,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     CheckGround(map, Corner(map, end.X, end.Y), dungeon, $"door or its end at ({end.X}, {end.Y}) of phases[{i}]");
                 }
 
-                foreach (var s in phase.AtStart().Concat(phase.Waves?.Spawn ?? []))
+                // a line that draws its place is looked at in each of them
+                foreach (var s in phase.AtStart().Concat(phase.Waves?.Spawn ?? []).SelectMany(l => l.Places is { } spots ? spots.Select(p => l with { X = p.X, Y = p.Y }) : [l]))
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
@@ -587,7 +588,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// <summary>Where a character looks on a floor: toward the first thing the phase puts (null: it puts nothing, or it is on the floor's own point)</summary>
     internal static (int X, int Y)? LookOf(Map copy, DungeonPhase? phase, (int X, int Y) floor)
     {
-        var first = phase?.AtStart() is { Count: > 0 } own ? own[0] : phase?.Waves?.Spawn is { Count: > 0 } wave ? wave[0] : null;
+        // never toward a drawn place: the look is taken before the draw
+        var first = phase?.AtStart().FirstOrDefault(l => l.Places is null) is { } own ? own : phase?.Waves?.Spawn is { Count: > 0 } wave ? wave[0] : null;
         if (first is null) return null;
         var at = Corner(copy, first.X, first.Y);
         return at == floor ? null : at;

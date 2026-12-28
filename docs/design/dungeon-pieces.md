@@ -68,7 +68,7 @@ A classic tower also needs **no prize of the file**: its bosses drop their chest
 
 `"falseGoesAtPercent"` (1 to 99, off when absent): a false one that has lost that much of its life goes away with the `sayFalse` line. False ones then leave no loot, give no experience and count as no kill, also when one blow kills them. The true one gives no sign.
 
-`Why()` refuses: fewer than 2 or more than 12 places, `spawn` or `waves` beside it, `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
+`Why()` refuses: fewer than 2 or more than 12 places, `waves` beside it (lines of `spawn` may stand beside it: [catacomb-pieces.md](catacomb-pieces.md), M10), `killed: "true"` without `trueOne`, and `trueOne` with a different end. It lifts "it puts nothing" for it. The start refuses a place with no free ground.
 
 **Later, a small field:** a false one that takes another with it (of 7, then 3 on average and 4 at most). It changes the luck of the floor, so it is not classic.
 
@@ -189,7 +189,7 @@ Today one prize can wait for room in the bag, and the state of the internal ques
 { "at": { }, "restSeconds": 600, "goOn": { "npc": 101, "x": 10, "y": 10, "minLevel": 60 } }
 ```
 
-**It extends the `restSeconds` that exists**, the pause after a phase (0 to 600). A phase with `goOn` is a **rest phase**: no `spawn`, `waves` or `until`, only its NPC and its pause.
+**It extends the `restSeconds` that exists**, the pause after a phase (0 to 600). A phase with `goOn` is a **rest phase**: no `waves` or `until`, only its NPC and its pause (monsters in it, and a rest with no pause: [catacomb-pieces.md](catacomb-pieces.md), M9).
 `Why()` lifts its two refusals ("it puts nothing", "until is missing") for this phase alone. It refuses a rest phase with monsters, with an end, with `restSeconds` 0, or as the last of the file.
 
 - **Any member of `goOn.minLevel` or more** clicks the NPC, says yes, and **everybody** in the copy goes up, whatever their level. Without the field any member may.
@@ -483,7 +483,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 19 | P5 | property: win, claim, full bag, refused write, relog, stop | prizes given = prizes counted, or waiting; never two |
 | 20 | P6 | one of the level clicks; one below it; nobody, with one of the level inside; nobody, with none | all go up, the low ones too; a line; all go up at `restSeconds`; the copy closes and it was said at the start |
 | 21 | P6 | a rest among phases, prize asking for half of them; nobody acts in it for its whole time | the rest is not counted; the copy stays |
-| 21b | P6 | files: a rest phase; one with monsters, with `until`, last, without `restSeconds`; a phase with no `goOn` that puts nothing | good; refused, each with its reason |
+| 21b | P6 | files: a rest phase; one with waves, with `until`, last, without `restSeconds`; a phase with no `goOn` that puts nothing | good; refused, each with its reason |
 | 22 | P7 | each kind, byte for byte; a client that never asked | the bytes; nothing sent |
 | 23 | P7 | keys and the true one | no field changes with the kills or with the draw |
 | 24 | P8 | back 1 s before and 1 s after the time; alone and in a party; two floors later | the floor of now; the exit |
@@ -494,7 +494,7 @@ All of them run on the test map with invented numbers and **fixed seeds** (no te
 | 29 | P11 | the limit with the true one alive; the last blow in the tick of the limit | the run is lost, everybody outside; won |
 | 30 | P11 | the time said, for limits of 900, 600, 90 and 30 | at the start and at 10, 5 and 1 minutes left, those that fit |
 | 31 | P1 | a false one that loses the percent; one killed in one blow beyond it | it goes with its line, no loot, no experience, no kill; the same |
-| 32 | P11, P1 | files: 1 place, 13 places, `spawn` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
+| 32 | P11, P1 | files: 1 place, 13 places, `waves` beside `trueOne`, `limitSeconds` 29 and 3601 | refused, each with its reason |
 | 33 | P11, P2 | the limit with 3 of 5 seals closed and a key in a bag | the run is lost, no key anywhere |
 | 34 | P12 | the stone falls: the party of the last blow, a stranger; two groups in one tick; a dead, a far, a low member (on the whole floor the dead go up and pay the death once) | one copy 6 s later, the last blow only; who is not ready stays |
 | 35 | P12 | no free copy; fewer than `minPlayers`, breaker gone, nobody of the level, limit of account or address; a hit between players; a kill by command | back in `retrySeconds` only with no free copy; who was hit by a player stays; nobody moves |

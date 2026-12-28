@@ -20,7 +20,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 
     /// <summary>What is put when the phase begins: the spawns, or one monster at each place of the true one among false ones</summary>
     public IReadOnlyList<PhaseSpawn> AtStart() =>
-        TrueOne is { Places: { } places } t ? places.Select(p => new PhaseSpawn(t.Monster, p.X, p.Y)).ToList() : Spawn ?? [];
+        TrueOne is { Places: { } places } t ? [.. places.Select(p => new PhaseSpawn(t.Monster, p.X, p.Y)), .. Spawn ?? []] : Spawn ?? [];
 
     /// <summary>
     /// The phase ends by this one thing: used with a right click, or dragged onto the one object that takes it when it falls at the first kill.
@@ -41,33 +41,38 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (Doors is { } doors && (doors.Count > MaxDoors || doors.Any(o => o is null || o.X < 0 || o.Y < 0 || o.To is not { Count: >= 1 and <= MaxDoorLayouts }
                 || o.To.Count != doors[0].To.Count || o.To.Any(e => e is null || e.X < 0 || e.Y < 0))))
             return $"doors is at most {MaxDoors}, each a place with 1 to {MaxDoorLayouts} places in to: the same number for all, not negative";
-        if (GoOn is not null) return WhyRest(GoOn);
-        if (Smiths is not null) return "smiths stand on a rest phase (goOn) only";
-        if (Until is null) return "until is missing";
         foreach (var s in (IEnumerable<PhaseSpawn>)(Spawn ?? []).Concat(Waves?.Spawn ?? []))
         {
             if (s is null || (s.Monster != 0 ? 1 : 0) + (s.Group != 0 ? 1 : 0) + (s.OneOf is not null ? 1 : 0) != 1 || s.Count < 1 || s.Count > most || s.X < 0 || s.Y < 0)
                 return $"a spawn needs a monster, a group or oneOf (one of them), a count of 1 to {most} and a place that is not negative";
+            if (s.Places is { } spots && (spots.Count is < 2 or > MaxTrueOnePlaces || spots.Any(p => p is null || p.X < 0 || p.Y < 0) || s.Closes is not null || s.BackAfterSeconds is not null))
+                return $"a spawn's places is 2 to {MaxTrueOnePlaces} places that are not negative, on a line with no closes and no backAfterSeconds";
             if (s.BackAfterSeconds is < 1 or > 3600) return "a spawn's backAfterSeconds is 1 to 3600";
             if (s.LifePerMemberPercent is < 0 or > 500) return "a spawn's lifePerMemberPercent is 0 to 500";
             if (s.Closes is { } gate && (gate is not [{ X: >= 0, Y: >= 0 } a, { X: >= 0, Y: >= 0 } b] || a == b || s.Group != 0 || s.OneOf is not null || s.Count != 1 || s.BackAfterSeconds is not null))
                 return "closes is two different places that are not negative, on a line of one monster with no backAfterSeconds";
-            if (s.OneOf is { } drawn && (drawn.Count is < 2 or > 8 || drawn.Contains(0u) || drawn.Distinct().Count() != drawn.Count || drawn.Any(Until.Names)))
+            if (s.OneOf is { } drawn && (drawn.Count is < 2 or > 8 || drawn.Contains(0u) || drawn.Distinct().Count() != drawn.Count || drawn.Any(v => Until?.Names(v) == true)))
                 return "a spawn's oneOf is 2 to 8 different monsters, none of them the one the phase ends by";
         }
 
         if ((Spawn ?? []).Sum(s => s.Count) > most || (Waves?.Spawn ?? []).Sum(s => s.Count) > most)
             return $"more than {most} monsters in one step";
-        if ((Waves?.Spawn ?? []).Any(s => s.OneOf is not null)) return "oneOf is for the lines of spawn";
+        if ((Waves?.Spawn ?? []).Any(s => s.OneOf is not null || s.Places is not null)) return "oneOf and places are for the lines of spawn";
         if ((Waves?.Spawn ?? []).Any(s => s.BackAfterSeconds is not null)) return "backAfterSeconds is for the lines of spawn: waves come by their own clock";
         if ((Waves?.Spawn ?? []).Any(s => s.Closes is not null)) return "closes is for the lines of spawn";
+        if (GoOn is not null) return WhyRest(GoOn);
+        if (Smiths is not null) return "smiths stand on a rest phase (goOn) only";
+        if (Until is null) return "until is missing";
         if (LimitSeconds is < 30 or > 3600) return "limitSeconds is 30 to 3600";
         if (TrueOne is { } hidden)
         {
             if (hidden.Monster == 0 || hidden.Places is not { Count: >= 2 and <= MaxTrueOnePlaces } || hidden.Places.Any(p => p is null || p.X < 0 || p.Y < 0))
                 return $"trueOne needs a monster and 2 to {MaxTrueOnePlaces} places that are not negative";
             if (hidden.FalseGoesAtPercent is < 1 or > 99) return "trueOne.falseGoesAtPercent is 1 to 99";
-            if (Spawn is not null || Waves is not null) return "trueOne puts the monsters itself: no spawn or waves beside it";
+            // what spawn puts beside the stones is round them: it is no end of the phase, and it is put once
+            if (Waves is not null || (Spawn ?? []).Any(s => s.BackAfterSeconds is not null || s.Kinds.Contains(hidden.Monster)))
+                return "beside trueOne: no waves, and lines of spawn with no backAfterSeconds that do not put its monster";
+            if (AtStart().Sum(s => s.Count) > most) return $"more than {most} monsters in one step";
             if (hidden.SayFalse?.Why() is { } falseWhy) return $"trueOne.sayFalse: {falseWhy}";
             if (Thresholds is { Count: > 0 }) return "a phase with trueOne has no thresholds: they are for a boss";
             if (Until.Kind != PhaseEnd.EndKind.True) return "a phase with trueOne ends by {\"killed\":\"true\"}";
@@ -168,10 +173,12 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (Smiths is { } s && (s.DrawnFrom is not { Count: >= 1 and <= 10 } || s.DrawnFrom.Any(w => w is null || w.Npc == 0 || w.Takes is not ("weapon" or "armor" or "jewel"))))
             return "smiths.drawnFrom is 1 to 10, each an npc and what he takes: weapon, armor or jewel";
         if (Smiths is { TriesEach: < 1 or > 10 } or { ChancePlus: < 0 or > 100 }) return "smiths.triesEach is 1 to 10 and chancePlus 0 to 100";
-        if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
-        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null && Boss is null && LifeBack is null
+        if (goOn.NoClock != (RestSeconds == 0)) return goOn.NoClock ? "goOn.noClock takes no restSeconds" : "a phase with goOn needs restSeconds, the longest wait, or goOn.noClock";
+        // what spawn puts is only there: it is no end of the rest, and it is put once
+        if ((Spawn ?? []).Any(s => s.BackAfterSeconds is not null)) return "a phase with goOn has no backAfterSeconds";
+        return Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null && Boss is null && LifeBack is null
             ? null
-            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys, bossAids, boss or lifeBack";
+            : "a phase with goOn is a rest: no waves, trueOne, until, limitSeconds, thresholds, objects, keys, bossAids, boss or lifeBack";
     }
 
     private string? WhyKeys()
@@ -216,7 +223,8 @@ internal sealed record PhaseLifeBack(uint Monster, int Percent, int Every);
 
 /// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
 /// <param name="Takes">Taken from each member who goes up; who has none leaves (docs/design/catacomb-pieces.md, M4). Null: nothing is asked</param>
-internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0, DungeonTakes? Takes = null);
+/// <param name="NoClock">The rest has no clock of its own (and no <c>restSeconds</c>): only the NPC, or the end of the copy's time</param>
+internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0, DungeonTakes? Takes = null, bool NoClock = false);
 
 /// <summary>One of <c>drawnFrom</c> stands at the place of <c>goOn</c> and raises a piece of his kind for each member</summary>
 /// <param name="ChancePlus">Points on top of the chance of the refine table</param>
@@ -254,8 +262,9 @@ internal sealed record PhaseTrueOne(uint Monster, IReadOnlyList<DungeonPoint>? P
 /// <param name="BackAfterSeconds">The line comes back this long after the last monster it put has fallen (lines of <c>spawn</c> only). Null: it is put once</param>
 /// <param name="Closes">Two places: the line a player does not cross while this monster, which does not move, lives. Null: no gate</param>
 /// <param name="LifePerMemberPercent">The life of what it puts grows with the party: this many percent of the monster's life for each member after the first (the cave of three uses 60), by who is in at the start of the floor. 0: not at all</param>
+/// <param name="Places">The line stands at one of these, drawn when the phase begins (its own x and y are not read). Null: at x and y</param>
 internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0, int LifePerMemberPercent = 0, int? BackAfterSeconds = null, IReadOnlyList<uint>? OneOf = null,
-    IReadOnlyList<DungeonPoint>? Closes = null)
+    IReadOnlyList<DungeonPoint>? Closes = null, IReadOnlyList<DungeonPoint>? Places = null)
 {
     /// <summary>The monsters a line without a group may put: <c>monster</c>, or those <c>oneOf</c> is drawn from</summary>
     [System.Text.Json.Serialization.JsonIgnore]
