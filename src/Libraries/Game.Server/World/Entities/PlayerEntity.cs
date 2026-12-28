@@ -2302,6 +2302,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return false;
     }
 
+    /// <summary>The last whisper of this player to another process, and how many are on their way (<see cref="WhisperRelay"/>). Tick only</summary>
+    internal Task LastWhisper { get; set; } = Task.CompletedTask;
+
+    internal int WhispersOnTheWay { get; set; }
+
     /// <summary>A whisper to another player went out: it counts on the burst, which goes on for 1 more gap</summary>
     internal void Whispered()
     {

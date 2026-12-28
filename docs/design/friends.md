@@ -67,4 +67,5 @@ alone (size 4). Sub header 3 of the original (an invitation) and 4 (mobile) are 
   with the character (cascade), on both sides.
 - Who is online: the shared cache key `friends:online:<name>` (renewed while the player plays, deleted on exit) and
   the channel `friends` between cores. The tick never queries either: the list is read while the player loads.
-- Whispers do not depend on the list and work as before.
+- Whispers do not depend on the list. The key of who is online also tells them whether a name is on another process ([whispers.md](whispers.md)); it is written
+  again if the cache lost it.

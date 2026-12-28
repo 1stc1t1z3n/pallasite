@@ -287,17 +287,36 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         {
             while (await timer.WaitForNextTickAsync(token))
             {
-                (string Key, string Value)[] mine = [];
+                Member[] mine = [];
                 var done = new TaskCompletionSource();
                 OnTheTick(() =>
                 {
-                    mine = [.. _members.Values.Where(m => !m.Unseen).Select(m => (m.PresenceKey, PresenceValue(m.Player.Player.Id)))];
+                    mine = [.. _members.Values.Where(m => !m.Unseen)];
                     done.SetResult();
                 });
                 await done.Task;
-                foreach (var (key, value) in mine)
+                try
                 {
-                    await cache.Shared.ExpireIfEqualsAsync(key, value, TimeSpan.FromSeconds(_options.PresenceSeconds));
+                    var last = TimeSpan.FromSeconds(_options.PresenceSeconds);
+                    foreach (var member in mine)
+                    {
+                        if (await cache.Shared.ExpireIfEqualsAsync(member.PresenceKey, PresenceValue(member.Player.Player.Id), last) > 0) continue;
+
+                        // the key is gone (a cache that started again): written again, unless another core has it, after what he told before,
+                        // and only while he is here and seen
+                        OnTheTick(() =>
+                        {
+                            var id = member.Player.Player.Id;
+                            if (member.Unseen || !_members.TryGetValue(id, out var now) || now != member) return;
+                            Tell(member, async () => await cache.Shared.SetIfAbsentAsync(member.PresenceKey, PresenceValue(id), last));
+                        });
+                    }
+                }
+#pragma warning disable CA1031 // the cache is away: the next round tries again
+                catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+                {
+                    logger.LogWarning(e, "Who is online could not be renewed in the cache");
                 }
             }
         }

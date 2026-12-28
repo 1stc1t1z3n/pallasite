@@ -25,7 +25,7 @@ public partial class PlayerEntity
     /// </summary>
     public bool IsSeenBy(IEntity viewer) =>
         !Hidden || ReferenceEquals(viewer, this) || (Invisible
-            ? viewer is PlayerEntity staff && staff.StaffRank >= Math.Max(1, StaffRank)
+            ? viewer is PlayerEntity staff && !WatchesUnseenBy(staff.StaffRank)
             : InMyParty(viewer) || viewer is PlayerEntity { Invisible: true });
 
     /// <inheritdoc cref="IPlayerEntity.IsHiddenFrom"/>
