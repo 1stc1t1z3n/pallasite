@@ -127,7 +127,7 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
                 return;
             }
 
-            if (!book.IsOnline(target.OwnerId))
+            if (!await book.IsOwnerOnlineAsync(target))
             {
                 leader.SendText(Texts.War.LeaderOffline, target.Name);
                 return;
@@ -203,7 +203,7 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
             }
 
             // a war on a map is asked again of the leader who declared: he has to be online as well
-            if (war.Type != 0 && !book.IsOnline(theirs.OwnerId))
+            if (war.Type != 0 && !await book.IsOwnerOnlineAsync(theirs))
             {
                 leader.SendText(Texts.War.LeaderOffline, theirs.Name);
                 return;

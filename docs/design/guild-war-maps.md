@@ -45,6 +45,9 @@ Places, in metres of the map:
 | 110 | 48, 52 | 183, 206 | 141, 117 |
 | 111 | 68, 69 | 171, 182 | 122, 131 |
 
+The question is a line of the quest page, and its click asks yes or no. The copy and the places are in the memory of the process that serves the
+map, so for now only members on that process are asked and go in; a later step lifts that.
+
 ## 4. Score and end
 
 - A kill of the enemy guild is 1 point, also the same victim again. Kills outside the copy give no point.
@@ -113,6 +116,11 @@ field war.
 - The copy lives on the process that serves the map. A member on another process gets the question and is moved there by the warp that exists;
   if that is not simple, the way in is first for members on the same process and a later step lifts it.
 - Load to measure: 2 x 100 fighters and 100 watchers.
+
+**The process that serves the map is down.** A war that waits is cancelled by the others 10 s after it should have started. A war that already runs
+stays for them, so its two guilds stay at war there (with what that forbids) until that process is back and cancels it, or `WarMapStopHours` pass.
+
+A leader counts as online on any process of the realm.
 
 ## 10. What it stands on
 

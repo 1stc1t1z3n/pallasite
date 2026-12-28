@@ -8,12 +8,14 @@ namespace Pallasite.Game.GuildWars;
 internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBook book, GuildWarDeclarations declarations, GuildWarScore score)
 {
     private static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan HostGrace = TimeSpan.FromSeconds(10);
 
     /// <summary>Once a second on the tick: declarations that ran out, wars that start or end, scores to write</summary>
     public void Advance()
     {
         var now = book.Now;
         declarations.ForgetPaces(now);
+        book.CloseLeft();
 
         // the time is up: the war leaves the running pairs at once, before anything is written (a slow or refused write,
         // or a core that lost the race to end it, changes nothing about the hits)
@@ -35,6 +37,8 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
                 if (war.Status == GuildWarStatus.Waiting || war.Orphan)
                 {
                     if (book.HostsWarMap) AdvanceMap(war, now);
+                    // the process that serves the map would have started it by now: it is down, and the others let the wait run out
+                    else if (war.Status == GuildWarStatus.Waiting && now >= war.StartsAt + HostGrace) Run(war, () => GiveUpAsync(war));
                     continue;
                 }
             }
@@ -109,7 +113,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
     {
         var (a, b) = (await book.GuildAsync(war.A), await book.GuildAsync(war.B));
         if (a is null || b is null || a.Members.Length < book.Options.WarMinMembers || b.Members.Length < book.Options.WarMinMembers ||
-            war.Type != 0 && (a.LadderPoints <= 0 || b.LadderPoints <= 0 || !book.IsOnline(a.OwnerId) || !book.IsOnline(b.OwnerId)))
+            war.Type != 0 && (a.LadderPoints <= 0 || b.LadderPoints <= 0 || !await book.IsOwnerOnlineAsync(a) || !await book.IsOwnerOnlineAsync(b)))
         {
             await book.Store.DropAsync(war.Id, book.Now, book.Stop);
             book.ApplyDropped(war, Texts.War.Cancelled, true);
@@ -124,6 +128,24 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         }
 
         // another core started it, or it is gone (staff delete): read the state
+        await FollowRowAsync(war);
+    }
+
+    private async Task GiveUpAsync(War war)
+    {
+        // only a row that still waits: one that started at the last moment is followed, not dropped
+        if (!await book.Store.DropWaitingAsync(war.Id, book.Now, book.Stop))
+        {
+            await FollowRowAsync(war);
+            return;
+        }
+
+        book.ApplyDropped(war, Texts.War.Cancelled, true);
+        await book.AnnounceAsync(book.Of(MessageKind.Cancelled, war));
+    }
+
+    private async Task FollowRowAsync(War war)
+    {
         switch ((await book.Store.StateAsync(war.Id, book.Stop))?.Status)
         {
             case GuildWarStatus.OnWar:

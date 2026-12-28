@@ -118,7 +118,8 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         _stop.Dispose();
     }
 
-    private static string KeyOf(string name) => OnlinePrefix + name.ToLowerInvariant();
+    /// <summary>The key of the shared cache that is there while a player of this name is in the game, on any process (none for an unseen staff member)</summary>
+    internal static string KeyOf(string name) => OnlinePrefix + name.ToLowerInvariant();
 
     private static string RequestKey(uint asker, uint target) => $"friends:req:{asker}:{target}";
 

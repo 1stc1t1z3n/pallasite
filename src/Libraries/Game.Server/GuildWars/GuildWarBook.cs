@@ -42,12 +42,47 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
         _stop.Dispose();
     }
 
-    /// <summary>A war that is over in any way: out of memory, and its copy of the map closes</summary>
-    public bool Remove(War war)
+    private static readonly TimeSpan LeaveAfter = TimeSpan.FromSeconds(10);
+    private readonly List<(World.Map Copy, DateTime At)> _leaving = [];
+
+    /// <summary>
+    /// A war that is over in any way: out of memory, and its copy of the map closes, which takes everybody on it back. With
+    /// <paramref name="fought"/>, after the moment they have to read who won
+    /// </summary>
+    public bool Remove(War war, bool fought = false)
     {
         if (!Wars.Remove(war)) return false;
-        if (war.Copy is { } copy) copy.Closing = true;
+        if (war.Copy is { } copy)
+        {
+            if (fought) _leaving.Add((copy, Now + LeaveAfter));
+            else copy.Closing = true;
+        }
+
+        if (war.Type != 0) RefreshOffers(war);
         return true;
+    }
+
+    /// <summary>Once a second: the copies whose time to close came</summary>
+    public void CloseLeft()
+    {
+        for (var i = _leaving.Count - 1; i >= 0; i--)
+        {
+            if (Now < _leaving[i].At) continue;
+            _leaving[i].Copy.Closing = true;
+            _leaving.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The running war on a map that this player may go into now: his guild's, on this process, when he is nowhere that holds him</summary>
+    public War? OfferedTo(IPlayerEntity player) =>
+        player is PlayerEntity { CopyPlace: null, InMatch: false, InDuel: false, LeftTheGame: false } && player.Player.GuildId is { } guild
+            ? Wars.Find(w => w is { Status: GuildWarStatus.OnWar, Over: false, Copy.Closing: false } && w.Has(guild))
+            : null;
+
+    /// <summary>The line of the quest page that asks, shown or taken away for the members of both guilds</summary>
+    private void RefreshOffers(War war)
+    {
+        foreach (var member in MembersOf(war.A, war.B)) (member as PlayerEntity)?.SendQuestLetters(Quest.GuildWarQuest.Id);
     }
 
     /// <summary>
@@ -74,8 +109,13 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
     /// <summary>A guild with a war that waits to start or runs (nothing else, a declaration does not hold a guild)</summary>
     public bool IsAtWar(uint guild) => Wars.Exists(w => w.Open && w.Has(guild));
 
-    // ponytail: on this process only; a leader on another one reads as offline
-    public bool IsOnline(uint player) => world.GetPlayerByPid(player) is not (null or PlayerEntity { Invisible: true });
+    /// <summary>The leader of the guild is in the game, on any process of the realm (an unseen staff member reads as away)</summary>
+    public async Task<bool> IsOwnerOnlineAsync(GuildData guild)
+    {
+        if (world.GetPlayerByPid(guild.OwnerId) is { } here) return here is not PlayerEntity { Invisible: true };
+        var name = guild.Members.FirstOrDefault(m => m.Id == guild.OwnerId)?.Name;
+        return name is not null && await cache.Shared.ExistsAsync(Friends.FriendsManager.KeyOf(name)) > 0;
+    }
 
     public List<IPlayerEntity> MembersOf(params uint[] guilds)
     {
@@ -224,5 +264,6 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
         }
 
         SendList(world.GetPlayers(), [(war.A, war.B)], end: false);
+        if (war.Type != 0) RefreshOffers(war);
     }
 }

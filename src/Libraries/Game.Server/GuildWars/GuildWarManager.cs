@@ -8,6 +8,7 @@ using Pallasite.API.Packets.Guild;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.GuildWars;
 
@@ -28,6 +29,12 @@ public interface IGuildWarRules
 
     /// <summary>How a player killed in a war restarts, from the rule it had (<c>Game:Guild:WarRestart*</c>)</summary>
     RestartRule Restart(RestartRule rule);
+
+    /// <summary>The name of the guild of the war on a map that this player is asked to go into now, or null</summary>
+    string? Offered(IPlayerEntity player) => null;
+
+    /// <summary>The player said yes: into the war's copy of the map</summary>
+    void Join(IPlayerEntity player) { }
 }
 
 /// <summary>
@@ -154,6 +161,36 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             _book.Loaded = true;
         });
     }
+
+    public string? Offered(IPlayerEntity player) =>
+        _book.OfferedTo(player) is { } war ? war.NameOf(war.Other(player.Player.GuildId!.Value)) : null;
+
+    public void Join(IPlayerEntity asked)
+    {
+        if (asked is not PlayerEntity player) return;
+        if (_book.OfferedTo(player) is not { Copy: { } copy } war || _world is not World.World world)
+        {
+            player.SendText(Texts.War.JoinClosed);
+            return;
+        }
+
+        // the list of a dungeon's entry: a trade, a shop, a dialog... and, since this is no portal, a fight just now as well
+        if (player.WhyNot(Activity.Dungeon) is { } why)
+        {
+            if (why.Text is { } text) player.SendText(text);
+            return;
+        }
+
+        // the sides' places, in metres of the map (docs/design/guild-war-maps.md)
+        var (x, y) = player.Player.GuildId == war.A ? (48, 52) : (183, 206);
+        var entry = ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
+        if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is null) return;
+        player.EnterCopy(entry.Item1, entry.Item2);
+        if (player.WarpTo is null) world.RemovePlace(player.Player.Id); // the warp was refused: he stays
+    }
+
+    /// <summary>The wars in memory (tests)</summary>
+    internal IReadOnlyList<War> Wars => _book.Wars;
 
     /// <summary>How many wars are in memory (tests)</summary>
     internal int WarCount => _book.Wars.Count;

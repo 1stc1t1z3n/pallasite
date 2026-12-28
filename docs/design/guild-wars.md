@@ -149,7 +149,7 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | Server restart while `Declared` | the declaration is loaded and still answerable until `ExpiresAt`, then dropped |
 | Server restart while `Waiting` | loaded; if `StartsAt` passed it starts at once with `EndsAt` kept (the end time does not move) |
 | Server restart while `OnWar` | loaded with the scores of the last write; ends at `EndsAt`; if that passed it ends at load |
-| Two core processes | the rows are shared through the database, the disband check is in the database. Telling the other core's players is the guild follow-up work: the war manager tells the other processes itself (a message of the shared cache for each step), so their players see it too. The opponent's leader must be online on the same core to declare |
+| Two core processes | the rows are shared through the database, the disband check is in the database. Telling the other core's players is the guild follow-up work: the war manager tells the other processes itself (a message of the shared cache for each step), so their players see it too. The opponent's leader must be online, on any process, to declare |
 | Declare spam | the pair cools down after a refusal, a run-out or an end (`DeclareCooldownMinutes`), read from the rows (the end time of the last ended or dropped war of the pair), so a restart or another process does not forget it; one player's commands are `WarCommandSeconds` apart; a guild is asked by at most `WarMaxAsked` others at once |
 | The same kill scored twice | the point comes from the death event, once per death (the dead cannot be hit again) |
 
