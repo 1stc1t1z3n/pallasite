@@ -13,14 +13,15 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 | # | Items | Owner | Why |
 |---|---|---|---|
 | 1 | What is in review: PR 585 (CG-14, buildings) and 586 (the monster limit of the server) | gameplay-engineer | Built and approved |
-| 2 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
-| 3 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
-| 4 | S2-54 (the staff member who watches), S2-122 (the record of what staff commands change) and S2-114 | gameplay-engineer, security-engineer, persistence-engineer, qa-automation | What staff and players cannot see or check today |
-| 5 | DG-04, DG-08 and DG-21 (the load of the tower) | gameplay-engineer, protocol-engineer, qa-performance | The place, the connection and the load are what is left |
-| 6 | CG-14 (parts 3 and 5 are being built), DG-22, DG-24 and CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
-| 7 | QM-07 (end to end) and QC-09 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
-| 8 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
-| 9 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
+| 2 | S2-119 (the measurements owed before the release) | qa-performance | The respawn ceiling is owed before the next release |
+| 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
+| 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
+| 5 | S2-54 (the staff member who watches), S2-122 (the record of what staff commands change) and S2-114 | gameplay-engineer, security-engineer, persistence-engineer, qa-automation | What staff and players cannot see or check today |
+| 6 | DG-04, DG-08 and DG-21 (the load of the tower) | gameplay-engineer, protocol-engineer, qa-performance | The place, the connection and the load are what is left |
+| 7 | CG-14 (parts 3 and 5 are being built), DG-22, DG-24 and CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
+| 8 | QM-07 (end to end) and QC-09 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
+| 9 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
+| 10 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
 
 Not in the list, but near: S2-77 and S2-93, S2-90 and S2-96, CT-01, S2-115 (before a second channel), PF-03 and PF-06 (party finder), C2 (channels), S2-75 (before S2-59), S2-59 (load test on a quiet machine).
 
@@ -67,6 +68,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-70 | The CI check that starts the Docker image starts the auth image too, not only the game's | devops-sre | S | CI starts both images and fails if either ends at once; a deliberately broken auth image turns the job red | to do |
 | S2-71 | A test that refuses a plain `BindConfiguration` in the options of the server: every options class goes through `BindOptions`, so a list in the configuration replaces its default | qa-automation | S | The test fails on a class that uses `BindConfiguration` directly and passes on the current ones | to do |
 | S2-115 | Tech debt: a guild skill cast reaches only the members on the caster's game process, while the spirit and the wait are paid by the whole guild. Carry the cast to the other processes through `IGuildSync` before more than one channel runs | gameplay-engineer | M | A test on two processes: a member on the other one receives the effect once, and it ends with the war; with one process nothing changes | to do |
+| S2-119 | Measurements owed on a quiet machine: love points (PR 426), the quest language (PR 444), the load of the tower (PR 472) and the respawn ceiling with walking players (PR 456, 466). The last one before the next release: if the tick p99 is over 5 ms, the ceiling of groups without a leader goes from 10 to 5 | qa-performance | M | Numbers in `docs/perf/`, against `main` in alternating runs; the ceiling decided by its number | to do |
 | S2-122 | A durable record of what a staff command changed. The command itself is already stored (who, what, the target and the outcome, S2-49); what it did is only a line of the server's log: the state of an event before and after, how far a prize got, the hold on an account before a market decision | persistence-engineer (with security-engineer) | S | The record of the command holds what changed, written off the tick; a test per command that changes an event or an account; the operator can read it where he reads the commands today | to do |
 | S2-126 | **Low priority.** The Portuguese player texts say "dungeon" everywhere, not "masmorra" | gameplay-engineer | XS | No player text says "masmorra"; the text tests are green | to do |
 
@@ -164,7 +166,7 @@ Plan in `docs/design/creating-content.md`. CT-07 and CT-08 are done. Dependencie
 | DG-11 | Spec, lines and balance of the first dungeon (depends on CT-11) | game-designer (with quest-designer and balance-designer) | S | Spec with numbers and the chosen map; the first dungeon is the classic tower, as in the original game (`docs/design/dungeon-pieces.md`) | in progress: the pieces are designed (PR 425, 429, 430); the numbers belong to the realm's file |
 | DG-12 | Pack of the first dungeon (depends on CT-01 to CT-05, CT-07, CT-08 and DG-01 to DG-11) | gameplay-engineer | M | The list of section 5.6 green and 5.8 complete; played by the owner | to do |
 | DG-13 | Dungeon on another core: shared group and place in the cache (depends on DG-04). Only if one core is not enough | server-core-engineer | L | E2E with two cores | to do |
-| DG-21 | Classic tower: the whole climb with bots, and the load of 30 copies | qa-automation (with qa-performance) | S | Tests 27 and 28 of the page; tick p99 below 20 ms | in progress: the whole tower is climbed by three bots and a probe of 20 runs exists (PR 472); left: the measurement of 30 copies |
+| DG-21 | Classic tower: the whole climb with bots, and the load of 30 copies | qa-automation (with qa-performance) | S | Tests 27 and 28 of the page; tick p99 below 20 ms | in progress: the whole tower is climbed by three bots and a probe of 20 runs exists (PR 472); left: the measurement of 30 copies (S2-119) |
 | DG-22 | **Priority P2.** The two short group bosses of the classic game (the Dragon's Temple and the Spider Queen's Nest): the pieces the dungeon file lacks, then the two dungeons (`docs/design/dungeon-pieces.md`) | gameplay-engineer | M | An E2E per piece on a made-up dungeon; each boss can be written as a dungeon file and played by a group | in progress: the pieces are built (PR 557, 560, 567, 570), and the guard says first what the player lacks (PR 566); left: the two dungeons |
 | DG-24 | **Priority P3.** The Devil's Catacomb: the pieces the dungeon file lacks, then the dungeon (`docs/design/catacomb-pieces.md`) | gameplay-engineer | L | A headless E2E per piece; the seven floors written as a dungeon file and played by bots | in progress: the pieces M1 to M12 and the clock lines are built (PR 563, 571, 576, 582); left: the realm's dungeon file with the seven floors, played by bots, and its load measurement |
 
@@ -242,7 +244,7 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 
 ## Notes for a release, and gates
 
-### Next server version: from PR 495, 500 to 504, 506 to 520, 522 to 557 and 559 to 565
+### Next server version: from PR 495, 500 to 504, 506 to 520, 522 to 557, 559 to 571 and 573 to 584
 
 **Breaking changes** (details in `docs/plugins/API-BREAKS.md`)
 
@@ -252,7 +254,9 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A quest in JSON is no longer read: a realm that still has a `.quest.json` does not start, and the start names each file and the part of the guide that says how to convert it (`--check-quests` says the same). Saved steps and counts go on (PR 524).
 - An option that the server does not know, without a section, now stops the start, with the list of the ones there are (PR 529).
 - A quest of the realm that breaks a rule of prizes stops the start, with the reason (`--check-quests` says the same; a shipped one is left out with a warning): what a shop pays for the items of a `repeats` payment is at most what that payment takes, for `daily` it counts against `MaxYangDaily`; a `daily` or `repeats` quest may not have a `tradeable` drop that a shop buys or that the Alchemist takes; no quest may drop what a craft of the realm or another quest takes (PR 539, 542, 544).
-- `round_at` is now a reserved word in quest scripts (PR 559). None of PR 557 to 565 changes the plugin API.
+- `round_at` is now a reserved word in quest scripts (PR 559). PR 557 to 565 do not change the plugin API.
+- Plugin API: `IGuildExperienceManager.GetMaxPlayers` is gone, and a plugin that replaces the guild experience table implements `ILoadable` too (PR 577). A donation of experience no longer goes through `IGuildManager.AddExperienceAsync`, so a plugin that wraps it is not called for a player's donation (PR 581). `IGuildManager.TryDisbandGuildAsync` takes the character who disbands, and `IsLeaderAsync` is gone (PR 583). `IDungeonGuards` has a new member, `Takes`.
+- In a dungeon file, `maxAlive` of waves with `around` now counts only the living helpers: a file that raised it to leave room for the rest lowers it (PR 582).
 - For plugins and code: the types of the Biologist and the quest classes `GrandMasterQuest`, `TestQuest` and `LevelUpQuest` are gone, with their texts. `CorePluginAPI` is untouched.
 - Saved progress of the three quests goes on.
 
@@ -272,6 +276,9 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A dungeon can ask at its entry for a thing (`entry.takes`), a wait (`entry.everyHours`) or a finished quest (`entry.needsQuest`); bosses can be helped by stones and eggs (`bossAids`); monsters can get up again (`rises`); going on can cost a thing (`goOn.takes`); a boss can have moves and bands of its life (PR 557, 560, 563, 564). No dungeon that ships uses these yet.
 - A quest step can talk with a dungeon's guard, and the entrance stays open beside it (PR 562). A quest can begin with using an item, such as a book (PR 561).
 - A number in a spawn or group file that the monsters' table lacks no longer stops the start: the start names it and leaves it out (PR 565).
+- Guild levels need the table of guild experience in the data folder, which is now read at the start; without it the log warns and no guild goes up a level. The second column of `exp_guild.csv` is not read any more (PR 577). `Game:Guild:DonationCommandSeconds` (1) is the time between two donations of one player (PR 578).
+- Guild land is on when the data folder has `lands.json` (`docs/docs/Configuration/guild-land.md`); without the file nothing changes. It has a migration, `AddGuildLands`. Not tried with a client, nor with two game servers side by side (PR 580).
+- More for dungeon files: life back in a fight, strength by how many stand, stones drawn at each return, a dungeon's own win time and monster limit, a wait that is the leader's, a place shut after an entry, a wait from leaving, gates, helpers round a boss, one-way doors, an open first floor, monsters in a rest and round the true stone, a drawn place, and up to 1,500 monsters at once in a copy (60 by default) (PR 567, 570, 571, 576, 582). No dungeon that ships uses these.
 
 **What players notice**
 
@@ -297,6 +304,11 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A dungeon can ask for a thing, a wait or a quest before the entry and says which is missing; an entry that fails no longer starts the full wait (PR 557, 560, 564).
 - In dungeons: bosses helped by stones and eggs, monsters that get up again, a thing asked to go on, and bosses with moves (PR 557, 563, 564).
 - Missions can begin with a book. A hunt that must be done alone counts for who did most of the damage (PR 561).
+- A mission book gives one hunt drawn from a list, with a prize that shows when it is paid; the hunt can be given up (PR 568). Not tried with a real client.
+- A dungeon's guard first says what the player lacks himself (PR 566). In dungeons, the clock also says when 10 and 5 minutes are left (PR 576).
+- A guild holds 32 members at level 1 and 2 more for each level, and can go up levels (PR 577). A donation of experience is taken and credited together (PR 581).
+- Only the owner disbands a guild, makes generals and changes ranks and their rights; news is deleted by its author or the owner (PR 583).
+- A guild can buy a plot of land from the Land Agent, where the realm has plots (PR 580).
 
 ### What changes for who updates a realm
 
@@ -408,7 +420,7 @@ Where the public sources give no number, the server chose its own. Each is an op
 
 - QM-06: the headless client's `ClickLetterAsync` (left from QM-11) is in no merged pull request.
 - QM-07: the end-to-end criterion.
-- The run of the kingdom war with 300 players (KW-8).
+- The measurements on a quiet machine: S2-119.
 - The `AwayQuestsBenchmark` pair (0 against 5) from a quiet run.
 - S2-101 (the teleport scroll) is closed without being built: no item asks for it. A new row if one is ever added.
 
@@ -744,11 +756,11 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (dungeons) | A quest step that asks for the guard has the click | 562 |
 | (spawns) | A number the monsters' table lacks is named and left out, and the start goes on | 565 |
 | (CI) | The E2E tests run as two jobs beside the others: a round takes about 13 minutes instead of 20 to 24 | 569 |
-| S2-119 | The measurements owed before the release: closed by the tech-lead's reading of the benchmark runs. The next pull request that touches movement measures `Walk(10)` again before it goes in | 574 |
 | QM-27 | Mission books: a used item starts a quest, the book is its cost, the hunt is drawn from a list, it can be given up, the prize is drawn by its parts; the check says when the item has a second source | 561, 568, 573 |
 | CG-14 (design, part 1) | The design of Guild land and buildings; a Guild buys a plot from the Land Agent | 575, 580 |
 | (guilds) | The member limit follows the Guild's level; a pace for donating experience, whose charge and credit are written together; rights come from the owner and the rank | 577, 578, 579, 581, 583 |
 | (tests) | The write of a dig is held in its test until the change is made | 584 |
+| (performance) | Measured again after PR 574: the kills of PR 561 and 568 are within 5 %, and every upper bound of the movement of PR 571 is under 5 %. The next pull request that touches movement measures `Walk(10)` again before it goes in | 574 |
 
 Open pull requests on 28 December 2026: PR 585 (buildings on a Guild's plot, CG-14) and 586 (a limit of dungeon monsters for the server).
 
