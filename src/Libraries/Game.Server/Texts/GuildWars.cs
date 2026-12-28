@@ -117,6 +117,10 @@ public static partial class Texts
             "Já não há guerra onde entrar.",
             "There is no war to enter any more.");
 
+        public static readonly Text NobodyThere = new("war.nobody-there",
+            "A tua Guild não tem ninguém no campo de guerra: a guerra acaba dentro de 1 minuto se ninguém entrar.",
+            "Your guild has nobody on the war grounds: the war ends in 1 minute unless somebody comes in.");
+
         public static readonly Text Won = new("war.won",
             "A tua Guild ganhou a guerra contra {0}: {1} a {2}.",
             "Your guild won the war against {0}: {1} to {2}.");

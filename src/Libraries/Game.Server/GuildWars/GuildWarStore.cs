@@ -159,6 +159,15 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
             .ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, GuildWarStatus.OnWar), token) == 1;
     }
 
+    /// <summary>The process that serves the war's map still runs it; <c>false</c> when the war runs no more (others ended it)</summary>
+    public async Task<bool> TouchHostAsync(uint id, DateTime now, CancellationToken token = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        return await db.GuildWars.Where(x => x.Id == id && x.Status == GuildWarStatus.OnWar)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.HostSeenAt, now), token) == 1;
+    }
+
     /// <summary>A war that still waits is dropped; <c>false</c> when it waits no more</summary>
     public async Task<bool> DropWaitingAsync(uint id, DateTime now, CancellationToken token = default)
     {
@@ -194,19 +203,20 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
     /// different victims; the war counts as won either way.
     /// </summary>
     public async Task<WarEnd?> EndAsync(uint id, int scoreA, int scoreB, int killsA, int killsB, int minKills, DateTime now,
-        TimeSpan repeatWindow, CancellationToken token = default)
+        TimeSpan repeatWindow, int? outcome = null, DateTime? lostBefore = null, CancellationToken token = default)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var changed = await db.GuildWars.Where(x => x.Id == id && x.Status == GuildWarStatus.OnWar)
+        var changed = await db.GuildWars.Where(x => x.Id == id && x.Status == GuildWarStatus.OnWar &&
+                                                    (lostBefore == null || (x.HostSeenAt ?? x.StartsAt) < lostBefore))
             .ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, GuildWarStatus.Ended).SetProperty(w => w.EndedAt, now)
                 .SetProperty(w => w.ScoreA, scoreA).SetProperty(w => w.ScoreB, scoreB)
                 .SetProperty(w => w.KillsA, killsA).SetProperty(w => w.KillsB, killsB), token);
         if (changed != 1) return null; // the transaction is never committed: nothing was written
 
         var war = await db.GuildWars.AsNoTracking().FirstAsync(x => x.Id == id, token);
-        var result = LadderRules.Outcome(scoreA, scoreB);
+        var result = outcome ?? LadderRules.Outcome(scoreA, scoreB);
         uint? winner = result == 0 ? null : result > 0 ? war.GuildAId : war.GuildBId;
         var (gain, loss) = (0, 0);
         if (winner is { } won)

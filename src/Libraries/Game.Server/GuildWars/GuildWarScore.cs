@@ -47,6 +47,12 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         if (guild == war.A) (war.ScoreA, war.KillsA) = (war.ScoreA + points, war.KillsA + newKill);
         else (war.ScoreB, war.KillsB) = (war.ScoreB + points, war.KillsB + newKill);
         war.Dirty = true;
+        if (book.LimitReached(war))
+        {
+            war.Over = true; // nothing more scores; the clock writes the end
+            book.PublishRunning();
+        }
+
         var packet = new GuildWarPoint { Gaining = guild, Other = war.Other(guild), Points = war.ScoreOf(guild) };
         foreach (var member in book.MembersOf(war.A, war.B)) member.Connection.Send(packet);
     }
@@ -64,12 +70,20 @@ internal sealed class GuildWarScore(GuildWarBook book, IWorld world)
         }
     }
 
-    public async Task EndAsync(War war)
+    /// <summary>
+    /// Writes the end of the war and tells it. With <paramref name="lostBefore"/>, a draw, and only when the process that serves the war's map
+    /// has not been heard of since then: the row decides
+    /// </summary>
+    public async Task EndAsync(War war, DateTime? lostBefore = null)
     {
-        var end = await book.Store.EndAsync(war.Id, war.ScoreA, war.ScoreB, war.KillsA, war.KillsB, book.Options.LadderMinKills, book.Now,
-            TimeSpan.FromHours(book.Options.LadderRepeatHours), book.Stop);
+        // the ladder of a war on a map does not ask for kills of different victims
+        var end = await book.Store.EndAsync(war.Id, war.ScoreA, war.ScoreB, war.KillsA, war.KillsB,
+            war.Type == 0 ? book.Options.LadderMinKills : 0, book.Now, TimeSpan.FromHours(book.Options.LadderRepeatHours),
+            lostBefore is null ? war.Outcome : 0, lostBefore, book.Stop);
         if (end is null)
         {
+            if (lostBefore is not null) return; // the map's process is there, or the war is over already
+
             // another core ended it and its message is on the way; if it never comes, this core lets the war go quietly
             if (++war.EndMisses >= 5 && book.Remove(war)) book.PublishRunning();
             return;

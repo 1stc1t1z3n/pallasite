@@ -6,11 +6,13 @@ using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
 using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -224,6 +226,206 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         {
             Options.WarArenaMap = GuildWarMapServer.Arena;
         }
+    }
+
+    /// <summary>Two guild leaders in a running arena war, both on the copy</summary>
+    private async Task<(HeadlessClient Ana, HeadlessClient Cris, War War)> FightAsync(string ana, string cris, string guildA, string guildB,
+        CancellationToken ct)
+    {
+        var (a, _) = await Server.EnterGameAsync(ana, ana, ct);
+        var (b, _) = await Server.EnterGameAsync(cris, cris, ct);
+        await FoundAsync(Server.Player(ana), guildA);
+        await FoundAsync(Server.Player(cris), guildB);
+        await a.ChatAsync($"/war {guildB} 1", ct);
+        await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+        await b.ChatAsync($"/war {guildA}", ct);
+        await a.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        await b.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() => wars.Join(Server.Player(ana)));
+        await Server.FollowWarpAsync(ana, a, ana, ct);
+        await Server.OnTheTickAsync(() => wars.Join(Server.Player(cris)));
+        await Server.FollowWarpAsync(cris, b, cris, ct);
+        War war = null!;
+        await Server.OnTheTickAsync(() => war = wars.Wars.Single(w => w.NameA == guildA));
+        return (a, b, war);
+    }
+
+    private async Task KillAsync(HeadlessClient killer, string killerName, string victimName, CancellationToken ct)
+    {
+        await Server.OnTheTickAsync(() =>
+        {
+            var (from, to) = ((PlayerEntity)Server.Player(killerName), (PlayerEntity)Server.Player(victimName));
+            from.PlaceAt(to.PositionX + 100, to.PositionY);
+            to.Health = 1;
+        });
+        await killer.SendAsync(new Attack { Vid = Server.Player(victimName).Vid }, ct);
+        await killer.SyncAsync(ct);
+    }
+
+    private static Task<ChatOutcoming> HearsAsync(HeadlessClient bot, string text, CancellationToken ct) =>
+        bot.WaitForAsync<ChatOutcoming>(m => m.Message == text, TimeSpan.FromSeconds(30), ct);
+
+    [Fact]
+    public async Task TheScoreThatWins_EndsTheWarAndPaysTheLadderAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Options.WarArenaKills = 1;
+        try
+        {
+            var (ana, cris, war) = await FightAsync("Limit1", "Limit2", "LimitA", "LimitB", ct);
+            await using var _ = ana;
+            await using var __ = cris;
+            await Server.OnTheTickAsync(() => war.StartsAt = DateTime.UtcNow.AddSeconds(-31));
+
+            await KillAsync(ana, "Limit1", "Limit2", ct);
+            await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, "LimitB", 1, 0), ct);
+            await HearsAsync(cris, Texts.War.Lost.Format(Language.Pt, "LimitA", 0, 1), ct);
+            await LadderAsync("LimitA", 1050, ct);
+            await LadderAsync("LimitB", 930, ct);
+        }
+        finally
+        {
+            Options.WarArenaKills = 100;
+        }
+    }
+
+    private async Task LadderAsync(string guild, int points, CancellationToken ct)
+    {
+        using var scope = Server.Services.CreateScope();
+        var found = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByNameAsync(guild, ct);
+        found!.LadderPoints.Should().Be(points);
+    }
+
+    [Fact]
+    public async Task ASideWithNobody_IsToldAndLosesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Empty1", "Empty2", "EmptyA", "EmptyB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+
+        // ten minutes on, the second guild's only fighter is gone
+        await cris.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync("Empty2", ct);
+        await Server.OnTheTickAsync(() => war.StartsAt = DateTime.UtcNow.AddMinutes(-10));
+        using (var limit = new CancellationTokenSource(Timeout))
+        {
+            while (war.NobodyB is null) await Task.Delay(50, limit.Token); // the clock looks once a second
+        }
+
+        var (back, _) = await Server.EnterGameAsync("Empty2", "Empty2", ct);
+        await using var ___ = back;
+
+        // the minute is up and nobody came
+        await Server.OnTheTickAsync(() => war.NobodyB = DateTime.UtcNow);
+        await HearsAsync(ana, Texts.War.Won.Format(Language.Pt, "EmptyB", 0, 0), ct);
+        await Server.FollowWarpAsync("Empty1", ana, "Empty1", ct, TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task AHostThatOthersEndedStops_AndAKillAfterTheEndCountsForNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Late1", "Late2", "LateA", "LateB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+
+        // as the others would, when this process was not heard of
+        var store = new GuildWarStore(Server.Services.GetRequiredService<IServiceScopeFactory>());
+        await store.EndAsync(war.Id, 0, 0, 0, 0, 0, DateTime.UtcNow, TimeSpan.FromHours(12), outcome: 0, token: ct);
+        await Server.OnTheTickAsync(() => war.LastLook = default);
+
+        await HearsAsync(ana, Texts.War.Draw.Format(Language.Pt, "LateB", 0, 0), ct);
+
+        // the ten seconds before everybody goes back: no score and no point
+        await KillAsync(ana, "Late1", "Late2", ct);
+        await Server.OnTheTickAsync(() => (war.ScoreA, war.ScoreB, war.KillsA, war.KillsB).Should().Be((0, 0, 0, 0)));
+        await Server.FollowWarpAsync("Late1", ana, "Late1", ct, TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task TheWayIn_IsRefused_AndACancelTakesWhoIsInsideBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await Server.EnterGameAsync("No1", "No1", ct);
+        await using var _ = ana;
+        var (cris, _) = await Server.EnterGameAsync("No2", "No2", ct);
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("No3", "No3", ct);
+        await using var ___ = ben;
+        await FoundAsync(Server.Player("No1"), "NoA");
+        var bravo = await FoundAsync(Server.Player("No2"), "NoB");
+        await ana.ChatAsync("/war NoB 1", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+        await cris.ChatAsync("/war NoA", ct);
+        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var player = (PlayerEntity)Server.Player("No1");
+        async Task RefusedAsync(Pallasite.API.Text text, params object[] args)
+        {
+            await Server.OnTheTickAsync(() => wars.Join(player));
+            await HearsAsync(ana, args.Length == 0 ? text.Format(Language.Pt) : text.Format(Language.Pt, args[0]), ct);
+            await Server.OnTheTickAsync(() => player.CopyPlace.Should().BeNull());
+        }
+
+        await ana.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = Server.Player("No3").Vid }, ct);
+        await ana.SyncAsync(ct);
+        await RefusedAsync(Texts.Refusal.Trade);
+        await ana.SendAsync(new ExchangeRequest { Action = ExchangeAction.Cancel }, ct);
+        await ana.SyncAsync(ct);
+
+        await Server.OnTheTickAsync(() =>
+        {
+            player.Duels.Request(player, Server.Player("No3"));
+            player.Duels.Request(Server.Player("No3"), player);
+        });
+        await RefusedAsync(Texts.Refusal.Duel);
+        await Server.OnTheTickAsync(() => player.Duels.Leave(player));
+
+        var guild = player.Player.GuildId;
+        await Server.OnTheTickAsync(() => player.Player.GuildId = null); // left meanwhile
+        await RefusedAsync(Texts.War.JoinClosed);
+        await Server.OnTheTickAsync(() => player.Player.GuildId = guild);
+
+        await Server.OnTheTickAsync(player.NoteFight);
+        await Server.OnTheTickAsync(() => wars.Join(player));
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("Não podes viajar em combate", StringComparison.Ordinal), Timeout, ct);
+        await Server.OnTheTickAsync(() => player.CopyPlace.Should().BeNull());
+
+        // a dead player: cris
+        var dead = (PlayerEntity)Server.Player("No2");
+        await Server.OnTheTickAsync(() =>
+        {
+            dead.Die();
+            wars.Join(dead);
+        });
+        await HearsAsync(cris, Texts.Refusal.Dead.Format(Language.Pt), ct);
+
+        // in at last (a fight this long ago no longer counts), and a second yes is nothing
+        var seconds = Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Portals;
+        var fight = seconds.FightSeconds;
+        seconds.FightSeconds = 0;
+        try
+        {
+            await Server.OnTheTickAsync(() =>
+            {
+                wars.Join(player);
+                wars.Join(player);
+            });
+        }
+        finally
+        {
+            seconds.FightSeconds = fight;
+        }
+
+        await HearsAsync(ana, Texts.War.JoinClosed.Format(Language.Pt), ct);
+        await Server.FollowWarpAsync("No1", ana, "No1", ct);
+
+        // a cancel with a member inside: the other guild is gone, and he goes back
+        await Server.OnTheTickAsync(() => wars.GuildGone(bravo, "NoB"));
+        await Server.FollowWarpAsync("No1", ana, "No1", ct);
+        await Server.OnTheTickAsync(() => ((Map)Server.Player("No1").Map!).ForGuildWar.Should().BeFalse());
     }
 
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>

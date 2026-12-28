@@ -21,7 +21,8 @@ Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/ind
 Shield, annihilation, time attack, rounds, other score limits and bets: not built.
 
 The map wars stand behind an option that starts **off**: while it is off, a declaration of type 1 or 2 is refused with a sentence. It turns on by
-default in WM-3, the step that lets a war end by itself with members inside, and never before.
+default in WM-4 and never before: until then going in takes a rider off the horse, guild skills are refused on the copy and a restart in town
+takes the fallen out, and the war is not the classic one.
 
 ## 2. Declaring
 
@@ -58,7 +59,7 @@ map, so for now only members on that process are asked and go in; a later step l
 
 ### A side with nobody
 
-Looked at from 1 min after the start, every 10 s and whenever a fighter leaves. The side with nobody on the map is told that the war ends in 1 min
+Looked at from 1 min after the start, each second. The side with nobody on the map is told that the war ends in 1 min
 unless somebody **of that side** comes. Then: less than 5 min since the start, a draw; later, the side with people wins; both sides empty, the
 higher score wins and equal scores are a draw. No war is won by score in its first 30 s.
 
@@ -118,7 +119,8 @@ field war.
 - Load to measure: 2 x 100 fighters and 100 watchers.
 
 **The process that serves the map is down.** A war that waits is cancelled by the others 10 s after it should have started. A war that already runs
-stays for them, so its two guilds stay at war there (with what that forbids) until that process is back and cancels it, or `WarMapStopHours` pass.
+ends as a draw after 10 minutes without it: the record only, no points and no prize. The row says when that process last ran the war, so one that
+comes back late does not run a war the others ended.
 
 A leader counts as online on any process of the realm.
 
@@ -157,8 +159,8 @@ A leader counts as online on any process of the realm.
 |---|---|---|---|
 | WM-1 | M | The option (off); war type 1 in the declaration (2 waits for WM-7), the accept and the rows; the copy made after 180 s, the start 60 s later; cancel with no map and at a server's stop | two guilds declare and accept; a copy exists at its time; with no map the war is cancelled and both are told |
 | WM-2 | M | The question, the way in and out, places, logout, everybody out at the end. Its acceptance says how members on another process get in | a member says yes and enters; another guild's player cannot; at the end both are back; who logs out logs in outside |
-| WM-3 | M | Hits, score, limits, a side with nobody, the prize; the option turns on by default | two bots fight to the limit; an empty side ends the war |
-| WM-4 | M | Death and revival, what is refused | a fallen member stands up at once or at his side's place, with no loss |
+| WM-3 | M | Hits, score, limits, a side with nobody, the prize; the end of a war whose map's process is gone | two bots fight to the limit; an empty side ends the war |
+| WM-4 | M | Death and revival, what is refused; the option turns on by default | a fallen member stands up at once or at his side's place, with no loss |
 | WM-5 | S | The numbers of members; a byte case for each command line in `TPacketGCChat` | both sides read the two lines at entry, leaving and logout |
 | WM-6 | M | Watching, built on the watching the staff already have | a watcher sees the fight, is not seen, cannot act, reads no fighter's whisper, leaves |
 | WM-7 | M | The flag war: type 2; the movement check reads the carrier's held speed; a byte test for the effect fields | a flag is taken, carried home and counted |
