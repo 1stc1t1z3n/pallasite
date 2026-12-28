@@ -27,7 +27,7 @@
     },
     "key": { "name": "entity.other.attribute-name.pallasite-quest", "match": "@[a-z0-9_.]+" },
     "named": {
-      "match": "^\\s*(quest|npc|monster|item|place|period|server|text|saved|piece|step)\\s+([a-z_][a-z0-9_]*)",
+      "match": "^\\s*(quest|npc|monster|item|place|period|server|text|saved|piece|step|hunts)\\s+([a-z_][a-z0-9_]*)",
       "captures": {
         "1": { "name": "storage.type.pallasite-quest" },
         "2": { "name": "entity.name.type.pallasite-quest" }
@@ -56,7 +56,7 @@
         },
         {
           "name": "keyword.control.pallasite-quest",
-          "match": "\\b(?:accept|again|and|choose|else|finish|go|if|in|input|is|not|on|open|option|or|otherwise|page|pay|refuse|refused|stop|talk|tell|together|when)\\b"
+          "match": "\\b(?:accept|again|and|choose|else|finish|go|if|in|input|is|not|on|open|option|or|otherwise|page|pay|pick|refuse|refused|stop|talk|tell|together|when)\\b"
         },
         {
           "name": "storage.type.pallasite-quest",
@@ -72,7 +72,7 @@
         },
         {
           "name": "keyword.other.pallasite-quest",
-          "match": "\\b(?:above|account|after|alignment|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|itself|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|round_at|shared|skill|skill_grade|skill_path|time|to|tradeable|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
+          "match": "\\b(?:above|account|after|alignment|all|alone|as|by|chance|chosen|class|counted|day|days|dismount|done|for|has|horse_health|horse_level|horse_stamina|hours|into|itself|kingdom|level|logout|map|minutes|missing|mounted|next|number|of|one|order|other|paid|party|path|path_point|placed|rest|round_at|shared|skill|skill_grade|skill_path|time|to|tradeable|trained|training_allowed|training_cost|training_ready|up|was|window|with)\\b"
         }
       ]
     },

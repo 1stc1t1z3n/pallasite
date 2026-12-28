@@ -367,7 +367,7 @@ internal static partial class QuestWays
                 if (states.Count > MaxStates) break;
                 title = $"== {(node.Name.Length == 0 ? "before the start" : $"step {node.Name}")}{(look.Panel().ToArray() is { Length: > 0 } panel ? $" == {string.Join("; ", panel)}" : "")}";
                 if (named.Add(node.Name)) Tell([]); // each step is named; the same step in another state only when he reads something new there
-                string[] what = [.. look.Waiting is null ? Array.Empty<string>() : ["letter"], .. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later",
+                string[] what = [.. look.Waiting is null && look.Step is not { Hunted.Length: > 0 } ? Array.Empty<string>() : ["letter"], .. look.Script.Persons.Select(p => $"talk {p}"), .. look.Script.Uses.Select(u => $"use {u.Name}"), .. look.Step?.Hands.Select(h => $"hand {QuestPlayTool.NameOf(look.Script, h.Item)} to {h.Person}") ?? [], .. look.Step is { Broken.Count: > 0 } ? new[] { "gets off", "is put elsewhere", "leaves the game and comes back" } : [], "goals", "two days later",
                     .. look.AnyPeriodIsOn && node.Season == 0 ? new[] { "period over" } : !look.AnyPeriodIsOn && look.Script.Periods.Length > 0 && node.Season < 2 ? ["period on"] : [],
                     .. look.Script.Grace is not null && look.Step is not null && !look.AnyPeriodIsOn ? new[] { "days after the period over" } : []];
                 foreach (var each in what.Reverse())
@@ -443,7 +443,8 @@ internal static partial class QuestWays
             var (made, lines, path, page) = (new List<int>(), new List<string>(), new List<string>(), play.Pages.Count);
             play.Dice.Decides = (low, high) =>
             {
-                var value = Decide(2) == 0 ? low : high;
+                // which hunt an item gives is a step of its own, so each is tried; of any other draw both ends are
+                var value = play.Script.Books.Length > 0 && high <= ScriptCompiler.MaxSteps ? low + Decide(high - low + 1) : Decide(2) == 0 ? low : high;
                 Note($"the dice {value} of {low} to {high}");
                 return value;
             };

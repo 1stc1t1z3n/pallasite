@@ -50,6 +50,43 @@ public static partial class Texts
             "Já tens esta missão. Acaba-a primeiro.",
             "You have this quest already. Finish it first.");
 
+        public static readonly Text OneHunt = new("quests.one-hunt",
+            "Já tens uma missão. Acaba-a ou desiste dela primeiro.",
+            "You have a quest already. Finish it or give it up first.");
+
+        public static readonly Text HuntBegun = new("quests.hunt-begun",
+            "Missão: {0}.",
+            "Quest: {0}.");
+
+        public static readonly Text PrizeWaits = new("quests.prize-waits",
+            "O prémio da missão fica à tua espera: agora não o podes receber. Arranja espaço para itens e yang, e clica na missão.",
+            "The prize of the quest waits for you: you cannot take it now. Make room for items and yang, and click on the quest.");
+
+        // the page of a hunt that an item gave: a line has 50 letters
+        public static readonly Text PrizeStillWaits = new("quests.prize-still-waits",
+            "O prémio ainda está à tua espera.",
+            "The prize is still waiting for you.");
+
+        public static readonly Text GiveUp = new("quests.give-up",
+            "Desistir",
+            "Give up");
+
+        public static readonly Text GoOn = new("quests.go-on",
+            "Continuar",
+            "Go on");
+
+        public static readonly Text GiveUpSure = new("quests.give-up-sure",
+            "Perdes a missão e o que usaste para a começar.",
+            "You lose the quest and what you used to begin it.");
+
+        public static readonly Text GiveUpPrize = new("quests.give-up-prize",
+            "Perdes também o prémio que está à tua espera.",
+            "You also lose the prize that is waiting for you.");
+
+        public static readonly Text GaveUp = new("quests.gave-up",
+            "Desististe da missão.",
+            "You gave the quest up.");
+
         public static readonly Text NotForYou = new("quests.not-for-you",
             "Ainda não podes usar isto.",
             "You cannot use this yet.");

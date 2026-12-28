@@ -83,7 +83,7 @@ internal sealed partial class ScriptCompiler
             if (Way(use.Acts, "", 0, []) is var most and > MaxWay) Fault(1, 1, ContentCodes.OverLimit, $"'on use {use.Name}' does {most} things on its longest way; {MaxWay} is the most.");
         if (s.Steps.Length == 0) return; // only an 'on use'
 
-        var first = s.Hunts.Length > 0 ? [.. s.Hunts.SelectMany(h => h.Kinds.Select(k => k.Step))] : s.Accepted is null ? [0] : Goes(All(s.Accepted)).ToArray();
+        var first = s.Books.Length > 0 ? [.. s.Books.SelectMany(b => b.Steps)] : s.Hunts.Length > 0 ? [.. s.Hunts.SelectMany(h => h.Kinds.Select(k => k.Step))] : s.Accepted is null ? [0] : Goes(All(s.Accepted)).ToArray();
         var next = _steps.Select(x => Goes(EventsOf(x)).ToHashSet()).ToArray();
         var entered = new HashSet<int>(first);
         var open = new Queue<int>(first);
@@ -144,7 +144,7 @@ internal sealed partial class ScriptCompiler
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }
 
-        var flags = (s.Hunts.Length > 0 ? 2 : 0) + _saved.Count + _goals.Count + _marks.Count + (s.Rounds ? 1 : 0) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done or the moment he accepted, the monsters of the round
+        var flags = (s.Hunts.Length > 0 ? 2 : s.Books.Length > 0 ? 1 + ScriptBook.Counts.Length : 0) + _saved.Count + _goals.Count + _marks.Count + (s.Rounds ? 1 : 0) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done or the moment he accepted, the monsters of the round
         if (flags > API.Core.Models.QuestState.MaxFlagsPerQuest) Fault(1, 1, ContentCodes.OverLimit, $"the quest saves {flags} names; {API.Core.Models.QuestState.MaxFlagsPerQuest} is the most.");
     }
 

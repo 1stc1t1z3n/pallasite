@@ -25,6 +25,9 @@ internal sealed partial class ScriptCompiler
         /// <summary>A <c>choose skill</c> stands before this line</summary>
         public bool Skill { get; init; }
         public bool Accept { get; init; }
+
+        /// <summary>The prize of a hunt that an item gave: it may be drawn (<c>pick</c>), because its number was saved when he used the item</summary>
+        public bool Picks { get; init; }
         public bool InOption { get; init; }
         public bool Finished { get; init; }
 
@@ -707,6 +710,7 @@ internal sealed partial class ScriptCompiler
         var together = first.Is("together");
         var (horse, next1, talks) = ((byte)0, false, false);
         string? back = null, keptIn = null;
+        ScriptPick? pick = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in Block(node))
         {
@@ -806,6 +810,13 @@ internal sealed partial class ScriptCompiler
                         if (notice is not null) throw new ScriptFault(word, ContentCodes.DuplicateName, "'notice' is there twice.");
                         notice = Text(w, TextUse.Notice);
                         break;
+                    case "pick":
+                        if (!c.Picks) throw new ScriptFault(word, ContentCodes.BadValue, "'pick' stands in the 'finish' of 'hunts': there the prize is drawn once, when the item is used, and saved.");
+                        pick = Pick(word, w, line);
+                        var parts = pick.Parts.SelectMany(p => p).ToArray();
+                        (yang, experience) = (parts.Max(p => p.Yang), parts.Max(p => p.Experience));
+                        items.AddRange(parts.SelectMany(p => p.Items));
+                        return;
                     case "set" or "add":
                         sets.Add(Set(word, w));
                         break;
@@ -835,7 +846,7 @@ internal sealed partial class ScriptCompiler
 
         if (together && takes.Count == 0 && cost == 0) throw new ScriptFault(first, ContentCodes.BadValue, "'together' takes something: write 'take 1 ...' in it. What only changes needs no 'together'.");
         if (!together && !sets.Exists(s => c.Guards.Any(g => g.Name == s.Flag && (s.Adds || g.Holds != s.Value)))) c.Asked.Paid ??= first;
-        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent) { YangFrom = yangFrom, ExperienceFrom = experienceFrom, PercentOfLevel = ofLevel, OfLevel = level }, [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks };
+        var pay = new PayAct(first.Line, mark, new RewardDef(yang, experience, [.. items], percent) { YangFrom = yangFrom, ExperienceFrom = experienceFrom, PercentOfLevel = ofLevel, OfLevel = level }, [.. sets], go, otherwise) { Adds = [.. adds], Notice = notice, Finishes = first.Is("finish"), Bonuses = [.. bonuses], Together = together, Takes = [.. takes], Cost = cost, Horse = horse, NextHorse = next1, GivesBack = back, KeepsIn = keptIn, Talks = talks, Pick = pick };
         foreach (var number in takes.SelectMany(t => t.Items)) if (_taken.Add(number)) _places[$"/takes/{number}"] = ScriptReader.Place(first.Line, first.Column);
         if (!together && _paidAs.Add($"{pay.Line} {mark} {yangFrom} {yang} {experienceFrom} {experience} {percent} {ofLevel} {level} {horse} {next1} {cost} {back} {string.Join(',', items.Select(i => $"{i.Item}:{i.Count}:{string.Join('/', i.Classes)}:{string.Join('/', i.Paths)}"))} {string.Join(',', takes.Select(t => $"{string.Join('/', t.Items)}:{t.Count}"))} {string.Join(',', bonuses)}"))
         {
