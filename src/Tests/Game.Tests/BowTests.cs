@@ -494,10 +494,10 @@ public class BowTests
         for (var i = 0; i < 100; i++) player.FlyTarget(mob.Vid, 0, 0, add: false, pvp);
         world.Connections[1].Packets = null;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++) player.FlyTarget(mob.Vid, 0, 0, add: false, pvp);
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(1000);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 1000; i++) player.FlyTarget(mob.Vid, 0, 0, add: false, pvp);
+        }).Should().Be(0);
     }
 
     /// <summary>The target, then the arrow, as the client sends them; the monster stopped next to the player first</summary>
