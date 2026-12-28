@@ -306,6 +306,8 @@ public class QuestEventsTests
     [InlineData("02", new[] { 100, 500, 300 }, "", 1, "012", true)]
     public void AKillWithAlone_CountsForWhoDidMostOfTheDamage(string party, int[] damage, string before, int own, string any, bool stone)
     {
+        ArgumentNullException.ThrowIfNull(party);
+        ArgumentNullException.ThrowIfNull(damage);
         using var world = new TickWorld(mobs: 1, players: 3, firstPlayerId: 1);
         var mob = Mob(world);
         if (stone) mob.Proto.Type = EEntityType.STONE;
