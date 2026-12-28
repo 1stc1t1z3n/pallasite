@@ -4,7 +4,7 @@ namespace Pallasite.Game.Quest.Scripts;
 /// One event of a player while it runs: what it changed and did not save yet, the page being written, and the fuse. It is made for an event that does
 /// something and dies with it: a talk that is left in the middle leaves nothing behind
 /// </summary>
-internal sealed class ScriptRun(ScriptQuest quest, string? person)
+internal sealed class ScriptRun(ScriptQuest quest, string? person, int now)
 {
     /// <summary>The person of the talk, or null: then a line is a line of the chat</summary>
     public string? Person { get; } = person;
@@ -20,8 +20,17 @@ internal sealed class ScriptRun(ScriptQuest quest, string? person)
 
     public QuestPageState Shows { get; set; } = QuestPageState.Running;
 
+    /// <summary>The one reading of the clock for all that the event asks and saves (<see cref="ScriptQuest.Now"/>), made again after each answer</summary>
+    public int Now { get; private set; } = now;
+
+    /// <summary>He is asked to begin: a page that is left open over the end of its period begins nothing</summary>
+    public bool Offers { get; init; }
+
     /// <summary>Things done since the last answer: above <see cref="ScriptCompiler.MaxWay"/> the event is cut</summary>
     public int Acts { get; set; }
+
+    /// <summary>He answered, which took what time it took</summary>
+    public void Answered() => (Acts, Now) = (0, quest.Now);
 
     public int Answers { get; set; }
 

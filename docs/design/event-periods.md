@@ -1,7 +1,7 @@
 # Event periods
 
-State: **built** (the period, its drops, the daily event). **Not built:** quests that know a period. None is configured by default, so nothing
-changes for anybody. The options are in [Game settings](../docs/Configuration/game.md#periods).
+State: **built** (the period, its drops, the daily event, and quests that know a period:
+[quest-language.md](quests/quest-language.md), 3.10). None is configured by default, so nothing changes for anybody. The options are in [Game settings](../docs/Configuration/game.md#periods).
 
 ## 1. What it is for
 
@@ -25,7 +25,7 @@ and in which defeating monsters gives event items, and the chest event in which 
 
 - A period is on from `Start` and no longer at `End`. The clock of the server is asked once a second, as for the daily event: no restart, and a
   server that starts inside a period has it at once. Periods may overlap. With several cores, give them the same configuration and keep their clocks
-  synchronised.
+  synchronised. The server writes a warning when its clock moves by a minute or more against the time that passed: a period may have begun or ended by it.
 - Times are wall clock times of `Game:Periods:TimeZone`. On the night the clocks go forward, a time that does not exist counts as one hour later; on
   the night they go back, a time that happens twice is the second one.
 - A period drop is **a common drop**: it is rolled with them, and everything that changes their chance changes this one (the level difference, the

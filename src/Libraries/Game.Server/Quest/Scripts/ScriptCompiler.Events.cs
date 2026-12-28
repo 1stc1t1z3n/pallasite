@@ -935,6 +935,14 @@ internal sealed partial class ScriptCompiler
             return (q, _) => q.Player.Map?.Name == map != away ? 1 : 0;
         }
 
+        if (_periods.TryGetValue(name.Text, out var period))
+        {
+            w.Need("is");
+            var over = w.Take("not");
+            w.Need("on");
+            return (q, r) => q.IsOn(period, r?.Now) != over ? 1 : 0;
+        }
+
         if (name.Text == "chance")
         {
             var percent = w.Number("the chance", 1, 100);
@@ -1025,7 +1033,7 @@ internal sealed partial class ScriptCompiler
             case "horse_health": return new Holds((q, _) => q.HorsePercent.Health);
             case "horse_stamina": return new Holds((q, _) => q.HorsePercent.Stamina);
             case "mounted": return new Holds((q, _) => q.Rides ? 1 : 0, YesNo: true);
-            case "now": return new Holds((q, _) => q.Now, Time: true);
+            case "now": return new Holds((q, r) => r?.Now ?? q.Now, Time: true);
             case "alignment": return new Holds((q, _) => q.Alignment);
             case "training_ready": return new Holds((q, _) => q.TrainingReady ? 1 : 0, YesNo: true);
             case "skill_grade" or "training_allowed" or "training_cost" or "trained":
@@ -1058,7 +1066,7 @@ internal sealed partial class ScriptCompiler
         }
 
         if (!_saved.TryGetValue(name.Text, out var variable))
-            throw Unknown(name, Facts.Concat(_saved.Keys).Concat(_goals.Keys), $"there is nothing called '{name.Text}' to ask about.");
+            throw Unknown(name, Facts.Concat(_saved.Keys).Concat(_goals.Keys).Concat(_periods.Keys), $"there is nothing called '{name.Text}' to ask about.");
         c.Asked.Names.Add((name.Text, !ReferenceEquals(variable.Words, YesNo) ? -1 : c.Asked.Negated ? 0 : 1));
         // held to its limits: a number saved by an older version of the script may be outside them, and a word may be gone
         int Read(ScriptQuest q, ScriptRun? r) => Math.Clamp(r?.Get(name.Text) ?? q.State.GetFlag(name.Text), variable.Min, variable.Max);

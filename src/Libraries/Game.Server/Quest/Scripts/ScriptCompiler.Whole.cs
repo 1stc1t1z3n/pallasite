@@ -41,7 +41,7 @@ internal sealed partial class ScriptCompiler
         // what is saved under an old name moves to the new one: from a name that is still used it would be taken away, and a payment paid again
         foreach (var (at, name, ofStep) in _olds)
         {
-            if (!ofStep && name is ("kind" or "day")) Fault(at, "bad_name", $"'{name}' is a name the server saves for itself, so it is not an old name.");
+            if (!ofStep && name is ("kind" or "day" or ScriptDefinition.RoundAt)) Fault(at, "bad_name", $"'{name}' is a name the server saves for itself, so it is not an old name.");
             var still = ofStep ? _stepAt.ContainsKey(name) ? "step" : null : _marks.ContainsKey(name) ? "payment" : _goals.ContainsKey(name) ? "goal" : _saved.ContainsKey(name) ? "variable" : null;
             if (still is not null) Fault(at, ContentCodes.DuplicateName, $"'{at.Text}' is still a {still} of this quest, so it is not an old name.");
         }
@@ -105,8 +105,18 @@ internal sealed partial class ScriptCompiler
 
         foreach (var pay in _pays.Where(p => p.Bonuses.Length > 0))
         {
-            if (s.Rest is not null || s.Repeats) Fault(pay.Line, 1, "lasting_bonus", "a lasting bonus is given once, so its quest is done once: take 'daily' or 'repeats' out of 'start'.");
+            if (s.Rounds || s.Repeats) Fault(pay.Line, 1, "lasting_bonus", $"a lasting bonus is given once, so its quest is done once: take {(s.EachTime ? "'each time'" : "'daily' or 'repeats'")} out of 'start'.");
             else if (_pays.Exists(p => p != pay && p.Mark == pay.Mark)) Fault(pay.Line, 1, "lasting_bonus", $"this payment is made in two ways, both saved as '{pay.Mark}': the server could not tell which bonus he has. Give each a name of its own.");
+        }
+
+        foreach (var step in s.Grace is null ? _steps : [])
+        {
+            foreach (var drop in step.Drops)
+            {
+                if (drop.During is null || step.Drops.Exists(d => d.Item == drop.Item && d.During is null) || !step.Goals.Exists(g => g.Kind is GoalKind.Bring or GoalKind.Hand && g.Item == drop.Item)) continue;
+                Fault(_stepAt[step.Name], "dead_end", $"what the step '{step.Name}' asks for falls only during a period: who lacks some at its end stays in the step until the next one. Write 'during ... and 3 days after' in 'start' and he is out of it then.", warning: true);
+                break;
+            }
         }
 
         if (s.Repeats)
@@ -133,7 +143,7 @@ internal sealed partial class ScriptCompiler
             if (step.PathChosen is { } path) TooFar(Way(path, null, 0, ways), step, "on path chosen");
         }
 
-        var flags = (s.Hunts.Length > 0 ? 2 : 0) + _saved.Count + _goals.Count + _marks.Count + (s.Rest is null ? 0 : 1) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done, the monsters of the round
+        var flags = (s.Hunts.Length > 0 ? 2 : 0) + _saved.Count + _goals.Count + _marks.Count + (s.Rounds ? 1 : 0) + (_byLevel.Count == 0 ? 0 : 1); // the day it was done or the moment he accepted, the monsters of the round
         if (flags > API.Core.Models.QuestState.MaxFlagsPerQuest) Fault(1, 1, ContentCodes.OverLimit, $"the quest saves {flags} names; {API.Core.Models.QuestState.MaxFlagsPerQuest} is the most.");
     }
 

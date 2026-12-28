@@ -185,7 +185,9 @@ internal static class ScriptTools
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
-        if (s.Rest is not null) into.Append(pt ? ", todos os dias" : ", every day");
+        if (s.During is { } period) into.Append(c, $", {(pt ? "durante" : "during")} '{period}'{(s.Grace is { } more ? pt ? $" e {ScriptQuest.Lasting(more)} depois" : $" and {ScriptQuest.Lasting(more)} after" : "")}");
+        if (s.EachTime) into.Append(pt ? ", uma vez em cada" : ", once in each");
+        else if (s.Rest is not null) into.Append(pt ? ", todos os dias" : ", every day");
         if (s.Repeats) into.Append(pt ? ", quantas vezes quiser" : ", as often as he likes");
         if (s.When is not null) into.Append(pt ? ", com uma condição" : ", on a condition");
         into.Append('\n');
@@ -197,7 +199,7 @@ internal static class ScriptTools
             if (step.BackName is not null) into.Append(c, $". {(pt ? "Depois voltar a" : "Then back to")} {Called(s.Names[step.BackName][0], MarkKind.Npc)}");
             into.Append('\n');
             foreach (var d in step.Drops)
-                into.Append(c, $"    {Called(d.Item, MarkKind.Item)}: {d.Percent}% {(pt ? "de" : "from")} {string.Join(pt ? " ou " : " or ", d.Monsters.Select(m => Called(m, MarkKind.Monster)))}{(d.Tradeable ? pt ? ", pode ser trocado" : ", can be traded" : "")}\n");
+                into.Append(c, $"    {Called(d.Item, MarkKind.Item)}: {d.Percent}% {(pt ? "de" : "from")} {string.Join(pt ? " ou " : " or ", d.Monsters.Select(m => Called(m, MarkKind.Monster)))}{(d.Tradeable ? pt ? ", pode ser trocado" : ", can be traded" : "")}{(d.During is { } when ? $", {(pt ? "durante" : "during")} '{when}'" : "")}\n");
         }
 
         foreach (var pay in s.Pays) into.Append(c, $"  {(pay.Mark is null ? pt ? "Prémio" : "Prize" : (pt ? "Pago uma vez, " : "Paid once, ") + pay.Mark)}: {Prize(pay)}\n");
@@ -318,7 +320,8 @@ internal static class ScriptTools
         One("full", s.Full);
         One("busy", s.Busy);
         One("level", s.TooLow);
-        One("daily", s.Rest);
+        One("during", s.Away);
+        One(s.EachTime ? "each time" : "daily", s.Rest);
         Event("offer", s.Offer);
         One("accept", s.Accept);
         One("refuse", s.Refuse);

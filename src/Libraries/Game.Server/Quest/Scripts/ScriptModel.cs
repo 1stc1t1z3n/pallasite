@@ -378,8 +378,32 @@ internal sealed class ScriptDefinition
     public required ScriptText? Refuse { get; init; }
     public required ScriptText? Refused { get; init; }
 
-    /// <summary>What a daily quest answers when it was done today; null: the quest is done once</summary>
+    /// <summary>The period it is offered in, as the realm's options call it, or null: always</summary>
+    public required string? During { get; init; }
+
+    /// <summary>The seconds after the end of <see cref="During"/> in which he may still end it; null: there is no such end</summary>
+    public required int? Grace { get; init; }
+
+    /// <summary>What the person says outside <see cref="During"/></summary>
+    public required ScriptText? Away { get; init; }
+
+    /// <summary><c>each time</c>: once in each period</summary>
+    public required bool EachTime { get; init; }
+
+    /// <summary>The moment he accepted, which only <see cref="EachTime"/> saves: the round is an old one when the period began after it</summary>
+    public const string RoundAt = "round_at";
+
+    /// <summary>Every period it names, as the realm's options call them</summary>
+    public required string[] Periods { get; init; }
+
+    /// <summary>The same by the names of the script</summary>
+    public required IReadOnlyDictionary<string, string> PeriodNames { get; init; }
+
+    /// <summary>What it answers between two rounds: of a daily quest always there, of one that is <see cref="EachTime"/> perhaps not</summary>
     public required ScriptText? Rest { get; init; }
+
+    /// <summary>It is done again and again, one round for each day or period</summary>
+    public bool Rounds => Rest is not null || EachTime;
 
     /// <summary>It is offered again as soon as it ends: it is never done</summary>
     public required bool Repeats { get; init; }

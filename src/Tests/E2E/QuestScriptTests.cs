@@ -1826,6 +1826,117 @@ public sealed class QuestScriptTests
         await bot.WaitForAsync<Pallasite.API.Packets.Quest.TargetCreate>(t => t.Vid == there.Vid, Timeout, ct);
     }
 
+    /// <summary>
+    /// The feast of the page for writers: nothing before it, an arrow at its start, a page left open over the end begins nothing, whoever has begun may go on for
+    /// three days, his wax stays, and with next year's dates it is there again
+    /// </summary>
+    [Fact]
+    public async Task AQuestOfASeason_ComesAndGoesWithItsPeriodAsync()
+    {
+        const string Id = "night_lanterns";
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock(); // 2030-03-01 12:00
+        var dates = new Dictionary<string, string?>
+        {
+            ["Game:Periods:Dates:Halloween:Start"] = "2030-03-01 13:00",
+            ["Game:Periods:Dates:Halloween:End"] = "2030-03-03 00:00",
+        };
+        await using var server = new TestServer
+        {
+            Configuration = dates,
+            ReplaceServices = services => services.AddSingleton<TimeProvider>(clock),
+            ExtraExperience = string.Concat(Enumerable.Range(6, 16).Select(n => $"{n * 1000}\n")), // the start asks level 10
+            QuestTexts = new Dictionary<string, string> { ["first_hunt.quest"] = Example("first_hunt"), [$"{Id}.quest"] = Example(Id).Replace("wolf 20%", "wolf 100%", StringComparison.Ordinal) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
+            Copies = [Wolf],
+        };
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, level: 10);
+        var characterId = s.Player.Player.Id;
+        int Wax() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count);
+        async Task GatherAsync(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                await s.KillAsync(Wolf, 1);
+                var fallen = await s.Bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, Timeout, ct);
+                await s.Bot.SendAsync(new ItemPickup { Vid = fallen.Vid }, ct);
+                await s.Bot.WaitForAsync<GroundItemRemove>(g => g.Vid == fallen.Vid, Timeout, ct);
+            }
+        }
+
+        async Task LeaveAsync()
+        {
+            await s.Bot.DisposeAsync();
+            await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State == "gather", "the logout saved the quest", ct);
+        }
+
+        // the day before: nobody shows the way to the Guard, and he has nothing to say
+        await Task.Delay(1500, ct); // longer than the pass that looks at it
+        s.Bot.TryTake<TargetCreate>(t => t.Vid == s.Guard.Vid, out var early).Should().BeFalse("the feast has not begun");
+        early.Should().BeNull();
+
+        // it begins, and ends, while he stands there
+        clock.Ahead = TimeSpan.FromHours(1);
+        var arrow = await s.Bot.WaitForAsync<TargetCreate>(t => t.Vid == s.Guard.Vid, Timeout, ct);
+        await s.TalkAsync(s.Guard, "As lanternas");
+        clock.Ahead = TimeSpan.FromHours(36); // midnight: it is over
+        await s.Bot.WaitForAsync<TargetDelete>(t => t.Id == arrow.Id, Timeout, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.ReadAsync()).Text.Should().Contain("Isto já não está disponível para ti.");
+        s.Of(Id).State.Name.Should().BeEmpty("he accepted what was over");
+
+        // in its last second he begins, and what he takes from the wolves is his
+        clock.Ahead = TimeSpan.FromHours(36) - TimeSpan.FromSeconds(1);
+        await s.TalkAsync(s.Guard, "As lanternas");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.WaitAsync(Id, "gather");
+        await GatherAsync(2);
+        (await server.ReadAsync(Wax)).Should().Be(2);
+
+        // after the end no wolf has any, and what he has is still taken
+        clock.Ahead = TimeSpan.FromHours(37);
+        await s.KillAsync(Wolf, 2);
+        await s.Bot.SyncAsync(ct);
+        s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out var _).Should().BeFalse("the feast is over");
+        await LeaveAsync();
+
+        // the three days go by while he is away
+        clock.Ahead = TimeSpan.FromHours(36 + 72);
+        s = await EnterAsync(server, ct, level: 10);
+        await s.WaitAsync(Id, "");
+        (await server.ReadAsync(Wax)).Should().Be(2, "nothing is taken out of a bag");
+        await s.Bot.DisposeAsync();
+        await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State.Length is null or 0, "the logout saved that he is out of it", ct);
+
+        // next year: other dates in the options, and another start of the server
+        (dates["Game:Periods:Dates:Halloween:Start"], dates["Game:Periods:Dates:Halloween:End"]) = ("2031-03-01 00:00", "2031-03-03 00:00");
+        clock.Ahead = TimeSpan.FromDays(365);
+        await server.RestartAsync();
+        for (var round = 0; round < 2; round++)
+        {
+            s = await EnterAsync(server, ct, level: 10);
+            if (round == 1) break;
+            await s.TalkAsync(s.Guard, "As lanternas");
+            await s.Bot.AnswerQuestAsync(0, ct);
+            await s.WaitAsync(Id, "gather");
+            await GatherAsync(3);
+            (await server.ReadAsync(Wax)).Should().Be(5, "what he had from the last feast counts");
+            var gold = s.Player.Player.Gold;
+            await s.TalkAsync(s.Guard);
+            await s.Bot.AnswerQuestAsync(0, ct);
+            await s.WaitAsync(Id, "rest");
+            await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => s.Player.Player.Gold) == gold + 5000, "he was paid", ct);
+            await s.Bot.DisposeAsync();
+            await TestServer.WaitUntilAsync(async () => server.World.GetPlayer("Guioes") is null && (await SavedAsync(server, characterId, Id))?.State == "rest", "the logout saved the round", ct);
+        }
+
+        // once in each feast, also over a new login
+        await using var _ = s.Bot;
+        await s.TalkAsync(s.Guard, "Este ano já tens a tua parte feita.");
+    }
+
     private static async Task<QuestStateData?> SavedAsync(TestServer server, uint characterId, string quest)
     {
         using var scope = server.Services.CreateScope();

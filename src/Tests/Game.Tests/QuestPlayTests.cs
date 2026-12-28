@@ -74,6 +74,59 @@ public sealed class QuestPlayTests : IDisposable
         }
         """;
 
+    /// <summary>
+    /// The day after, a daily quest is offered again only from its level on. To a player under it the person says what <c>otherwise</c> has, and with no
+    /// <c>otherwise</c> he is silent, as before the first time: no empty window
+    /// </summary>
+    [Theory]
+    [InlineData("", "! captain has nothing to say to him now")]
+    [InlineData(" otherwise \"Cresce.\" | \"Grow up.\"", "Grow up.")]
+    public async Task ADailyQuestAtRest_IsSilentUnderItsLevel_UnlessItHasALineForThatAsync(string otherwise, string answer)
+    {
+        var file = Write("daily.quest", $$"""
+            // One dog a day.
+            quest daily "Diária" | "Daily"
+
+            npc captain = 20355
+            monster dog = 101
+
+            start {
+                from captain
+                level 5{{otherwise}}
+                daily "Amanhã." | "Tomorrow."
+                offer {
+                    captain: "Um cão?" | "A dog?"
+                }
+            }
+
+            step hunt {
+                goal dogs: kill 1 dog "Cães" | "Dogs"
+                back to captain "Volta ao Capitão" | "Back to the Captain"
+
+                on talk captain {
+                    if done {
+                        finish {
+                            yang 10
+                        }
+                    }
+                }
+            }
+            """);
+        var (_, told) = await RunAsync(QuestPlayTool.Option, file, "--level", "5", QuestPlayTool.CommandsOption, Write("commands.txt", """
+            talk captain
+            0
+            kill dog
+            talk captain
+            expect [yang] +10
+            level 4
+            talk captain
+            expect Tomorrow.
+            wait 1 day
+            talk captain
+            """));
+        told.TrimEnd().Should().EndWith(answer);
+    }
+
     /// <summary>One at a time and in their order, also for who has passed their levels; the choice stays, and a full bag loses nothing</summary>
     [Fact]
     public async Task HuntsComeOneByOne_AndNoneIsLostAsync()

@@ -141,7 +141,7 @@ internal sealed partial class QuestManager
         {
             var d = registered.Definition!;
             var own = new ContentReport();
-            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist);
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist, game.Periods, sold);
             PlainDrops(d, own, sold, dungeonPrizes);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
