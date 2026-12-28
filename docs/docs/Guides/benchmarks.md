@@ -63,12 +63,14 @@ dotnet run --project Game.Benchmarks -c Release -- probe list
 ```
 
 A new benchmark is a case by itself, with nothing to register. It is compared once it is in both builds, so a benchmark for a change goes in `main` before the change, or
-in `base`. Four things to know:
+in `base`. Five things to know:
 
 - Benchmarks that return a `Task` are left out: they work on other threads, and here only one is measured. A `[GlobalSetup]` or `[GlobalCleanup]` that returns
   a task is awaited, outside what is measured, so its benchmarks are cases like any other.
 - A `[GlobalSetup]` or `[GlobalCleanup]` with a `Target` is for those methods alone, and the one without is for the others, as in BenchmarkDotNet. `probe list` says
   the set-up of each case.
+- A case is called until two passes in a row compile nothing new, and only then measured: the first case of a run otherwise pays for the compiler. One that never
+  gets there stops the run.
 - A name that finds no case stops the run, with every such name and the list of the cases; CI checks the default names of the workflow (`probe find`).
 - One that repeats itself after some calls (a crowd that hits every 140 ticks) says so with `[ProbePeriod]`, to be measured in whole periods.
 - `MarketTick` has the market off beside the market busy (20,000 listings, the searches, quotes and purchases that its limits allow for 240 accounts): the modes `Off`, `Idle`, `Search`, `Full`. At its setup it also runs ten seconds at 100 Hz and prints what one tick costs (mean, p50, p99, max) and how the requests were answered, so that a run of refusals cannot pass for a fast one. The cost of the database in it is the in-memory SQLite's, on the tick thread: a ceiling for `Full`.

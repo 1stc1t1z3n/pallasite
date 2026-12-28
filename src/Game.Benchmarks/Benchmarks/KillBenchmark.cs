@@ -61,6 +61,8 @@ public class KillBenchmark : IDisposable
     {
         _crowd = MakeCrowd(hunting: false);
         _hunters = MakeCrowd(hunting: true);
+        // the two are compared with each other: what the kills gave and sent to each player must be the same, so that only the hunts are between them
+        if (!Given(_crowd).SequenceEqual(Given(_hunters))) throw new InvalidOperationException("the kill among hunters is not the kill in a crowd");
         _world = new TickWorld(mobs: 1, players: 10);
         _monster = _world.Monsters[0];
 
@@ -129,7 +131,7 @@ public class KillBenchmark : IDisposable
     private static Crowd MakeCrowd(bool hunting)
     {
 #pragma warning disable CA2000 // Dispose has it, in the crowd
-        var world = new TickWorld(mobs: 1, players: CROWD, firstPlayerId: 1);
+        var world = new TickWorld(mobs: 1, players: CROWD, firstPlayerId: 1, dice: new Random(144)); // the same rolls in both crowds
 #pragma warning restore CA2000
         var monster = world.Monsters[0];
         monster.OnDamageDealt(world.Players[1], 1_000_000_000_000, lethal: false); // the line stays from one kill to the next
@@ -149,6 +151,9 @@ public class KillBenchmark : IDisposable
 
         return crowd;
     }
+
+    private static IEnumerable<(int Packets, long Experience, long Alignment, int Errors)> Given(Crowd crowd) =>
+        crowd.World.Players.Select((p, i) => (crowd.World.Connections[i].Sent, (long)p.Player.Experience, (long)p.Alignment, crowd.World.LoggedErrors));
 
     private static QuestState Hunt(PlayerEntity player, uint monster)
     {

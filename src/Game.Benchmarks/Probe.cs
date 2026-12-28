@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
@@ -183,7 +184,7 @@ internal static class Probe
     private static async Task<string> PlanAsync(Case one)
     {
         var (instance, call) = await PrepareAsync(one);
-        for (var until = Stopwatch.StartNew(); until.ElapsedMilliseconds < 300;) call();
+        await WarmAsync(one, call, one.Period);
 
         var (batch, took) = (one.Period, 0d);
         for (;;)
@@ -199,15 +200,29 @@ internal static class Probe
         return string.Create(CultureInfo.InvariantCulture, $"{one.Name};{batch};{(int)Math.Clamp(CaseNanoseconds / took, 20, 200)}");
     }
 
+    /// <summary>
+    /// Calls until the compiler has put the final code in place: it does so in the background, after a pause in new code, and the first case of a
+    /// type pays for all of them. A fixed number of passes measured the first of two like cases in code that was not final yet, at many times its cost.
+    /// A pass without a compiled method may be the one that starts the count of the calls, so two of them end it
+    /// </summary>
+    private static async Task WarmAsync(Case one, Action call, int calls)
+    {
+        const int most = 60;
+        for (var (pass, quiet) = (0, 0); pass < 3 || quiet < 2; pass++)
+        {
+            if (pass == most) throw new InvalidOperationException($"{one.Name} still compiles after {most} passes, so what it costs is not known");
+            var before = JitInfo.GetCompiledMethodCount();
+            for (var i = 0; i < Math.Max(calls, 100); i++) call(); // over the 30 calls that make a method hot
+            await Task.Delay(250);
+            quiet = JitInfo.GetCompiledMethodCount() == before ? quiet + 1 : 0;
+        }
+    }
+
     /// <summary>The median batch, for one call</summary>
     private static async Task<string> MeasureAsync(Case one, int batch, int batches)
     {
         var (instance, call) = await PrepareAsync(one);
-        for (var pass = 0; pass < 3; pass++)
-        {
-            for (var i = 0; i < batch * Math.Max(10, batches / 6); i++) call();
-            await Task.Delay(250); // the compiler puts the final code in place
-        }
+        await WarmAsync(one, call, batch * Math.Max(10, batches / 6));
 
         // from here to the end of the count, no await: one thread, the one whose clock and counter are read
         OpenCounter();
