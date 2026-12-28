@@ -57,6 +57,7 @@ Section: `Game:Skills`
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
 |`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
+|`LanguageBookStartId`|`uint`|`50311`|`false`|`50311`|The first of the three language books: Shinsoo, Chunjo, Jinno. One book for every level up to 20; a read costs `SkillBookNeededExperience` and sets the wait like the other books. The chance is the book's second value in percent; without one, 35|
 |`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
 |`MiningGuideId`|`uint`|`50600`|`false`|`50600`|The Mining Guide, the only book of the Mining skill. 0: none|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
@@ -167,12 +168,13 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
 |`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 |`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
+|`LanguageRing`|none|The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 
 The yang of a kill is taken in one write: if the database refuses it, the yang falls to the ground as it does without the third hand.
 
-The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50) and `leader-book` (70003, `LeaderBook`, 30). A list of your own replaces all of them, so write in it the ones you keep.
+The classic kinds, used when `Kinds` is empty: `rank-by-time` (item 70050, `RankByTime`), `rank-by-kill` (70051, `RankByKill`), `double-items` (70043, 72004 to 72006, `DropChance`), `experience` (70005, 72001 to 72003, `Experience`, 50), `leader-book` (70003, `LeaderBook`, 30) and `language-ring` (70006, 70047, 71005 to 71007, `LanguageRing`). A list of your own replaces all of them, so write in it the ones you keep.
 
 A full example (the item numbers are an example: write the ones of your item data):
 
@@ -190,9 +192,8 @@ A full example (the item numbers are an example: write the ones of your item dat
         { "Name": "experience-ring", "Items": [71001, 71002], "Effect": "Experience", "Percent": 50 },
         { "Name": "diligence-medal", "Items": [71003], "Effect": "Experience", "Percent": 20 },
         { "Name": "lucky-coin", "Items": [71004], "Effect": "YangChance" },
-        { "Name": "third-hand", "Items": [71005], "Effect": "ThirdHand" },
-        { "Name": "leader-book", "Items": [71006], "Effect": "LeaderBook", "Percent": 30 },
-        { "Name": "wind-shoes", "Items": [71007], "Effect": "MoveSpeed", "Percent": 30 },
+        { "Name": "leader-book", "Items": [70003], "Effect": "LeaderBook", "Percent": 30 },
+        { "Name": "language-ring", "Items": [70006, 70047, 71005, 71006, 71007], "Effect": "LanguageRing" },
         { "Name": "plain-ring", "Items": [71008, 71009] }
       ]
     }
@@ -289,6 +290,7 @@ Section: `Game:Chat`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
+|`KingdomLanguages`|`bool`|`true`|`false`|`false`|the classic rule of the kingdoms' languages: an ordinary line or a whisper from another kingdom is read only as far as the reader knows that language. Shouts, party and guild lines are not changed. `false`: everybody reads everything|
 |`FloodLinesPerWindow`|`int`|`10`|`false`|`10`, `0`|the chat line (normal or shout) that makes this many in `WindowSeconds` is a flood: it and the next ones in the window are dropped, and `FloodAction` says what else happens. As the original's chat flood counter: 10 in 5 s, so 9 pass. Commands (`/stat st` and the others) do not count, as there. `0`: no limit|
 |`WindowSeconds`|`int`|`5`|`false`|`5`, `1`|the window of `FloodLinesPerWindow`, the original's 5. Above `0`|
 |`FloodAction`|`ChatFloodAction`|`Disconnect`|`false`|`Disconnect`, `Drop`|`Disconnect`: the flooding line closes the connection, as the original. `Drop`, the alternative that throws out nobody who types too fast: the lines are only dropped and count on the abuse counter (`DroppedMessagesToKick`)|

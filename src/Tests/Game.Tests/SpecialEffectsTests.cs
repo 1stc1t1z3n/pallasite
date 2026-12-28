@@ -76,6 +76,11 @@ public sealed class SpecialEffectsTests
         options.Find(70005)!.Value.Should().Be(options.Find(72003)!.Value);
         options.Find(72001)!.Value.Percent.Should().Be(50);
         options.Find(70003)!.Value.Should().Match<(int, SpecialItemEffect Effect, int Percent)>(b => b.Effect == SpecialItemEffect.LeaderBook && b.Percent == 30);
+        foreach (var ring in new uint[] { 70006, 70047, 71005, 71006, 71007 })
+        {
+            options.Find(ring)!.Value.Effect.Should().Be(SpecialItemEffect.LanguageRing);
+        }
+
         options.Find(1).Should().BeNull();
     }
 
