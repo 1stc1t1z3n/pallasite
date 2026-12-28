@@ -100,19 +100,17 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
             await LoginFailures.FailuresAsync(shared, accountKey, limits.MaxLoginFailuresPerAccount) >= limits.MaxLoginFailuresPerAccount)
             return "too-many-attempts";
 
-        bool valid;
-        if (!await Hashing.WaitAsync(HashWait, call.Token)) return "busy";
+        var valid = false;
         try
         {
-            valid = BCrypt.Net.BCrypt.Verify(password, hash ?? DummyHash) && accountId is not null; // always hashes, found or not
+            var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(
+                () => valid = BCrypt.Net.BCrypt.Verify(password, hash ?? DummyHash) && accountId is not null, // always hashes, found or not
+                ipKey, () => call.Token.IsCancellationRequested);
+            if (turn != PasswordTurn.Done) return "busy";
         }
         catch (Exception e) when (e is ArgumentException or BCrypt.Net.SaltParseException)
         {
             valid = false;
-        }
-        finally
-        {
-            Hashing.Release();
         }
 
         if (!valid)
@@ -127,10 +125,6 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
     }
 
     private static readonly string DummyHash = BCrypt.Net.BCrypt.HashPassword("not-a-password");
-
-    // a hash takes a whole core for a while: the site never gets more than a quarter of them at once
-    internal static readonly SemaphoreSlim Hashing = new(Math.Max(1, Environment.ProcessorCount / 4));
-    internal static readonly TimeSpan HashWait = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// The address of the player, written in full. One that cannot be a player's (this machine, 0.0.0.0) is refused: a

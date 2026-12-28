@@ -29,8 +29,7 @@ public enum LoginFailedBecause
     [EnumMember(Value = "ALREADY")] ALREADY_LOGGED_IN,
 
     /// <summary>
-    /// Server has reached its maximum capacity
-    /// TODO: implement this behavior
+    /// Too many logins wait for their password check (<see cref="PasswordChecks"/>): try again shortly
     /// </summary>
     [EnumMember(Value = "FULL")] FULL,
 
@@ -51,6 +50,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     private readonly IOptionsMonitor<HostingOptions> _hosting;
     private readonly ISanctionService _sanctions;
     private readonly AccountLoginRecorder? _logins;
+    private readonly PasswordChecks _checks;
 
     /// <summary>
     /// One close of the session in the game per account in this time: two people with the same account taking turns
@@ -63,10 +63,14 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     /// <summary>Whether <paramref name="ip"/> has an entry: only while one of its logins waits</summary>
     internal static bool IsKept(IPAddress ip) => Waiting.ContainsKey(ip);
 
+    /// <summary>How many logins of <paramref name="ip"/> wait for a session to end</summary>
+    internal static int WaitingOf(IPAddress ip) => Waiting.GetValueOrDefault(ip);
+
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
-        AccountLoginRecorder? logins = null)
+        PasswordChecks checks, AccountLoginRecorder? logins = null)
     {
+        _checks = checks;
         _logins = logins;
         _accountRepository = accountRepository;
         _logger = logger;
@@ -104,7 +108,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         if (account is null)
         {
             // Hash the password to prevent timing attacks
-            BCrypt.Net.BCrypt.HashPassword(ctx.Packet.Password);
+            if (!await HadItsTurnAsync(ctx, ipKey, () => BCrypt.Net.BCrypt.HashPassword(ctx.Packet.Password))) return;
 
             _logger.LogDebug("Account {Username} not found", ctx.Packet.Username);
             await FailAsync(ctx, limits, ipKey, accountKey);
@@ -112,10 +116,10 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         }
 
         // Verify the password against the stored one
-        bool valid;
+        var valid = false;
         try
         {
-            valid = BCrypt.Net.BCrypt.Verify(ctx.Packet.Password, account.Password);
+            if (!await HadItsTurnAsync(ctx, ipKey, () => valid = BCrypt.Net.BCrypt.Verify(ctx.Packet.Password, account.Password))) return;
         }
         catch (Exception e)
         {
@@ -179,6 +183,9 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         // Generate authentication token
         var authToken = CoreRandom.GenerateUInt32();
 
+        // a token that reaches the game after its time is a slow login, not a guess: this says which were really given
+        await _cacheManager.Server.SetAsync($"token-given:{authToken}", account.Username, ExpiresIn.TenMinutes);
+
         // Store the auth token and relate the account to it, each with its TTL in one command: no core wipes these
         // at start any more, so a crash between a SET and its EXPIRE left the account in ALREADY forever and the
         // token reusable
@@ -202,6 +209,21 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         // Send the auth token to the client and let it connect to our game server
         ctx.Connection.Send(new LoginSuccess { Key = authToken, Result = 1 });
         (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
+    }
+
+    /// <summary>
+    /// The password work of this login, in its turn (<see cref="PasswordChecks"/>). False: it was not done and the login
+    /// ends here, answered FULL (the client's "server is full" answer) when the queue has no place; nothing is counted
+    /// </summary>
+    private async Task<bool> HadItsTurnAsync(AuthPacketContext<LoginRequest> ctx, string ipKey, Action check)
+    {
+        var turn = await _checks.RunAsync(check, ipKey, () => ctx.Connection is Pallasite.Core.Networking.Connection { IsGone: true });
+        if (turn == PasswordTurn.Full)
+        {
+            ctx.Connection.Send(new LoginFailed { Status = LoginFailedBecause.FULL.AsString(EnumFormat.EnumMemberValue)! });
+        }
+
+        return turn == PasswordTurn.Done;
     }
 
     /// <summary>S2-09: a wrong password or an unknown account, counted on the IP, the account and the connection</summary>

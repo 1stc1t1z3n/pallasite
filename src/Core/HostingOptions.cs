@@ -82,15 +82,20 @@ public class HostingOptions
     /// ALREADY at once</summary>
     public int MaxWaitingLoginsPerIp { get; set; } = 2;
 
+    /// <summary>Auth server: password checks (logins, the site's, a password change) that run at the same time; the others
+    /// wait their turn, and past about 15 s of them a login gets FULL. Each takes a whole core for a while, which the
+    /// game on the same machine shares: half the processors, at least 1</summary>
+    public int PasswordChecksAtOnce { get; set; } = Math.Max(1, Environment.ProcessorCount / 2);
+
     /// <summary>The login limits are not negative and the lockout is above 0 (a PEXPIRE of 0 deletes the counter)</summary>
     public bool LoginLimitsAreValid => MaxLoginFailuresPerConnection >= 0 && MaxLoginFailuresPerIp >= 0 &&
                                        MaxLoginFailuresPerAccount >= 0 && LoginLockout > TimeSpan.Zero && HandshakeTimeout > TimeSpan.Zero &&
                                        LoginTakeOverWait >= TimeSpan.Zero && LoginTakeOverWait <= TimeSpan.FromSeconds(10) &&
-                                       MaxWaitingLoginsPerIp >= 0;
+                                       MaxWaitingLoginsPerIp >= 0 && PasswordChecksAtOnce >= 1;
 
     public const string LoginLimitsError =
         "Hosting:MaxLoginFailuresPerConnection, PerIp, PerAccount and MaxWaitingLoginsPerIp cannot be negative, " +
-        "Hosting:LoginLockout and Hosting:HandshakeTimeout must be above 0 and Hosting:LoginTakeOverWait between 0 and 10 s";
+        "Hosting:LoginLockout and Hosting:HandshakeTimeout must be above 0 and Hosting:LoginTakeOverWait between 0 and 10 s; Hosting:PasswordChecksAtOnce is 1 or more";
 
     /// <summary>S2-01: bytes that may wait for a client that does not read them (its own TCP buffers full) before it
     /// is disconnected. Entering a zone with 100 players and 200 monsters in view is 18.5 KB (CrowdedZoneBytesTests), so

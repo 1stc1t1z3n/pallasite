@@ -11,6 +11,8 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Cache;
+using Pallasite.Caching.InMemory;
+using Pallasite.Core.Networking;
 using Pallasite.Game;
 using Pallasite.Game.PacketHandlers;
 
@@ -43,6 +45,35 @@ public class TokenLoginHandlerTests
         var actualIpInt = characters.CharacterList[0].Ip;
 
         Assert.Equal(expectedIpInt, actualIpInt);
+    }
+
+    /// <summary>A key that was given to the name and ran out unused is a slow login; any other missing key counts as a try</summary>
+    [Theory]
+    [InlineData("test-user", 0)]
+    [InlineData("somebody-else", 1)]
+    [InlineData(null, 1)]
+    public async Task ATokenThatIsGone_CountsUnlessItWasGivenToTheNameAsync(string? givenTo, int failures)
+    {
+        var cache = Substitute.For<ICacheManager>();
+        var server = new InMemoryRedisStore();
+        var shared = new InMemoryRedisStore();
+        cache.Server.Returns(server);
+        cache.Shared.Returns(shared);
+        if (givenTo is not null) await server.SetAsync("token-given:7", givenTo);
+        var hosting = Substitute.For<IOptionsMonitor<HostingOptions>>();
+        hosting.Get(Arg.Any<string?>()).Returns(new HostingOptions());
+        var connection = Substitute.For<IGameConnection>();
+        connection.RemoteIpAddress.Returns(IPAddress.Loopback);
+        var handler = new TokenLoginHandler(Substitute.For<ILogger<TokenLoginHandler>>(), cache, Substitute.For<IWorld>(),
+            Substitute.For<IPlayerManager>(), Substitute.For<IGuildManager>(), hosting);
+
+        await handler.ExecuteAsync(new GamePacketContext<TokenLogin>
+        {
+            Packet = new TokenLogin { Username = "test-user", Key = 7 }, Connection = connection
+        }, TestContext.Current.CancellationToken);
+
+        connection.Received(1).Close();
+        Assert.Equal(failures, await shared.GetAsync<int>(LoginFailures.IpKey(IPAddress.Loopback)));
     }
 
     private sealed class TokenLoginHandlerTestHarness

@@ -70,8 +70,17 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     {
         var key = $"token:{ctx.Packet.Key}";
 
+        var issued = $"token-given:{ctx.Packet.Key}";
         if (await _cacheManager.Server.ExistsAsync(key) <= 0)
         {
+            // one that was given to this name and never used came late (a slow login, a long loading screen): not a guess
+            if (string.Equals(await _cacheManager.Server.GetAsync<string>(issued), ctx.Packet.Username, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogInformation("The auth token of {Username} came after its time", ctx.Packet.Username);
+                ctx.Connection.Close();
+                return;
+            }
+
             _logger.LogWarning("Received invalid or already used auth token for {Username}", ctx.Packet.Username);
             await RefuseAsync(ctx);
             return;
@@ -95,7 +104,8 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         if (validSession != ctx.Packet.Key)
         {
             _logger.LogWarning("Received auth token that is not the current session of {Username}", token.Username);
-            await RefuseAsync(ctx);
+            if (validSession == 0) ctx.Connection.Close(); // the session ran out while the token was on its way: late, not a guess
+            else await RefuseAsync(ctx);
             return;
         }
 
@@ -159,6 +169,8 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             await RefuseAsync(ctx);
             return;
         }
+
+        await _cacheManager.Server.DelAsync(issued); // used: from now on a try with it counts
 
         _logger.LogDebug("Received valid auth token");
 

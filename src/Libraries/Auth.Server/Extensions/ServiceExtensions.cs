@@ -21,6 +21,7 @@ public static class ServiceExtensions
             .Validate(o => o.MaxQueuedSendBytesIsValid, HostingOptions.MaxQueuedSendBytesError)
             .Validate(o => o.MinClientVersionIsValid, HostingOptions.MinClientVersionError).ValidateOnStart();
         services.AddAuthDatabase();
+        services.AddSingleton<PasswordChecks>();
         services.AddManagement();
         services.AddSingleton<IManagementModule, AuthManagementModule>();
         services.AddSingleton<IManagementModule, AuthSiteAccountsModule>();

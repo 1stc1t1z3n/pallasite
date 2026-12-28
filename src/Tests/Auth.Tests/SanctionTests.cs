@@ -16,6 +16,7 @@ using Pallasite.Auth.Packets;
 using Pallasite.Auth.Persistence;
 using Pallasite.Auth.Persistence.Entities;
 using Pallasite.Auth.Persistence.Extensions;
+using Pallasite.Auth;
 using Xunit;
 
 namespace Auth.Tests;
@@ -66,8 +67,9 @@ public sealed class SanctionTests : IAsyncLifetime
     {
         var connection = Substitute.For<IAuthConnection>();
         connection.RemoteIpAddress.Returns(IPAddress.Loopback);
+        using var checks = new PasswordChecks(LoginRequestHandlerTests.Hosting());
         var handler = new LoginRequestHandler(_scope.ServiceProvider.GetRequiredService<IAccountRepository>(),
-            NullLogger<LoginRequestHandler>.Instance, _cache, LoginRequestHandlerTests.Hosting(), _sanctions);
+            NullLogger<LoginRequestHandler>.Instance, _cache, LoginRequestHandlerTests.Hosting(), _sanctions, checks);
         await handler.ExecuteAsync(
             new AuthPacketContext<LoginRequest>(new LoginRequest { Username = "admin", Password = password },
                 connection), TestContext.Current.CancellationToken);
