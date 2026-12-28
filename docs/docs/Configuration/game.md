@@ -789,7 +789,7 @@ Starting stats and HP/SP growth per job. The list must have exactly 4 entries, o
 
 Section: `Movements`
 
-The log of item and yang movements (what moved, why, from whom to whom; see `docs/design/item-history.md`). The lines are written in the transaction of the change itself and only ever added, so the tables grow all the time: decide the retention before the first public test.
+The log of item and yang movements (what moved, why, from whom to whom; see `docs/design/item-history.md`). The lines are written in the transaction of the change itself and only ever added, so the tables grow all the time: see [how much they grow and how to keep a copy](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/design/item-history.md#size) before the first public test.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|

@@ -106,15 +106,22 @@ written. Everything else writes one line.
 
 Estimate (not yet built, not measured in production): a player farming for an hour produces about 100 `PickedUp` (one
 per valuable item picked up), 20 from the shop, upgrades, trades and drops, 60 yang totals and 30 consumable totals, that
-is **about 200 to 250 lines per player and hour** (peaks of 600). With 70 bytes per line and 3 to 4 indexes, about
-250 bytes per line in the database: 500 players for 6 hours a day make 3000 player hours, ~750 thousand lines and
-~190 MB a day. That is why the retention is configurable.
+is **about 200 to 250 lines per player and hour** (peaks of 600). The size in the database and what it adds up to are under *Size*, below.
 
 ## Retention and reading
 
-`Movements:RetentionDays` (**0 by default, off**: nothing is deleted). With a value, the `MovementRetentionService` task
-deletes the oldest lines in batches of `Movements:BatchSize` (2000) every hour (`Movements:Interval`), never in a single
-statement, with a pause of `Movements:Pause` (0.1 s) between two. All the options are in `docs/docs/Configuration/game.md`.
+**The policy:** everything is kept unless whoever runs the server says otherwise (`Movements:RetentionDays`, **0 by default**: nothing is
+deleted). A kept line is never changed; with a value, only whole lines older than it are removed, oldest first. The numbers below say why
+the default stays: a small server does not fill its disk within a year.
+
+With a value, the `MovementRetentionService` task deletes the oldest lines in batches of `Movements:BatchSize` (2000) every hour
+(`Movements:Interval`), never in a single statement, with a pause of `Movements:Pause` (0.1 s) between two, off the tick. All the options are
+in `docs/docs/Configuration/game.md`. Where several processes share one database, one sweeps a batch at a time: a second one that reads the
+same oldest lines finds them gone, deletes nothing and waits for its next hour.
+
+No write looks a movement line up, so removing old ones cannot make a repeated write happen twice. The moves of guild money
+(`GuildMoneyMoves`) look alike and are not: a repeated write finds its own move by id and stops there. **They are never deleted.** They are
+few (deposits, withdrawals, the guild's share of a smith's fee).
 
 Indexes for the two questions: by item `(ItemId, Id)`; by player and date `(FromPlayerId, At)` and `(ToPlayerId, At)` on
 items, `(PlayerId, At)` on yang; `OperationId` to join an operation. There is no index on the date: the retention reads
@@ -125,6 +132,90 @@ indexes fewer per line written. The migration is `AddMovementLog` on the three p
 `GetOperationAsync`), read only, for the future management API. The tables of sanctions and of the GM command log of
 another item are separate, in the auth database.
 
+### Size
+
+Bytes a line, with its indexes:
+
+| Database | Item line | Yang line | Used below | How it was found |
+|---|---|---|---|---|
+| SQLite 3.50 | 316 | 185 | 270 | measured, a million lines of each written in time order with the schema of the migration; the average is two item lines for one yang line |
+| PostgreSQL | about 340 | about 220 | 300 | worked out from the column and index widths with pages about 70 % full; not measured |
+| MySQL 9.7 | | | 415 | measured on 22 December 2026, 2 million lines |
+
+Lines a player makes in an hour. **Known** (the tests of each flow): one line for each thing that happens (a pickup is one, a drop and its
+pickup two, a trade one for each item and each side's yang), except yang from monsters and consumables, which are at most one line a minute
+for each player and kind, so at most 60 an hour each. **Guessed** (nothing measures it, and no player has played here yet): how often a
+player picks up, buys, sells and trades. The estimate is **225 lines a player and hour**, 600 at the peak.
+
+| Players | Lines a day | Lines a year | SQLite a year | PostgreSQL a year | MySQL a year | MySQL, 90 days kept |
+|---|---|---|---|---|---|---|
+| 50, 6 hours a day | 68 thousand | 25 million | 7 GB | 7 GB | 10 GB | 3 GB |
+| 1,000, 4 hours a day | 0.9 million | 330 million | 89 GB | 99 GB | 136 GB | 34 GB |
+| 1,000 online all day (the worst case) | 5.4 million | 2,000 million | 530 GB | 590 GB | 820 GB | 200 GB |
+
+The hours a day are guessed too. At the peak rate all the time, multiply by 2.7. The warning at `Movements:WarnRows`
+(50 million lines in one table)
+reaches the small server after about three years and the server of 1,000 players after about three months.
+
+**What to do:** a small server leaves it at 0. With hundreds of players, set **90 days** before the disk asks for it: a theft or a scam is
+reported in days, a copy of items shows in weeks, and it is what the logins of the backoffice are kept for. Staff commands
+(`GmCommandLog:RetentionDays`) are a small table; a year is plenty if they must go at all.
+
+### Keeping a copy first
+
+A line deleted is gone, and only a backup has it. To keep the old lines, copy them to a table of their own before turning the retention on,
+and then once a day. Create the table once and then run the copy, for `ItemMovements` and the same way for `YangMovements`.
+
+SQLite:
+
+```sql
+-- SQLite
+CREATE TABLE ItemMovementsArchive AS SELECT * FROM ItemMovements WHERE 0;
+CREATE UNIQUE INDEX ItemMovementsArchiveId ON ItemMovementsArchive (Id);
+INSERT INTO ItemMovementsArchive
+SELECT * FROM ItemMovements AS line
+WHERE line.Id > (SELECT COALESCE(MAX(Id), 0) FROM ItemMovementsArchive) - 100000
+  AND line.At < datetime('now', '-1 day')
+  AND NOT EXISTS (SELECT 1 FROM ItemMovementsArchive AS kept WHERE kept.Id = line.Id);
+```
+
+MySQL:
+
+```sql
+-- MySQL
+CREATE TABLE ItemMovementsArchive LIKE ItemMovements;
+INSERT INTO ItemMovementsArchive
+SELECT * FROM ItemMovements AS line
+WHERE line.Id > (SELECT COALESCE(MAX(Id), 0) FROM ItemMovementsArchive) - 100000
+  AND line.At < UTC_TIMESTAMP() - INTERVAL 1 DAY
+  AND NOT EXISTS (SELECT 1 FROM ItemMovementsArchive AS kept WHERE kept.Id = line.Id);
+```
+
+PostgreSQL:
+
+```sql
+-- PostgreSQL
+CREATE TABLE "ItemMovementsArchive" (LIKE "ItemMovements" INCLUDING INDEXES);
+INSERT INTO "ItemMovementsArchive"
+SELECT * FROM "ItemMovements" AS line
+WHERE line."Id" > (SELECT COALESCE(MAX("Id"), 0) FROM "ItemMovementsArchive") - 100000
+  AND line."At" < now() - interval '1 day'
+  AND NOT EXISTS (SELECT 1 FROM "ItemMovementsArchive" AS kept WHERE kept."Id" = line."Id");
+```
+
+On MySQL and PostgreSQL a line with a lower `Id` can be committed after lines with higher ones, so the highest `Id` of the archive is not
+where the next copy starts:
+
+- only lines written more than a day ago are copied, when nothing is still committing them;
+- the copy looks again at a margin below the archive's highest `Id`. `100000` is about a day of lines of a server of 50 players: put about
+  one day of your own server there (a million for 1,000 players);
+- `NOT EXISTS` on the archive's unique `Id` skips what is there already, so running it again neither misses nor doubles a line.
+
+`Movements:RetentionDays` has to be well above that one day, or lines are deleted before they are copied.
+
+The first copy of a big table is long: do it in ranges of `Id`, or with the server stopped. The copy can then be exported and moved
+off the database.
+
 ### Turning it on with a year of lines behind
 
 **What goes:** every line older than the days set, from the first run, at the start of the server. It cannot be undone: only a backup has them. The items and the yang do not change, only
@@ -132,23 +223,11 @@ the history of how they moved.
 
 **How fast** (22 Dec 2026, MySQL 9.7.2 in a local container with 256 MB of buffer, 2 million lines, loaded machine, the same statements by hand): a batch of 2000 takes 0.24 to 0.3 s,
 so with the pause about **5000 lines a second**. An insert of the game went from 6 ms on average to 12 ms while it ran, and the slowest from 59 to 320 ms; those writes are not in the
-tick. The batches touch only the oldest lines, which the game never writes. A line takes about **415 bytes** with its indexes, more than the 250 estimated above.
+tick. The batches touch only the oldest lines, which the game never writes. A line takes about **415 bytes** with its indexes.
 
-| Average of a year | Lines in a year | Disk | To leave 90 days | Every day after |
-|---|---|---|---|---|
-| 50 players, 6 hours a day | 27 million | 11 GB | 20 million, about 1 hour | 75 thousand, seconds |
-| 500 players, 6 hours a day | 270 million | 110 GB | 205 million, about 11 hours | 750 thousand, 3 minutes |
+After a year of 1,000 players that is about 250 million lines to leave 90 days, some 14 hours, and then 3 minutes a day.
 
 It can be stopped at any point and goes on at the next run. MySQL uses the space again but does not give it back to the disk without an `OPTIMIZE TABLE`, which needs a stop.
-
-### How long (proposal, waiting for the owner)
-
-| | Proposal | Why |
-|---|---|---|
-| Item and yang movements | **90 days** | A theft or a scam is reported in days, and a copy of items shows in weeks. It is also what the logins and the commands of the backoffice are kept for, so the three tell the same story. 180 days would double the disk for cases that are rare. A case still open near the end is exported before it goes |
-| Staff commands (`GmCommandLog:RetentionDays`) | **365 days** | An abuse of the staff is often found late, the table is tiny, and it is about the staff more than about the players |
-
-The defaults stay at 0 (nothing is deleted) until the owner decides: **"May the server delete, for good, item and yang movements after 90 days and staff commands after a year?"**
 
 ## Performance
 
@@ -165,8 +244,8 @@ by the lines.
 
 ## Drop and pickup in a cycle
 
-A player can drop and pick up the same item `MAX_DROPS_PER_SECOND` (4) times a second: 8 lines a second, about 2 KB/s with
-indexes (250 bytes per line), 7 MB an hour and 170 MB a day per account that does it without stopping. The round trips
+A player can drop and pick up the same item `MAX_DROPS_PER_SECOND` (4) times a second: 8 lines a second, about 3 KB/s with
+indexes (415 bytes per line), 12 MB an hour and 290 MB a day per account that does it without stopping. The round trips
 are not merged: to do it without losing the case of someone else picking the item up, the `Dropped` line would have to
 stay held in memory until it is known who picks it up, and a crash in that interval would leave the item deleted without
 a line, which is what this log exists to avoid (the line is written in the same transaction as the change). Whoever does
