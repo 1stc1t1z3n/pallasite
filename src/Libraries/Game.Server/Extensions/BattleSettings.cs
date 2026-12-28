@@ -1,36 +1,25 @@
-﻿using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Primitives;
+﻿using Microsoft.Extensions.Options;
 
 namespace Pallasite.Game.Extensions;
 
 /// <summary>
-/// The battle options of the last valid configuration, read on every monster hit inside the tick. After a reload
-/// with an invalid value this keeps the value before it and logs a warning (the monitor keeps it too,
-/// <see cref="LastValidOptionsCache{TOptions}"/>). At start an invalid value still fails (ValidateOnStart, and the
-/// first read here).
+/// The battle options of the last valid configuration, read on every monster hit inside the tick: kept in fields of
+/// their own, filled when the monitor tells of a change. A refused reload is logged once, by the monitor's cache
+/// (<see cref="LastValidOptionsCache{TOptions}"/>), which hands on the values before it. At start an invalid value
+/// still fails (ValidateOnStart, and the first read here).
 /// </summary>
 public sealed class BattleSettings : IDisposable
 {
-    private readonly IOptionsFactory<GameOptions> _factory;
-    private readonly ILogger<BattleSettings> _logger;
-    private readonly IDisposable[] _registrations;
+    private readonly IDisposable? _registration;
     private volatile int _mobDamageRate;
     private volatile bool _mobAttackSpeed;
     private volatile int _minAttackIntervalMs;
 
-    public BattleSettings(IOptions<GameOptions> options, IOptionsFactory<GameOptions> factory,
-        IEnumerable<IOptionsChangeTokenSource<GameOptions>> sources, ILogger<BattleSettings> logger)
+    public BattleSettings(IOptionsMonitor<GameOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        _factory = factory;
-        _logger = logger;
-        _mobDamageRate = options.Value.Battle.MobDamageRate;
-        _mobAttackSpeed = options.Value.Battle.MobAttackSpeed;
-        _minAttackIntervalMs = options.Value.Battle.MinAttackIntervalMs;
-        // the configuration's own change tokens, not the monitor's OnChange: the monitor tells its listeners the
-        // values it kept, so a refused reload would go unseen
-        _registrations = [.. sources.Select(x => ChangeToken.OnChange(x.GetChangeToken, Reload))];
+        Keep(options.CurrentValue.Battle);
+        _registration = options.OnChange(x => Keep(x.Battle));
     }
 
     /// <summary>Percent of a monster's hit on a player (<see cref="BattleOptions.MobDamageRate"/>)</summary>
@@ -42,27 +31,12 @@ public sealed class BattleSettings : IDisposable
     /// <summary>The least time between two blows of a monster at attack speed 100 (<see cref="BattleOptions.MinAttackIntervalMs"/>)</summary>
     public int MinAttackIntervalMs => _minAttackIntervalMs;
 
-    private void Reload()
+    private void Keep(BattleOptions battle)
     {
-        try
-        {
-            var battle = _factory.Create(Options.DefaultName).Battle;
-            _mobDamageRate = battle.MobDamageRate;
-            _mobAttackSpeed = battle.MobAttackSpeed;
-            _minAttackIntervalMs = battle.MinAttackIntervalMs;
-        }
-        catch (OptionsValidationException e)
-        {
-            _logger.LogWarning(e, "Configuration reload refused, the mob damage rate stays {Rate}: {Reason}",
-                _mobDamageRate, e.Message);
-        }
+        _mobDamageRate = battle.MobDamageRate;
+        _mobAttackSpeed = battle.MobAttackSpeed;
+        _minAttackIntervalMs = battle.MinAttackIntervalMs;
     }
 
-    public void Dispose()
-    {
-        foreach (var registration in _registrations)
-        {
-            registration.Dispose();
-        }
-    }
+    public void Dispose() => _registration?.Dispose();
 }

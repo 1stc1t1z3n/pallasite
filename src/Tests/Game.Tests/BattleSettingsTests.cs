@@ -21,7 +21,7 @@ public class BattleSettingsTests
     {
         var config = new ReloadableConfiguration();
         config.Change(key, "-1");
-        await using var services = Services(config, new ListLogger<BattleSettings>());
+        await using var services = Services(config);
 
         var start = async () => await services.GetRequiredService<IAsyncStartupValidator>()
             .ValidateAsync(TestContext.Current.CancellationToken);
@@ -35,8 +35,8 @@ public class BattleSettingsTests
     {
         var config = new ReloadableConfiguration();
         config.Change("Game:Battle:MobDamageRate", "150");
-        var logger = new ListLogger<BattleSettings>();
-        using var services = Services(config, logger);
+        var logger = new ListLogger<LastValidOptionsCache<GameOptions>>();
+        using var services = Services(config, s => s.AddSingleton<ILogger<LastValidOptionsCache<GameOptions>>>(logger));
         var settings = services.GetRequiredService<BattleSettings>();
         settings.MobDamageRate.Should().Be(150);
 
@@ -46,9 +46,7 @@ public class BattleSettingsTests
 
         config.Change("Game:Battle:MobDamageRate", "-5");
         settings.MobDamageRate.Should().Be(200, "the refused reload keeps the value before it");
-        logger.Messages.Should().ContainSingle().Which.Should().Contain("stays 200");
-        services.Invoking(x => x.GetRequiredService<IOptionsMonitor<GameOptions>>().CurrentValue).Should()
-            .Throw<OptionsValidationException>("what a monster hit read before");
+        logger.Messages.Should().ContainSingle("a refusal is told once").Which.Should().Contain("Game:Battle:MobDamageRate");
 
         config.Change("Game:Battle:MobDamageRate", "120");
         settings.MobDamageRate.Should().Be(120, "the next valid reload applies again");
@@ -59,14 +57,14 @@ public class BattleSettingsTests
     /// reloads, from the monitor's own callback
     /// </summary>
     [Theory]
-    [InlineData("-5")]
+    [InlineData("-517")]
     [InlineData("not a number")]
     public void InvalidReload_WithTheMonitorResolved_ThrowsNowhere_AndKeepsTheLastValidOptions(string value)
     {
         var config = new ReloadableConfiguration();
         config.Change("Game:Battle:MobDamageRate", "150");
         var logger = new ListLogger<LastValidOptionsCache<GameOptions>>();
-        using var services = Services(config, new ListLogger<BattleSettings>(), s => s.AddSingleton<ILogger<LastValidOptionsCache<GameOptions>>>(logger));
+        using var services = Services(config, s => s.AddSingleton<ILogger<LastValidOptionsCache<GameOptions>>>(logger));
         var monitor = services.GetRequiredService<IOptionsMonitor<GameOptions>>();
         monitor.CurrentValue.Battle.MobDamageRate.Should().Be(150);
         var told = new List<int>();
@@ -75,16 +73,17 @@ public class BattleSettingsTests
         config.Invoking(x => x.Change("Game:Battle:MobDamageRate", value)).Should().NotThrow();
         monitor.CurrentValue.Battle.MobDamageRate.Should().Be(150);
         told.Should().Equal(150);
-        logger.Messages.Should().ContainSingle().Which.Should().Contain("GameOptions");
+        var said = logger.Messages.Should().ContainSingle().Which;
+        said.Should().Contain("GameOptions").And.Contain("Game:Battle:MobDamageRate").And.NotContain(value, "the refused value may be anything somebody typed");
 
         config.Change("Game:Battle:MobDamageRate", "120");
         monitor.CurrentValue.Battle.MobDamageRate.Should().Be(120, "the next valid reload applies");
     }
 
-    private static ServiceProvider Services(ReloadableConfiguration config, ListLogger<BattleSettings> logger, Action<IServiceCollection>? more = null)
+    private static ServiceProvider Services(ReloadableConfiguration config, Action<IServiceCollection>? more = null)
     {
         var services = new ServiceCollection().AddSingleton<IConfiguration>(config.Root).AddLogging()
-            .AddGameOptions().AddSingleton<ILogger<BattleSettings>>(logger);
+            .AddGameOptions();
         more?.Invoke(services);
         return services.BuildServiceProvider();
     }
