@@ -7,6 +7,16 @@ public static class LadderRules
     public static int Outcome(int scoreFirst, int scoreSecond) => scoreFirst.CompareTo(scoreSecond);
 
     /// <summary>
+    /// How a war on a map ends when a side had nobody there for too long: a draw before 5 minutes; after that the side
+    /// with people wins, and with both empty the higher score (<see cref="Outcome"/>)
+    /// </summary>
+    public static int EmptySideOutcome(TimeSpan sinceStart, int thereFirst, int thereSecond, int scoreFirst, int scoreSecond) =>
+        sinceStart < TimeSpan.FromMinutes(5) ? 0
+        : thereFirst > 0 && thereSecond == 0 ? 1
+        : thereSecond > 0 && thereFirst == 0 ? -1
+        : Outcome(scoreFirst, scoreSecond);
+
+    /// <summary>
     /// What the winner gains and the loser loses: 5 % and 7 % of the loser's ladder points, rounded down; the gain is
     /// halved when the same two guilds ended a war between them a short while ago. Neither goes below zero.
     /// </summary>

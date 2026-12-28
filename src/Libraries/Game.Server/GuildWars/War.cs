@@ -37,6 +37,15 @@ internal sealed class War(StoredWar stored)
 
     /// <summary>A war on a map that was waiting or running when this process read it: its copy is gone with the process that had it</summary>
     public bool Orphan { get; init; }
+
+    /// <summary>How a war on a map ends when not by its score: 0 a draw, 1 guild A wins, -1 guild B</summary>
+    public int? Outcome { get; set; }
+
+    /// <summary>When the war ends because a side has nobody on the map, one for each side (null: somebody is there)</summary>
+    public DateTime? NobodyA, NobodyB;
+
+    /// <summary>The last time this process wrote (the map's process) or read (the others) that the war is being run</summary>
+    public DateTime LastLook { get; set; }
     public DateTime LastFlush { get; set; }
 
     public bool Open => Status is GuildWarStatus.Waiting or GuildWarStatus.OnWar;

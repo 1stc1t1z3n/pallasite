@@ -103,6 +103,13 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
         return true;
     }
 
+    private static readonly TimeSpan NoWinByScoreFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>The score that wins a war on a map is there; only the process that has the copy says so</summary>
+    public bool LimitReached(War war) =>
+        war is { Copy: not null, Status: GuildWarStatus.OnWar } && Math.Max(war.ScoreA, war.ScoreB) >= Options.WarArenaKills &&
+        Now >= war.StartsAt + NoWinByScoreFor;
+
     public void PublishRunning() =>
         Running = Wars.Where(w => w.Status == GuildWarStatus.OnWar && !w.Over).Select(w => (w.A, w.B, w.EndsAt.Ticks)).ToArray();
 

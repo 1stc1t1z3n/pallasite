@@ -231,6 +231,7 @@ public class ChatFloodTests
     [InlineData("Game:Guild:WarMapReadySeconds", "-1")]
     [InlineData("Game:Guild:WarMapStopHours", "0")]
     [InlineData("Game:Guild:WarMapMaxCopies", "0")]
+    [InlineData("Game:Guild:WarArenaKills", "0")]
     public async Task InvalidWhisperLimit_TheStartFailsAsync(string key, string value)
     {
         ArgumentNullException.ThrowIfNull(key);

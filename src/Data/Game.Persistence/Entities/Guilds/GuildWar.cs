@@ -45,6 +45,9 @@ public class GuildWar
     public DateTime? StartsAt { get; set; }
     public DateTime? EndsAt { get; set; }
     public DateTime? EndedAt { get; set; }
+
+    /// <summary>A running war on a map of its own: when the process that serves the map last said it runs it (null: not since the start)</summary>
+    public DateTime? HostSeenAt { get; set; }
     public int ScoreA { get; set; }
     public int ScoreB { get; set; }
 

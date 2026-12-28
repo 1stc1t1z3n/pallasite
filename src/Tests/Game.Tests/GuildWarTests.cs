@@ -1234,6 +1234,56 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         core2.Wars.AreEnemies(ana2.Entity, cris2.Entity).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task ALeaderWhoPlaysOnAnotherProcess_CountsAsOnlineAsync()
+    {
+        _online.Remove(_cris); // Cris is not on this process
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        _ana.Chat.Should().Contain(Say(Texts.War.LeaderOffline, "Bravo"));
+
+        // what the process Cris is on keeps in the shared cache while he plays
+        await _shared.SetAsync("friends:online:cris", "1");
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        _ana.States.Should().Contain(s => s.Phase == GuildWarPhase.SendDeclare);
+    }
+
+    [Fact]
+    public async Task ARunningMapWarWhoseMapsProcessIsGone_EndsAsADrawAfterTenMinutesAsync()
+    {
+        _options.Guild.WarArenaMap = "far"; // the substitute world serves no map: this process is not the map's
+        var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
+        var now = _time.GetUtcNow().UtcDateTime;
+        var id = await store.DeclareAsync(_alpha, _bravo, _alpha, 1, now, now.AddMinutes(5), TimeSpan.Zero);
+        await store.AcceptAsync(id, now, now.AddHours(48));
+        await store.StartAsync(id);
+        (await store.TouchHostAsync(id, now)).Should().BeTrue();
+        await _wars.LoadWarsAsync();
+
+        await AdvanceAsync(TimeSpan.FromMinutes(9));
+        (await RowsAsync()).Single().Status.Should().Be(GuildWarStatus.OnWar, "the map's process was heard of 9 minutes ago");
+
+        await AdvanceAsync(TimeSpan.FromMinutes(2));
+        var row = (await RowsAsync()).Single();
+        (row.Status, row.WinnerId).Should().Be((GuildWarStatus.Ended, (uint?)null));
+        var guild = await GuildRowAsync(_alpha);
+        (guild.Draws, guild.LadderPoints).Should().Be((1u, _options.Guild.LadderStart));
+        _ana.Chat.Should().Contain(Say(Texts.War.Draw, "Bravo", 0, 0));
+        _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
+
+        (await store.TouchHostAsync(id, _time.GetUtcNow().UtcDateTime)).Should().BeFalse("a process that comes back late does not run it");
+    }
+
+    [Theory]
+    [InlineData(10, 0, 0, 30, 10, 1)] // both sides empty: the higher score
+    [InlineData(10, 0, 0, 10, 30, -1)]
+    [InlineData(10, 0, 0, 20, 20, 0)]
+    [InlineData(10, 2, 0, 0, 90, 1)] // the side with people, whatever the score
+    [InlineData(10, 0, 1, 90, 0, -1)]
+    [InlineData(4, 2, 0, 30, 0, 0)] // before 5 minutes: a draw
+    [InlineData(4, 0, 0, 30, 10, 0)]
+    public void AnEmptySide_DecidesTheWar(int minutes, int thereA, int thereB, int scoreA, int scoreB, int outcome) =>
+        LadderRules.EmptySideOutcome(TimeSpan.FromMinutes(minutes), thereA, thereB, scoreA, scoreB).Should().Be(outcome);
+
     private async Task StartWarOn2Async(Core2 core2, Bot cris2)
     {
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);

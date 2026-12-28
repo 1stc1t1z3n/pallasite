@@ -168,23 +168,40 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     public void Join(IPlayerEntity asked)
     {
         if (asked is not PlayerEntity player) return;
+        if (player.InDuel)
+        {
+            player.SendText(Texts.Refusal.Duel);
+            return;
+        }
+
         if (_book.OfferedTo(player) is not { Copy: { } copy } war || _world is not World.World world)
         {
             player.SendText(Texts.War.JoinClosed);
             return;
         }
 
-        // the list of a dungeon's entry: a trade, a shop, a dialog... and, since this is no portal, a fight just now as well
+        // the list of a dungeon's entry: a trade, a shop, a dialog...
         if (player.WhyNot(Activity.Dungeon) is { } why)
         {
             if (why.Text is { } text) player.SendText(text);
             return;
         }
 
+        // and, for a war's entry, a fight just now, as for the scroll of return: the way in is no escape
+        if (player.FightSecondsLeft is > 0 and var fight)
+        {
+            player.SendText(Texts.Travel.InAFight, fight);
+            return;
+        }
+
         // the sides' places, in metres of the map (docs/design/guild-war-maps.md)
         var (x, y) = player.Player.GuildId == war.A ? (48, 52) : (183, 206);
         var entry = ((int)copy.Position.X + x * 100, (int)copy.Position.Y + y * 100);
-        if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is null) return;
+        if (world.Enter(player.Player.Id, copy, entry, (player.PositionX, player.PositionY)) is null)
+        {
+            player.SendText(Texts.War.JoinClosed);
+            return;
+        }
         player.EnterCopy(entry.Item1, entry.Item2);
         if (player.WarpTo is null) world.RemovePlace(player.Player.Id); // the warp was refused: he stays
     }
