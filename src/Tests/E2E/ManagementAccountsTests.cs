@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Pallasite.Management;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
@@ -104,7 +105,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
     private sealed class Failing : IManagementModule
     {
         public void Map(ManagementRoutes routes) =>
-            routes.Get("/test/failing", ManagementScope.Site, _ => throw new InvalidOperationException("made to fail"));
+            routes.Get("/test/failing", ManagementScope.Site, _ => throw new InvalidOperationException("gm@secret.test is taken", new TimeoutException("db.secret.test did not answer")));
     }
 
     /// <summary>The management HTTP has no log of its own: a handler that fails must still leave a line in the server's</summary>
@@ -112,13 +113,33 @@ public sealed partial class ManagementAccountsTests : IDisposable
     public async Task AHandlerThatFails_Answers500_AndTheServerLogSaysSoAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = await StartAsync(replace: services => services.AddSingleton<IManagementModule, Failing>());
+        var whole = new Whole();
+        await using var server = await StartAsync(replace: services => services.AddSingleton<IManagementModule, Failing>()
+            .AddSingleton<ILoggerProvider>(whole));
         using var site = Http(Site);
 
         using var response = await site.GetAsync("/management/v1/test/failing", ct);
 
         response.StatusCode.Should().Be(System.Net.HttpStatusCode.InternalServerError);
-        server.Logs.Should().Contain(x => x.Contains("GET /management/v1/test/failing failed", StringComparison.Ordinal) && x.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        whole.Lines.Should().ContainSingle(x => x.Contains("GET /management/v1/test/failing failed", StringComparison.Ordinal))
+            .Which.Should().Contain("System.InvalidOperationException < System.TimeoutException").And.Contain(nameof(Failing));
+        whole.Lines.Should().NotContain(x => x.Contains("secret.test", StringComparison.Ordinal), "a message may hold an email or a host");
+    }
+
+    /// <summary>A log as a file would have it: the line and the exception object written whole</summary>
+    private sealed class Whole : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue($"{formatter(state, exception)} {exception}");
+
+        public void Dispose()
+        {
+        }
     }
 
     private async Task<string> RegisterAsync(HttpClient site, string name, string email, string password, CancellationToken ct, string? language = null) =>

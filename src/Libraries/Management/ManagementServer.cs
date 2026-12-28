@@ -98,7 +98,7 @@ public sealed partial class ManagementServer(
             ManagementJson.Limit(http, limits.MaxBody);
             await next();
         });
-        var routes = new ManagementRoutes(app, services);
+        var routes = new ManagementRoutes(app, services, _time);
         foreach (var module in services.GetServices<IManagementModule>()) module.Map(routes);
 
         await app.StartAsync(cancellationToken);
