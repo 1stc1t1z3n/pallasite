@@ -638,6 +638,35 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         });
     }
 
+    [Fact]
+    public async Task TheNumbersOnTheMap_AreSaidAtEachEntry_AndNotWhenNoneChangedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Count1", "Count2", "CountA", "CountB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var a = war.A; // CountA, founded first
+        var two = $"WarUC {a} 1 {war.B} 1 0";
+
+        // the second to come in made the number change: both are told
+        await HearsAsync(cris, "ObserverCount 0", ct);
+        await HearsAsync(cris, two, ct);
+        await HearsAsync(ana, $"WarUC {a} 1 {war.B} 0 0", ct);
+        await HearsAsync(ana, two, ct);
+
+        // one leaves and comes back: he is told, and nothing changed for the other
+        await cris.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync("Count2", ct);
+        var (back, _) = await Server.EnterGameAsync("Count2", "Count2", ct);
+        await using var ___ = back;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        var more = () => ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("WarUC ", StringComparison.Ordinal), TimeSpan.FromSeconds(2), ct);
+        await Server.OnTheTickAsync(() => wars.Join(Server.Player("Count2")));
+        await Server.FollowWarpAsync("Count2", back, "Count2", ct);
+        await HearsAsync(back, two, ct);
+        await more.Should().ThrowAsync<TimeoutException>();
+    }
+
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>
         bot.WaitForAsync<QuestInfo>(q => q.Title == Texts.War.LetterTitle.Format(Language.Pt), Timeout, ct);
 

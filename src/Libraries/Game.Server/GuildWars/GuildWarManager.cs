@@ -404,6 +404,29 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             if (war.Status != GuildWarStatus.OnWar) continue;
             player.Connection.Send(new GuildWarPoint { Gaining = mine, Other = war.Other(mine), Points = war.ScoreOf(mine) });
             player.Connection.Send(new GuildWarPoint { Gaining = war.Other(mine), Other = mine, Points = war.ScoreOf(war.Other(mine)) });
+            if (player is PlayerEntity { CopyPlace.Map: var map } arrived && ReferenceEquals(map, war.Copy)) CameOntoMap(war, arrived, mine);
+        }
+    }
+
+    // the one who comes in is always told; the others only when a number changed. Watchers: none until they can watch (WM-6), so a
+    // leaving changes no number and says nothing
+    private static void CameOntoMap(War war, PlayerEntity arrived, uint guild)
+    {
+        var changed = (guild == war.A ? war.CameA : war.CameB).Add(arrived.Player.Id);
+        var watchers = WarMapCounts.Watchers(0);
+        var sides = WarMapCounts.Sides(war.A, war.CameA.Count, war.B, war.CameB.Count, 0);
+        Say(arrived);
+        if (!changed) return;
+        foreach (var entity in war.Copy!.Entities)
+        {
+            // one of an earlier visit who is on its way out is no longer him
+            if (entity is PlayerEntity other && other.Player.Id != arrived.Player.Id) Say(other);
+        }
+
+        void Say(PlayerEntity to)
+        {
+            to.SendChatCommand(watchers);
+            to.SendChatCommand(sides);
         }
     }
 

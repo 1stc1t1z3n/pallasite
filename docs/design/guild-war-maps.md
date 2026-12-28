@@ -94,8 +94,8 @@ Two command lines of the chat packet (`TPacketGCChat`, command type), no new pac
 - `ObserverCount <watchers>`
 - `WarUC <guild A> <count A> <guild B> <count B> <watchers>`, A the guild with the lower number.
 
-The count of a side is the different people who took part since the start; the watchers are those there now. Sent to everybody on the map at each
-entry and leaving, the one who comes in included. On entry he also gets the state, both scores and the list, as at login. Nothing of this in a
+The count of a side is the different people who took part since the start; the watchers are those there now. The one who comes in gets both lines;
+the others on the map get them when a number changes, at an entry or a leaving (no leaving changes one before there are watchers, WM-6). On entry he also gets the state, both scores and the list, as at login. Nothing of this in a
 field war.
 
 ## 8. The flag war
