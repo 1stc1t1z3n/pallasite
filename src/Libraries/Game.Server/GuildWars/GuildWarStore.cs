@@ -68,7 +68,8 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         return await db.GuildWars.AsNoTracking()
-            .Where(x => x.GuildAId == a && x.GuildBId == b && x.Status >= GuildWarStatus.Ended)
+            // the wait is the field war's alone: a war on a map of its own makes nobody wait
+            .Where(x => x.GuildAId == a && x.GuildBId == b && x.Type == 0 && x.Status >= GuildWarStatus.Ended)
             .Select(x => x.EndedAt).MaxAsync(token);
     }
 

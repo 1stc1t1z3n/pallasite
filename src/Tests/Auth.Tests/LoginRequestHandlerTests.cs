@@ -11,11 +11,12 @@ using Pallasite.Auth.PacketHandlers;
 using Pallasite.Auth.Persistence;
 using Pallasite.Auth.Packets;
 using Pallasite.Caching.InMemory;
+using Pallasite.Auth;
 using Xunit;
 
 namespace Auth.Tests;
 
-public class LoginRequestHandlerTests
+public sealed class LoginRequestHandlerTests : IDisposable
 {
     private const string USERNAME = "repetido";
     private const string PASSWORD = "Segredo-123";
@@ -32,18 +33,49 @@ public class LoginRequestHandlerTests
     private readonly InMemoryRedisStore _server = new();
     private readonly TextLogger _log = new();
     private readonly LoginRequestHandler _handler;
+    private readonly PasswordChecks _checks = new(4, 0, TimeSpan.FromMinutes(1), 1);
+    private readonly IAccountRepository _accounts = Substitute.For<IAccountRepository>();
 
     public LoginRequestHandlerTests()
     {
         _cache.Shared.Returns(_shared);
         _cache.Server.Returns(_server);
-        var accounts = Substitute.For<IAccountRepository>();
-        accounts.FindByNameAsync(USERNAME).Returns(new AccountData
+        _accounts.FindByNameAsync(USERNAME).Returns(new AccountData
         {
             Id = AccountId, Username = USERNAME, Password = BCrypt.Net.BCrypt.HashPassword(PASSWORD, 4),
             AccountStatus = new AccountStatusData { AllowLogin = true },
         });
-        _handler = new LoginRequestHandler(accounts, _log, _cache, Hosting(_limits), Substitute.For<ISanctionService>());
+        _handler = Handler(_checks);
+    }
+
+    private LoginRequestHandler Handler(PasswordChecks checks) =>
+        new(_accounts, _log, _cache, Hosting(_limits), Substitute.For<ISanctionService>(), checks);
+
+    public void Dispose() => _checks.Dispose();
+
+    /// <summary>A login that finds no place for its password check is answered at once, and is no failed login</summary>
+    [Fact]
+    public async Task WithTheQueueFull_TheLoginGetsFull_AndNothingIsCountedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var go = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
+        using var checks = new PasswordChecks(1, 0, TimeSpan.FromSeconds(1), 1); // one runs, one more may wait
+        var handler = Handler(checks);
+        var running = checks.RunAsync(() =>
+        {
+            started.Set();
+            go.Wait(TimeSpan.FromSeconds(10), ct);
+        });
+        started.Wait(TimeSpan.FromSeconds(10), ct).Should().BeTrue();
+        var waiting = checks.RunAsync(() => { });
+
+        (await LoginAsync(password: WRONG, handler: handler)).Should().Be("FULL");
+        (await _shared.ExistsAsync(AccountFailures)).Should().Be(0);
+
+        go.Set();
+        await Task.WhenAll(running, waiting);
+        (await LoginAsync(handler: handler)).Should().BeNull("there is a place again");
     }
 
     /// <summary>The auth's options, for a handler built by hand</summary>
@@ -130,14 +162,18 @@ public class LoginRequestHandlerTests
     [Fact]
     public async Task WaitingLogins_OfOneAddress_AreCappedAsync()
     {
-        _limits.LoginTakeOverWait = TimeSpan.FromSeconds(1);
+        var ct = TestContext.Current.CancellationToken;
+        _limits.LoginTakeOverWait = TimeSpan.FromSeconds(5);
         await _shared.SetAsync(AccountTokenKey, 1234u); // a session that does not end
         var ip = IPAddress.Parse("192.0.2.200"); // its own: the count of the waits is the process's
 
         var waiting = Enumerable.Range(0, _limits.MaxWaitingLoginsPerIp).Select(_ => LoginAsync(Connection(ip))).ToList();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // every place taken: a login takes its place some time after its password was checked, in no order
+        for (var i = 0; i < 1000 && LoginRequestHandler.WaitingOf(ip) < _limits.MaxWaitingLoginsPerIp; i++) await Task.Delay(10, ct);
+        LoginRequestHandler.WaitingOf(ip).Should().Be(_limits.MaxWaitingLoginsPerIp);
+
         (await LoginAsync(Connection(ip))).Should().Be("ALREADY");
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(900), "it did not wait");
+        waiting.Should().OnlyContain(x => !x.IsCompleted, "it was answered without waiting, while the others still wait");
 
         foreach (var login in waiting) (await login).Should().Be("ALREADY");
         LoginRequestHandler.IsKept(ip).Should().BeFalse();
@@ -329,6 +365,24 @@ public class LoginRequestHandlerTests
         }
     }
 
+    /// <summary>What says a token was given (a late one is then no failed login) goes only with a token that reaches the client</summary>
+    [Fact]
+    public async Task WhenTheAccountIsTakenMeanwhile_NoTokenCountsAsGivenAsync()
+    {
+        var reads = 0;
+        var connection = Connection(Victim);
+        connection.RemoteIpAddress.Returns(call =>
+        {
+            // the second read is the token being made: another login takes the account then
+            if (++reads == 2) _ = _shared.SetAsync(AccountTokenKey, 99u).AsTask(); // in memory: done at once
+            return Victim;
+        });
+
+        (await LoginAsync(connection)).Should().Be("ALREADY");
+
+        (await _server.KeysAsync("token-given:*")).Should().BeEmpty();
+    }
+
     private static IAuthConnection Connection(IPAddress ip)
     {
         var connection = Substitute.For<IAuthConnection>();
@@ -338,11 +392,11 @@ public class LoginRequestHandlerTests
 
     /// <summary>The status of the LoginFailed sent, or null for a LoginSuccess</summary>
     private async Task<string?> LoginAsync(IAuthConnection? connection = null, string username = USERNAME,
-        string password = PASSWORD)
+        string password = PASSWORD, LoginRequestHandler? handler = null)
     {
         connection ??= Connection(IPAddress.Loopback);
         connection.ClearReceivedCalls();
-        await _handler.ExecuteAsync(new AuthPacketContext<LoginRequest>(
+        await (handler ?? _handler).ExecuteAsync(new AuthPacketContext<LoginRequest>(
             new LoginRequest { Username = username, Password = password }, connection),
             TestContext.Current.CancellationToken);
         var sent = connection.ReceivedCalls().SelectMany(c => c.GetArguments()).ToArray();

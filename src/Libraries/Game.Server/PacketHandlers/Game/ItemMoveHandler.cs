@@ -39,11 +39,16 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
             return;
         }
 
-        if (player is PlayerEntity holder && holder.IsKey(item)) return; // a key of a dungeon stays in its cell
+        if (player is PlayerEntity holder && holder.IsKey(item)) // a key of a dungeon stays in its cell
+        {
+            holder.SayWhy(Texts.Dungeons.KeyStays);
+            return;
+        }
 
         if (player is PlayerEntity worn && !worn.CanUnequip(item))
         {
-            return; // the weapon stays on under a weapon costume (F2-05)
+            worn.SayWhy(worn.WhyNotTakeOff(item)); // the weapon stays on under a weapon costume (F2-05)
+            return;
         }
 
         // A stack moved over another of its kind joins it; a part of a stack moved to a free slot splits it (the bag's
@@ -86,6 +91,10 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
             // send item movement to client
             player.SendRemoveItem(ctx.Packet.FromWindow, ctx.Packet.FromPosition);
             player.SendItem(item);
+        }
+        else if (player is PlayerEntity refusedOne)
+        {
+            refusedOne.SayWhy(refusedOne.WhyNotThere(item, ctx.Packet.ToWindow, ctx.Packet.ToPosition));
         }
     }
 }

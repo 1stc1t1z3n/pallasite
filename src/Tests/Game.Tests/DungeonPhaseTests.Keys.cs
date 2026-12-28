@@ -180,6 +180,7 @@ public sealed partial class DungeonPhaseTests
         player.Bag.Mark(moving); // a write of it is in flight: an undo would put it back in its old cell
         Pick(player, copy, Down(copy)[0]);
         (Keys(player).Count, Down(copy).Count).Should().Be((0, 1));
+        (Heard(player, Texts.Refusal.Pending.Format(Language.Pt)) + Heard(player, Texts.Refusal.Pending.Format(Language.En))).Should().Be(1, "he reads why");
 
         player.Bag.Unmark(moving);
         Pick(player, copy, Down(copy)[0]);

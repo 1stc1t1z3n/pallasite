@@ -34,6 +34,9 @@ public static partial class Texts
         public static readonly Text Window = new("refusal.window",
             "Fecha primeiro a outra janela.", "Close the other window first.");
 
+        public static readonly Text TooFar = new("refusal.too-far",
+            "Estás demasiado longe.", "You are too far away.");
+
         public static readonly Text Pending = new("refusal.pending",
             "O pedido anterior ainda não acabou.", "The previous request has not finished yet.");
     }

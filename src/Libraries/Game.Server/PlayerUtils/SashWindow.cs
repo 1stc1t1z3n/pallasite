@@ -47,7 +47,8 @@ internal sealed class SashWindow(IItemManager items, int cap)
 
         if (player.Trade is not null)
         {
-            return; // not while trading
+            player.SayWhy(Texts.Refusal.Trade);
+            return;
         }
 
         if (player.MountVnum != 0)
@@ -58,6 +59,7 @@ internal sealed class SashWindow(IItemManager items, int cap)
 
         if (!Near(player, npc))
         {
+            player.SayWhy(Texts.Refusal.TooFar);
             return;
         }
 
@@ -82,6 +84,7 @@ internal sealed class SashWindow(IItemManager items, int cap)
     {
         if (!CanAct(player))
         {
+            SayWhyNot(player);
             return;
         }
 
@@ -129,7 +132,13 @@ internal sealed class SashWindow(IItemManager items, int cap)
 
     public async Task RefineAsync(PlayerEntity player)
     {
-        if (!CanAct(player) || _materials is not [{ } sash, { } other] ||
+        if (!CanAct(player))
+        {
+            SayWhyNot(player);
+            return;
+        }
+
+        if (_materials is not [{ } sash, { } other] ||
             Refusal(player, 0, sash) is not null || Refusal(player, 1, other) is not null ||
             items.GetItem(sash.ItemId) is not { } proto)
         {
@@ -279,6 +288,13 @@ internal sealed class SashWindow(IItemManager items, int cap)
 
     private bool CanAct(PlayerEntity player) =>
         _npc is { } npc && !player.Dead && player.CurrentQuest is null && Near(player, npc);
+
+    /// <summary>The text when <see cref="CanAct"/> says no; a window that is not open has none</summary>
+    private void SayWhyNot(PlayerEntity player)
+    {
+        if (_npc is not { } npc) return;
+        player.SayWhy(player.Dead ? Texts.Refusal.Dead : !Near(player, npc) ? Texts.Refusal.TooFar : Texts.Refusal.Window);
+    }
 
     private static bool Near(PlayerEntity player, IEntity npc) =>
         npc.Map == player.Map && player.DistanceTo(npc) <= MAX_DISTANCE;

@@ -1,4 +1,3 @@
-using Pallasite.Game.World.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -40,7 +39,7 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
         // sends the command again and again waits
         if (Paced(leader) || !IsLeaderInMemory(leader)) return;
 
-        if (type != 0)
+        if (type != 0 && (type != 1 || !book.Options.WarMapsEnabled || book.Options.WarArenaMap.Length == 0 || world.GetMapByName(book.Options.WarArenaMap) is null))
         {
             leader.SendText(Texts.War.TypeUnavailable);
             return;
@@ -109,7 +108,8 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
                 return;
             }
 
-            if (await CoolMinutesAsync(mine, target.Id) is > 0 and var minutes)
+            // the wait of a pair is the field war's alone
+            if (type == 0 && await CoolMinutesAsync(mine, target.Id) is > 0 and var minutes)
             {
                 leader.SendText(Texts.War.Cooldown, minutes, target.Name);
                 return;
@@ -127,8 +127,7 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
                 return;
             }
 
-            // ponytail: the target's leader must be on this core; a leader on another core reads as offline
-            if (world.GetPlayerByPid(target.OwnerId) is null or PlayerEntity { Invisible: true })
+            if (!book.IsOnline(target.OwnerId))
             {
                 leader.SendText(Texts.War.LeaderOffline, target.Name);
                 return;
@@ -203,15 +202,23 @@ internal sealed class GuildWarDeclarations(ILogger<GuildWarManager> logger, Guil
                 return;
             }
 
-            var starts = book.Now.AddSeconds(book.Options.WarStartSeconds);
-            var ends = starts.AddSeconds(book.Options.WarSeconds);
+            // a war on a map is asked again of the leader who declared: he has to be online as well
+            if (war.Type != 0 && !book.IsOnline(theirs.OwnerId))
+            {
+                leader.SendText(Texts.War.LeaderOffline, theirs.Name);
+                return;
+            }
+
+            var onMap = war.Type != 0;
+            var starts = book.Now.AddSeconds((onMap ? book.Options.WarMapReadySeconds : 0) + book.Options.WarStartSeconds);
+            var ends = onMap ? starts.AddHours(book.Options.WarMapStopHours) : starts.AddSeconds(book.Options.WarSeconds);
             switch (await book.Store.AcceptAsync(war.Id, starts, ends, book.Stop))
             {
                 case AcceptResult.GuildBusy: // the database found another war of one of the guilds (another core accepted it)
                     await DropAsync(war, MessageKind.Cancelled, Texts.War.Cancelled);
                     return;
                 case AcceptResult.Gone:
-                    book.Wars.Remove(war);
+                    book.Remove(war);
                     leader.SendText(Texts.War.Failed);
                     return;
             }

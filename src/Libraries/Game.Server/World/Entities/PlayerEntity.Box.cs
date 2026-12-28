@@ -15,6 +15,9 @@ public partial class PlayerEntity
     /// <summary>What opening a box did</summary>
     internal enum BoxResult { Opened, NoSpace, TooMuchYang, Unavailable }
 
+    /// <summary>The text of <see cref="BoxResult.Unavailable"/>: he is dead, or a reward, his yang or the box itself waits for a write</summary>
+    internal Text WhyNoBox => Dead ? Texts.Refusal.Dead : Texts.Refusal.Pending;
+
     /// <summary>
     /// Opens <paramref name="box"/> (one of its stack) with its <paramref name="group"/>. Refused, with the box untouched, when there is
     /// no room for the result that needs the most room, or the most yang a result gives would take the player to the yang

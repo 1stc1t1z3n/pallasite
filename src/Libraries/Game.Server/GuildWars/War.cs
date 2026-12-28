@@ -31,6 +31,12 @@ internal sealed class War(StoredWar stored)
     public bool Dirty { get; set; }
     public bool Busy { get; set; }
     public int EndMisses { get; set; }
+
+    /// <summary>The copy of the war's map, on the process that serves the map (null for a field war)</summary>
+    public World.Map? Copy { get; set; }
+
+    /// <summary>A war on a map that was waiting or running when this process read it: its copy is gone with the process that had it</summary>
+    public bool Orphan { get; init; }
     public DateTime LastFlush { get; set; }
 
     public bool Open => Status is GuildWarStatus.Waiting or GuildWarStatus.OnWar;
