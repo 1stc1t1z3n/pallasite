@@ -16,7 +16,7 @@ namespace Game.Tests;
 /// <summary>What a definition needs from a realm's data: the same checks stop the start of the server and run in <c>--check-quests</c></summary>
 public sealed class QuestDefinitionChecksTests
 {
-    private sealed class Items(params ItemData[] all) : IItemManager
+    internal sealed class Items(params ItemData[] all) : IItemManager
     {
         public ItemData? GetItem(uint id) => all.FirstOrDefault(i => i.Id == id);
         public bool TryGetItem(uint id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ItemData? itemData) => (itemData = GetItem(id)) is not null;

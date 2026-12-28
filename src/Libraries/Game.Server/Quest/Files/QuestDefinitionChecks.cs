@@ -155,10 +155,11 @@ internal static class QuestDefinitionChecks
                 report.Warn(d.Source, d.PlaceOf($"/takes/{use.Item}"), "hides_use", $"Item {use.Item} has a use of its own in the server, and 'on use {use.Name}' takes its place: whoever uses it gets only what the script does.");
         }
 
-        void Paid(RewardDef reward, string at)
+        void Paid(Scripts.PayAct pay, string at)
         {
+            var reward = pay.Reward;
             if (reward.Yang > limits.MaxYang) Fault($"{at}/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
-            var most = ItemDef.MostForOne(reward.Items);
+            var most = pay.Pick is { } pick ? (int)pick.Most(r => r.Items.Length) : ItemDef.MostForOne(reward.Items);
             if (most > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault($"{at}/items", "over_limit", $"The reward gives {most} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
             if (reward.Experience > limits.MaxExperience) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
             if (reward.PercentOfMissing > limits.MaxExperiencePercent) Fault($"{at}/xp", "over_limit", $"The reward gives {reward.PercentOfMissing} % of the missing experience; Game:Quests:Limits:MaxExperiencePercent is {limits.MaxExperiencePercent}.");
@@ -166,8 +167,8 @@ internal static class QuestDefinitionChecks
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"{at}/items/{i}");
         }
 
-        for (var i = 0; i < d.Script.Pays.Count; i++) Paid(d.Script.Pays[i].Reward, $"/pays/{i}");
-        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
+        for (var i = 0; i < d.Script.Pays.Count; i++) Paid(d.Script.Pays[i], $"/pays/{i}");
+        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}", Pay: p)).ToArray();
         if (d.Script.Repeats && d.Script.BeginsByUse) Begun();
         else if (d.Script.Repeats && items is not null) for (var i = 0; i < d.Script.Pays.Count; i++) Exchanged(d.Script.Pays[i], $"/pays/{i}");
         if (!d.Start.Daily) return;
@@ -192,10 +193,10 @@ internal static class QuestDefinitionChecks
         // the yang of a round with what a shop pays for its items, for the class and path that get the most
         decimal RoundOfYang(string round, long mostYang, string limit)
         {
-            var yang = Players().Max(who => pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => p.Reward.Yang + Prize(p.Reward, who))));
+            var yang = Players().Max(who => pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => Whole(p.Pay, who))));
             if (yang <= mostYang) return yang;
             var alone = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => (long)p.Reward.Yang));
-            var at = pays.MaxBy(p => p.Reward.Yang + Players().Max(who => Prize(p.Reward, who))).At;
+            var at = pays.MaxBy(p => Players().Max(who => Whole(p.Pay, who))).At;
             if (alone > mostYang) Fault($"{at}/yang", "over_limit", $"{round} gives {alone} yang; {limit}");
             else Fault($"{at}/items", PrizeWorthCode, $"{round} gives {Up(yang)} yang, with what a shop pays for its items; {limit} Give less, or an item that no shop buys.");
             return yang;
@@ -229,6 +230,9 @@ internal static class QuestDefinitionChecks
             .Where(who => d.Script.Classes.Length == 0 || d.Script.Classes.Contains(Scripts.ScriptCompiler.ClassNames[who / Scripts.ScriptCompiler.PathNames.Length]));
 
         decimal Prize(RewardDef reward, int who) => reward.Items.Where(i => i.IsFor(Scripts.ScriptCompiler.ClassNames[who / Scripts.ScriptCompiler.PathNames.Length], Scripts.ScriptCompiler.PathNames[who % Scripts.ScriptCompiler.PathNames.Length])).Sum(i => Worth(i.Item, i.Count));
+
+        // the yang of a prize with what a shop pays for its items; of a drawn one, the highest that may come
+        decimal Whole(Scripts.PayAct pay, int who) => pay.Pick?.Most(r => r.Yang + Prize(r, who)) ?? pay.Reward.Yang + Prize(pay.Reward, who);
 
         // what a shop pays, by the full stack: it rounds each sale down, and who does it again sells them together. What this quest drops is bound, so nobody sells it
         decimal Worth(uint item, int count)
