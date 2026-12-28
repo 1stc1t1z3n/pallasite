@@ -457,9 +457,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
-                    if (s.BackAfterSeconds is not null && s.Group != 0 && phase.Until.Vnum != 0 && (loaded as World.World)!.GetGroup(s.Group) is { } back &&
-                        (back.Leader == phase.Until.Vnum || back.Members.Any(m => m.Id == phase.Until.Vnum)))
-                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends by the monster {phase.Until.Vnum}, which the group {s.Group} brings back");
+                    if (s.BackAfterSeconds is not null && s.Group != 0 && (loaded as World.World)!.GetGroup(s.Group) is { } back &&
+                        back.Members.Select(m => m.Id).Append(back.Leader).FirstOrDefault(phase.Until.Names) is var ends and not 0)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends by the monster {ends}, which the group {s.Group} brings back");
+                    if (s.Closes is not null && monsters?.GetMonster(s.Monster) is { } gate &&
+                        ((gate.AiFlag & EAiFlags.NO_MOVE) == 0 || gate.ResurrectionId != 0 || dungeon.RisesByVnum().ContainsKey(s.Monster)))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] closes a way with the monster {s.Monster}: a gate does not move and does not get up again");
                     if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
                     if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))

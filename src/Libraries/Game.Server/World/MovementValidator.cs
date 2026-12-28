@@ -5,6 +5,9 @@ internal interface IMovementTerrain
 {
     /// <summary>True if a character may stand at the position: inside the map and not BLOCK or OBJECT</summary>
     bool IsWalkable(int x, int y);
+
+    /// <summary>True if a player's step between the two points goes through a way that is closed now</summary>
+    bool Closed(int fromX, int fromY, int toX, int toY) => false;
 }
 
 internal enum MovementVerdict
@@ -35,7 +38,10 @@ internal enum MovementViolation
     TooFast,
 
     /// <summary>Into a BLOCK/OBJECT cell, through a wall, or out of the map</summary>
-    Blocked
+    Blocked,
+
+    /// <summary>Through a gate that is shut: put back, and no point of abuse, for a client that shows the way open is honest</summary>
+    Gate
 }
 
 /// <summary>
@@ -201,6 +207,10 @@ internal sealed class MovementValidator
         {
             violation = MovementViolation.Blocked;
         }
+        else if (terrain is not null && terrain.Closed(AnchorX, AnchorY, x, y))
+        {
+            violation = MovementViolation.Gate;
+        }
 
         if (violation == MovementViolation.None)
         {
@@ -218,7 +228,7 @@ internal sealed class MovementValidator
         }
 
         _correctedAtMs = nowMs;
-        return AddScore(nowMs, 1) ? MovementVerdict.Disconnect : MovementVerdict.Corrected;
+        return violation != MovementViolation.Gate && AddScore(nowMs, 1) ? MovementVerdict.Disconnect : MovementVerdict.Corrected;
     }
 
     /// <summary>

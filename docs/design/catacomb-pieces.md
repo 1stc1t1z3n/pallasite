@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1, M3, M4 and M5 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1 to M5 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -62,7 +62,8 @@ A field of the dungeon. A monster of a left vnum that a player kills gets up in 
 A gate is a monster that neither moves nor strikes (its own table says so). `closes` is a line on the ground: **while that monster lives, the server refuses a step that crosses it**, as it
 refuses a step into blocked ground. The ground of the map is open there, so the server holds the gate itself and does not trust the client.
 
-- Players only. Every way of moving asks: walking, a dash of a skill, a position sync, a door of M6.
+- Players only. Every way of moving asks: walking, a dash of a skill, a position sync, a door of M6. Who is put back at a gate is not counted as abusing the movement (our choice).
+- A gate is one monster on its line; it does not get up again (no resurrection number, not in `rises`).
 - `killed` also takes a list: the phase ends when every monster of those vnums that the phase put is dead. So a file names the seals that wake the tortoise, and the other gates are only in the way.
 - The start refuses `closes` on a line with `backAfterSeconds`, or of a monster that moves.
 - Nearly there: blocked ground of the map (fixed, cannot open).

@@ -928,4 +928,86 @@ public sealed class DungeonBossTests
         var now = (int)(clock.GetUtcNow().ToUnixTimeSeconds() / 60);
         (await server.ReadAsync(() => ((PlayerEntity)server.Player("Fecha1")).QuestOf("dungeon").State.GetFlag("in.boss_cave"))).Should().BeInRange(now - 1, now);
     }
+
+    private static string Gated(uint gate) => $$"""
+        {
+          "id": "boss_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [
+            { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": {{gate}}, "x": 806, "y": 800, "closes": [ { "x": 802, "y": 790 }, { "x": 802, "y": 810 } ] },
+                { "monster": 101, "x": 815, "y": 800 }, { "monster": {{Risen}}, "x": 815, "y": 802 } ], "until": { "killed": [101, {{Risen}}] } },
+            { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 815, "y": 800 } ], "until": { "killed": "all" } }
+          ]
+        }
+        """;
+
+    private static TestServer GatedServer(uint gate) => new()
+    {
+        Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = Gated(gate) },
+        Copies = [TestServer.GateMonster, Risen],
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+    };
+
+    /// <summary>M2: a walk and a push stop at the gate while its monster lives; then the way is free. A list: two of its two vnums end the phase, one does not</summary>
+    [Fact]
+    public async Task AGate_HoldsTheWayWhileItsMonsterLivesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = GatedServer(TestServer.GateMonster);
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("porta1", "Porta1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Porta1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("porta1", a, "Porta1", ct);
+        var player = (PlayerEntity)server.Player("Porta1");
+        var (copy, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 3 }), "the floor", ct);
+        var (x, y) = await server.ReadAsync(() => (player.PositionX, player.PositionY));
+        var gate = (int)copy.Position.X + 80_200;
+        x.Should().BeLessThan(gate);
+
+        await a.MoveToAsync(gate + 100, y, ct);
+        await a.WaitForAsync<RemoveCharacter>(r => r.Vid == player.Vid, Timeout, ct); // put back
+        (await server.ReadAsync(() => player.PositionX)).Should().Be(x);
+
+        await server.OnTheTickAsync(() => player.Push(player.PositionX - 100, player.PositionY, 600));
+        (await server.ReadAsync(() => player.PositionX)).Should().BeGreaterThan(x).And.BeLessThanOrEqualTo(gate);
+
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == TestServer.GateMonster).Damage(player, EDamageType.NORMAL, 1_000_000));
+        await a.MoveToAsync(gate + 100, y, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.PositionX > gate), "across", ct);
+
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == 101).Damage(player, EDamageType.NORMAL, 1_000_000));
+        await server.OnTheTickAsync(() => { });
+        (await server.ReadAsync(() => (run.Phase, run.Now))).Should().Be((0, DungeonRun.Stage.Fighting));
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == Risen).Damage(player, EDamageType.NORMAL, 1_000_000));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Phase == 1), "the next floor", ct);
+    }
+
+    [Fact]
+    public async Task AGateThatMoves_StopsTheStartAsync()
+    {
+        var server = GatedServer(101);
+        try
+        {
+            var start = async () => await server.InitializeAsync();
+
+            (await start.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("a gate does not move");
+        }
+        finally
+        {
+            try
+            {
+                await server.DisposeAsync();
+            }
+            catch (FatalLoadException)
+            {
+                // the host that did not start says so again as it stops
+            }
+        }
+    }
 }

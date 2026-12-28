@@ -427,11 +427,22 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     {
         PhaseEnd.EndKind.All => _first.Count == 0,
         PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
+        PhaseEnd.EndKind.Vnums => NoneAlive(until),
         PhaseEnd.EndKind.Kills => _kills >= _target,
         PhaseEnd.EndKind.True => _true is { } real && !_alive.Contains(real.Monster),
         PhaseEnd.EndKind.Used => _used,
         _ => false,
     };
+
+    private bool NoneAlive(PhaseEnd until)
+    {
+        foreach (var vnum in until.Killed!.Value.EnumerateArray())
+        {
+            if (_byVnum.ContainsKey(vnum.GetUInt32())) return false;
+        }
+
+        return true;
+    }
 
     private void Finish(TickContext ctx)
     {
@@ -548,6 +559,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         _alive.Clear();
         _byVnum.Clear();
         _places.Clear();
+        _gates.Clear();
         _true = null;
         _going.Clear();
         _falseFell = false;
@@ -666,6 +678,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             {
                 if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
                 Track(monster);
+                PutGate(monster, s);
                 if (first)
                 {
                     _first.Add(monster);

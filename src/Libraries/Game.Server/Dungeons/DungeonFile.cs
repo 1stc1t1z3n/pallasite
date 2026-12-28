@@ -166,7 +166,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             return $"1 to {MaxRises} monsters, each the vnum of who falls and of who gets up";
         if (rises.Values.Any(rises.ContainsKey)) return "who gets up does not get up again: a vnum is not on both sides";
         // the end of a phase, the help of a boss and the keys count by vnum: the one that gets up is another
-        return PhaseList.Any(p => p is not null && ((p.Until is { } until && rises.ContainsKey(until.Vnum)) ||
+        return PhaseList.Any(p => p is not null && ((p.Until is { } until && rises.Keys.Any(until.Names)) ||
                                                     (p.BossAids ?? []).Any(a => a is not null && rises.ContainsKey(a.Monster)) ||
                                                     (p.Keys ?? []).Any(k => k?.From?.Any(rises.ContainsKey) == true)))
             ? "a phase cannot end by the death of, lean on as a boss aid, or take a key from a monster that gets up"

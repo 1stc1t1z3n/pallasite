@@ -52,7 +52,8 @@ public abstract partial class Entity
             var reach = Math.Min(i * MovementValidator.PathSampleDistance, units);
             var nextX = PositionX + (int)Math.Round(dx / length * reach);
             var nextY = PositionY + (int)Math.Round(dy / length * reach);
-            if (!terrain.IsWalkable(nextX, nextY) || map.IsAttr(new Coordinates((uint)nextX, (uint)nextY), EMapAttributes.NON_PVP))
+            if (!terrain.IsWalkable(nextX, nextY) || map.IsAttr(new Coordinates((uint)nextX, (uint)nextY), EMapAttributes.NON_PVP) ||
+                (this is PlayerEntity && terrain.Closed(x, y, nextX, nextY)))
             {
                 break;
             }
