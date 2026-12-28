@@ -328,4 +328,6 @@ What the window sends, when, and what each answer means to a player. Packets and
 | 131 | Nobody answered your request. |
 | 132 | You withdrew your request. |
 
+The server does not send 120, 122 and 132 today; the numbers stay taken.
+
 **9. What the window must not do.** Send a number, kind, target or page it was not given; send the same request twice in a burst (a double click is one act: disable the button); ask more than the rates above; keep asking after code 100; show a name that the server did not send (hidden names come as empty). It never learns who is offline or hidden: both are the same "offline" number.

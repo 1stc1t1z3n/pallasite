@@ -298,6 +298,13 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await RegisterAsync(site, "semarroba", "sem-arroba", Old, ct)).Should().Be("refused");
 
         var id = await AccountIdAsync(server, "novato");
+        using (var scope = server.Services.CreateScope())
+        {
+            var hash = (await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking().SingleAsync(a => a.Id == id, ct)).Password;
+            hash.Should().StartWith($"$2a${PasswordHasher.Cost}$");
+            PasswordHasher.NobodysHash[..7].Should().Be(hash[..7], "an unknown name and an account of the site take the same work");
+        }
+
         (await LoginAsync(server, "novato", Old, ct)).Should().Be("BLOCK"); // identifies itself, does not enter
         var mail = await MailAsync("novato@exemplo.pt", 1, ct);
         mail.Should().Contain("c\u00f3digo de confirma\u00e7\u00e3o"); // PT-PT, as asked

@@ -4602,7 +4602,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         if (!CanUnequip(item))
         {
-            return; // the weapon stays on under a weapon costume (F2-05)
+            SayWhy(WhyNotTakeOff(item)); // the weapon stays on under a weapon costume (F2-05)
+            return;
         }
 
         // the flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag. The one way
@@ -5105,46 +5106,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             return false;
         }
 
-        // Check anti flags
-        var antiFlags = (EAntiFlags)proto.AntiFlags;
-        if ((antiFlags & AntiFlagClass) == AntiFlagClass)
-        {
-            return false;
-        }
+        if (WhyNotWear(proto) is not null) return false;
 
-        if ((antiFlags & AntiFlagGender) == AntiFlagGender)
-        {
-            return false;
-        }
-
-        // the proto's limits, as the original checks before wearing: level and the four stats
-        foreach (var limit in proto.Limits)
-        {
-            var have = (ELimitType)limit.Type switch
-            {
-                ELimitType.LEVEL => Player.Level,
-                ELimitType.STR => BodyStat(Player.St, GetBonus(EApplyType.STR), 0, withHorse: false), // what he wears and eats counts, the horse's stats do not wear a piece
-                ELimitType.DEX => BodyStat(Player.Dx, GetBonus(EApplyType.DEX), 0, withHorse: false),
-                ELimitType.INT => BodyStat(Player.Iq, GetBonus(EApplyType.INT), 0, withHorse: false),
-                ELimitType.CON => BodyStat(Player.Ht, GetBonus(EApplyType.CON), 0, withHorse: false),
-                _ => long.MaxValue,
-            };
-            if (have < limit.Value)
-            {
-                return false;
-            }
-        }
-
-        // the weapon costume: only over a worn weapon of its type (VALUE3 = the weapon's subtype), and
-        // while it is worn no other weapon, rod or pick goes on (arrows do), so the look is never of another weapon
-        var equipment = Inventory.EquipmentWindow;
+        // the weapon costume: only over a worn weapon of its type (VALUE3 = the weapon's subtype)
         if (proto.IsType(EItemType.COSTUME) && proto.IsSubtype(EItemSubtype.COSTUME_WEAPON))
         {
-            return equipment.Weapon is { } weapon && _itemManager.GetItem(weapon.ItemId) is { } weaponProto &&
+            return Inventory.EquipmentWindow.Weapon is { } weapon && _itemManager.GetItem(weapon.ItemId) is { } weaponProto &&
                    weaponProto.IsType(EItemType.WEAPON) && weaponProto.Subtype == proto.Values.ElementAtOrDefault(3);
         }
 
-        return equipment.CostumeWeapon is null || !LooksLikeTheWeapon(proto);
+        return true;
     }
 
     /// <summary>

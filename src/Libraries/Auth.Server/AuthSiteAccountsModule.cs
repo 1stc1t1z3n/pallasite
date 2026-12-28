@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -64,7 +65,7 @@ public sealed record OwnPersonalDataReply(string Result, OwnPersonalData Data);
 /// </summary>
 public sealed partial class AuthSiteAccountsModule(IConfiguration configuration, TimeProvider? time = null) : IManagementModule
 {
-    public const int BcryptCost = 12, DeletionDays = 30, UnconfirmedHours = 24, RegistrationsPerHourPerAddress = 5;
+    public const int DeletionDays = 30, UnconfirmedHours = 24, RegistrationsPerHourPerAddress = 5;
     public const int PerAccountPerHour = 10, PerCredentialPerHour = 300, MaxCodeAttempts = 5;
     internal static readonly TimeSpan ConfirmLife = TimeSpan.FromHours(24), ResetLife = TimeSpan.FromMinutes(30);
     internal const int ResetMailsPerAccountPerHour = 3, MaxWaitingResets = 1000;
@@ -121,17 +122,12 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     }
 
     /// <summary>The hash of a password, or null when too many are being made already (the same few cores as the checks)</summary>
-    private static async Task<string?> HashAsync(string password, CancellationToken token)
+    private static async Task<string?> HashAsync(ManagementCall call, string password, IPAddress? address = null)
     {
-        if (!await AuthManagementModule.Hashing.WaitAsync(AuthManagementModule.HashWait, token)) return null;
-        try
-        {
-            return BCrypt.Net.BCrypt.HashPassword(password, BcryptCost);
-        }
-        finally
-        {
-            AuthManagementModule.Hashing.Release();
-        }
+        var hash = "";
+        var turn = await call.Services.GetRequiredService<PasswordChecks>().RunAsync(() => hash = BCrypt.Net.BCrypt.HashPassword(password, PasswordHasher.Cost),
+            address is null ? null : LoginFailures.IpKey(address), () => call.Token.IsCancellationRequested, site: true);
+        return turn == PasswordTurn.Done ? hash : null;
     }
 
     // ---- the codes: hashed, short, once, a few tries ----
@@ -174,7 +170,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (await CountWindow.CountAsync(shared, "register:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1), _time.GetUtcNow()) > RegistrationsPerHourPerAddress ||
             await CountWindow.CountAsync(shared, "site-cap:register:all", TimeSpan.FromHours(1), _time.GetUtcNow()) > 200) return Reply("too-many-attempts");
         // the hash before the rest, always: the time says nothing about the name or the email being taken
-        if (await HashAsync(PasswordOk(body.Password) ? body.Password : "refused-password", call.Token) is not { } hash)
+        if (await HashAsync(call, PasswordOk(body.Password) ? body.Password : "refused-password", address) is not { } hash)
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         if (!UserNameRule.IsMatch(body.UserName ?? "") || !EmailOk(body.Email) || !PasswordOk(body.Password)) return Reply("refused");
 
@@ -334,7 +330,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     /// <summary>The same steps after the proof, whatever the proof was: new hash, event, the unused login token and any open session go, the owner is told</summary>
     private async Task<IResult> SetPasswordAsync(ManagementCall call, AuthDbContext db, Account account, string newPassword, string? language, string kind)
     {
-        if (await HashAsync(newPassword, call.Token) is not { } hash) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        if (await HashAsync(call, newPassword) is not { } hash) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         var now = _time.GetUtcNow().UtcDateTime;
         await db.Accounts.Where(a => a.Id == account.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Password, hash).SetProperty(a => a.UpdatedAt, now), call.Token);
         Event(db, account.Id, kind);

@@ -18,6 +18,7 @@ using Pallasite.Auth.Persistence.Extensions;
 using Pallasite.Caching;
 using Pallasite.Caching.InMemory;
 using Pallasite.Tests;
+using Pallasite.Auth;
 using Xunit;
 
 namespace Auth.Tests;
@@ -88,9 +89,11 @@ public class SeedAccountTests(TestDatabases databases)
         var cache = Substitute.For<ICacheManager>();
         cache.Shared.Returns(new InMemoryRedisStore()); // the account key is taken in one step
         cache.Server.Returns(new InMemoryRedisStore());
+        using var checks = new PasswordChecks(LoginRequestHandlerTests.Hosting());
         var handler = new LoginRequestHandler(services.GetRequiredService<IAccountRepository>(),
             NullLogger<LoginRequestHandler>.Instance, cache,
-            LoginRequestHandlerTests.Hosting(), Substitute.For<ISanctionService>());
+            LoginRequestHandlerTests.Hosting(), Substitute.For<ISanctionService>(),
+            checks);
 
         await handler.ExecuteAsync(
             new AuthPacketContext<LoginRequest>(new LoginRequest { Username = "admin", Password = "admin" },

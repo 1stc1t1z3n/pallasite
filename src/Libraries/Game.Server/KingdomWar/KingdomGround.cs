@@ -154,7 +154,13 @@ internal sealed class KingdomGround(EEmpire kingdom, Map copy, AccessGround file
 
     public void PickKey(PlayerEntity player, GroundItem down)
     {
-        if (!Holds(player) || down.Map != Copy || player.Bag.AnyBusy) return;
+        if (!Holds(player) || down.Map != Copy) return;
+        if (player.Bag.AnyBusy)
+        {
+            player.SayWhy(Texts.Refusal.Pending);
+            return;
+        }
+
         var taken = _holds.GetValueOrDefault(player.Player.Id)?.TakenAt;
         if (Resting(taken) || Resting(_restsSince))
         {
