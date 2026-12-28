@@ -543,6 +543,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
             InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES);
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
+        ((Inventory)Inventory).Written = LookAtQuickBar;
         Player = player;
         RefreshPvpMode();
         HorseRules.AtLogin(Player, _horse); // a horse left outside by a crash is at home, counted to the last save
@@ -3196,13 +3197,34 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return (uint)Math.Clamp(attack + bonus, 0, uint.MaxValue);
     }
 
+    /// <summary>What a write left for the next tick: the tick reads this one field, and reaches for nothing when it is empty</summary>
+    [Flags]
+    private enum Due : byte
+    {
+        Nothing = 0,
+        QuestSteps = 1,
+        QuickBar = 2,
+    }
+
+    private Due _due;
+
+    /// <summary>A cell of the bag or a worn place was written, or the bar changed: its shortcuts are looked at in the next tick</summary>
+    internal void LookAtQuickBar() => _due |= Due.QuickBar;
+
+    private void DoWhatIsDue()
+    {
+        if (QuestStepsDirty) FlushQuestSteps();
+        if ((_due & Due.QuickBar) == 0) return;
+        _due &= ~Due.QuickBar; // first: the look itself may take a shortcut off, which asks for another one
+        (QuickSlotBar as QuickSlotBar)?.Reconcile();
+    }
+
     public override void Update(TickContext ctx)
     {
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
-        if (QuestStepsDirty) FlushQuestSteps();
-        (QuickSlotBar as QuickSlotBar)?.Reconcile();
+        if (_due != Due.Nothing) DoWhatIsDue();
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);

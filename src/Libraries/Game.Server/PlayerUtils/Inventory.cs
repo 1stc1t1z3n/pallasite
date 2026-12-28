@@ -68,7 +68,7 @@ public class Inventory : IInventory
                 _grid.Set(x, y + i, null);
             }
 
-            _bag._writes++;
+            _bag.Written?.Invoke();
             return true;
         }
 
@@ -105,7 +105,7 @@ public class Inventory : IInventory
                 _grid.Set(x, y + i, item);
             }
 
-            _bag._writes++;
+            _bag.Written?.Invoke();
             return true;
         }
 
@@ -194,8 +194,6 @@ public class Inventory : IInventory
     }
 
     private readonly Page[] _pages;
-    private readonly Equipment _equipment;
-    private int _writes;
     private readonly IItemManager _itemManager;
     private ushort _width;
     private ushort _height;
@@ -223,8 +221,7 @@ public class Inventory : IInventory
         }
 
         // Initialize equipment
-        _equipment = new Equipment(Owner, Size);
-        EquipmentWindow = _equipment;
+        EquipmentWindow = new Equipment(Owner, Size) { Written = () => Written?.Invoke() };
     }
 
     public async Task LoadAsync()
@@ -449,17 +446,17 @@ public class Inventory : IInventory
         set
         {
             _sealed = value;
-            _writes++;
+            Written?.Invoke();
         }
     }
 
     private bool _sealed;
 
     /// <summary>
-    /// Rises at every write of a cell, of the bag or worn, and when a seal or a busy item ends or begins: whoever looks at
-    /// the bag each tick looks again only when this is another number
+    /// Told at every write of a cell, of the bag or worn, and when a seal or a busy item ends: what follows the bag is
+    /// looked at again only then, so a quiet tick does not reach for it
     /// </summary>
-    internal int Changes => _writes + _equipment.Writes;
+    internal Action? Written { get; set; }
 
     /// <summary>In memory only: the items leave their cells and the list (the first half of moving them, see <see cref="Attach"/>)</summary>
     internal bool Detach(IEnumerable<ItemInstance> items)
@@ -600,7 +597,7 @@ public class Inventory : IInventory
         else
         {
             _busy.Remove(item);
-            _writes++;
+            Written?.Invoke();
         }
     }
 

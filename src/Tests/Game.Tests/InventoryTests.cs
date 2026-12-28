@@ -9,9 +9,9 @@ namespace Game.Tests;
 
 public class InventoryTests
 {
-    /// <summary>The quick bar looks at the bag only when this number is another: no way of writing a cell may leave it</summary>
+    /// <summary>The quick bar looks at the bag only when the bag says so: no way of writing a cell may be silent</summary>
     [Fact]
-    public async Task Changes_RisesAtEveryWayACellIsWrittenAsync()
+    public async Task Written_IsToldAtEveryWayACellIsWrittenAsync()
     {
         var itemManager = Substitute.For<IItemManager>();
         itemManager.GetItem(Arg.Any<uint>()).Returns(new ItemData { WearFlags = (uint)EWearFlags.BODY, Size = 1 });
@@ -19,45 +19,46 @@ public class InventoryTests
             WindowType.INVENTORY, 5, 2, 1);
         var item = new ItemInstance { ItemId = 1 };
         var worn = new ItemInstance { ItemId = 1, Position = (uint)(inv.Size + (int)EquipmentSlot.BODY) };
-        var seen = inv.Changes;
+        var told = false;
+        inv.Written = () => told = true;
 
-        void Rose(string way)
+        void Told(string way)
         {
-            inv.Changes.Should().NotBe(seen, way);
-            seen = inv.Changes;
+            told.Should().BeTrue(way);
+            told = false;
         }
 
         await inv.PlaceItemAsync(new ItemInstance { ItemId = 1 });
-        Rose("placed on a free cell");
+        Told("placed on a free cell");
         await inv.PlaceItemAsync(item, 3);
-        Rose("placed on a given cell");
+        Told("placed on a given cell");
         inv.MoveItem(item, 3, 4);
         item.Position = 4;
-        Rose("moved");
+        Told("moved");
         inv.RemoveItem(item);
-        Rose("removed");
+        Told("removed");
         inv.TryPlaceFirstFree(item);
-        Rose("first free cell");
+        Told("first free cell");
         inv.Detach([item]);
-        Rose("detached");
+        Told("detached");
         inv.Attach([item]);
-        Rose("attached");
+        Told("attached");
         inv.RemoveItem(item);
-        Rose("removed again");
+        Told("removed again");
         inv.PutBack(item);
-        Rose("put back");
+        Told("put back");
         inv.SetEquipment(worn, (ushort)worn.Position);
-        Rose("worn");
+        Told("worn");
         inv.RemoveEquipment(worn);
-        Rose("taken off");
+        Told("taken off");
         inv.EquipmentWindow.SetItem(worn);
-        Rose("written to the worn places directly");
+        Told("written to the worn places directly");
         inv.Mark(item);
         inv.Unmark(item);
-        Rose("no longer busy");
+        Told("no longer busy");
         inv.Sealed = true;
         inv.Sealed = false;
-        Rose("no longer sealed");
+        Told("no longer sealed");
     }
 
     [Fact]

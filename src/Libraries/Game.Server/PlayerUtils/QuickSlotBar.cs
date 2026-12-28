@@ -23,7 +23,6 @@ public class QuickSlotBar : IQuickSlotBar
     private readonly QuickSlotData?[] _slots = new QuickSlotData?[Places];
     // the item each shortcut to the bag was last seen on: how a change of cell is told from a new item in the cell
     private readonly ItemInstance?[] _seen = new ItemInstance?[Places];
-    private int _looked = -1; // Inventory.Changes at the last look; -1 after a change of the bar itself
 
     /// <summary>
     /// The classic bar: four pages the player turns (Shift+1 to Shift+4) of eight places (1 to 4 and F1 to F4). A place is
@@ -55,6 +54,8 @@ public class QuickSlotBar : IQuickSlotBar
                 : null;
         }
     }
+
+    private void LookAgain() => (Player as PlayerEntity)?.LookAtQuickBar();
 
     /// <summary>Queues the bar and completes when it is committed; throws if the database refused it</summary>
     public Task PersistAsync()
@@ -101,7 +102,7 @@ public class QuickSlotBar : IQuickSlotBar
                 if (i != position && _slots[i] is { } other && other.Type == slot.Type && other.Position == slot.Position) Remove(i);
             }
 
-            _looked = -1;
+            LookAgain();
             _slots[position] = slot;
             _seen[position] = slot.Type == ItemType ? Player.Inventory.GetItem((ushort)slot.Position) : null;
         }
@@ -120,7 +121,7 @@ public class QuickSlotBar : IQuickSlotBar
 
         var slot1 = _slots[position1];
         var slot2 = _slots[position2];
-        _looked = -1;
+        LookAgain();
         _slots[position1] = slot2;
         _slots[position2] = slot1;
         (_seen[position1], _seen[position2]) = (_seen[position2], _seen[position1]);
@@ -157,7 +158,7 @@ public class QuickSlotBar : IQuickSlotBar
     internal void Follow(Func<ushort, ushort> cellOf)
     {
         ArgumentNullException.ThrowIfNull(cellOf);
-        _looked = -1;
+        LookAgain();
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i] is not { Type: ItemType } slot) continue;
@@ -177,8 +178,7 @@ public class QuickSlotBar : IQuickSlotBar
     /// </summary>
     internal void Reconcile()
     {
-        if (Player.Inventory is not Inventory bag || bag.Changes == _looked || bag.Sealed || bag.AnyBusy) return;
-        _looked = bag.Changes;
+        if (Player.Inventory is not Inventory bag || bag.Sealed || bag.AnyBusy) return;
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i] is not { Type: ItemType } slot) continue;
@@ -221,7 +221,7 @@ public class QuickSlotBar : IQuickSlotBar
     {
         if (position < Places)
         {
-            _looked = -1;
+            LookAgain();
             _slots[position] = null;
             _seen[position] = null;
         }

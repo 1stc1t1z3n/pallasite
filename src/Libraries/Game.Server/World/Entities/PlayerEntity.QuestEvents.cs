@@ -106,7 +106,11 @@ public partial class PlayerEntity
     internal bool QuestStepsAnswered { get; set; }
 
     /// <summary>Some quest changed what it asks for in this tick: the tick sends what changed, once</summary>
-    internal bool QuestStepsDirty { get; set; }
+    internal bool QuestStepsDirty
+    {
+        get => (_due & Due.QuestSteps) != 0;
+        set => _due = value ? _due | Due.QuestSteps : _due & ~Due.QuestSteps;
+    }
 
     /// <summary>How many times a state or a flag of any of his quests changed: the quest arrows work out their person again only when it moves</summary>
     internal int QuestChanges { get; set; }
