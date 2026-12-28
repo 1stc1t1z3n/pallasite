@@ -110,8 +110,11 @@ public class KingdomLanguageTests
     [InlineData(101, 100)]
     [InlineData(int.MaxValue, 100)]
     [InlineData(-5, 0)]
-    public void ALanguageBooksChance_IsAPercent(int value, int chance) =>
+    public void ABooksChance_IsAPercent(int value, int chance)
+    {
         ItemUseHandler.BookChance(ESkill.LANGUAGE_JINNO, new ItemData { Values = [128, value, 0, 0, 0, 0] }).Should().Be(chance);
+        ItemUseHandler.BookChance(ESkill.COMBO, new ItemData { Values = [value, 0, 0, 0, 0, 0] }).Should().Be(chance);
+    }
 
     [Fact] // a chat line is one byte a char, so a letter outside the basic plane reaches no client: the rule needs no case for one
     public void ALetterOutsideTheBasicPlane_NeverReachesAClient()

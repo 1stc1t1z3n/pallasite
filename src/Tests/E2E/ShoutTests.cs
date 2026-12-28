@@ -74,6 +74,15 @@ public sealed class ShoutTests
             (line.Vid, line.Empire).Should().Be((0u, server.Player(name).Empire), "no vid, and the reader's kingdom");
         }
 
+        // a staff member who watches reads it too, and stays unseen
+        await one.OnTheTickAsync(() => ((PlayerEntity)one.Player("Grito4")).ToggleWatching().Should().NotBeNull());
+        await one.Services.GetRequiredService<ICacheManager>().Shared.PublishAsync(ShoutChatMessage.Channel,
+            new ShoutChatMessage { OwnerCore = Guid.NewGuid(), Kingdom = EEmpire.CHUNJO, Message = "Longe : vigia" });
+        (await ReadsAsync(staff, "Longe : vigia", ct)).Empire.Should().Be(EEmpire.JINNO);
+        await one.OnTheTickAsync(() => ((PlayerEntity)one.Player("Grito4")).Invisible.Should().BeTrue());
+        await ReadsAsync(shouter, "Longe : vigia", ct);
+        await ReadsAsync(farSame, "Longe : vigia", ct);
+
         // the next one is too early: dropped, with the wait
         await ShoutAsync(shouter, "outra", ct);
         await shouter.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Chat.ShoutTooSoon.Format(Language.Pt, 15) ||
@@ -84,8 +93,8 @@ public sealed class ShoutTests
         await farSame.SyncAsync(ct);
         Shouts(other).Should().Be(0, "another kingdom gets nothing");
         Shouts(farOther).Should().Be(0);
-        Shouts(shouter).Should().Be(1);
-        Shouts(farSame).Should().Be(1);
+        Shouts(shouter).Should().Be(2);
+        Shouts(farSame).Should().Be(2);
     }
 
     [Fact]

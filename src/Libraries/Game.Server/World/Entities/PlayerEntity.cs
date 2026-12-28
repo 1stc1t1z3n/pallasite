@@ -4269,6 +4269,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         SyncRow();
         _writeBehind?.SavePlayer(Player, _session);
+        if (_yangFlight == 0) _snapshotDue = false; // the snapshot of a unit goes back with it: what was due stays due
     }
 
     // What the row takes from the entity at each save. The exit first: inside a copy the position is the original map's

@@ -31,6 +31,18 @@ public class AccountCodeKeyTests
             .WithMessage("Auth:CodeKey*").Which.Message.Should().NotContain("short");
     }
 
+    [Fact]
+    public void TwoKeysGiveTwoHashes_OfTheSameCode()
+    {
+        var account = Guid.NewGuid();
+        string With(byte[]? key) => AccountCodes.Hash(key, account, 1, "12345678");
+        var one = AccountCodes.Key(Config(("CodeKey", CodeKey)));
+        var other = AccountCodes.Key(Config(("CodeKey", new string('m', 40))));
+
+        With(one).Should().Be(With(one));
+        new[] { With(one), With(other), With(null) }.Should().OnlyHaveUniqueItems();
+    }
+
     [Theory]
     [InlineData("Production", null, true)]
     [InlineData("Development", null, false)]
