@@ -253,7 +253,7 @@ public partial class ItemDropPersistenceTests
         await FailOnAsync(FAIL_PLAYER_UPDATE);
         var fell = 0;
 
-        _player.TryTakeYangAtOnce(50, () => fell++).Should().BeTrue();
+        _player.TryTakeYangAtOnce(50, _ => fell++).Should().BeTrue();
         await SettleYangAsync(map);
 
         fell.Should().Be(1, "the callback of the refusal ran once");

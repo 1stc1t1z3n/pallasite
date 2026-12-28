@@ -1,23 +1,29 @@
+using System.Data.Common;
+using System.Globalization;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using Game.Tests.Extensions;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
 namespace Game.Tests;
 
-/// <summary>Yang picked up in a party (docs/design/party-yang.md): equal parts in one write, and never more or less than the pile</summary>
+/// <summary>Yang picked up in a party (docs/design/party-yang.md): equal parts, each a pick-up of its own, and never more or less than the pile</summary>
 public partial class ItemDropPersistenceTests
 {
     private const uint THIRD_PLAYER = 3;
@@ -85,7 +91,7 @@ public partial class ItemDropPersistenceTests
         await PartyOfThreeAsync();
         if (why == "far") _third.PositionX = _player.PositionX + PartyExperience.Range + 1000;
         else if (why == "dead") _third.Die();
-        else _third.Map = Substitute.For<Pallasite.API.Game.World.IMap>();
+        else _third.Map = Substitute.For<IMap>();
 
         await _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 1000));
 
@@ -170,7 +176,7 @@ public partial class ItemDropPersistenceTests
         (await StoredPursesAsync()).Should().Equal(400, 400, 400);
     }
 
-    /// <summary>The third hand picks up for him: the same shares, and all of them back when the write is refused</summary>
+    /// <summary>The third hand picks up for him: the same shares, and on the ground what is refused</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -180,14 +186,214 @@ public partial class ItemDropPersistenceTests
         var map = NewMap();
         _player.OverrideSpecialGains(default(SpecialGains) with { ThirdHand = true });
         if (refused) await FailOnAsync(FAIL_PLAYER_UPDATE);
-        var fell = 0;
+        List<uint> fell = [];
 
-        _player.TryTakeYangAtOnce(1000, () => fell++).Should().BeTrue();
-        await SettleYangAsync(map);
+        _player.TryTakeYangAtOnce(1000, fell.Add).Should().BeTrue();
+        await SettleAllAsync(map);
 
-        fell.Should().Be(refused ? 1 : 0);
+        fell.Should().BeEquivalentTo(refused ? [334u, 333u, 333u] : Array.Empty<uint>());
         Purses().Should().Equal(refused ? [100, 100, 100] : [434, 433, 433]);
         await StopFailingAsync();
         (await StoredPursesAsync()).Should().Equal(Purses());
+    }
+
+    private const uint RICH = 5_000; // what the member of the cases below has: his share's write is known by the purse it makes
+
+    /// <summary>The write that makes a purse <paramref name="purse"/> waits, and then is refused or goes through; every other write is untouched</summary>
+    private Hold HoldShare(uint purse, bool fail)
+    {
+        var hold = new Hold { Fail = fail };
+        var update = WriteFailures.Matches("UPDATE", "Players");
+        _writeFailures.When((DbCommand command) =>
+        {
+            if (!update(command) || !command.Parameters.Cast<DbParameter>().Any(p => Convert.ToString(p.Value, CultureInfo.InvariantCulture) == purse.ToString(CultureInfo.InvariantCulture))) return false;
+            hold.Started.TrySetResult();
+            hold.Gate.Wait(WaitLimit);
+            return hold.Fail;
+        });
+        return hold;
+    }
+
+    private async Task SettleAllAsync(Map map)
+    {
+        for (var i = 0; i < 400 && _members.Any(x => x.YangBusy); i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+            Tick(map, TimeSpan.Zero);
+        }
+
+        _members.Should().OnlyContain(x => !x.YangBusy);
+    }
+
+    /// <summary>What a pick-up of 1000 of the three put on the ground: from the pile (the calls to the map) or from the third hand (its callback)</summary>
+    private sealed record Taking(Task Done, List<uint> Fell);
+
+    private Taking Take(bool thirdHand, Map ticks)
+    {
+        List<uint> fell = [];
+        if (thirdHand)
+        {
+            _player.OverrideSpecialGains(default(SpecialGains) with { ThirdHand = true });
+            _player.TryTakeYangAtOnce(1000, fell.Add).Should().BeTrue();
+            return new Taking(SettleAllAsync(ticks), fell);
+        }
+
+        _player.Map!.When(x => x.AddGroundItem(Arg.Any<ItemInstance>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<uint>(), Arg.Any<string?>(), Arg.Any<TimeSpan?>()))
+            .Do(x => fell.Add(x.ArgAt<uint>(3)));
+        return new Taking(_player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 1000)), fell);
+    }
+
+    private async Task PartyWithARichMemberAsync()
+    {
+        await PartyOfThreeAsync();
+        _other.Player.Gold = RICH;
+        await _db.Players.Where(x => x.Id == SECOND_PLAYER).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, RICH), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// His share waits for the database: a snapshot, a trade and another move of his yang do not write it, and nobody is drawn in. Then it is refused: it lies on the
+    /// ground, the others keep theirs and stay in the game
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartyYang_AMembersShareIsRefused_AfterHeWasBusyWithOtherThings_OnlyHeIsTouchedAsync(bool thirdHand)
+    {
+        await PartyWithARichMemberAsync();
+        var hold = HoldShare(RICH + 333, fail: true);
+
+        var taking = Take(thirdHand, NewMap());
+        await ReachedAsync(hold);
+        _other.SavePlayerSnapshot();
+        Trade.Start(_other, _third);
+        _other.Trade.Should().BeNull("his yang is on its way");
+        await _other.DropGoldAsync(10);
+        hold.Gate.Set();
+        await taking.Done;
+
+        await StopFailingAsync();
+        taking.Fell.Should().Equal(333);
+        Purses().Should().Equal(434, RICH, 433);
+        (await StoredPursesAsync()).Should().Equal(434, RICH, 433);
+        _third.Connection.DidNotReceive().Close(Arg.Any<bool>());
+        _connection.DidNotReceive().Close(Arg.Any<bool>());
+    }
+
+    /// <summary>Another selection of the character took his session (another core): his write is refused, nobody else's</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartyYang_AMembersSessionIsReplaced_TheOthersKeepTheirsAndStayAsync(bool thirdHand)
+    {
+        await PartyWithARichMemberAsync();
+        var sessions = _scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>();
+        _other.Dispose();
+        _otherConnection = Substitute.For<IGameConnection>();
+        _other = ActivatorUtilities.CreateInstance<PlayerEntity>(_services, new PlayerData { Id = SECOND_PLAYER, Name = "Other", Empire = EEmpire.CHUNJO, Gold = RICH },
+            _otherConnection, await sessions.BeginSessionAsync(SECOND_PLAYER));
+        (_other.Map, _other.PositionX, _other.PositionY) = (_player.Map, 400, 100);
+        _world.GetPlayerByPid(SECOND_PLAYER).Returns(_other);
+        _members[1] = _other;
+        var party = new PartyData { LeaderId = PLAYER_ID, Members = [.. _members.Select(p => new PartyMember(p.Player.Id, p.Name))] };
+        foreach (var p in _members)
+        {
+            p.SetParty(party);
+            p.TookPart();
+        }
+
+        await sessions.BeginSessionAsync(SECOND_PLAYER); // this core does not know it yet
+
+        var taking = Take(thirdHand, NewMap());
+        await taking.Done;
+
+        taking.Fell.Should().Equal(333);
+        Purses().Should().Equal(434, RICH, 433);
+        (await StoredPursesAsync()).Should().Equal(434, RICH, 433);
+        _third.Connection.DidNotReceive().Close(Arg.Any<bool>());
+        _connection.DidNotReceive().Close(Arg.Any<bool>());
+        await _player.DropGoldAsync(4); // he goes on
+        (await StoredPursesAsync()).Should().Equal(430, RICH, 433);
+    }
+
+    /// <summary>He logs out or warps while his share waits: his last save waits for the answer, and has the share only when it was written</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PartyYang_AMemberLeavesWhileHisShareWaits_HisLastSaveWaitsForItAsync(bool warp, bool refused)
+    {
+        await PartyWithARichMemberAsync();
+        _world.GetMapHost(Arg.Any<int>(), Arg.Any<int>()).Returns(new CoreHost(System.Net.IPAddress.Loopback, 13001));
+        var hold = HoldShare(RICH + 333, refused);
+
+        var taking = Take(false, NewMap());
+        await ReachedAsync(hold);
+        if (warp) _other.Teleport(500, 500);
+        var leaving = warp ? Warps.DoneAsync(_other) : _other.OnDespawnAsync();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        leaving.IsCompleted.Should().BeFalse();
+        hold.Gate.Set();
+        await taking.Done;
+        await leaving;
+
+        await StopFailingAsync();
+        taking.Fell.Should().BeEquivalentTo(refused ? [333u] : Array.Empty<uint>());
+        (await StoredPursesAsync()).Should().Equal(434, refused ? RICH : RICH + 333, 433);
+    }
+
+    /// <summary>The share of the one who picks up is refused: it lies on the ground, and the others have theirs</summary>
+    [Fact]
+    public async Task PartyYang_TheShareOfWhoPicksUpIsRefused_TheOthersKeepTheirsAsync()
+    {
+        await PartyOfThreeAsync();
+        HoldShare(434, fail: true).Gate.Set();
+
+        var taking = Take(false, NewMap());
+
+#pragma warning disable VSTHRD003 // the pick-up the test began
+        var done = () => taking.Done;
+#pragma warning restore VSTHRD003
+        await done.Should().ThrowAsync<DeadLetterException>();
+        await StopFailingAsync();
+        taking.Fell.Should().Equal(334);
+        (await StoredPursesAsync()).Should().Equal(100, 433, 433);
+        _player.Map!.Received(1).DespawnEntity(Arg.Any<IGroundItem>());
+    }
+
+    /// <summary>The answer never came: his session ends, his share is not put down again, and the others are not touched</summary>
+    [Fact]
+    public async Task PartyYang_AnUnknownOutcome_IsHisAloneAsync()
+    {
+        await PartyOfThreeAsync();
+        _other.BeginYang();
+        _other.Player.Gold += 333;
+
+        _other.SettleShare(333, new WriteOutcomeUnknownException("lost")).Should().BeFalse("nothing goes to the ground");
+
+        _otherConnection.Received(1).Close(Arg.Any<bool>());
+        _other.YangBusy.Should().BeFalse();
+        _other.SavePlayerSnapshot();
+        await _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 1000));
+        Purses().Should().Equal([100 + 667, 433, 433], "he takes no share any more");
+        (await StoredPursesAsync()).Should().Equal(767, 100, 433);
+    }
+
+    /// <summary>Alone, his yang is held in the same way: a snapshot waits for the answer</summary>
+    [Fact]
+    public async Task Yang_PickedUpAlone_IsHeldUntilTheAnswerAsync()
+    {
+        await GetReadyToTradeAsync(100);
+        var hold = HoldShare(1100, fail: false);
+
+        var pickup = _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 1000));
+        await ReachedAsync(hold);
+        _player.YangBusy.Should().BeTrue();
+        _player.CanKeepTrade.Should().BeFalse();
+        hold.Gate.Set();
+        await pickup;
+
+        _player.YangBusy.Should().BeFalse();
+        (await DbGoldAsync()).Should().Be(1100);
     }
 }

@@ -4775,26 +4775,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         var item = groundItem.Item;
         if (item.ItemId == 1)
         {
-            using var yangMove = MoveScope.Begin(MoveReason.YangPickedUp);
-            // The higher gold is committed before the gold leaves the ground; if it is refused (dead letter), the
-            // gold stays there for anyone (ADR-003 5b). In a party the shares are one write: all of them or none
-            try
-            {
-                await CommitYangAsync(shares);
-            }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-            {
-                // Only a dead letter or a stopped queue (shutdown, also while the commit was awaited: S1-102) says
-                // the rows were not written: nobody has the gold, so it goes back to the ground. Any other exception may
-                // come after the write: the claim stays, so the gold is never had twice.
-                TakeBackYang(shares);
-                groundItem.ReleaseClaim();
-                throw;
-            }
-
-            TellYang(shares);
-            Map.DespawnEntity(groundItem);
-
+            // each higher purse is committed before the yang leaves the ground; what is refused goes back to it (ADR-003 5b)
+            await PickUpYangAsync(groundItem, shares);
             return;
         }
 

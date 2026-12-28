@@ -1,10 +1,13 @@
+using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
 
-// Yang picked up by a member of a party (docs/design/party-yang.md): equal parts for the members near him, all in one write
+// Yang picked up by a member of a party (docs/design/party-yang.md): equal parts for the members near him, each a pick-up of its own
 public partial class PlayerEntity
 {
     /// <summary>
@@ -32,36 +35,81 @@ public partial class PlayerEntity
                                            !YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, yang);
 
     /// <summary>
-    /// The shares in memory and the row of each in one unit, written before this ends: all of them or none. When it throws a refusal, the caller takes them back
-    /// (<see cref="TakeBackYang"/>). No await before the unit is queued, so no other change of a purse comes between
+    /// Writes his own share, a unit of his row alone: null when it is written, else why not. His yang is held from before it changes
+    /// (<see cref="BeginYang"/>: no snapshot is written, no other action moves it, a logout waits) until <see cref="SettleShare"/>, which the caller always
+    /// calls next. The write is queued before the first wait. Never throws
     /// </summary>
-    private async Task CommitYangAsync(List<(PlayerEntity Player, uint Yang)> shares)
+    private async Task<Exception?> WriteShareAsync(uint yang)
     {
-        foreach (var (player, yang) in shares) player.Player.Gold += yang;
-        if (_deadLettered || _handedOver || _yangUnknown) throw new DeadLetterException("Nothing of this session is written any more");
-        if (_writeBehind is null) return;
-        using var unit = BeginCommitUnit();
-        foreach (var (player, _) in shares)
+        BeginYang();
+        Player.Gold += yang;
+        try
         {
-            player.SyncRow();
-            await _writeBehind.SavePlayerCommittedAsync(player.Player, player._session); // joins the unit
+            if (_deadLettered || _handedOver || _yangUnknown) throw new DeadLetterException("Nothing of this session is written any more");
+            SyncRow();
+            if (_writeBehind is not null) await _writeBehind.SavePlayerCommittedAsync(Player, _session);
+            return null;
         }
-
-        await unit.CommitAsync();
+        catch (Exception e)
+        {
+            return e;
+        }
     }
 
-    /// <summary>By difference: a purse may have changed while the write was awaited</summary>
-    private static void TakeBackYang(List<(PlayerEntity Player, uint Yang)> shares)
+    /// <summary>
+    /// On the tick, when the answer is there: written, he reads what he got; refused, it leaves his purse and this is true (it goes back to the ground);
+    /// not known, his session ends and nothing of it is written again, and the share is not put down (the database may have it)
+    /// </summary>
+    internal bool SettleShare(uint yang, Exception? failure)
     {
-        foreach (var (player, yang) in shares) player.SetPoint(EPoint.GOLD, player.GetPoint(EPoint.GOLD) - Math.Min(yang, player.GetPoint(EPoint.GOLD)));
+        var refused = false;
+        try
+        {
+            if (failure is null)
+            {
+                if (!LeftTheGame) this.SendPointChange(EPoint.GOLD, yang); // the client writes the amount from this packet
+                return false;
+            }
+
+            refused = KnownNotWritten(failure, committing: true, "share of yang");
+            if (refused) SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(yang, GetPoint(EPoint.GOLD))); // by difference: it may have changed meanwhile
+            return refused;
+        }
+        finally
+        {
+            EndYang(unknown: failure is not null && !refused);
+        }
     }
 
-    /// <summary>Each reads what he got: the client writes the amount from this packet</summary>
-    private static void TellYang(List<(PlayerEntity Player, uint Yang)> shares)
+    /// <summary>
+    /// A claimed pile, split: each share is a pick-up of its own, so what happens to one member's write is his alone. A refused share lies where the pile
+    /// lay, for whom the pile was; when all are refused the pile itself stays. What is written, not known and on the ground is always the pile.
+    /// His own failure is thrown, as for an item
+    /// </summary>
+    private async Task PickUpYangAsync(IGroundItem pile, List<(PlayerEntity Player, uint Yang)> shares)
     {
-        foreach (var (player, yang) in shares)
+        using var move = MoveScope.Begin(MoveReason.YangPickedUp);
+        var map = Map!; // he may be gone from it when the answers come
+        var answers = await Task.WhenAll(shares.Select(async share =>
         {
-            if (!player.LeftTheGame) player.SendPointChange(EPoint.GOLD, yang);
+            var failure = await share.Player.WriteShareAsync(share.Yang);
+            return (Failure: failure, Refused: share.Player.SettleShare(share.Yang, failure));
+        }).ToList()); // the list: all are queued before the first wait
+
+        if (answers.All(x => x.Refused) && pile is not GroundItem { Gone: true })
+        {
+            pile.ReleaseClaim();
         }
+        else
+        {
+            for (var i = 0; i < answers.Length; i++)
+            {
+                if (answers[i].Refused) map.AddGroundItem(pile.Item, pile.PositionX, pile.PositionY, shares[i].Yang, pile.OwnerName);
+            }
+
+            map.DespawnEntity(pile);
+        }
+
+        if (answers[0].Failure is { } own) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(own);
     }
 }
