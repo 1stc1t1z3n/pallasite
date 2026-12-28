@@ -59,9 +59,11 @@ The guild house comes first [1] [3]. Materials: Foundation Stone (item 90010), T
 
 ### Alchemist
 
-- 100 ore give one refined stone: 60 % at the alchemist of that ore, 30 % at another; 3,000 yang (diamond 10,000). A Spirit Stone of +0 to +2 is also taken, except for diamond (no public source).
-- Member, stranger and other kingdom pay as at the smith, and the guild gets its 10 % the same way (no public source).
-- The leader changes the alchemist's ore for 3,000,000 yang [1].
+- Ore is dragged onto the alchemist. Nothing is smelted at the drag: a dialogue names the ore and what it gives, the chance, the price and the Spirit Stone needed, and asks yes or no. After the yes the player picks the stone in his bag, and the dialogue says how it went [7]. The dialogue is the ordinary one of a quest, with its item pick (no public source). The first place of the bag cannot be picked, and the page says so.
+- 100 ore of one stack give one refined stone: 60 % at the alchemist of that ore, 30 % at another [8]; nothing changes the chance. 3,000 yang (diamond 10,000). A Spirit Stone of +0 to +2, any of the three, is also taken, except for diamond (no public source). A failure takes ore, stone and yang.
+- A stack of less than 100 is told so, and nothing happens. The same when the ore was moved to another place of the bag before the stone is picked.
+- A member pays 90 % of the price, a stranger 100 %, one of another kingdom 300 %; of what a stranger pays, 10 % goes to the guild's money, at success and at failure (no public source). The price and chance shown are the ones used: if either changed meanwhile, nothing happens.
+- The leader changes the alchemist's ore for 3,000,000 yang of his own [1], by clicking the alchemist; nobody else is answered. The ores are listed, the present one marked as active and free to pick. No wait, no limit, no materials (no public source). The furnace stays where it stands, with the same turn. A second question comes before the yang goes (**our choice**).
 
 ### Altar of power
 
@@ -83,7 +85,7 @@ Everybody sees the flags and the buildings. A plot is not closed: there are no w
 | Guild symbol upload (`CG 0x70`) | read and dropped; the emblem needs it |
 | Refining | done, at village, dungeon and Guild smiths (`item-upgrading.md`) |
 | Guild smiths | built (part 6) |
-| Smelting ore | not built |
+| Smelting ore | built: in town by `mining.json` (`mining.md`), and at the Guild's alchemist (part 9) |
 | Has-land flag | `GuildInfo.HasLand`, always false |
 | Blocked ground | map attribute `OBJECT`, refused by movement and monster paths; read from the map files only |
 | Entity kind for a building | `EEntityType.BUILDING` (5), unused |
@@ -157,6 +159,8 @@ PR 2 is the large one; if it does not fit, the packets with their byte tests go 
 4. English wiki, Guilds (today's page, a later system; only where it is named): `https://en-wiki.metin2.gameforge.com/index.php/Guilds`
 5. English wiki, Land Agent: `https://en-wiki.metin2.gameforge.com/index.php/Land_Agent`
 6. English wiki, Map prices of the guild's lands: `https://en-wiki.metin2.gameforge.com/index.php/Map_prices_of_the_guild%27s_lands`
+7. Portuguese wiki, Alquimista (2013): `https://pt-wiki.metin2.gameforge.com/index.php/Alquimista`
+8. English wiki, Mining: `https://en-wiki.metin2.gameforge.com/index.php/Mining`
 
 ## Ours or newer, off, for later
 

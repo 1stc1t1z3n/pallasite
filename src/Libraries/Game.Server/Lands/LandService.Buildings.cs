@@ -55,6 +55,8 @@ internal sealed partial class LandService
             if (building.Materials?.FirstOrDefault(m => items.GetItem(m!.Item) is null) is { } unknown)
                 throw new FatalLoadException($"{BuildingsName}: building {building.Number}: material {unknown.Item} is not an item");
         }
+
+        ValidateAlchemists();
     }
 
     private async Task<List<GuildBuilding>> ReadBuildingsAsync(CancellationToken token)
@@ -69,7 +71,8 @@ internal sealed partial class LandService
     private void Apply(List<GuildBuilding> rows)
     {
         var now = rows.Where(Known).ToDictionary(x => x.Id);
-        foreach (var gone in _rows.Keys.Where(id => !now.ContainsKey(id)).ToList()) Remove(gone);
+        // one whose number changed (an alchemist's ore) goes and comes again
+        foreach (var gone in _rows.Keys.Where(id => !now.TryGetValue(id, out var row) || row.Number != _rows[id].Number).ToList()) Remove(gone);
         foreach (var row in now.Values)
         {
             if (_rows.TryAdd(row.Id, row)) Place(row);

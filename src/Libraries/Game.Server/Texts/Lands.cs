@@ -45,6 +45,40 @@ public static partial class Texts
         public static readonly Text SmithNotHisKind = new("lands.smith-not-his-kind",
             "[Guild] Este ferreiro não trabalha este tipo de peça.", "[Guild] This smith does not work this kind of piece.");
         public static readonly Text SmithGone = new("lands.smith-gone", "[Guild] O ferreiro já se foi.", "[Guild] The smith is gone.");
+        public static readonly Text AlchemistOffer = new("lands.alchemist-offer",
+            "O alquimista funde {0} unidades de {1} em {2}.", "The alchemist smelts {0} {1} into {2}.");
+        public static readonly Text AlchemistTerms = new("lands.alchemist-terms",
+            "{0} % de hipóteses, por {1} yang. Se falhar, perde-se tudo.", "A {0} % chance, for {1} yang. If it fails, all is lost.");
+        public static readonly Text AlchemistNeedsStone = new("lands.alchemist-needs-stone",
+            "É preciso uma Pedra Espiritual, que se gasta.", "A Spirit Stone is needed, and it is used up.");
+        public static readonly Text AlchemistYes = new("lands.alchemist-yes", "Sim", "Yes");
+        public static readonly Text AlchemistNo = new("lands.alchemist-no", "Não", "No");
+        public static readonly Text AlchemistPickStone = new("lands.alchemist-pick-stone",
+            "Escolhe a Pedra Espiritual na mochila. Uma pedra no primeiro lugar da mochila não pode ser escolhida: muda-a de lugar.",
+            "Pick the Spirit Stone in your bag. A stone in the first place of the bag cannot be picked: move it.");
+        public static readonly Text AlchemistNoStonePicked = new("lands.alchemist-no-stone-picked",
+            "Não escolheste uma Pedra Espiritual. Nada foi gasto.", "You picked no Spirit Stone. Nothing was spent.");
+        public static readonly Text AlchemistSucceeded = new("lands.alchemist-succeeded",
+            "A fundição resultou: recebeste {0}.", "The smelting worked: you got {0}.");
+        public static readonly Text AlchemistFailed = new("lands.alchemist-failed",
+            "A fundição falhou.", "The smelting failed.");
+        public static readonly Text AlchemistGone = new("lands.alchemist-gone", "[Guild] O alquimista já se foi.", "[Guild] The alchemist is gone.");
+        public static readonly Text AlchemistOreMoved = new("lands.alchemist-ore-moved",
+            "[Guild] O minério mudou de lugar. Nada foi gasto.", "[Guild] The ore was moved. Nothing was spent.");
+        public static readonly Text AlchemistAgain = new("lands.alchemist-again", "[Guild] As condições mudaram. Tenta outra vez.", "[Guild] The terms changed. Try again.");
+        public static readonly Text OreButton = new("lands.ore-button", "Trocar o minério", "Change the ore");
+        public static readonly Text OreOffer = new("lands.ore-offer",
+            "Trocar o minério do alquimista custa {0} yang. Que minério deve trabalhar?",
+            "Changing the alchemist's ore costs {0} yang. Which ore is he to work?");
+        public static readonly Text OreActive = new("lands.ore-active", "{0} (já ativo)", "{0} (already active)");
+        public static readonly Text OreAlready = new("lands.ore-already", "Esse minério já está ativo.", "That ore is already active.");
+        public static readonly Text OreAsk = new("lands.ore-ask",
+            "Pagas {0} yang e o alquimista passa a trabalhar {1}. Confirmas?",
+            "You pay {0} yang and the alchemist works {1} from now on. Confirm?");
+        public static readonly Text OreChanged = new("lands.ore-changed", "[Guild] O alquimista trabalha agora outro minério.",
+            "[Guild] The alchemist now works another ore.");
+        public static readonly Text OreNotChanged = new("lands.ore-not-changed", "[Guild] O minério não foi trocado. Tenta outra vez.",
+            "[Guild] The ore was not changed. Try again.");
         public static readonly Text BuildTryAgain = new("lands.build-try-again", "[Guild] O edifício não foi construído. Tenta outra vez.", "[Guild] The building was not built. Try again.");
     }
 }

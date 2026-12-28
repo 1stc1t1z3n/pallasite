@@ -49,8 +49,8 @@ Stones and trees are decorations: give them no `group`. Their classic cost is 30
 |Field|Notes|
 |---|---|
 |`number`|Number of the building, 1 to 65535, sent to the client as its race. The database keeps the building by it|
-|`kind`|A name for the file's own use. `smith-weapon`, `smith-armor` (body armour, shields, helmets) and `smith-jewel` (everything else worn) are the three smiths of a Guild and need `npc`|
-|`npc`|Only for a smith: the NPC of `mob_proto` that stands at the front of the building while it stands. The start is refused when it is no NPC|
+|`kind`|A name for the file's own use. `smith-weapon`, `smith-armor` (body armour, shields, helmets) and `smith-jewel` (everything else worn) are the three smiths of a Guild and need `npc`; so does `alchemist`, see below|
+|`npc`|Only for a smith or an alchemist: the NPC of `mob_proto` that stands at the front of the building while it stands. The start is refused when it is no NPC|
 |`ground`|`left`, `back`, `right` and `front` from the building's middle, in centimetres, before it is turned|
 |`yang`, `materials`|Taken from the owner's own bag; every material has to be an item of the server|
 |`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`, 0 to 500)|
@@ -63,6 +63,17 @@ Stones and trees are decorations: give them no `group`. Their classic cost is 30
 A building is asked for with the line of the client's build mode, by the Guild's owner, standing on the plot. The table `GuildBuildings` holds what stands where; its rows go with the plot's row. A row that names a plot or a building the files no longer have is logged at the start, not loaded and never deleted. No monster appears on a building. Such a row of an altar still counts for the member limit with the level it was built with, and cannot be pulled down in the game; an altar asked for again starts at level 1 and takes its place, row and all.
 
 The owner pulls a building down with the client's build mode, standing on the plot; nothing comes back and the other buildings stay. Whoever stands inside the walls of a building when it appears, or left the world there, is put at the nearest free ground on his side of any closed ground and under the same PvP rules, or else where the map puts who enters it; his trade or his private shop closes first. Who enters the world on a plot of another guild's with walls on it is put just outside the plot, so nobody is left shut in by buildings that are not his. Walls stop walking and pushes: blows, skills and arrows pass them, and a thing on the ground is picked up from 3 m as anywhere. A spot shut in between buildings and the ground of the map is not looked for: pulling a building down opens it.
+
+## Alchemists
+
+A building of the kind `alchemist` is the Guild's smelter. There is one building number for each ore: its `npc` is the `smelter` of that ore in `mining.json` ([mining](mining.md)), and the start is refused when it smelts nothing. All of them have the same `group`, `needsGroup`, `ground` and `walls`, and each its own `npc`, so the owner can change the ore of the one that stands: he clicks him, picks an ore and confirms, and pays `Game:GuildLand:AlchemistChangeYang`.
+
+```json
+{ "number": 14301, "kind": "alchemist", "group": "furnace", "npc": 20301, "players": true, "yang": 20000000,
+  "ground": { "left": 300, "back": 300, "right": 300, "front": 300 } }
+```
+
+(Numbers invented, to show the shape.) The alchemist stands as a smith does. Raw ore dragged onto him opens a dialogue with the chance and the price, then asks for the Spirit Stone. A member pays 90 % of the ore's `price`, a stranger 100 %, one of another kingdom 300 %, and a tenth of a stranger's fee goes to the Guild's money.
 
 ## Smiths
 

@@ -69,6 +69,11 @@ internal sealed class MiningFile
     public List<uint> SpiritStones { get; init; } = [];
 
     public List<OreKind> Ores { get; init; } = [];
+
+    /// <summary>The chance, in percent, of a smelting at the smelter of the ore, and at any other</summary>
+    public int OwnChance { get; init; } = 60;
+
+    public int OtherChance { get; init; } = 30;
     public List<VeinPlace> Places { get; init; } = [];
 
     private static readonly JsonSerializerOptions Options = new()
@@ -102,6 +107,8 @@ internal sealed class MiningFile
 
     internal int GradeOf(uint item) => Pickaxes.IndexOf(item);
 
+    internal int SmeltChance(bool smelterOfThisOre) => smelterOfThisOre ? OwnChance : OtherChance;
+
     internal OreKind? OreOf(uint item) => Ores.FirstOrDefault(o => o.Ore == item);
 
     private bool Check(out string error)
@@ -110,6 +117,7 @@ internal sealed class MiningFile
         if ((Pickaxes.Count != 0 && Pickaxes.Count != 10) || Pickaxes.Contains(0) || Pickaxes.Distinct().Count() != Pickaxes.Count)
             return Fail(out error, "pickaxes: none, or ten different item numbers (+0 to +9), none 0");
         if (Skill is < 0 or > 255) return Fail(out error, "skill: 0 to 255");
+        if (OwnChance is < 0 or > 100 || OtherChance is < 0 or > 100) return Fail(out error, "ownChance and otherChance: 0 to 100");
         var others = Ores.SelectMany(o => new[] { o.Ore, o.Refined }).Concat(SpiritStones).ToList();
         if (Pickaxes.Exists(others.Contains) || Ores.Exists(o => SpiritStones.Contains(o.Ore) || SpiritStones.Contains(o.Refined)))
             return Fail(out error, "an item number is two things at once: a pickaxe and an ore or a spirit stone, or an ore and a spirit stone");

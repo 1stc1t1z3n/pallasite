@@ -21,7 +21,7 @@ internal sealed partial class LandService
 {
     private const string SmithKind = "smith-";
 
-    private sealed record Standing(MonsterEntity Npc, uint Plot, uint Guild, string Kind);
+    private sealed record Standing(MonsterEntity Npc, uint Plot, uint Guild, string Kind, uint Number);
 
     private const int Square = 50; // the side of the squares of the walls of buildings and of the map's attributes
     private const byte Unseen = 0, Closed = 1, Reached = 2;
@@ -51,9 +51,9 @@ internal sealed partial class LandService
         }
     }
 
-    /// <summary>The building of the row is still there, on a plot of the guild</summary>
-    private bool Stands(uint row, uint guild) =>
-        _rows.TryGetValue(row, out var building) && _owners.TryGetValue(building.PlotId, out var owner) && owner.Guild == guild;
+    /// <summary>The building of the row is still there with that number (an alchemist's ore changes it), on a plot of the guild</summary>
+    private bool Stands(uint row, uint guild, uint number) =>
+        _rows.TryGetValue(row, out var building) && building.Number == number && _owners.TryGetValue(building.PlotId, out var owner) && owner.Guild == guild;
 
     /// <summary>
     /// Walks the plot in from the ring round it, side by side only (a corner of two walls lets nobody through): what it reaches, a customer can
@@ -178,7 +178,7 @@ internal sealed partial class LandService
     /// </summary>
     private void SyncSmiths()
     {
-        foreach (var (row, smith) in _smiths.Where(x => !Stands(x.Key, x.Value.Guild)).ToList())
+        foreach (var (row, smith) in _smiths.Where(x => !Stands(x.Key, x.Value.Guild, x.Value.Number)).ToList())
         {
             _smiths.Remove(row);
             RealMap(_plots[smith.Plot].Map!)?.DespawnEntity(smith.Npc);
@@ -218,20 +218,21 @@ internal sealed partial class LandService
         var npc = new MonsterEntity(services.GetRequiredService<IMonsterManager>(), services.GetRequiredService<IDropProvider>(),
             services.GetRequiredService<IAnimationManager>(), services, map, logger, building.Npc, x, y);
         map.SpawnEntity(npc);
-        _smiths[row.Id] = new Standing(npc, row.PlotId, guild, building.Kind![SmithKind.Length..]);
+        _smiths[row.Id] = new Standing(npc, row.PlotId, guild, building.Kind!, row.Number);
     }
+
+    /// <summary>The kingdom of the plot's map (Game:Pvp:HomeMaps) is not his; on a map of none, nobody is from abroad</summary>
+    private bool Abroad(PlayerEntity customer, uint plot) =>
+        services.GetRequiredService<IOptions<GameOptions>>().Value.Pvp.HomeMaps.TryGetValue(_plots[plot].Map!, out var home) && home != customer.Empire;
 
     /// <summary>The guild's smith this NPC is, on the terms of this customer; null when it is none</summary>
     internal ISmithTerms? SmithAt(PlayerEntity customer, IEntity npc)
     {
         foreach (var (row, smith) in _smiths)
         {
-            if (!ReferenceEquals(smith.Npc, npc)) continue;
+            if (!ReferenceEquals(smith.Npc, npc) || !smith.Kind.StartsWith(SmithKind, StringComparison.Ordinal)) continue;
             var options = services.GetRequiredService<IOptions<GameOptions>>().Value;
-            var map = _plots[smith.Plot].Map!;
-            // the kingdom of the map (Game:Pvp:HomeMaps); on a map of none, nobody is from abroad
-            var abroad = options.Pvp.HomeMaps.TryGetValue(map, out var home) && home != customer.Empire;
-            return new GuildSmith(customer, npc, smith.Kind, smith.Guild, () => Stands(row, smith.Guild) && _smiths.TryGetValue(row, out var now) && ReferenceEquals(now.Npc, npc), abroad,
+            return new GuildSmith(customer, npc, smith.Kind[SmithKind.Length..], smith.Guild, () => Stands(row, smith.Guild, smith.Number) && _smiths.TryGetValue(row, out var now) && ReferenceEquals(now.Npc, npc), Abroad(customer, smith.Plot),
                 options.Guild.MaxMoney, (time ?? TimeProvider.System).GetUtcNow().UtcDateTime);
         }
 

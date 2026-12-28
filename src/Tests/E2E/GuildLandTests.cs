@@ -56,14 +56,15 @@ public sealed partial class GuildLandTests
     }
 
     private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null, string? buildings = null,
-        Action<GameOptions>? options = null, TimeProvider? clock = null, IInterceptor? database = null)
+        Action<GameOptions>? options = null, TimeProvider? clock = null, IInterceptor? database = null, string? mining = null)
     {
         var files = new Dictionary<string, string>();
         if (regen is not null) files[$"maps/{TestServer.MapName}/regen.txt"] = regen;
         if (buildings is not null) files["buildings.json"] = buildings;
+        if (mining is not null) files["mining.json"] = mining;
         var server = new TestServer
         {
-            Npcs = [Agent, SmithNpc], Lands = lands,
+            Npcs = mining is null ? [Agent, SmithNpc] : [Agent, SmithNpc, TestServer.Smith, TestServer.OtherSmith], Lands = lands,
             DataFiles = files,
             ReplaceServices = s =>
             {

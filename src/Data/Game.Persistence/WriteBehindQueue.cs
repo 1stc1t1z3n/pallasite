@@ -588,6 +588,17 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Changes the number of a guild's building, in the unit it is queued in (with its price): the check is the update
+    /// (<see cref="GuildBuilding.ChangeAsync"/>); one that cannot be made refuses the unit whole with a <see cref="StorageConflictException"/>.
+    /// </summary>
+    public void ChangeGuildBuilding(uint playerId, GuildBuildingChange change, PlayerSession? session)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), Rebuilt: change)));
+    }
+
+    /// <summary>
     /// A member's experience donation as one unit: <paramref name="charged"/>, the player as he is without the experience, and the guild's credit.
     /// The check is the update, under the guild row's lock: a donor who is no member, or a guild that cannot take all of it, refuses the unit whole
     /// with a <see cref="StorageConflictException"/>. As a trade, it does not skip a dead-lettered character: the consumer refuses it. Completes when
@@ -1832,7 +1843,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
         uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null,
         SpiritFill? Fill = null, PairChange? Pair = null, LandClaim? Land = null, GuildDonation? Donation = null,
-        GuildBuildingClaim? Building = null, GuildMoney? Money = null);
+        GuildBuildingClaim? Building = null, GuildMoney? Money = null, GuildBuildingChange? Rebuilt = null);
 
     /// <summary>The plot a guild takes (<see cref="ClaimGuildLand"/>)</summary>
     private sealed record LandClaim(uint PlotId, uint GuildId, DateTime Now);
@@ -1972,7 +1983,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 HasExpectations = true;
                 if (expect.Fill is not null) HasSpiritFill = true;
                 if (expect.Pair is not null) HasPair = true;
-                if (expect.Land is not null || expect.Building is not null) HasLand = true;
+                if (expect.Land is not null || expect.Building is not null || expect.Rebuilt is not null) HasLand = true;
             }
             else if (op.Row is MarketInsertOp mInsert)
             {
