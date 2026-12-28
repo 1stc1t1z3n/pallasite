@@ -1,7 +1,13 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.Core.Event;
 using Pallasite.API;
 using Pallasite.API.Packets;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets.Party;
 using Pallasite.Game;
 using Pallasite.Game.Persistence.Entities;
@@ -62,7 +68,9 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
         await SaidAsync(asker, Texts.Party.RequestWait, ct, "Negador");
 
         await silent.ChatAsync($"/party_request {pl.Vid}", ct);
-        await silent.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Party.RequestNoAnswer, "Negador"), PartyRequests.AnswerWait + Timeout, ct);
+        await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {ps.Vid}", Timeout, ct);
+        await PassAsync(PartyRequests.AnswerWait);
+        await SaidAsync(silent, Texts.Party.RequestNoAnswer, ct, "Negador");
         await leader.ChatAsync($"/party_request_accept {ps.Vid}", ct);
         await leader.SyncAsync(ct);
         await server.OnTheTickAsync(() => (pa.Party, ps.Party).Should().Be((null, null)));
@@ -70,7 +78,7 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
         // what is remembered of a no goes away with the wait
         var requests = server.Services.GetRequiredService<PartyRequests>();
         (await server.ReadAsync(() => requests.Refusals)).Should().BeGreaterThanOrEqualTo(2, "the no and the no answer, beside what other tests left");
-        await Task.Delay(PartyRequests.AskAgainWait, ct);
+        await PassAsync(PartyRequests.AskAgainWait);
         await TestServer.WaitUntilAsync(() => server.ReadAsync(() => requests.Refusals == 0), "all forgotten", ct);
     }
 
@@ -156,6 +164,107 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
 
         await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {back.Vid}", Timeout, ct);
     }
+
+    [Fact]
+    public async Task AVidOfAnotherMapNamesNobody_AndALeaderOnAnotherMapStillAnswersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string other = "metin2_map_b1";
+        await using var apart = new TestServer { MoreMaps = [$"{other} 0 0 4 4"], GameSettings = o => o.Portals.WarpSeconds = 0 };
+        await apart.InitializeAsync();
+        var (leader, _) = await apart.EnterGameAsync("longea", "Longe", ct);
+        var (member, _) = await apart.EnterGameAsync("pertoa", "Perto", ct);
+        await using var __ = member;
+        var (asker, _) = await apart.EnterGameAsync("pedea", "Pede", ct);
+        await using var ___ = asker;
+        var (pl, pm, pa) = ((PlayerEntity)apart.Player("Longe"), (PlayerEntity)apart.Player("Perto"), (PlayerEntity)apart.Player("Pede"));
+        await PartyAsync(leader, pl, member, pm, ct);
+        await apart.OnTheTickAsync(() => pl.TryTravel(50_000, 50_000).Should().BeTrue());
+        await apart.FollowWarpAsync("longea", leader, "Longe", ct);
+        await using var away = leader;
+        pl = (PlayerEntity)apart.Player("Longe");
+
+        await asker.ChatAsync($"/party_request {pl.Vid}", ct);
+        await SaidAsync(asker, Texts.Party.NotFound, ct);
+        await asker.ChatAsync($"/party_request {pm.Vid}", ct);
+        await away.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+        await away.ChatAsync($"/party_request_accept {pa.Vid}", ct);
+
+        await TestServer.WaitUntilAsync(() => apart.ReadAsync(() => ReferenceEquals(pa.Party, pl.Party) && pa.Party is not null), "he is in", ct);
+    }
+
+    [Fact]
+    public async Task AHiddenLeaderIsNotAvailable_AndNoLineNamesHim_AndWhoIsInADungeonCannotAskAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, pl) = await EnterAsync("Sumido", ct);
+        await using var _ = leader;
+        var (member, pm) = await EnterAsync("Visivel", ct);
+        await using var __ = member;
+        var (asker, pa) = await EnterAsync("Buscador", ct);
+        await using var ___ = asker;
+        await PartyAsync(leader, pl, member, pm, ct);
+
+        await server.OnTheTickAsync(() => pa.CopyPlace = new Pallasite.Game.World.Place(pa.Player.Id, (Pallasite.Game.World.Map)pa.Map!, default, default));
+        await asker.ChatAsync($"/party_request {pm.Vid}", ct);
+        await SaidAsync(asker, Texts.Party.RequestNotHere, ct);
+        await server.OnTheTickAsync(() => pa.CopyPlace = null);
+
+        await asker.ChatAsync($"/party_request {pm.Vid}", ct);
+        await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+        var mark = asker.PacketLog.Count;
+        await server.OnTheTickAsync(() => pl.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
+        await leader.ChatAsync($"/party_request_accept {pa.Vid}", ct); // hidden since he was asked
+        await SaidAsync(asker, Texts.Party.RequestLeaderAway, ct);
+        await asker.ChatAsync($"/party_request {pm.Vid}", ct);
+        await asker.SyncAsync(ct);
+
+        await server.OnTheTickAsync(() => pa.Party.Should().BeNull());
+        var told = asker.PacketLog.Skip(mark).Where(e => !e.Sent).Select(e => e.Packet).OfType<ChatOutcoming>().Select(m => m.Message).ToList();
+        told.Count(m => m == Pt(Texts.Party.RequestLeaderAway)).Should().Be(2);
+        told.Should().NotContain(m => m.Contains("Sumido"));
+    }
+
+    /// <summary>The server's timed events as if this long had gone by (the test's clock: no real wait)</summary>
+    private Task PassAsync(TimeSpan time)
+    {
+        var clock = server.Services.GetRequiredService<ServerClock>();
+        return server.OnTheTickAsync(() => server.Services.GetRequiredService<EventSystem>().Update(new TickContext(clock, time, clock.Now)));
+    }
+
+    // the client offers "ask to join" only on somebody it knows to be in a party
+    [Fact]
+    public async Task ThoseNear_KnowWhoIsInAParty_AndAreToldOnceAtEachChangeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (seer, _) = await EnterAsync("Vizinho", ct);
+        await using var _s = seer;
+        var (leader, pl) = await EnterAsync("Puxador", ct);
+        await using var _ = leader;
+        var (member, pm) = await EnterAsync("Puxado", ct);
+        await using var __ = member;
+        var mark = seer.PacketLog.Count;
+
+        await PartyAsync(leader, pl, member, pm, ct);
+        await seer.SyncAsync(ct);
+        Told(seer, mark, pl.Vid).Should().Equal(true);
+        Told(seer, mark, pm.Vid).Should().Equal(true);
+
+        var (late, _) = await EnterAsync("Atrasado", ct);
+        await using var ___ = late;
+        (await late.WaitForAsync<SpawnCharacter>(s => s.Vid == pl.Vid, Timeout, ct)).State.Should().HaveFlag(ESpawnStateFlags.IN_GROUP);
+
+        mark = seer.PacketLog.Count;
+        await member.SendAsync(new PartyLeave { Pid = 0 }, ct); // two members: the party ends, the leader is alone
+        await TestServer.WaitUntilAsync(() => server.ReadAsync(() => pl.Party is null && pm.Party is null), "the party is over", ct);
+        await seer.SyncAsync(ct);
+        Told(seer, mark, pl.Vid).Should().Equal(false);
+        Told(seer, mark, pm.Vid).Should().Equal(false);
+    }
+
+    /// <summary>The party bit of each update about <paramref name="vid"/> since <paramref name="mark"/></summary>
+    private static IEnumerable<bool> Told(HeadlessClient bot, int mark, uint vid) => bot.PacketLog.Skip(mark).Select(e => e.Packet)
+        .OfType<CharacterUpdate>().Where(u => u.Vid == vid).Select(u => u.State.HasFlag(ESpawnStateFlags.IN_GROUP));
 
     private static void Watch(PlayerEntity player)
     {

@@ -163,7 +163,7 @@ public static class PlayerExtensions
                 MoveSpeed = player.MovementSpeed,
                 AttackSpeed = player.AttackSpeed,
                 // who comes into view while he lies dead sees him lie (a corpse is shown on a view update, a warp, a login beside it)
-                State = (player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0) | (player.Dead ? ESpawnStateFlags.DEAD : 0),
+                State = player.SpawnState() | (player.Dead ? ESpawnStateFlags.DEAD : 0),
                 Affects = player.AffectFlags // who comes later sees the effects already on
             });
         }
@@ -205,6 +205,10 @@ public static class PlayerExtensions
             });
         }
 
+        /// <summary>The bits of the state byte that both the spawn and the update carry</summary>
+        private ESpawnStateFlags SpawnState() =>
+            (player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0) | (player.Party is not null ? ESpawnStateFlags.IN_GROUP : 0);
+
         public void SendCharacterUpdate()
         {
             var packet = new CharacterUpdate
@@ -216,7 +220,7 @@ public static class PlayerExtensions
                 Affects = player.AffectFlags,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
+                State = player.SpawnState(),
                 PvpMode = player.PvpMode,
                 Level = player.Player.Level,
                 MountVnum = player.MountVnum

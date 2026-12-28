@@ -33,7 +33,7 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events)
     internal void Ask(PlayerEntity asker, uint vid)
     {
         var world = asker.Map?.World;
-        if (world?.GetPlayerById(vid) is not PlayerEntity target || target.IsHiddenFrom(asker))
+        if (world is null || asker.Look(vid) is not PlayerEntity target) // his own map, and nobody he may not see
         {
             asker.SendText(Texts.Party.NotFound);
             return;
@@ -84,7 +84,7 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events)
             {
                 _open.Remove(askerId);
                 No(askerId, leaderId);
-                world.GetPlayerByPid(askerId)?.SendText(Texts.Party.RequestNoAnswer, leaderName);
+                if (world.GetPlayerByPid(askerId) is { } waiting) Unanswered(waiting, Texts.Party.RequestNoAnswer, world.GetPlayerByPid(leaderId), leaderName);
             }
 
             return TimeSpan.Zero;
@@ -99,14 +99,16 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events)
     internal void Answer(PlayerEntity leader, uint vid, bool yes)
     {
         var world = leader.Map?.World;
-        if (world?.GetPlayerById(vid) is not PlayerEntity asker || !_open.TryGetValue(asker.Player.Id, out var request) ||
-            request.Leader != leader.Player.Id) return;
+        // only among those who asked him (at most MaxWaiting), wherever they stand; one who left or warped since is another entity
+        var request = _open.Values.FirstOrDefault(x => x.Leader == leader.Player.Id && x.Asker.Vid == vid);
+        if (world is null || request is null || !ReferenceEquals(world.GetPlayerByPid(request.Asker.Player.Id), request.Asker)) return;
+        var asker = request.Asker;
         _open.Remove(asker.Player.Id);
 
         if (!yes)
         {
             No(asker.Player.Id, leader.Player.Id);
-            asker.SendText(Texts.Party.RequestDenied, leader.Name);
+            Unanswered(asker, Texts.Party.RequestDenied, leader, leader.Name);
             return;
         }
 
@@ -118,6 +120,13 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events)
         }
 
         if (!Refused(leader, asker)) PartyRules.Admit(leader, asker, parties, world);
+    }
+
+    /// <summary>The line about a no; a leader the asker may not see is just not available, and not named</summary>
+    private static void Unanswered(IPlayerEntity asker, Text line, IPlayerEntity? leader, string leaderName)
+    {
+        if (leader is not null && leader.IsHiddenFrom(asker)) asker.SendText(Texts.Party.RequestLeaderAway);
+        else asker.SendText(line, leaderName);
     }
 
     private void No(uint asker, uint leader)
@@ -134,8 +143,9 @@ public sealed class PartyRequests(IPartyManager parties, EventSystem events)
     private bool Refused(PlayerEntity leader, PlayerEntity asker)
     {
         if (asker.Invisible) return true; // began to watch while the question was open; no line says why
-        if (leader.RefusesFrom(asker, Friends.BlockMode.PartyRequest)) asker.SendText(Texts.Party.RequestDenied, leader.Name); // no reason given
-        else if (asker.InMatch) asker.SendText(Texts.Party.RequestNotHere);
+        if (leader.IsHiddenFrom(asker)) asker.SendText(Texts.Party.RequestLeaderAway);
+        else if (leader.RefusesFrom(asker, Friends.BlockMode.PartyRequest)) asker.SendText(Texts.Party.RequestDenied, leader.Name); // no reason given
+        else if (asker.InMatch || asker.CopyPlace is not null) asker.SendText(Texts.Party.RequestNotHere);
         else if (leader.CopyPlace is not null) asker.SendText(Texts.Party.RequestLeaderInDungeon);
         else
         {

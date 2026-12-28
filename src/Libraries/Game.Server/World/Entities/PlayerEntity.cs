@@ -2830,6 +2830,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         InvalidateMates();
         if (!ReferenceEquals(old, party)) _callsRefusedFor = null; // a refusal of the calls lasts until he leaves that party
         if (!ReferenceEquals(old, party) && Map is not null) PartyChangedWhileNear(old);
+        // the state bit "in a party" changed: those who see him are told (who is leaving the world just vanishes)
+        if (old is null != party is null && Map is not null && SessionGoesOn) this.SendCharacterUpdate();
         if (_role != 0 || party is not null) LookAtRole(); // joined, left, or back after a logout: the role of this player is looked at now
     }
 
