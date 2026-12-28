@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1 to M5 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1 to M5 and M7 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -136,6 +136,9 @@ the layouts; one layout is drawn when the phase begins**, for the whole run, and
 
 `waves` also on a phase that ends by `killed: vnum`. With `around`, they begin when that monster is first hurt, appear next to where it stands, and stop when it dies. The first `experienceFor` helpers
 give the waves' share of experience; later ones give none, so a boss is no endless farm (our choice). Without the word nothing is limited. No items, as waves.
+
+- `around` is the monster the phase ends by; the helpers' own `x` and `y` are not read; the start refuses `drops` with it. The first helpers come at the first blow, the next every `everySeconds`.
+- `maxAlive` counts every monster of the copy that lives, the boss too, as for other waves.
 
 - That a boss keeps a few helpers by him and calls new ones is our choice; the pages show Azrael and Charon with their company.
 - Nearly there: `thresholds` (a group once at each step, no refill).

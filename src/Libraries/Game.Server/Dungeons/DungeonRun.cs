@@ -406,12 +406,13 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
                 if (_lines.Length > 0 && ctx.ElapsedSince(_lastLinesLook) >= TimeSpan.FromSeconds(1)) ComeBack(phase, ctx);
 
-                if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
+                if (phase.Waves is { } waves && (waves.Around == 0 || (_helped is not null && _alive.Contains(_helped))) &&
+                    ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
                     if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
                     {
                         _lastWave = ctx.Timestamp;
-                        Put(waves.Spawn!, first: false);
+                        Put(_helped is null ? waves.Spawn! : NextTo(_helped, waves.Spawn!), first: false);
                     }
                 }
 
@@ -560,6 +561,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         _byVnum.Clear();
         _places.Clear();
         _gates.Clear();
+        (_helped, _waveBorn) = (null, 0);
         _true = null;
         _going.Clear();
         _falseFell = false;
@@ -631,6 +633,9 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             return;
         }
 
+        if (_helped is null && File.PhaseList[Phase].Waves is { Around: var around } && around == boss.Proto.Id)
+            (_helped, _lastWave) = (boss, default); // the first blow: his helpers come at the end of this tick
+
         if (File.PhaseList[Phase].Thresholds is not { } thresholds) return;
         var life = boss.HealthPercentage;
         for (var i = 0; i < thresholds.Count; i++)
@@ -638,6 +643,16 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
             var t = thresholds[i];
             if (life < t.BelowPercent && _called.Add((boss, i))) _calls.Add((boss, t)); // only noted: the help comes at the end of the tick
         }
+    }
+
+    private MonsterEntity? _helped; // the boss of waves.around, once he is hurt
+    private int _waveBorn; // the monsters the waves of this phase have put: experienceFor counts them
+
+    private List<PhaseSpawn> NextTo(MonsterEntity boss, IReadOnlyList<PhaseSpawn> list)
+    {
+        var x = (boss.PositionX - (int)Copy.Position.X) / 100;
+        var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
+        return list.Select(s => s with { X = x, Y = y }).ToList();
     }
 
     private void Call()
@@ -687,7 +702,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
                 if (!ofSpawn && Phase >= 0)
                 {
-                    (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
+                    var waves = File.PhaseList[Phase].Waves;
+                    (monster.NoLoot, monster.HelpPercent) = (waves is { Drops: false }, waves?.ExperienceFor is { } most && ++_waveBorn > most ? 0 : _helpPercent);
                     monster.Called = true; // a wave comes by the clock, with drops or not: a quest does not count it
                 }
                 else if (ofSpawn && s.BackAfterSeconds is not null)
@@ -696,7 +712,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
                     _lines[n].Alive++;
                 }
 
-                if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
+                if (Phase >= 0 && File.PhaseList[Phase] is { } phase && phase.Until?.Vnum == monster.Proto.Id &&
+                    (phase.Thresholds is { Count: > 0 } || phase.Waves?.Around == monster.Proto.Id)) monster.Watch = this;
             }
         }
     }

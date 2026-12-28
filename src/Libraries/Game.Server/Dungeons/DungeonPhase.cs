@@ -75,7 +75,13 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             return $"waves need a spawn, everySeconds 5 to 600 and maxAlive 1 to {most}";
         var kind = Until.Kind;
         if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum}, {\"killed\":[vnum,...]}, {\"killed\":\"true\"}, {\"kills\":[min,max]} or {\"used\":{\"item\":n}}";
-        if (Waves is not null && kind is not (PhaseEnd.EndKind.Kills or PhaseEnd.EndKind.Used)) return "a phase with waves ends by kills or used: nothing else could ever come";
+        // with a boss, he is put at the start: else the phase would be over before the first wave
+        if (Waves is not null && kind is not (PhaseEnd.EndKind.Kills or PhaseEnd.EndKind.Used) &&
+            !(kind == PhaseEnd.EndKind.Vnum && (Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0)))
+            return "a phase with waves ends by kills, used, or a monster that spawn puts: nothing else could ever come";
+        if (Waves is { ExperienceFor: < 1 or > 10_000 }) return "waves.experienceFor is 1 to 10000";
+        if (Waves is { Around: not 0 } helpers && (kind != PhaseEnd.EndKind.Vnum || helpers.Around != Until.Vnum || helpers.Drops || helpers.Spawn?.Any(s => s?.Monster == helpers.Around) == true))
+            return "waves.around is the monster the phase ends by ({\"killed\":vnum}), not one of the waves, and such waves drop nothing";
         if (kind == PhaseEnd.EndKind.All && Spawn is not { Count: > 0 }) return "killed all needs a spawn";
         if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0))
             return "killed names a monster that the phase does not put";
@@ -214,7 +220,10 @@ internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uin
     IReadOnlyList<DungeonPoint>? Closes = null);
 
 /// <summary>More monsters every <c>everySeconds</c>; <c>drops</c> true lets them leave what they carry (not by default: a wave that never ends is a farm)</summary>
-internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false, int ExperiencePercent = PhaseWaves.DefaultExperiencePercent)
+/// <param name="Around">The boss the phase ends by: the waves begin when he is first hurt, come next to him (their own x and y are not read) and end with him. 0: by the clock, at their places</param>
+/// <param name="ExperienceFor">Only so many monsters of the waves give their share of experience; those after give none. Null: no limit</param>
+internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false, int ExperiencePercent = PhaseWaves.DefaultExperiencePercent,
+    uint Around = 0, int? ExperienceFor = null)
 {
     /// <summary>What a monster of a wave or of a call gives, in percent of its experience, by default: a wave that never ends is not the way to level</summary>
     public const int DefaultExperiencePercent = 25;

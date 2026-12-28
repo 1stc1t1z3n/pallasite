@@ -1010,4 +1010,70 @@ public sealed class DungeonBossTests
             }
         }
     }
+
+    /// <summary>M7: helpers come from the first blow on, next to the boss, never more than the limit; past the number the file says they give nothing; they end with him</summary>
+    [Fact]
+    public async Task HelpersRoundABoss_AreReplacedPayUpToTheLimitAndEndWithHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string File = """
+            {
+              "id": "boss_cave", "map": "metin2_map_a1",
+              "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+              "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+              "timeLimitSeconds": 600,
+              "phases": [
+                { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 9902, "x": 815, "y": 800 } ],
+                  "waves": { "spawn": [ { "monster": 101 } ], "everySeconds": 5, "maxAlive": 2, "around": 9902, "experienceFor": 2 }, "until": { "killed": 9902 } }
+              ]
+            }
+            """;
+        var clock = new LineClock();
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File },
+            Copies = [Risen],
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("ajuda1", "Ajuda1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Ajuda1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("ajuda1", a, "Ajuda1", ct);
+        var player = (PlayerEntity)server.Player("Ajuda1");
+        var (_, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 1 }), "the boss", ct);
+        var boss = await server.ReadAsync(() => run.AliveMonsters.Single());
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await server.OnTheTickAsync(() => { });
+        (await server.ReadAsync(() => run.Alive)).Should().Be(1, "nobody comes before the boss is hurt");
+
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Alive == 2), "the first helper", ct);
+        (await server.ReadAsync(() => Math.Abs(run.AliveMonsters.Single(m => m != boss).PositionX - boss.PositionX))).Should().BeLessThan(1500);
+
+        var given = new List<bool>();
+        for (var n = 0; n < 3; n++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await server.OnTheTickAsync(() => { });
+            (await server.ReadAsync(() => run.Alive)).Should().Be(2, "the field is full");
+            given.Add(await server.ReadAsync(() =>
+            {
+                var before = player.GetPoint(EPoint.EXPERIENCE);
+                run.AliveMonsters.Single(m => m != boss).Damage(player, EDamageType.NORMAL, 1_000_000);
+                return player.GetPoint(EPoint.EXPERIENCE) > before;
+            }));
+            clock.Advance(TimeSpan.FromSeconds(6));
+            await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run.Alive == 2), "the next helper", ct);
+        }
+
+        given.Should().Equal(true, true, false);
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1_000_000));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Now: DungeonRun.Stage.Won, Alive: 0 }), "the end", ct);
+    }
 }

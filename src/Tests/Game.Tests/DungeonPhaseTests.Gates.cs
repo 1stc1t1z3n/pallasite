@@ -50,6 +50,19 @@ public sealed partial class DungeonPhaseTests
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("closes is two different places");
     }
 
+    [Theory]
+    [InlineData("\"around\": 43", "{ \"killed\": 42 }", "waves.around")]
+    [InlineData("\"around\": 42, \"drops\": true", "{ \"killed\": 42 }", "waves.around")]
+    [InlineData("\"around\": 42", "{ \"kills\": [1, 1] }", "waves.around")]
+    [InlineData("\"experienceFor\": 0", "{ \"killed\": 42 }", "experienceFor")]
+    [InlineData("\"experienceFor\": 1", "{ \"killed\": 43 }", "nothing else could ever come")]
+    public void AWrongHelperWave_IsRefused(string word, string until, string why)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {{ \"monster\": 42, \"x\": 520, \"y\": 520 }} ], \"waves\": {{ \"spawn\": [ {{ \"monster\": 43 }} ], \"everySeconds\": 5, \"maxAlive\": 3, {word} }}, \"until\": {until} }} ]"));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
     private sealed class ShutAt(int x) : IMovementTerrain
     {
         public bool IsWalkable(int atX, int atY) => true;

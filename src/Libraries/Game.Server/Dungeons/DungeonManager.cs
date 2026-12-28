@@ -465,6 +465,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] closes a way with the monster {s.Monster}: a gate does not move and does not get up again");
                     if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
+                    if (phase.Waves is { Around: not 0, Spawn: { } near } && near.Any(n => ReferenceEquals(n, s))) continue; // it comes next to the boss, wherever he is
                     if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster outside the map {map.Name}");
                     // a point with no free ground would close the copy in the middle of a run: it stops the start instead (an NPC ignores the ground)
