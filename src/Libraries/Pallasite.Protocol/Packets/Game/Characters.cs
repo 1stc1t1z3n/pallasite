@@ -4,7 +4,7 @@ namespace Pallasite.API.Packets;
 
 [Packet(0x20, EDirection.OUTGOING)]
 [PacketGenerator]
-public partial class Characters
+public partial class Characters : ISensitivePacket
 {
     [Field(0, ArrayLength = 4)]
     public Character[] CharacterList { get; set; } = new Character[4]
