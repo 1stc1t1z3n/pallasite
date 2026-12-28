@@ -11,6 +11,7 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Lands;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -140,6 +141,12 @@ public sealed class GuildLandTests
         await back.Bot.SyncAsync(ct);
         await server.WaitOnTheTickAsync(() => back.Player.NearbyEntities.Any(e => (e.PositionX, e.PositionY) == At(2) && e is not IPlayerEntity), "the free plot has its agent", ct);
         back.Player.NearbyEntities.Should().NotContain(e => e.PositionX == At(1).X && e.PositionY == At(1).Y, "the sold plot has none");
+
+        // the start told nobody of a sale, and a later reading of the same owners tells nothing either
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<LandService>().RefreshAsync());
+        await back.Bot.SyncAsync(ct);
+        back.Bot.TryTake<ChatOutcoming>(m => m.Message == Pt(Texts.Lands.Sold, "Donos"), out _).Should().BeFalse();
+        back.Bot.TryTake<LandList>(null, out _).Should().BeFalse("the one list of the entry is all");
     }
 
     /// <summary>

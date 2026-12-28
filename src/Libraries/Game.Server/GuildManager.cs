@@ -323,7 +323,7 @@ public class GuildManager : IGuildManager
     /// the other reads what it did. A guild never loses a member, or disbands, while a war is accepted or running.
     /// </summary>
     private Task<int> LockGuildAsync(uint guildId, CancellationToken token) =>
-        _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+        Guild.LockAsync(_db, guildId, token);
 
     public async Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default)
     {

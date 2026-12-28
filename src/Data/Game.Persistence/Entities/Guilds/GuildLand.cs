@@ -37,8 +37,7 @@ public class GuildLand
     internal static async Task<bool> ClaimAsync(GameDbContext db, uint plotId, uint guildId, uint leaderId, DateTime now,
         CancellationToken token)
     {
-        if (await db.Guilds.Where(x => x.Id == guildId)
-                .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, g => g.MaxMemberCount), token) != 1) return false;
+        if (await Guild.LockAsync(db, guildId, token) != 1) return false;
         if (!await db.GuildMembers.AnyAsync(x => x.GuildId == guildId && x.PlayerId == leaderId && x.IsLeader, token)) return false;
         if (await db.GuildLands.AnyAsync(x => x.PlotId == plotId || x.GuildId == guildId, token)) return false;
         db.GuildLands.Add(new GuildLand { PlotId = plotId, GuildId = guildId, BoughtAt = now, LastLoginAt = now });

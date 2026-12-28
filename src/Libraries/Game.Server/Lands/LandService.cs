@@ -202,7 +202,9 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
         var map = RealMap(plot.Map!);
         foreach (var player in _world.GetPlayers())
         {
-            if (map is not null && ReferenceEquals(player.Map, map))
+            // one who is entering is not on the map for the game yet, but got the old list already (Entered)
+            var on = player.Map ?? (player as PlayerEntity)?.SpawnedOn;
+            if (map is not null && ReferenceEquals(on, map))
             {
                 if (owner is { } named) player.Connection.Send(new GuildName { Id = named.Guild, Name = named.Name });
                 player.Connection.Send(new LandList { Lands = [Element(map, plot)] });
