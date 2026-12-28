@@ -12,7 +12,7 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 638, 645, 647, 648 (WM-1) and 649 | gameplay-engineer, server-core-engineer, security-engineer | Built |
+| 1 | What is in review: PR 668 (S2-138). Being built: WM-6, and S2-139 before the next package | gameplay-engineer | Built or started |
 | 2 | S2-119 (the load of the tower and the respawn ceiling) | qa-performance | The respawn ceiling is owed before the next release |
 | 3 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 4 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
@@ -81,7 +81,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/qa/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
 | S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
-| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 605](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
+| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 667](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
 
 ## Player texts and languages
 
@@ -113,23 +113,14 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | F2-21 | **Low priority.** Costumes: show the message also on move, drop and destroy of the weapon under the costume (today only on equip). Depends on F2-05 | gameplay-engineer | S | Tests: moving, dropping or destroying the weapon under a weapon costume gives the original's message and does not touch the item | to do |
 | F2-22 | **Low priority.** Costumes: `TIMER_BASED_ON_WEAR` (DS items only) and a test of the `ItemManager`'s `FrozenDictionary` | gameplay-engineer | S | Tests: an item with `TIMER_BASED_ON_WEAR` only spends time while equipped; the `FrozenDictionary` gives the same protos as before | to do |
 | F2-25 | **Medium priority.** Refuse trades and shops with the glasses (shop search) when those systems exist. Depends on trades, private shops and F2-11 | gameplay-engineer | S | Tests per rule when the systems exist | to do |
-| S2-129 | The cost of the quick bar in the tick: look at the bag only after a write | server-core-engineer | S | A quiet tick reads nothing of the bag for the quick bar, measured | in review (PR 638) |
-| S2-130 | An action that does nothing says why | gameplay-engineer | M | Each refusal of the table of the design answers with a text, at most once a second | in review (PR 645) |
-| S2-131 | One cost for every password hash | security-engineer | S | One name for the cost; a hash of another cost is written anew after a good password | in review (PR 647) |
-| S2-132 | When the password is right and the login is refused, a status word says why (e-mail not confirmed, account being erased, blocked, the server is ending, no map for the character) instead of a silent close; the packet is the existing `TPacketGCLoginFailure` | gameplay-engineer | S | Each refusal has its word, with an E2E test | in progress (branch `fix/login-says-why`, no PR yet) |
-| S2-133 | **Low priority.** The marks of the NPCs on the big map (packet 0x73) | protocol-engineer | S | Byte test of the packet; the NPCs of the map are sent | to do |
-| S2-134 | **Low priority.** View the equipment of another player | gameplay-engineer | S | Byte tests of the packets; a headless scenario | to do |
-| S2-135 | **Low priority.** The shop remembers its prices | gameplay-engineer | S | A shop opened again offers the last prices; a headless scenario | to do |
 | S2-136 | **Low priority.** Change the name of a character | gameplay-engineer | M | A headless scenario; a taken or refused name is rejected | to do |
-| S2-137 | **Low priority.** The colour of the whispers of the staff | protocol-engineer | XS | A test of what the receiver is sent | to do |
-| WM-1 | Guild wars on their own maps: the option, the declaration and the copy of the arena map (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | two guilds declare and accept; a copy exists at its time | in review (PR 648) |
-| WM-2 | Guild wars on their own maps: the way in and out (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a member enters and comes back; another guild's player cannot enter | to do |
-| WM-3 | Guild wars on their own maps: score, limits and prize; the option turns on (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | two bots fight to the limit; an empty side ends the war | to do |
-| WM-4 | Guild wars on their own maps: death, revival and what is refused (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a fallen member stands up with no loss | to do |
-| WM-5 | Guild wars on their own maps: the numbers of members (`docs/design/guild-war-maps.md`) | gameplay-engineer | S | both sides read the numbers of members at entry, leaving and logout | to do |
-| WM-6 | Guild wars on their own maps: watching (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a watcher sees the fight, is not seen and cannot act | to do |
+| WM-6 | Guild wars on their own maps: watching (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a watcher sees the fight, is not seen and cannot act | in progress |
 | WM-7 | Guild wars on their own maps: the flag war (`docs/design/guild-war-maps.md`) | gameplay-engineer | M | a flag is taken, carried home and counted | to do |
 | WM-8 | Guild wars on their own maps: load measurement (`docs/design/guild-war-maps.md`) | qa-performance | S | the load figures are on the design page | to do |
+| S2-138 | A guild skill's effect stays over a warp | gameplay-engineer | S | The effect comes back after a warp with the time left, while the guild has a war running | in review (PR 668) |
+| S2-139 | A death during a warp is settled as at a logout. Before the next package | gameplay-engineer | S | A headless scenario | in progress |
+| S2-140 | **Low priority.** Poison and fire over a warp: the effect shown and its damage agree. After S2-139; the classic behaviour is looked up first | gameplay-engineer | S | A headless scenario: after a warp, what is shown and the damage agree | to do |
+| S2-141 | **Low priority.** The first logins of a Single server with many players at once are measured, only if the warning for a slow login (PR 660) shows them | qa-performance | S | The figures in `docs/perf/` | to do |
 
 ## Create content
 
@@ -170,7 +161,7 @@ The party finder and the ranked arenas are ideas of our own that differ from the
 | AR-08 | Arenas: security review and load. Needs AR-07 | security-engineer (with qa-performance) | S | As in the design | to do |
 | C2 | Channels: the manifest and the realm list written from the channel list; the operations guide (with S2-55) | devops-sre | S | As in `docs/design/channels.md` | to do |
 | C3 | Channels: the state of each channel in the cache; `/channel N` with the refusals of a travel and a wait | server-core-engineer | M | As in the design | to do |
-| C4 | Channels: what is realm-wide and what is not (whispers, guild chat, shout, guild wars, friends) | server-core-engineer | M | As in the design | in progress: guild chat (PR 632) and the shout of a kingdom (PR 639) are built |
+| C4 | Channels: what is realm-wide and what is not (whispers, guild chat, shout, guild wars, friends) | server-core-engineer | M | As in the design | in progress: guild chat (PR 632), the shout of a kingdom (PR 639) and whispers between channels (PR 664) are built |
 
 ## Gaps against the classic game (CG)
 
@@ -779,7 +770,7 @@ Pull request numbers are the ones of this repository. Items still open after the
 | S1-122 | Closed, not worth doing: the reuse of the two hit packets; a test keeps the ceiling | 624 |
 | S1-133 | Closed without a change in the code: nothing reads the cached name of a renamed player | 627 |
 | S1-136 | Closed without a change in the code; the tests now pin the look of a character | 628 |
-| S2-114 | A test pins how long a body stays | 623 |
+| S2-114 | A test pins how long a body stays; the other rules of its list were settled by earlier pull requests | 391, 513, 623 |
 | S2-63 | Management API: the reads of the movements, with their ceilings | 613, 619 |
 | S2-115 | A guild skill cast reaches the members on the other game processes | 620 |
 | S2-127 | The check of blocking waits reads nested analyzer files | 624 |
@@ -810,9 +801,28 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (tests) | Test accounts are hashed at the lowest cost, so a login is not late under load | 631 |
 | (monsters) | A monster that gave up walks back also when its next attacker is too far | 633 |
 | (market) | Collecting yang with a full purse says so | 643 |
+| S2-129 | The quick bar looks at the bag only after a write | 638, 654 |
+| S2-130 | An action that does nothing says why | 645 |
+| S2-131 | One cost for every password hash | 647 |
+| (server) | A failed snapshot no longer holds a logout; the chance of the Combo book is limited to 0 to 100 | 649 |
+| (chat) | Leftovers of the languages of the kingdoms: tests and the numbers of an item link | 651, 654, 661 |
+| S2-132 | A refused login says why | 652 |
+| S2-137 | The whisper of a staff member carries its own type | 655 |
+| S2-135 | The shop remembers its prices | 656, 665 |
+| S2-133 | The marks of the NPCs and portals on the big map | 657 |
+| S2-134 | Staff look at what a player wears | 659 |
+| (login) | A slow login says where it stood; the password check is compiled in full sooner in the login server | 660, 666 |
+| (management) | A handler that fails leaves a line in the log | 663 |
+| (chat) | Whispers reach a player on any channel | 664 |
+| (tests) | Writes queued for a deleted character are refused, with a test for each kind | 665 |
+| WM-1 | Guild wars on their own maps: the option, the declaration and the copy of the map | 648 |
+| WM-2 | Guild wars on their own maps: the way in and out | 653 |
+| WM-3 | Guild wars on their own maps: how a war ends | 658 |
+| WM-4 | Guild wars on their own maps: death and return; on by default | 662 |
+| WM-5 | Guild wars on their own maps: the numbers of members | 667 |
 | (guilds) | The design of guild wars on maps of their own | 644 |
 
-Open pull requests on 28 December 2026: PR 638 (quick bar), 645 (why an action does nothing), 647 (password cost), 648 (WM-1) and 649 (leftovers of reviews).
+Open pull requests on 28 December 2026: PR 668 (S2-138).
 
 ## Done before the move
 
