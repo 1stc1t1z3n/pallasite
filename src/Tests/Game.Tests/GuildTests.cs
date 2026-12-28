@@ -660,9 +660,27 @@ public class GuildTests(TestDatabases databases)
             async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.All(x => x.Id != 2)),
         ("RemoveMember", async (gm, ct) => await gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct), (gm, ct) => gm.RemoveMemberAsync(2, ct),
             async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.All(x => x.Id != 2)),
-        ("Disband", (_, _) => Task.CompletedTask, (gm, ct) => gm.TryDisbandGuildAsync(1, ct),
+        ("Disband", (_, _) => Task.CompletedTask, (gm, ct) => gm.TryDisbandGuildAsync(1, 1, ct),
             async (gm, ct) => await gm.GetGuildByIdAsync(1, ct) is null),
     ];
+
+    // the database step checks who asks too: what was read before it may be out of date
+    [Fact]
+    public async Task Disbanding_AskedByAGeneralWhoIsNotTheOwner_ChangesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider());
+        await AddSecondPlayerAsync(services, ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+        (await gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct)).Should().BeTrue();
+        (await gm.SetLeaderAsync(1, 2, true, ct)).Should().BeTrue();
+
+        (await gm.TryDisbandGuildAsync(1, 2, ct)).Should().BeFalse();
+
+        (await gm.GetGuildByIdAsync(1, ct))!.Members.Should().HaveCount(2);
+        (await gm.GetJoinPenaltyAsync(2, ct)).Should().Be(new GuildJoinPenalty(0, 0));
+        (await gm.TryDisbandGuildAsync(1, 1, ct)).Should().BeTrue("the owner can");
+    }
 
     public static TheoryData<string> CommitUnitNames => [.. CommitUnits.Select(x => x.Unit)];
 

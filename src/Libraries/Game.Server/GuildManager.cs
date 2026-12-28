@@ -257,22 +257,27 @@ public class GuildManager : IGuildManager
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, packetName), token);
     }
 
-    public Task RemoveGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, false, token);
+    public Task RemoveGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, null, token);
 
-    public Task<bool> TryDisbandGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, true, token);
+    public Task<bool> TryDisbandGuildAsync(uint guildId, uint ownerId, CancellationToken token = default) => RemoveAsync(guildId, ownerId, token);
 
     public Task<bool> IsAtWarAsync(uint guildId, CancellationToken token = default) => _db.GuildWars.AnyAsync(
         x => (x.GuildAId == guildId || x.GuildBId == guildId) &&
              (x.Status == GuildWarStatus.Waiting || x.Status == GuildWarStatus.OnWar), token);
 
-    private async Task<bool> RemoveAsync(uint guildId, bool unlessAtWar, CancellationToken token)
+    /// <param name="askedBy">the character who disbands, who must own the guild and is refused at war; null when the server removes it</param>
+    private async Task<bool> RemoveAsync(uint guildId, uint? askedBy, CancellationToken token)
     {
         // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
         return await TransientFailures.TransactionAsync(_db, async () =>
         {
             // one transaction: the penalties only count if the guild is really gone, and the other way round
-            if (unlessAtWar) await LockGuildAsync(guildId, token);
-            if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
+            if (askedBy is { } owner)
+            {
+                await LockGuildAsync(guildId, token);
+                if (!await _db.Guilds.AnyAsync(x => x.Id == guildId && x.OwnerId == owner, token)) return false;
+                if (await IsAtWarAsync(guildId, token)) return false;
+            }
             var now = Now;
             await _db.Players
                 .Where(x => x.Members.Any(m => m.GuildId == guildId))

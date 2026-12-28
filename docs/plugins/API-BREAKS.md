@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Disbanding names who asks
+
+`IGuildManager.TryDisbandGuildAsync(guildId, ownerId, token)`: it takes the character who disbands and returns false, changing nothing, when he does not own the guild (as it does at war). A plugin that calls it passes the owner; one that implements the interface checks it in the same transaction as the removal.
+
 ## Items given to the objects of a dungeon
 
 `IDungeonGuards` (namespace `Pallasite.Game.Dungeons`, in `Game.Server`) has a new member, `bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)`: the give of an item to an object of a dungeon. Whoever implements the interface must add it (return false when the NPC is not one of its objects).

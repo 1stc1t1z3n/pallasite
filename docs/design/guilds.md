@@ -31,7 +31,7 @@ without regard to case (`IX_Guilds_Name_IgnoreCase`).
 
 ## Disbanding
 
-Only the leader, at the same NPC, after a confirmation that says the waiting time. The guild goes with its members;
+Only the leader who owns the guild (a general cannot), at the same NPC, after a confirmation that says the waiting time. The guild goes with its members;
 every member gets the waiting time after leaving and the leader the one after disbanding (both block founding and
 joining). Online members are told and their windows are refreshed.
 
