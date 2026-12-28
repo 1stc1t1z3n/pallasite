@@ -6,6 +6,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Guild;
+using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
@@ -118,7 +119,7 @@ internal static class GuildSkillActions
         var cost = GuildSkills.Cost(level);
         if (GuildSkills.SpiritNow(guild.Level, guild.Spirit) < cost) { caster.SendText(Texts.GuildSkill.NoSpirit, cost); return; }
         // the caster counts as a receiver: a cast that nobody else would get is allowed (our choice, docs/design/guilds.md)
-        if (Receivers(caster, guildId).Count == 0) { caster.SendText(Texts.GuildSkill.NoReceiver); return; }
+        if (Receivers(caster.Map?.World, guildId).Count == 0) { caster.SendText(Texts.GuildSkill.NoReceiver); return; }
 
         var key = WaitKey(guildId, index);
         var wait = TimeSpan.FromSeconds(GuildSkills.Option(options.SkillWaitSeconds, index, 480));
@@ -128,7 +129,7 @@ internal static class GuildSkillActions
             return;
         }
 
-        var done = false;
+        GuildSkillCast? cast = null; // set once it was given: nothing goes back then
         var spent = false;
         try
         {
@@ -144,7 +145,7 @@ internal static class GuildSkillActions
             // the rank may have changed while the database was asked: read the right again before anything is given
             var now = await guilds.GetGuildByIdAsync(guildId, token);
             if (now is null || !MayCast(now, RankOf(now, caster.Player.Id))) { caster.SendText(Texts.GuildSkill.NotAllowed); return; }
-            var receivers = Receivers(caster, guildId);
+            var receivers = Receivers(caster.Map?.World, guildId);
             if (!StillAble(caster, guildId, out refusal) || receivers.Count == 0)
             {
                 caster.SendText(refusal ?? Texts.GuildSkill.NoReceiver);
@@ -153,21 +154,14 @@ internal static class GuildSkillActions
 
             var seconds = GuildSkills.Option(options.SkillSeconds, index, 180) + caster.RoleSkillSeconds;
             var percent = GuildSkills.Percent(index, level);
-            var noSpeed = index == 3 && receivers.Exists(r => r.IsPolymorphed);
-            foreach (var member in receivers) member.GiveGuildSkill(index, percent, seconds);
+            Give(receivers, index, percent, seconds, caster.Name);
             caster.EndStealth(); // a cast ends his invisibility, the stealth and the protection of the restart
             caster.EndReviveProtection();
-            foreach (var member in receivers)
-            {
-                member.SendText(noSpeed ? Texts.GuildSkill.CastNoSpeed : Texts.GuildSkill.Cast, caster.Name,
-                    Texts.GuildSkill.Name(index).Format(member.Language));
-            }
-
-            done = true;
+            cast = new GuildSkillCast { Index = index, CasterId = caster.Player.Id, MoreSeconds = caster.RoleSkillSeconds, At = caster.UtcNow };
         }
         finally
         {
-            if (!done)
+            if (cast is null)
             {
                 // nothing was given: the wait goes (a process that dies here leaves it to run out by itself), and the spirit comes back
                 if (spent) await BestEffortAsync(() => guilds.GiveBackSpiritAsync(guildId, cost, CancellationToken.None));
@@ -175,7 +169,34 @@ internal static class GuildSkillActions
             }
         }
 
-        await TellAllAsync(caster, guildId, token);
+        await TellAllAsync(caster, guildId, token, cast);
+    }
+
+    private static void Give(List<PlayerEntity> receivers, int index, int percent, int seconds, string caster)
+    {
+        var noSpeed = index == 3 && receivers.Exists(r => r.IsPolymorphed);
+        foreach (var member in receivers)
+        {
+            member.GiveGuildSkill(index, percent, seconds);
+            member.SendText(noSpeed ? Texts.GuildSkill.CastNoSpeed : Texts.GuildSkill.Cast, caster, Texts.GuildSkill.Name(index).Format(member.Language));
+        }
+    }
+
+    /// <summary>
+    /// A cast of another process (<see cref="GuildSync"/>), <paramref name="age"/> old, given to the members here who are at war and can have it. <c>false</c>
+    /// when nobody got it: the row does not bear it out (the caster is not in the guild or has no right, a skill not learned), its time is over, no such member
+    /// </summary>
+    internal static bool Receive(IWorld world, GuildData guild, GuildSkillCast cast, GuildOptions options, TimeSpan age)
+    {
+        var percent = GuildSkills.Percent(cast.Index, guild.SkillLevels[cast.Index]);
+        var seconds = GuildSkills.Option(options.SkillSeconds, cast.Index, 180)
+                      + Math.Clamp(cast.MoreSeconds, 0, PartyRoles.Power(PartyRoles.BlockerState, int.MaxValue)) - (int)age.TotalSeconds;
+        var caster = guild.Members.FirstOrDefault(m => m.Id == cast.CasterId);
+        if (caster is null || percent == 0 || seconds <= 0 || !MayCast(guild, caster.Rank)) return false;
+        var receivers = Receivers(world, guild.Id);
+        receivers.RemoveAll(m => !m.InGuildWar || RankOf(guild, m.Player.Id) == 0);
+        Give(receivers, cast.Index, percent, seconds, caster.Name);
+        return receivers.Count > 0;
     }
 
     private static async Task BestEffortAsync(Func<Task> action)
@@ -200,10 +221,10 @@ internal static class GuildSkillActions
     }
 
     /// <summary>The members of the guild online on this process who can receive: alive, anywhere (the rule has no range)</summary>
-    private static List<PlayerEntity> Receivers(PlayerEntity caster, uint guildId)
+    private static List<PlayerEntity> Receivers(IWorld? world, uint guildId)
     {
         var list = new List<PlayerEntity>();
-        if (caster.Map?.World is not { } world) return list;
+        if (world is null) return list;
         foreach (var p in world.GetGuildMembers(guildId))
         {
             if (p is PlayerEntity { CanReceiveGuildSkill: true } member) list.Add(member);
@@ -294,8 +315,11 @@ internal static class GuildSkillActions
         await TellAllAsync(player, guildId, token);
     }
 
-    /// <summary>The new list to every member online here, and a refresh announced to the other processes (their members read it when they refresh)</summary>
-    private static async Task TellAllAsync(PlayerEntity player, uint guildId, CancellationToken token)
+    /// <summary>
+    /// The new list to every member online here, and a refresh announced to the other processes (their members read it when they refresh), with the
+    /// cast that was made, if one was
+    /// </summary>
+    private static async Task TellAllAsync(PlayerEntity player, uint guildId, CancellationToken token, GuildSkillCast? cast = null)
     {
         var guilds = player.Services.GetRequiredService<IGuildManager>();
         var guild = await guilds.GetGuildByIdAsync(guildId, token);
@@ -304,6 +328,7 @@ internal static class GuildSkillActions
             foreach (var member in world.GetGuildMembers(guildId)) member.Connection.SendGuildSkillList(guild);
         }
 
-        if (player.Services.GetService<IGuildSync>() is { } sync) await sync.AnnounceChangedAsync(guildId, 0);
+        if (player.Services.GetService<IGuildSync>() is { } sync)
+            await (cast is null ? sync.AnnounceChangedAsync(guildId, 0) : sync.AnnounceCastAsync(guildId, cast));
     }
 }

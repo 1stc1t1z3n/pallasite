@@ -23,19 +23,27 @@ public interface IGuildSync
     /// of the expulsion and refreshed. An implementation that does not know it only refreshes the player.
     /// </summary>
     Task AnnounceExpelledAsync(uint guildId, uint playerId, string guildName) => AnnounceChangedAsync(guildId, playerId);
+
+    /// <summary>
+    /// A guild skill was cast: the members on the other processes who can have it get it, and all of the guild is refreshed (the spirit changed).
+    /// An implementation that does not know it only refreshes them.
+    /// </summary>
+    Task AnnounceCastAsync(uint guildId, GuildSkillCast cast) => AnnounceChangedAsync(guildId, 0);
 }
 
 /// <summary>
 /// What a guild does to other processes. A guild that is removed (disbanded by its leader or deleted by staff), a
 /// member whose leader state changes and the permissions of a rank are announced through the shared cache, and each
 /// process refreshes its own members from the database, so nobody keeps a guild or rights that are gone until the next
-/// login. A lost message is covered by <c>IsStillMemberAsync</c>, which the guild actions ask. At start it also deletes the guilds a crash left with no member.
+/// login. A guild skill cast on one process is carried the same way. A lost message is covered by <c>IsStillMemberAsync</c>, which the guild actions ask. At start it also deletes the guilds a crash left with no member.
 /// </summary>
 internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes, ILogger<GuildSync> logger,
-    SimulationThread? simulation = null, IWorld? world = null, IOptions<GameOptions>? options = null) : IGuildSync, ILoadable
+    SimulationThread? simulation = null, IWorld? world = null, IOptions<GameOptions>? options = null,
+    TimeProvider? time = null) : IGuildSync, ILoadable
 {
     private const string Channel = GuildChangedMessage.Channel;
     private readonly Guid _id = Guid.NewGuid();
+    private readonly Dictionary<(uint Guild, int Index), DateTimeOffset> _casts = []; // the last cast of another process given here (tick only)
 
     /// <summary>A guild changed, here or on another process (guild land reads the owners again)</summary>
     public event Action<uint>? GuildChanged;
@@ -71,6 +79,13 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
     public async Task AnnounceExpelledAsync(uint guildId, uint playerId, string guildName) =>
         await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId, ExpelledFrom = guildName });
 
+    /// <inheritdoc />
+    public async Task AnnounceCastAsync(uint guildId, GuildSkillCast cast)
+    {
+        GuildChanged?.Invoke(guildId);
+        await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, Cast = cast });
+    }
+
     private void OnMessage(GuildChangedMessage message)
     {
         if (message.OwnerCore == _id || world is null) return;
@@ -87,10 +102,41 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
                     member.SendText(Texts.Guild.Expelled, guildName, withdrawDays);
                 _ = RefreshAsync(member);
             }
+
+            if (message.Cast is { } cast) _ = ReceiveCastAsync(message.GuildId, cast);
         }
 
         if (simulation is { } sim && !sim.IsCurrent) sim.Posted.Enqueue(Refresh);
         else Refresh();
+    }
+
+    /// <summary>
+    /// A cast made on another process: the row of the guild says whether the caster may cast and what the skill gives, the options how long, and this
+    /// process who is at war and can have it. One cast in half the guild's wait counts: the same message twice or an older one gives nothing more
+    /// </summary>
+    private async Task ReceiveCastAsync(uint guildId, GuildSkillCast cast)
+    {
+        try
+        {
+            if (cast.Index is < 0 or >= GuildSkills.Count || options?.Value.Guild is not { } rules || world is null || !world.GetGuildMembers(guildId).Any()) return;
+            GuildData? guild;
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                guild = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByIdAsync(guildId);
+            }
+
+            // no await from here on: two of the same message cannot both pass
+            if (guild is null) return;
+            var now = (time ?? TimeProvider.System).GetUtcNow();
+            var at = cast.At < now ? cast.At : now; // the clock of the other process may be a little ahead
+            var wait = GuildSkills.Option(rules.SkillWaitSeconds, cast.Index, 480);
+            if (_casts.TryGetValue((guildId, cast.Index), out var last) && at < last.AddSeconds(wait / 2.0)) return;
+            if (GuildSkillActions.Receive(world, guild, cast, rules, now - at)) _casts[(guildId, cast.Index)] = at;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "A guild skill cast on another process was not given here (guild {GuildId})", guildId);
+        }
     }
 
     private async Task RefreshAsync(IPlayerEntity member)

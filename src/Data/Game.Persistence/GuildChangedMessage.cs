@@ -18,4 +18,26 @@ public sealed class GuildChangedMessage
 
     /// <summary>The name of the guild the member was expelled from, to tell the player; <c>null</c> for any other change</summary>
     public string? ExpelledFrom { get; set; }
+
+    /// <summary>A guild skill was cast: the members of the guild on the other processes get it too; <c>null</c> for any other change</summary>
+    public GuildSkillCast? Cast { get; set; }
+}
+
+/// <summary>
+/// A cast of a guild skill, for the other processes. It says who cast what and when, never what it gives: each process reads the level, and the
+/// caster's right to cast, from the database
+/// </summary>
+public sealed class GuildSkillCast
+{
+    /// <summary>0 to 5, the place of the skill in the guild's levels</summary>
+    public int Index { get; set; }
+
+    /// <summary>The character id of the caster</summary>
+    public uint CasterId { get; set; }
+
+    /// <summary>The seconds the caster's party role adds</summary>
+    public int MoreSeconds { get; set; }
+
+    /// <summary>When it was cast: a message that comes late gives only what is left</summary>
+    public DateTimeOffset At { get; set; }
 }
