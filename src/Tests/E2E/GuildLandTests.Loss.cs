@@ -118,6 +118,66 @@ public sealed partial class GuildLandTests
         await HearsAsync(visitor, Pt(Texts.Lands.Bought), ct);
     }
 
+    private static async Task SetCountAsync(TestServer server, int idle, int countedDay)
+    {
+        using var scope = server.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildLands
+            .ExecuteUpdateAsync(x => x.SetProperty(l => l.IdleDays, idle).SetProperty(l => l.CountedDay, countedDay));
+    }
+
+    private static async Task<(int Idle, int CountedDay)> CountOfAsync(TestServer server)
+    {
+        using var scope = server.Services.CreateScope();
+        var row = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildLands.AsNoTracking().SingleAsync();
+        return (row.IdleDays, row.CountedDay);
+    }
+
+    [Fact]
+    public async Task AMemberInTheGame_KeepsThePlot_AndADayAheadIsSetBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new DayClock();
+        int Today() => GuildLand.DayOf(clock.Now.UtcDateTime);
+        await using var server = await StartAsync(Lands, buildings: Buildings, clock: clock, options: o => o.GuildLand.IdleDays = 3);
+        await using (var owner = await ArriveAsync(server, "Sempre", ct, guild: "Sempre"))
+        {
+            await GivePlotAsync(server, owner, clock, ct);
+            foreach (var _ in Enumerable.Range(0, 5))
+            {
+                clock.Days(1);
+                await PassAsync(server);
+            }
+
+            (await CountOfAsync(server)).Should().Be((0, Today()), "somebody is in the game all the while");
+        }
+
+        await server.WaitForTheSessionToEndAsync("sempre", ct);
+
+        // the clock was once far ahead: nothing is counted today, and the count goes on tomorrow
+        await SetCountAsync(server, 1, Today() + 1000);
+        await PassAsync(server);
+        (await CountOfAsync(server)).Should().Be((1, Today()));
+        clock.Days(1);
+        await PassAsync(server);
+        (await CountOfAsync(server)).Should().Be((2, Today()));
+
+        // the login is written once a day: a second entry the same day sends nothing
+        var (first, _) = await server.EnterGameAsync("sempre", "Sempre", ct);
+        await using (first)
+        {
+            await TestServer.WaitUntilAsync(async () => await CountOfAsync(server) == (0, Today()), "the login is written", ct);
+        }
+
+        await server.WaitForTheSessionToEndAsync("sempre", ct);
+        await SetCountAsync(server, 2, Today());
+        var (second, _) = await server.EnterGameAsync("sempre", "Sempre", ct);
+        await using (second)
+        {
+            await second.SyncAsync(ct);
+            (await CountOfAsync(server)).Should().Be((2, Today()), "this process wrote this day's login already");
+        }
+    }
+
     /// <summary>The login arrives after the pass read the idle plots and before it deletes: the database calls, in that order</summary>
     [Fact]
     public async Task ALoginBetweenTheReadingAndTheDelete_KeepsThePlotAsync()
@@ -136,7 +196,7 @@ public sealed partial class GuildLandTests
         idle.Should().Equal((1u, guild));
         await GuildLand.LoginAsync(db, guild, clock.Now.UtcDateTime, ct);
 
-        (await GuildLand.LoseAsync(db, 1, guild, 3, ct)).Should().BeFalse();
+        (await GuildLand.LoseAsync(db, 1, guild, 3, ct)).Should().BeNull();
         (await PlotAsync(server)).Should().Be((0, 1));
     }
 

@@ -36,6 +36,18 @@ public class GuildLand
     }
 
     /// <summary>
+    /// A day counted that is ahead of today (a clock that was once wrong) would stop the count until the date is reached: it goes back to
+    /// today, without counting. Returns how many rows had one
+    /// </summary>
+    public static Task<int> ResetAheadAsync(GameDbContext db, IReadOnlyList<uint> plots, DateTime now, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var today = DayOf(now);
+        return db.GuildLands.Where(x => plots.Contains(x.PlotId) && x.CountedDay > today)
+            .ExecuteUpdateAsync(x => x.SetProperty(l => l.CountedDay, today), token);
+    }
+
+    /// <summary>
     /// Counts today for those of <paramref name="plots"/> not counted today, then returns those with <paramref name="days"/> days or more,
     /// each for <see cref="LoseAsync"/>
     /// </summary>
@@ -53,15 +65,18 @@ public class GuildLand
 
     /// <summary>
     /// Deletes the plot's row (its buildings go with it) in a transaction under the guild's lock, reading the count again, so a login that
-    /// reaches the database first keeps the plot. False when nothing was deleted now, also when an attempt whose answer was lost had done it
+    /// reaches the database first keeps the plot. Returns how many buildings went with it, or null when nothing was deleted now (also when an
+    /// attempt whose answer was lost had done it)
     /// </summary>
-    public static Task<bool> LoseAsync(GameDbContext db, uint plotId, uint guildId, int days, CancellationToken token)
+    public static Task<int?> LoseAsync(GameDbContext db, uint plotId, uint guildId, int days, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(db);
         return TransientFailures.TransactionAsync(db, async () =>
         {
             await Guild.LockAsync(db, guildId, token);
-            return await db.GuildLands.Where(x => x.PlotId == plotId && x.GuildId == guildId && x.IdleDays >= days).ExecuteDeleteAsync(token) == 1;
+            var buildings = await db.GuildBuildings.CountAsync(x => x.PlotId == plotId, token);
+            var deleted = await db.GuildLands.Where(x => x.PlotId == plotId && x.GuildId == guildId && x.IdleDays >= days).ExecuteDeleteAsync(token);
+            return deleted == 1 ? buildings : (int?)null;
         }, token);
     }
 

@@ -17,54 +17,77 @@ internal sealed partial class LandService
 
     private DateTime UtcNow => (time ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
+    /// <summary>The login of each guild that this process wrote last: its day and the write</summary>
+    private readonly Dictionary<uint, (int Day, Task Write)> _logins = [];
+
     /// <summary>A member entered the game: written off the tick, on its own</summary>
     private void LoggedIn(IPlayerEntity player)
     {
         if (AgentNpc == 0 || player.Player.GuildId is not { } guild) return;
+        GameEventManager.RunWithoutWaiting(WriteLoginAsync(guild), logger);
+    }
+
+    /// <summary>Once a day for each guild (and again after a write that failed). On the tick</summary>
+    private Task WriteLoginAsync(uint guild)
+    {
         var now = UtcNow;
-        GameEventManager.RunWithoutWaiting(Task.Run(async () =>
+        var today = GuildLand.DayOf(now);
+        if (_logins.TryGetValue(guild, out var last) && last.Day == today && !last.Write.IsFaulted)
+#pragma warning disable VSTHRD003 // started here, on the tick: nothing waits for it on the tick
+            return last.Write;
+#pragma warning restore VSTHRD003
+        var write = Task.Run(async () =>
         {
             using var scope = scopes.CreateScope();
             await GuildLand.LoginAsync(scope.ServiceProvider.GetRequiredService<GameDbContext>(), guild, now, CancellationToken.None);
-        }), logger);
+        });
+        _logins[guild] = (today, write);
+        return write;
     }
 
     /// <summary>
-    /// Counts the day for the plots of the maps this process runs, and takes from the world those that are lost. Called on the tick (and at
-    /// the start, before it)
+    /// Counts the day for the plots of the maps this process runs, and takes from the world those that are lost. A guild with a member in the
+    /// game here counts as logged in today, first. Called on the tick (and at the start, before it)
     /// </summary>
     internal async Task PassAsync()
     {
         var days = services.GetRequiredService<IOptions<GameOptions>>().Value.GuildLand.IdleDays;
+        if (days == 0 || _world is null) return;
+        // any plot's guild, also one of a map that another process runs: only this process sees these members
+        var here = _owners.Values.Select(x => x.Guild).Where(x => _world.GetGuildMembers(x).Any()).Select(WriteLoginAsync).ToList();
         var mine = _plots.Values.Where(x => RealMap(x.Map!) is not null).Select(x => x.Id).ToList();
-        if (days == 0 || mine.Count == 0) return;
 
         var now = UtcNow;
-        var idle = await Task.Run(() => LoseIdleAsync(mine, days, now));
+        var idle = await Task.Run(() => LoseIdleAsync(here, mine, days, now));
         if (idle.Count == 0) return;
 
         // whatever the deletes answered: one whose answer was lost says "nothing" at its retry, and the plot is gone all the same
         await RefreshAsync(); // the agents back, the buildings gone
         foreach (var (_, guild) in idle)
         {
-            foreach (var member in _world!.GetGuildMembers(guild)) GameEventManager.RunWithoutWaiting(member.RefreshGuildAsync(), logger);
+            foreach (var member in _world.GetGuildMembers(guild)) GameEventManager.RunWithoutWaiting(member.RefreshGuildAsync(), logger);
             if (sync is not null) await sync.AnnounceChangedAsync(guild, 0);
         }
     }
 
     /// <summary>Off the tick. The plots that had the days, lost now or not</summary>
-    private async Task<List<(uint Plot, uint Guild)>> LoseIdleAsync(List<uint> mine, int days, DateTime now)
+    private async Task<List<(uint Plot, uint Guild)>> LoseIdleAsync(List<Task> logins, List<uint> mine, int days, DateTime now)
     {
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         var idle = new List<(uint Plot, uint Guild)>();
         try
         {
+            await Task.WhenAll(logins); // a member in the game is written before anything is counted
+            if (mine.Count == 0) return idle;
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var ahead = await GuildLand.ResetAheadAsync(db, mine, now, CancellationToken.None);
+            if (ahead > 0) logger.LogWarning("Guild land: {Count} plots had a day counted ahead of today (was the clock wrong?): set to today", ahead);
             idle = await GuildLand.CountAsync(db, mine, days, now, CancellationToken.None);
             foreach (var (plot, guild) in idle)
             {
-                if (await GuildLand.LoseAsync(db, plot, guild, days, CancellationToken.None))
-                    logger.LogInformation("Guild land: the guild {GuildId} lost its plot, no member entered the game for {Days} days", guild, days);
+                if (await GuildLand.LoseAsync(db, plot, guild, days, CancellationToken.None) is { } buildings)
+                    logger.LogInformation("Guild land: the guild {GuildId} lost the plot {PlotId} and {Buildings} buildings, no member entered the game for {Days} days",
+                        guild, plot, buildings, days);
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
