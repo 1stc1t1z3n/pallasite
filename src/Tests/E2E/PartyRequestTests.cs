@@ -212,6 +212,7 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
 
         await asker.ChatAsync($"/party_request {pm.Vid}", ct);
         await leader.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+        await asker.SyncAsync(ct); // his "you asked", with the name, is read before the mark
         var mark = asker.PacketLog.Count;
         await server.OnTheTickAsync(() => pl.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
         await leader.ChatAsync($"/party_request_accept {pa.Vid}", ct); // hidden since he was asked
