@@ -30,6 +30,7 @@ public class QuestDropKillBenchmark : IDisposable
     [GlobalSetup]
     public void GlobalSetup()
     {
+        if (_world is not null) throw new InvalidOperationException("set up twice: a case has one set-up, its own or the one without a target"); // CI prepares a case to see this
         _world = new TickWorld(mobs: 1, players: PLAYERS);
         _plain = _named = _world.Monsters[0];
         foreach (var player in _world.Players)
