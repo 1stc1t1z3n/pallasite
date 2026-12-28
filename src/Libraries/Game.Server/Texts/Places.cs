@@ -14,7 +14,7 @@ public static partial class Texts
         /// <summary>For a map with no name here</summary>
         public static readonly Text Unknown = new("places.unknown", "Portal", "Portal");
 
-        private static readonly Dictionary<string, Text> Names = new(StringComparer.OrdinalIgnoreCase)
+        internal static readonly Dictionary<string, Text> Names = new(StringComparer.OrdinalIgnoreCase)
         {
             ["metin2_map_a1"] = new("places.a1", "Yongan", "Yongan"),
             ["metin2_map_a3"] = new("places.a3", "Jungrang", "Jungrang"),
