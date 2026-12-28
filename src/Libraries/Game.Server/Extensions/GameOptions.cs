@@ -275,7 +275,7 @@ public class DungeonOptions
     /// <summary>What the prize of a dungeon file may give (see <c>DungeonLimits</c>)</summary>
     public Pallasite.Game.Dungeons.DungeonLimits Limits { get; set; } = new();
 
-    /// <summary>Monsters that one step of a phase may put at once, groups counted (60; at most 300: a realm raises it after measuring its own tick)</summary>
+    /// <summary>Monsters that one step of a phase may put at once, groups counted (60; at most 1500: a realm raises it after measuring its own tick)</summary>
     public int MaxMonstersAtOnce { get; set; } = Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnce;
 
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
@@ -352,7 +352,7 @@ public class DungeonOptions
                            MaxArenaCopies is >= 0 and <= MaxCopiesLimit && (NoActCloseSeconds == 0 || NoActCloseSeconds is >= 30 and <= MaxSeconds) && ClaimTries is >= 1 and <= 20 &&
                            MaxMonstersAtOnce is >= 1 and <= Pallasite.Game.Dungeons.DungeonFile.MaxMonstersAtOnceLimit && Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system, MaxMonstersAtOnce is 1 to 300";
+    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, MaxLivePerAddress is 0 to 500, PhaseWorkPercent is 0 to 100, PhaseActs is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system, MaxMonstersAtOnce is 1 to 1500";
 }
 
 /// <summary>BAL-11: the sash</summary>

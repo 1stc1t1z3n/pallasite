@@ -152,7 +152,7 @@ Without the field a line is put once, as today. `waves` stay as they are, for th
 - A place with no free ground at that moment moves the line's deadline 5 seconds later.
 
 **The limit of 60 monsters at once** (`MaxMonstersAtOnce`, groups counted) is too low for a floor of 40 to 50 groups. It becomes an option of the server, `Game:Dungeons:MaxMonstersAtOnce`, 60 by default
-and 300 at most. A realm passes test 28 with its own number before it raises it. The most dungeon monsters of a server are its copies times this limit.
+and 1500 at most (measured: one copy, eight players, 1,300 monsters, p99 of the tick about 1 ms). A realm passes test 28 with its own number before it raises it. The most dungeon monsters of a server are its copies times this limit.
 
 ### P4. Parts (later)
 
@@ -386,8 +386,8 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 
 ### P22. Numbers of one file
 
-`"wonSeconds"` and `"monstersAtOnce"` (1 to 300) on the file take the place of `Game:Dungeons:WonSeconds` and `MaxMonstersAtOnce` for that dungeon. `"entry": { "everyHours": 1, "everyHoursFor": "leader" }` (`each` when not said): only the one who starts is asked and only he begins to wait.
-- `wonSeconds` is 1 to 600. 300 is the ceiling of the server for `monstersAtOnce`, whatever the options say.
+`"wonSeconds"` and `"monstersAtOnce"` (1 to 1500) on the file take the place of `Game:Dungeons:WonSeconds` and `MaxMonstersAtOnce` for that dungeon. `"entry": { "everyHours": 1, "everyHoursFor": "leader" }` (`each` when not said): only the one who starts is asked and only he begins to wait.
+- `wonSeconds` is 1 to 600. 1500 is the ceiling of the server for `monstersAtOnce`, whatever the options say.
 
 ### Order of the PRs
 

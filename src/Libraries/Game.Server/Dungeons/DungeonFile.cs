@@ -20,7 +20,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
-    public const int MaxMonstersAtOnceLimit = 300;
+    public const int MaxMonstersAtOnceLimit = 1500;
     public const int MaxRestSeconds = 600;
     public const int MaxRises = 50;
 

@@ -56,7 +56,7 @@ public sealed partial class DungeonPhaseTests
 
     [Theory]
     [InlineData("\"wonSeconds\": 0,", "", "wonSeconds is 1 to 600")]
-    [InlineData("\"monstersAtOnce\": 301,", "", "monstersAtOnce is 1 to 300")]
+    [InlineData("\"monstersAtOnce\": 1501,", "", "monstersAtOnce is 1 to 1500")]
     [InlineData("\"monstersAtOnce\": 2,", "", "1 to 2")] // the file's own number, under the server's 60
     public void AWrongNumberOfTheFile_IsRefused(string top, string rest, string why)
     {
@@ -71,6 +71,7 @@ public sealed partial class DungeonPhaseTests
         var act = () => DungeonFile.Parse("cave.json", File("\"monstersAtOnce\": 100, " + Held("\"monster\": 43, \"count\": 80", "\"restSeconds\": 0")));
 
         act.Should().NotThrow();
+        ((Action)(() => DungeonFile.Parse("cave.json", File("\"monstersAtOnce\": 1500, " + Held("\"monster\": 43, \"count\": 1400", "\"restSeconds\": 0"))))).Should().NotThrow("1500 is the ceiling");
     }
 
     [Theory]
