@@ -1137,7 +1137,10 @@ public sealed class QuestScriptTests
         var characterId = s.Player.Player.Id;
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw);
         await server.GiveItemAsync(s.Player, TestServer.QuestClaw);
-        Task<int> LettersAsync() => server.ReadAsync(() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => i.Count));
+        int Letters() => s.Player.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => i.Count);
+        Task<int> LettersAsync() => server.ReadAsync(Letters);
+        // the step is there while the write is on its way, and the letter goes when it is confirmed (ItemDropPersistenceTests.OnUse holds that write)
+        Task LettersLeftAsync(int count) => server.WaitOnTheTickAsync(() => !s.Player.RewardPending && Letters() == count, $"{count} letters are left", ct);
         async Task UseAsync()
         {
             await server.WaitOnTheTickAsync(() => !s.Player.RewardPending && s.Player.CurrentQuest is null, "nothing of the last answer is left", ct);
@@ -1154,9 +1157,11 @@ public sealed class QuestScriptTests
         await UseAsync();
         (await s.ReadAsync()).Text.Should().Contain("10 lobos");
         (await LettersAsync()).Should().Be(2, "he has not accepted");
+        var first = await server.ReadAsync(() => s.Player.Inventory.Items.First(i => i.ItemId == TestServer.QuestClaw).Position);
         await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.SendAsync(new ItemUse { Window = WindowType.INVENTORY, Position = (ushort)first }, ct); // again at once: held or gone, it does nothing
         await s.WaitAsync(Id, "hunt");
-        (await LettersAsync()).Should().Be(1);
+        await LettersLeftAsync(1);
         (await SavedAsync(server, characterId, Id))?.State.Should().Be("hunt", "the step is written with the letter that went");
 
         await UseAsync();
@@ -1179,7 +1184,7 @@ public sealed class QuestScriptTests
         await s.ReadAsync();
         await s.Bot.AnswerQuestAsync(0, ct);
         await s.WaitAsync(Id, "hunt");
-        (await LettersAsync()).Should().Be(0);
+        await LettersLeftAsync(0);
     }
 
     /// <summary>He goes up a level and the line is there; the choice stays over a new login; the levels he passes meanwhile come one after the other</summary>

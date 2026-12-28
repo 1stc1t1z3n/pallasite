@@ -711,7 +711,7 @@ step hunt {
 }
 ```
 
-- **The letter goes when he accepts**, in the same write as the first step: he has the letter or the quest, never both and never neither. Without an `offer` nothing is asked, and it goes at once.
+- **The letter goes when he accepts**, in the same write as the first step: he has the letter or the quest, never both and never neither. It leaves the bag when that write is confirmed, a moment after the step begins, and until then nothing can be done with it. Without an `offer` nothing is asked, and it goes at once.
 - **Whoever may not begin keeps it** and reads why: he is in the quest already, he is under the level (the text of `otherwise`), or the rest of the `start` does not suit him.
 - **With `repeats` it may pay yang and experience**, which no other quest that repeats may: each prize costs an item. So the check looks at where the item comes from. It is an error when a shop sells it, when brewing, a smith or the Alchemist makes it, or when a quest that can be done again gives it. A quest that is done once may give one. What a shop sells is known only at the start of the server. The start also warns when the item comes from a chest, a dungeon's prize or a period's drop as well: that is allowed, and each of those is one more prize.
 - **One item used** pays at most `Game:Quests:Limits:MaxYang`, counting what a shop pays for its items. That is the whole round: a quest that `repeats` pays in its `finish` only, and has no `pay` on the way. The experience of the prize is held to `MaxExperience`, and a part of the experience of a level to `MaxExperiencePercent`. There is no limit for a day: how many letters fall is yours to decide, in the drop tables, and the yang they make in a day is that number times the prize.
