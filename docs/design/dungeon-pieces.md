@@ -280,7 +280,7 @@ Two classic bosses ([Dragon's Temple](https://en-wiki.metin2.gameforge.com/index
 
 `"entry": { ..., "takes": { "item": 1, "count": 5, "from": "each" } }`, `from` is `each` (every member) or `leader` (the leader alone), `count` 1 to 200.
 - Asked with the other rules of the entry, so also again after the party's yes. The first who has not got it is named and nobody goes.
-- Taken only when the party goes up, in the same tick and in one write: all or nothing with the entry. A member whose travel does not begin pays nothing; a leader who pays for all (`leader`) and does not go pays nothing either, and the run stands for those who go.
+- Taken only when the party goes up, in the same tick and in one write: all or nothing with the entry. A member whose travel does not begin pays nothing; nobody goes when the leader who pays cannot go (`leader`): nothing is taken and the copy closes. The copy closes too when the write of what was taken is refused, or when it is not known whether it was written.
 - If the database refuses that write, the sessions in it end, the things are still theirs and the copy closes: nobody comes back to the run with them. Only free stacks of the bag count (not worn, not in a trade, a shop or the sash window, not expired).
 - Nothing is given back after that: not at a death, a lost connection, leaving, a lost run or a server that stops. Coming back to the copy asks nothing again.
 - Not with `sharedFloor`.
@@ -318,7 +318,7 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 ### P16. A quest before entering
 
 `"entry": { ..., "needsQuest": "name" }`: the id of one quest that every member has finished (its state is `done`). Asked with the other rules of the entry; the first who has not is named and nobody goes. Coming back to the copy asks nothing.
-- The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats` or `rest`: it comes again, so it does not stay finished.
+- The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
 - Not with `sharedFloor`.
 
 ## 3. Words of the quest language?

@@ -123,19 +123,49 @@ public sealed class DungeonBossTests
         await WaitForRowsAsync(server, two.Leader, 1, ct);
     }
 
-    /// <summary>
-    /// The database refuses the write of what the entry took: the sessions in it end, the items are still theirs, and the run ends too, so
-    /// nobody comes back to it with them
-    /// </summary>
+    /// <summary>The leader who pays cannot go: nobody goes, nothing is taken, the others are told, and the next try works</summary>
     [Fact]
-    public async Task ARefusedWriteOfTheEntry_EndsTheRunAsync()
+    public async Task WhenTheLeaderWhoPaysCannotGo_NobodyGoesAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        var failures = new WriteFailures();
+        await using var server = await NewServerAsync(File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 2, \"from\": \"leader\" }}"));
+        await using var two = await PartyByTheGuardAsync(server, "parado1", "parado2", ct);
+        await server.GiveItemAsync(two.Leader, TestServer.RefineMaterial, i => i.Count = 3);
+        var dungeons = server.Services.GetRequiredService<DungeonManager>();
+
+        var went = await server.ReadAsync(() =>
+        {
+            two.Leader.LeftTheGame = true; // no travel begins for him; the checks before would name him, so the step after them is called
+            var now = server.Services.GetRequiredService<Pallasite.API.Core.Timekeeping.ServerClock>().Now;
+            var result = dungeons.Go(two.Leader, dungeons.Get("boss_cave")!, [two.Member, two.Leader], now);
+            two.Leader.LeftTheGame = false;
+            return result;
+        });
+
+        went.Should().BeFalse();
+        await two.B.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Left.Format(Language.Pt, "Parado1"), Timeout, ct);
+        (await server.ReadAsync(() => (two.Leader.CopyPlace, two.Member.CopyPlace, two.Member.WarpTo, two.Leader.SpendableOf(TestServer.RefineMaterial))))
+            .Should().Be((null, null, null, 3));
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("parado1", two.A, "Parado1", ct), server.FollowWarpAsync("parado2", two.B, "Parado2", ct));
+        await WaitForRowsAsync(server, two.Leader, 1, ct);
+    }
+
+    /// <summary>
+    /// The database refuses the write of what the entry took: the sessions in it end, the items are still theirs, and the run ends too, so
+    /// nobody comes back to it with them. The same when the answer to the commit was lost and it is not known what was written
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARefusedWriteOfTheEntry_EndsTheRunAsync(bool committed)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (failures, commits) = (new WriteFailures(), new CommitHook());
         await using var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File($", \"takes\": {{ \"item\": {TestServer.RefineMaterial}, \"count\": 5 }}") },
-            ReplaceServices = s => s.AddSingleton<IInterceptor>(failures),
+            ReplaceServices = s => s.AddSingleton<IInterceptor>(failures).AddSingleton<IInterceptor>(commits),
             GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
         };
         await server.InitializeAsync();
@@ -145,21 +175,56 @@ public sealed class DungeonBossTests
         await WaitForRowsAsync(server, two.Leader, 6, ct);
         await WaitForRowsAsync(server, two.Member, 6, ct);
 
-        failures.On("UPDATE", "Items");
+        if (committed)
+        {
+            // as the queue's own tests lose a commit: it landed, the answer did not, and the session number moved meanwhile
+            commits.After = LoseAsync;
+            async Task LoseAsync()
+            {
+                if (await InTheDatabaseAsync(server, two.Leader.Player.Id, TestServer.RefineMaterial, ct) != 1)
+                {
+                    commits.After = LoseAsync; // another write: wait for the one of the entry
+                    return;
+                }
+
+                using var scope = server.Services.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.Where(x => x.Id == two.Leader.Player.Id || x.Id == two.Member.Player.Id)
+                    .ExecuteUpdateAsync(x => x.SetProperty(p => p.SessionNumber, p => p.SessionNumber + 1), ct);
+                throw new IOException("the answer to the commit was lost");
+            }
+        }
+        else failures.On("UPDATE", "Items");
+
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => two.Leader.CopyPlace is not null), "the places", ct);
+        var copy = await server.ReadAsync(() => two.Leader.CopyPlace!.Map);
         // the queue tries a few times before it gives the write up
-        var queue = server.Services.GetRequiredService<WriteBehindQueue>();
-        await TestServer.WaitUntilAsync(() => Task.FromResult(queue.DeadLettered > 0), "the write given up", TimeSpan.FromSeconds(60), ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => copy.Closing), "the copy closing", TimeSpan.FromSeconds(60), ct);
         failures.Stop();
         await two.DisposeAsync();
         await server.WaitForTheSessionToEndAsync("recusa8", ct);
+        await server.WaitForTheSessionToEndAsync("recusa9", ct);
 
-        (await InTheDatabaseAsync(server, two.Leader.Player.Id, TestServer.RefineMaterial, ct)).Should().Be(6);
-        var (again, _) = await server.EnterGameAsync("recusa8", "Recusa8", ct);
-        await using var _a = again;
-        var player = (PlayerEntity)server.Player("Recusa8");
-        player.Should().NotBeSameAs(two.Leader);
-        (await server.ReadAsync(() => (player.SpendableOf(TestServer.RefineMaterial), ((Map)player.SpawnedOn!).IsCopy, player.CopyPlace))).Should().Be((6, false, null));
+        var left = committed ? 1 : 6;
+        (await InTheDatabaseAsync(server, two.Leader.Player.Id, TestServer.RefineMaterial, ct)).Should().Be(left);
+        (await InTheDatabaseAsync(server, two.Member.Player.Id, TestServer.RefineMaterial, ct)).Should().Be(left);
+        var (a, _) = await server.EnterGameAsync("recusa8", "Recusa8", ct); // the party outlives the sessions
+        var (b, _) = await server.EnterGameAsync("recusa9", "Recusa9", ct);
+        await using var again = new Two(a, b, (PlayerEntity)server.Player("Recusa8"), (PlayerEntity)server.Player("Recusa9"), two.Guard);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => again.Leader.Map?.GetEntity(two.Guard) is not null), "the guard again", ct);
+        again.Leader.Should().NotBeSameAs(two.Leader);
+        (await server.ReadAsync(() => (again.Leader.SpendableOf(TestServer.RefineMaterial), ((Map)again.Leader.SpawnedOn!).IsCopy, again.Leader.CopyPlace))).Should().Be((left, false, null));
+
+        await again.A.SendAsync(new ClickNpc { Vid = again.Guard }, ct);
+        if (committed)
+        {
+            await again.A.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Recusa8 precisa de ", StringComparison.Ordinal), Timeout, ct);
+        }
+        else
+        {
+            await Task.WhenAll(server.FollowWarpAsync("recusa8", again.A, "Recusa8", ct), server.FollowWarpAsync("recusa9", again.B, "Recusa9", ct));
+            await WaitForRowsAsync(server, again.Leader, 1, ct);
+        }
     }
 
     private const uint Elder = 21_110;
@@ -169,6 +234,11 @@ public sealed class DungeonBossTests
         Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File($", \"needsQuest\": \"{needs}\"") },
         QuestTexts = new Dictionary<string, string> { ["shipped/proof.quest"] = quest },
         Npcs = [Elder],
+        Configuration = new Dictionary<string, string?> // the period an 'each time' quest asks for
+        {
+            ["Game:Periods:Dates:halloween:Start"] = "2027-10-25 00:00",
+            ["Game:Periods:Dates:halloween:End"] = "2027-10-26 00:00",
+        },
         GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
     };
 
@@ -194,10 +264,12 @@ public sealed class DungeonBossTests
     [Theory]
     [InlineData("nothing", "", "no quest with this id")]
     [InlineData("proof", "repeats", "does not stay finished")]
+    [InlineData("proof", "during feast\n    each time", "does not stay finished")] // no words between two rounds: nothing but the word says it
     public async Task AQuestNobodyCanHaveFinished_StopsTheStartAsync(string needs, string word, string why)
     {
         ArgumentNullException.ThrowIfNull(word);
-        var server = NeedsQuestServer(needs, Newcomer.Stub("proof", Elder, level: word).Replace("yang 1", word.Length > 0 ? "" : "yang 1", StringComparison.Ordinal));
+        var server = NeedsQuestServer(needs, Newcomer.Stub("proof", Elder, level: word).Replace("yang 1", word == "repeats" ? "" : "yang 1", StringComparison.Ordinal)
+            .Replace("start {", "period feast = \"halloween\"\nstart {", StringComparison.Ordinal));
         try
         {
             var start = async () => await server.InitializeAsync();

@@ -280,7 +280,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
     {
         TurnOffWhatCannotRun();
         if (!_ids.TryGetValue(id, out var key) || _quests[key] is not { } quest || quest.Id != id) return "there is no quest with this id, or it is off";
-        return quest.Definition?.Script is { } script && (script.Repeats || script.Rest is not null) ? "it comes again, so it does not stay finished" : null;
+        return quest.Definition?.Script is { } script && (script.Repeats || script.Rounds) ? "it comes again, so it does not stay finished" : null;
     }
 
     public void RegisterQuest(Type questType)
