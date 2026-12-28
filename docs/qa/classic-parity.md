@@ -188,6 +188,7 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Bag | 4 pages of 45; the first two are free, the third and fourth are opened with an item | [inventory] | 4 pages, all open: our choice (27 Dec 2026), as the client shows four and characters keep items on the third and fourth, which closing would lock away; the item that opens pages can come later as an option; `S/PlayerUtils/Inventory.cs:16` | `E2E/ItemTests` | DIFFERENT ON PURPOSE |
 | Largest stack | 200 | no public source | `S/PlayerUtils/Inventory.cs:426` | CP `OtherConfirmedNumbers` | TESTED |
+| Quick bar: a shortcut to an item | it follows the item in the bag and goes away when the item leaves it; a potion or timed booster used up or stacked away passes it to the next pile of the same item; a weapon put on in place of a worn one leaves it on the cell, with the one taken off; a refined piece keeps it | no public source | on one refined or partly dropped it stays: our choice; `S/PlayerUtils/QuickSlotBar.cs` (`Reconcile`), `S/World/Entities/PlayerEntity.cs` (`ShortcutsGoOn`) | `E2E/QuickBarTests` | TESTED |
 | Most yang held | 1,999,999,999 | [shop] | `S/YangLimit.cs:12` | CP `YangAndShopLimits`, `YangLimitTests` | PROVEN |
 | Selling to a merchant | a fifth of the price, less 3 % | no public source | `S/World/Shop.cs:247` | `ItemDropPersistenceTests` (`SellPrice`) | TESTED |
 | Level, class and gender to wear | from the item data | - | from the item data | `CommandTests` | TESTED |

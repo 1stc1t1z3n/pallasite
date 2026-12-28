@@ -24,7 +24,8 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 {
-    private const byte USE_SCROLL = 1, USE_AFFECT = 8; // the item_proto use subtypes
+    private const byte USE_SCROLL = 1; // the item_proto use subtypes
+    internal const byte USE_AFFECT = 8;
     internal const byte USE_ABILITY_UP = 7;
     private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 

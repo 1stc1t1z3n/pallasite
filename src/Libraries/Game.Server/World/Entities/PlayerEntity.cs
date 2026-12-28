@@ -919,6 +919,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             var used = uses[i].Item;
             if (counts[i] == uses[i].Uses)
             {
+                ShortcutsGoOn(used);
                 RemoveItem(used);
                 this.SendRemoveItem(used.Window, (ushort)used.Position);
                 await used.DestroyAsync(_cacheManager);
@@ -3201,6 +3202,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         base.Update(ctx);
         if (QuestStepsDirty) FlushQuestSteps();
+        (QuickSlotBar as QuickSlotBar)?.Reconcile();
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
@@ -4420,6 +4422,26 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
+
+    /// <summary>
+    /// This pile is about to leave the bag, used up or stacked away. For a potion or a timed booster its shortcut goes on to the
+    /// first other pile of the same item; for anything else it goes away with it (<see cref="QuickSlotBar.Reconcile"/>).
+    /// </summary>
+    internal void ShortcutsGoOn(ItemInstance gone)
+    {
+        if (QuickSlotBar is not QuickSlotBar bar || gone.Window != WindowType.INVENTORY || _itemManager.GetItem(gone.ItemId) is not { } proto ||
+            !proto.IsType(EItemType.USE) || proto.Subtype is not (Potions.USE_POTION or Potions.USE_POTION_NODELAY or
+                PacketHandlers.Game.ItemUseHandler.USE_ABILITY_UP or PacketHandlers.Game.ItemUseHandler.USE_AFFECT)) return;
+
+        ItemInstance? next = null;
+        foreach (var item in ((Inventory)Inventory).ItemList)
+        {
+            if (!ReferenceEquals(item, gone) && item.ItemId == gone.ItemId && item.Position < Inventory.Size &&
+                (next is null || item.Position < next.Position)) next = item;
+        }
+
+        if (next is not null) bar.GoOn(gone, next);
+    }
 
     /// <summary>The old list of a trade, kept for the dungeon entry until it asks <see cref="WhyNot"/> and for the parity test: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade => CanKeepTrade && NoWindowOpen;
