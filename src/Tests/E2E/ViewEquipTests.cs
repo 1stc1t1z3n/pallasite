@@ -59,20 +59,23 @@ public sealed class ViewEquipTests(TestServer server) : IClassFixture<TestServer
         bot.PacketLog.Skip(before).Where(e => !e.Sent).Should().NotContain(e => e.Packet is ViewEquip)
             .And.NotContain(e => e.Packet is ChatOutcoming && ((ChatOutcoming)e.Packet).Message.Contains("Olheiro", StringComparison.Ordinal));
 
-        List<GmCommandLogEntryRow> rows = [];
-        await TestServer.WaitUntilAsync(async () =>
-        {
-            using var scope = server.Services.CreateScope();
-            rows = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GmCommandLog.AsNoTracking()
-                .Where(x => x.PlayerId == me.Id && x.Command == "view_equip").OrderBy(x => x.Id)
-                .Select(x => new GmCommandLogEntryRow(x.Target, x.Detail)).ToListAsync(ct);
-            return rows.Count >= 3;
-        }, "the lines in the command log", ct);
+        var rows = await LoggedAsync(me.Id, 3, ct);
         rows.Select(r => r.Detail).Should().Equal("Vestido: looked at what he wears", "Vestido: looked at what he wears", null);
         rows[2].Target.Should().Be("Ninguem");
     }
 
-    private sealed record GmCommandLogEntryRow(string? Target, string? Detail);
+    private async Task<List<(string? Target, string? Detail)>> LoggedAsync(uint staff, int lines, CancellationToken ct)
+    {
+        List<GmCommandLogEntry> rows = [];
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            using var scope = server.Services.CreateScope();
+            rows = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GmCommandLog.AsNoTracking()
+                .Where(x => x.PlayerId == staff && x.Command == "view_equip").OrderBy(x => x.Id).ToListAsync(ct);
+            return rows.Count >= lines;
+        }, "the lines in the command log", ct);
+        return rows.ConvertAll(x => (x.Target, x.Detail));
+    }
 
     [Fact]
     public async Task APlayerMayNotLook_AndAHiddenStaffMemberAboveIsNobodyAsync()
@@ -102,9 +105,16 @@ public sealed class ViewEquipTests(TestServer server) : IClassFixture<TestServer
             high.Groups.Add(PermGroup.OperatorGroup);
             high.ToggleWatching();
         });
-        await bot.ChatAsync("/view_equip Chefe", ct);
-        await ToldAsync(bot, Texts.Gm.TargetNotFound, ct);
+        // by his name and by his number: the same answer, and the log keeps what was typed and not who it was
+        var number = high.Vid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var target in new[] { "Chefe", number })
+        {
+            await bot.ChatAsync($"/view_equip {target}", ct);
+            await ToldAsync(bot, Texts.Gm.TargetNotFound, ct);
+        }
+
         bot.PacketLog.Should().NotContain(e => e.Packet is ViewEquip);
+        (await LoggedAsync(low.Player.Id, 3, ct)).Should().Equal((null, "permission"), ("Chefe", null), (number, null));
 
         await server.OnTheTickAsync(() => high.ToggleWatching()); // in the open again: anybody of the staff may look
         await bot.ChatAsync("/view_equip Chefe", ct);
