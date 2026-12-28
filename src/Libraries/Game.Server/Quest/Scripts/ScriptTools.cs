@@ -163,8 +163,13 @@ internal static class ScriptTools
 
         string From(uint least) => least == 0 ? "" : $"{least} {(pt ? "a" : "to")} ";
 
+        // one of these each time, as the script has them: 5000 or 10000 experience
+        string Either(RewardDef[] or) => string.Join(pt ? " ou " : " or ", or.Select(r => r.Items is [var i] ? $"{i.Count} {Called(i.Item, MarkKind.Item)}" : $"{r.Yang + r.Experience}")) +
+                                         (or[0].Yang > 0 ? " yang" : or[0].Experience > 0 ? pt ? " de experiência" : " experience" : "");
+
         string Prize(PayAct p)
         {
+            if (p.Pick is { } pick) return $"{pick.Count} {(pt ? "de" : "of")} [{string.Join("; ", pick.Parts.Select(Either))}]{(pick.All == 0 ? "" : pt ? $", ou tudo em {pick.All}%" : $", or all of it {pick.All}%")}";
             var parts = new List<string>();
             if (p.Reward.Experience > 0) parts.Add($"{From(p.Reward.ExperienceFrom)}{p.Reward.Experience} {(pt ? "de experiência" : "experience")}");
             if (p.Reward.PercentOfMissing > 0) parts.Add(pt ? $"{From(p.Reward.ExperienceFrom)}{p.Reward.PercentOfMissing}% da experiência que falta" : $"{From(p.Reward.ExperienceFrom)}{p.Reward.PercentOfMissing}% of the missing experience");
@@ -179,9 +184,10 @@ internal static class ScriptTools
         }
 
         into.Append(c, $"{(pt ? s.Title.Pt : s.Title.En)} ({s.Id})\n");
-        foreach (var use in s.Uses) into.Append(c, $"  {(pt ? "Ao usar" : "On use")}: {Called(use.Item, MarkKind.Item)}\n");
-        if (s.Uses.Length > 0) return into.ToString();
-        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {(s.ByItself ? pt ? "vem por si" : "comes by itself" : Called(s.Names[s.From][0], MarkKind.Npc))}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
+        foreach (var use in s.Uses.Where(u => !u.Begins)) into.Append(c, $"  {(pt ? "Ao usar" : "On use")}: {Called(use.Item, MarkKind.Item)}\n");
+        if (s.Steps.Length == 0) return into.ToString();
+        var used = string.Join(pt ? " ou " : " or ", s.Uses.Select(u => Called(u.Item, MarkKind.Item)));
+        into.Append(c, $"  {(pt ? "Quem" : "Who")}: {(s.BeginsByUse ? pt ? $"começa ao usar {used}, que se gasta" : $"begins with the use of {used}, which is used up" : s.ByItself ? pt ? "vem por si" : "comes by itself" : Called(s.Names[s.From][0], MarkKind.Npc))}, {(pt ? "nível" : "level")} {Math.Max(1, s.MinLevel)}{(s.MaxLevel > 0 ? $"-{s.MaxLevel}" : "+")}");
         if (s.Classes.Length > 0) into.Append(c, $", {string.Join("/", s.Classes)}");
         if (s.Kingdoms.Length > 0) into.Append(c, $", {string.Join("/", s.Kingdoms)}");
         if (s.After.Length > 0) into.Append(c, $", {(pt ? "depois de" : "after")} {string.Join(", ", s.After)}");
@@ -192,7 +198,18 @@ internal static class ScriptTools
         if (s.When is not null) into.Append(pt ? ", com uma condição" : ", on a condition");
         into.Append('\n');
         foreach (var hunt in s.Hunts) into.Append(c, $"  {(pt ? "Nível" : "Level")} {hunt.Level}: {string.Join(pt ? "; ou " : "; or ", hunt.Kinds.Select(k => Goal(s.Steps[k.Step].Goals[0])))}. {(pt ? "Prémio" : "Prize")}: {Prize(hunt.Pay)}\n");
-        if (s.Hunts.Length > 0) return into.ToString();
+        foreach (var book in s.Books)
+        {
+            // what one of the item is worth to the realm: times how many of them fall in a day
+            var average = book.Pay.Pick?.Average() is not var (experience, yang, item) ? ""
+                : $", {(pt ? "cerca de" : "about")} {experience:0} {(pt ? "de experiência e" : "experience and")} {yang:0} yang{(item == 0 ? "" : pt ? $", um item {10 * item:0.#} vezes em 10" : $", an item {10 * item:0.#} times in 10")}";
+            into.Append(c, $"  {book.Name}: {book.Steps.Length} {(pt ? "caçadas" : "hunts")}{average}\n");
+            foreach (var step in book.Steps) into.Append(c, $"    {string.Join(pt ? " e " : " and ", s.Steps[step].Goals.Select(Goal))}\n");
+            into.Append(c, $"    {(pt ? "Prémio" : "Prize")}: {Prize(book.Pay)}\n");
+
+        }
+
+        if (s.Hunts.Length + s.Books.Length > 0) return into.ToString();
         foreach (var step in s.Steps)
         {
             into.Append(c, $"  {step.Name}: {string.Join("; ", step.Goals.Select(Goal))}");
@@ -327,7 +344,7 @@ internal static class ScriptTools
         One("refuse", s.Refuse);
         One("refused", s.Refused);
         Event("on accept", s.Accepted);
-        foreach (var use in s.Uses) Event($"on use {named.NameOf(MarkKind.Item, use.Item.ToString(CultureInfo.InvariantCulture))}", use.Acts);
+        foreach (var use in s.Uses.Where(u => !u.Begins)) Event($"on use {named.NameOf(MarkKind.Item, use.Item.ToString(CultureInfo.InvariantCulture))}", use.Acts);
         foreach (var step in s.Steps)
         {
             Line(0, "");

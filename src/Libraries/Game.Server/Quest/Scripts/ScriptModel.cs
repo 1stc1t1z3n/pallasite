@@ -153,6 +153,65 @@ internal sealed record PayAct(int Line, string? Mark, RewardDef Reward, SetAct[]
 
     /// <summary>What the players of the map read when it was paid, each in his language</summary>
     public ScriptText? Notice { get; init; }
+
+    /// <summary>The prize is drawn: <see cref="Reward"/> holds the most of each part, and every item it may give</summary>
+    public ScriptPick? Pick { get; init; }
+}
+
+/// <summary><c>pick 2, or all 10% { }</c>: some of the parts of a prize, and of each part one of what stands between its <c>or</c></summary>
+/// <param name="Count">How many of the parts, each choice as likely</param>
+/// <param name="All">In how many of a hundred he gets all of them</param>
+internal sealed record ScriptPick(int Count, int All, RewardDef[][] Parts)
+{
+    /// <summary>The saved number that every draw is worked out of. No page, line or packet tells it: it is his prize, and he does not know it yet</summary>
+    public const string Roll = "roll";
+
+    public const int MaxRoll = 1_000_000_000;
+
+    /// <summary>The prize of this number, always the same one</summary>
+    public RewardDef Of(int roll)
+    {
+        var state = (ulong)roll;
+        var (parts, many) = (Parts.ToArray(), Next(100) < All ? Parts.Length : Count);
+        for (var i = 0; i < many; i++)
+        {
+            var j = i + Next(parts.Length - i);
+            (parts[i], parts[j]) = (parts[j], parts[i]);
+        }
+
+        RewardDef[] drawn = [.. parts.Take(many).Select(or => or[Next(or.Length)])];
+        return new RewardDef((uint)drawn.Sum(r => r.Yang), (uint)drawn.Sum(r => r.Experience), [.. drawn.SelectMany(r => r.Items)]);
+
+        // SplitMix64. Not System.Random: what it draws from a seed may be another thing in the next .NET, and a hunt goes on over an update
+        int Next(int below)
+        {
+            state += 0x9E3779B97F4A7C15;
+            var z = (state ^ state >> 30) * 0xBF58476D1CE4E5B9;
+            z = (z ^ z >> 27) * 0x94D049BB133111EB;
+            return (int)((z ^ z >> 31) % (ulong)below);
+        }
+    }
+
+    /// <summary>The most that one prize is worth, by this measure of one of its parts</summary>
+    public decimal Most(Func<RewardDef, decimal> of) => Parts.Select(or => or.Max(of)).OrderDescending().Take(All > 0 ? Parts.Length : Count).Sum();
+
+    /// <summary>What one prize gives on average, and how often an item is in it</summary>
+    public (double Experience, double Yang, double Item) Average()
+    {
+        var (all, items) = (All / 100.0, Parts.Count(or => or[0].Items.Length > 0));
+        var each = all + (1 - all) * Count / Parts.Length;
+        var none = items == 0 ? 1.0 : 1 - all;
+        for (var i = 0; i < Count; i++) none *= Math.Max(0, Parts.Length - items - i) / (double)(Parts.Length - i);
+        return (each * Parts.Sum(or => or.Average(r => r.Experience)), each * Parts.Sum(or => or.Average(r => r.Yang)), 1 - none);
+    }
+}
+
+/// <summary><c>hunts easy { }</c>: using this item gives one of these hunts, each as likely</summary>
+/// <param name="Steps">The numbers of their steps</param>
+internal sealed record ScriptBook(uint Item, string Name, int[] Steps, PayAct Pay)
+{
+    /// <summary>The counts of the two kinds that a hunt may ask for</summary>
+    public static readonly string[] Counts = [ScriptHunt.Killed, "killed_2"];
 }
 
 /// <summary><c>bonus life 100</c>: a lasting bonus, by its name in <see cref="Names"/>. A realm allows it by that name, with its highest value (<see cref="Extensions.QuestLimits.LastingBonuses"/>)</summary>
@@ -196,7 +255,7 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
     /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
     public int Party { get; init; }
 
-    /// <summary>For a hunt: only what he brought down himself counts, and not what his party did</summary>
+    /// <summary>For a hunt: a kill counts only for the one player who did most of the damage, and not for his party</summary>
     public bool Alone { get; init; }
 
     /// <summary>For a way: the places to come to, by their names in the realm's options. <see cref="Count"/> is how many</summary>
@@ -228,6 +287,9 @@ internal sealed class ScriptStep
 
     public string? BackKey { get; set; }
     public string? BackName { get; set; }
+
+    /// <summary>Of a hunt that an item gave him, what it asks for ("35 wolves"), one for each kind; of any other step nothing. Such a hunt he may give up</summary>
+    public ScriptText[] Hunted { get; init; } = [];
 
     /// <summary><c>on talk</c>, by the name of the person</summary>
     public Dictionary<string, Act[]> Talks { get; } = new(StringComparer.Ordinal);
@@ -267,7 +329,11 @@ internal sealed record ScriptHand(uint Item, string Person)
 }
 
 /// <summary><c>on use stone { }</c>: the whole of a quest with no person and no step</summary>
-internal sealed record ScriptUse(uint Item, string Name, Act[] Acts);
+internal sealed record ScriptUse(uint Item, string Name, Act[] Acts)
+{
+    /// <summary><c>on use book</c> in the <c>start</c>: it begins the quest, and one of the item goes in the same write as the first step</summary>
+    public bool Begins { get; init; }
+}
 
 /// <summary><c>note "..." | "..." if now &lt; ready_at</c></summary>
 internal sealed record ScriptNote(ScriptText Text, ScriptValue When);
@@ -333,8 +399,14 @@ internal sealed class ScriptDefinition
     /// <summary>The quest is a row of hunts, by rising level. Their steps are in <see cref="Steps"/></summary>
     public required ScriptHunt[] Hunts { get; init; }
 
+    /// <summary>The hunts that an item gives, a list for each item. Their steps are in <see cref="Steps"/></summary>
+    public required ScriptBook[] Books { get; init; }
+
     /// <summary>What happens when he uses an item, in the place of its own use</summary>
     public required ScriptUse[] Uses { get; init; }
+
+    /// <summary>Using an item is what begins it, so each round costs one</summary>
+    public bool BeginsByUse => Array.Exists(Uses, u => u.Begins);
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }

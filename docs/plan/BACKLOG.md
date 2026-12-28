@@ -12,12 +12,12 @@ Goal: finish what is in review, close the ends of the quests and the first dunge
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | What is in review: PR 557 (DG-22); then S2-119 (the measurements owed before the release) | gameplay-engineer, qa-performance | Stability and performance before more is added |
+| 1 | S2-119 (the measurements owed before the release) | qa-performance | Stability and performance before more is added |
 | 2 | KW-8: the run with 300 players on a quiet machine | qa-performance | The kingdom war is written and stays off until this number is in |
 | 3 | S0-13: the checks with a real client | client-engineer | Much is built that nobody has seen on a screen |
 | 4 | S2-54 (the staff member who watches), S2-122 (the record of what staff commands change) and S2-114 | gameplay-engineer, security-engineer, persistence-engineer, qa-automation | What staff and players cannot see or check today |
 | 5 | DG-04, DG-08 and DG-21 (the load of the tower) | gameplay-engineer, protocol-engineer, qa-performance | The place, the connection and the load are what is left |
-| 6 | QM-26 (being built), QM-27, DG-23 and CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
+| 6 | QM-27 (the rest of the mission books), DG-22, DG-24 and CG-02 (what is left of the use items) | gameplay-engineer | What a classic player still misses |
 | 7 | QM-07 (end to end) and QC-09 | gameplay-engineer, protocol-engineer | Close the ends of the quests |
 | 8 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
 | 9 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
@@ -102,7 +102,7 @@ Not game rules, still needed from the owner: a time slot with the machine idle (
 | S2-69 | Crash reports without the user's name: paths and messages in a report are cleaned of the user name and the machine name before they are stored. Depends on S2-31 | devops-sre | S | A test with a report that has a home folder path stores none of it; nothing else in the report changes | to do |
 | S2-36 | Layout of Attack CG 0x02 (48 bytes in the fork, 8 in the upstream project) and AttackBroadcast GC 0xDC: decide with the real client traffic capture of S0-02, as in ADR-002 (already noted in `docs/qa/reference-client-validation.md`). Depends on S0-02 | protocol-engineer | S | Decision in the PR and in `reference-client-validation.md`; byte-by-byte test of the chosen layout (rule 4) | in progress: the table of the packets of newer clients and the option `Game:Battle:AttackBroadcast` (`All`, `NewerClients`, `Off`) are done (PR 166); the capture of S0-02 decides the default |
 | S2-116 | **Priority P3.** Client text for upgrade window type 5 (the magic stone: a failure leaves the item as it was). The server sends type 5 and the client has no text of its own for it | client-engineer | S | The window of a real client says that the item stays as it is on a failure; the other types read as before | to do |
-| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 556](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
+| S0-13 | Checks with a real client, as each pull request lists them under "Not checked": [pull requests 381 to 569](https://github.com/1stc1t1z3n/pallasite/pulls?q=is%3Apr) | client-engineer | S | Each listed point of the merged pull requests is seen and noted in `docs/qa/`, with a row for each fault; the points of an open one wait for its merge | to do |
 
 ## Player texts and languages
 
@@ -164,8 +164,8 @@ Plan in `docs/design/creating-content.md`. CT-07 and CT-08 are done. Dependencie
 | DG-12 | Pack of the first dungeon (depends on CT-01 to CT-05, CT-07, CT-08 and DG-01 to DG-11) | gameplay-engineer | M | The list of section 5.6 green and 5.8 complete; played by the owner | to do |
 | DG-13 | Dungeon on another core: shared group and place in the cache (depends on DG-04). Only if one core is not enough | server-core-engineer | L | E2E with two cores | to do |
 | DG-21 | Classic tower: the whole climb with bots, and the load of 30 copies | qa-automation (with qa-performance) | S | Tests 27 and 28 of the page; tick p99 below 20 ms | in progress: the whole tower is climbed by three bots and a probe of 20 runs exists (PR 472); left: the measurement of 30 copies (S2-119) |
-| DG-22 | **Priority P2.** The two short group bosses of the classic game (the Dragon's Temple and the Spider Queen's Nest): the pieces the dungeon file lacks, then the two dungeons (`docs/design/dungeon-pieces.md`) | gameplay-engineer | M | An E2E per piece on a made-up dungeon; each boss can be written as a dungeon file and played by a group | in review: the pieces (PR 557); left: the two dungeons |
-| DG-23 | **Priority P2.** A dungeon can ask for a finished quest before the entry | gameplay-engineer | S | The dungeon file names the quest; who has not finished it is told why and does not enter, alone or in a party; an unknown quest stops the start; an E2E | to do |
+| DG-22 | **Priority P2.** The two short group bosses of the classic game (the Dragon's Temple and the Spider Queen's Nest): the pieces the dungeon file lacks, then the two dungeons (`docs/design/dungeon-pieces.md`) | gameplay-engineer | M | An E2E per piece on a made-up dungeon; each boss can be written as a dungeon file and played by a group | in progress: the pieces are built (PR 557, 560); left: the two dungeons |
+| DG-24 | **Priority P3.** The Devil's Catacomb: the pieces the dungeon file lacks, then the dungeon (`docs/design/catacomb-pieces.md`) | gameplay-engineer | L | A headless E2E per piece; the seven floors written as a dungeon file and played by bots | in progress: monsters that get up again, the boss's key and a thing to go on are built (PR 563); left: the other pieces of the page (M2, M5 to M8; M2, M5 and M7 in review, PR 571) and the dungeon |
 
 ## Party finder, arenas and channels
 
@@ -194,10 +194,10 @@ What a player of the classic game meets and the server does not have yet, in the
 | CG-13 | **Priority P3.** Kingdom war: the wars between the kingdoms. Part of the events of the ROADMAP. The quiz event is done in its classic form (PR 481, 485, 494, 497); what comes later for it is CG-24 | gameplay-engineer (with quest-designer) | L | A design page first; then E2E with bots: the war has its rules and its limits tested | in progress: KW-1 to KW-8 are written (PR 512, 516, 519, 522, 523, 530, 531, 534); the war stays off by default, with 66 places a kingdom, until the run with 300 players of section 3 of `docs/design/kingdom-war.md` is done on a quiet machine; not tried with a real client. The quiz event is done in its classic form (PR 481, 485, 494, 497, 502, 503) |
 | CG-14 | **Priority P3.** Guild land and buildings: the land, the buildings and what they give. Map objects with their own tables and packets. Needs CG-12. Every piece after the design gets its own row | gameplay-engineer (with persistence-engineer for the tables and protocol-engineer for the packets) | L | A design page first, split in pieces of one pull request each; byte tests of the new packets (rule 4); a migration on the three databases; an E2E where a guild takes land and puts up a building | to do |
 | CG-16 | **Priority P3.** The fifth class of today's game (Lycan) (`docs/qa/classic-parity.md`) | game-designer (with gameplay-engineer) | L | A design page first, with the owner's yes or no; then an E2E | to do |
-| CG-20 | **Priority P3.** The classic dungeons (tower, caves, dragon): the engine exists, not these | quest-designer (with gameplay-engineer) | L | A design page per dungeon; each gets its own row, for the gameplay-engineer; an E2E from the entry to the prize | in progress: the tower is designed (PR 425, 429, 430), its steps are DG-15 to DG-21, of which DG-15 to DG-20 are done and the load of DG-21 is left; the caves and the dragon are to do |
+| CG-20 | **Priority P3.** The classic dungeons (tower, caves, dragon): the engine exists, not these | quest-designer (with gameplay-engineer) | L | A design page per dungeon; each gets its own row, for the gameplay-engineer; an E2E from the entry to the prize | in progress: the tower is designed (PR 425, 429, 430), its steps are DG-15 to DG-21, of which DG-15 to DG-20 are done and the load of DG-21 is left; the two group bosses are DG-22 and the Devil's Catacomb is DG-24; the caves and the dragon are to do |
 | CG-21 | **Priority P3.** The ruler's blessing of a kingdom (+10 % for the attacker's side, -10 % for the victim's). It needs a ruler of a kingdom, which is not built | game-designer (with gameplay-engineer) | M | A design page of the ruler first; then a table test of the +10 % and -10 % after the 90 % rule | to do |
 | CG-24 | **Later.** The quiz event: an automatic run by a calendar, and its two options (a level range, one player for each address), off by default (`docs/design/quiz-event.md`) | gameplay-engineer | S | With the options off nothing changes; an E2E of a run started by the calendar, and one for each option | postponed |
-| CG-25 | **Priority P2.** The seasonal events of the classic game: for some days the monsters also drop an event item, with what each feast has around it (`docs/design/event-periods.md`) | game-designer (with quest-designer and gameplay-engineer) | L | A design page per feast with its drops, its quest and what the operator writes; each feast played by a headless E2E before, during and after its period; off until the operator names dates | in progress: named periods, their drops and the daily event tied to one (PR 551, 553) and the fireworks (PR 556) are done; left: the quests of a period (QM-26) and the feasts themselves |
+| CG-25 | **Priority P2.** The seasonal events of the classic game: for some days the monsters also drop an event item, with what each feast has around it (`docs/design/event-periods.md`) | game-designer (with quest-designer and gameplay-engineer) | L | A design page per feast with its drops, its quest and what the operator writes; each feast played by a headless E2E before, during and after its period; off until the operator names dates | in progress: named periods, their drops, the daily event tied to one, the fireworks and the quests of a period are done (PR 551, 553, 556, 559); left: the feasts themselves |
 | S2-114 | The 12 rules of `docs/qa/classic-parity.md` marked UNKNOWN: a second point spent by one command, immunity to stun and slow, skill power by level, the starting potions, a scroll that keeps the level, the chances of refining, the pages of the bag, monster sight, how long a body stays, the wait to revive, the wait after leaving a guild, members by guild level | qa-automation (with game-designer) | M | Each row has a source and a new state, or says that the server keeps its own choice, with a test that pins it | in progress: the rows have a new state on the parity page (PR 391, 513); left: a test that pins the 5 s a body stays (our choice). Still unknown there, and not part of the 12: horse levels 22 to 30, the biologist's step table and the curse (decided, see Decisions) |
 
 ## Quests
@@ -210,8 +210,7 @@ From the `quest-designer` (context in `docs/design/quests/`). The IDs `QM-xx` (e
 | QC-09 | **Priority P1.** Letters and arrows across the whole chain. Depends on QC-01 to QC-08, QM-06 and QM-07 | gameplay-engineer | S | Each step shows the letter with the right title and counter and the arrow at the NPC of the player's village, on the three maps | in progress: the letters (PR 283, 286), the arrows (292, 308) and the page (309) exist; the chain is not checked end to end |
 | QC-10 | **Priority P1.** A limit for each account on the rewards of the first quests (potions and yang), so that characters of one account do not draw them again and again. The numbers come from the balance-designer | balance-designer (with gameplay-engineer) | S | The numbers are in `docs/design/` with the reason; a test: a second character of one account gets the reward only up to the limit, and the first quest is not blocked for a new account; the limit is a setting, off by default (an idea of our own, 27/12) | to do |
 | QM-25 | **Priority P3.** VS Code for quest writers: the colours of the language and a task that runs the check, in `tools/vscode-quests` | gameplay-engineer | S | A `.quest` file opens with colours; a fault of the check shows in the list of problems | in review: to be opened in VS Code (built in PR 526: see the colours, and a fault in the Problems list) |
-| QM-26 | **Priority P2.** Quests of a named period: a quest is offered only while its period is on; the script names the period and never holds a date (`docs/design/quests/quest-language.md`, section 3.10) | gameplay-engineer | M | An E2E: not offered before, offered and finished during, not offered after; a saved step survives the end as the design says; an unknown period stops the start | in progress |
-| QM-27 | **Priority P2.** Mission books: a used item starts a quest; a repeated quest pays with the book as its cost; the mission is drawn from a list; the player may give it up; the prize is drawn by its parts | gameplay-engineer (with quest-designer) | L | A design page first, split in pieces of one pull request each, one per point of the title; an E2E per piece; the book is spent once, in the same write as what it pays | to do |
+| QM-27 | **Priority P2.** Mission books: a used item starts a quest; a repeated quest pays with the book as its cost; the mission is drawn from a list; the player may give it up; the prize is drawn by its parts | gameplay-engineer (with quest-designer) | L | A design page first, split in pieces of one pull request each, one per point of the title; an E2E per piece; the book is spent once, in the same write as what it pays | in progress: a quest begins with a used item and costs it, a repeated one may pay yang and experience, and a kill alone counts for who did most of the damage (PR 561); left: the mission drawn from a list, giving up and the prize drawn by its parts (`docs/design/quests/quest-language.md`, 3.11), in review (PR 568) |
 
 ## Balance
 
@@ -243,7 +242,7 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 
 ## Notes for a release, and gates
 
-### Next server version: from PR 495, 500 to 504, 506 to 520 and 522 to 556
+### Next server version: from PR 495, 500 to 504, 506 to 520, 522 to 557 and 559 to 565
 
 **Breaking changes** (details in `docs/plugins/API-BREAKS.md`)
 
@@ -253,6 +252,7 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A quest in JSON is no longer read: a realm that still has a `.quest.json` does not start, and the start names each file and the part of the guide that says how to convert it (`--check-quests` says the same). Saved steps and counts go on (PR 524).
 - An option that the server does not know, without a section, now stops the start, with the list of the ones there are (PR 529).
 - A quest of the realm that breaks a rule of prizes stops the start, with the reason (`--check-quests` says the same; a shipped one is left out with a warning): what a shop pays for the items of a `repeats` payment is at most what that payment takes, for `daily` it counts against `MaxYangDaily`; a `daily` or `repeats` quest may not have a `tradeable` drop that a shop buys or that the Alchemist takes; no quest may drop what a craft of the realm or another quest takes (PR 539, 542, 544).
+- `round_at` is now a reserved word in quest scripts (PR 559). None of PR 557 to 565 changes the plugin API.
 - For plugins and code: the types of the Biologist and the quest classes `GrandMasterQuest`, `TestQuest` and `LevelUpQuest` are gone, with their texts. `CorePluginAPI` is untouched.
 - Saved progress of the three quests goes on.
 
@@ -268,6 +268,10 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A realm with empty `HalfLossItems` or `GuardItems`, or an empty list of the special kinds, now has the classic items: rings of experience, thief's gloves, the leader's book, the Goddess Tear and Lucy's Ring work when worn. `Game:Special:ClassicItems` `false` turns the classic lists off; a list of your own counts either way (PR 543, 547).
 - New: `Game:Periods` (named periods and what monsters drop during them; none by default) (PR 551); `Game:Logout:Seconds` and `FightSeconds`, 3 and 10 by default, 0 is no wait (PR 554); `Game:Special:Fireworks` (the classic seven when empty) and `FireworkWaitMs` (PR 556).
 - New in the quest language: quests that come by themselves, a hunt for each level and prizes drawn in a range (PR 545).
+- Quests of a season: a script names a period of `Game:Periods:Dates` and never holds a date, so the same quest comes back every year. `--check-quests --config` reads your periods, and the server warns when its clock jumps by a minute or more (PR 559).
+- A dungeon can ask at its entry for a thing (`entry.takes`), a wait (`entry.everyHours`) or a finished quest (`entry.needsQuest`); bosses can be helped by stones and eggs (`bossAids`); monsters can get up again (`rises`); going on can cost a thing (`goOn.takes`); a boss can have moves and bands of its life (PR 557, 560, 563, 564). No dungeon that ships uses these yet.
+- A quest step can talk with a dungeon's guard, and the entrance stays open beside it (PR 562). A quest can begin with using an item, such as a book (PR 561).
+- A number in a spawn or group file that the monsters' table lacks no longer stops the start: the start names it and leaves it out (PR 565).
 
 **What players notice**
 
@@ -289,6 +293,10 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A wedding gift waits for a busy guest; the wedding and quiz halls have the persons of their map, and the quiz hall refuses a person's shop and teleporter (PR 540, 548, 549).
 - A fighter who is out of a kingdom war is no longer a victim of it (PR 536).
 - Who reaches the quiz after the entry closes arrives in the stands; the server's own talks have button texts; the line of the travel wait says that the player has just arrived (PR 548).
+- Quests of a season are offered while their feast is on (PR 559).
+- A dungeon can ask for a thing, a wait or a quest before the entry and says which is missing; an entry that fails no longer starts the full wait (PR 557, 560, 564).
+- In dungeons: bosses helped by stones and eggs, monsters that get up again, a thing asked to go on, and bosses with moves (PR 557, 563, 564).
+- Missions can begin with a book. A hunt that must be done alone counts for who did most of the damage (PR 561).
 
 ### What changes for who updates a realm
 
@@ -730,8 +738,14 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (halls) | Talk menus with button texts, the persons of the wedding and quiz halls, what the quiz hall refuses | 548, 549 |
 | (events) | Named periods and their drops | 551, 553 |
 | (session) | A wait before log out, change of character and quit | 554 |
+| QM-26 | Quests of a named period | 559 |
+| DG-23 | A dungeon can ask for a finished quest before the entry | 560 |
+| DG-25 | A boss with moves and bands of its life | 564 |
+| (dungeons) | A quest step that asks for the guard has the click | 562 |
+| (spawns) | A number the monsters' table lacks is named and left out, and the start goes on | 565 |
+| (CI) | The E2E tests run as two jobs beside the others: a round takes about 13 minutes instead of 20 to 24 | 569 |
 
-In review now: PR 557 (the pieces for two group bosses, DG-22).
+Open pull requests on 28 December 2026: PR 566 (the guard says first what the player lacks himself), 567 and 570 (boss pieces P18 to P22), 568 (second part of the mission books) and 571 (Catacomb pieces M2, M5 and M7).
 
 ## Done before the move
 

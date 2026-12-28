@@ -66,6 +66,9 @@ public static partial class Texts
         public static readonly Text TooSoon = new("dungeon.too-soon",
             "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
 
+        public static readonly Text Shut = new("dungeon.shut",
+            "A masmorra está fechada. Volta a tentar daqui a {0} min.", "The dungeon is shut. Try again in {0} min.");
+
         public static readonly Text GroundLost = new("dungeon.ground-lost",
             "O que ficar no chão perde-se quando esta cópia fechar.", "What is left on the ground is lost when this copy closes.");
 
@@ -238,6 +241,9 @@ public static partial class Texts
 
         public static readonly Text NeedsQuest = new("dungeon.needs-quest",
             "{0} ainda não terminou a missão necessária para entrar.", "{0} has not finished the quest needed to go in.");
+
+        public static readonly Text NeedsQuestNamed = new("dungeon.needs-quest-named",
+            "{0} ainda não terminou a missão «{1}», necessária para entrar.", "{0} has not finished the quest \"{1}\", needed to go in.");
 
         public static readonly Text NotYet = new("dungeon.not-yet",
             "{0} só pode voltar a entrar daqui a {1} h e {2} min.", "{0} can only go in again in {1} h {2} min.");

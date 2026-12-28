@@ -37,6 +37,9 @@ internal sealed class ScriptRun(ScriptQuest quest, string? person, int now)
     /// <summary>A <c>chance</c> or a wait was rolled: what followed from it is saved before he is waited for, so that leaving does not roll it again</summary>
     public bool Rolled { get; set; }
 
+    /// <summary>The item he used gave him a hunt, drawn from its list</summary>
+    public bool Drew { get; set; }
+
     public int Entered { get; set; }
 
     /// <summary>The step to go to when the event ends, or -1; <see cref="GoAct.Beginning"/> is before the first</summary>

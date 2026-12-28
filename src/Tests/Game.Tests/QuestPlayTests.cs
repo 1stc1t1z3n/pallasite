@@ -127,6 +127,85 @@ public sealed class QuestPlayTests : IDisposable
         told.TrimEnd().Should().EndWith(answer);
     }
 
+    private const string Letter = """
+        // A letter is one hunt.
+        quest letter "Carta" | "Letter"
+
+        item easy = 50307
+        item normal = 50308
+        monster dog = 101
+
+        start {
+            on use easy, normal
+            level 5 otherwise "Cresce." | "Grow up."
+            repeats
+            //offer
+        }
+
+        step hunt {
+            goal dogs: kill 1 dog alone "Cães" | "Dogs"
+
+            on done {
+                finish {
+                    experience 5
+                    yang 10
+                }
+            }
+        }
+        """;
+
+    private const string Asks = "offer {\n        tell \"Vais?\" | \"Will you go?\"\n    }";
+
+    /// <summary>The item goes with the first step, a second one is refused and kept, and after the prize the next one begins the next round</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnItemThatBeginsAQuest_GoesWithTheFirstStep_AndTheNextOneIsKeptAsync(bool asks)
+    {
+        var (_, told) = await RunAsync(QuestPlayTool.Option, Write("letter.quest", Letter.ReplaceLineEndings("\n").Replace("//offer", asks ? Asks : "", StringComparison.Ordinal)), "--level", "4", QuestPlayTool.CommandsOption, Write("commands.txt", $"""
+            bag easy 2
+            bag normal 1
+            use easy
+            expect Grow up.
+            level 5
+            use easy
+            {(asks ? "1\nuse easy\n0" : "")}
+            expect [step] hunt
+            use normal
+            expect You have this quest already.
+            kill dog
+            expect [yang] +10
+            use normal
+            {(asks ? "0" : "")}
+            expect [step] hunt
+            kill dog
+            expect [yang] +10
+            use easy
+            {(asks ? "0" : "")}
+            expect [step] hunt
+            use normal
+            """.Replace("\n\n", "\n", StringComparison.Ordinal)));
+        told.TrimEnd().Should().EndWith("he has no normal: 'bag normal 1' puts one there", "two letters and one of the other kind were three hunts");
+    }
+
+    /// <summary>Two uses before the first is written, and an offer that is accepted when the item is no longer there</summary>
+    [Fact]
+    public async Task OneItemBeginsOneQuest_WhateverHappensMeanwhileAsync()
+    {
+        using var play = (await QuestPlay.StartAsync(Write("letter.quest", Letter.ReplaceLineEndings("\n").Replace("//offer", Asks, StringComparison.Ordinal)), new QuestPlayOptions { Level = 5 }, 0, _ => { }, TestContext.Current.CancellationToken))!;
+        play.Put("easy", 1);
+        play.Use("easy").Should().BeNull();
+        play.Use("easy").Should().NotBeNull("the offer waits for his answer");
+        play.EmptyBag();
+        play.Answer(0);
+        play.State.Name.Should().Be("", "without the item there is no quest");
+
+        play.Put("easy", 1);
+        play.Use("easy").Should().BeNull();
+        play.Answer(0);
+        (play.State.Name, play.Use("easy")).Should().Be(("hunt", "he has no easy: 'bag easy 1' puts one there"));
+    }
+
     /// <summary>One at a time and in their order, also for who has passed their levels; the choice stays, and a full bag loses nothing</summary>
     [Fact]
     public async Task HuntsComeOneByOne_AndNoneIsLostAsync()

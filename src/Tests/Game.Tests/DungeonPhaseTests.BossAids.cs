@@ -41,6 +41,7 @@ public sealed partial class DungeonPhaseTests
                      (Entry("\"waitMinutes\": 0"), "1 to 1440"),
                      (Entry("\"waitMinutes\": 1441"), "1 to 1440"),
                      (Entry("\"waitMinutes\": 30, \"everyHours\": 1"), "not for a dungeon with everyHours"),
+                     (Entry("\"waitMinutes\": 30, \"everyHoursFor\": \"leader\""), "needs entry.everyHours"),
                  })
         {
             var act = () => DungeonFile.Parse("cave.json", file);

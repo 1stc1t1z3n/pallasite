@@ -16,7 +16,7 @@ namespace Game.Tests;
 /// <summary>What a definition needs from a realm's data: the same checks stop the start of the server and run in <c>--check-quests</c></summary>
 public sealed class QuestDefinitionChecksTests
 {
-    private sealed class Items(params ItemData[] all) : IItemManager
+    internal sealed class Items(params ItemData[] all) : IItemManager
     {
         public ItemData? GetItem(uint id) => all.FirstOrDefault(i => i.Id == id);
         public bool TryGetItem(uint id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ItemData? itemData) => (itemData = GetItem(id)) is not null;
@@ -173,6 +173,64 @@ public sealed class QuestDefinitionChecksTests
         QuestDefinitionChecks.Check(d, null, null, new Items(new ItemData { Id = id, Type = (byte)type, Subtype = subtype, Values = [value, 0, 0, 0, 0, 0] }), new QuestLimits(), new HashSet<uint>(), report);
 
         report.Faults.Select(f => (f.Code, f.Severity)).Should().Equal(warned ? [("hides_use", ContentFault.Warning)] : []);
+    }
+
+    private static string Book(string prize, string again = "repeats") => Definition(prize).Replace("from boss\n", $"on use claw\n{again}\n", StringComparison.Ordinal)
+        .Replace("boss: \"Vai.\"", "tell \"Vai.\"", StringComparison.Ordinal);
+
+    /// <summary>The item is what a prize costs, so where it comes from is looked at: never where it has no end</summary>
+    [Theory]
+    [InlineData("yang 100", "repeats", null)]
+    [InlineData("yang 100", "daily \"Amanhã.\" | \"Tomorrow.\"", null)]
+    [InlineData("yang 100", "repeats", "sold")]
+    [InlineData("yang 100", "repeats", "made")]
+    [InlineData("yang 100", "daily \"Amanhã.\" | \"Tomorrow.\"", "sold")]
+    [InlineData("yang 100\nitem 1 second", "repeats", "given")]
+    [InlineData("yang 5", "repeats", "worth")]
+    [InlineData("yang 5\nexperience 5", "repeats", null)]
+    [InlineData("yang 99995\nitem 1 third", "repeats", "limit")]
+    public void AnItemThatBeginsAQuestThatRepeats_HasAnEnd(string prize, string again, string? wrong)
+    {
+        var report = new ContentReport();
+        var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(Book(prize, again)), report);
+        d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
+        ItemData Priced(uint id, uint price) => new() { Id = id, Type = 3, SellPrice = price };
+        var items = new Items(Priced(30028, 50), Priced(2, 0), Priced(3, 50));
+        var has = new HashSet<uint> { 30028 };
+        QuestDefinitionChecks.Check(d!, null, null, items, new QuestLimits(), new HashSet<uint>(), report, sold: wrong == "sold" ? has : null, made: wrong == "made" ? has : null);
+        if (wrong == "given")
+        {
+            // another quest that repeats begins with what this one gives
+            var other = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_two.quest", Encoding.UTF8.GetBytes(Book("yang 1").Replace("q_one", "q_two", StringComparison.Ordinal).Replace("on use claw", "on use second", StringComparison.Ordinal)), report)!;
+            QuestCheck.GivenAgain([d!, other], report);
+        }
+
+        var daily = again != "repeats";
+        report.Faults.Select(f => (f.Code, f.Severity)).Should().Equal(wrong switch
+        {
+            "sold" or "made" or "given" when !daily => [(QuestCheck.BookSourceCode, ContentFault.Error)],
+            "worth" => [(QuestDefinitionChecks.PrizeWorthCode, ContentFault.Warning)],
+            "limit" => [(QuestDefinitionChecks.PrizeWorthCode, ContentFault.Error)],
+            _ => [],
+        });
+    }
+
+    /// <summary>All the yang of a round that begins with an item is held to one limit: it has one 'finish' and no 'pay' beside it, and of two ways to the end he gets one, so they are not added up</summary>
+    [Theory]
+    [InlineData("", "yang 60000", null)]
+    [InlineData("if level > 50 {\nfinish {\nyang 60000\n}\n} else ", "yang 60000", null)]
+    [InlineData("if level > 50 {\nfinish {\nyang 5\n}\n} else ", "yang 99995\nitem 1 third", "Each item used gives 100005 yang, with what a shop pays for its items; Game:Quests:Limits:MaxYang is 100000. Give less, or an item that no shop buys.")]
+    [InlineData("", "yang 100001", "The reward gives 100001 yang; Game:Quests:Limits:MaxYang is 100000.")]
+    [InlineData("if level > 50 {\npay half {\nyang 60000\n}\n} else ", "yang 60000", "'pay' pays once ever, and this quest 'repeats'. Pay in 'finish', or take 'repeats' out of 'start'.")]
+    public void ARoundThatBeginsWithAnItem_IsHeldToOneLimit(string before, string end, string? fault)
+    {
+        var report = new ContentReport();
+        var script = Book(end).Replace("if done {", before + "if done {", StringComparison.Ordinal);
+        var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(script), report);
+
+        if (d is not null) QuestDefinitionChecks.Check(d, null, null, new Items(new ItemData { Id = 30028, Type = 3 }, new ItemData { Id = 3, Type = 3, SellPrice = 50 }), new QuestLimits(), new HashSet<uint>(), report);
+
+        report.Faults.Select(f => f.Message).Should().Equal(fault is null ? [] : [fault]);
     }
 
     /// <summary>A tradeable drop needs no flags; the check says when nobody could give it away, and when every shop would pay for it without an end</summary>

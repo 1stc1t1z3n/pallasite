@@ -101,6 +101,58 @@ public sealed class QuestCheckTests : IDisposable
         output.ToString().Should().Contain("'map is vilage' is never true").And.NotContain("'map is village'").And.Contain("line 6");
     }
 
+    /// <summary>The second sources that the start warns of, from the realm's files alone: the chests and the dungeons of <c>--data</c>, the periods of <c>--config</c></summary>
+    [Theory]
+    [InlineData("chest", true, true)]
+    [InlineData("dungeon", true, true)]
+    [InlineData("period", true, true)]
+    [InlineData("none", true, false)]
+    [InlineData("dungeon", false, false)]
+    public async Task AnItemThatBeginsAQuest_AndComesFromElsewhereToo_IsAWarning(string from, bool repeats, bool warned)
+    {
+        var data = Path.Combine(_folder, "data");
+        Directory.CreateDirectory(Path.Combine(data, "dungeons"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "item_proto"), Path.Combine(data, "item_proto"));
+        using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(data);
+        var items = new Pallasite.Game.ItemManager(Microsoft.Extensions.Logging.Abstractions.NullLogger<Pallasite.Game.ItemManager>.Instance, files, Microsoft.Extensions.Options.Options.Create(new GameOptions()));
+        await items.LoadAsync(TestContext.Current.CancellationToken);
+        var (box, book) = (items.Items[0].Id, items.Items[^1].Id);
+        if (from == "chest") await File.WriteAllTextAsync(Path.Combine(data, "special_item_group.txt"), $"Group Box\n{{\n\tVnum\t{box}\n\tType\tspecial\n\t1\t{book}\t1\t100\n}}\n", TestContext.Current.CancellationToken);
+        if (from == "dungeon")
+            await File.WriteAllTextAsync(Path.Combine(data, "dungeons", "cave.json"), $$"""
+                { "id": "cave", "map": "test_map", "entry": { "npc": 9000, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
+                  "exit": { "map": "test_map", "x": 600, "y": 600 }, "timeLimitSeconds": 600,
+                  "prize": { "perDay": 1, "experience": 100, "items": [ { "item": {{book}}, "count": 1, "oneIn": 4 } ] },
+                  "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": 42 } } ] }
+                """, TestContext.Current.CancellationToken);
+        var config = Path.Combine(_folder, "realm.config");
+        await File.WriteAllTextAsync(config, from == "period" ? $$"""{ "Game": { "Periods": { "Dates": { "halloween": { "Start": "2030-10-25 00:00", "End": "2030-11-02 00:00" } }, "Drops": [ { "Item": {{book}}, "Period": "halloween" } ] } } }""" : "{}", TestContext.Current.CancellationToken);
+        Write("q_book.quest", $$"""
+            // A letter.
+            quest q_book "Carta" | "Letter"
+            item old_letter = {{book}}
+            monster wolf = 106
+            start {
+                on use old_letter
+                {{(repeats ? "repeats" : "")}}
+            }
+            step hunt {
+                goal wolves: kill 1 wolf "Lobo" | "Wolf"
+                on done {
+                    finish {
+                        yang 5
+                    }
+                }
+            }
+            """.ReplaceLineEndings("\n"));
+        using var output = new StringWriter();
+
+        await QuestCheck.RunAsync(["--check-quests", Path.Combine(_folder, "q_book.quest"), "--data", data, "--config", config, "--text"], output, TestContext.Current.CancellationToken);
+
+        output.ToString().Split("also comes from a chest").Length.Should().Be(warned ? 2 : 1, output.ToString());
+        output.ToString().Should().NotContain("cannot be read");
+    }
+
     /// <summary>The data has one name for all languages: the check says which one an English text shows. It never stops anything</summary>
     [Fact]
     public void ANameOfTheDataInAnEnglishText_IsAWarning_WithTheData()

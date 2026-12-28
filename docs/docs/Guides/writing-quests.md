@@ -165,6 +165,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)`. What is given to it may be a text, `greet("..." \| "...")`, as long as fits where the piece shows it |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
 | | `by itself` | Nobody gives it, in the place of `from`. It is a line of his quest page from its level on, and a click on that is the offer: see [A hunt for each level](#a-hunt-for-each-level). Such a quest is done once |
+| | `on use letter`, `on use easy, normal` | Using the item begins it, in the place of `from`, and one of the item is used up. See [A quest that begins with an item](#a-quest-that-begins-with-an-item). An `on use` with a block, outside `start`, is another thing: a whole quest without steps |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
 | | `daily "Volta amanhã." \| "Come back tomorrow."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again. What `saved` holds stays from one day to the next. If he should choose anew every day, clear it when he accepts: `set way to none` in `on accept` |
 | | `during feast` | He gives it only while the period is on. `during feast otherwise "..." \| "..."` is what he says outside it. Who has begun may go on after the end; with `during feast and 3 days after` he may do so for three more days (or `hours`), and is then as if he had not begun: what he gathered stays in his bag |
@@ -174,9 +175,10 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `offer { }`, `accept`, `refuse`, `refused` | What is said before he accepts; other words for the two answers and for the reply to a no. `stop` in an offer ends the talk with no question: `if now < ready_at { captain: "..." \| "..." stop }`, each on its line |
 | | `on accept { go hunt }` | Only when the quest does not begin in its first step. `go start` here leaves him as he was |
 | `hunt 7: kill 10 boar or 5 wolf { }` | `experience`, `yang`, `item`, `horse level`, `add` to a number of the server, `notice` | In the place of steps: a hunt for one level, with its prize. See [A hunt for each level](#a-hunt-for-each-level) |
+| `hunts easy alone { }` | `kill 35 wolf`, `kill 25 wolf and 5 bear`, `finish { }`, `pick 2, or all 10% { }` | In the place of steps: the hunts that an item gives, one of them drawn. See [An item that gives one of several hunts](#an-item-that-gives-one-of-several-hunts) |
 | `step hunt { }` | `goal wolves: kill 15 wolf "..." \| "..."` | A hunt. The text is the line of the panel |
 | | `goal stone: kill 1 metin with party of 2 "..." \| "..."` | Counts only when at least two of his party, himself too, were alive and near it when it fell, and had taken part in a fight a short time before. Each of them counts it in his own quest, and so does every other party that hit it enough |
-| | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones he brings down himself count, and not those of his party |
+| | `goal wolves: kill 15 wolf alone "..." \| "..."` | Only the ones on which he did most of the damage count, whoever struck last, and not those of his party. See below, "Who a kill counts for" |
 | | `goal seen: arrive mill, bridge "..." \| "..."` | Go there, in any order, or one after the other with `in order` at the end. 15 places at most in a step. Each has an arrow on the map; in order, only the next one has. His own steps must take him in |
 | | `goal way: arrive mill mounted "..." \| "..."`, `goal dogs: kill 5 dog mounted "..." \| "..."` | Counts only in the saddle, on his own horse or a hired one. `mounted` is the last word before the text |
 | | `goal claws: bring 5 claw to smith "..." \| "..."` | The player drags them onto the person, or talks to him with them in the bag, all at once or not. The person asks, and takes them only on a yes. What is needed is taken, then the person says his `on talk` |
@@ -249,6 +251,13 @@ captain: "{left:wolves|Falta|Faltam} {left:wolves} {left:wolves|lobo|lobos}." | 
 
 With 3 left he reads "Faltam 3 lobos." and with 1 left "Falta 1 lobo.".
 
+**Who a kill counts for.** Without `alone`, a monster counts for who struck the last blow and for his party near it, and a Metin stone for every player or party that did at least 5% of the damage. With `alone` it counts for one player only: the one who did most of the damage, whoever struck last and whatever his party did. He is the one the drops belong to, so the rules are the same:
+
+- the damage of a party is not added up: each player has his own;
+- of two with as much, it is the one who hit first;
+- who died, left the game, went to another map or is more than 50 m away does not count. It goes to the next one who is there, and who struck last is always there;
+- a Metin stone is no exception: the one who did most of the damage counts whatever his share was. The 5% is asked only of a goal without `alone`. That is our choice.
+
 **The server's own two lines.** To change what every quest says with a full bag and when the player is busy, make the file `data/quests/realm.json`:
 
 ```json
@@ -317,7 +326,7 @@ A shipped quest that was switched off by a file with `"enabled": false` is a lin
 | `talk`, `buy`, `equip`, `skillUp` | `goal talk smith`, `goal potion: buy 1 potion`, `goal worn: wear helmet`, `goal point: raise skill` |
 | the `flag` of an `equip`, which says that the item was given once more | `saved replaced yes or no was old_flag`, a `pay` with a name for the second one, and `has helmet` to ask if he still holds it |
 | `choose` with `options` | `choose { option ... { } }` in an `on talk`, or `open skill_path window` for the skill path |
-| `called`, `own` | nothing: a monster that a boss called does not count. `alone` for his own kills only |
+| `called`, `own` | nothing: a monster that a boss called does not count. `alone` for the ones on which he did most of the damage |
 | `shows`, `turnIn` with `text` | the text at the end of the `goal`; `back to smith "..." \| "..."` |
 | `left`, `missing`, `where` | what he says in `on talk smith { if not done { ... stop } }`. `{0}` is `{left:wolves}` |
 | `auto` with `tell` | `on done { tell "..." \| "..." go next_step }` |
@@ -610,7 +619,7 @@ hunt 5: kill 5 wolf {
 - The prize is paid with the last kill. When his bag is full he keeps the hunt, and a click on its line pays it once there is room. So does his next login.
 - `experience 10% of level 3` is a part of all that level 3 needs, whoever does the hunt: an old one pays by its own level. `yang 500 to 900` draws a number each time, and the offer shows the smaller one. It is drawn at each try to pay: when the bag was full, the click that pays draws again, and the number of the refused try is not kept.
 - What his party kills near him counts too, as for every `kill`.
-- More than 48: put the rest in a second file, with `after level_hunts` in its `start`.
+- More than 64: put the rest in a second file, with `after level_hunts` in its `start`.
 - While players are in it you may change the prize, the count, the words and which kind stands first. A new hunt **below** the last one that somebody finished does not come to him, and one above it does, also when he had done them all. When you take a kind of monster out of a hunt, who was hunting it chooses again.
 
 To try it: `--play-quest level_hunts.quest --data data`, then `letter`, `0`, `kill dog 3`, `level 4`. Without `--data` the terminal knows no experience table, and a part of a level is only a big number.
@@ -668,6 +677,106 @@ step gather {
 - An item that every player may find during the feast is not a `drop` of a quest: write it in the options, in `Game:Periods:Drops`.
 
 To try it: `--play-quest night_lanterns.quest --level 10`. The feast is on from the beginning. `period feast over` ends it, `wait 3 days` passes the days after it, and `period feast on` is the next year. `--check-quests data/quests --config appsettings.json` says whether the options have the period.
+
+## A quest that begins with an item
+
+A letter falls from a monster. Whoever uses it has a hunt, and is paid when it is done. The letter is gone, and with the next one he may do it again.
+
+```quest
+// An old letter asks for wolves. Each letter is one hunt.
+quest old_letter "A Carta Antiga" | "The Old Letter"
+
+item letter_of_old = 50307
+monster wolf = 102
+
+start {
+    on use letter_of_old
+    level 5 otherwise "Ainda não entendes o que está escrito." | "You do not understand yet what is written."
+    repeats
+    offer {
+        tell "A carta pede a morte de 10 lobos. Aceitas?" | "The letter asks for the death of 10 wolves. Do you accept?"
+    }
+}
+
+step hunt {
+    goal wolves: kill 10 wolf alone "Abater Lobos" | "Slay Wolves"
+    letter "Abate os lobos de que fala a carta." | "Slay the wolves of which the letter speaks."
+
+    on done {
+        finish {
+            experience 500
+            yang 1000
+        }
+        tell "Cumpriste o que a carta pedia." | "You did what the letter asked."
+    }
+}
+```
+
+- **The letter goes when he accepts**, in the same write as the first step: he has the letter or the quest, never both and never neither. It leaves the bag when that write is confirmed, a moment after the step begins, and until then nothing can be done with it. Without an `offer` nothing is asked, and it goes at once.
+- **Whoever may not begin keeps it** and reads why: he is in the quest already, he is under the level (the text of `otherwise`), or the rest of the `start` does not suit him.
+- **With `repeats` it may pay yang and experience**, which no other quest that repeats may: each prize costs an item. So the check looks at where the item comes from. It is an error when a shop sells it, when brewing, a smith or the Alchemist makes it, or when a quest that can be done again gives it. A quest that is done once may give one. What a shop sells is known only at the start of the server. The check also warns when the item comes from a chest, a dungeon's prize or a period's drop as well (`--check-quests` needs `--data` for the first two and `--config` for the third): that is allowed, and each of those is one more prize.
+- **One item used** pays at most `Game:Quests:Limits:MaxYang`, counting what a shop pays for its items. That is the whole round: a quest that `repeats` pays in its `finish` only, and has no `pay` on the way. The experience of the prize is held to `MaxExperience`, and a part of the experience of a level to `MaxExperiencePercent`. There is no limit for a day: how many letters fall is yours to decide, in the drop tables, and the yang they make in a day is that number times the prize.
+- `on accept` has no place here: the item always leads to the first step.
+
+To try it: `--play-quest old_letter.quest --level 5`, then `bag letter_of_old 2` and `use letter_of_old`.
+
+### An item that gives one of several hunts
+
+Each item has a list. Whoever uses one gets a hunt of its list, each as likely, and does not know the prize before it is paid. The numbers and the items here only show the form.
+
+```quest
+// Mission books: each one is a hunt, drawn from its list, and a prize that nobody knows before.
+quest mission_books "Livro de Missão" | "Mission Book"
+
+item easy = 50307
+item normal = 50308
+item potion = 27001
+item claw = 30028
+monster wolf = 102
+monster grey_wolf = 106
+monster boar = 108
+monster bear = 110
+
+start {
+    on use easy, normal
+    level 10 otherwise "Ainda não entendes o que está escrito." | "You do not understand yet what is written."
+    repeats
+}
+
+hunts easy alone {
+    kill 35 wolf
+    kill 20 boar
+    kill 25 grey_wolf and 5 bear
+    finish {
+        pick 2, or all 10% {
+            experience 5000 or 10000 or 20000
+            yang 4000 or 8000
+            item 1 claw or 5 potion
+        }
+    }
+}
+
+hunts normal alone {
+    kill 40 bear "Ursos" | "Bears"
+    kill 60 grey_wolf
+    finish {
+        experience 30000
+        yang 12000
+    }
+}
+```
+
+- `on use` and `hunts` have the same names: one list for each item. There is no `step`, `hunt` or `saved` beside them, and all the lists together have at most 64 hunts.
+- `kill 25 grey_wolf and 5 bear` asks for both; two kinds is the most. The words after a monster are what the player reads, and without them it is the game's name for it. `alone` holds for the whole list.
+- The `finish` pays any hunt of its list. It holds `experience`, `yang`, `item`, `horse level`, `add` to a number of the server and `notice`, or one `pick` with the whole prize.
+- `pick 2, or all 10% { }`: each line is a part of the prize. He gets two of them, each pair as likely, and one time in ten all. Leave out `, or all 10%` and it is always two. Between the `or` of a line one is drawn, each as likely.
+- **One hunt at a time**, whichever item of the file gave it: that holds for all the lists of one file together. A second item is refused and stays in his bag. Two files with `hunts` know nothing of each other, and each gives him one, so books that must exclude each other belong in one file.
+- **The hunt and the prize are drawn when he uses the item**, and saved in the same write. No page shows the prize. With a full bag, or more yang than he may hold, the prize waits: the hunt stays open, he reads that he cannot take it now and not what it is, and a click on it in his quest page or his next login pays the same prize, all of it or nothing.
+- **Giving up** needs no line in the script. A click on the hunt in the quest page shows how far he is and asks, twice. The item is lost, and so is a prize that waits, which he is told. Closing the window goes on with the hunt.
+- `--describe-quests` says what each item pays on average, "easy: 3 hunts, about 8167 experience and 4200 yang, an item 7 times in 10". Times the items that fall in a day, that is what they give to the realm.
+- A hunt is saved by its list and its first monster, so lines may be added and moved. Whoever is in one that you take out is free, and his item is lost. The numbers of a prize hold for the hunts that are running too, and another line or `or` in a `pick` changes what they draw.
+
+To try it: `--play-quest mission_books.quest --level 10`, then `bag easy 2`, `use easy` and `letter`.
 
 ## More
 
