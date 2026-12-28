@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
 using Pallasite.API;
-using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -37,7 +36,8 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
         // Enable game phase
         ctx.Connection.SetPhase(EPhase.GAME);
 
-        ctx.Connection.Send(new GameTime { Time = ServerClock.WireMilliseconds(ctx.Connection.Server.Clock.Elapsed) });
+        // the client's clock for what has a date, as the end of a timed item; movement has its own, of the handshake
+        ctx.Connection.Send(new GameTime { Time = (uint)ctx.Connection.Server.Clock.TimeProvider.GetUtcNow().ToUnixTimeSeconds() });
         ctx.Connection.Send(new Channel { ChannelNo = (byte)_channel.Id });
 
         player.ShowEntity(ctx.Connection);
