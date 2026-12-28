@@ -2,6 +2,8 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Microsoft.EntityFrameworkCore;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
@@ -13,6 +15,7 @@ using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
+using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
 using Pallasite.Game.World;
@@ -813,6 +816,136 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         var (back, _) = await Server.EnterGameAsync($"{tag}3", $"{tag}3", ct);
         await using var ____ = back;
         await Server.OnTheTickAsync(() => Blessed((PlayerEntity)Server.Player($"{tag}3")).Should().Be((bare, (int?)null)));
+    }
+
+    [Theory]
+    [InlineData("Unheard")]
+    [InlineData("Recast")]
+    [InlineData("Rewarp")]
+    public async Task AnEffect_WaitsForAWarHeardOfLate_AndANewCastMeanwhileStandsAloneAsync(string tag)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var cast = tag == "Recast";
+        var (ana, cris, war) = await FightAsync($"{tag}1", $"{tag}2", $"{tag}A", $"{tag}B", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player($"{tag}1")).LeaveToExit());
+        await Server.FollowWarpAsync($"{tag}1", ana, $"{tag}1", ct);
+        var blessed = 0L;
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player($"{tag}1");
+            player.GiveGuildSkill(0, 20, 600);
+            blessed = player.GetPoint(EPoint.MAX_HP);
+        });
+        await ana.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync($"{tag}1", ct);
+
+        // the process as it is before it hears that the war runs
+        var startsAt = war.StartsAt;
+        await Server.OnTheTickAsync(() => Hear(wars, war, GuildWarStatus.Waiting, DateTime.UtcNow.AddDays(1), ct));
+        var (back, _) = await Server.EnterGameAsync($"{tag}1", $"{tag}1", ct);
+        await using var ___ = back;
+        await Task.Delay(2500, ct);
+        if (tag == "Rewarp")
+        {
+            // a second warp while held: saved again, with what is left
+            await Server.OnTheTickAsync(() =>
+            {
+                var player = (PlayerEntity)Server.Player($"{tag}1");
+                player.Summon(player.PositionX + 500, player.PositionY);
+            });
+            await Server.FollowWarpAsync($"{tag}1", back, $"{tag}1", ct);
+            await Task.Delay(2500, ct);
+        }
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player($"{tag}1");
+            Blessed(player).Left.Should().BeNull("held, with no point added");
+            Hear(wars, war, GuildWarStatus.OnWar, startsAt, ct);
+            if (cast) player.GiveGuildSkill(0, 20, 100);
+        });
+        await Task.Delay(1500, ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            var (life, left) = Blessed((PlayerEntity)Server.Player($"{tag}1"));
+            life.Should().Be(blessed, "one effect");
+            if (cast) left.Should().BeInRange(90, 100, "the new cast, not the held one");
+            else left.Should().BeInRange(560, tag == "Rewarp" ? 594 : 597, "what was saved, less the waits");
+        });
+    }
+
+    [Theory]
+    [InlineData("Bare")]
+    [InlineData("Under")]
+    [InlineData("Other")]
+    public async Task AHeldEffect_IsNotGiven_WithoutItsGuild_AfterADungeonsEntry_OrAfterAnotherGuildsCastAsync(string tag)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync($"{tag}1", $"{tag}2", $"{tag}A", $"{tag}B", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player($"{tag}1")).LeaveToExit());
+        await Server.FollowWarpAsync($"{tag}1", ana, $"{tag}1", ct);
+        var (id, bare) = (0u, 0L);
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player($"{tag}1");
+            (id, bare) = (player.Player.Id, player.GetPoint(EPoint.MAX_HP));
+            player.GiveGuildSkill(0, 20, 600);
+        });
+        await ana.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync($"{tag}1", ct);
+        if (tag == "Bare")
+        {
+            using var scope = Server.Services.CreateScope();
+            var rows = scope.ServiceProvider.GetRequiredService<GameDbContext>().PlayerAffects;
+            (await rows.Where(x => x.PlayerId == id && x.Type == SavedAffectRows.GuildOfEffects).ExecuteDeleteAsync(ct)).Should().Be(1);
+        }
+
+        var startsAt = war.StartsAt;
+        if (tag != "Bare") await Server.OnTheTickAsync(() => Hear(wars, war, GuildWarStatus.Waiting, DateTime.UtcNow.AddDays(1), ct));
+        var (back, _) = await Server.EnterGameAsync($"{tag}1", $"{tag}1", ct);
+        await using var ___ = back;
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player($"{tag}1");
+            if (tag == "Under")
+            {
+                // a place in a copy, given and taken back: the way in alone ends what was held
+                var copy = World.MakeCopy(GuildWarMapServer.Arena)!;
+                var at = ((int)copy.Position.X + 4800, (int)copy.Position.Y + 5200);
+                World.Enter(id, copy, at, (player.PositionX, player.PositionY)).Should().NotBeNull();
+                World.RemovePlace(id);
+                player.CopyPlace = null;
+                copy.Closing = true;
+            }
+
+            if (tag == "Other")
+            {
+                player.Player.GuildId = war.B;
+                player.GiveGuildSkill(1, 20, 100);
+                var rows = player.AffectsToSave();
+                rows.Should().NotContain(r => r.Type == GuildSkills.FirstAffect, "it was another guild's");
+                rows.Should().ContainSingle(r => r.Type == SavedAffectRows.GuildOfEffects).Which.Value.Should().Be((int)war.B);
+                player.Player.GuildId = war.A;
+            }
+
+            if (tag != "Bare") Hear(wars, war, GuildWarStatus.OnWar, startsAt, ct);
+        });
+        await Task.Delay(1500, ct);
+        await Server.OnTheTickAsync(() => Blessed((PlayerEntity)Server.Player($"{tag}1")).Should().Be((bare, (int?)null)));
+    }
+
+    /// <summary>Moves a war's state the way a message would, and publishes the running pairs. On the tick</summary>
+    private static void Hear(GuildWarManager wars, War war, GuildWarStatus status, DateTime startsAt, CancellationToken ct)
+    {
+        (war.Status, war.StartsAt) = (status, startsAt);
+        wars.ReadWars = _ => Task.FromResult(Array.Empty<StoredWar>());
+        wars.LoadWarsAsync(ct).IsCompletedSuccessfully.Should().BeTrue();
     }
 
     private async Task MoveToAsync(uint player, uint? from, uint to, CancellationToken ct)

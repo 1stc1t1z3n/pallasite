@@ -153,6 +153,8 @@ can give it to other ranks in the rank window). Only while a war of the guild ha
 of the guild who is online and alive, on any channel, wherever he is: the rule has no range. A new cast of the same skill replaces its old effect,
 all six can be on together. The effects are affects 520 to 525 (Acceleration has two); they are saved with the character with the seconds left (back after a warp or a login only while the guild that gave them has a war running) and end at the next
 check (once a second) when the war is over or the member is no longer in that guild. Dying does not take them.
+Decided on 2026-12-28 (our choice, no public source): the guild's effects stay over a warp or a login with the seconds left, while the guild that gave
+them has a war running.
 
 **Who is not reached.** A member in a match of the arena, in a duel or in a copy of a map (a dungeon) gets nothing, and the effect he already carries ends
 when he enters one: at once for a copy and a match (the place that puts him there), within a second for a duel. One property asks it

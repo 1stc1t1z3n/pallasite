@@ -31,6 +31,8 @@ public partial class PlayerEntity
     internal void GiveGuildSkill(int index, int percent, int seconds)
     {
         if (percent <= 0 || seconds <= 0 || Player.GuildId is not { } guild) return;
+        // nothing of another guild stays, on him or held: the rows are saved with one guild for all
+        if (_guildEffects && _guildEffectsOf != guild || _heldEffects.Count > 0 && _heldGuild != guild) EndGuildEffects();
         (_guildEffects, _guildEffectsOf) = (true, guild); // before the affects are added: each add saves them, with their guild
         _heldEffects.RemoveAll(a => a.Type == GuildSkills.FirstAffect + (uint)index); // the new cast stands, not what a save brought
         foreach (var apply in GuildSkills.Applies(index))
@@ -62,7 +64,7 @@ public partial class PlayerEntity
             (_guildEffects, _guildEffectsOf) = (true, _heldGuild);
             foreach (var a in held)
             {
-                var left = a.Duration - (int)waited.TotalSeconds;
+                var left = a.Duration - (int)Math.Ceiling(waited.TotalSeconds);
                 if (left > 0) AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, left, 0);
             }
         }
@@ -76,7 +78,7 @@ public partial class PlayerEntity
         var guild = _guildEffectsOf;
         if (_heldEffects.Count > 0)
         {
-            var waited = (int)(HitClock - _heldSince).TotalSeconds;
+            var waited = (int)Math.Ceiling((HitClock - _heldSince).TotalSeconds); // never more than was left
             foreach (var a in _heldEffects)
             {
                 if (a.Duration > waited) rows.Add(a with { Duration = a.Duration - waited });
