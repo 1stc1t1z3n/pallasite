@@ -23,30 +23,29 @@ public partial class PlayerEntity
     /// leaves the piles on the ground. The call is on the tick; the commit is awaited without blocking it, a yang unit is open meanwhile (the snapshots wait and a logout
     /// waits for it, <see cref="YangSettledAsync"/>), and what comes after the await is posted back to the tick through the event queue. Refused: the yang is taken
     /// back and <paramref name="refused"/> runs on the tick (the piles fall to the ground). A failure of another kind is logged and the outcome is treated as unknown
-    /// (nothing of this player is written again in this session, as for the market). The write queue commits in batches (one transaction, up to 256 changes,
+    /// (nothing of this player, or of a member who has a share, is written again in this session, as for the market). It counts as picking up: in a party the same shares
+    /// (<see cref="SharesOfYang"/>). The write queue commits in batches (one transaction, up to 256 changes,
     /// the last write of a player wins): the commit of a kill is written with whatever else was queued, and a refused batch refuses all of it, by the usual dead-letter rule.
     /// </summary>
     internal bool TryTakeYangAtOnce(uint amount, Action? refused = null)
     {
         if (!_specialGains.ThirdHand || amount == 0 || !CanReceiveReward || YangBusy || _deadLettered || _yangUnknown || _handedOver ||
-            YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), amount) || _scope.ServiceProvider.GetService<EventSystem>() is not { } events) return false;
-        var gold = GetPoint(EPoint.GOLD);
-        var added = Math.Min(amount, uint.MaxValue - gold);
+            _scope.ServiceProvider.GetService<EventSystem>() is not { } events) return false;
+        var shares = SharesOfYang(amount);
+        if (YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), shares[0].Yang)) return false;
         BeginYang(); // before the gold changes: no snapshot is written in between
-        SetPoint(EPoint.GOLD, gold + added);
-        GameEventManager.RunWithoutWaiting(CommitYangAsync(events, added, refused), _logger);
+        GameEventManager.RunWithoutWaiting(CommitYangAsync(events, shares, refused), _logger);
         return true;
     }
 
-    private async Task CommitYangAsync(EventSystem events, uint added, Action? refused)
+    private async Task CommitYangAsync(EventSystem events, List<(PlayerEntity Player, uint Yang)> shares, Action? refused)
     {
         var (committed, unknown) = (false, false);
         Exception? failure = null;
         try
         {
             using var move = MoveScope.Begin(MoveReason.YangPickedUp);
-            SyncRow();
-            if (_writeBehind is not null) await _writeBehind.SavePlayerCommittedAsync(Player, _session);
+            await CommitYangAsync(shares);
             committed = true;
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
@@ -63,10 +62,10 @@ public partial class PlayerEntity
         {
             try
             {
-                if (committed) this.SendPointChange(EPoint.GOLD, added); // told as yang picked up from the ground
+                if (committed) TellYang(shares);
                 else if (!unknown)
                 {
-                    SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
+                    TakeBackYang(shares);
                     refused?.Invoke(); // the yang falls to the ground, as it does without the third hand
                 }
             }
@@ -76,6 +75,7 @@ public partial class PlayerEntity
             }
             finally
             {
+                foreach (var (player, _) in shares) player._yangUnknown |= unknown;
                 EndYang(unknown);
             }
 

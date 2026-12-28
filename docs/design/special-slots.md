@@ -39,7 +39,7 @@ both). The start warns when a guard item in use can never fall at a death, as it
 | `Experience` (Percent) | experience of a kill, each bonus on the result of the last: 50 % and 20 % give x1.8 | `ScaleExperience`, after the rate and the shop's bonus |
 | `DropChance` | the chance of the items doubled, once (a bought status, the gloves or both) | `DropProvider.CalculateDropPercentages` |
 | `YangChance` | the chance of yang doubled, up to 100 %, not the amount | `DropProvider.GoldDropPercent` |
-| `ThirdHand` | the yang of a kill goes straight to the purse; a full purse leaves it on the ground | `MonsterEntity` gold piles |
+| `ThirdHand` | the yang of a kill goes straight to the purse, in a party in the same parts as a pick-up ([party-yang.md](party-yang.md)); a full purse leaves it on the ground | `MonsterEntity` gold piles |
 | `RankByTime` / `RankByKill` | a negative rank recovers 12 a minute (not 6) / gains 1.4 a kill (not 0.7) | `AlignmentRules` |
 | `LeaderBook` (Percent) | points of party experience, worn by the leader who shares the kill | `Entity.KillShares` |
 | `MoveSpeed` (Percent) | movement speed points | `CalculateMovement` |

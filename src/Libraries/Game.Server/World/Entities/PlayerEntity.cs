@@ -4745,10 +4745,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         // Yang that would take the character to the limit stays on the ground, whole: nothing is split or lost, and the
         // pile is picked up when there is room (YangLimit)
-        if (groundItem.Item.ItemId == 1 && YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, groundItem.Amount))
+        List<(PlayerEntity Player, uint Yang)> shares = [];
+        if (groundItem.Item.ItemId == 1)
         {
-            this.SendText(Texts.Items.PickupTooMuchYang);
-            return;
+            shares = SharesOfYang(groundItem.Amount);
+            if (YangLimit.RefusesAdding((long)GetPoint(EPoint.GOLD) + YangComing, shares[0].Yang))
+            {
+                this.SendText(Texts.Items.PickupTooMuchYang);
+                return;
+            }
+
+            if (YangBusy)
+            {
+                // another yang unit of his is not known yet: when it is, everything is asked again, the pile and who is near too
+                await YangSettledAsync();
+                if (_yangUnknown) throw new DeadLetterException("The outcome of a yang unit of this player is not known: nothing of it is written again");
+                await PickupAsync(groundItem);
+                return;
+            }
         }
 
         // The map only removes the item on the next tick: claim it now so a repeated (or parallel) pickup
@@ -4763,26 +4777,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             using var yangMove = MoveScope.Begin(MoveReason.YangPickedUp);
             // The higher gold is committed before the gold leaves the ground; if it is refused (dead letter), the
-            // gold stays there for anyone (ADR-003 5b)
-            var gold = GetPoint(EPoint.GOLD);
-            var added = (uint)Math.Min(groundItem.Amount, uint.MaxValue - gold);
-            SetPoint(EPoint.GOLD, gold + added);
+            // gold stays there for anyone (ADR-003 5b). In a party the shares are one write: all of them or none
             try
             {
-                await SavePlayerCommittedAsync();
+                await CommitYangAsync(shares);
             }
             catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
             {
                 // Only a dead letter or a stopped queue (shutdown, also while the commit was awaited: S1-102) says
-                // the row was not written: nobody has the gold, so it goes back to the ground. Takes back only what this
-                // pickup added: the gold may have changed while the commit was awaited. Any other exception may come
-                // after the write: the claim stays, so the gold is never had twice.
-                SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));
+                // the rows were not written: nobody has the gold, so it goes back to the ground. Any other exception may
+                // come after the write: the claim stays, so the gold is never had twice.
+                TakeBackYang(shares);
                 groundItem.ReleaseClaim();
                 throw;
             }
 
-            this.SendPointChange(EPoint.GOLD, added); // the client also writes how much was picked up from this one
+            TellYang(shares);
             Map.DespawnEntity(groundItem);
 
             return;
