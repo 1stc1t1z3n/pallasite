@@ -89,6 +89,37 @@ public class KillExperiencePacketTests
             .Be(player.GetPoint(EPoint.EXPERIENCE));
         packets.OfType<CharacterPointChange>().Should().NotContain(p => p.Type == (byte)EPoint.EXPERIENCE);
         world.Connections[0].Packets!.OfType<CharacterPoints>().Should().BeEmpty("the killer reached neither");
+        // the flash, for him and for the one beside him
+        foreach (var connection in world.Connections)
+        {
+            connection.Packets!.OfType<CharacterPointChange>().Where(p => p.Vid == player.Vid && p.Type is (byte)EPoint.LEVEL or (byte)EPoint.LEVEL_STEP)
+                .Select(p => ((EPoint)p.Type, p.Amount, p.Value)).Should().Equal(level
+                    ? [(EPoint.LEVEL_STEP, 0, 0), (EPoint.LEVEL, 1, (int)levelBefore + 1)]
+                    : [(EPoint.LEVEL_STEP, 1, 1)]);
+        }
+    }
+
+    /// <summary>One message and one status point a quarter, also when several come at once and after a level</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SeveralQuartersAtOnce_AreToldOneByOneAsync(bool afterALevel)
+    {
+        var (world, _) = await PartyAsync();
+        using var _w = world;
+        var player = world.Players[1];
+        player.RecalculateStatusPoints();
+        var needed = player.GetPoint(EPoint.NEEDED_EXPERIENCE);
+        var next = world.Get<IExperienceManager>().GetNeededExperience((byte)(player.GetPoint(EPoint.LEVEL) + 1));
+        var points = player.GetPoint(EPoint.STATUS_POINTS);
+        player.Health = 1;
+
+        player.AddPoint(EPoint.EXPERIENCE, (int)(afterALevel ? needed + next / 4 * 2 : needed / 4 * 3));
+
+        world.Connections[0].Packets!.OfType<CharacterPointChange>().Where(p => p.Type == (byte)EPoint.LEVEL_STEP).Select(p => p.Value)
+            .Should().Equal(afterALevel ? [0, 1, 2] : [1, 2, 3]);
+        player.GetPoint(EPoint.STATUS_POINTS).Should().Be(points + (afterALevel ? 5u : 3u));
+        player.Health.Should().Be(player.GetPoint(EPoint.MAX_HP));
     }
 
     [Theory]

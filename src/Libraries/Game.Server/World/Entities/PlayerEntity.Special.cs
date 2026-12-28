@@ -63,7 +63,7 @@ public partial class PlayerEntity
         {
             try
             {
-                if (committed) this.SendPoints();
+                if (committed) this.SendPointChange(EPoint.GOLD, added); // told as yang picked up from the ground
                 else if (!unknown)
                 {
                     SetPoint(EPoint.GOLD, GetPoint(EPoint.GOLD) - Math.Min(added, GetPoint(EPoint.GOLD)));

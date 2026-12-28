@@ -32,8 +32,13 @@ is started from: start each in its own folder), then environment variables (`Sec
 
 ## One login server
 
-Run **one** `Pallasite.Auth`. Every copy of it sends the emails that are waiting, and the waiting emails are not claimed by a copy, so two copies can
-send one email twice. The server does not refuse a second copy on another port or machine.
+Run **one** `Pallasite.Auth`. The server does not refuse a second copy on another port or machine. Should two run on one database, each waiting
+email is claimed by one of them before it is sent. A claim holds for 5 minutes, so the email of a copy that died while sending is sent by another
+after that. An email that left just before its sender died, before it was marked as sent, goes again: each email is sent at least once.
+
+A claim is written with the clock of the copy that claims and read with the clock of the copy that looks, so the clocks of two login servers may
+differ by less than the claim: keep them within 3 minutes of each other (the claim of 5 less the 2 a send may take), as any time synchronisation
+does. When you replace one version with another, stop the old copy before you start the new one.
 
 ## Channels
 
@@ -80,8 +85,12 @@ The server did not start: another process of channel <id> holds the map <map> on
 - A process that was stuck for longer than those times may find that another took one of its maps. It logs an error each time it sees it, and
   lets nobody new into that map. Stop one of the two.
 
-This is for the game servers. A second copy on a port that is already in use, as with a second `Pallasite.Single` in the same folder, ends with
-the error of the operating system (*Only one usage of each socket address*, or *address already in use*).
+Every server, `Pallasite.Single` and the login server too, asks for its port for clients before it touches the database. When another program has
+it, the server ends with exit code 78 and nothing is changed:
+
+```text
+The server did not start: the port <port> on <address> cannot be used (<what the system says>). Is a server already running? Stop it, or give this one another port
+```
 
 ## Start and stop
 

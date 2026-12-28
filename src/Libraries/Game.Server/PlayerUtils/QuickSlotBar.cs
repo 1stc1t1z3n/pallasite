@@ -21,6 +21,8 @@ public class QuickSlotBar : IQuickSlotBar
     public IPlayerEntity Player { get; }
     public ImmutableArray<QuickSlotData?> Slots => [.. _slots];
     private readonly QuickSlotData?[] _slots = new QuickSlotData?[Places];
+    // the item each shortcut to the bag was last seen on: how a change of cell is told from a new item in the cell
+    private readonly ItemInstance?[] _seen = new ItemInstance?[Places];
 
     /// <summary>
     /// The classic bar: four pages the player turns (Shift+1 to Shift+4) of eight places (1 to 4 and F1 to F4). A place is
@@ -54,8 +56,11 @@ public class QuickSlotBar : IQuickSlotBar
     }
 
     /// <summary>Queues the bar and completes when it is committed; throws if the database refused it</summary>
-    public Task PersistAsync() =>
-        _writeBehind?.SaveQuickSlotsCommittedAsync(Player.Player.Id, _slots, _session) ?? Task.CompletedTask;
+    public Task PersistAsync()
+    {
+        Reconcile(); // what moved since the last tick
+        return _writeBehind?.SaveQuickSlotsCommittedAsync(Player.Player.Id, _slots, _session) ?? Task.CompletedTask;
+    }
 
     public void Send()
     {
@@ -96,6 +101,7 @@ public class QuickSlotBar : IQuickSlotBar
             }
 
             _slots[position] = slot;
+            _seen[position] = slot.Type == ItemType ? Player.Inventory.GetItem((ushort)slot.Position) : null;
         }
 
         SendPlace(position);
@@ -114,6 +120,7 @@ public class QuickSlotBar : IQuickSlotBar
         var slot2 = _slots[position2];
         _slots[position1] = slot2;
         _slots[position2] = slot1;
+        (_seen[position1], _seen[position2]) = (_seen[position2], _seen[position1]);
         Player.Connection.Send(new QuickBarSwapOut { Position1 = position1, Position2 = position2 });
     }
 
@@ -150,6 +157,7 @@ public class QuickSlotBar : IQuickSlotBar
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i] is not { Type: ItemType } slot) continue;
+            _seen[i] = null; // the sort says where each goes: what lies there is seen anew
             var cell = cellOf((ushort)slot.Position);
             if (cell == slot.Position) continue;
             // not an Add: two items that change cells would take each other off the bar on the way
@@ -158,9 +166,59 @@ public class QuickSlotBar : IQuickSlotBar
         }
     }
 
+    /// <summary>
+    /// Once a tick: each shortcut to an item of the bag goes where its item went and goes away with it. Here and not where
+    /// cells are written, since a move takes an item out of one cell and puts it in the next with a write between.
+    /// One whose item was put on in place of a worn piece stays, on the piece taken off (players swap weapons with a key).
+    /// </summary>
+    internal void Reconcile()
+    {
+        if (Player.Inventory is not Inventory bag || bag.Sealed || bag.AnyBusy) return;
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (_slots[i] is not { Type: ItemType } slot) continue;
+            var there = bag.GetItem((ushort)slot.Position);
+            var seen = _seen[i];
+            if (ReferenceEquals(there, seen)) continue;
+            if (seen is null) _seen[i] = there;
+            else if (bag.IsInCell(seen)) MoveTo(i, seen);
+            else if (there is not null && seen.Position >= bag.Size && ReferenceEquals(bag.EquipmentWindow.GetItem((ushort)seen.Position), seen)) _seen[i] = there;
+            else Remove((byte)i);
+        }
+    }
+
+    /// <summary>A pile was used up or stacked away: its shortcut goes on to <paramref name="next"/>, another pile of the same item</summary>
+    internal void GoOn(ItemInstance gone, ItemInstance next)
+    {
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (_slots[i] is { Type: ItemType } slot && slot.Position == gone.Position) MoveTo(i, next);
+        }
+    }
+
+    /// <summary>The shortcut goes to the item's cell; another one there goes, unless its own item is elsewhere in the bag (it follows)</summary>
+    private void MoveTo(int place, ItemInstance item)
+    {
+        var cell = (byte)item.Position;
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (i == place || _slots[i] is not { Type: ItemType } other || other.Position != cell) continue;
+            if (_seen[i] is { } its && !ReferenceEquals(its, item) && ((Inventory)Player.Inventory).IsInCell(its)) continue;
+            Remove((byte)i); // a thing is on the bar once, and what pointed at the cell before goes
+        }
+
+        _slots[place] = new QuickSlotData { Type = ItemType, Position = cell };
+        _seen[place] = item;
+        SendPlace((byte)place);
+    }
+
     public void Remove(byte position)
     {
-        if (position < Places) _slots[position] = null;
+        if (position < Places)
+        {
+            _slots[position] = null;
+            _seen[position] = null;
+        }
         SendPlace(position);
     }
 }

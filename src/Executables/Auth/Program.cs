@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -28,17 +28,20 @@ var host = hostBuilder.Build();
 
 host.MapAccountService();
 
-await using (var scope = host.Services.CreateAsyncScope())
+return await ServerStartException.RunAsync(async () =>
 {
-    var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-    var logger = host.Services.GetRequiredService<ILogger<Program>>();
-    logger.LogInformation("Migrating database if necessary...");
-    await AccountNames.EnsureNoDuplicatesAsync(db); // names that differ only in case: stop with their ids before anything changes
-    await db.Database.MigrateAsync();
-    await db.LockSeedAccountOutsideDevelopmentAsync(host.Environment);
-}
+    ServerStartException.EnsurePortsFree(host.Services, HostingOptions.MODE_AUTH); // before anything is written to the database
+    await using (var scope = host.Services.CreateAsyncScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var logger = host.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogInformation("Migrating database if necessary...");
+        await AccountNames.EnsureNoDuplicatesAsync(db); // names that differ only in case: stop with their ids before anything changes
+        await db.Database.MigrateAsync();
+        await db.LockSeedAccountOutsideDevelopmentAsync(host.Environment);
+    }
 
-host.MapDefaultEndpoints();
+    host.MapDefaultEndpoints();
 
-await host.RunAsync();
-return 0;
+    await host.RunAsync();
+});

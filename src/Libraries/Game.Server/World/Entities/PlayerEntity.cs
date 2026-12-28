@@ -919,6 +919,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             var used = uses[i].Item;
             if (counts[i] == uses[i].Uses)
             {
+                ShortcutsGoOn(used);
                 RemoveItem(used);
                 this.SendRemoveItem(used.Window, (ushort)used.Position);
                 await used.DestroyAsync(_cacheManager);
@@ -3081,8 +3082,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public void RecalculateStatusPoints()
     {
-        var steps = (byte)Math.Floor(
-            GetPoint(EPoint.EXPERIENCE) / (double)GetPoint(EPoint.NEEDED_EXPERIENCE) * 4);
+        var steps = LevelSteps(GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.NEEDED_EXPERIENCE));
         var shouldHavePoints = StatusPointRules.Total(Player.Level, steps);
 
         if (shouldHavePoints <= Player.GivenStatusPoints)
@@ -3131,7 +3131,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         return false;
     }
 
-    /// <summary>Raises the level; <paramref name="send"/> false leaves all the points to the caller (once for several levels)</summary>
+    /// <summary>Raises the level; <paramref name="send"/> false is a level gained by experience: all the points are left to the caller (once for several levels)</summary>
     private bool LevelUp(int level = 1, bool send = true)
     {
         if (Player.Level + level > _experienceManager.MaxLevel)
@@ -3163,7 +3163,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             this.SendText(Texts.Skills.ChooseGroup);
         }
 
-        // todo: animation (I think this actually is a quest sent by the server on character login and not an actual packet at this stage)
+        // the flash of the level: a level given (staff, a quest) is for him alone, one gained by experience for all in sight
+        if (send)
+        {
+            this.SendPointChange(EPoint.LEVEL, level);
+        }
+        else
+        {
+            ShowPoint(EPoint.LEVEL_STEP, 0, 0);
+            ShowPoint(EPoint.LEVEL, level, Player.Level);
+        }
 
         foreach (var entity in NearbyEntities)
         {
@@ -3178,6 +3187,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
     }
+
+    /// <summary>A change of the level or of its quarter, to him and to all in sight: the client plays its flash from it</summary>
+    private void ShowPoint(EPoint point, int amount, int value) =>
+        SendToSight(new CharacterPointChange { Vid = Vid, Type = (byte)point, Amount = amount, Value = value });
 
     /// <summary>
     /// The attack grade as the original : twice the level plus the job's stat attack,
@@ -3209,6 +3222,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         base.Update(ctx);
         if (QuestStepsDirty) FlushQuestSteps();
+        (QuickSlotBar as QuickSlotBar)?.Reconcile();
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
@@ -3620,15 +3634,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                         GetPoint(EPoint.NEEDED_EXPERIENCE));
                     if (partialLevelUps > 0)
                     {
-                        Health = GetPoint(EPoint.MAX_HP);
-                        Mana = GetPoint(EPoint.MAX_SP);
+                        if (!Dead)
+                        {
+                            Health = GetPoint(EPoint.MAX_HP);
+                            Mana = GetPoint(EPoint.MAX_SP);
+                        }
+
                         for (var i = 0; i < partialLevelUps; i++)
                         {
                             RecalculateStatusPoints();
                         }
                     }
 
-                    CheckLevelUp();
+                    var levelled = CheckLevelUp();
+                    if ((levelled || partialLevelUps > 0) && !AtLastLevel)
+                    {
+                        var needed = GetPoint(EPoint.NEEDED_EXPERIENCE); // a level gained starts its quarters again
+                        var done = LevelSteps(Player.Experience, needed);
+                        for (var step = levelled ? 1 : LevelSteps(before, needed) + 1; step <= done; step++) ShowPoint(EPoint.LEVEL_STEP, 1, step);
+                    }
                 }
 
                 break;
@@ -3709,12 +3733,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (after >= requiredForNextLevel) return 0;
 
-        const int CHUNK_AMOUNT = 4;
-        var chunk = requiredForNextLevel / CHUNK_AMOUNT;
-        var beforeChunk = (int)(before / (float)chunk);
-        var afterChunk = (int)(after / (float)chunk);
+        return LevelSteps(after, requiredForNextLevel) - LevelSteps(before, requiredForNextLevel);
+    }
 
-        return afterChunk - beforeChunk;
+    /// <summary>The quarters of a level done, 0 to 3: a quarter is the experience for the next level divided by four, rounded down</summary>
+    internal static int LevelSteps(uint experience, uint requiredForNextLevel)
+    {
+        var quarter = requiredForNextLevel / 4;
+        return quarter == 0 ? 0 : (int)Math.Min(3, experience / quarter);
     }
 
     public override void SetPoint(EPoint point, uint value)
@@ -4429,6 +4455,26 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
 
+    /// <summary>
+    /// This pile is about to leave the bag, used up or stacked away. For a potion or a timed booster its shortcut goes on to the
+    /// first other pile of the same item; for anything else it goes away with it (<see cref="QuickSlotBar.Reconcile"/>).
+    /// </summary>
+    internal void ShortcutsGoOn(ItemInstance gone)
+    {
+        if (QuickSlotBar is not QuickSlotBar bar || gone.Window != WindowType.INVENTORY || _itemManager.GetItem(gone.ItemId) is not { } proto ||
+            !proto.IsType(EItemType.USE) || proto.Subtype is not (Potions.USE_POTION or Potions.USE_POTION_NODELAY or
+                PacketHandlers.Game.ItemUseHandler.USE_ABILITY_UP or PacketHandlers.Game.ItemUseHandler.USE_AFFECT)) return;
+
+        ItemInstance? next = null;
+        foreach (var item in ((Inventory)Inventory).ItemList)
+        {
+            if (!ReferenceEquals(item, gone) && item.ItemId == gone.ItemId && item.Position < Inventory.Size &&
+                (next is null || item.Position < next.Position)) next = item;
+        }
+
+        if (next is not null) bar.GoOn(gone, next);
+    }
+
     /// <summary>The old list of a trade, kept for the dungeon entry until it asks <see cref="WhyNot"/> and for the parity test: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade => CanKeepTrade && NoWindowOpen;
 
@@ -4766,7 +4812,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 throw;
             }
 
-            this.SendPoints();
+            this.SendPointChange(EPoint.GOLD, added); // the client also writes how much was picked up from this one
             Map.DespawnEntity(groundItem);
 
             return;

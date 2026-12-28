@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
@@ -48,7 +50,8 @@ public sealed partial class ManagementAccountsTests : IDisposable
     [GeneratedRegex(@"\b\d{8}\b")]
     private static partial Regex CodeRule();
 
-    private async Task<TestServer> StartAsync(bool email = true, Action<string, HostingOptions>? hosting = null, Action<IServiceCollection>? replace = null)
+    private async Task<TestServer> StartAsync(bool email = true, Action<string, HostingOptions>? hosting = null, Action<IServiceCollection>? replace = null,
+        string? secret = null)
     {
         var config = new Dictionary<string, string?>
         {
@@ -58,6 +61,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
             ["Management:Credentials:Command"] = Command,
         };
         if (email) config["Email:Folder"] = _mail;
+        if (secret is not null) config["Auth:Credential"] = secret;
         config["Email:Outbox:PollMilliseconds"] = "100"; // the test waits for the worker, it need not wait for its 2 s
         var server = new TestServer
         {
@@ -474,6 +478,72 @@ public sealed partial class ManagementAccountsTests : IDisposable
         Mails("admin@test.com").Should().Be(0); // the same answer, no code
         (await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts/reset-password",
             new { identifier = "admin", code = "12345678", newPassword = New, playerAddress = Address() }, ct), ct)).Should().Be("invalid-code");
+    }
+
+    [Fact]
+    public async Task ARecoveryAskedWhileTheStaffListIsAway_WaitsForIt_AtMostADay_AndTheCodeIsKeyedWithTheServerSecretAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var staff = new SwitchableStaff();
+        await using var server = await StartAsync(secret: new string('s', 40), replace: services =>
+        {
+            services.RemoveAll<IStaffAccounts>();
+            services.AddSingleton<IStaffAccounts>(staff);
+        });
+        using var site = Http(Site);
+        (await RegisterAsync(site, "espera", "espera@test.com", New, ct)).Should().Be("created");
+        (await RegisterAsync(site, "tarde", "tarde@test.com", New, ct)).Should().Be("created");
+        await MailAsync("espera@test.com", 1, ct); // the confirmations of the registration
+        await MailAsync("tarde@test.com", 1, ct);
+
+        async Task<int> WaitingAsync(string identifier)
+        {
+            await using var scope = server.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<AuthDbContext>().PasswordResetRequests.CountAsync(x => x.Identifier == identifier, ct);
+        }
+
+        async Task AskAsync(string identifier, TimeSpan ago)
+        {
+            await using var scope = server.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            db.PasswordResetRequests.Add(new() { Id = Guid.NewGuid(), Identifier = identifier, Language = "", CreatedAt = DateTime.UtcNow - ago });
+            await db.SaveChangesAsync(ct);
+        }
+
+        foreach (var away in new Func<bool?>[] { () => null, () => throw new InvalidOperationException("the cache is down") })
+        {
+            staff.Answer = away; // the list went after the site was answered
+            await AskAsync("espera", TimeSpan.FromHours(23));
+            await AskAsync("tarde", TimeSpan.FromHours(25));
+            await AskAsync("ninguem", TimeSpan.Zero); // needs no list: gone once the worker has been by
+            await WaitForAsync(async () => await WaitingAsync("ninguem") == 0, ct);
+            (await WaitingAsync("espera")).Should().BePositive("it waits for the list");
+            (await WaitingAsync("tarde")).Should().Be(0, "a day is the most it waits");
+        }
+
+        Mails("espera@test.com").Should().Be(1);
+        staff.Answer = () => false;
+        var code = Code(await MailAsync("espera@test.com", 3, ct)); // both requests are handled, the newer code replaces the older
+        Mails("tarde@test.com").Should().Be(1);
+
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            var account = await db.Accounts.AsNoTracking().SingleAsync(x => x.Username == "espera", ct);
+            var row = await db.AccountCodes.AsNoTracking().SingleAsync(x => x.AccountId == account.Id && x.Purpose == AccountCode.ResetPassword && x.UsedAt == null, ct);
+            row.CodeHash.Should().NotBe(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{account.Id:N}:{AccountCode.ResetPassword}:{code}"))),
+                "eight digits tried one by one against the table must not find the code");
+        }
+
+        (await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts/reset-password",
+            new { identifier = "espera", code, newPassword = Old, playerAddress = Address() }, ct), ct)).Should().Be("changed");
+    }
+
+    private sealed class SwitchableStaff : IStaffAccounts
+    {
+        private volatile Func<bool?> _answer = () => false;
+        public Func<bool?> Answer { set => _answer = value; }
+        public Task<bool?> IsStaffAsync(Guid accountId, CancellationToken token = default) => Task.Run(() => _answer(), token);
     }
 
     [Fact]
