@@ -2,3 +2,9 @@
 **/obj/
 .git/
 .claude/
+# what a folder someone builds from may hold and an image must not (the image is configured from the environment)
+**/appsettings.*.json
+**/.vs
+**/*.user
+**/.env
+src/Executables/**/data/
