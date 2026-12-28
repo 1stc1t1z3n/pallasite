@@ -1401,6 +1401,16 @@ public class GuildLandOptions
     public const int MostDecorations = 500;
 
     public bool MaxDecorationsIsValid => MaxDecorations is >= 0 and <= MostDecorations;
+
+    /// <summary>
+    /// Days the realm is up with no member entering the game after which a guild loses its plot and the buildings on it. 0: never
+    /// </summary>
+    public int IdleDays { get; set; } = 90;
+
+    /// <summary>Ten years: more is a mistake in the file</summary>
+    public const int MostIdleDays = 3650;
+
+    public bool IdleDaysIsValid => IdleDays is >= 0 and <= MostIdleDays;
 }
 
 public class PortalOptions

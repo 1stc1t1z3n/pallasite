@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228071058_AddGuildMoneyMoves";
+    public override string LastMigrationId => "20261228073040_AddGuildLandCountedDay";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -330,6 +330,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime>("BoughtAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("CountedDay")
+                    .HasColumnType("integer");
 
                 b.Property<long>("GuildId")
                     .HasColumnType("bigint");
