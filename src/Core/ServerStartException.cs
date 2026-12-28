@@ -14,7 +14,8 @@ public class ServerStartException(string message) : Exception(message)
     public static ServerStartException PortNotFree(IPAddress address, ushort port, SocketException cause)
     {
         ArgumentNullException.ThrowIfNull(cause);
-        return new($"the port {port} on {address} cannot be used ({cause.Message}). Is a server already running? Stop it, or give this one another port");
+        var advice = cause.SocketErrorCode == SocketError.AddressAlreadyInUse ? ". Is a server already running? Stop it, or give this one another port" : "";
+        return new($"the port {port} on {address} cannot be used ({cause.Message}){advice}");
     }
 
     /// <summary>

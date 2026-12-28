@@ -73,8 +73,9 @@ public sealed class FolderEmailSender(IConfiguration configuration) : IEmailSend
 
 /// <summary>
 /// Sends what is waiting in the outbox, again later when it fails, and erases the content of what was sent (the codes are in it). Each mail is
-/// claimed before it is sent, so two login servers do not both send it. The claim of a process that died is free again after <see cref="ClaimFor"/>;
-/// one that died after the mail left and before it wrote so sends it again: at least once.
+/// claimed before it is sent, so two login servers do not both send it, and only the holder of the claim writes what came of the send. A stop gives
+/// the claim back. The claim of a process that died is free again after <see cref="ClaimFor"/>; one that died after the mail left and before it
+/// wrote so sends it again: at least once.
 /// </summary>
 public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmailSender sender, IConfiguration configuration,
     ILogger<EmailOutboxWorker> logger, TimeProvider? time = null) : BackgroundService
@@ -84,6 +85,7 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
 
     /// <summary>How long a claim holds. A send is given up well before (<see cref="SendFor"/>), so it does not outlive its claim</summary>
     internal static readonly TimeSpan ClaimFor = TimeSpan.FromMinutes(5), SendFor = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan CloseFor = TimeSpan.FromSeconds(10);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -139,17 +141,17 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
                     row.Recipient = row.Subject = row.Body = ""; // nothing of the owner or of the code stays
                 }
             }
-            catch (Exception e) when (!token.IsCancellationRequested)
+            catch (Exception e) when (!token.IsCancellationRequested) // the limit of SendFor too: the send failed, it is tried again
             {
                 row.Attempts++;
                 row.NextAttemptAt = now.AddSeconds(Math.Min(3600, 15 * Math.Pow(2, row.Attempts))); // the address is not logged
                 if (row.Attempts >= MaxAttempts) GiveUp(row);
                 LogFailed(logger, e.GetType().Name);
             }
-
-            row.ClaimedBy = null;
-            row.ClaimedUntil = null;
-            await db.SaveChangesAsync(token); // one by one: a failure further on does not send this one again
+            finally
+            {
+                await CloseAsync(db, row); // one by one: a failure further on does not send this one again
+            }
         }
 
         var old = now.AddDays(-7);
@@ -166,8 +168,23 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
                         && (x.ClaimedUntil == null || x.ClaimedUntil <= now))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.ClaimedBy, _me).SetProperty(x => x.ClaimedUntil, now + ClaimFor), token);
         if (claimed == 0) return false;
-        await db.Entry(row).ReloadAsync(token);
+        await db.Entry(row).ReloadAsync(CancellationToken.None); // claimed: from here on it is closed, also in a stop
         return true;
+    }
+
+    /// <summary>
+    /// Writes the row as the send left it and frees the claim, if the claim is still ours: who lost it writes nothing over the new owner.
+    /// Not under the host's token: what was sent is written down also while stopping, and a send cut by the stop leaves the row as it was
+    /// </summary>
+    private async Task CloseAsync(AuthDbContext db, EmailOutboxEntry row)
+    {
+        using var limit = new CancellationTokenSource(CloseFor);
+        await db.EmailOutbox.Where(x => x.Id == row.Id && x.ClaimedBy == _me)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SentAt, row.SentAt).SetProperty(x => x.Attempts, row.Attempts)
+                .SetProperty(x => x.NextAttemptAt, row.NextAttemptAt).SetProperty(x => x.Recipient, row.Recipient)
+                .SetProperty(x => x.Subject, row.Subject).SetProperty(x => x.Body, row.Body)
+                .SetProperty(x => x.ClaimedBy, (Guid?)null).SetProperty(x => x.ClaimedUntil, (DateTime?)null), limit.Token);
+        db.Entry(row).State = EntityState.Detached; // written above: no later save writes it again
     }
 
     private static void GiveUp(EmailOutboxEntry row)

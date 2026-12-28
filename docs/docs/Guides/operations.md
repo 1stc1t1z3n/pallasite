@@ -36,6 +36,10 @@ Run **one** `Pallasite.Auth`. The server does not refuse a second copy on anothe
 email is claimed by one of them before it is sent. A claim holds for 5 minutes, so the email of a copy that died while sending is sent by another
 after that. An email that left just before its sender died, before it was marked as sent, goes again: each email is sent at least once.
 
+A claim is written with the clock of the copy that claims and read with the clock of the copy that looks, so the clocks of two login servers may
+differ by less than the claim: keep them within 3 minutes of each other (the claim of 5 less the 2 a send may take), as any time synchronisation
+does. When you replace one version with another, stop the old copy before you start the new one.
+
 ## Channels
 
 One process runs one channel. With one channel there is nothing to write: the process is channel 1. With several, every process reads the same list,

@@ -1,4 +1,6 @@
 using Auth.Tests.Extensions;
+using System.Net;
+using System.Net.Sockets;
 using AwesomeAssertions;
 using Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -30,12 +32,14 @@ public class EmailClaimTests(TestDatabases databases)
         public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Sends;
+        public bool Fails;
 
         public async Task SendAsync(EmailMessage message, CancellationToken token)
         {
             if (Interlocked.Increment(ref Sends) > 1) return;
             Started.SetResult();
             await Release.Task.WaitAsync(token);
+            if (Fails) throw new InvalidOperationException("the send failed");
         }
     }
 
@@ -141,5 +145,80 @@ public class EmailClaimTests(TestDatabases databases)
 
         await other.SendDueAsync(ct);
         sender.Sends.Should().Be(2);
+    }
+
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task ASenderWhoseClaimWasTaken_WritesNothingOverTheNewOwnerAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync(provider, Substitute.For<IStaffAccounts>(), ct);
+        var row = await WaitingMailAsync(services, ct);
+        var sender = new HeldSender { Fails = true };
+        using var one = WorkerOf(services, sender);
+        var first = one.SendDueAsync(ct);
+        await sender.Started.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        var other = Guid.NewGuid(); // its claim ran out and another login server took the mail, while it was still sending
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await db.EmailOutbox.Where(x => x.Id == row).ExecuteUpdateAsync(s => s.SetProperty(x => x.ClaimedBy, other), ct);
+        sender.Release.SetResult();
+        await first;
+
+        var after = await db.EmailOutbox.AsNoTracking().SingleAsync(x => x.Id == row, ct);
+        after.ClaimedBy.Should().Be(other);
+        after.ClaimedUntil.Should().NotBeNull();
+        (after.Attempts, after.SentAt, after.Body).Should().Be((0, null, "b"));
+    }
+
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task AStop_GivesTheClaimBackAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await ServicesAsync(provider, Substitute.For<IStaffAccounts>(), ct);
+        var row = await WaitingMailAsync(services, ct);
+        var sender = new HeldSender();
+        using var one = WorkerOf(services, sender);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var first = one.SendDueAsync(stop.Token);
+        await sender.Started.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        await stop.CancelAsync();
+        await FluentActions.Awaiting(() => first).Should().ThrowAsync<OperationCanceledException>();
+
+        await using var scope = services.CreateAsyncScope();
+        var after = await scope.ServiceProvider.GetRequiredService<AuthDbContext>().EmailOutbox.AsNoTracking().SingleAsync(x => x.Id == row, ct);
+        (after.ClaimedBy, after.ClaimedUntil, after.Attempts, after.SentAt, after.Body).Should().Be((null, null, 0, null, "b"));
+    }
+
+    private static async Task<Guid> WaitingMailAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var at = DateTime.UtcNow.AddMinutes(-1);
+        var row = new EmailOutboxEntry { Id = Guid.NewGuid(), Recipient = "a@exemplo.pt", Subject = "s", Body = "b", CreatedAt = at, NextAttemptAt = at };
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        db.EmailOutbox.Add(row);
+        await db.SaveChangesAsync(ct);
+        return row.Id;
+    }
+
+    /// <summary>The claim counts on this: a send past its limit is given up, also when the mail server says nothing</summary>
+    [Fact]
+    public async Task TheSmtpSender_GivesUpWhenItsTokenIsCancelledAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var silent = new TcpListener(IPAddress.Loopback, 0); // takes the connection and never answers
+        silent.Start();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Email:Smtp:Host"] = "127.0.0.1",
+            ["Email:Smtp:Port"] = ((IPEndPoint)silent.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["Email:Smtp:From"] = "s@exemplo.pt",
+        }).Build();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(1));
+        var send = new SmtpEmailSender(configuration).SendAsync(new EmailMessage("a@exemplo.pt", "s", "b"), limit.Token);
+
+        await FluentActions.Awaiting(() => send.WaitAsync(TimeSpan.FromSeconds(20), ct)).Should().ThrowAsync<OperationCanceledException>();
     }
 }
