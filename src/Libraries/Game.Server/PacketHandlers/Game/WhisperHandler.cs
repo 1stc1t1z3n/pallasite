@@ -36,11 +36,13 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
         if (target == sender) return; // as the original: nothing, and it does not count
         counted?.Whispered(); // even to a name that is not online, as there
         var message = PlayerText.Clean(ctx.Packet.Message); // #184 review: not for the ones to oneself
+        // the server's own word for who is staff, never anything the sender says
+        var type = counted?.IsStaff == true ? WhisperType.STAFF : WhisperType.CHAT;
 
         // one who watches gets the line, and who does not see him gets the answer of a name that is not in the game
         var watching = target is PlayerEntity { Invisible: true } unseen && unseen.IsHiddenFrom(sender) ? unseen : null;
         if (watching is not null && !string.IsNullOrWhiteSpace(message))
-            watching.Connection.Send(new WhisperOutcoming { Type = WhisperType.CHAT, NameFrom = sender.Name, Message = message });
+            watching.Connection.Send(new WhisperOutcoming { Type = type, NameFrom = sender.Name, Message = message });
         if (target is null || watching is not null)
         {
             sender.Connection.Send(new WhisperOutcoming
@@ -81,7 +83,7 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
 
         target.Connection.Send(new WhisperOutcoming
         {
-            Type = WhisperType.CHAT,
+            Type = type,
             NameFrom = sender.Name,
             Message = message
         });

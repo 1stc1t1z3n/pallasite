@@ -55,7 +55,7 @@ its own handler takes over while it is on.
 | 16 | 0x10 | quickslot add | QuickBarAdd | Handled |  |
 | 17 | 0x11 | quickslot del | QuickBarRemove | Handled |  |
 | 18 | 0x12 | quickslot swap | QuickBarSwap | Handled |  |
-| 19 | 0x13 | whisper | WhisperIncoming | Handled |  |
+| 19 | 0x13 | whisper | WhisperIncoming | Handled | The line arrives as GC 0x22 with type 0, or 5 when the sender is staff. |
 | 20 | 0x14 | item drop2 | ItemDrop | Handled |  |
 | 21 | 0x15 | item destroy | ItemDestroy | Handled |  |
 | 26 | 0x1A | on click | ClickNpc | Handled |  |
