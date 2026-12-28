@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## A donation of experience no longer goes through `IGuildManager.AddExperienceAsync`
+
+The player's charge and the guild's credit are written together (`WriteBehindQueue.DonateGuildExperienceAsync`). The method stays in the interface, but a plugin that replaces or wraps it is no longer called for a player's donation.
+
 ## Items given to the objects of a dungeon
 
 `IDungeonGuards` (namespace `Pallasite.Game.Dungeons`, in `Game.Server`) has a new member, `bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)`: the give of an item to an object of a dungeon. Whoever implements the interface must add it (return false when the NPC is not one of its objects).
