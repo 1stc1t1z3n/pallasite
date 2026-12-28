@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using Pallasite.API;
 using Pallasite.API.Game.Party;
 using Pallasite.API.PluginTypes;

@@ -155,7 +155,7 @@ internal sealed partial class DungeonRun
     {
         foreach (var entity in Copy.Entities)
         {
-            if (entity is PlayerEntity { Dead: false } player && HasLevel(player, goOn)) return true; // a party of the dead goes nowhere by itself
+            if (entity is PlayerEntity { Dead: false, Invisible: false } player && HasLevel(player, goOn)) return true; // a party of the dead goes nowhere by itself
         }
 
         return false;

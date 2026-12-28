@@ -1505,6 +1505,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         // the zone first: a refused hit must not keep a duel alive
         // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
         var marks = false;
+        if (Invisible) return -1; // one who watches is no part of the game: no hit, no area, no poison
         if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this, out marks)))
         {
             return -1;
@@ -1703,8 +1704,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public async Task ReloadPermissionsAsync()
     {
-        Groups.Clear();
-        await LoadPermGroupsAsync();
+        var repository = _scope.ServiceProvider.GetRequiredService<ICommandPermissionRepository>();
+        PermissionsRead(await repository.GetGroupsForPlayerAsync(Player.Id));
     }
 
     private async Task LoadPermGroupsAsync()
@@ -1867,7 +1868,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
             if (!ConnectionClosed)
             {
-                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp);
+                await _cacheManager.ReissueSessionKeyForWarpAsync(Connection, Player.Id, RidesThroughWarp, Invisible);
                 if (!ConnectionClosed)
                 {
                     Connection.Send(packet);
@@ -2771,7 +2772,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     {
         if (Guild is not null)
         {
-            var onlineMemberIds = _world.GetGuildMembers(Guild.Id).Select(x => x.Player.Id).ToArray();
+            var onlineMemberIds = _world.GetGuildMembers(Guild.Id).Where(x => x is not PlayerEntity { Invisible: true } || x == this)
+                .Select(x => x.Player.Id).ToArray();
             Connection.SendGuildMembers(Guild.Members, onlineMemberIds);
             Connection.SendGuildRanks(Guild.Ranks);
             Connection.SendGuildInfo(Guild);
@@ -4907,6 +4909,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             SaveLoggedOutDead();
         }
 
+        if (Invisible && WarpTo is null) RecordWatching("watching ended: left the game");
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
@@ -5384,7 +5387,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// — caller will immediately re-add them with fresh values.</summary>
     public void ClearPassiveAffects()
     {
-        _activeAffects.RemoveAll(a => a.IsPassive);
+        _activeAffects.RemoveAll(a =>
+        {
+            if (a.IsPassive && a.ExpiryEventId >= 0) _events.CancelEvent(a.ExpiryEventId); // the skills' own have no end and no event
+            return a.IsPassive;
+        });
         Array.Clear(_affectBonus);
         _maxDirty = true;
         foreach (var affect in _activeAffects) _affectBonus[(byte)affect.ApplyOn] += affect.Value;

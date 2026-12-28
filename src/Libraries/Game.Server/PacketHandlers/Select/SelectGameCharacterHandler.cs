@@ -87,6 +87,8 @@ public class SelectGameCharacterHandler : IGamePacketHandler<SelectCharacter>
 
             var entity = await _playerFactory.CreatePlayerAsync(ctx.Connection, player, session);
 
+            if (ctx.Connection is GameConnection { WarpArrival: { Invisible: true } watching } && watching.Character == player.Id)
+                (entity as Pallasite.Game.World.Entities.PlayerEntity)?.ArriveWatching();
             ctx.Connection.Player = entity;
             // The close that ran while this selection waited found no player to free: this one is no one's now
             Interlocked.MemoryBarrier();

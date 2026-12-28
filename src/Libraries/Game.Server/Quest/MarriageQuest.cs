@@ -87,6 +87,7 @@ public class MarriageQuest : Quest
 
         Say(Texts.Marriage.AskName);
         var name = await InputAsync();
+        if (asker.RefuseWatching()) return; // a proposal would name him
         var partner = service.Find(name);
         if (partner is null || ReferenceEquals(partner, asker))
         {

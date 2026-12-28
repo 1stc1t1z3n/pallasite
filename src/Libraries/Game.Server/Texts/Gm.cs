@@ -194,5 +194,21 @@ public static partial class Texts
         public static readonly Text WhoEmpires = new("gm.who-empires",
             "Reinos: {0} / {1} / {2}",
             "Empires: {0} / {1} / {2}");
+
+        public static readonly Text WatchingOn = new("gm.watching-on",
+            "Estás invisível a observar. Volta a escrever /invisible para aparecer.",
+            "You are invisible and watching. Type /invisible again to appear.");
+
+        public static readonly Text WatchingOff = new("gm.watching-off",
+            "Deixaste de estar invisível.",
+            "You are no longer invisible.");
+
+        public static readonly Text Watching = new("gm.watching",
+            "Estás a observar: não podes fazer isso.",
+            "You are watching: you cannot do that.");
+
+        public static readonly Text WatchingNotNow = new("gm.watching-not-now",
+            "Não podes ficar invisível agora.",
+            "You cannot turn invisible now.");
     }
 }

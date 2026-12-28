@@ -26,6 +26,7 @@ public static partial class Texts
         public static readonly Text TryAgain = new("lands.try-again", "[Guild] A compra não foi feita. Tenta outra vez.", "[Guild] The plot was not bought. Try again.");
         public static readonly Text Built = new("lands.built", "[Guild] O edifício está construído.", "[Guild] The building is built.");
         public static readonly Text BuildNotLeader = new("lands.build-not-leader", "[Guild] Só o dono da Guild pode construir.", "[Guild] Only the Guild's owner can build.");
+        public static readonly Text PullDownNotLeader = new("lands.pull-down-not-leader", "[Guild] Só o dono da Guild pode demolir.", "[Guild] Only the owner of the Guild can pull down.");
         public static readonly Text CannotBuild = new("lands.cannot-build", "[Guild] Isso não pode ser construído.", "[Guild] That cannot be built.");
         public static readonly Text PulledDown = new("lands.pulled-down", "[Guild] O edifício foi demolido.", "[Guild] The building was pulled down.");
         public static readonly Text NotOnPlot = new("lands.not-on-plot", "[Guild] Tens de estar no terreno da tua Guild.", "[Guild] You have to be on your Guild's plot.");

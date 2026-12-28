@@ -666,6 +666,61 @@ public class AggressiveMonsterTests
         mob.TargetPositionX.Should().Be(x);
     }
 
+    /// <summary>
+    /// The 5000 rule alone: with the 15 s long gone the monster goes on after him, and lets go when it is 5000 from where it was
+    /// last hit, not before and not later
+    /// </summary>
+    [Fact]
+    public void WithTheTimeOver_ItGivesUpAtFiveThousandFromTheLastHit()
+    {
+        var (world, mob, player, x, y) = Unreachable(true);
+        using var _w = world;
+        Dodge(world, mob, player, 20_000).Should().Be(20_000, "near the place of the hit the time alone changes nothing");
+
+        Led(world, mob, player, y).Should().BeLessThan(40_000);
+
+        MathUtils.Distance(mob.PositionX, mob.PositionY, x, y).Should().BeInRange(5000, 5100);
+    }
+
+    /// <summary>
+    /// Two attackers, one after the other: the 15 s and the place count from the last hit, whoever gave it, also when the
+    /// monster stays after the first. Then it lets go of both and walks back to where the second hit it
+    /// </summary>
+    [Fact]
+    public void WithTwoAttackers_TheLastHitOfEitherCounts()
+    {
+        var (world, mob, first) = Setup(players: 2, aggressive: false);
+        using var _w = world;
+        var second = world.Players[1];
+        mob.Health = 100_000_000;
+        var y = mob.PositionY;
+        int LedByBoth(int ms)
+        {
+            var i = 0;
+            for (; i < ms && mob.Target is not null; i += 10)
+            {
+                first.Move(Math.Max(first.PositionX, mob.PositionX + 1000), y); // both 1000 ahead of it, out of reach
+                second.Move(first.PositionX, y);
+                world.Tick(10);
+            }
+
+            return i;
+        }
+
+        first.Move(mob.PositionX + 1000, y);
+        mob.Damage(first, EDamageType.NORMAL, 1_000_000);
+        world.Tick(10);
+        LedByBoth(10_000).Should().Be(10_000);
+        var hitX = mob.PositionX;
+        mob.Damage(second, EDamageType.NORMAL, 1);
+        world.Tick(10);
+        mob.Target.Should().Be(first, "the weaker hit does not take it from him");
+
+        LedByBoth(40_000).Should().BeInRange(15_000, 15_600, "from the hit of the second, 10 s after the first's");
+        mob.State.Should().Be(EEntityState.MOVING);
+        mob.TargetPositionX.Should().BeInRange(hitX - 50, hitX + 50, "back to where the second hit it");
+    }
+
     /// <summary>A target 40 m away is forgotten at once and the monster stays where it is: it does not walk home</summary>
     [Fact]
     public void ATargetFortyMetresAway_IsForgotten_AndItStaysWhereItIs()
