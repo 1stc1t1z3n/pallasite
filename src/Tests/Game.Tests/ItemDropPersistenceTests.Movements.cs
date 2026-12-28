@@ -503,11 +503,13 @@ public partial class ItemDropPersistenceTests
             Microsoft.Extensions.Options.Options.Create(new MovementOptions { RetentionDays = 5, BatchSize = 2, Pause = TimeSpan.Zero, WarnRows = 4 }),
             TimeProvider.System, NullLogger<MovementRetentionService>.Instance);
 
+        var kept = await _db.ItemMovements.AsNoTracking().Where(x => x.At > old.AddDays(1)).OrderBy(x => x.Id).ToListAsync(TestContext.Current.CancellationToken);
         (await service.WarnWhenBigAsync(TestContext.Current.CancellationToken)).Should().Be(5);
         (await service.PurgeAsync(TestContext.Current.CancellationToken)).Should().Be(6, "3 item and 3 yang lines, two at a time");
 
         _db.ChangeTracker.Clear();
-        (await _db.ItemMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+        (await _db.ItemMovements.AsNoTracking().OrderBy(x => x.Id).ToListAsync(TestContext.Current.CancellationToken))
+            .Should().BeEquivalentTo(kept, "the lines that stay are not touched");
         (await _db.YangMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
     }
 
