@@ -1,4 +1,6 @@
 ﻿using AwesomeAssertions;
+using Game.Tests.Extensions;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
@@ -30,12 +32,16 @@ public sealed class MiningTests
         """;
 
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MiningService Mining)> StartAsync(
-        int grade, Action<MiningOptions>? options = null, bool roll = true, Func<int, int, int>? roller = null, CancellationToken ct = default)
+        int grade, Action<MiningOptions>? options = null, bool roll = true, Func<int, int, int>? roller = null, CommitHook? commits = null, CancellationToken ct = default)
     {
         var server = new TestServer
         {
             Npcs = [TestServer.VeinRace, TestServer.Smith, TestServer.OtherSmith],
             MoreMaps = [$"{OtherMap} 0 0 4 4"],
+            ReplaceServices = services =>
+            {
+                if (commits is not null) services.AddSingleton<IInterceptor>(commits);
+            },
             GameSettings = o =>
             {
                 o.Mining.MinLevel = 1;
@@ -109,12 +115,18 @@ public sealed class MiningTests
     public async Task TheOreOfADig_FallsWhereTheDigWas_AndNotForOneWhoWentOrLeftDuringTheWriteAsync(string what, bool falls)
     {
         var ct = TestContext.Current.CancellationToken;
-        var (server, bot, player, mining) = await StartAsync(0, ct: ct);
+        var commits = new CommitHook();
+        var (server, bot, player, mining) = await StartAsync(0, commits: commits, ct: ct);
         await using var _ = server;
         await using var __ = bot;
         var vein = await VeinAsync(server, bot, player, mining, 2, ct);
         (int X, int Y) at = default;
         Task? finishing = null;
+        // the write is held until the change is made: answered before FinishAsync awaits it, the rest would run before the change
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+#pragma warning disable VSTHRD003 // the test completes it
+        commits.Before = () => changed.Task;
+#pragma warning restore VSTHRD003
         await server.OnTheTickAsync(() =>
         {
             at = (player.PositionX, player.PositionY);
@@ -132,6 +144,8 @@ public sealed class MiningTests
                 case "other map": player.Map = server.World.GetMapByName(OtherMap); break;
                 default: player.LeftTheGame = true; break;
             }
+
+            changed.SetResult();
         });
         await finishing!;
 
@@ -302,7 +316,7 @@ public sealed class MiningTests
     private static async Task<(TestServer Server, HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith)> SmithAsync(
         int grade, Action<MiningOptions>? options, bool roll, Func<int, int, int>? roller, CancellationToken ct)
     {
-        var (server, bot, player, _) = await StartAsync(grade, options, roll, roller, ct);
+        var (server, bot, player, _) = await StartAsync(grade, options, roll, roller, ct: ct);
         var smith = server.SpawnMonster(TestServer.Smith, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, Wait, ct);
         await server.GiveItemAsync(player, TestServer.Pickaxe0 + (uint)grade); // the one to give: the one in the hand is not given
