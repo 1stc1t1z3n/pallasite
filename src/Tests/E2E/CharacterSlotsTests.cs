@@ -182,6 +182,14 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
             .Empire.Should().Be(EEmpire.CHUNJO, "the kingdom chosen");
     }
 
+    /// <summary>The two columns of the look: what is shown for the body (the armour worn, else the shape) and the shape chosen</summary>
+    private async Task<(uint BodyPart, byte Shape)> SavedLookAsync(uint id, CancellationToken ct)
+    {
+        using var scope = server.Services.CreateScope();
+        var row = await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Id == id, ct);
+        return (row.BodyPart, row.Shape);
+    }
+
     [Fact]
     public async Task TheShapeChosenAtTheCreate_IsShownWithoutArmour_AlsoAfterTakingItOff_AndAfterANewLoginAsync()
     {
@@ -195,6 +203,7 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
             var created = await bot.WaitForAsync<CreateCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
             id = created.Character.Id;
             created.Character.BodyPart.Should().Be(1);
+            (await SavedLookAsync(id, ct)).Should().Be((1u, (byte)1));
             await bot.SendAsync(new SelectCharacter { Slot = 0 }, ct);
             await SingleSessionTests.WaitUntilCreatedAsync(server, id, ct);
             await bot.EnterGameAsync(ct);
@@ -217,8 +226,31 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
         }
 
         await server.WaitForTheSessionToEndAsync("forma1", ct);
-        await using var again = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "forma1", TestServer.Password, cancellationToken: ct);
-        (again.Characters.CharacterList[0].Id, again.Characters.CharacterList[0].BodyPart).Should().Be((id, (ushort)1));
+        (await SavedLookAsync(id, ct)).Should().Be((1u, (byte)1), "the armour was taken off before he left");
+
+        // leaves with the armour on: the list and the row have the armour, and the shape is kept beside it
+        await using (var again = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "forma1", TestServer.Password, cancellationToken: ct))
+        {
+            (again.Characters.CharacterList[0].Id, again.Characters.CharacterList[0].BodyPart).Should().Be((id, (ushort)1));
+            await again.SendAsync(new SelectCharacter { Slot = 0 }, ct);
+            await SingleSessionTests.WaitUntilCreatedAsync(server, id, ct);
+            await again.EnterGameAsync(ct);
+            var armour = server.Player("Forma1").Inventory.Items.Single(i => i.ItemId == TestServer.Armour);
+            await again.SendAsync(new ItemUse { Window = armour.Window, Position = (ushort)armour.Position }, ct);
+            await again.WaitForAsync<CharacterUpdate>(u => u.Parts[0] == TestServer.Armour, HeadlessClient.DefaultTimeout, ct);
+        }
+
+        await server.WaitForTheSessionToEndAsync("forma1", ct);
+        (await SavedLookAsync(id, ct)).Should().Be(((uint)TestServer.Armour, (byte)1));
+        await using var last = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "forma1", TestServer.Password, cancellationToken: ct);
+        last.Characters.CharacterList[0].BodyPart.Should().Be((ushort)TestServer.Armour);
+        await last.SendAsync(new SelectCharacter { Slot = 0 }, ct);
+        await SingleSessionTests.WaitUntilCreatedAsync(server, id, ct);
+        await last.EnterGameAsync(ct);
+        var (onlooker, _) = await server.EnterGameAsync("forma1w", "Forma1w", ct);
+        await using var __ = onlooker;
+        var vid = server.Player("Forma1").Vid;
+        (await onlooker.WaitForAsync<CharacterInfo>(c => c.Vid == vid, HeadlessClient.DefaultTimeout, ct)).Parts[0].Should().Be((ushort)TestServer.Armour);
     }
 
     [Fact]
