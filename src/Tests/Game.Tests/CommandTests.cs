@@ -2117,6 +2117,30 @@ public class CommandTests : IAsyncLifetime
         player.GetAffectBonus(EApplyType.STR).Should().Be(0);
     }
 
+    /// <summary>S1-96: a passive with a time or a cost leaves no event behind, so nothing goes on taking the spirit for it</summary>
+    [Fact]
+    public void ClearPassiveAffects_CancelsTheEventsOfThePassives_AndOnlyThose()
+    {
+        var player = (PlayerEntity)_player;
+        var events = _services.GetRequiredService<EventSystem>();
+        player.ClearAffects();
+        player.AddAffect(4, EApplyType.STR, 3, 0, 60, 0);
+        var before = events.Count;
+        player.AddAffect(1, EApplyType.STR, 5, 0, 60, 0, isPassive: true);
+        player.AddAffect(2, EApplyType.STR, 5, 0, 0, 10, isPassive: true);
+        player.AddAffect(3, EApplyType.STR, 5, 0, -1, 0, isPassive: true);
+        events.Count.Should().Be(before + 2);
+
+        player.ClearPassiveAffects();
+
+        events.Count.Should().Be(before, "the one that is not passive keeps its own");
+        player.Mana = 1000;
+        events.Update(Tick(1000));
+        player.Mana.Should().Be(1000);
+        player.HasAffect(4).Should().BeTrue();
+        player.ClearAffects();
+    }
+
     // Like the original: the affects' flags, sent in CharacterUpdate when they change,
     // on add and on end; the passive skills send nothing, and a replaced affect with the same flag only for its speed
     [Fact]

@@ -5384,7 +5384,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// — caller will immediately re-add them with fresh values.</summary>
     public void ClearPassiveAffects()
     {
-        _activeAffects.RemoveAll(a => a.IsPassive);
+        _activeAffects.RemoveAll(a =>
+        {
+            if (a.IsPassive && a.ExpiryEventId >= 0) _events.CancelEvent(a.ExpiryEventId); // the skills' own have no end and no event
+            return a.IsPassive;
+        });
         Array.Clear(_affectBonus);
         _maxDirty = true;
         foreach (var affect in _activeAffects) _affectBonus[(byte)affect.ApplyOn] += affect.Value;
