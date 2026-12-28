@@ -8,6 +8,11 @@ using Pallasite.Game;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.Game.Extensions;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Packets.Guild;
@@ -145,6 +150,98 @@ public sealed class PartyGuildChatTests
         Lines(outsider, ChatMessageType.GUILD).Should().Be(0);
         Lines(farOutsider, ChatMessageType.GUILD).Should().Be(0);
         told.Should().Be(1);
+    }
+
+    /// <summary>A whisper to nobody is answered in its turn: the lines before it were handled, also when the sync line would be refused</summary>
+    private static async Task HandledAsync(HeadlessClient bot, CancellationToken ct)
+    {
+        var name = "N" + Guid.NewGuid().ToString("N")[..10];
+        await bot.SendAsync(new WhisperIncoming { NameTo = name, Message = "?" }, ct);
+        await bot.WaitForAsync<WhisperOutcoming>(w => w.NameFrom == name, Timeout, ct);
+    }
+
+    private static async Task JoinPartyAsync(TestServer server, HeadlessClient leader, HeadlessClient guest, string name, CancellationToken ct)
+    {
+        await leader.SendAsync(new PartyInviteRequest { Vid = server.Player(name).Vid }, ct);
+        var invite = await guest.WaitForAsync<PartyInvite>(_ => true, Timeout, ct);
+        await guest.SendAsync(new PartyInviteAnswer { LeaderVid = invite.LeaderVid, Accept = 1 }, ct);
+        await server.WaitOnTheTickAsync(() => ((PlayerEntity)server.Player(name)).Party is not null, "joined", ct);
+    }
+
+    [Fact]
+    public async Task WhoWatches_SpeaksNeitherToThePartyNorToTheGuildAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        await using var staff = (await server.EnterGameAsync("vigia1", "Vigia1", ct)).Item1;
+        await using var member = (await server.EnterGameAsync("vigia2", "Vigia2", ct)).Item1;
+        await FoundAsync(server, "Vigia1", "Vigia2");
+        var player = (PlayerEntity)server.Player("Vigia1");
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.PermissionUsers.Add(new PermUser { GroupId = PermGroup.OperatorGroup, PlayerId = player.Player.Id });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await server.OnTheTickAsync(() => player.Groups.Add(PermGroup.OperatorGroup));
+        await staff.ChatAsync("/invisible", ct);
+        await server.WaitOnTheTickAsync(() => player.Invisible, "watching", ct);
+
+        var refusal = Texts.Gm.Watching.Format(Language.Pt);
+        foreach (var type in new[] { ChatMessageType.GROUP, ChatMessageType.GUILD })
+        {
+            var told = staff.PacketLog.Count(e => e.Packet is ChatOutcoming m && m.Message == refusal);
+            await SayAsync(staff, type, "aqui", ct);
+            await HandledAsync(staff, ct);
+            staff.PacketLog.Count(e => e.Packet is ChatOutcoming m && m.Message == refusal).Should().Be(told + 1, $"{type}");
+        }
+
+        await member.SyncAsync(ct);
+        Lines(member, ChatMessageType.GUILD).Should().Be(0);
+        Lines(staff, ChatMessageType.GUILD).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task PartyAndGuildLines_PassTheFloodCounterTheChatBlockAndThePriceOfATagAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string link = "|cfff1e6c0|Hitem:10:0:0:0:0|h[Espada]|h|r";
+        await using var server = new TestServer
+        {
+            GameSettings = o => (o.Chat.FloodLinesPerWindow, o.Chat.WindowSeconds, o.Chat.FloodAction) = (10, 600, ChatFloodAction.Drop),
+        };
+        await server.InitializeAsync();
+        await using var inParty = (await server.EnterGameAsync("portao1", "Portao1", ct)).Item1;
+        await using var inGuild = (await server.EnterGameAsync("portao2", "Portao2", ct)).Item1;
+        await using var reader = (await server.EnterGameAsync("portao3", "Portao3", ct)).Item1;
+        await JoinPartyAsync(server, inParty, reader, "Portao3", ct);
+        await FoundAsync(server, "Portao2", "Portao3");
+
+        foreach (var (bot, name, type) in new[] { (inParty, "Portao1", ChatMessageType.GROUP), (inGuild, "Portao2", ChatMessageType.GUILD) })
+        {
+            var player = (PlayerEntity)server.Player(name);
+            await server.OnTheTickAsync(() => player.AddAffect(PlayerEntity.ChatBlockAffect, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true));
+            await SayAsync(bot, type, "bloqueado", ct); // line 1 of the window
+            // told the time left (a whisper would be refused too, so the text is what to wait for)
+            await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Chat.BlockedMinutesSeconds.Format(Language.Pt, 10, 0) ||
+                                                       m.Message == Texts.Chat.BlockedMinutesSeconds.Format(Language.Pt, 9, 59), Timeout, ct);
+            await server.OnTheTickAsync(() => player.RemoveAffects(PlayerEntity.ChatBlockAffect));
+
+            await SayAsync(bot, type, link, ct); // line 2: no Glass of Insight
+            await ReadsAsync(bot, ChatMessageType.INFO, Texts.Chat.Needed.Format(Language.Pt, "Vidro da Perspicácia"), ct);
+            var prisms = await server.GiveItemAsync(player, TestServer.Prism, i => i.Count = 3);
+            await SayAsync(bot, type, link, ct); // line 3: one is used up
+            await ReadsAsync(reader, type, name + " : " + link, ct);
+            (await server.ReadAsync(() => (int)prisms.Count)).Should().Be(2);
+
+            for (var i = 4; i <= 14; i++) await SayAsync(bot, type, $"linha {i}", ct);
+            await HandledAsync(bot, ct);
+            await reader.SyncAsync(ct);
+            // nine lines of the window pass the counter: the tagged one and six of the plain ones reach the reader
+            Lines(reader, type).Should().Be(7, $"{type}");
+        }
     }
 
     private static async Task<uint> FoundAsync(TestServer server, string leader, params string[] members)

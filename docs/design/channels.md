@@ -15,6 +15,9 @@ Decided: whispers, guild chat and the shout reach the whole realm (guild chat do
 realm; friends show the name of the channel; a change of channel leaves the party, with a text; `/event` reaches all channels through management, and from the
 game only the channel where it is typed; 500 players and busy at 70 % by default.
 
+Guild chat: who is a member is what the process has in memory, with no database read for each line. If a guild change is lost between processes, a
+former member reads guild lines until the membership is next refreshed.
+
 ## Before a second channel
 
 The server warns at the start when the list has more than one channel, until this section is closed by C2 to C4.
