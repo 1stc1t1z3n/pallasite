@@ -132,7 +132,7 @@ internal sealed partial class QuestManager
         var alchemist = _serviceProvider.GetService<Alchemist.AlchemistService>()?.File;
         var sold = shops.SelectMany(x => x.Items).Select(i => i.Item).ToHashSet();
         var dungeonPrizes = _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.PrizeItems.ToHashSet() ?? [];
-        uint[] elsewhere = [.. _serviceProvider.GetService<Drops.SpecialItemGroups>()?.NamedItems ?? [], .. dungeonPrizes, .. game.Periods.Drops.Select(x => x.Item)];
+        HashSet<uint> elsewhere = [.. _serviceProvider.GetService<Drops.SpecialItemGroups>()?.NamedItems ?? [], .. dungeonPrizes, .. game.Periods.Drops.Select(x => x.Item)];
         var left = new Dictionary<string, string>(StringComparer.Ordinal);
         var texts = _serviceProvider.GetService<QuestTexts>();
         var monsters = _serviceProvider.GetService<IMonsterManager>();
@@ -147,8 +147,7 @@ internal sealed partial class QuestManager
             if (d.Script.From.Length > 0 && d.Script.Names[d.Script.From].Any(guards.Contains))
                 own.Error(d.Source, d.PlaceOf("/start"), ContentCodes.BadValue, $"'{d.Script.From}' is the guard of a dungeon: a quest may go on with him, but cannot begin with him.");
             PlainDrops(d, own, sold, dungeonPrizes);
-            foreach (var use in d.Script is { Repeats: true, BeginsByUse: true } ? d.Script.Uses.Where(u => elsewhere.Contains(u.Item)) : [])
-                own.Warn(d.Source, d.PlaceOf($"/takes/{use.Item}"), Files.QuestCheck.BookSourceCode, $"Item {use.Item}, which begins this quest, also comes from a chest, a dungeon's prize or a period's drop. Count those too: each item is one more prize.");
+            Files.QuestCheck.AlsoComesFrom(d, elsewhere, own);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
             if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or QuestDefinitionChecks.UnknownPlaceCode or QuestDefinitionChecks.PrizeWorthCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))

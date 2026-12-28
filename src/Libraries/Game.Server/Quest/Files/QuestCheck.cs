@@ -53,18 +53,20 @@ public static class QuestCheck
         var config = ValueOf(args, "--config");
         var shipped = ValueOf(args, "--shipped");
         var early = new ContentReport();
-        var (monsters, items, ordinary, made, alchemist) = data is null ? (null, null, null, null, null) : await LoadDataAsync(data, early, token);
+        var (monsters, items, ordinary, made, alchemist, chests) = data is null ? (null, null, null, null, null, null) : await LoadDataAsync(data, early, token);
         if (await Scripts.ScriptTools.RunAsync(args, output, new GameMarkNames(items, monsters), token) is { } done) return done;
-        var (options, periods) = OptionsOf(config, early);
+        var (options, periods, dungeons) = OptionsOf(config, early);
         if (periods is not null && ordinary is not null) ordinary = ordinary.Union(periods.Drops.Select(d => d.Item)).ToHashSet();
         var maps = data is null ? null : await MapsAsync(data, token);
+        // the second sources of an item that begins a quest: what of them the files name
+        HashSet<uint> elsewhere = [.. chests ?? new HashSet<uint>(), .. data is null ? [] : DungeonPrizes(Path.Combine(data, "dungeons"), dungeons), .. periods?.Drops.Select(d => d.Item) ?? []];
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
         return ContentCommand.Run(args, Option, ".json", MaxBytes, (files, report) =>
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods, made);
+            Check(files, monsters, items, options.Limits, all, shipped, ordinary, maps, config is null ? null : options.Places, alchemist, periods, made, elsewhere);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == Path.ChangeExtension(only, ".json")))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -76,11 +78,12 @@ public static class QuestCheck
         --check-quests <folder|file> [--data <folder>] [--config <file>]
           Checks the quest files (*.quest) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
           --text    a line for each fault, for a person, in the place of the JSON.
-          --data    the server's data folder (item_proto, mob_proto, the drop tables, the chests and what the crafts take): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
+          --data    the server's data folder (item_proto, mob_proto, the drop tables, the chests and what the crafts take): also checks that the items and monsters exist, the stacks, that no drop of a quest is an ordinary item, and whether
+                    an item that begins a quest also comes from a chest or a dungeon's prize (a dungeon file with a fault is left out: --check-dungeons says it).
           --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
           --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used, whose Game:Quests:Places the places of the scripts and
                     whose Game:Periods:Dates their periods; without it the limits are the built-in defaults and no place and no period is looked for.
-          What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
+          What the server checks at its start and this does not (it has no running server): the teleporters, the guards of the dungeons and what the shops sell.
         --format-quests <folder|file> [--verify]
           Writes the scripts (*.quest) in their one form; a script with a fault is not touched. --verify writes nothing: exit 1 when a file is not in form.
         --describe-quests <folder|file> [--texts] [--language pt|en] [--data <folder>]
@@ -100,10 +103,11 @@ public static class QuestCheck
     }
 
     /// <returns>The periods are null without a file that can be read: then none is looked for</returns>
-    private static (QuestOptions Quests, Periods.PeriodsOptions? Periods) OptionsOf(string? config, ContentReport report)
+    private static (QuestOptions Quests, Periods.PeriodsOptions? Periods, DungeonOptions Dungeons) OptionsOf(string? config, ContentReport report)
     {
         var options = new QuestOptions();
-        if (config is null) return (options, null);
+        var dungeons = new DungeonOptions();
+        if (config is null) return (options, null, dungeons);
         try
         {
             var read = new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build();
@@ -111,17 +115,28 @@ public static class QuestCheck
             var periods = new Periods.PeriodsOptions();
             read.GetSection("Game:Periods").Bind(periods);
             if (periods.Problem() is { } problem) report.Error(Path.GetFileName(config), "", ContentCodes.BadValue, problem);
-            return (options, periods);
+            read.GetSection("Game:Dungeons").Bind(dungeons);
+            return (options, periods, dungeons);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
         {
             report.Error(Path.GetFileName(config), "", ContentCodes.FileUnreadable, $"The config file cannot be read: {e.Message}");
         }
 
-        return (options, null);
+        return (options, null, dungeons);
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null)
+    /// <summary>What the dungeons of the data folder give as a prize. Their faults are for <c>--check-dungeons</c>, not for the quests</summary>
+    private static IEnumerable<uint> DungeonPrizes(string folder, DungeonOptions options)
+    {
+        if (!Directory.Exists(folder)) return [];
+        var faults = new ContentReport();
+        options.Limits.MaxMonsters = options.MaxMonstersAtOnce;
+        var files = ContentFiles.List(folder, ".json", faults).Select(p => (Name: Path.GetFileName(p), Bytes: ContentFiles.Read(folder, p, Dungeons.DungeonCheck.MaxBytes, faults)));
+        return Dungeons.DungeonCheck.Run(files.Where(f => f.Bytes is not null).Select(f => (f.Name, f.Bytes!)), options.Limits, faults).SelectMany(d => d.File.Prize?.ItemList ?? []).Select(i => i.Item);
+    }
+
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null, IReadOnlySet<string>? maps = null, IReadOnlyDictionary<string, QuestPlace>? places = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? made = null, IReadOnlySet<uint>? elsewhere = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => QuestDefinition.IsQuest(f.Name)))
@@ -134,6 +149,7 @@ public static class QuestCheck
         var texts = LoadTexts([.. files.Where(f => !QuestDefinition.IsQuest(f.Name)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], [.. definitions.Select(d => d.Id)], report);
         AddScripts(definitions, texts, report);
         foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary, places, null, alchemist, periods, made: made);
+        foreach (var d in definitions) AlsoComesFrom(d, elsewhere ?? new HashSet<uint>(), report);
         if (maps is not null)
         {
             foreach (var d in definitions)
@@ -236,7 +252,7 @@ public static class QuestCheck
         return (await File.ReadAllLinesAsync(list, token)).Select(l => l.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)).Where(l => l.Length > 0).Select(l => l[0]).ToHashSet(StringComparer.Ordinal);
     }
 
-    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?, IReadOnlySet<uint>?, Alchemist.AlchemistFile?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
+    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?, IReadOnlySet<uint>?, Alchemist.AlchemistFile?, IReadOnlySet<uint>?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
     {
         try
         {
@@ -245,13 +261,13 @@ public static class QuestCheck
             await monsters.LoadAsync(token);
             var items = new ItemManager(NullLogger<ItemManager>.Instance, provider, Options.Create(new GameOptions()));
             await items.LoadAsync(token);
-            var (ordinary, made, alchemist) = await OrdinaryItems.LoadAsync(provider, items, token);
-            return (monsters, items, ordinary, made, alchemist);
+            var (ordinary, made, alchemist, chests) = await OrdinaryItems.LoadAsync(provider, items, token);
+            return (monsters, items, ordinary, made, alchemist, chests);
         }
         catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException or FatalLoadException)
         {
             report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
-            return (null, null, null, null, null);
+            return (null, null, null, null, null, null);
         }
     }
 
@@ -271,6 +287,14 @@ public static class QuestCheck
             foreach (var use in d.Script.Uses)
                 if (definitions.FirstOrDefault(o => (o.Script.Repeats || o.Script.Rounds) && o.Script.Pays.Any(p => p.Reward.Items.Any(i => i.Item == use.Item))) is { } giver)
                     report.Error(giver.Source, giver.PlaceOf("/pays/0"), BookSourceCode, $"'{giver.Id}' can be done again and gives item {use.Item}, which begins '{d.Id}', a quest that 'repeats': a prize without an end. Only a quest that is done once may give it.");
+    }
+
+    /// <summary>The item that begins a quest with 'repeats' has a second source, <paramref name="elsewhere"/>: allowed, and said</summary>
+    internal static void AlsoComesFrom(QuestDefinition d, IReadOnlySet<uint> elsewhere, ContentReport report)
+    {
+        if (d.Script is not { Repeats: true, BeginsByUse: true }) return;
+        foreach (var use in d.Script.Uses.Where(u => elsewhere.Contains(u.Item)))
+            report.Warn(d.Source, d.PlaceOf($"/takes/{use.Item}"), BookSourceCode, $"Item {use.Item}, which begins this quest, also comes from a chest, a dungeon's prize or a period's drop. Count those too: each item is one more prize.");
     }
 
     /// <summary>The item that begins a quest with 'repeats' can be had without an end</summary>
