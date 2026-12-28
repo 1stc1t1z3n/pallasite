@@ -353,7 +353,8 @@ public partial class World : IWorld
         if (!_finderLooked) (_finder, _finderLooked) = (_serviceProvider.GetService<PartyFinding.PartyFinder>(), true); // asked once: no finder is not asked again
         _finder?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
-        if (_places.Count > 0) UpdatePlaces(ctx);
+        _tickAt = ctx.Timestamp;
+        if (_places.Count > 0 || _placeLost.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
         // the keys of a dungeon: with nobody holding one this is the whole of it
         SweepKeys();

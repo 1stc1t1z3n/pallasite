@@ -15,12 +15,18 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
-    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null, bool NoHorses = false)
+    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null, bool NoHorses = false,
+    IReadOnlyDictionary<string, uint>? Rises = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
     public const int MaxMonstersAtOnceLimit = 300;
     public const int MaxRestSeconds = 600;
+    public const int MaxRises = 50;
+
+    /// <summary><c>rises</c> by number (docs/design/catacomb-pieces.md, M1): a monster of a key that dies gets up as the value. A key that is no number is left out: the check refuses it</summary>
+    public Dictionary<uint, uint> RisesByVnum() =>
+        (Rises ?? new Dictionary<string, uint>()).Where(r => uint.TryParse(r.Key, out _)).ToDictionary(r => uint.Parse(r.Key, System.Globalization.CultureInfo.InvariantCulture), r => r.Value);
 
     /// <summary>The phases, empty when the file has none (a dungeon of one open room: it ends by the clock)</summary>
     public IReadOnlyList<DungeonPhase> PhaseList => Phases ?? [];
@@ -139,6 +145,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         else if (Prize?.CountsAs is { } countsAs && !IdPattern.IsMatch(countsAs)) Fail("/prize/countsAs", "prize.countsAs is lower case letters, digits, _ or ., up to 28 characters, like an id");
         else if (Prize is not null) limits.Check(Prize, fileName, report);
         if (Prize is not null && PhaseList.Count == 0) Fail("/prize", "a dungeon with a prize has phases: with none nothing ever wins it");
+        if (WhyRises() is { } risesWhy) Fail("/rises", $"rises: {risesWhy}");
         if (PhaseList.Count > MaxPhases) Fail("/phases", $"at most {MaxPhases} phases", ContentCodes.OverLimit);
         for (var i = 0; i < PhaseList.Count; i++)
         {
@@ -146,6 +153,21 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (phase.Why(limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
             else if (phase.GoOn is not null && i == PhaseList.Count - 1) Fail($"/phases/{i}", $"phases[{i}]: a rest is not the last phase: there is nowhere to go on to");
         }
+    }
+
+    private string? WhyRises()
+    {
+        if (Rises is null) return null;
+        var rises = RisesByVnum();
+        if (rises.Count != Rises.Count || rises.Count is < 1 or > MaxRises || rises.ContainsKey(0) || rises.ContainsValue(0))
+            return $"1 to {MaxRises} monsters, each the vnum of who falls and of who gets up";
+        if (rises.Values.Any(rises.ContainsKey)) return "who gets up does not get up again: a vnum is not on both sides";
+        // the end of a phase, the help of a boss and the keys count by vnum: the one that gets up is another
+        return PhaseList.Any(p => p is not null && ((p.Until is { } until && rises.ContainsKey(until.Vnum)) ||
+                                                    (p.BossAids ?? []).Any(a => a is not null && rises.ContainsKey(a.Monster)) ||
+                                                    (p.Keys ?? []).Any(k => k?.From?.Any(rises.ContainsKey) == true)))
+            ? "a phase cannot end by the death of, lean on as a boss aid, or take a key from a monster that gets up"
+            : null;
     }
 }
 

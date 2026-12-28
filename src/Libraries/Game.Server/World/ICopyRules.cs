@@ -21,6 +21,9 @@ internal interface ICopyRules
 
     void MonsterDied(Entities.MonsterEntity monster);
 
+    /// <summary>The monster that stands up in the place of this one when a player kills it, 0 for none: the number of the monster table, or what the copy says</summary>
+    uint RisesInto(Entities.MonsterEntity monster) => monster.Proto.ResurrectionId;
+
     /// <summary>Another monster stands in the place of one that is dying, told before its death: it is counted as that one was</summary>
     void Reborn(Entities.MonsterEntity dead, Entities.MonsterEntity next) { }
 

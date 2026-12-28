@@ -12,6 +12,7 @@ public partial class World
     private readonly Dictionary<uint, Place> _places = new();
     private readonly List<Place> _placeScratch = new();
     private ServerTimestamp? _placesChecked;
+    private ServerTimestamp _tickAt;
 
     /// <summary>The place of a character, or null</summary>
     internal Place? PlaceOf(uint characterId)
@@ -27,6 +28,27 @@ public partial class World
 
     /// <summary>The places on a copy, in a list that is the caller's</summary>
     internal List<Place> PlacesOn(Map copy) => [.. _places.Values.Where(p => p.Map == copy)];
+
+    // a line this old says nothing any more to who reads it (our choice)
+    private static readonly TimeSpan PlaceLostKept = TimeSpan.FromHours(1);
+
+    // ponytail: in memory, so a restart forgets the line (it closed every copy too); a saved flag if it must outlive one
+    private readonly Dictionary<uint, ServerTimestamp> _placeLost = new();
+
+    internal int PlaceLostWaiting => _placeLost.Count;
+
+    /// <summary>A character whose place was ended while he was away reads it now, or when he is next in the game</summary>
+    internal void TellPlaceLost(uint characterId)
+    {
+        if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false, SpawnedOn: not null } player) player.SendText(Texts.Dungeons.PlaceLost);
+        else _placeLost[characterId] = _tickAt;
+    }
+
+    /// <summary>At the entry in the game</summary>
+    internal void TellKeptLines(PlayerEntity player)
+    {
+        if (_placeLost.Remove(player.Player.Id)) player.SendText(Texts.Dungeons.PlaceLost);
+    }
 
     /// <summary>
     /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
@@ -100,8 +122,9 @@ public partial class World
         if (!_places.Remove(characterId, out var place)) return false;
         place.Map.PlaceCount--;
         // not on that copy (it left by another way, or never came): its saves write where it is. On the copy it keeps the place until its warp
-        // sets the destination, which is what the closing of the copy and a staff warp do
-        if (GetPlayerByPid(characterId) is PlayerEntity player && player.CopyPlace == place && player.SpawnedOn != place.Map) player.CopyPlace = null;
+        // sets the destination, which is what the closing of the copy and a staff warp do. One on a warp keeps it too: on the way in, his saves
+        // must not write the entry of a copy he no longer has a place on
+        if (GetPlayerByPid(characterId) is PlayerEntity { WarpTo: null } player && player.CopyPlace == place && player.SpawnedOn != place.Map) player.CopyPlace = null;
         return true;
     }
 
@@ -110,6 +133,11 @@ public partial class World
     {
         if (_placesChecked is { } last && ctx.ElapsedSince(last) < PlaceCheckEvery) return;
         _placesChecked = ctx.Timestamp;
+
+        foreach (var (character, since) in _placeLost)
+        {
+            if (ctx.ElapsedSince(since) >= PlaceLostKept) _placeLost.Remove(character);
+        }
 
         var absent = TimeSpan.FromSeconds(Dungeons.AbsentSeconds);
         _placeScratch.Clear();
