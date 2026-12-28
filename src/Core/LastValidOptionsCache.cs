@@ -53,5 +53,6 @@ public static partial class LastValidOptionsExtensions
 
     /// <summary>The monitor of <typeparamref name="TOptions"/> keeps the last values that could be read (<see cref="LastValidOptionsCache{TOptions}"/>)</summary>
     public static IServiceCollection KeepLastValidOptions<TOptions>(this IServiceCollection services) where TOptions : class =>
-        services.AddSingleton<IOptionsMonitorCache<TOptions>, LastValidOptionsCache<TOptions>>();
+        services.AddLogging() // the cache logs a refused reload; adds only what is missing
+            .AddSingleton<IOptionsMonitorCache<TOptions>, LastValidOptionsCache<TOptions>>();
 }
