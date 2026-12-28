@@ -28,26 +28,37 @@ public sealed class GuildMoneyTests
 {
     private const uint Yang = 10_000;
 
-    /// <summary>Holds the next transaction that starts once armed, or fails after the next commit</summary>
+    /// <summary>Holds the next transaction that starts once armed (or the commit of the next unit of guild money), or fails after the next commit</summary>
     private sealed class Writes : DbTransactionInterceptor
     {
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Arm;
+        public int ArmUnit;
         public Func<Task>? AfterCommit;
 
         public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
             TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
         {
-            if (Interlocked.Exchange(ref Arm, 0) == 1)
-            {
-                Held.SetResult();
-#pragma warning disable VSTHRD003 // the test completes it
-                await Release.Task;
-#pragma warning restore VSTHRD003
-            }
-
+            if (Interlocked.Exchange(ref Arm, 0) == 1) await HoldAsync();
             return result;
+        }
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            // the unit itself, whatever else the queue writes before it
+            if (ArmUnit == 1 && eventData.Context!.ChangeTracker.Entries<GuildMoneyMove>().Any() && Interlocked.Exchange(ref ArmUnit, 0) == 1)
+                await HoldAsync();
+            return result;
+        }
+
+        private async Task HoldAsync()
+        {
+            Held.SetResult();
+#pragma warning disable VSTHRD003 // the test completes it
+            await Release.Task.WaitAsync(TestServer.ConditionTimeout); // never for ever: a test that failed did not release
+#pragma warning restore VSTHRD003
         }
 
         public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
@@ -324,14 +335,21 @@ public sealed class GuildMoneyTests
         var pile = await leader.WaitForAsync<GroundItemAdd>(g => g.ItemId == 1, HeadlessClient.DefaultTimeout, ct);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, (uint)YangLimit.Max - 1500));
-        writes.Arm = 1;
+        writes.ArmUnit = 1; // SetPoint queued a save of its own: it must not be the write that is held
         await leader.SendAsync(new GuildWithdrawMoney { Money = 1000 }, ct);
         await writes.Held.Task.WaitAsync(TestServer.ConditionTimeout, ct);
+        try
+        {
+            // a pile that was taken would wait for its own write, behind the held one
+            await server.OnTheTickAsync(() => player.PickupAsync((IGroundItem)player.Map!.GetEntity(pile.Vid)!))
+                .WaitAsync(TestServer.ConditionTimeout, ct);
+            player.GetPoint(EPoint.GOLD).Should().Be((uint)YangLimit.Max - 1500, "the pile stays");
+        }
+        finally
+        {
+            writes.Release.SetResult();
+        }
 
-        await server.OnTheTickAsync(() => player.PickupAsync((IGroundItem)player.Map!.GetEntity(pile.Vid)!));
-
-        player.GetPoint(EPoint.GOLD).Should().Be((uint)YangLimit.Max - 1500, "the pile stays");
-        writes.Release.SetResult();
         await HearsAsync(leader, Texts.Guild.MoneyWithdrawn, ct, 1000u);
         player.GetPoint(EPoint.GOLD).Should().Be((uint)YangLimit.Max - 500);
         await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
