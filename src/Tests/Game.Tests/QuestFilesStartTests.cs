@@ -502,7 +502,7 @@ public sealed class QuestFilesStartTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_root, "refine_proto.txt"), $"{piece.UpgradeSet} 100 50", ct);
         using var files = new PhysicalFileProvider(_root);
 
-        var (ordinary, made, _) = await OrdinaryItems.LoadAsync(files, items, ct);
+        var (ordinary, made, _, _) = await OrdinaryItems.LoadAsync(files, items, ct);
 
         ordinary.Should().Contain(piece.Id);
         made.Should().Contain(piece.UpgradeId).And.NotContain(piece.Id, "nobody makes the first of a line");
@@ -530,7 +530,7 @@ public sealed class QuestFilesStartTests : IDisposable
 
         Assert.Throws<FatalLoadException>(manager.ValidateDefinitions).Message.Should().Contain("the Alchemist gives fragments for it");
         var report = new Pallasite.Game.Content.ContentReport();
-        var (_, made, file) = await OrdinaryItems.LoadAsync(files, items, ct);
+        var (_, made, file, _) = await OrdinaryItems.LoadAsync(files, items, ct);
         QuestCheck.Check([("q_one.quest", System.Text.Encoding.UTF8.GetBytes(script))], null, items, new Pallasite.Game.Extensions.QuestLimits(), report, alchemist: file);
         report.Faults.Should().Contain(f => f.Severity == Pallasite.Game.Content.ContentFault.Error && f.Message.Contains("the Alchemist gives fragments for it"));
         made.Should().Contain(51001u, "his fragments come out of his work");
