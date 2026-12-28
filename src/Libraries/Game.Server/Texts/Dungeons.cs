@@ -155,6 +155,15 @@ public static partial class Texts
         public static readonly Text RestNeedsLevel = new("dungeon.rest-needs-level",
             "Só alguém de nível {0} ou mais pode mandar seguir.", "Only somebody of level {0} or higher may say when to go on.");
 
+        public static readonly Text RestWithoutIt = new("dungeon.rest-without-it",
+            "Não tens o que é preciso para seguir: saíste da dungeon.", "You do not have what is asked to go on: you are out of the dungeon.");
+
+        public static readonly Text RestNobodyHasIt = new("dungeon.rest-nobody-has-it",
+            "Ninguém tem o que é preciso para seguir. A dungeon fecha.", "Nobody has what is asked to go on. The dungeon closes.");
+
+        public static readonly Text PlaceLost = new("dungeon.place-lost",
+            "O grupo seguiu enquanto estavas fora: perdeste o teu lugar na dungeon.", "The group went on while you were away: your place in the dungeon is gone.");
+
         public static readonly Text RestNobody = new("dungeon.rest-nobody",
             "Não há ninguém de nível {0} para seguir. A dungeon fecha.", "Nobody of level {0} is here to go on. The dungeon closes.");
 
@@ -164,6 +173,14 @@ public static partial class Texts
         public static readonly Text RestAsk = new("dungeon.rest-ask", "Seguimos para o próximo andar?", "Shall you go on to the next floor?");
 
         public static readonly Text RestGo = new("dungeon.rest-go", "Seguir", "Go on");
+
+        public static readonly Text RestClockTakes = new("dungeon.rest-clock-takes",
+            "No fim do tempo, o que é pedido para seguir é tirado a quem o tem; quem não o tem sai da dungeon.",
+            "When the time ends, what is asked to go on is taken from who has it, and who has none leaves the dungeon.");
+
+        public static readonly Text RestAskLacking = new("dungeon.rest-ask-lacking",
+            "Membros presentes sem o que é pedido, que saem da dungeon se seguirem: {0}.",
+            "Members present without what is asked, who leave the dungeon if you go on: {0}.");
 
         public static readonly Text RestStay = new("dungeon.rest-stay", "Ainda não", "Not yet");
 
