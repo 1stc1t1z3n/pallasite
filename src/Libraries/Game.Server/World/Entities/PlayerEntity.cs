@@ -1804,6 +1804,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             (_world as World)?.RemovePlace(Player.Id);
             CopyPlace = null;
+            Restart = _standardRestart; // the copy's rule ends with the way out: its points are inside the copy
         }
 
         LetKeysFall(); // any way out of where he stands: before the warp's save

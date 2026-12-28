@@ -150,9 +150,6 @@ public partial class World
         if (!_places.Remove(characterId, out var place)) return false;
         place.Map.PlaceCount--;
         place.Map.Rules?.PlaceEnded(characterId);
-        // a copy's own restart rule ends with the place (its points are inside the copy): one who is dead stands up by the ordinary rule
-        place.Restart = null;
-        if (GetPlayerByPid(characterId) is PlayerEntity holder && holder.CopyPlace == place) holder.Restart = holder.StandardRestart;
         // not on that copy (it left by another way, or never came): its saves write where it is. On the copy it keeps the place until its warp
         // sets the destination, which is what the closing of the copy and a staff warp do. One on a warp keeps it too: on the way in, his saves
         // must not write the entry of a copy he no longer has a place on
