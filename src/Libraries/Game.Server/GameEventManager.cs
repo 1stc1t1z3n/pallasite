@@ -26,6 +26,12 @@ public sealed class GameEventManager
         /// <summary>An event of a quest of this player: what it says goes on in the window of the menu. Another one (a shop) finds the menu closed</summary>
         public bool OfAQuest { get; init; }
 
+        /// <summary>
+        /// Of a quest of this player, for this person: null when its step under way asks for no talk with him (an offer is none); else whether he has had
+        /// that talk in this step already
+        /// </summary>
+        public Func<bool?>? Step { get; init; }
+
         public readonly string LabelFor(IPlayerEntity player) => Label?.Format(player.Language) ?? Name;
     }
 
@@ -49,7 +55,28 @@ public sealed class GameEventManager
         (_npcClickEvents.TryGetValue(npcId, out var click) ? click.Length : 0) +
         (_npcGiveEvents.TryGetValue(npcId, out var give) ? give.Length : 0);
 
-    public async Task OnNpcClickAsync(uint npcId, IPlayerEntity player, uint entityVid)
+    /// <summary>A step under way of a quest of this player asks for a talk with this person</summary>
+    internal static bool AStepAsks(uint npcId, IPlayerEntity player)
+    {
+        foreach (var quest in player.Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            foreach (var e in q.NpcClickEvents)
+            {
+                if (e.NpcId == npcId && e.Step?.Invoke() is not null && (e.Condition is null || e.Condition(player))) return true;
+            }
+        }
+
+        return false;
+    }
+
+    public Task OnNpcClickAsync(uint npcId, IPlayerEntity player, uint entityVid) => OnNpcClickAsync(npcId, player, entityVid, null);
+
+    /// <param name="door">
+    /// The person is also the guard of a dungeon and <see cref="AStepAsks"/>: only the steps under way are heard, no offer and no shop. Once he has had
+    /// one of those talks, the door is offered beside them, so that a talk that can be asked for again never closes the way in
+    /// </param>
+    internal async Task OnNpcClickAsync(uint npcId, IPlayerEntity player, uint entityVid, (Text Label, Func<Task> Open)? door)
     {
         ArgumentNullException.ThrowIfNull(player);
 
@@ -75,6 +102,12 @@ public sealed class GameEventManager
         }
 
         events.RemoveAll(e => e.Condition is not null && !e.Condition(player));
+        if (door is var (label, open))
+        {
+            events.RemoveAll(e => e.Step?.Invoke() is null);
+            if (events.Exists(e => e.Step!() == true)) events.Add(new NpcClickEvent { Name = "", NpcId = npcId, Callback = (_, _) => open(), Label = label });
+        }
+
         if (events.Count > 1)
         {
             // todo make sure interface IPlayerEntity is enough

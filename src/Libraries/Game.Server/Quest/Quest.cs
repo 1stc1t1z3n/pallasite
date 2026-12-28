@@ -174,12 +174,12 @@ public abstract class Quest : IQuest
 
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
-        Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null)
+        Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null, Func<bool?>? step = null)
     {
         label ??= Files?.Find(State.QuestId, "title"); // two quests on one person: each button carries its quest's title, not the person's name
         NpcClickEvents.Add(new GameEventManager.NpcClickEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label, OfAQuest = true
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label, OfAQuest = true, Step = step
         });
     }
 
