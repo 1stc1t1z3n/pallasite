@@ -139,6 +139,9 @@ public sealed partial class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
+    /// <summary>The boss of a dungeon that stones and eggs hold up: its run is asked at each blow. Null on every other monster</summary>
+    internal Dungeons.DungeonRun? AidedBy { get; set; }
+
     /// <summary>Who is told when this monster is hurt and survives (null: nobody)</summary>
     internal IHealthWatch? Watch { get; set; }
 

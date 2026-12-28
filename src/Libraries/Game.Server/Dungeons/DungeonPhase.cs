@@ -11,7 +11,8 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
-    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null)
+    IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null,
+    IReadOnlyList<PhaseBossAid>? BossAids = null)
 {
     public const int MaxTrueOnePlaces = 12;
 
@@ -86,7 +87,26 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             }
         }
 
-        return WhyKeys();
+        return WhyAids() ?? WhyKeys();
+    }
+
+    private string? WhyAids()
+    {
+        if (BossAids is not { } aids) return null;
+        if (Until.Kind != PhaseEnd.EndKind.Vnum) return "bossAids are for the boss: the phase ends by {\"killed\":vnum}";
+        if (aids.Count is < 1 or > 8) return "1 to 8 bossAids";
+        foreach (var a in aids)
+        {
+            if (a is null || a.Monster == 0 || a.Monster == Until.Vnum || !(Spawn ?? []).Any(s => s.Monster == a.Monster))
+                return "a boss aid needs a monster that a line of spawn puts, and it is not the boss";
+            if (a.LifeBackPercent is < 0 or > 20) return "a boss aid's lifeBackPercent is 0 to 20";
+            if (a.DefencePercent is < -100 or > 90) return "a boss aid's defencePercent is -100 to 90";
+            if (a.DamagePercent is < -50 or > 200) return "a boss aid's damagePercent is -50 to 200";
+            if (a.Shields && a.Fallen) return "shields is for monsters that stand, not for fallen ones";
+            if (!a.Shields && a.LifeBackPercent == 0 && a.DefencePercent == 0 && a.DamagePercent == 0) return "a boss aid that does nothing";
+        }
+
+        return null;
     }
 
     /// <summary>A rest phase puts nothing and ends by its NPC or its pause, so it may hold nothing else</summary>
@@ -98,9 +118,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             return "smiths.drawnFrom is 1 to 10, each an npc and what he takes: weapon, armor or jewel";
         if (Smiths is { TriesEach: < 1 or > 10 } or { ChancePlus: < 0 or > 100 }) return "smiths.triesEach is 1 to 10 and chancePlus 0 to 100";
         if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
-        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null
+        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null
             ? null
-            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects or keys";
+            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys or bossAids";
     }
 
     private string? WhyKeys()
@@ -129,6 +149,15 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         return objects.Any(o => o.Npc == used.On) ? null : "until used on an npc that no object of the phase is";
     }
 }
+
+/// <summary>
+/// What a monster of <c>spawn</c> does for the boss, once for each one standing, or with <c>fallen</c> for each one that is not (docs/design/dungeon-pieces.md, P15)
+/// </summary>
+/// <param name="Shields">While one stands a blow does nothing to the boss</param>
+/// <param name="LifeBackPercent">Of his whole life, given back every 5 seconds</param>
+/// <param name="DefencePercent">He takes this much less damage (below zero: more)</param>
+/// <param name="DamagePercent">His blows do this much more</param>
+internal sealed record PhaseBossAid(uint Monster, bool Fallen = false, bool Shields = false, int LifeBackPercent = 0, int DefencePercent = 0, int DamagePercent = 0);
 
 /// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
 internal sealed record PhaseGoOn(uint Npc, int X, int Y, int MinLevel = 0);
