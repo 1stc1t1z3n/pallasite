@@ -128,7 +128,7 @@ internal sealed partial class QuestManager
         if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
         var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
         var shopNpcs = shops.Select(x => x.Monster).ToHashSet();
-        var ordinary = OrdinaryItems.Of(_serviceProvider);
+        var (ordinary, made) = (OrdinaryItems.Of(_serviceProvider), OrdinaryItems.MadeIn(_serviceProvider));
         var alchemist = _serviceProvider.GetService<Alchemist.AlchemistService>()?.File;
         var sold = shops.SelectMany(x => x.Items).Select(i => i.Item).ToHashSet();
         var dungeonPrizes = _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.PrizeItems.ToHashSet() ?? [];
@@ -141,7 +141,7 @@ internal sealed partial class QuestManager
         {
             var d = registered.Definition!;
             var own = new ContentReport();
-            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist, game.Periods, sold);
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary, options.Places, game, alchemist, game.Periods, sold, made);
             PlainDrops(d, own, sold, dungeonPrizes);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
@@ -187,6 +187,7 @@ internal sealed partial class QuestManager
 
         Files.QuestCheck.ServerFlagClashes(_loaded, report);
         Files.QuestCheck.UseClashes(_loaded, report);
+        Files.QuestCheck.GivenAgain(_loaded, report);
         Files.QuestCheck.DropClashes(_loaded, report);
         Files.QuestCheck.LastingBonuses(_loaded, limits, report);
         if (!report.HasErrors) BindDrops();

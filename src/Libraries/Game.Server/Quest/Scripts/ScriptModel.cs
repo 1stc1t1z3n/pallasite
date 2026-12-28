@@ -267,7 +267,11 @@ internal sealed record ScriptHand(uint Item, string Person)
 }
 
 /// <summary><c>on use stone { }</c>: the whole of a quest with no person and no step</summary>
-internal sealed record ScriptUse(uint Item, string Name, Act[] Acts);
+internal sealed record ScriptUse(uint Item, string Name, Act[] Acts)
+{
+    /// <summary><c>on use book</c> in the <c>start</c>: it begins the quest, and one of the item goes in the same write as the first step</summary>
+    public bool Begins { get; init; }
+}
 
 /// <summary><c>note "..." | "..." if now &lt; ready_at</c></summary>
 internal sealed record ScriptNote(ScriptText Text, ScriptValue When);
@@ -335,6 +339,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>What happens when he uses an item, in the place of its own use</summary>
     public required ScriptUse[] Uses { get; init; }
+
+    /// <summary>Using an item is what begins it, so each round costs one</summary>
+    public bool BeginsByUse => Array.Exists(Uses, u => u.Begins);
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }

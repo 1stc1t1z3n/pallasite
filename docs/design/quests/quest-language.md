@@ -98,7 +98,8 @@ gives a text and its key together: the realm's `<id>.json` can then replace just
 |---|---|
 | `from captain` | This person offers it |
 | `by itself` | Instead of a person, once the player has the level and all else the start asks. The offer waits as a line of the quest page and opens when he clicks it: no window ever opens in the middle of a fight. Done once. **Built** |
-| `on use scroll` (as a start; not built: today `on use` is a whole quest without steps), `on kill wolf chance 2%`, `on login`, `on arrive mill` | Instead of a person. The offer then waits as a line of the quest page and opens when the player clicks it: no window ever opens in the middle of a fight |
+| `on use scroll, book` | Instead of a person: using one of these items begins the quest, and one of it goes in the same write as the first step, after the `offer` when there is one. With `repeats` the quest may pay yang and experience (3.11). **Built** |
+| `on kill wolf chance 2%`, `on login`, `on arrive mill` | Instead of a person. The offer then waits as a line of the quest page and opens when the player clicks it: no window ever opens in the middle of a fight |
 | `level 5`, `level 5 to 20`, `level 10 otherwise "..." \| "..."` | `otherwise`: what the person answers to a player under it. Without it he says nothing |
 | `class ninja, sura`, `kingdom shinsoo`, `after sino_02` | Who may have it. `after` takes several quests |
 | `if bells >= 100` | Any condition of 3.4 |
@@ -332,7 +333,7 @@ No shipped quest names a period, because no period is configured by default and 
 
 ### 3.11 Proposal: missions from a book
 
-**Not built.** A mission book is an item that a monster drops. Whoever uses it gets one hunt, drawn from the list of that book; the book is gone, and at the end he is paid. A public page of the classic game describes them
+**Built so far:** `alone` for who did most of the damage, and `on use` as a start with its limits, for a quest with ordinary steps. **Not built:** `hunts`, `pick`, `or` between amounts, the prize drawn at the use, giving up. A mission book is an item that a monster drops. Whoever uses it gets one hunt, drawn from the list of that book; the book is gone, and at the end he is paid. A public page of the classic game describes them
 ([German wiki](https://de-wiki.metin2.gameforge.com/index.php/Missionsb%C3%BCcherquests), its state of November 2009): right-click, one mission at random, and a prize of experience, yang or an item. What it does not say is our choice: equal chances, no limit a
 day, one mission at a time over all the books, a kill counts for who did most of the damage, and giving up loses the book.
 
@@ -404,7 +405,7 @@ hunts normal alone {
 }
 ```
 
-**The words.** One is new, `hunts`. `on use` and `pick` were on this page already and are not built; the rest is `or` and `and` in new places.
+**The words.** One is new, `hunts`. `on use` and `pick` were on this page already, and `pick` is not built; the rest is `or` and `and` in new places.
 
 | Word | Meaning |
 |---|---|
@@ -433,7 +434,8 @@ done now (a trade is open, he is dead) nothing changes and he keeps the book. A 
 **Limits, with no limit a day.**
 
 - *One prize.* The most that a `pick` can give, all its parts at their highest, with what a shop pays for the items, is held to `MaxYang`; the experience to `MaxExperience`; the items to theirs. `MaxYangDaily` is not used: it is for what comes back by itself every day.
-- *Many prizes.* What holds them is that each costs an item, so the check looks at where the item comes from. It is an error when a shop of the realm sells it, or when a quest that can be done again gives it, this one too: that would be yang without an end. A quest that is done once may give one.
+- *Many prizes.* What holds them is that each costs an item, so the check looks at where the item comes from. It is an error when a shop of the realm sells it, when a craft makes it (brewing, a smith, the Alchemist), or when a quest that can be done again gives it, this one too: that would be yang without an end. A quest that is done once may give one.
+  It is a warning when a shop pays more for the item than the quest gives for it, where that is only yang and items: everybody would sell it.
 - *How many fall* is the operator's number, in the drop tables, and no check can judge it. `--describe-quests` therefore says what each book pays **on average**: "easy: 11 hunts, about 18200 experience and 6720 yang, an item 7 times in 10". Times the books that fall in a day, that is the yang that the books make.
 - There is no lowest level by itself. `level 10 otherwise "..." | "..."` in `start` sets one: below it the book is refused and kept.
 
@@ -966,7 +968,7 @@ Each piece is one PR to `main` with its tests; sizes as in the backlog (S, M, L)
 | 10* | `ride` and `hunt` goals in the saddle, `on dismount`, `on placed`, `on logout`. The horse's training moves | L | Its E2E tests, unchanged |
 | 11* | The Biologist moves; `BiologistQuest`, `BiologistFile` and `biologist.json` go | L | Its E2E tests, unchanged; every state a player can be saved in plays on, bonuses included |
 | 12* | **Built** (3.10): `period`, `during`, `each time`, `drop ... during`, `is on` | M | The tests that 3.10 names |
-| 13* | **Proposed** (3.11): `on use` as a start, `hunts`, `pick`, `or` between amounts, `alone` for who did most of the damage, giving up | M | The tests that 3.11 names |
+| 13* | (3.11) `on use` as a start and `alone` for who did most of the damage: **built**. `hunts`, `pick`, `or` between amounts, giving up: **proposed** | M | The tests that 3.11 names |
 
 ## 11. Every quest moves
 

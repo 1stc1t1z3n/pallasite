@@ -175,6 +175,46 @@ public sealed class QuestDefinitionChecksTests
         report.Faults.Select(f => (f.Code, f.Severity)).Should().Equal(warned ? [("hides_use", ContentFault.Warning)] : []);
     }
 
+    private static string Book(string prize, string again = "repeats") => Definition(prize).Replace("from boss\n", $"on use claw\n{again}\n", StringComparison.Ordinal)
+        .Replace("boss: \"Vai.\"", "tell \"Vai.\"", StringComparison.Ordinal);
+
+    /// <summary>The item is what a prize costs, so where it comes from is looked at: never where it has no end</summary>
+    [Theory]
+    [InlineData("yang 100", "repeats", null)]
+    [InlineData("yang 100", "daily \"Amanhã.\" | \"Tomorrow.\"", null)]
+    [InlineData("yang 100", "repeats", "sold")]
+    [InlineData("yang 100", "repeats", "made")]
+    [InlineData("yang 100", "daily \"Amanhã.\" | \"Tomorrow.\"", "sold")]
+    [InlineData("yang 100\nitem 1 second", "repeats", "given")]
+    [InlineData("yang 5", "repeats", "worth")]
+    [InlineData("yang 5\nexperience 5", "repeats", null)]
+    [InlineData("yang 99995\nitem 1 third", "repeats", "limit")]
+    public void AnItemThatBeginsAQuestThatRepeats_HasAnEnd(string prize, string again, string? wrong)
+    {
+        var report = new ContentReport();
+        var d = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_one.quest", Encoding.UTF8.GetBytes(Book(prize, again)), report);
+        d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
+        ItemData Priced(uint id, uint price) => new() { Id = id, Type = 3, SellPrice = price };
+        var items = new Items(Priced(30028, 50), Priced(2, 0), Priced(3, 50));
+        var has = new HashSet<uint> { 30028 };
+        QuestDefinitionChecks.Check(d!, null, null, items, new QuestLimits(), new HashSet<uint>(), report, sold: wrong == "sold" ? has : null, made: wrong == "made" ? has : null);
+        if (wrong == "given")
+        {
+            // another quest that repeats begins with what this one gives
+            var other = Pallasite.Game.Quest.Scripts.ScriptCompiler.Read("q_two.quest", Encoding.UTF8.GetBytes(Book("yang 1").Replace("q_one", "q_two", StringComparison.Ordinal).Replace("on use claw", "on use second", StringComparison.Ordinal)), report)!;
+            QuestCheck.GivenAgain([d!, other], report);
+        }
+
+        var daily = again != "repeats";
+        report.Faults.Select(f => (f.Code, f.Severity)).Should().Equal(wrong switch
+        {
+            "sold" or "made" or "given" when !daily => [(QuestCheck.BookSourceCode, ContentFault.Error)],
+            "worth" => [(QuestDefinitionChecks.PrizeWorthCode, ContentFault.Warning)],
+            "limit" => [(QuestDefinitionChecks.PrizeWorthCode, ContentFault.Error)],
+            _ => [],
+        });
+    }
+
     /// <summary>A tradeable drop needs no flags; the check says when nobody could give it away, and when every shop would pay for it without an end</summary>
     [Theory]
     [InlineData(0u, 0u, null)]

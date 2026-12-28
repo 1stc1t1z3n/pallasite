@@ -165,6 +165,7 @@ The first column says where a word may stand. `...` is where your own text goes.
 | | `piece greet(name) { ... }` | Lines to use in several places: `greet(wait)`. What is given to it may be a text, `greet("..." \| "...")`, as long as fits where the piece shows it |
 | `start` | `from captain`, `level 5`, `level 5 to 20`, `level 5 otherwise "..." \| "..."` | Who gives it, from which level, and what he says below it |
 | | `by itself` | Nobody gives it, in the place of `from`. It is a line of his quest page from its level on, and a click on that is the offer: see [A hunt for each level](#a-hunt-for-each-level). Such a quest is done once |
+| | `on use letter`, `on use easy, normal` | Using the item begins it, in the place of `from`, and one of the item is used up. See [A quest that begins with an item](#a-quest-that-begins-with-an-item). An `on use` with a block, outside `start`, is another thing: a whole quest without steps |
 | | `class ninja, sura`, `kingdom jinno`, `after first_hunt`, `if ...` | Who else may not have it |
 | | `daily "Volta amanhã." \| "Come back tomorrow."` | He can do it again after the daily reset. The text is what he reads until then. Each round begins at 0 and a `pay` on the way is paid again. What `saved` holds stays from one day to the next. If he should choose anew every day, clear it when he accepts: `set way to none` in `on accept` |
 | | `during feast` | He gives it only while the period is on. `during feast otherwise "..." \| "..."` is what he says outside it. Who has begun may go on after the end; with `during feast and 3 days after` he may do so for three more days (or `hours`), and is then as if he had not begun: what he gathered stays in his bag |
@@ -675,6 +676,48 @@ step gather {
 - An item that every player may find during the feast is not a `drop` of a quest: write it in the options, in `Game:Periods:Drops`.
 
 To try it: `--play-quest night_lanterns.quest --level 10`. The feast is on from the beginning. `period feast over` ends it, `wait 3 days` passes the days after it, and `period feast on` is the next year. `--check-quests data/quests --config appsettings.json` says whether the options have the period.
+
+## A quest that begins with an item
+
+A letter falls from a monster. Whoever uses it has a hunt, and is paid when it is done. The letter is gone, and with the next one he may do it again.
+
+```quest
+// An old letter asks for wolves. Each letter is one hunt.
+quest old_letter "A Carta Antiga" | "The Old Letter"
+
+item letter_of_old = 50307
+monster wolf = 102
+
+start {
+    on use letter_of_old
+    level 5 otherwise "Ainda não entendes o que está escrito." | "You do not understand yet what is written."
+    repeats
+    offer {
+        tell "A carta pede a morte de 10 lobos. Aceitas?" | "The letter asks for the death of 10 wolves. Do you accept?"
+    }
+}
+
+step hunt {
+    goal wolves: kill 10 wolf alone "Abater Lobos" | "Slay Wolves"
+    letter "Abate os lobos de que fala a carta." | "Slay the wolves of which the letter speaks."
+
+    on done {
+        finish {
+            experience 500
+            yang 1000
+        }
+        tell "Cumpriste o que a carta pedia." | "You did what the letter asked."
+    }
+}
+```
+
+- **The letter goes when he accepts**, in the same write as the first step: he has the letter or the quest, never both and never neither. Without an `offer` nothing is asked, and it goes at once.
+- **Whoever may not begin keeps it** and reads why: he is in the quest already, he is under the level (the text of `otherwise`), or the rest of the `start` does not suit him.
+- **With `repeats` it may pay yang and experience**, which no other quest that repeats may: each prize costs an item. So the check looks at where the item comes from. It is an error when a shop sells it, when brewing, a smith or the Alchemist makes it, or when a quest that can be done again gives it. A quest that is done once may give one. What a shop sells is known only at the start of the server.
+- **One prize** is at most `Game:Quests:Limits:MaxYang`, counting what a shop pays for its items. There is no limit for a day: how many letters fall is yours to decide, in the drop tables, and the yang they make in a day is that number times the prize.
+- `on accept` has no place here: the item always leads to the first step.
+
+To try it: `--play-quest old_letter.quest --level 5`, then `bag letter_of_old 2` and `use letter_of_old`.
 
 ## More
 
