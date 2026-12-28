@@ -282,7 +282,9 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
         if (_stoppingToken.IsCancellationRequested) return; // stopped while it loaded: the port stays closed
         try
         {
-            Listener.Start();
+            // room for those who connect at the same moment (after a restart): past it the system refuses them. The
+            // default on Windows holds about 200
+            Listener.Start(512);
         }
         catch (SocketException e)
         {

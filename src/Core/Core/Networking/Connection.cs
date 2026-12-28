@@ -413,6 +413,26 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         Close(false);
     }
 
+    /// <summary>
+    /// Closed, or the other end left and the read has not seen it yet: for whoever makes the read wait (a login in its
+    /// queue). An end with bytes still to read counts as there.
+    /// </summary>
+    public bool IsGone
+    {
+        get
+        {
+            if (IsClosed) return true;
+            try
+            {
+                return _client?.Client is not { } socket || (socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0);
+            }
+            catch (Exception e) when (e is SocketException or ObjectDisposedException)
+            {
+                return true;
+            }
+        }
+    }
+
     private void CloseNotLoggedIn()
     {
         if (LoggedIn || Volatile.Read(ref _closed) == 1) return;
