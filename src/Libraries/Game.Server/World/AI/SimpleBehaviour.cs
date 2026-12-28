@@ -353,7 +353,8 @@ public class SimpleBehaviour : IBehaviour
             }
 
             // a skill (docs/design/monster-skills.md): while it runs the monster stands; else it is tried at an attack's moment
-            if (Target is not null && _monster is { FightsSpecially: true, Skills: { } skills } && SkillHolds(skills, Target, ctx)) { }
+            if (_monster?.Moves is { Holding: true }) { } // a boss's move (P17): it stands
+            else if (Target is not null && _monster is { FightsSpecially: true, Skills: { } skills, Moves: not { PlainBlows: false } } && SkillHolds(skills, Target, ctx)) { }
             // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
             // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             else if (Target is not null)
@@ -383,7 +384,7 @@ public class SimpleBehaviour : IBehaviour
                     else
                     {
                         var now = ctx.TotalElapsed;
-                        if (_nextBlowAt <= now)
+                        if (_nextBlowAt <= now && _monster?.Moves is not { PlainBlows: false })
                         {
                             Attack(Target, ctx);
                             var interval = _monster?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;

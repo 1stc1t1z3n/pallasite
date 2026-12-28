@@ -321,6 +321,81 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 - The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
 - Not with `sharedFloor`.
 
+## 2c. Bosses with moves (P17 built, the rest is design)
+
+All of it is general and off when not written. The numbers below are invented. Distances are in the metres of the file's coordinates, times in seconds.
+
+### P17. Moves of a boss
+
+On a phase that ends by `{"killed": vnum}`; that monster is the boss.
+
+```json
+"boss": {
+  "plainBlows": false,
+  "movesBelowPercent": 90,
+  "moves": [
+    { "id": "breath", "slot": 0, "pause": [20, 25], "hitAfter": 1.5, "hold": 4, "reach": 20, "kind": "magic",
+      "damage": [1000, 1500], "lifePercent": [0, 0],
+      "match": { "classDraws": 2, "sexPercent": 50, "lifePercent": [5, 8], "stun": [0, 0] } },
+    { "id": "quake", "slot": 1, "pause": [30, 40], "hitAfter": 2, "hold": 5, "reach": 15, "kind": "melee",
+      "damage": [800, 900], "stun": [1, 2], "throw": 6, "throwToBoss": true, "thenFarthest": true }
+  ],
+  "bands": [
+    { "belowPercent": 60, "order": ["quake", "breath"], "pausePercent": 120, "damagePercent": 115, "takenPercent": 100,
+      "lifePlus": { "breath": 5 } }
+  ]
+}
+```
+
+- **One clock per boss of a copy.** At the start every move is ready. When the fight has begun (the boss has a target or is hurt), he is free, not stunned, at or below `movesBelowPercent` and somebody is within the reach, the first ready move in the order of the band starts. `hold` is the time until any move may start again; `pause` is drawn at each use.
+- **The look** is the packet our monster skills already send (`MOB_SKILL`, argument `slot`, 0 to 4). No new packet. A model with no motion in that slot shows nothing: to be looked at in the game.
+- **The hit**, `hitAfter` after the start: every living player of the copy within `reach`, all round, counted from the boss's edge as a melee hit on him is. A boss stunned or dead by then loses the move.
+- **Who has just got up again** and cannot be hurt is spared by all of a move: the damage, the stun and the throw.
+- **Damage** is drawn from `damage`, plus the drawn share of that player's maximum life, then goes the ordinary way: what `kind` (`melee`, `ranged`, `magic`) is resisted by, the band, the aids, `Damage`. PvP is not touched.
+- **`match`** is drawn at each use: `classDraws` classes (0 to 2, the same one may come twice) and, `sexPercent` of the times, a sex. A player adds `lifePercent` and `stun` once for each of them that fits. Nothing is said of the draw.
+- **`throw`** lands only on free ground of the copy, never through a wall or out of the room: it is the push there is, which stops before a wall, safe ground and the entry. It goes away from the boss or, with `throwToBoss`, towards him and never past him. `thenFarthest`: the boss turns on the farthest player hit.
+- **`plainBlows: false`**: the boss hits only by moves. **`bands`** are read by the boss's life, the lowest that fits; each field left out stays as above. `damagePercent` and `takenPercent` count for plain blows too, so a band alone says "harder and tougher when nearly dead".
+- **Floors and ceiling** (checked at the start): `hold` is at least 1 s, a pause after a band's `pausePercent` at least 1 s, and the share of life of one hit, with the matches and after the band, at most 100. A warning is logged for a boss with no plain blows and no immunity to stun, and for a move that reaches less than 3 m (less than a melee hit on the boss).
+- **Our choice:** a hidden player within reach is hit, and so shown; the classes of `match` are drawn with equal chances.
+- A throw opens the 1.5 s in which late position reports of the client are not counted, also when one was open: two throws in a row count no fault.
+- Nothing is allocated in a tick but the one packet when a move starts: the times are arrays made with the boss.
+- **Cost** on the tick, per boss, apart from that packet: nothing allocated; about 0.13 µs while a move runs and 0.4 µs while one is ready and nobody is in reach (Release build, one player in the copy, one developer PC).
+
+### P18. Life back in a fight
+
+`"lifeBack": [ { "monster": vnum, "percent": 3, "every": 20 } ]` on a phase: each living one of that kind that has been hurt gets that share of its whole life back, for the boss and for what stands round him alike.
+- An aid of P15 changes the boss's line for each one standing: `"lifeBackSooner": 5` (seconds off, never under 1) and `"lifeBackPlus": 4` (points more). The band's `lifeBackPlus` adds to it. The `lifeBackPercent` of P15 stays as it is.
+- Size: about 60 lines.
+
+### P19. Strength by how many stand
+
+An aid of P15: `"strengthOf": 6`: the boss takes and deals `6 / (standing + 1)` times as much, 2 to 20. With all of six eggs standing it is below 1, with none it is 6.
+- Size: about 25 lines.
+
+### P20. Stones drawn at each return
+
+A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one is drawn each time the line puts a monster, with equal chances. An aid names one kind and counts those standing, as today; not `fallen` for a drawn kind.
+- Size: about 60 lines, most of it the checks at the start that read `monster`.
+
+### P21. One group at a time
+
+`"entry": { ..., "shutSeconds": 1800 }`: from an entry, for everybody on the game server, the guard refuses until the time has passed and the copy has ended. A new line says the minutes left. An entry that does not happen shuts nothing.
+- Kept in memory: a restart opens the place. With more than one game server each counts alone.
+- Size: about 40 lines and one player text.
+
+### P22. Numbers of one file
+
+`"wonSeconds"` and `"monstersAtOnce"` (1 to 300) on the file take the place of `Game:Dungeons:WonSeconds` and `MaxMonstersAtOnce` for that dungeon. `"entry": { "everyHours": 1, "everyHoursFor": "leader" }` (`each` when not said): only the one who starts is asked and only he begins to wait.
+- Size: about 50 lines.
+
+### Order of the PRs
+
+1. P17, moves and bands. 2. P18, life back. 3. P19, with P20. 4. P21. 5. P22.
+
+Helpers that a boss keeps calling are piece M7 of `docs/design/catacomb-pieces.md` (`around` and `experienceFor` inside `waves`), not part of this.
+
+Not covered: a mount that hits a stone harder, a monster that comes when another falls outside a dungeon, lines to the whole server, staying inside until the shut time ends.
+
 ## 3. Words of the quest language?
 
 **Not of quests.** The page of the quest language keeps waves, floors and keys of a dungeon in the engine, and that holds: a quest belongs to one player, a dungeon to a party. No new word for quests is needed: a quest asks for a kill inside a dungeon with the `kill` it has.

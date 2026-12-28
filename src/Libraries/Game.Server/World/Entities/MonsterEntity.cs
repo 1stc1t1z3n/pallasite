@@ -146,6 +146,9 @@ public sealed partial class MonsterEntity : Entity
     /// <summary>The boss of a dungeon that stones and eggs hold up: its run is asked at each blow. Null on every other monster</summary>
     internal Dungeons.DungeonRun? AidedBy { get; set; }
 
+    /// <summary>The clock of a boss with moves or bands (P17), made when its dungeon takes it in</summary>
+    internal Dungeons.BossClock? Moves { get; set; }
+
     /// <summary>Who is told when this monster is hurt and survives (null: nobody)</summary>
     internal IHealthWatch? Watch { get; set; }
 

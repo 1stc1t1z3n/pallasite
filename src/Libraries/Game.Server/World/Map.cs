@@ -44,6 +44,9 @@ public class Map : IMap, IMovementTerrain
     public IWorld World => _world;
     public IReadOnlyCollection<IEntity> Entities => _entities;
 
+    /// <summary>The same, to walk by index on the tick with no enumerator of an interface</summary>
+    internal List<IEntity> EntityList => _entities;
+
     private readonly List<IEntity> _entities = new(); // in the order they entered: the order of the updates
 
     /// <summary>

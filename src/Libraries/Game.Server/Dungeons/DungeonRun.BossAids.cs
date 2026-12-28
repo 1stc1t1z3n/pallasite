@@ -14,7 +14,7 @@ internal sealed partial class DungeonRun
     private static readonly TimeSpan LifeBackEvery = TimeSpan.FromSeconds(5);
     private ServerTimestamp _lastLifeBack;
 
-    private DungeonPhase? Held => Phase >= 0 && File.PhaseList[Phase] is { BossAids: not null } phase ? phase : null;
+    private DungeonPhase? Held => Phase >= 0 && File.PhaseList[Phase] is var phase && (phase.BossAids is not null || phase.Boss is not null) ? phase : null;
 
     /// <summary>How many times an aid counts now: each one standing, or each one the phase puts that is not</summary>
     private int Times(DungeonPhase phase, PhaseBossAid aid)
@@ -39,22 +39,23 @@ internal sealed partial class DungeonRun
     internal bool Shielded()
     {
         if (Held is not { } phase) return false;
-        for (var i = 0; i < phase.BossAids!.Count; i++)
+        for (var i = 0; i < (phase.BossAids?.Count ?? 0); i++)
         {
-            if (phase.BossAids[i].Shields && Times(phase, phase.BossAids[i]) > 0) return true;
+            if (phase.BossAids![i].Shields && Times(phase, phase.BossAids![i]) > 0) return true;
         }
 
         return false;
     }
 
     /// <summary>What a blow of <paramref name="damage"/> takes from the boss</summary>
-    internal int Taken(int damage)
+    internal int Taken(int damage, MonsterEntity? boss = null)
     {
         if (Held is not { } phase || damage <= 0) return damage;
+        if (boss?.Moves?.Band(boss) is { TakenPercent: not 100 } band) damage = (int)Math.Clamp((long)damage * band.TakenPercent / 100, 1, int.MaxValue);
         var percent = 100L;
-        for (var i = 0; i < phase.BossAids!.Count; i++)
+        for (var i = 0; i < (phase.BossAids?.Count ?? 0); i++)
         {
-            var aid = phase.BossAids[i];
+            var aid = phase.BossAids![i];
             if (aid.DefencePercent != 0) percent -= (long)aid.DefencePercent * Times(phase, aid);
         }
 
@@ -62,13 +63,14 @@ internal sealed partial class DungeonRun
     }
 
     /// <summary>What a blow of the boss of <paramref name="damage"/> does</summary>
-    internal int Dealt(int damage)
+    internal int Dealt(int damage, MonsterEntity? boss = null)
     {
         if (Held is not { } phase || damage <= 0) return damage;
+        if (boss?.Moves?.Band(boss) is { DamagePercent: not 100 } band) damage = (int)Math.Min(int.MaxValue, (long)damage * band.DamagePercent / 100);
         var percent = 100L;
-        for (var i = 0; i < phase.BossAids!.Count; i++)
+        for (var i = 0; i < (phase.BossAids?.Count ?? 0); i++)
         {
-            var aid = phase.BossAids[i];
+            var aid = phase.BossAids![i];
             if (aid.DamagePercent != 0) percent += (long)aid.DamagePercent * Times(phase, aid);
         }
 
@@ -80,9 +82,9 @@ internal sealed partial class DungeonRun
         if (Now != Stage.Fighting || Held is not { } phase || ctx.ElapsedSince(_lastLifeBack) < LifeBackEvery) return;
         _lastLifeBack = ctx.Timestamp;
         var percent = 0L;
-        for (var i = 0; i < phase.BossAids!.Count; i++)
+        for (var i = 0; i < (phase.BossAids?.Count ?? 0); i++)
         {
-            var aid = phase.BossAids[i];
+            var aid = phase.BossAids![i];
             if (aid.LifeBackPercent != 0) percent += (long)aid.LifeBackPercent * Times(phase, aid);
         }
 
