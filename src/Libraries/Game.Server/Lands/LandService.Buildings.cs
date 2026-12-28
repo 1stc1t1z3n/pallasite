@@ -250,7 +250,7 @@ internal sealed partial class LandService
         var playerId = player.Player.Id;
         if (!await db.Guilds.AnyAsync(x => x.Id == guild && x.OwnerId == playerId))
         {
-            player.SendText(Texts.Lands.BuildNotLeader);
+            player.SendText(Texts.Lands.PullDownNotLeader);
             return;
         }
 
