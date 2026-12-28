@@ -167,6 +167,7 @@ The effects (a name from this closed list; a wrong name, a missing or surplus `P
 |`LoveFeather`|none|The Feather of Lovers: a pair's love points grow faster while both are in the game and one of the two wears it|
 |`LoversPierce`, `LoversCritical`, `LoversExperience`, `LoversGuard`, `LoversAttack`, `LoversDefence`|none|The lovers' items of a married pair, against monsters only; the numbers are `Game:Marriage:Tiers`|
 |`EmotionMask`|none|The Emotion Mask: with such a kind in the list, every emotion asks for a worn item of it|
+|`LanguageRing`|none|The Language Ring: whoever wears it reads every kingdom's language, and every kingdom reads him|
 
 The keys `AlignmentByTimeItem`, `AlignmentByKillItem` and `DoubleDropItem` of this section are gone: the server ignores them and the start logs a warning for each one that is still written. They are the entries below (`RankByTime`, `RankByKill`, `DropChance`).
 
@@ -289,6 +290,7 @@ Section: `Game:Chat`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
+|`KingdomLanguages`|`bool`|`true`|`false`|`false`|the classic rule of the kingdoms' languages: an ordinary line or a whisper from another kingdom is read only as far as the reader knows that language. Shouts, party and guild lines are not changed. `false`: everybody reads everything|
 |`FloodLinesPerWindow`|`int`|`10`|`false`|`10`, `0`|the chat line (normal or shout) that makes this many in `WindowSeconds` is a flood: it and the next ones in the window are dropped, and `FloodAction` says what else happens. As the original's chat flood counter: 10 in 5 s, so 9 pass. Commands (`/stat st` and the others) do not count, as there. `0`: no limit|
 |`WindowSeconds`|`int`|`5`|`false`|`5`, `1`|the window of `FloodLinesPerWindow`, the original's 5. Above `0`|
 |`FloodAction`|`ChatFloodAction`|`Disconnect`|`false`|`Disconnect`, `Drop`|`Disconnect`: the flooding line closes the connection, as the original. `Drop`, the alternative that throws out nobody who types too fast: the lines are only dropped and count on the abuse counter (`DroppedMessagesToKick`)|

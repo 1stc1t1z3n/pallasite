@@ -937,6 +937,12 @@ public class AggroOptions
 public class ChatOptions
 {
     /// <summary>
+    /// The classic rule of the kingdoms' languages: an ordinary line or a whisper from another kingdom is read only as far as the reader knows that
+    /// language (docs/design/kingdom-languages.md). false: every line is read by everybody
+    /// </summary>
+    public bool KingdomLanguages { get; set; } = true;
+
+    /// <summary>
     /// The chat line (normal or shout) that makes this many in <see cref="WindowSeconds"/> is a flood:
     /// it and the next ones in the window are dropped, and <see cref="FloodAction"/> says what else happens. The
     /// original's chat flood counter: 10 in 5 s, so 9 pass. Commands do not count, as there (they have <see cref="CommandsPerWindow"/>). 0: no limit

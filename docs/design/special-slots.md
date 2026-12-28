@@ -50,8 +50,8 @@ both). The start warns when a guard item in use can never fall at a death, as it
 
   An unknown effect, a `Percent` where there is none (or none where it is needed) and an item in two kinds stop the start with a text that names the entry.
 - A worn item of `Game:Death:HalfLossItems` (empty: the Goddess Tear) halves the experience a death takes (after the cap; not used up; the death text says the half).
-- The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). Not built, because the feature behind them does not exist here: the
-  **language ring** (no language feature), the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
+- The **fishing book** is the effect `FishingBook` (a `Game:Special:Kinds` entry names its items). The **language ring** is the effect `LanguageRing` (kingdom-languages.md). Not built, because the feature behind it does not exist
+  here: the **orc stubbornness** (running costs no stamina of the player; only the horse has stamina). The
   **fugitive's cape** (the shown rank becomes 0 for the rules of fights while the real rank rules the losses) is not small: it touches every fight rule that reads the rank,
   so it waits (listed on the parity page). Left out on purpose: the bone jewels, the event rings, the mount seals and the versions of today's official game.
 - The effects of today's official game are not here. Items whose effect the classic data does not show, and the removable-gloves group item (10002), have
