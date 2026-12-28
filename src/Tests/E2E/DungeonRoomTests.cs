@@ -53,7 +53,7 @@ public sealed class DungeonRoomTests
         }
     }
 
-    private static async Task<Inside> InsideAsync(string file, string name, CancellationToken ct)
+    private static async Task<Inside> InsideAsync(string file, string name, CancellationToken ct, byte level = 1)
     {
         var clock = new RoomClock();
 #pragma warning disable CA2000 // what is returned disposes it
@@ -71,6 +71,7 @@ public sealed class DungeonRoomTests
         var character = char.ToUpperInvariant(name[0]) + name[1..];
         var (bot, _) = await server.EnterGameAsync(name, character, ct);
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player(character).Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(character)).Player.Level = level);
         await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync(name, bot, character, ct);
         var player = (PlayerEntity)server.Player(character);
@@ -105,10 +106,11 @@ public sealed class DungeonRoomTests
     public async Task ARestWithNoClock_WithNobodyOfTheLevelLeft_ClosesTheCopyAsync()
     {
         var file = Cave($$""" "goOn": { "npc": {{Keeper}}, "x": 803, "y": 800, "noClock": true, "minLevel": 50 } """, $$""" "spawn": [ { "monster": 101, "x": 860, "y": 800 } ], {{All}} """);
-        await using var inside = await InsideAsync(file, "sala5", TestContext.Current.CancellationToken);
+        await using var inside = await InsideAsync(file, "sala5", TestContext.Current.CancellationToken, level: 50);
         await inside.UntilAsync(() => inside.Run.GoOnNpc is not null, "the room");
 
-        // he is here and below the level: nobody is left who could say
+        // he is here and no longer of the level: nobody is left who could say. Not before: the copy would close under the test
+        await inside.Server.OnTheTickAsync(() => inside.Player.Player.Level = 1);
         await inside.UntilAsync(() => inside.Copy.Closing, "the copy closing");
     }
 
