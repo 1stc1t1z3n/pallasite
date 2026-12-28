@@ -132,6 +132,7 @@ public static class QuestCheck
         if (!Directory.Exists(folder)) return [];
         var faults = new ContentReport();
         options.Limits.MaxMonsters = options.MaxMonstersAtOnce;
+        options.Limits.MaxOfCopies = options.MaxMonstersOfCopies;
         var files = ContentFiles.List(folder, ".json", faults).Select(p => (Name: Path.GetFileName(p), Bytes: ContentFiles.Read(folder, p, Dungeons.DungeonCheck.MaxBytes, faults)));
         return Dungeons.DungeonCheck.Run(files.Where(f => f.Bytes is not null).Select(f => (f.Name, f.Bytes!)), options.Limits, faults).SelectMany(d => d.File.Prize?.ItemList ?? []).Select(i => i.Item);
     }

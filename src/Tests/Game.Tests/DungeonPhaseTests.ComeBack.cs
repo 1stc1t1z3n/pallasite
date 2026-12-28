@@ -89,13 +89,16 @@ public sealed partial class DungeonPhaseTests
     [InlineData(null, 61, 1)]
     [InlineData(300, 61, 0)]
     [InlineData(300, 301, 1)]
-    public void TheLimitAtOnce_IsAnOptionOfTheServer_ReadByTheCheckToo(int? option, int monsters, int exit)
+    [InlineData(300, 61, 0, 300)] // the number of the copies together holds one copy of it
+    [InlineData(300, 61, 1, 299)]
+    public void TheLimitAtOnce_IsAnOptionOfTheServer_ReadByTheCheckToo(int? option, int monsters, int exit, int? ofCopies = null)
     {
         var folder = Directory.CreateTempSubdirectory("dungeon");
         try
         {
             var settings = Path.Combine(folder.FullName, "settings.txt");
-            System.IO.File.WriteAllText(settings, option is null ? "{}" : $"{{ \"Game\": {{ \"Dungeons\": {{ \"MaxMonstersAtOnce\": {option} }} }} }}");
+            var copies = ofCopies is null ? "" : $", \"MaxMonstersOfCopies\": {ofCopies}";
+            System.IO.File.WriteAllText(settings, option is null ? "{}" : $"{{ \"Game\": {{ \"Dungeons\": {{ \"MaxMonstersAtOnce\": {option}{copies} }} }} }}");
             var file = Path.Combine(folder.FullName, "cave.json");
             System.IO.File.WriteAllText(file, File($"\"timeLimitSeconds\": 600, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {Spawn(monsters)} ], \"until\": {{ \"killed\": \"all\" }} }} ]"));
 

@@ -42,6 +42,12 @@ public static partial class Texts
         public static readonly Text NoFreeCopy = new("dungeon.no-free-copy",
             "Não há nenhuma cópia livre agora. Tenta mais tarde.", "There is no free copy now. Try again later.");
 
+        public static readonly Text ServerBusy = new("dungeon.server-busy",
+            "O servidor está cheio. Tenta outra vez daqui a pouco.", "The server is busy. Try again soon.");
+
+        public static readonly Text ServerFilling = new("dungeon.server-filling",
+            "Masmorras quase cheias: {0} de {1} monstros ocupados.", "Dungeons almost full: {0} of {1} monsters taken.");
+
         public static readonly Text StoneStands = new("dungeon.stone-stands",
             "Parte a pedra: o grupo de quem der o último golpe sobe.", "Break the stone: the group of the last blow goes up.");
 

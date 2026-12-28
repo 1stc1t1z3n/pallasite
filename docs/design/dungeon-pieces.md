@@ -152,7 +152,20 @@ Without the field a line is put once, as today. `waves` stay as they are, for th
 - A place with no free ground at that moment moves the line's deadline 5 seconds later.
 
 **The limit of 60 monsters at once** (`MaxMonstersAtOnce`, groups counted) is too low for a floor of 40 to 50 groups. It becomes an option of the server, `Game:Dungeons:MaxMonstersAtOnce`, 60 by default
-and 1500 at most (measured: one copy, eight players, 1,300 monsters, p99 of the tick about 1 ms). A realm passes test 28 with its own number before it raises it. The most dungeon monsters of a server are its copies times this limit.
+and 1500 at most (measured: one copy, eight players, 1,300 monsters, p99 of the tick 1.4 ms; table below). A realm passes test 28 with its own number before it raises it. The copies of the server hold together at most `Game:Dungeons:MaxMonstersOfCopies` monsters (6000 by default, our choice, no public source): a running copy counts with the monsters that live in it, never less than half of its own number at once (whole until its first floor begins; nothing once won or closing), and a new one counts whole; one that would pass the limit is refused at the entry, before anything is taken (the guard, the stone, the object of an open floor, a party or alone, staff too). Who has a place on a running copy is never refused. A file whose own number passes the limit stops the start. Past four fifths of it, or at a refusal, a line goes to the log and a notice to the staff online, at most once in ten minutes (looked at when a copy is asked for).
+
+The limit is soft: copies that fill a floor at the same time can hold more than it together. The margin is what was measured: 6,500 monsters all chasing, p99 of the tick 5.7 ms.
+
+What was measured (one machine of 10 cores, loopback bots that do not move or strike and cannot die, every monster chasing, one point; one run each):
+
+| copies x monsters | tick p50 / p99 / max, ms | time in ticks | longest tick as eight arrive, ms | one player: at the arrival, then per second |
+|---|---|---|---|---|
+| 1 x 300 | 0.08 / 0.31 / 34 | 1.0 % | 22 to 33 | 18 KiB, then 4 KiB |
+| 1 x 1300 | 0.12 / 1.4 / 32 | 1.7 % | 35 to 51 | 60 KiB, then 18 KiB |
+| 1 x 1500 | 0.14 / 1.1 / 34 | 1.9 % | 72 to 80 | 68 KiB, then 21 KiB |
+| 5 x 1300 | 1.1 / 5.7 / 59 (13.5 p99 with the machine full) | 13 % | 23 (110 with the machine full) | 60 KiB, then 18 KiB |
+
+A first measurement gave about 15 % too much for what is per second or a share of the time (its window was longer than counted): 1,300 monsters are about 650 hits a second on the players, not 758; its tick times stand.
 
 ### P4. Parts (later)
 

@@ -103,6 +103,8 @@ public static class ContentCommands
                 if (node?["Game"]?["Dungeons"]?["Limits"] is { } section) limits = section.Deserialize<DungeonLimits>(LimitOptions) ?? limits;
                 if (node?["Game"]?["Dungeons"]?["MaxMonstersAtOnce"] is { } most && int.TryParse(most.ToString(), out var n) && n is >= 1 and <= DungeonFile.MaxMonstersAtOnceLimit)
                     limits.MaxMonsters = n;
+                if (node?["Game"]?["Dungeons"]?["MaxMonstersOfCopies"] is { } all && int.TryParse(all.ToString(), out var m) && m >= 1)
+                    limits.MaxOfCopies = m;
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
             {
