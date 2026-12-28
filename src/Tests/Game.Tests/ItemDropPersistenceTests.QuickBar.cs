@@ -1,6 +1,9 @@
 using AwesomeAssertions;
 using NSubstitute;
+using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.World;
+using Pallasite.API.Core.Timekeeping;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.PlayerUtils;
 using Xunit;
@@ -93,5 +96,62 @@ public partial class ItemDropPersistenceTests
         _player.QuickSlotBar.Slots[0].Should().BeNull();
         _player.QuickSlotBar.Slots[1].Should().BeNull();
         _player.QuickSlotBar.Slots[2].Should().BeEquivalentTo(new QuickSlotData { Type = 3, Position = 52 });
+    }
+
+    /// <summary>The tick's side of the bag's notice: a lost one is silent in the game, the shortcut just stays behind</summary>
+    [Fact]
+    public async Task QuickBar_TheTickLooks_OnlyAfterAWrite_AndAgainAfterASealOrABusyItemAsync()
+    {
+        _player.Map = Substitute.For<IMap>();
+        await _player.QuickSlotBar.LoadAsync();
+        var bag = (Inventory)_player.Inventory;
+        var told = bag.Written;
+        var other = await GiveStackAsync(1);
+        void Update() => _player.Update(new TickContext(_clock, TimeSpan.FromMilliseconds(40), _clock.Now));
+        async Task<ItemInstance> ShortcutAsync()
+        {
+            var item = await GiveStackAsync(1);
+            _player.QuickSlotBar.Add(0, new QuickSlotData { Type = QuickSlotBar.ItemType, Position = (byte)item.Position });
+            Update();
+            return item;
+        }
+
+        void RemoveUntold(ItemInstance item)
+        {
+            bag.Written = null;
+            bag.RemoveItem(item);
+            bag.Written = told;
+        }
+
+        RemoveUntold(await ShortcutAsync());
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().NotBeNull("a quiet tick does not look at the bag");
+
+        bag.RemoveItem(other);
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().BeNull("a write is looked at in the next tick");
+
+        other = await GiveStackAsync(1);
+        RemoveUntold(await ShortcutAsync());
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().NotBeNull("one write, one look");
+
+        var gone = await ShortcutAsync();
+        bag.Mark(other);
+        bag.RemoveItem(gone);
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().NotBeNull("not while an item is busy");
+        bag.Unmark(other);
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().BeNull("the end of the busy item asks for the look again");
+
+        gone = await ShortcutAsync();
+        bag.Sealed = true;
+        bag.RemoveItem(gone);
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().NotBeNull("not while the bag is sealed");
+        bag.Sealed = false;
+        Update();
+        _player.QuickSlotBar.Slots[0].Should().BeNull("the unseal asks for the look again");
     }
 }
