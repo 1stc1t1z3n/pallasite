@@ -16,6 +16,7 @@ public class Guild
     public uint OwnerId { get; set; }
     public byte Level { get; set; }
     public uint Experience { get; set; }
+    /// <summary>Not read any more: the limit follows from <see cref="Level"/> (<c>GuildConstants.MaxMembers</c>)</summary>
     public ushort MaxMemberCount { get; set; }
     public uint Gold { get; set; }
 

@@ -124,10 +124,7 @@ public class GuildSkillsTests
         var experience = services.GetRequiredService<IGuildExperienceManager>();
         experience.GetNeededExperience(1).Returns(600_000u);
         experience.GetNeededExperience(2).Returns(1_800_000u);
-        experience.GetMaxPlayers(2).Returns((ushort)34);
-        experience.GetMaxPlayers(1).Returns((ushort)32);
         experience.GetNeededExperience(3).Returns(2_000_000u);
-        experience.GetMaxPlayers(4).Returns((ushort)36);
         var db = services.GetRequiredService<GameDbContext>();
         await db.Database.EnsureDeletedAsync();
         await db.Database.MigrateAsync();

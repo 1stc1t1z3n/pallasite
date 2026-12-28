@@ -7,7 +7,7 @@ namespace Pallasite.Game.PlayerUtils;
 public class GuildExperienceManager : IGuildExperienceManager
 {
     private readonly ILogger<GuildExperienceManager> _logger;
-    private readonly List<(uint Experience, ushort MaxPlayers)> _experienceTable = [];
+    private readonly List<uint> _experienceTable = [];
 
     public byte MaxLevel => (byte) _experienceTable.Count;
 
@@ -20,14 +20,7 @@ public class GuildExperienceManager : IGuildExperienceManager
     {
         return level > MaxLevel
             ? 0
-            : _experienceTable[level - 1].Experience;
-    }
-
-    public ushort GetMaxPlayers(byte level)
-    {
-        return level > MaxLevel
-            ? GuildConstants.MEMBERS_MAX
-            : _experienceTable[level - 1].MaxPlayers;
+            : _experienceTable[level - 1];
     }
 
     public async Task LoadAsync(CancellationToken token = default)
@@ -60,15 +53,8 @@ public class GuildExperienceManager : IGuildExperienceManager
                 return;
             }
 
-            if (!ushort.TryParse(parts[1], out var maxPlayers))
-            {
-                _logger.LogError("Failed to parse experience table!. Invalid value on line {Line}: {Value}", i + 1,
-                    parts[1]);
-                _experienceTable.Clear();
-                return;
-            }
-
-            _experienceTable.Add((experience, maxPlayers));
+            // a second column (the number of members, in older files) is not read: the limit is GuildConstants.MaxMembers
+            _experienceTable.Add(experience);
         }
     }
 }

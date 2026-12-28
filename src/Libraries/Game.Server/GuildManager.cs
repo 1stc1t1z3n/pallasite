@@ -118,8 +118,7 @@ public class GuildManager : IGuildManager
             Ranks = Enumerable.Range(2, GuildConstants.RANKS_LENGTH - 1)
                 .Select(rank => new GuildRank { Position = (byte)rank, Name = Texts.Guild.RankMember.Format(language) })
                 .Prepend(leaderRank)
-                .ToList(),
-            MaxMemberCount = GuildConstants.MEMBERS_MAX_DEFAULT
+                .ToList()
         };
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
         _db.Guilds.Add(guild);
@@ -152,7 +151,7 @@ public class GuildManager : IGuildManager
             Id = guild.Id,
             Name = name,
             Level = guild.Level,
-            MaxMemberCount = guild.MaxMemberCount,
+            MaxMemberCount = GuildConstants.MaxMembers(guild.Level),
             OwnerId = leaderId
         };
     }
@@ -303,11 +302,10 @@ public class GuildManager : IGuildManager
             // The guild row is locked first (a no-op update), so a second accept waits here until the first commits and
             // then counts its member: the count and the insert are one unit on every provider (MySQL takes its snapshot at
             // the first read, after the lock; SQLite has one writer)
-            await _db.Guilds.Where(x => x.Id == guildId)
-                .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, g => g.MaxMemberCount), token);
-            var max = await _db.Guilds.Where(x => x.Id == guildId).Select(x => (int?)x.MaxMemberCount)
-                .FirstOrDefaultAsync(token);
-            if (max is null || await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >= max) return false;
+            await LockGuildAsync(guildId, token);
+            var level = await _db.Guilds.Where(x => x.Id == guildId).Select(x => (byte?)x.Level).FirstOrDefaultAsync(token);
+            if (level is null ||
+                await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >= GuildConstants.MaxMembers(level.Value)) return false;
 
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
             _db.GuildMembers.Add(new GuildMember { PlayerId = inviteeId, GuildId = guildId, RankPosition = rank });
@@ -393,16 +391,14 @@ public class GuildManager : IGuildManager
         try
         {
             await using var transaction = await _db.Database.BeginTransactionAsync(token);
-            await _db.Guilds.Where(x => x.Id == guildId)
-                .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, g => g.MaxMemberCount), token);
+            await LockGuildAsync(guildId, token);
             var guild = await _db.Guilds.AsNoTracking().Where(x => x.Id == guildId)
-                .Select(x => new { x.Level, x.Experience, x.MaxMemberCount }).FirstOrDefaultAsync(token);
+                .Select(x => new { x.Level, x.Experience }).FirstOrDefaultAsync(token);
             if (guild is null) return 0;
 
             var (level, experience, used) = Absorb(_experienceManager, guild.Level, guild.Experience, amount);
             if (used == 0) return 0;
 
-            var maxMembers = level == guild.Level ? guild.MaxMemberCount : _experienceManager.GetMaxPlayers(level);
             // the spender may have left this guild: then nothing is added
             var spent = await _db.GuildMembers.Where(x => x.PlayerId == spenderId && x.GuildId == guildId)
                 .ExecuteUpdateAsync(x => x.SetProperty(m => m.SpentExperience, m => m.SpentExperience + used), token);
@@ -410,8 +406,7 @@ public class GuildManager : IGuildManager
 
             await _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x
                 .SetProperty(g => g.Level, level)
-                .SetProperty(g => g.Experience, experience)
-                .SetProperty(g => g.MaxMemberCount, maxMembers), token);
+                .SetProperty(g => g.Experience, experience), token);
             // a level gained fills the spirit completely (null is full)
             if (level != guild.Level)
             {

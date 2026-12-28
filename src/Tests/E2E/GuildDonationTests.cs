@@ -25,7 +25,6 @@ public sealed class GuildDonationTests
     {
         public byte MaxLevel => 3;
         public uint GetNeededExperience(byte level) => level switch { 1 => 300u, 2 => 500u, _ => 0u };
-        public ushort GetMaxPlayers(byte level) => (ushort)(30 + level);
         public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
     }
 
