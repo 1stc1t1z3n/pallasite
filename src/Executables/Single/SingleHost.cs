@@ -81,6 +81,15 @@ public static class SingleHost
         return hostBuilder;
     }
 
+    /// <summary>The ports first, then the database, then the servers: a second copy changes nothing. The exit code of the program</summary>
+    public static Task<int> RunAsync(IHost host) => ServerStartException.RunAsync(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ServerStartException.EnsurePortsFree(host.Services, HostingOptions.MODE_AUTH, HostingOptions.MODE_GAME);
+        await MigrateAsync(host.Services);
+        await host.RunAsync();
+    });
+
     /// <summary>Creates or updates the SQLite database of both servers</summary>
     public static async Task MigrateAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
