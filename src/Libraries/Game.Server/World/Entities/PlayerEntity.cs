@@ -1732,6 +1732,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     /// <summary>The way into a copy: the warp to its entry. The place was given before, and the saves already write the exit</summary>
     internal void EnterCopy(int x, int y) => Warp(x, y, entering: true);
 
+    /// <summary>Onto an open first floor of a dungeon, by its guard: its map refuses every other road (<see cref="IOnlyCopied"/>)</summary>
+    internal void EnterFloor(int x, int y) => Warp(x, y, entering: true);
+
     /// <summary>A staff summons (<c>/tphere</c>): he goes where the staff is, a map that is not open as well. Only that command calls it</summary>
     internal void Summon(int x, int y) => Warp(x, y, entering: false, trusted: true);
 
@@ -2118,9 +2121,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
                 return false;
             case MovementVerdict.Corrected:
-                if (_logger.IsEnabled(LogLevel.Warning))
+                // a gate counts nothing: whoever walks into it is no matter for the log of a running server
+                var level = _movement.LastViolation == MovementViolation.Gate ? LogLevel.Debug : LogLevel.Warning;
+                if (_logger.IsEnabled(level))
                 {
-                    _logger.LogWarning(
+                    _logger.Log(level,
                         "Movement of {Name} to ({X}, {Y}) refused ({Violation}: {Distance:0} of {Allowed:0} units), " +
                         "put back at ({AnchorX}, {AnchorY})", Name, x, y, _movement.LastViolation,
                         _movement.LastDistance, _movement.LastAllowed, _movement.AnchorX, _movement.AnchorY);
@@ -2694,6 +2699,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
         Face(look, x, y); // before the show: the angle goes with it
         Move(x, y); // it shows him again
+    }
+
+    /// <summary>A door of a dungeon: shown again at the other end, as on a new floor. Steps still on their way from the door count nothing</summary>
+    internal void ThroughADoor(int x, int y)
+    {
+        var (fromX, fromY) = (PositionX, PositionY);
+        PutOnFloor(x, y);
+        _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>Turns the player toward a point as seen from (x, y); null or the same point: as he is</summary>

@@ -27,14 +27,17 @@ internal static class PrizeBook
     public static int CountOn(QuestState state, string id, int today) => state.GetFlag("day." + id) >= today ? // a clock that went back stays on the day it counted
              state.GetFlag("n." + id) : 0;
 
-    /// <summary>The minutes until a character may go up again in a dungeon with <c>entry.everyHours</c> (0: now). A clock that went back never makes the wait longer than the whole</summary>
-    public static int MinutesToWait(QuestState state, string id, int everyHours, int nowMinutes)
+    /// <summary>
+    /// The minutes until a character may go up again in a dungeon with a wait of <paramref name="wait"/> minutes (0: now). A clock that went back
+    /// never makes the wait longer than the whole
+    /// </summary>
+    public static int MinutesToWait(QuestState state, string id, int wait, int nowMinutes)
     {
         var last = state.GetFlag("in." + id);
-        return last == 0 ? 0 : (int)Math.Clamp(last + everyHours * 60L - nowMinutes, 0, everyHours * 60L);
+        return last == 0 ? 0 : (int)Math.Clamp(last + (long)wait - nowMinutes, 0, wait);
     }
 
-    /// <summary>He goes up now: the wait is counted from here. Saved by the state's own event</summary>
+    /// <summary>He goes up now, or with <c>entry.waitMinutes</c> leaves the copy now: the wait is counted from here. Saved by the state's own event</summary>
     public static bool WentIn(QuestState state, string id, int nowMinutes) => state.TrySetFlag("in." + id, nowMinutes);
 
     public static int SeedOf(QuestState state) => state.GetFlag(SeedFlag);

@@ -38,23 +38,40 @@ public partial class PlayerEntity
             if (count <= 0) break;
             var take = (byte)Math.Min(count, item.Count);
             count -= take;
-            if (take == item.Count)
-            {
-                var cell = (ushort)item.Position;
-                RemoveItem(item);
-                this.SendRemoveItem(item.Window, cell);
-                QueueItemDelete(item);
-                _ = item.DestroyAsync(_cacheManager); // the cache entry only: the row is in the queue
-            }
-            else
-            {
-                item.Count -= take;
-                this.SendItem(item);
-                QueueItem(item);
-                _ = ForgetCachedItemAsync(item);
-            }
+            TakeFrom(item, take);
         }
 
         return wanted - count;
+    }
+
+    /// <summary>May one of this very stack be spent: in the bag and free (<see cref="Spend"/>)</summary>
+    internal bool MaySpend(ItemInstance item) => Inventory.Items.Contains(item) && Spendable(item, item.ItemId);
+
+    /// <summary>Spends one of this very stack. False, and nothing changes: it may not be spent</summary>
+    internal bool SpendOne(ItemInstance item)
+    {
+        if (!MaySpend(item)) return false;
+        using var move = MoveScope.Begin(MoveReason.Used);
+        TakeFrom(item, 1);
+        return true;
+    }
+
+    private void TakeFrom(ItemInstance item, byte take)
+    {
+        if (take == item.Count)
+        {
+            var cell = (ushort)item.Position;
+            RemoveItem(item);
+            this.SendRemoveItem(item.Window, cell);
+            QueueItemDelete(item);
+            _ = item.DestroyAsync(_cacheManager); // the cache entry only: the row is in the queue
+        }
+        else
+        {
+            item.Count -= take;
+            this.SendItem(item);
+            QueueItem(item);
+            _ = ForgetCachedItemAsync(item);
+        }
     }
 }

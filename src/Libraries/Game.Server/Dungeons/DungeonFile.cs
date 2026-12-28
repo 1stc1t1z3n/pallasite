@@ -126,8 +126,11 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (Entry.Guard is { } at && (at.X < 0 || at.Y < 0)) Fail("/entry/guard", "a coordinate is not negative");
             if (Entry.Takes?.Why() is { } takesWhy) Fail("/entry/takes", $"entry.takes: {takesWhy}");
             if (Entry.Takes is not null && SharedFloor is not null) Fail("/entry/takes", "entry.takes is not for a dungeon with sharedFloor: nobody talks to the guard there");
-            if (Entry.NeedsQuest is not null && SharedFloor is not null) Fail("/entry/needsQuest", "entry.needsQuest is not for a dungeon with sharedFloor: nobody talks to the guard there");
+            if (Entry.NeedsQuest is not null && SharedFloor is { At: null }) Fail("/entry/needsQuest", "entry.needsQuest is not for a dungeon with sharedFloor: nobody talks to the guard there");
             if (Entry.EveryHours is < 1 or > 168) Fail("/entry/everyHours", "entry.everyHours is 1 to 168");
+            if (Entry.WaitMinutes is < 1 or > 1440) Fail("/entry/waitMinutes", "entry.waitMinutes is 1 to 1440");
+            if (Entry.WaitMinutes is not null && (Entry.EveryHours is not null || SharedFloor is { At: null }))
+                Fail("/entry/waitMinutes", "entry.waitMinutes is not for a dungeon with everyHours or sharedFloor");
             if (Entry.EveryHours is not null && SharedFloor is not null) Fail("/entry/everyHours", "entry.everyHours is not for a dungeon with sharedFloor: nobody talks to the guard there");
             if (Entry.EveryHoursFor is not (null or "each" or "leader")) Fail("/entry/everyHoursFor", "entry.everyHoursFor is each or leader");
             if (Entry.EveryHoursFor is not null && Entry.EveryHours is null) Fail("/entry/everyHoursFor", "entry.everyHoursFor needs entry.everyHours");
@@ -135,6 +138,8 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (Entry.ShutSeconds is not null && SharedFloor is not null) Fail("/entry/shutSeconds", "entry.shutSeconds is not for a dungeon with sharedFloor: nobody talks to the guard there");
         }
 
+        if (SharedFloor?.At is not null && (Entry?.Map is null || string.Equals(Entry.Map, Map, StringComparison.OrdinalIgnoreCase)))
+            Fail("/entry/map", "a sharedFloor with at is reached through a guard of another map: entry.map");
         if (SharedFloor?.Why() is { } floorWhy) Fail("/sharedFloor", $"sharedFloor: {floorWhy}");
         if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
             Fail("/timeLimitSeconds", $"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
@@ -170,7 +175,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             return $"1 to {MaxRises} monsters, each the vnum of who falls and of who gets up";
         if (rises.Values.Any(rises.ContainsKey)) return "who gets up does not get up again: a vnum is not on both sides";
         // the end of a phase, the help of a boss and the keys count by vnum: the one that gets up is another
-        return PhaseList.Any(p => p is not null && ((p.Until is { } until && rises.ContainsKey(until.Vnum)) ||
+        return PhaseList.Any(p => p is not null && ((p.Until is { } until && rises.Keys.Any(until.Names)) ||
                                                     (p.BossAids ?? []).Any(a => a is not null && rises.ContainsKey(a.Monster)) ||
                                                     (p.Keys ?? []).Any(k => k?.From?.Any(rises.ContainsKey) == true)))
             ? "a phase cannot end by the death of, lean on as a boss aid, or take a key from a monster that gets up"
@@ -183,8 +188,12 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 /// <c>Guard</c> is where on that map, for a file that wants only the one there: a click on the same NPC elsewhere is not the dungeon's
 /// </summary>
 internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null, DungeonPoint? Guard = null,
-    DungeonTakes? Takes = null, int? EveryHours = null, string? NeedsQuest = null, string? EveryHoursFor = null, int? ShutSeconds = null)
+    DungeonTakes? Takes = null, int? EveryHours = null, string? NeedsQuest = null, int? WaitMinutes = null, string? EveryHoursFor = null, int? ShutSeconds = null)
 {
+    /// <summary>The minutes a character waits for the next entry, by either word; null: none</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? Wait => WaitMinutes ?? EveryHours * 60;
+
     public const int MaxShutSeconds = 86_400;
 
     /// <summary><c>everyHoursFor</c> <c>leader</c>: only who starts is asked about the wait, and only he begins to wait</summary>
@@ -210,10 +219,12 @@ internal sealed record DungeonExit(string Map, int X, int Y);
 /// <summary>
 /// A first floor that everybody shares (docs/design/dungeon-pieces.md, P12): the guard's map itself, with a stone at X and Y every
 /// <c>EverySeconds</c>. <c>AfterSeconds</c> after it falls, a copy of its own takes up who <c>Goes</c> says: <c>party</c>, the group of whoever
-/// broke it (at most <c>entry.maxPlayers</c>), or <c>floor</c>, everybody on the map (at most <c>Most</c>)
+/// broke it (at most <c>entry.maxPlayers</c>), or <c>floor</c>, everybody on the map (at most <c>Most</c>).
+/// With <c>At</c> (docs/design/catacomb-pieces.md, M8) the floor is the dungeon's <c>map</c>, where the guard of another map takes one player, and in
+/// place of the stone and its clock stands <c>Npc</c>: the party goes up when a member drags <c>Item</c> onto it
 /// </summary>
-internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6,
-    string Goes = "party", int Most = 0)
+internal sealed record DungeonSharedFloor(int X, int Y, uint Stone = 0, int EverySeconds = 1000, int RetrySeconds = 60, int AfterSeconds = 6,
+    string Goes = "party", int Most = 0, DungeonPoint? At = null, uint Npc = 0, uint Item = 0)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool WholeFloor => Goes == "floor";
@@ -222,7 +233,8 @@ internal sealed record DungeonSharedFloor(uint Stone, int X, int Y, int EverySec
         Goes is not ("party" or "floor") ? "goes is party or floor"
         : Goes == "floor" && Most is < 1 or > 32 ? "with goes floor, most is 1 to 32"
         : Goes == "party" && Most != 0 ? "most is for goes floor: a party has entry.maxPlayers"
-        : Stone == 0 ? "stone is the vnum of the stone"
+        : At is null && (Stone == 0 || Npc != 0 || Item != 0) ? "stone is the vnum of the stone; npc and item are for a floor with at"
+        : At is not null && (Stone != 0 || Npc == 0 || Item == 0 || Goes != "party" || At.X < 0 || At.Y < 0) ? "with at: npc and item, no stone, goes party, and a place that is not negative"
         : X < 0 || Y < 0 ? "a coordinate is not negative"
         : EverySeconds is < 10 or > 86_400 ? "everySeconds is 10 to 86400"
         : RetrySeconds < 1 || RetrySeconds > EverySeconds ? "retrySeconds is 1 to everySeconds"

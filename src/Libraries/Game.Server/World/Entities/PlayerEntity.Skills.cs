@@ -60,7 +60,7 @@ public partial class PlayerEntity
             if (!terrain.IsWalkable(PositionX + (int)Math.Round(dx * at), PositionY + (int)Math.Round(dy * at))) return false;
         }
 
-        return !map.IsAttr(new Pallasite.API.Coordinates((uint)x, (uint)y), Pallasite.API.Game.Types.EMapAttributes.NON_PVP);
+        return !terrain.Closed(PositionX, PositionY, x, y) && !map.IsAttr(new Pallasite.API.Coordinates((uint)x, (uint)y), Pallasite.API.Game.Types.EMapAttributes.NON_PVP);
     }
 
     /// <summary>The server's clock in ms, the one the hit pace and the skill windows are measured with</summary>

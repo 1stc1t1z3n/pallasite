@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Running;
 
 namespace Game.Benchmarks;
 
@@ -20,7 +22,7 @@ internal sealed class ProbePeriodAttribute(int calls) : Attribute
 /// counts them, and in the CPU time of the thread, so what other processes do hardly counts. Many short runs in turns, by
 /// <c>.github/bench/measure.py</c>, say more than one long run. For the time and the memory of one build use BenchmarkDotNet.
 /// <code>
-/// probe list                          every case
+/// probe list                          every case, and its set-up
 /// probe find &lt;part of a name&gt;...         that each part names a case (CI, for the default of the workflow)
 /// probe plan &lt;file&gt; &lt;part of a name&gt;...  how many calls each case needs, for every run to do the same
 /// probe run &lt;plan&gt; &lt;results&gt;            measures them
@@ -35,6 +37,9 @@ internal static class Probe
     private sealed record Case(string Name, Type Type, MethodInfo Method, (MemberInfo Member, object? Value)[] Parameters)
     {
         public int Period => Method.GetCustomAttribute<ProbePeriodAttribute>()?.Calls ?? 1;
+
+        /// <summary>What BenchmarkDotNet says of this case, so that it is set up as there: a set-up with a <c>Target</c> is for that method alone</summary>
+        public Descriptor Descriptor { get; } = BenchmarkConverter.TypeToBenchmarks(Type).BenchmarksCases.First(x => x.Descriptor.WorkloadMethod == Method).Descriptor;
     }
 
     public static async Task<int> RunAsync(string[] args)
@@ -42,7 +47,7 @@ internal static class Probe
         switch (args)
         {
             case ["list"]:
-                foreach (var one in Cases()) Console.WriteLine(one.Name);
+                foreach (var one in Cases()) Console.WriteLine($"{one.Name} {one.Descriptor.GlobalSetupMethod?.Name}".TrimEnd());
                 return 0;
 
             case ["find", .. { Length: > 0 } wanted]:
@@ -149,7 +154,7 @@ internal static class Probe
             else ((PropertyInfo)member).SetValue(instance, value);
         }
 
-        foreach (var setup in one.Type.GetMethods().Where(x => x.IsDefined(typeof(GlobalSetupAttribute)))) await InvokeAsync(setup, instance);
+        if (one.Descriptor.GlobalSetupMethod is { } setup) await InvokeAsync(setup, instance);
         if (one.Method.ReturnType == typeof(void)) return (instance, one.Method.CreateDelegate<Action>(instance));
         return (instance, (Action)typeof(Probe).GetMethod(nameof(Drop), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(one.Method.ReturnType).Invoke(null, [one.Method.CreateDelegate(typeof(Func<>).MakeGenericType(one.Method.ReturnType), instance)])!);
@@ -157,9 +162,9 @@ internal static class Probe
 
     private static Action Drop<T>(Func<T> call) => () => GC.KeepAlive(call());
 
-    private static async Task EndAsync(object instance)
+    private static async Task EndAsync(Case one, object instance)
     {
-        foreach (var cleanup in instance.GetType().GetMethods().Where(x => x.IsDefined(typeof(GlobalCleanupAttribute)))) await InvokeAsync(cleanup, instance);
+        if (one.Descriptor.GlobalCleanupMethod is { } cleanup) await InvokeAsync(cleanup, instance);
         (instance as IDisposable)?.Dispose();
     }
 
@@ -179,7 +184,7 @@ internal static class Probe
     private static async Task<string> PlanAsync(Case one)
     {
         var (instance, call) = await PrepareAsync(one);
-        for (var until = Stopwatch.StartNew(); until.ElapsedMilliseconds < 300;) call();
+        await WarmAsync(one, call, one.Period);
 
         var (batch, took) = (one.Period, 0d);
         for (;;)
@@ -191,19 +196,33 @@ internal static class Probe
             batch *= 2;
         }
 
-        await EndAsync(instance);
+        await EndAsync(one, instance);
         return string.Create(CultureInfo.InvariantCulture, $"{one.Name};{batch};{(int)Math.Clamp(CaseNanoseconds / took, 20, 200)}");
+    }
+
+    /// <summary>
+    /// Calls until the compiler has put the final code in place: it does so in the background, after a pause in new code, and the first case of a
+    /// type pays for all of them. A fixed number of passes measured the first of two like cases in code that was not final yet, at many times its cost.
+    /// A pass without a compiled method may be the one that starts the count of the calls, so two of them end it
+    /// </summary>
+    private static async Task WarmAsync(Case one, Action call, int calls)
+    {
+        const int most = 60;
+        for (var (pass, quiet) = (0, 0); pass < 3 || quiet < 2; pass++)
+        {
+            if (pass == most) throw new InvalidOperationException($"{one.Name} still compiles after {most} passes, so what it costs is not known");
+            var before = JitInfo.GetCompiledMethodCount();
+            for (var i = 0; i < Math.Max(calls, 100); i++) call(); // over the 30 calls that make a method hot
+            await Task.Delay(250);
+            quiet = JitInfo.GetCompiledMethodCount() == before ? quiet + 1 : 0;
+        }
     }
 
     /// <summary>The median batch, for one call</summary>
     private static async Task<string> MeasureAsync(Case one, int batch, int batches)
     {
         var (instance, call) = await PrepareAsync(one);
-        for (var pass = 0; pass < 3; pass++)
-        {
-            for (var i = 0; i < batch * Math.Max(10, batches / 6); i++) call();
-            await Task.Delay(250); // the compiler puts the final code in place
-        }
+        await WarmAsync(one, call, batch * Math.Max(10, batches / 6));
 
         // from here to the end of the count, no await: one thread, the one whose clock and counter are read
         OpenCounter();
@@ -218,7 +237,7 @@ internal static class Probe
         }
 
         CloseCounter();
-        await EndAsync(instance);
+        await EndAsync(one, instance);
         Array.Sort(cpu);
         Array.Sort(instructions);
         return string.Create(CultureInfo.InvariantCulture, $"{one.Name};{cpu[batches / 2]:F2};{instructions[batches / 2]:F2}");

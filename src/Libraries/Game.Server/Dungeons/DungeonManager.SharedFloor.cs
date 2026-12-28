@@ -1,4 +1,6 @@
+using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.World;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
@@ -36,6 +38,14 @@ internal sealed partial class DungeonManager
         {
             var at = _stones[i];
             var rules = at.File.SharedFloor!;
+            if (rules.At is not null)
+            {
+                // the object of an open floor: it only stands
+                if (at.Stone is not { Map: not null, Dead: false } && world is World.World open && open.GetMapByName(at.File.Map) is Map floor)
+                    at.Stone = floor.SpawnMonster(rules.Npc, rules.X, rules.Y);
+                continue;
+            }
+
             if (at.Stone is { Dead: true } fallen)
             {
                 at.Stone = null;
@@ -137,6 +147,80 @@ internal sealed partial class DungeonManager
         if ((!whole && TooManyRuns(breaker)) || Go(whole ? going[0] : breaker, dungeon, going, now)) return false;
 
         foreach (var member in group) member.SendText(Texts.Dungeons.StoneSooner, dungeon.SharedFloor!.RetrySeconds);
+        return true;
+    }
+
+    /// <summary>M8: the guard takes one player to the open floor, asking of him what he would ask at the door</summary>
+    private bool TakeToFloor(PlayerEntity player, DungeonFile dungeon, DungeonPoint at)
+    {
+        var real = (World.World)world;
+        if (player.WhyNotEnter(dungeon.Map) is { } closed)
+        {
+            player.SendText(closed.Text, closed.Argument);
+            return false;
+        }
+
+        if (real.GetMapByName(dungeon.GuardMap) is not Map map || player.SpawnedOn != map || map.IsCopy || real.GetMapByName(dungeon.Map) is not Map floor)
+        {
+            player.SendText(Texts.Dungeons.WrongPlace);
+            return false;
+        }
+
+        if (!Ready(real, player, player, map, dungeon)) return false;
+        var (x, y) = Corner(floor, at.X, at.Y);
+        player.EnterFloor(x, y);
+        return true;
+    }
+
+    /// <summary>M8: who logged out on an open floor comes back to it while he still has its level and its quest; the wait is not asked</summary>
+    public bool MayStay(PlayerEntity player, string mapName) => _byId.Values.Any(d => d.SharedFloor?.At is not null &&
+        string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase) && HasLevel(player, d.Entry) && HasQuest(player, d.Entry));
+
+    /// <summary>
+    /// M8: an item given to an NPC. True when the NPC is the object of an open floor and the item is its own: the party of who dragged it goes up,
+    /// by the rules of the stone, its living members wherever on the floor, and one item goes from him when the copy is made
+    /// </summary>
+    public bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(item);
+        if (player is not PlayerEntity by || _stones.Find(s => ReferenceEquals(s.Stone, npc)) is not { File: { SharedFloor: { At: not null } rules } dungeon }
+            || item.ItemId != rules.Item) return false;
+
+        var real = (World.World)world;
+        if (real.GetMapByName(dungeon.Map) is not Map floor || by.SpawnedOn != floor) return true;
+        var owner = by.Party?.Id ?? -(long)by.Player.Id;
+        if (_running.Exists(r => r.File == dungeon && !r.Copy.Closing && r.Copy.Owner == owner))
+        {
+            by.SendText(Texts.Dungeons.GroupInside);
+            return true;
+        }
+
+        if (TooManyRuns(by)) return true;
+        if (!by.MayEnter(dungeon.Map))
+        {
+            by.SendText(Texts.Travel.MapClosed);
+            return true;
+        }
+
+        // the dragger pays and goes, or nobody does: his own checks come first, and he reads his own reason
+        if (!Ready(real, by, by, floor, dungeon, fromStone: true, anywhere: true)) return true;
+        // that very stack: not worn, and free in the bag
+        if (!by.MaySpend(item))
+        {
+            by.SendText(Texts.Dungeons.ItemNotFree);
+            return true;
+        }
+
+        var going = new List<PlayerEntity> { by };
+        foreach (var member in GroupOf(by).Skip(1))
+        {
+            if (!member.MayEnter(dungeon.Map) || !Ready(real, member, by, floor, dungeon, fromStone: true, anywhere: true)) continue;
+            if (going.Count < dungeon.Entry.MaxPlayers) going.Add(member);
+        }
+
+        if (going.Count < dungeon.Entry.MinPlayers) by.SendText(Texts.Dungeons.Members, dungeon.Entry.MinPlayers, dungeon.Entry.MaxPlayers);
+        else Go(by, dungeon, going, clock.Now, item);
         return true;
     }
 

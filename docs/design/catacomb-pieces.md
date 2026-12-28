@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1, M3 and M4 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1 to M8 and the clock's lines of section 3 are built**; the realm's file and the load measurement are not. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -62,7 +62,9 @@ A field of the dungeon. A monster of a left vnum that a player kills gets up in 
 A gate is a monster that neither moves nor strikes (its own table says so). `closes` is a line on the ground: **while that monster lives, the server refuses a step that crosses it**, as it
 refuses a step into blocked ground. The ground of the map is open there, so the server holds the gate itself and does not trust the client.
 
-- Players only. Every way of moving asks: walking, a dash of a skill, a position sync, a door of M6.
+- A gate is a piece of line, not of the map: the walls of the map must close both of its ends, or it is walked round.
+- Players only. Every way of moving asks: walking, a dash of a skill, a position sync, a door of M6. Who is put back at a gate is not counted as abusing the movement (our choice).
+- A gate is one monster on its line; it does not get up again (no resurrection number, not in `rises`).
 - `killed` also takes a list: the phase ends when every monster of those vnums that the phase put is dead. So a file names the seals that wake the tortoise, and the other gates are only in the way.
 - The start refuses `closes` on a line with `backAfterSeconds`, or of a monster that moves.
 - Nearly there: blocked ground of the map (fixed, cannot open).
@@ -100,9 +102,9 @@ write for all. **Who has none leaves** by the exit, with a line; who has it goes
 "entry": { "waitMinutes": 30 }
 ```
 
-1 to 1440; not with `everyHours`. Saved with the character, as `everyHours` is. It counts **from the moment he leaves the copy, by any road**: the end, the clock, the exit, a restart in town, staff,
+1 to 1440; not with `everyHours`, and so not with `everyHoursFor` either: each who goes up waits. Saved with the character, as `everyHours` is. It counts **from the moment he leaves the copy, by any road**: the end, the clock, the exit, a restart in town, staff,
 a lost connection once his place ends (our choice; the pages give 30 minutes and do not agree on the start). It is also written when he goes up, so a stopped server cannot give the entry back: then it
-counts from there. Coming back to the copy asks nothing.
+counts from there. A character who is not in the game when his place ends has it written when he is next in it (if the server stops before that, it counts from going up). Coming back to the copy asks nothing.
 
 - Nearly there: `everyHours` (hours, from going up).
 - **Test:** leave by each road, ask at the guard 1 minute before and after with a test clock; stop the server inside; a relog inside the absent time comes back.
@@ -116,6 +118,7 @@ counts from there. Coming back to the copy asks nothing.
 
 A field of a phase. A living member who steps on a door (3 m, our choice) is moved, alone, to its other end in the same copy, with no loading. **All doors of a phase have the same number of ends,
 the layouts; one layout is drawn when the phase begins**, for the whole run, and logged when it ends. A door with one end in every layout is a fixed door.
+A phase has at most 40 doors (our choice).
 
 - After arriving, no door takes him until he has stepped off every door.
 - The dead and monsters are not moved. Nothing tells a client where a door leads.
@@ -136,6 +139,9 @@ the layouts; one layout is drawn when the phase begins**, for the whole run, and
 `waves` also on a phase that ends by `killed: vnum`. With `around`, they begin when that monster is first hurt, appear next to where it stands, and stop when it dies. The first `experienceFor` helpers
 give the waves' share of experience; later ones give none, so a boss is no endless farm (our choice). Without the word nothing is limited. No items, as waves.
 
+- `around` is the monster the phase ends by; the helpers' own `x` and `y` are not read; the start refuses `drops` with it. The first helpers come at the first blow, the next every `everySeconds`.
+- `maxAlive` counts every monster of the copy that lives, the boss too, as for other waves.
+
 - That a boss keeps a few helpers by him and calls new ones is our choice; the pages show Azrael and Charon with their company.
 - Nearly there: `thresholds` (a group once at each step, no refill).
 - **Test:** kill helpers and count: never more than 3; the tenth gives nothing; the boss dies and no more come.
@@ -148,12 +154,16 @@ give the waves' share of experience; later ones give none, so a boss is no endle
 
 `sharedFloor` today (P12) is the guard's own map with a stone. With `at`, **the floor is the dungeon's `map`, open to everybody, and the guard of another map takes one player there**, asking level, quest
 and wait of him alone. In place of the stone stands `npc`; **a member drags `item` onto it** and the party goes up into a copy of its own, by the rules of P12 (`goes: "party"`) with the dragger as the breaker,
-with one difference: **the living party members may be anywhere on the floor** (the English page: all members are taken). Nobody outside the party goes, and no member is asked a question of his own, as at the tower: the choice of who drags is theirs. One item goes, from the dragger, only when the copy is made.
+with one difference: **the living party members may be anywhere on the floor** (the English page: all members are taken). Nobody outside the party goes, and no member is asked a question of his own, as at the tower: the choice of who drags is theirs. One item goes, from the dragger, only when the copy is made. The dragger passes his own checks, the wait among them, or nobody goes up: he reads why, nothing is taken and no wait begins. The item is the one dragged, free in the bag (not worn, not held, not in a trade). The members go up without being asked, but not one who is dead, trading, in a shop or hit by a player lately.
+
+- **Roads to the open floor:** its guard, and logging in where one logged out. Portals, teleporters, return scrolls, party calls and any other move from outside onto the map are refused, as for a map that is only copied. Who logs in there without the level or the quest any more is put at the exit.
+- Fighting on the open floor follows the map's own rules, as on every open map.
 
 - The item is an ordinary one that the floor's monsters drop (their drop table).
+- `entry.map` is the guard's map, not the floor. `takes`, `everyHours` and `shutSeconds` stay refused.
 - Without a group of `entry.minPlayers`, or with a run of the group already open: told why, the item stays.
 - `entry.needsQuest` and `waitMinutes` load with this form (today they are refused beside `sharedFloor`).
-- **Test:** the guard takes a bot to the floor and refuses one without the quest; a party of two spread over the floor goes up with one item gone; a stranger stays; a second drag while the run is open.
+- **Test:** the guard takes a bot to the floor and refuses one without the quest; a portal or a teleport onto the floor is refused; a login there keeps who meets the entry and puts the other at the exit; a worn item is not taken; a party of two spread over the floor goes up with one item gone; a stranger stays; a second drag while the run is open.
 
 ## 3. Small behaviour, no word
 

@@ -25,6 +25,10 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 The player's charge and the guild's credit are written together (`WriteBehindQueue.DonateGuildExperienceAsync`). The method stays in the interface, but a plugin that replaces or wraps it is no longer called for a player's donation.
 
+## Items given to the objects of a dungeon
+
+`IDungeonGuards` (namespace `Pallasite.Game.Dungeons`, in `Game.Server`) has a new member, `bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)`: the give of an item to an object of a dungeon. Whoever implements the interface must add it (return false when the NPC is not one of its objects).
+
 ## The guild experience table no longer gives the number of members
 
 `IGuildExperienceManager.GetMaxPlayers` is gone: the limit follows from the guild level (`GuildConstants.MaxMembers`, or `GuildData.MaxMemberCount`). A plugin that implements the interface removes the method. A plugin that replaces the server's table implements `ILoadable` too: the table is now loaded at start (before, it never was, and no guild could go up a level). The second column of `data/exp_guild.csv` is not read; the log warns once when it differs from the rule. The `Guilds.MaxMemberCount` column is still written, for an older build, and never read.

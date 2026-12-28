@@ -12,9 +12,11 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
     IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null,
-    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null, IReadOnlyList<PhaseLifeBack>? LifeBack = null)
+    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null, IReadOnlyList<PhaseLifeBack>? LifeBack = null, IReadOnlyList<PhaseDoor>? Doors = null)
 {
     public const int MaxTrueOnePlaces = 12;
+    public const int MaxDoors = 40;
+    public const int MaxDoorLayouts = 8;
 
     /// <summary>What is put when the phase begins: the spawns, or one monster at each place of the true one among false ones</summary>
     public IReadOnlyList<PhaseSpawn> AtStart() =>
@@ -36,6 +38,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (At.X < 0 || At.Y < 0) return "at is not negative";
         if (Say?.Why() is { } sayWhy) return $"say: {sayWhy}";
         if (RestSeconds is < 0 or > DungeonFile.MaxRestSeconds) return $"restSeconds is 0 to {DungeonFile.MaxRestSeconds}";
+        if (Doors is { } doors && (doors.Count > MaxDoors || doors.Any(o => o is null || o.X < 0 || o.Y < 0 || o.To is not { Count: >= 1 and <= MaxDoorLayouts }
+                || o.To.Count != doors[0].To.Count || o.To.Any(e => e is null || e.X < 0 || e.Y < 0))))
+            return $"doors is at most {MaxDoors}, each a place with 1 to {MaxDoorLayouts} places in to: the same number for all, not negative";
         if (GoOn is not null) return WhyRest(GoOn);
         if (Smiths is not null) return "smiths stand on a rest phase (goOn) only";
         if (Until is null) return "until is missing";
@@ -45,7 +50,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
                 return $"a spawn needs a monster, a group or oneOf (one of them), a count of 1 to {most} and a place that is not negative";
             if (s.BackAfterSeconds is < 1 or > 3600) return "a spawn's backAfterSeconds is 1 to 3600";
             if (s.LifePerMemberPercent is < 0 or > 500) return "a spawn's lifePerMemberPercent is 0 to 500";
-            if (s.OneOf is { } drawn && (drawn.Count is < 2 or > 8 || drawn.Contains(0u) || drawn.Distinct().Count() != drawn.Count || drawn.Contains(Until.Vnum)))
+            if (s.Closes is { } gate && (gate is not [{ X: >= 0, Y: >= 0 } a, { X: >= 0, Y: >= 0 } b] || a == b || s.Group != 0 || s.OneOf is not null || s.Count != 1 || s.BackAfterSeconds is not null))
+                return "closes is two different places that are not negative, on a line of one monster with no backAfterSeconds";
+            if (s.OneOf is { } drawn && (drawn.Count is < 2 or > 8 || drawn.Contains(0u) || drawn.Distinct().Count() != drawn.Count || drawn.Any(Until.Names)))
                 return "a spawn's oneOf is 2 to 8 different monsters, none of them the one the phase ends by";
         }
 
@@ -53,6 +60,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             return $"more than {most} monsters in one step";
         if ((Waves?.Spawn ?? []).Any(s => s.OneOf is not null)) return "oneOf is for the lines of spawn";
         if ((Waves?.Spawn ?? []).Any(s => s.BackAfterSeconds is not null)) return "backAfterSeconds is for the lines of spawn: waves come by their own clock";
+        if ((Waves?.Spawn ?? []).Any(s => s.Closes is not null)) return "closes is for the lines of spawn";
         if (LimitSeconds is < 30 or > 3600) return "limitSeconds is 30 to 3600";
         if (TrueOne is { } hidden)
         {
@@ -74,13 +82,21 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (Waves is { } w && (w.Spawn is not { Count: > 0 } || w.EverySeconds is < 5 or > 600 || w.MaxAlive < 1 || w.MaxAlive > most))
             return $"waves need a spawn, everySeconds 5 to 600 and maxAlive 1 to {most}";
         var kind = Until.Kind;
-        if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum}, {\"killed\":\"true\"}, {\"kills\":[min,max]} or {\"used\":{\"item\":n}}";
-        if (Waves is not null && kind is not (PhaseEnd.EndKind.Kills or PhaseEnd.EndKind.Used)) return "a phase with waves ends by kills or used: nothing else could ever come";
+        if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum}, {\"killed\":[vnum,...]}, {\"killed\":\"true\"}, {\"kills\":[min,max]} or {\"used\":{\"item\":n}}";
+        // with a boss, he is put at the start: else the phase would be over before the first wave
+        if (Waves is not null && kind is not (PhaseEnd.EndKind.Kills or PhaseEnd.EndKind.Used) &&
+            !(kind == PhaseEnd.EndKind.Vnum && (Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0)))
+            return "a phase with waves ends by kills, used, or a monster that spawn puts: nothing else could ever come";
+        if (Waves is { ExperienceFor: < 1 or > 10_000 }) return "waves.experienceFor is 1 to 10000";
+        if (Waves is { Around: not 0 } helpers && (kind != PhaseEnd.EndKind.Vnum || helpers.Around != Until.Vnum || helpers.Drops || helpers.Spawn?.Any(s => s?.Monster == helpers.Around) == true))
+            return "waves.around is the monster the phase ends by ({\"killed\":vnum}), not one of the waves, and such waves drop nothing";
         if (kind == PhaseEnd.EndKind.All && Spawn is not { Count: > 0 }) return "killed all needs a spawn";
         if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0))
             return "killed names a monster that the phase does not put";
+        if (kind == PhaseEnd.EndKind.Vnums && Until.Listed().Any(v => !(Spawn ?? []).Any(s => s.Monster == v || s.Group != 0)))
+            return "killed names a monster that the phase does not put";
         var back = (Spawn ?? []).Where(s => s.BackAfterSeconds is not null).ToList();
-        if (back.Count > 0 && (kind == PhaseEnd.EndKind.All || (kind == PhaseEnd.EndKind.Vnum && back.Any(s => s.Monster == Until.Vnum))))
+        if (back.Count > 0 && (kind == PhaseEnd.EndKind.All || back.Any(s => Until.Names(s.Monster))))
             return "a phase cannot end by the death of monsters that come back: end it by kills, or by a monster of a line with no backAfterSeconds";
         // what comes back gives its experience and drops in full: without a clock the phase would never have to end
         if (back.Count > 0 && LimitSeconds is null) return "a phase with backAfterSeconds needs limitSeconds";
@@ -214,6 +230,9 @@ internal sealed record PhaseSmith(uint Npc, string? Takes);
 /// <summary>An NPC of the copy that takes keys (a seal), at (x, y)</summary>
 internal sealed record PhaseObject(uint Npc, int X, int Y);
 
+/// <summary>A one-way door at X and Y (docs/design/catacomb-pieces.md, M6): <c>To</c> has its other end in each layout</summary>
+internal sealed record PhaseDoor(int X, int Y, IReadOnlyList<DungeonPoint> To);
+
 /// <summary>A key: an item that falls from the monsters of <c>from</c>, after a number of their kills drawn between the two of <c>everyKills</c></summary>
 /// <param name="False">Lost when it is dragged onto an object</param>
 /// <param name="OpensInto">Used with a right click it turns into this item at the one drawn between the two of <c>everyOpened</c>; the others are empty</param>
@@ -233,8 +252,10 @@ internal sealed record PhaseTrueOne(uint Monster, IReadOnlyList<DungeonPoint>? P
 
 /// <summary>A monster (<c>monster</c>) or a group of group.txt (<c>group</c>: its leader and members), <c>count</c> times, near (x, y)</summary>
 /// <param name="BackAfterSeconds">The line comes back this long after the last monster it put has fallen (lines of <c>spawn</c> only). Null: it is put once</param>
+/// <param name="Closes">Two places: the line a player does not cross while this monster, which does not move, lives. Null: no gate</param>
 /// <param name="LifePerMemberPercent">The life of what it puts grows with the party: this many percent of the monster's life for each member after the first (the cave of three uses 60), by who is in at the start of the floor. 0: not at all</param>
-internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0, int LifePerMemberPercent = 0, int? BackAfterSeconds = null, IReadOnlyList<uint>? OneOf = null)
+internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0, int LifePerMemberPercent = 0, int? BackAfterSeconds = null, IReadOnlyList<uint>? OneOf = null,
+    IReadOnlyList<DungeonPoint>? Closes = null)
 {
     /// <summary>The monsters a line without a group may put: <c>monster</c>, or those <c>oneOf</c> is drawn from</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -242,7 +263,10 @@ internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uin
 }
 
 /// <summary>More monsters every <c>everySeconds</c>; <c>drops</c> true lets them leave what they carry (not by default: a wave that never ends is a farm)</summary>
-internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false, int ExperiencePercent = PhaseWaves.DefaultExperiencePercent)
+/// <param name="Around">The boss the phase ends by: the waves begin when he is first hurt, come next to him (their own x and y are not read) and end with him. 0: by the clock, at their places</param>
+/// <param name="ExperienceFor">Only so many monsters of the waves give their share of experience; those after give none. Null: no limit</param>
+internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false, int ExperiencePercent = PhaseWaves.DefaultExperiencePercent,
+    uint Around = 0, int? ExperienceFor = null)
 {
     /// <summary>What a monster of a wave or of a call gives, in percent of its experience, by default: a wave that never ends is not the way to level</summary>
     public const int DefaultExperiencePercent = 25;
@@ -250,7 +274,7 @@ internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySec
 
 internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null, PhaseUsed? Used = null)
 {
-    public enum EndKind { Bad, All, Vnum, Kills, True, Used }
+    public enum EndKind { Bad, All, Vnum, Kills, True, Used, Vnums }
 
     public EndKind Kind =>
         Used is not null ? (Killed is null && Kills is null && Used.Item != 0 ? EndKind.Used : EndKind.Bad)
@@ -258,7 +282,25 @@ internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null,
         : Kills is null && Killed is { ValueKind: JsonValueKind.String } k && k.ValueEquals("all") ? EndKind.All
         : Kills is null && Killed is { ValueKind: JsonValueKind.String } word && word.ValueEquals("true") ? EndKind.True
         : Kills is null && Killed is { ValueKind: JsonValueKind.Number } n && n.TryGetUInt32(out var v) && v > 0 ? EndKind.Vnum
+        : Kills is null && Killed is { ValueKind: JsonValueKind.Array } list && AreVnums(list) ? EndKind.Vnums
         : EndKind.Bad;
+
+    // loops, not Linq: the kind is asked every tick
+    private static bool AreVnums(JsonElement list)
+    {
+        foreach (var e in list.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Number || !e.TryGetUInt32(out var vnum) || vnum == 0) return false;
+        }
+
+        return list.GetArrayLength() > 0;
+    }
+
+    /// <summary>The vnums of a list in <c>killed</c></summary>
+    public IEnumerable<uint> Listed() => Kind == EndKind.Vnums ? Killed!.Value.EnumerateArray().Select(e => e.GetUInt32()) : [];
+
+    /// <summary>The phase ends by the death of monsters of this vnum, alone or in a list</summary>
+    public bool Names(uint vnum) => vnum != 0 && (Vnum == vnum || Listed().Contains(vnum));
 
     public uint Vnum => Killed is { ValueKind: JsonValueKind.Number } n && n.TryGetUInt32(out var v) ? v : 0;
 }

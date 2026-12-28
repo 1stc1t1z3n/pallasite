@@ -346,6 +346,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
     internal IReadOnlyList<uint> Copies { get; init; } = [];
 
+    /// <summary>A copy (name it in <see cref="Copies"/>) that does not move</summary>
+    internal const uint GateMonster = 21_113;
+
     /// <summary>More rows of the experience table (one number and a line break each), for a test that needs levels beyond the fifth</summary>
     internal string ExtraExperience { get; init; } = "";
 
@@ -616,6 +619,7 @@ public sealed class TestServer : IAsyncLifetime
                 property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
             proto.Id = id;
             if (npcs.Contains(id)) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
+            if (id == GateMonster) proto.AiFlag |= Pallasite.API.Game.Types.Monsters.EAiFlags.NO_MOVE;
             if (id == 8002) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.STONE; // the Combat Metin
             return proto;
         }

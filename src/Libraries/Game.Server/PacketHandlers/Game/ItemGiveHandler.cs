@@ -17,9 +17,12 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
     private readonly GameEventManager _events;
     private readonly Fishing.FishingService? _fishing;
     private readonly Mining.MiningService? _mining;
+    private readonly Dungeons.IDungeonGuards? _dungeons;
 
-    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events, Fishing.FishingService? fishing = null, Mining.MiningService? mining = null)
+    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events, Fishing.FishingService? fishing = null, Mining.MiningService? mining = null,
+        Dungeons.IDungeonGuards? dungeons = null)
     {
+        _dungeons = dungeons;
         _mining = mining;
         _fishing = fishing;
         _logger = logger;
@@ -69,6 +72,9 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
                 ctx.Packet.Position, ctx.Packet.Count);
             return Task.CompletedTask;
         }
+
+        // the object of an open floor of a dungeon (docs/design/catacomb-pieces.md, M8)
+        if (_dungeons?.Takes(entity, player, item) == true) return Task.CompletedTask;
 
         // The smith of a rest floor comes before what his vnum is in town: there a try is not counted
         if (player is PlayerEntity { Map: World.Map { Rules: Dungeons.DungeonRun inside } } pupil && inside.SmithAt(entity) is { } here)
