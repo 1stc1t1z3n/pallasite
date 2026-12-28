@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pallasite.API;
 using Pallasite.Game;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
@@ -101,6 +102,52 @@ public sealed class DungeonGuardQuestTests
 
         await ComeBackAndLeaveAsync(server, a, "guarda1", "Guarda1", ct);
     }
+
+    /// <summary>The choice stays on the screen: the answer is taken for what is true when it comes</summary>
+    [Theory]
+    [InlineData(true)] // somebody else took him in meanwhile: "enter" must not put him out
+    [InlineData(false)] // he walked away
+    public async Task AnAnswerThatComesLate_IsAskedAgainAsync(bool hasAPlace)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = ServerWithTheQuest();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY, Keeper);
+        var (a, _) = await server.EnterGameAsync("guarda3", "Guarda3", ct);
+        await using var _a = a;
+        var player = (PlayerEntity)server.Player("Guarda3");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await server.OnTheTickAsync(() => player.QuestOf("proof").State.SetName("hunt"));
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Dois.", StringComparison.Ordinal), Timeout, ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Entrar na masmorra", StringComparison.Ordinal), Timeout, ct);
+
+        var world = (Pallasite.Game.World.World)server.World;
+        await server.OnTheTickAsync(() =>
+        {
+            if (!hasAPlace) player.PlaceAt(player.PositionX + 5000, player.PositionY);
+            else player.CopyPlace = world.Enter(player.Player.Id, world.MakeCopy(TestServer.MapName, 1)!, (TestServer.StartX, TestServer.StartY), (TestServer.StartX, TestServer.StartY));
+        });
+        await a.SendAsync(new QuestAnswer { Answer = 1 }, ct);
+
+        if (!hasAPlace) await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.GuardFar.Format(Language.Pt), Timeout, ct);
+        await a.SyncAsync(ct);
+        await server.OnTheTickAsync(() =>
+        {
+            (world.PlaceOf(player.Player.Id) is not null).Should().Be(hasAPlace);
+            player.CurrentQuest.Should().BeNull("the menu is closed");
+            player.WarpTo.Should().BeNull();
+        });
+    }
+
+    private static TestServer ServerWithTheQuest() => new()
+    {
+        Dungeons = new Dictionary<string, string> { ["test_cave.json"] = Dungeon },
+        QuestTexts = new Dictionary<string, string> { ["shipped/proof.quest"] = Quest },
+        Npcs = [Elder, Keeper],
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds, o.Portals.FightSeconds) = (0, 0, 0),
+    };
 
     [Theory]
     [InlineData("quiet")] // a step under way that does not ask for him

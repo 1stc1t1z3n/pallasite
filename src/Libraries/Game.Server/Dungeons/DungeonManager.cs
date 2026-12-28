@@ -536,12 +536,15 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
         // A quest step under way that asks for him has the click of who is at the door. Never of who is inside a copy or has a place in one:
         // for him the guard is the way out or back
-        if (resting is null && events is not null && entity.CopyPlace is null && ((World.World)world).PlaceOf(entity.Player.Id) is null &&
+        bool Outside() => entity.CopyPlace is null && ((World.World)world).PlaceOf(entity.Player.Id) is null;
+        if (resting is null && events is not null && Outside() &&
             GameEventManager.AStepAsks(npc.EntityClass, entity))
         {
             GameEventManager.RunWithoutWaiting(events.OnNpcClickAsync(npc.EntityClass, entity, npc.Vid, (Texts.Dungeons.EnterChoice, () => RunOnTheTickAsync(() =>
             {
-                if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange) entity.SendText(Texts.Dungeons.GuardFar); // he read the choice for a while
+                // he read the choice for a while: with a place by now, "enter" would be the way out
+                if (!Outside()) return Task.CompletedTask;
+                if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange) entity.SendText(Texts.Dungeons.GuardFar);
                 else Talk(entity, dungeon!);
                 return Task.CompletedTask;
             }))), logger);
