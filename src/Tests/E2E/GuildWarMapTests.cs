@@ -104,12 +104,19 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
 
         // the same two may declare again at once, and this time there is a copy
         Options.WarMapMaxCopies = 16;
+        // the other tests of the class share the server, and their wars may still hold copies: only this war's are counted
+        var others = new List<Map>();
+        await Server.OnTheTickAsync(() => others = [.. World.Copies.Where(c => c.ForGuildWar)]);
         await ana.ChatAsync("/war ArenaB 1", ct);
         await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
         await cris.ChatAsync("/war ArenaA", ct);
         await SaysAsync(ana, Texts.War.Accepted.Format(Language.Pt, "ArenaA", "ArenaB", 3), ct);
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("O campo de guerra está pronto", StringComparison.Ordinal), Timeout, ct);
-        await Server.OnTheTickAsync(() => World.Copies.Count(c => c.ForGuildWar && !c.Closing).Should().Be(1));
+        await Server.OnTheTickAsync(() =>
+        {
+            var war = Server.Services.GetRequiredService<GuildWarManager>().Wars.Single(w => w.NameA == "ArenaA");
+            World.Copies.Where(c => c.ForGuildWar && !others.Contains(c)).Should().ContainSingle().Which.Should().BeSameAs(war.Copy);
+        });
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
         await SaysAsync(cris, Texts.War.StartedMap.Format(Language.Pt, "ArenaA"), ct);
 
