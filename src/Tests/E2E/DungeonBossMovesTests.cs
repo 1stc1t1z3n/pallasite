@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.Game.Dungeons;
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
@@ -12,7 +14,64 @@ namespace E2E;
 /// <summary>A boss with moves (docs/design/dungeon-pieces.md, P17), on a made-up dungeon with made-up numbers</summary>
 public sealed class DungeonBossMovesTests
 {
-    private const uint Boss = 21_101;
+    private const uint Boss = 21_101, Stone = 21_103, Other = 21_104;
+
+    private static readonly string Held = $$"""
+        {
+          "id": "test_held", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600, "wonSeconds": 2,
+          "phases": [
+            { "at": { "x": 800, "y": 800 }, "until": { "killed": {{Boss}} }, "limitSeconds": 600,
+              "spawn": [ { "monster": {{Boss}}, "x": 812, "y": 812 }, { "oneOf": [{{Stone}}, {{Other}}], "x": 825, "y": 825, "count": 2 } ],
+              "lifeBack": [ { "monster": {{Boss}}, "percent": 100, "every": 3 } ],
+              "bossAids": [ { "monster": {{Stone}}, "strengthOf": 6 }, { "monster": {{Other}}, "strengthOf": 6 } ] }
+          ]
+        }
+        """;
+
+    /// <summary>Two stones drawn from two kinds, one aid for each: the hurt boss gets his life back, and takes more for each stone broken</summary>
+    [Fact]
+    public async Task DrawnStonesHoldTheBossAndHisLifeComesBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["test_held.json"] = Held },
+            Copies = [Boss, Stone, Other],
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("pedras1", "Pedras1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Pedras1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("pedras1", a, "Pedras1", ct);
+        var player = (PlayerEntity)server.Player("Pedras1");
+        var (_, run) = await server.RunOfAsync(player);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Phase: 0, Alive: 3 }), "the boss and two stones", ct);
+
+        var (boss, whole, first, second) = await server.ReadAsync(() =>
+        {
+            var monster = run.AliveMonsters.Single(m => m.Proto.Id == Boss);
+            var full = monster.Health;
+            monster.Damage(player, EDamageType.NORMAL, 10);
+            var two = full - monster.Health; // 10 x 6 / 3
+            run.AliveMonsters.First(m => m.Proto.Id != Boss).Damage(player, EDamageType.NORMAL, 1_000_000);
+            var before = monster.Health;
+            monster.Damage(player, EDamageType.NORMAL, 10); // 10 x 6 / 2
+            return (monster, full, two, before - monster.Health);
+        });
+
+        (first, second).Should().Be((20L, 30L));
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => boss.Health == whole), "his life back", ct);
+        await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1_000_000));
+        var dungeons = server.Services.GetRequiredService<DungeonManager>();
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => dungeons.RunningCount == 0), "won, and gone by the wonSeconds of the file and not by the 60 of the server",
+            TimeSpan.FromSeconds(25), ct);
+    }
 
     private static readonly string File = $$"""
         {
