@@ -20,6 +20,9 @@ Pages (Gameforge wikis): German [Gilde](https://de-wiki.metin2.gameforge.com/ind
 
 Shield, annihilation, time attack, rounds, other score limits and bets: not built.
 
+The map wars stand behind an option that starts **off**: while it is off, a declaration of type 1 or 2 is refused with a sentence. It turns on by
+default in WM-3, the step that lets a war end by itself with members inside, and never before.
+
 ## 2. Declaring
 
 - Only the owner of a guild declares, and the other owner accepts by declaring back. The type of the first declaration counts.
@@ -105,7 +108,8 @@ field war.
 
 ## 9. Restart and processes
 
-- A server that stops cancels the war: nothing is counted.
+- A server that stops cancels the war: nothing is counted. A map war found in the database when the server starts is cancelled, so a crash cancels
+  it too.
 - The copy lives on the process that serves the map. A member on another process gets the question and is moved there by the warp that exists;
   if that is not simple, the way in is first for members on the same process and a later step lifts it.
 - Load to measure: 2 x 100 fighters and 100 watchers.
@@ -125,30 +129,31 @@ field war.
 
 ### Where the decisions meet what exists
 
-| Exists | Decided | What changes |
-|---|---|---|
-| A declaration runs out (`DeclarationMinutes`) and a pair waits after a war (`DeclareCooldownMinutes`) | no wait | open: whether these two stay for the field war only, or go for every kind |
-| The ladder moves only with `LadderMinKills` different victims | the prize as above | open: whether that rule holds for map wars |
-| The declaring owner is not asked at the accept | both owners online | the accept asks it |
-| One start wait (`WarStartSeconds`, 60) | 180 s, then 60 s | map wars have their own two waits |
-| Every war kill in the world scores | only kills on the copy | the score asks where the kill was |
-| A war that was running is loaded again at start | a stop cancels it | only for map wars, and only by the process that serves the map |
-| A place keeps one who logs out, to come back into the copy | he logs in where he was before | the place ends at his logout |
-| `World.Enter` takes a rider off and ends guild effects; copies refuse guild skills | potions, mounts and polymorph stay | the war copy keeps the horse; open: guild skills on the map |
-| A copy refuses leaving or breaking up a party | parties stay | open: whether a party may be left on a war map |
-| Kingdom languages scramble a line between kingdoms | watchers read watchers | open: whether a watcher of another kingdom reads in clear |
+| Exists | Decided | What changes | Step |
+|---|---|---|---|
+| A declaration runs out (`DeclarationMinutes`) | it still does, for every kind, so no booking hangs for ever | nothing | WM-1 |
+| A pair waits after a war (`DeclareCooldownMinutes`) | no wait for map wars; the field war keeps it | a map war neither waits nor makes one wait | WM-1 |
+| The declaring owner is not asked at the accept | both owners online | the accept asks it | WM-1 |
+| One start wait (`WarStartSeconds`, 60) | 180 s, then 60 s | map wars have the wait for the copy before it | WM-1 |
+| A war that was running is loaded again at start | a map war found in the database at the server's start is cancelled, so a crash cancels it too | only map wars, and only by the process that serves the map | WM-1 |
+| The ladder moves only with `LadderMinKills` different victims | not for map wars; the gain halved within 12 h is their rule | the end of a map war does not ask it | WM-3 |
+| Every war kill in the world scores | only kills on the copy | the score asks where the kill was | WM-3 |
+| A place keeps one who logs out, to come back into the copy | he logs in where he was before | the place ends at his logout | WM-2 |
+| `World.Enter` takes a rider off and ends guild effects; copies refuse guild skills | mounts stay; guild skills work as in any war of the guild | the war copy keeps the horse, refuses no guild skill and ends no guild effect at entry | WM-4 |
+| A copy refuses leaving or breaking up a party | on a war map a party is left or broken up as outside | the war copy refuses neither | WM-4 |
+| Kingdom languages scramble a line between kingdoms | between watchers as everywhere else | nothing, no special case | WM-6 |
 
 ## 11. Steps, one PR each
 
 | Step | Size | Holds | E2E |
 |---|---|---|---|
-| WM-1 | M | War types 1 and 2 in the declaration, the accept and the rows; the copy made after 180 s, the start 60 s later; cancel with no map and at a server's stop | two guilds declare and accept; a copy exists at its time; with no map the war is cancelled and both are told |
-| WM-2 | M | The question, the way in and out, places, logout, everybody out at the end | a member says yes and enters; another guild's player cannot; at the end both are back; who logs out logs in outside |
-| WM-3 | M | Hits, score, limits, a side with nobody, the prize | two bots fight to the limit; an empty side ends the war |
+| WM-1 | M | The option (off); war type 1 in the declaration (2 waits for WM-7), the accept and the rows; the copy made after 180 s, the start 60 s later; cancel with no map and at a server's stop | two guilds declare and accept; a copy exists at its time; with no map the war is cancelled and both are told |
+| WM-2 | M | The question, the way in and out, places, logout, everybody out at the end. Its acceptance says how members on another process get in | a member says yes and enters; another guild's player cannot; at the end both are back; who logs out logs in outside |
+| WM-3 | M | Hits, score, limits, a side with nobody, the prize; the option turns on by default | two bots fight to the limit; an empty side ends the war |
 | WM-4 | M | Death and revival, what is refused | a fallen member stands up at once or at his side's place, with no loss |
-| WM-5 | S | The numbers of members | both sides read the two lines at entry, leaving and logout |
-| WM-6 | M | Watching | a watcher sees the fight, is not seen, cannot act, reads no fighter's whisper, leaves |
-| WM-7 | M | The flag war | a flag is taken, carried home and counted |
+| WM-5 | S | The numbers of members; a byte case for each command line in `TPacketGCChat` | both sides read the two lines at entry, leaving and logout |
+| WM-6 | M | Watching, built on the watching the staff already have | a watcher sees the fight, is not seen, cannot act, reads no fighter's whisper, leaves |
+| WM-7 | M | The flag war: type 2; the movement check reads the carrier's held speed; a byte test for the effect fields | a flag is taken, carried home and counted |
 | WM-8 | S | Load measurement | 2 x 100 fighters and 100 watchers, figures on this page |
 
 All of it off while the realm's data has no map 110 or 111.
