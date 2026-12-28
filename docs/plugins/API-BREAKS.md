@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## No question about the mark of a general
+
+`IGuildManager.IsLeaderAsync` is gone: the mark of a general gives no right by itself. A plugin that asked it asks who owns the guild (`GuildData.OwnerId`) or what the member's rank may do (`HasPermissionAsync`).
+
 ## Disbanding names who asks
 
 `IGuildManager.TryDisbandGuildAsync(guildId, ownerId, token)`: it takes the character who disbands and returns false, changing nothing, when he does not own the guild (as it does at war). A plugin that calls it passes the owner; one that implements the interface checks it in the same transaction as the removal.

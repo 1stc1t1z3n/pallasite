@@ -81,7 +81,13 @@ Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `gui
 A donation is not announced to the other game servers: members there see the new experience and level when they next enter the
 game or when another change of the guild is announced; the member limit is read from the database, so it is right everywhere at once.
 
-**Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
+**Who may do what.** The mark of a general gives no right by itself: what a member may do comes from the rank. The owner is the leader of
+the first rank. Both public pages ([en](https://en-wiki.metin2.gameforge.com/index.php/Guilds),
+[de](https://de-wiki.metin2.gameforge.com/index.php/Gilde)) say that only the leader edits the ranks and that the first rank is fixed, and that
+inviting and expelling go by the right of the rank; the German one that the author or the leader deletes a news entry. Our choice, where they say
+nothing: only the owner makes and unmakes a general, and only the owner changes the rank of another member (to 2 to 15).
+
+**Expel and rank.** Nobody expels a member of the own rank or above; only the owner expels any rank,
 and only the owner expels a leader. The text is `guild.expel.above`.
 
 **A removal and a war.** A removal (leave, expel, disband) first takes the guild's row in the database, as the accept of a war does
@@ -101,11 +107,11 @@ does not make the read add the war twice (wars are kept by id).
 | Invite 0x50/0, answer 0x50/11 | handled (refused while at war) |
 | Expel a member 0x50/1 | done now |
 | Leave (`/guild_leave`) | done now (was a command with no war check, no message to other processes) |
-| Rename a rank 0x50/2, rank permissions 0x50/3 | handled |
+| Rename a rank 0x50/2, rank permissions 0x50/3 | handled: the owner only, ranks 2 to 15 |
 | Experience invested 0x50/4 | handled |
-| News add, delete, refresh 0x50/5, 6, 7 | handled |
-| Make a member a leader 0x50/10 | handled |
-| Change the rank of a member 0x50/8 | done now: the owner and the leaders; a leader who is not the owner cannot touch a member of their own rank or above, nor give a rank above their own; nobody changes the owner; the guild gets GC 75 sub 11 (member, rank), the member is refreshed, the other processes are told |
+| News add, delete, refresh 0x50/5, 6, 7 | handled: a news entry is deleted by its author or the owner |
+| Make a member a leader 0x50/10 | handled: the owner only |
+| Change the rank of a member 0x50/8 | done now: the owner only, to 2 to 15; nobody changes the owner; the guild gets GC 75 sub 11 (member, rank), the member is refreshed, the other processes are told |
 | Guild skills 0x50/9 (the cast), the refill of the spirit 0x50/12 (the packet carries points of spirit, not yang), and the chat command `gskillup` | handled, see "Guild skills, points and spirit" below |
 | Money to and from the guild 0x50/13, 14 | missing, medium: a guild account with the same audit as a trade |
 | Symbol 0x70 | missing, large: storing and serving an image, and the client downloads it separately |

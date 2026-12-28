@@ -241,12 +241,8 @@ public static partial class Texts
             "[Guild] You cannot expel a member of your own rank or above.");
 
         public static readonly Text GradeNoRight = new("guild.grade.no-right",
-            "[Guild] Só o dono e os líderes da Guild mudam o cargo dos membros.",
-            "[Guild] Only the owner and the leaders of the guild change the rank of members.");
-
-        public static readonly Text GradeAbove = new("guild.grade.above",
-            "[Guild] Não podes mudar o cargo de quem tem o teu cargo ou acima, nem dar um cargo acima do teu.",
-            "[Guild] You cannot change the rank of someone at your rank or above, nor give a rank above your own.");
+            "[Guild] Só o dono da Guild muda o cargo dos membros.",
+            "[Guild] Only the owner of the guild changes the rank of members.");
 
         public static readonly Text GradeOwner = new("guild.grade.owner",
             "[Guild] O cargo do dono da Guild não muda.",

@@ -230,13 +230,6 @@ public class GuildManager : IGuildManager
             .ExecuteDeleteAsync(token) == 1;
     }
 
-    public Task<bool> IsLeaderAsync(uint playerId, CancellationToken token = default)
-    {
-        return _db.GuildMembers
-            .Where(x => x.PlayerId == playerId && x.IsLeader)
-            .AnyAsync(token);
-    }
-
     public async Task<ImmutableArray<GuildRankData>> GetRanksAsync(uint guildId, CancellationToken token)
     {
         return

@@ -241,6 +241,9 @@ public class GuildTests(TestDatabases databases)
         (await gm.AddExperienceAsync(1, 1, 100, ct)).Should().Be(0);
     }
 
+    private static async Task<bool> MarkedAsync(IGuildManager guilds, uint playerId) =>
+        (await guilds.GetGuildForPlayerAsync(playerId, TestContext.Current.CancellationToken))!.Members.Single(x => x.Id == playerId).IsLeader;
+
     [Fact]
     public async Task SetLeader_OtherGuild_DoesNotChangeMemberAsync()
     {
@@ -248,10 +251,10 @@ public class GuildTests(TestDatabases databases)
         var guild = (await gm.GetGuildForPlayerAsync(1, TestContext.Current.CancellationToken))!;
 
         (await gm.SetLeaderAsync(guild.Id + 1, 1, false, TestContext.Current.CancellationToken)).Should().BeFalse();
-        (await gm.IsLeaderAsync(1, TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await MarkedAsync(gm, 1)).Should().BeTrue();
 
         (await gm.SetLeaderAsync(guild.Id, 1, false, TestContext.Current.CancellationToken)).Should().BeTrue();
-        (await gm.IsLeaderAsync(1, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await MarkedAsync(gm, 1)).Should().BeFalse();
     }
 
     [Fact]
@@ -607,7 +610,7 @@ public class GuildTests(TestDatabases databases)
         var founded = (await gm.GetGuildForPlayerAsync(2, ct))!;
         founded.Id.Should().Be(second.Id);
         founded.Members.Should().ContainSingle().Which.Id.Should().Be(2u);
-        (await gm.IsLeaderAsync(2, ct)).Should().BeTrue();
+        (await MarkedAsync(gm, 2)).Should().BeTrue();
         (await gm.CompleteFoundingAsync(second.Id, 2, ct)).Should().BeFalse("he is in a guild already");
         (await gm.CompleteFoundingAsync(999_999, 1, ct)).Should().BeFalse("the guild is gone");
 

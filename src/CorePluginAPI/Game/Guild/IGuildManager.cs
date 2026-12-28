@@ -38,8 +38,6 @@ public interface IGuildManager
     Task<ImmutableArray<GuildNewsData>> GetGuildNewsAsync(uint guildId, CancellationToken token = default);
     /// <param name="authorId">only delete the news if this player wrote it; <c>null</c> deletes any news of the guild</param>
     Task<bool> DeleteNewsAsync(uint guildId, uint newsId, uint? authorId, CancellationToken token = default);
-    /// <summary>Whether the member has the mark of a leader (a general). Not whether he owns the guild: that is <see cref="GuildData.OwnerId"/></summary>
-    Task<bool> IsLeaderAsync(uint playerId, CancellationToken token = default);
     Task<ImmutableArray<GuildRankData>> GetRanksAsync(uint guildId, CancellationToken token = default);
     Task RenameRankAsync(uint guildId, byte position, string packetName, CancellationToken token = default);
     /// <summary>Removes the guild, starts the withdraw penalty of every member and the disband penalty of the owner</summary>

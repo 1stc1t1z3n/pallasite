@@ -27,7 +27,7 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
 
         if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
 
-        if (!await _guildManager.IsLeaderAsync(ctx.Connection.Player!.Player.Id, token))
+        if (!await ctx.Connection.Player!.OwnsGuildAsync(_guildManager, token))
         {
             ctx.Connection.Player.SendText(Texts.Guild.NoRankPermission);
             return;
@@ -36,6 +36,10 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
         {
             ctx.Connection.Player.SendText(Texts.Guild.LeaderRankLocked);
             return;
+        }
+        else if (ctx.Packet.Position is < GuildConstants.LEADER_RANK_POSITION or > GuildConstants.RANKS_LENGTH)
+        {
+            return; // no such rank: nothing to tell the others
         }
 
         var guildId = ctx.Connection.Player!.Player.GuildId.Value;
