@@ -149,6 +149,9 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         await _world.InitAsync();
 
+        // a plot sold by another process while this one was starting: read again now that the agents stand
+        if (Scope.ServiceProvider.GetService<Lands.LandService>() is { } lands) await lands.RefreshAsync();
+
         // the periods of the configuration begin and end by themselves from here on; a drop of an unknown item stops the start
         Scope.ServiceProvider.GetService<Periods.EventPeriods>()?.Start(_world,
             Scope.ServiceProvider.GetRequiredService<Pallasite.API.Features.IGameTimers>(), Scope.ServiceProvider.GetRequiredService<IItemManager>());

@@ -7,6 +7,16 @@ namespace Pallasite.Game.Persistence.Entities.Guilds;
 
 public class Guild
 {
+    /// <summary>
+    /// Locks the guild's row until the transaction ends (an update that changes nothing). Every flow that must not run beside another of
+    /// the same guild takes this one lock. 0 rows: the guild is gone
+    /// </summary>
+    public static Task<int> LockAsync(GameDbContext db, uint guildId, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+    }
+
     public uint Id { get; set; }
 
     [StringLength(12)] public required string Name { get; set; }
@@ -43,6 +53,7 @@ public class Guild
 
     public ICollection<GuildMember> Members { get; set; } = null!;
     public ICollection<GuildRank> Ranks { get; set; } = null!;
+    public GuildLand? Land { get; set; }
     public ICollection<GuildNews> News { get; set; } = null!;
     public Player Leader { get; set; } = null!;
 

@@ -225,6 +225,8 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Marriages.MarriageService>();
+        services.AddSingleton<Lands.LandService>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Lands.LandService>());
         services.AddSingleton<KingdomWar.KingdomWarService>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<KingdomWar.KingdomWarService>());
         services.AddSingleton<Quiz.QuizService>();

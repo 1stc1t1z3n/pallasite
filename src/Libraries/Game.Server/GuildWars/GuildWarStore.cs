@@ -120,7 +120,7 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         foreach (var guild in new[] { war.GuildAId, war.GuildBId }.Order())
         {
-            await db.Guilds.Where(x => x.Id == guild).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+            await Guild.LockAsync(db, guild, token);
         }
 
         if (await db.GuildWars.AnyAsync(x => x.Id != id && (x.Status == GuildWarStatus.Waiting || x.Status == GuildWarStatus.OnWar) &&

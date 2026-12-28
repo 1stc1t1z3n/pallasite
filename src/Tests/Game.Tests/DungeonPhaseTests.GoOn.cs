@@ -211,13 +211,15 @@ public sealed partial class DungeonPhaseTests
         const string Npc = """ "goOn": { "npc": 42, "x": 1, "y": 1 } """;
         foreach (var bad in new[]
                  {
-                     $$"""{ {{At}} "restSeconds": 60, "spawn": [ {{Spawn(1)}} ], {{Npc}} }, {{Floor()}} """,
+                     $$"""{ {{At}} "restSeconds": 60, "spawn": [ { "monster": 42, "x": 1, "y": 1, "backAfterSeconds": 5 } ], {{Npc}} }, {{Floor()}} """,
+                     $$"""{ {{At}} "restSeconds": 60, "goOn": { "npc": 42, "x": 1, "y": 1, "noClock": true } }, {{Floor()}} """,
                      $$"""{ {{At}} "restSeconds": 60, "until": { "kills": [1, 1] }, {{Npc}} }, {{Floor()}} """,
                      $$"""{ {{At}} "restSeconds": 60, "limitSeconds": 60, {{Npc}} }, {{Floor()}} """,
                      $$"""{ {{At}} {{Npc}} }, {{Floor()}} """,
                      $$"""{{Floor()}}, { {{At}} "restSeconds": 60, {{Npc}} } """,
                      $$"""{ {{At}} "restSeconds": 60, "goOn": { "npc": 0, "x": 1, "y": 1 } }, {{Floor()}} """,
                      $$"""{ {{At}} "restSeconds": 60 }, {{Floor()}} """,
+                     $$"""{ {{At}} "goOn": { "npc": 42, "x": 1, "y": 1, "minLevel": 250, "noClock": true } }, {{Floor()}} """,
                  })
         {
             var act = () => DungeonFile.Parse("cave.json", File($$""" "timeLimitSeconds": 600, "phases": [ {{bad}} ] """));

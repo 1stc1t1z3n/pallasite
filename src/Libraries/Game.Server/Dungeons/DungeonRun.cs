@@ -171,6 +171,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         if (dead.Called && !_summoned.Contains(dead) && File.PhaseList[Phase].Waves?.ExperienceFor is not null) next.HelpPercent = 0;
         if (_rises.ContainsKey(dead.Proto.Id)) _rising = dead;
         Track(next);
+        if (_wave.Contains(dead)) _wave.Add(next); // a helper that got up again is still one
         // next takes the place of dead in all the phase waits for: the first of the phase, the true one, a spawn line that comes back
         if (_first.Contains(dead)) _first.Add(next);
         if (_true is { } real && real.Monster == dead)
@@ -420,7 +421,8 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
                 if (phase.Waves is { } waves && (waves.Around == 0 || (_helped is not null && _alive.Contains(_helped))) &&
                     ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
-                    if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
+                    // with the field full the wave waits; a boss's helpers count only each other, inside the limit of the copy
+                    if (waves.Around == 0 ? _alive.Count + _waveSize <= waves.MaxAlive : _wave.Count + _waveSize <= waves.MaxAlive && MayCall(_waveSize))
                     {
                         _lastWave = ctx.Timestamp;
                         Put(_helped is null ? waves.Spawn! : NextTo(_helped, waves.Spawn!), first: false);
@@ -575,6 +577,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         _places.Clear();
         _gates.Clear();
         (_helped, _waveBorn) = (null, 0);
+        _wave.Clear();
         _true = null;
         _going.Clear();
         _falseFell = false;
@@ -593,6 +596,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         if (phase.GoOn is { } rest)
         {
             _lines = [];
+            Put(phase.AtStart(), first: true);
             BeginRest(rest, phase);
             return;
         }
@@ -661,6 +665,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     private MonsterEntity? _helped; // the boss of waves.around, once he is hurt
     private int _waveBorn; // the monsters the waves of this phase have put: experienceFor counts them
+    private readonly HashSet<MonsterEntity> _wave = []; // those of them that live
 
     private List<PhaseSpawn> NextTo(MonsterEntity boss, IReadOnlyList<PhaseSpawn> list)
     {
@@ -699,6 +704,11 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     /// <param name="ofSpawn">A line of spawn (or a place of the true one), at the start or coming back: ordinary monsters. Else a wave</param>
     private void PutLine(PhaseSpawn s, int n, bool first, bool ofSpawn)
     {
+#pragma warning disable CA5394 // a game draw, not a secret
+        if (s.Places is { } spots && spots[dice.Next(spots.Count)] is var spot) s = s with { X = spot.X, Y = spot.Y };
+#pragma warning restore CA5394
+        // the lines of spawn beside a true one are no stones: not watched as the first of the phase, not drawn from
+        var stones = Phase >= 0 ? File.PhaseList[Phase].TrueOne?.Places?.Count : null;
         for (var i = 0; i < s.Count; i++)
         {
             // no free ground: one less
@@ -711,10 +721,10 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
                 if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));
                 Track(monster);
                 PutGate(monster, s);
-                if (first)
+                if (first && (stones is null || n < stones))
                 {
                     _first.Add(monster);
-                    if (Phase >= 0 && File.PhaseList[Phase].TrueOne is not null) _places.Add((monster, n));
+                    if (stones is not null) _places.Add((monster, n));
                 }
 
                 if (!ofSpawn && Phase >= 0)
@@ -722,6 +732,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
                     var waves = File.PhaseList[Phase].Waves;
                     (monster.NoLoot, monster.HelpPercent) = (waves is { Drops: false }, waves?.ExperienceFor is { } most && ++_waveBorn > most ? 0 : _helpPercent);
                     monster.Called = true; // a wave comes by the clock, with drops or not: a quest does not count it
+                    _wave.Add(monster);
                 }
                 else if (ofSpawn && s.BackAfterSeconds is not null)
                 {
@@ -754,6 +765,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
 
     private void Untrack(MonsterEntity monster)
     {
+        _wave.Remove(monster);
         if (monster.Moves is not null) _bosses.Remove(monster);
         if (!_byVnum.TryGetValue(monster.Proto.Id, out var n)) return;
         if (n <= 1) _byVnum.Remove(monster.Proto.Id);

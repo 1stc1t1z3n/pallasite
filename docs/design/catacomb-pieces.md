@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1 to M8 and the clock's lines of section 3 are built**; the realm's file and the load measurement are not. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1 to M12 and the clock's lines of section 3 are built**; the realm's file and the load measurement are not. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -140,7 +140,7 @@ A phase has at most 40 doors (our choice).
 give the waves' share of experience; later ones give none, so a boss is no endless farm (our choice). Without the word nothing is limited. No items, as waves.
 
 - `around` is the monster the phase ends by; the helpers' own `x` and `y` are not read; the start refuses `drops` with it. The first helpers come at the first blow, the next every `everySeconds`.
-- `maxAlive` counts every monster of the copy that lives, the boss too, as for other waves.
+- With `around`, `maxAlive` counts only the living monsters of these waves (one that got up again too), so the helpers come into a full room; the limit of monsters of the copy still holds. Other waves count every monster of the copy that lives.
 
 - That a boss keeps a few helpers by him and calls new ones is our choice; the pages show Azrael and Charon with their company.
 - Nearly there: `thresholds` (a group once at each step, no refill).
@@ -164,6 +164,28 @@ with one difference: **the living party members may be anywhere on the floor** (
 - Without a group of `entry.minPlayers`, or with a run of the group already open: told why, the item stays.
 - `entry.needsQuest` and `waitMinutes` load with this form (today they are refused beside `sharedFloor`).
 - **Test:** the guard takes a bot to the floor and refuses one without the quest; a portal or a teleport onto the floor is refused; a login there keeps who meets the entry and puts the other at the exit; a worn item is not taken; a party of two spread over the floor goes up with one item gone; a stranger stays; a second drag while the run is open.
+
+### M9. A rest with monsters, and with no clock
+
+```jsonc
+"goOn": { "npc": 501, "x": 10, "y": 10, "noClock": true }, "spawn": [ { "monster": 401, "x": 20, "y": 20 } ]
+```
+
+A phase with `goOn` may have lines of `spawn`: ordinary monsters, put once (no `backAfterSeconds`), no end of the phase; those left when the party goes on are removed. With `noClock` the rest has no `restSeconds` and the party goes on only by the NPC: the time of the copy is the only limit (our choice). A rest is not closed for idleness, so keep `timeLimitSeconds` modest. When everybody with a place is in the copy and below `goOn.minLevel`, the copy closes, as at the end of a rest with a clock; a `minLevel` above `entry.maxLevel` stops the start.
+
+### M10. Monsters round the true one
+
+`trueOne` may have lines of `spawn` beside it: ordinary monsters, put once, not of its monster nor a group that holds it; they are no end of the phase and go with it. `waves` stay refused.
+
+### M11. A drawn place
+
+```jsonc
+{ "monster": 401, "places": [ { "x": 10, "y": 10 }, { "x": 90, "y": 10 } ] }
+```
+
+A line of `spawn` with `places` (2 to 12) stands at one of them, drawn by the server when the phase begins, for each copy. Its `x` and `y` are not read. Not with `closes` nor `backAfterSeconds`. The start checks every place; a character entering the floor does not look toward such a line.
+
+- **Test (M9 to M12):** a room with no clock waits past the longest rest and goes on by the NPC; the true one ends the phase with another monster standing; a drawn line stands on one of its places; helpers come into a room fuller than `maxAlive` and stop at it.
 
 ## 3. Small behaviour, no word
 
@@ -193,5 +215,4 @@ Every piece is tested headless on the test map with invented numbers and fixed s
 
 PRs of one order can go side by side.
 
-**Open until measured: how many monsters a floor holds.** A copy holds 60 dungeon monsters by default and 300 at most, and a floor filled as the classic one may pass that. The default is to be the
-classic floor: if it needs more, the preference is a limit that the file may raise, after a load measurement, over a thinner floor. Until then nothing changes.
+**Monsters on a floor.** A copy holds 60 dungeon monsters by default and 1500 at most: a floor filled as the classic one raises its own `monstersAtOnce`. Measured: one copy, eight players, 1,300 monsters, p99 of the tick about 1 ms.

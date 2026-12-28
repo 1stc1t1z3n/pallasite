@@ -30,6 +30,16 @@ public partial class ItemDropPersistenceTests
     private sealed class CommitHook : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
     {
         public Func<Task>? After;
+        public Func<Task>? Before;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> TransactionCommittingAsync(
+            System.Data.Common.DbTransaction transaction, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            var before = Interlocked.Exchange(ref Before, null);
+            if (before is not null) await before();
+            return result;
+        }
 
         public override async Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction,
             Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData eventData,

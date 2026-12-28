@@ -43,6 +43,23 @@ public sealed partial class WriteBehindQueue
     }
 
     /// <summary>
+    /// The guild rows the batch changes (a donation, a refill of the spirit, a claim of land), locked before any player's row, in the order of a removal of a member:
+    /// guild, then player. For the whole batch at once, since its units share one transaction: none of them takes a guild's row behind another's player.
+    /// In id order, the same in every core. They are also the first statements of the transaction: what is read of a guild afterwards is what the
+    /// last writer of it left (on MySQL the first plain read fixes what the later ones see).
+    /// </summary>
+    private async Task LockGuildsAsync(GameDbContext db, IReadOnlyList<Op> ops, CancellationToken token)
+    {
+        if (!_changes.HasExpectations) return;
+        _expects.Clear();
+        foreach (var op in ops) CollectExpects(op, _expects);
+        foreach (var id in _expects.Select(x => x.Donation?.GuildId ?? x.Fill?.GuildId ?? x.Land?.GuildId).OfType<uint>().Distinct().Order())
+        {
+            await db.Guilds.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+        }
+    }
+
+    /// <summary>
     /// Refuses, whole and without touching anybody's session, the units whose rows are not as they were read (see
     /// <see cref="ExpectStorage"/>). The rows are checked with an update that changes nothing, so they stay locked
     /// until the commit and no other core changes them between this check and the write. A row that an accepted unit of
@@ -95,6 +112,9 @@ public sealed partial class WriteBehindQueue
 
             if (e.Fill is { } fill && !await SpiritFillHoldsAsync(db, fill, token)) return false;
             if (e.Pair is { } pair && !await PairHoldsAsync(db, pair, token)) return false;
+            if (e.Land is { } land && !await Entities.Guilds.GuildLand.ClaimAsync(db, land.PlotId, land.GuildId, e.PlayerId, land.Now, token)) return false;
+            // the donation is the update, as the fill: its unit has no other expectation
+            if (e.Donation is { } donation && !await GuildExperience.DonateAsync(db, e.PlayerId, donation, token)) return false;
 
             foreach (var row in e.InStorage)
             {
