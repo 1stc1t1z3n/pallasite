@@ -2,7 +2,7 @@
 
 A guild buys a plot and puts buildings on it: its own smiths, an alchemist, the altar of power and decorations. Design only. **Defaults are the original's rules of about 2008 to 2013**; what is ours or newer is off, in the last section.
 
-Marks: `[n]` is a public page of section 5; **our choice**; **no public source** is a rule checked but not found on a public page.
+Marks: `[n]` is a public page of section 5; **our choice**; **no public source** is a rule for which we have no public page.
 
 ## 1. The rules a player sees
 
