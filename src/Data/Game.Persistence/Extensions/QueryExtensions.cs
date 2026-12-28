@@ -94,7 +94,7 @@ public static class QueryExtensions
             Draws = x.Draws,
             Losses = x.Losses,
             OwnerId = x.OwnerId,
-            MaxMemberCount = x.MaxMemberCount,
+            MaxMemberCount = GuildConstants.MaxMembers(x.Level), // the rule, not the column
             Members = x.Members.Select(member => new GuildMemberData
             {
                 Id = member.Player.Id,

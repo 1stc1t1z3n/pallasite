@@ -52,6 +52,13 @@ joining). Online members are told and their windows are refreshed.
   own description of both packets).
 - The text limits of the dialogue buttons and lines (30 characters per button, no automatic line breaks).
 
+## Members
+
+A guild takes 32 members at level 1 and 2 more for each level: 50 at level 10, 70 at level 20 (the table of the English wiki's
+page Guilds, which agrees up to level 18). The number follows from the level and is kept in one place,
+`GuildConstants.MaxMembers`: the guild window, the invitation and the accepting of it all use it, and whatever adds to it later
+is added there. A guild with more members than its limit keeps them and takes nobody.
+
 ## Leaving and expelling (S2-07)
 
 Both go through one piece of code (`GuildMembership`), so they follow the same rules:
