@@ -71,8 +71,9 @@ same two guilds ended a war in the last 12 h (kept in the database). A draw chan
 
 ## 6. Watchers
 
-- From the Battle Bailiff (his places in the first and second towns: the Battle Bailiff page; the NPC is the realm's data), from a list of the arena
-  and flag wars that have started. No level, price or limit in the classic rule; an option caps the watchers of one copy, 100 by default.
+- From the Battle Bailiff: 11001 (Shinsoo), 11003 (Chunjo) and 11005 (Jinno), the same number in the first and the second town of a kingdom (numbers:
+  no public source). His places are the realm's data (public source: the Battle Bailiff page). He offers a list of the arena and flag wars that have
+  started. No level, price or limit in the classic rule; an option caps the watchers of one copy, 100 by default.
   Members of the two guilds may watch too.
 - A watcher walks and sees. Nobody sees him, and watchers do not see each other. No attack, skill, item, drop, trade, storage or friend request.
 - His ordinary lines and shouts are read only by watchers of the same war (our choice: he sees both sides). Whispers to the people inside are
@@ -92,7 +93,11 @@ field war.
 
 ## 8. The flag war
 
-- Each side has a flag and a base at its landing place. A living fighter within 5 m of the enemy's flag takes it by walking there (looked at
+- Each side has a flag and a base at its landing place, NPCs that stand still, one of each: flag 20035 for the guild with the lower number, 20036
+  for the other, base 20038 for both (no public source). While a flag is carried its NPC is gone from the map.
+- A carrier is shown to everybody by an effect in the two effect fields of `TPacketGCCharacterAdd` and `TPacketGCCharacterUpdate`: effect 36
+  (second field, value 8) for the flag 20035, effect 37 (second field, value 16) for the flag 20036. It says whose flag it is, not the carrier's
+  side. The carrier gets an affect of type 222 while he carries, which holds the speed; it is never saved and shows no clock (no public source). A living fighter within 5 m of the enemy's flag takes it by walking there (looked at
   every half second); his own only when it is away from its base. One flag each.
 - The carrier's speed is held at 50 (English page), whatever he rides or drinks. When he dies or leaves, the flag stays where he was.
 - Within 5 m of his own base with the enemy's flag: 1 point; his own flag need not be home. Both flags return after 10 s.
