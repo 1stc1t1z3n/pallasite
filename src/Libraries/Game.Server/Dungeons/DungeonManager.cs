@@ -325,12 +325,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         if (real is null || phase.Keys is not { Count: > 0 } keys) return;
-        IEnumerable<uint> Vnums(uint monster, uint group) =>
-            group == 0 ? [monster] : real.GetGroup(group) is { } g ? g.Members.Select(m => m.Id).Append(g.Leader) : [];
+        IEnumerable<uint> Vnums(PhaseSpawn s) => s.Group == 0 ? s.Kinds : Grouped(s.Group);
+        IEnumerable<uint> Grouped(uint group) => real.GetGroup(group) is { } g ? g.Members.Select(m => m.Id).Append(g.Leader) : [];
 
-        var put = (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []).SelectMany(s => Vnums(s.Monster, s.Group))
-            .Concat((phase.Thresholds ?? []).SelectMany(t => Vnums(t.Monster, t.Group))).ToHashSet();
-        var again = (phase.Spawn ?? []).Where(s => s.BackAfterSeconds is not null).Concat(phase.Waves?.Spawn ?? []).SelectMany(s => Vnums(s.Monster, s.Group)).ToHashSet();
+        var put = (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []).SelectMany(Vnums)
+            .Concat((phase.Thresholds ?? []).SelectMany(t => t.Group == 0 ? [t.Monster] : Grouped(t.Group))).ToHashSet();
+        var again = (phase.Spawn ?? []).Where(s => s.BackAfterSeconds is not null).Concat(phase.Waves?.Spawn ?? []).SelectMany(Vnums).ToHashSet();
         foreach (var key in keys)
         {
             if (key.From!.FirstOrDefault(m => !put.Contains(m)) is var missing and not 0) throw Fault($"has a key from the monster {missing}, which the phase never puts");
@@ -450,12 +450,12 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                     if (s.BackAfterSeconds is not null && s.Group != 0 && phase.Until.Vnum != 0 && (loaded as World.World)!.GetGroup(s.Group) is { } back &&
                         (back.Leader == phase.Until.Vnum || back.Members.Any(m => m.Id == phase.Until.Vnum)))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends by the monster {phase.Until.Vnum}, which the group {s.Group} brings back");
-                    if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
-                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
+                    if (s.Group == 0 && monsters is not null && s.Kinds.FirstOrDefault(k => monsters.GetMonster(k) is null) is var unknown and not 0)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {unknown}, which is not in mob_proto");
                     if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster outside the map {map.Name}");
                     // a point with no free ground would close the copy in the middle of a run: it stops the start instead (an NPC ignores the ground)
-                    var ignoresGround = s.Group == 0 && monsters?.GetMonster(s.Monster) is { Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO };
+                    var ignoresGround = s.Group == 0 && s.Kinds.All(k => monsters?.GetMonster(k) is { Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO });
                     // a monster that does not move is put on the point itself: a true one among false ones needs that very point free, or one place takes nothing
                     var stands = phase.TrueOne is not null && ((monsters?.GetMonster(s.Monster)?.AiFlag ?? default) & EAiFlags.NO_MOVE) != 0;
                     if (!ignoresGround && (!map.HasFreeGroundNear(s.X, s.Y) || (stands && map.IsAttr(new Coordinates((uint)Corner(map, s.X, s.Y).X, (uint)Corner(map, s.X, s.Y).Y), Walls | EMapAttributes.NON_PVP))))

@@ -59,7 +59,7 @@ internal sealed partial class DungeonRun
             if (aid.DefencePercent != 0) percent -= (long)aid.DefencePercent * Times(phase, aid);
         }
 
-        return (int)Math.Clamp(damage * Math.Clamp(percent, 10, 300) / 100, 1, int.MaxValue);
+        return ByStrength(phase, (int)Math.Clamp(damage * Math.Clamp(percent, 10, 300) / 100, 1, int.MaxValue));
     }
 
     /// <summary>What a blow of the boss of <paramref name="damage"/> does</summary>
@@ -74,7 +74,64 @@ internal sealed partial class DungeonRun
             if (aid.DamagePercent != 0) percent += (long)aid.DamagePercent * Times(phase, aid);
         }
 
-        return (int)Math.Min(int.MaxValue, damage * Math.Clamp(percent, 10, 500) / 100);
+        return ByStrength(phase, (int)Math.Min(int.MaxValue, damage * Math.Clamp(percent, 10, 500) / 100));
+    }
+
+    /// <summary>P19: <c>strengthOf / (standing + 1)</c> times as much, for what he takes and what he deals; those standing of every such aid count together</summary>
+    private int ByStrength(DungeonPhase phase, int damage)
+    {
+        int of = 0, standing = 0;
+        for (var i = 0; i < (phase.BossAids?.Count ?? 0); i++)
+        {
+            var aid = phase.BossAids![i];
+            if (aid.StrengthOf != 0) (of, standing) = (aid.StrengthOf, standing + Times(phase, aid));
+        }
+
+        return of == 0 ? damage : (int)Math.Clamp((long)damage * of / (standing + 1), 1, int.MaxValue);
+    }
+
+    private ServerTimestamp[] _lifeBackAt = []; // by the line of lifeBack of the phase
+
+    private void BeginLifeBack(DungeonPhase phase, ServerTimestamp now)
+    {
+        _lifeBackAt = phase.LifeBack is { Count: > 0 } lines ? new ServerTimestamp[lines.Count] : [];
+        Array.Fill(_lifeBackAt, now);
+    }
+
+    /// <summary>P18: each line by its own clock; the boss's line is changed by what stands and by the band of his life</summary>
+    internal void GiveLinesLifeBack(TickContext ctx)
+    {
+        if (Now != Stage.Fighting || _lifeBackAt.Length == 0) return;
+        var phase = File.PhaseList[Phase];
+        for (var i = 0; i < _lifeBackAt.Length; i++)
+        {
+            var since = ctx.ElapsedSince(_lifeBackAt[i]).TotalSeconds;
+            if (since < 1) continue; // never oftener: the walk below is not for every tick
+            var line = phase.LifeBack![i];
+            var ofBoss = line.Monster == phase.Until.Vnum;
+            long every = line.Every, percent = line.Percent;
+            for (var a = 0; ofBoss && a < (phase.BossAids?.Count ?? 0); a++)
+            {
+                var aid = phase.BossAids![a];
+                if (aid is { LifeBackSooner: 0, LifeBackPlus: 0 }) continue;
+                var times = Times(phase, aid);
+                (every, percent) = (every - (long)aid.LifeBackSooner * times, percent + (long)aid.LifeBackPlus * times);
+            }
+
+            if (since < every) continue;
+            _lifeBackAt[i] = ctx.Timestamp;
+            foreach (var monster in _alive)
+            {
+                if (monster.Proto.Id == line.Monster) Heal(monster, percent + (ofBoss ? monster.Moves?.Band(monster)?.LifeBackPlus ?? 0 : 0));
+            }
+        }
+    }
+
+    private static void Heal(MonsterEntity monster, long percent)
+    {
+        if (monster.Dead || monster.Health >= monster.MaxHealth) return;
+        monster.Health = Math.Min(monster.MaxHealth, monster.Health + monster.MaxHealth * Math.Min(100, percent) / 100);
+        foreach (var player in monster.TargetedBy) player.SendTarget();
     }
 
     private void GiveLifeBack(TickContext ctx)
@@ -91,9 +148,7 @@ internal sealed partial class DungeonRun
         if (percent <= 0) return;
         foreach (var boss in _alive)
         {
-            if (boss.AidedBy != this || boss.Dead || boss.Health >= boss.MaxHealth) continue;
-            boss.Health = Math.Min(boss.MaxHealth, boss.Health + boss.MaxHealth * Math.Min(100, percent) / 100);
-            foreach (var player in boss.TargetedBy) player.SendTarget();
+            if (boss.AidedBy == this) Heal(boss, percent);
         }
     }
 }

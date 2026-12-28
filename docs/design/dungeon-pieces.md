@@ -321,7 +321,7 @@ On a phase that ends by `{"killed": vnum}` (that vnum is the boss):
 - The start stops on an id that no quest has (or whose quest is off), and on a script with `repeats`, `daily` or `each time`: it comes again, so it does not stay finished.
 - Not with `sharedFloor`.
 
-## 2c. Bosses with moves (P17 built, the rest is design)
+## 2c. Bosses with moves (P17 to P20 built, the rest is design)
 
 All of it is general and off when not written. The numbers below are invented. Distances are in the metres of the file's coordinates, times in seconds.
 
@@ -342,7 +342,7 @@ On a phase that ends by `{"killed": vnum}`; that monster is the boss.
   ],
   "bands": [
     { "belowPercent": 60, "order": ["quake", "breath"], "pausePercent": 120, "damagePercent": 115, "takenPercent": 100,
-      "lifePlus": { "breath": 5 } }
+      "lifePlus": { "breath": 5 }, "lifeBackPlus": 3 }
   ]
 }
 ```
@@ -365,17 +365,16 @@ On a phase that ends by `{"killed": vnum}`; that monster is the boss.
 
 `"lifeBack": [ { "monster": vnum, "percent": 3, "every": 20 } ]` on a phase: each living one of that kind that has been hurt gets that share of its whole life back, for the boss and for what stands round him alike.
 - An aid of P15 changes the boss's line for each one standing: `"lifeBackSooner": 5` (seconds off, never under 1) and `"lifeBackPlus": 4` (points more). The band's `lifeBackPlus` adds to it. The `lifeBackPercent` of P15 stays as it is.
-- Size: about 60 lines.
+- One line for each monster, up to 8; `percent` 1 to 100, `every` 1 to 600. Each line has its own clock from the start of the phase. `lifeBackSooner`, `lifeBackPlus` and the band's need a line for the boss.
 
 ### P19. Strength by how many stand
 
-An aid of P15: `"strengthOf": 6`: the boss takes and deals `6 / (standing + 1)` times as much, 2 to 20. With all of six eggs standing it is below 1, with none it is 6.
-- Size: about 25 lines.
+An aid of P15: `"strengthOf": 6`: the boss takes and deals `6 / (standing + 1)` times as much, 2 to 20. With all of six eggs standing it is below 1, with none it is 6. It counts after the band and the other aids. Several aids with `strengthOf` (one for each kind, when the stones are drawn) count their standing together and give one number.
 
 ### P20. Stones drawn at each return
 
 A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one is drawn each time the line puts a monster, with equal chances. An aid names one kind and counts those standing, as today; not `fallen` for a drawn kind.
-- Size: about 60 lines, most of it the checks at the start that read `monster`.
+- 2 to 8 different monsters, none of them the boss; lines of `spawn` only, not of waves.
 
 ### P21. One group at a time
 
