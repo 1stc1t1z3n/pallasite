@@ -24,3 +24,9 @@ The server builds the list and the sheets once and keeps them. With several game
 30 seconds.
 
 A guild gets the lowest free mark number with its first mark and keeps it. The mark goes with the guild when it is disbanded.
+
+## Uploading
+
+The guild's owner uploads the mark from the client, once the guild is level 3
+(the game's German and English wiki pages on guilds). An empty picture takes the mark down. The client gets no answer: an upload that is not allowed does nothing.
+An account may upload 5 times a minute in each game process (our choice).

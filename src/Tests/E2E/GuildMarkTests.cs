@@ -115,6 +115,73 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task TheOwnerUploadsAMark_AndAnotherPlayerGetsItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (owner, _) = await Server.EnterGameAsync("markgiver", "MarkGiver", ct);
+        await using var __ = owner;
+        var (other, _) = await Server.EnterGameAsync("marktaker", "MarkTaker", ct);
+        await using var ___ = other;
+        var ownerId = Server.Player("MarkGiver").Player.Id;
+        var (guild, low) = (await SeedGuildAsync("Pintores", ownerId, level: 3, ct), await SeedGuildAsync("Novatos", ownerId, level: 2, ct));
+
+        using var giving = new TcpClient();
+        await OpenAsync(giving, owner.Characters.Unknown1, owner.Characters.Unknown2, ct);
+        await ReadAsync(giving.GetStream(), 2, ct);
+        using var taking = new TcpClient();
+        await OpenAsync(taking, other.Characters.Unknown1, other.Characters.Unknown2, ct);
+        await ReadAsync(taking.GetStream(), 2, ct);
+
+        var picture = new byte[768];
+        picture.AsSpan().Fill(0x33);
+        await SendAsync(taking.GetStream(), new MarkUpload { GuildId = guild, Picture = picture }, ct); // not the owner
+        (await NumbersAsync(taking.GetStream(), ct)).Should().NotContainKey((ushort)guild);
+
+        await SendAsync(giving.GetStream(), new MarkUpload { GuildId = low, Picture = picture }, ct); // guild level 2
+        await SendAsync(giving.GetStream(), new MarkUpload { GuildId = guild, Picture = picture }, ct);
+        var mine = await NumbersAsync(giving.GetStream(), ct); // answered after the uploads before it
+        mine.Should().ContainKey((ushort)guild).And.NotContainKey((ushort)low);
+        var number = mine[(ushort)guild];
+        (await NumbersAsync(taking.GetStream(), ct)).Should().Contain((ushort)guild, number);
+
+        var request = new MarkSheetRequest { Sheet = 0 };
+        Array.Fill(request.BlockCrcs, 0x8A258AECu);
+        await SendAsync(taking.GetStream(), request, ct);
+        var sheet = await ReadSizedAsync(taking.GetStream(), 0x64, ct);
+        BinaryPrimitives.ReadUInt32LittleEndian(sheet.AsSpan(1)).Should().BeGreaterThan(0);
+
+        // zeros take it down; the guild keeps its number
+        await SendAsync(giving.GetStream(), new MarkUpload { GuildId = guild }, ct);
+        (await NumbersAsync(giving.GetStream(), ct)).Should().NotContainKey((ushort)guild);
+        await SendAsync(giving.GetStream(), new MarkUpload { GuildId = guild, Picture = picture }, ct);
+        (await NumbersAsync(giving.GetStream(), ct)).Should().Contain((ushort)guild, number);
+
+        // five uploads a minute: four are spent, the fifth takes the mark down, the sixth is dropped
+        await SendAsync(giving.GetStream(), new MarkUpload { GuildId = guild }, ct);
+        await SendAsync(giving.GetStream(), new MarkUpload { GuildId = guild, Picture = picture }, ct);
+        (await NumbersAsync(giving.GetStream(), ct)).Should().NotContainKey((ushort)guild);
+    }
+
+    /// <summary>The list, as guild number to mark number</summary>
+    private static async Task<Dictionary<ushort, ushort>> NumbersAsync(NetworkStream stream, CancellationToken ct)
+    {
+        await SendAsync(stream, new MarkIndexRequest(), ct);
+        var index = await ReadSizedAsync(stream, 0x66, ct);
+        return Enumerable.Range(0, BinaryPrimitives.ReadUInt16LittleEndian(index)).ToDictionary(
+            i => BinaryPrimitives.ReadUInt16LittleEndian(index.AsSpan(2 + i * 4)), i => BinaryPrimitives.ReadUInt16LittleEndian(index.AsSpan(4 + i * 4)));
+    }
+
+    private async Task<uint> SeedGuildAsync(string name, uint owner, byte level, CancellationToken ct)
+    {
+        using var scope = Server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var guild = new Guild { Name = name, OwnerId = owner, Level = level };
+        db.Guilds.Add(guild);
+        await db.SaveChangesAsync(ct);
+        return guild.Id;
+    }
+
+    [Fact]
     public async Task APong_KeepsThePairWithTheSessionAsync()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -39,6 +39,19 @@ public class MarkPacketTests
     }
 
     [Fact]
+    public void Upload_IsTheGuildAndThePicture()
+    {
+        var upload = new MarkUpload { GuildId = 0x01020304 };
+        upload.Picture[0] = 5;
+        upload.Picture[767] = 6;
+        var bytes = Wire(upload);
+        bytes.Should().HaveCount(773);
+        bytes[..6].Should().Equal(0x66, 4, 3, 2, 1, 5);
+        bytes[^1].Should().Be(6);
+        MarkUpload.Deserialize(bytes.AsSpan(1)).Picture.Should().Equal(upload.Picture);
+    }
+
+    [Fact]
     public void Index_IsSizeCountAndPairs()
     {
         var index = new MarkIndex { Count = 1, Data = [9, 0, 2, 0] };

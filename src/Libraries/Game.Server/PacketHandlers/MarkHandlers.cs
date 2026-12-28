@@ -33,8 +33,14 @@ internal sealed class MarkLoginHandler(MarkService marks, ICacheManager cache, I
 
 // in the login phase, and on a mark connection only: any other has nothing to do with them
 [PacketPhase(EPhase.LOGIN)]
-internal sealed class MarkRequestHandler(MarkService marks) : IGamePacketHandler<MarkIndexRequest>, IGamePacketHandler<MarkSheetRequest>
+internal sealed class MarkRequestHandler(MarkService marks) : IGamePacketHandler<MarkIndexRequest>, IGamePacketHandler<MarkSheetRequest>,
+    IGamePacketHandler<MarkUpload>
 {
+    public async Task ExecuteAsync(GamePacketContext<MarkUpload> ctx, CancellationToken token = default)
+    {
+        if (await MayAskAsync(ctx.Connection) is { Mark: var (account, _) }) await marks.UploadAsync(account, ctx.Packet.GuildId, ctx.Packet.Picture);
+    }
+
     public async Task ExecuteAsync(GamePacketContext<MarkIndexRequest> ctx, CancellationToken token = default)
     {
         if (await MayAskAsync(ctx.Connection) is { } connection) connection.Send(await marks.IndexAsync());
