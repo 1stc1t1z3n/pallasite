@@ -186,7 +186,7 @@ Headers in decimal (hexadecimal in parentheses).
 | 125 (0x7D) | GC | `TPacketGCTargetCreate` (in the client `TPacketGCTargetCreateNew`) | header; target id (4 bytes); name (33 bytes); entity VID (4 bytes); type (1 byte: 1 place, 2 character). Sets the arrow and the marker on the minimap | yes (QM-07) |
 | 123 (0x7B) | GC | `TPacketGCTargetUpdate` | header; id; x; y (4 bytes each). a last byte is reserved, 0 for a quest's arrow; the packet is 14 bytes. | yes (QM-07) |
 | 124 (0x7C) | GC | `TPacketGCTargetDelete` | header; target id (4 bytes) | yes (QM-07) |
-| 115 (0x73) | GC | `TPacketGCNPCPosition` | header; size; number of entries; and per entry: type (1 byte), name (25 bytes), x, y. The NPCs on the big minimap; it is not only for quests, but it helps find them | **no** |
+| 115 (0x73) | GC | `TPacketGCNPCPosition` | header; size; number of entries; and per entry: type (1 byte), name (25 bytes), x, y. The NPCs on the big minimap; it is not only for quests, but it helps find them | yes (`NpcPositionList`) |
 | 30 (0x1E) | CG | `TPacketCGQuestInputString` | header; text (65 bytes) | no (not needed yet) |
 | 31 (0x1F) / 46 (0x2E) | CG / GC | `TPacketCGQuestConfirm` / `TPacketGCQuestConfirm` | CG: header, answer (1 byte), PID of whoever asked (4 bytes). GC: header, message (65 bytes), timeout (4 bytes), PID (4 bytes) | no (not needed yet) |
 | 114 (0x72) | CG | `TPacketCGScriptSelectItem` | header; selection (4 bytes), the bag place | yes (`ScriptSelectItem`; the Guild's alchemist asks with it) |

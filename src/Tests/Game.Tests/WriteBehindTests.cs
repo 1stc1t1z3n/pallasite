@@ -387,6 +387,19 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
             .Select(x => (x.Slot, x.Type, x.Value)).Should().Equal([((byte)0, (byte)1, (byte)20)]);
     }
 
+    [Fact]
+    public async Task ShopPrices_TooManyOrAnItemTwice_AreRefusedAtTheCall_AndNothingIsQueuedAsync()
+    {
+        ShopPriceData[] most = [.. Enumerable.Range(1, WriteBehindQueue.MostShopPrices).Select(i => new ShopPriceData((uint)i, 1))];
+        _queue.SaveShopPrices(_players[0], most, null);
+
+        _queue.Invoking(q => q.SaveShopPrices(_players[0], [.. most, new(99, 1)], null)).Should().Throw<ArgumentOutOfRangeException>();
+        _queue.Invoking(q => q.SaveShopPrices(_players[0], [new(19, 1), new(20, 1), new(19, 2)], null)).Should().Throw<ArgumentException>();
+
+        await _queue.FlushAsync();
+        (await _db.PlayerShopPrices.AsNoTracking().CountAsync(x => x.PlayerId == _players[0], TestContext.Current.CancellationToken)).Should().Be(most.Length);
+    }
+
     // S2-135: the list is replaced whole, keeps its order, is each character's own, and goes with the character
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]

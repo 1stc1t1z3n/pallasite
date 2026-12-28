@@ -25,8 +25,7 @@ Suggested order: QM-01, QM-02, QM-10 and QM-11 now (they depend on nothing); QM-
 and QM-05; QM-06 and QM-07 when the client is confirmed; QM-08 after S1-60; QM-09.
 
 Left out until someone needs them: text box (`QuestInputString`, CG 30), confirmation
-(`QuestConfirm`, CG 31 / GC 46), choose item (`ScriptSelectItem`, CG 114) and the minimap
-`NPCPosition` (GC 115).
+(`QuestConfirm`, CG 31 / GC 46) and choose item (`ScriptSelectItem`, CG 114).
 
 ## Chain 01 — O Sino da Aldeia
 
