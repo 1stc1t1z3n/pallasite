@@ -406,6 +406,8 @@ A line of `spawn` takes `"oneOf": [vnum, vnum, ...]` in place of `monster`: one 
 
 1. P17, moves and bands. 2. P18, life back. 3. P19, with P20. 4. P21. 5. P22.
 
+Both kinds of group boss are played whole by bots on made-up files, from the guard to the way out (DG-26, `DungeonGroupBossRunTests`).
+
 Helpers that a boss keeps calling are piece M7 of `docs/design/catacomb-pieces.md` (`around` and `experienceFor` inside `waves`), not part of this.
 
 Not covered: a mount that hits a stone harder, a monster that comes when another falls outside a dungeon, lines to the whole server, staying inside until the shut time ends.
