@@ -14,7 +14,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>ADR-007, first part: the internal HTTP of the process over the real server, with the three credentials</summary>
-public sealed class ManagementApiTests
+public sealed partial class ManagementApiTests
 {
     private const string Site = "site-credential-0123456789abcdefghijk";
     private const string Read = "read-credential-0123456789abcdefghijk";

@@ -49,7 +49,7 @@ public partial class PlayerEntity
         if (destination is null)
         {
             // a map that is gone: told, and the scroll is unmarked, so the next use marks again
-            await RefineAsync([], scroll, 0, false, 0, (new int[ItemInstance.SOCKET_COUNT], scroll.Attributes));
+            await RefineAsync([], scroll, 0, false, 0, (new int[ItemInstance.SOCKET_COUNT], scroll.Attributes), reason: MoveReason.ReturnScrollMarked);
             this.SendText(Texts.Items.ScrollMarkGone);
             return;
         }
@@ -110,7 +110,7 @@ public partial class PlayerEntity
             target = split;
         }
 
-        await RefineAsync([], target, 0, false, 0, ([ScrollMarkSign, PositionX, PositionY], target.Attributes));
+        await RefineAsync([], target, 0, false, 0, ([ScrollMarkSign, PositionX, PositionY], target.Attributes), reason: MoveReason.ReturnScrollMarked);
         this.SendText(Texts.Items.ScrollMarked);
     }
 }

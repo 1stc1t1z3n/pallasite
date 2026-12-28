@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -7,19 +7,26 @@ using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.Persistence;
 
-/// <summary>Reads of the movement log (read only: nothing here changes a line). What the management API uses.</summary>
+/// <summary>One page of the log, newest first: the lines older than <see cref="BeforeId"/> (the last of the page before), from a period when one is given</summary>
+public sealed record MovementPage(int Limit = 100, long? BeforeId = null, DateTime? From = null, DateTime? To = null);
+
+/// <summary>
+/// Reads of the movement log (read only: nothing here changes a line). What the management API uses. Every read is of one item, or of the
+/// players given, and goes by an index; none goes over the whole log.
+/// </summary>
 public interface IMovementRepository
 {
     /// <summary>Where an item came from, who it passed through and where it ended: its lines, oldest first</summary>
     Task<IReadOnlyList<ItemMovement>> GetItemTrailAsync(Guid itemId, int limit = 500, CancellationToken token = default);
 
-    /// <summary>The item lines that left or reached a player in a period, newest first</summary>
-    Task<IReadOnlyList<ItemMovement>> GetPlayerItemMovementsAsync(uint playerId, DateTime from, DateTime to,
-        int limit = 500, long? beforeId = null, CancellationToken token = default);
+    /// <summary>The lines of one item, newest first. The empty id is that of the totals of everybody, not of an item: nothing</summary>
+    Task<IReadOnlyList<ItemMovement>> GetItemMovementsAsync(Guid itemId, MovementPage page, CancellationToken token = default);
 
-    /// <summary>Why the yang of a player changed in a period, newest first</summary>
-    Task<IReadOnlyList<YangMovement>> GetYangMovementsAsync(uint playerId, DateTime from, DateTime to,
-        int limit = 500, long? beforeId = null, CancellationToken token = default);
+    /// <summary>The item lines that left or reached these players, newest first</summary>
+    Task<IReadOnlyList<ItemMovement>> GetPlayerItemMovementsAsync(IReadOnlyList<uint> playerIds, MovementPage page, CancellationToken token = default);
+
+    /// <summary>Why the yang of these players changed, newest first</summary>
+    Task<IReadOnlyList<YangMovement>> GetYangMovementsAsync(IReadOnlyList<uint> playerIds, MovementPage page, CancellationToken token = default);
 
     /// <summary>All the lines of one operation (a trade, an upgrade, a purchase)</summary>
     Task<(IReadOnlyList<ItemMovement> Items, IReadOnlyList<YangMovement> Yang)> GetOperationAsync(Guid operationId,
@@ -33,18 +40,76 @@ public class MovementRepository(GameDbContext db) : IMovementRepository
         await db.ItemMovements.AsNoTracking().Where(x => x.ItemId == itemId).OrderBy(x => x.Id).Take(limit)
             .ToListAsync(token);
 
-    public async Task<IReadOnlyList<ItemMovement>> GetPlayerItemMovementsAsync(uint playerId, DateTime from,
-        DateTime to, int limit = 500, long? beforeId = null, CancellationToken token = default) =>
-        await db.ItemMovements.AsNoTracking()
-            .Where(x => (x.FromPlayerId == playerId || x.ToPlayerId == playerId) && x.At >= from && x.At < to &&
-                        (beforeId == null || x.Id < beforeId))
-            .OrderByDescending(x => x.Id).Take(limit).ToListAsync(token);
+    public async Task<IReadOnlyList<ItemMovement>> GetItemMovementsAsync(Guid itemId, MovementPage page, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (itemId == Guid.Empty) return [];
+        var lines = db.ItemMovements.AsNoTracking().Where(x => x.ItemId == itemId);
+        if (page.BeforeId is { } before) lines = lines.Where(x => x.Id < before);
+        if (page.From is { } from) lines = lines.Where(x => x.At >= from);
+        if (page.To is { } to) lines = lines.Where(x => x.At < to);
+        return await lines.OrderByDescending(x => x.Id).Take(page.Limit).ToListAsync(token);
+    }
 
-    public async Task<IReadOnlyList<YangMovement>> GetYangMovementsAsync(uint playerId, DateTime from, DateTime to,
-        int limit = 500, long? beforeId = null, CancellationToken token = default) =>
-        await db.YangMovements.AsNoTracking()
-            .Where(x => x.PlayerId == playerId && x.At >= from && x.At < to && (beforeId == null || x.Id < beforeId))
-            .OrderByDescending(x => x.Id).Take(limit).ToListAsync(token);
+    /// <summary>
+    /// The indexes of a player are by (player, date): the order is by date and then id, and a page goes on from the date of its last line, read by
+    /// its key. One query for each player and side, none longer than a page, merged here
+    /// </summary>
+    public async Task<IReadOnlyList<ItemMovement>> GetPlayerItemMovementsAsync(IReadOnlyList<uint> playerIds, MovementPage page,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(playerIds);
+        ArgumentNullException.ThrowIfNull(page);
+        DateTime? at = null;
+        if (page.BeforeId is { } before)
+        {
+            at = await db.ItemMovements.Where(x => x.Id == before).Select(x => (DateTime?)x.At).FirstOrDefaultAsync(token);
+            if (at is null) return []; // the retention took it, and the older ones with it
+        }
+
+        var found = new List<ItemMovement>();
+        foreach (var player in playerIds)
+        {
+            found.AddRange(await SideAsync(db.ItemMovements.AsNoTracking().Where(x => x.FromPlayerId == player)));
+            found.AddRange(await SideAsync(db.ItemMovements.AsNoTracking().Where(x => x.ToPlayerId == player)));
+        }
+
+        // a line that stays with its owner (an upgrade), or goes between two of the players, is found twice
+        return [.. found.DistinctBy(x => x.Id).OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(page.Limit)];
+
+        Task<List<ItemMovement>> SideAsync(IQueryable<ItemMovement> lines)
+        {
+            if (at is { } t) lines = lines.Where(x => x.At <= t && (x.At < t || x.Id < page.BeforeId));
+            if (page.From is { } from) lines = lines.Where(x => x.At >= from);
+            if (page.To is { } to) lines = lines.Where(x => x.At < to);
+            return lines.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(page.Limit).ToListAsync(token);
+        }
+    }
+
+    public async Task<IReadOnlyList<YangMovement>> GetYangMovementsAsync(IReadOnlyList<uint> playerIds, MovementPage page,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(playerIds);
+        ArgumentNullException.ThrowIfNull(page);
+        DateTime? at = null;
+        if (page.BeforeId is { } before)
+        {
+            at = await db.YangMovements.Where(x => x.Id == before).Select(x => (DateTime?)x.At).FirstOrDefaultAsync(token);
+            if (at is null) return [];
+        }
+
+        var found = new List<YangMovement>();
+        foreach (var player in playerIds)
+        {
+            var lines = db.YangMovements.AsNoTracking().Where(x => x.PlayerId == player);
+            if (at is { } t) lines = lines.Where(x => x.At <= t && (x.At < t || x.Id < page.BeforeId));
+            if (page.From is { } from) lines = lines.Where(x => x.At >= from);
+            if (page.To is { } to) lines = lines.Where(x => x.At < to);
+            found.AddRange(await lines.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(page.Limit).ToListAsync(token));
+        }
+
+        return [.. found.OrderByDescending(x => x.At).ThenByDescending(x => x.Id).Take(page.Limit)];
+    }
 
     public async Task<(IReadOnlyList<ItemMovement> Items, IReadOnlyList<YangMovement> Yang)> GetOperationAsync(
         Guid operationId, CancellationToken token = default) =>

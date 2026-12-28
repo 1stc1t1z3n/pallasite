@@ -42,6 +42,7 @@ property test checks both sums with random changes and with a first attempt refu
 | 8 | `Used` (as totals; a line with the id if the item has bonuses or sockets, or is a stone, book, polymorph, costume, weapon or armor) | 18 | `PlayerCommand` |
 | 19 | `StorageDeposit` (bag to the account's storage) | 20 | `StorageWithdraw` (storage to a bag) |
 | 21 | `StackSplit` (part of a stack moved to a free slot) | 36 | `UpgradeKept` (a refine that failed and left the item as it was or one level down) |
+| 54 | `ReturnScrollMarked` (a scroll of return took its mark or lost it; lines from before this reason have 6) | | |
 
 `Used` as totals only holds for plain consumables: a potion, an arrow. Stones, books and items with bonuses or sockets
 write a line with the id, because they are what an investigation looks for. Reason 0 is always counted
@@ -122,7 +123,7 @@ the oldest lines by id (the key) and deletes the prefix that is older than the l
 never a scan (a line out of order, such as a total that opens a window, goes when the head of the table reaches it). Two
 indexes fewer per line written. The migration is `AddMovementLog` on the three providers. Reading is done through
 `IMovementRepository` (`GetItemTrailAsync`, `GetPlayerItemMovementsAsync`, `GetYangMovementsAsync`,
-`GetOperationAsync`), read only, for the future management API. The tables of sanctions and of the GM command log of
+`GetItemMovementsAsync`, `GetOperationAsync`), read only, for the management API (ADR-007, "Movements and guild money"). The tables of sanctions and of the GM command log of
 another item are separate, in the auth database.
 
 ### Turning it on with a year of lines behind

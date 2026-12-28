@@ -59,7 +59,7 @@ public sealed class ItemHistoryTests(TestServer server) : IClassFixture<TestServ
         items.Should().ContainSingle().Which.ItemId.Should().Be(given.Id);
         trail[^1].OperationId.Should().NotBe(Guid.Empty);
         var from = DateTime.UtcNow.AddHours(-1);
-        (await log.GetPlayerItemMovementsAsync(other.Id, from, DateTime.UtcNow.AddHours(1), token: ct))
+        (await log.GetPlayerItemMovementsAsync([other.Id], new MovementPage(From: from), ct))
             .Select(x => x.ItemId).Should().Contain(given.Id);
     }
 }

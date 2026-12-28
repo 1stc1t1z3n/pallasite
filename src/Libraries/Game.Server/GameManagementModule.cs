@@ -55,7 +55,7 @@ public sealed record RankedGuild(int Rank, string Name, int Level, int Members, 
 public sealed record ManagedGmCommand(long Id, DateTime AtUtc, string Author, string Command, string? Target, string Result, string? Detail);
 
 /// <summary>The part of the management API (ADR-007) that belongs to the game: status, health, character sheets, the GM command log</summary>
-public sealed class GameManagementModule(IConfiguration configuration, TickStats tickStats, ManagementCommandService commands,
+public sealed partial class GameManagementModule(IConfiguration configuration, TickStats tickStats, ManagementCommandService commands,
     IOptions<GameOptions>? game = null, TimeProvider? time = null, ILogger<GameManagementModule>? logger = null) : IManagementModule
 {
     /// <summary>The time one tick may take: a second divided by the tick rate</summary>
@@ -75,6 +75,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         routes.Get("/accounts/{id:guid}/characters", ManagementScope.Read, call => CharactersOfAsync(call, owner: false));
         routes.Get("/accounts/mine/{id:guid}/characters", ManagementScope.Site, call => CharactersOfAsync(call, owner: true));
         routes.Get("/gm-commands", ManagementScope.Read, GmCommandsAsync);
+        MapHistory(routes);
         routes.Get("/rankings/level", ManagementScope.Site, LevelRankingAsync);
         routes.Get("/rankings/guilds", ManagementScope.Site, GuildRankingAsync);
         if (!commands.Enabled) return; // without a public key there is no command route

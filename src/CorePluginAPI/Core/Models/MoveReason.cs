@@ -152,6 +152,9 @@ public enum MoveReason : short
 
     /// <summary>A guild's tenth of a stranger's fee at its smith: only in the meter, so that the part that stays is not counted as destroyed</summary>
     GuildShare = 53,
+
+    /// <summary>A scroll of return took its mark, or lost the mark of a place that is gone: the scroll stays where it was, with other sockets</summary>
+    ReturnScrollMarked = 54,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

@@ -56,6 +56,13 @@ public sealed class ReturnScrollTests
         await UseAsync(bot, slot, ct);
         await WaitMarkedAsync(server, player, 1, ct);
         (await server.ReadAsync(() => SocketsOf(player))).Should().Equal([new[] { PlayerEntity.ScrollMarkSign, mark.Item1, mark.Item2 }], (a, b) => a.SequenceEqual(b), "it stays in the bag, marked");
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        using (var scope = server.Services.CreateScope())
+        {
+            var scrollId = await server.ReadAsync(() => player.Inventory.Items.Single(PlayerEntity.IsMarked).Id);
+            var trail = await scope.ServiceProvider.GetRequiredService<IMovementRepository>().GetItemTrailAsync(scrollId, token: ct);
+            trail[^1].Reason.Should().Be((short)MoveReason.ReturnScrollMarked, "the log tells the mark from an upgrade");
+        }
 
         // the mark is the item's: it is there after the player leaves and comes back
         await bot.DisposeAsync();

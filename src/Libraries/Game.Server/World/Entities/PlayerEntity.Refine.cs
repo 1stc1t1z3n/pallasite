@@ -32,11 +32,11 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task RefineAsync(IReadOnlyList<(ItemInstance Item, byte Uses)> uses, ItemInstance target,
         uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes = null, bool failed = false,
-        GuildMoney? share = null)
+        GuildMoney? share = null, MoveReason? reason = null)
     {
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(target);
-        using var move = MoveScope.Begin(destroy ? MoveReason.UpgradeFailed : failed ? MoveReason.UpgradeKept : MoveReason.UpgradeSuccess);
+        using var move = MoveScope.Begin(reason ?? (destroy ? MoveReason.UpgradeFailed : failed ? MoveReason.UpgradeKept : MoveReason.UpgradeSuccess));
         foreach (var (item, _) in uses) Bag.Mark(item);
         Bag.Mark(target);
         try

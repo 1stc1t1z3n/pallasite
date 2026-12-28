@@ -129,6 +129,27 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
   and 300 a day, and 10 an hour of the same account (fixed hours and days, in UTC, that start over by themselves); past that it answers 429 and the log has a warning, so a stolen credential cannot list the emails. Later: a scope of its
   own for the personal data, so that the credential that only looks never opens this route.
 
+### Movements and guild money (credential `Read`, game process)
+
+What the movement log (docs/design/item-history.md) and the guild's money moves say, newest first:
+
+| Route | Lines | Read by the index |
+|---|---|---|
+| `GET /characters/{id}/item-movements`, `.../yang-movements` | of one character | (player, date), one side at a time |
+| `GET /accounts/{id}/item-movements`, `.../yang-movements` | of the characters the account has now (a deleted one is read by its id) | the same, for each |
+| `GET /items/{id}/movements` | of one item | (item, id) |
+| `GET /guilds/{id}/money-moves` | money into and out of one guild's funds, `{id, atUtc, playerId, amount}` | (guild, date) |
+
+- `staff` and `reason` are required (64 and 200 characters): the server writes a line in its log each time, with them and what was read.
+- `max` (1 to 200, 100 by default) and `before-id` (the last `id` of the page before): there is no offset. A period is `from` (included) and
+  `to` (not included), in UTC, always inside one of the above: the log has no index by date alone, and no route reads it whole.
+- A line has ids, numbers, the name of the reason and instants; no character name, address, email or key. The totals of pooled items and yang are
+  not an item's or a character's: the empty item id and the numbers of the storage and the market answer an empty list.
+- A `before-id` that no longer exists (the retention) answers an empty list.
+
+Query plans in SQLite over tables of a million lines (2,000 players, pages of 200): every read is a search of the index above, without a sort
+and under 1 ms; only the guild's moves sort the last term (the id, among moves of one instant). Not measured on MySQL or PostgreSQL.
+
 ### 5. Player account (credential `Site`)
 
 Principle: whoever holds the site process must not be able to take over accounts. The Site credential alone can neither set a password,
@@ -225,7 +246,7 @@ logs a warning).
    the account), so it covers all its characters and goes when the account is deleted. The owner asks for it in the site (`PUT /accounts/mine/{id}/ranking`, credential `Site`),
    and in the game when its options window has the box, through the same service. The ranking reads it together with the bans. The page shows nothing in its place:
    the line is not there and the places close up, because a "hidden player" in third place would tell who it is; a guild keeps its line, without the leader's name.
-5. **Later:** item movements (S2-48).
+5. **Movements** (S2-63, below).
 
 ## Alternatives
 
