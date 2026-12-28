@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **proposal**. Nothing here is built. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1, M3 and M4 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -131,7 +131,7 @@ the layouts; one layout is drawn when the phase begins**, for the whole run, and
 ```
 
 `waves` also on a phase that ends by `killed: vnum`. With `around`, they begin when that monster is first hurt, appear next to where it stands, and stop when it dies. The first `experienceFor` helpers
-give the waves' share of experience; later ones give none, so a boss is no endless farm (our choice). No items, as waves.
+give the waves' share of experience; later ones give none, so a boss is no endless farm (our choice). Without the word nothing is limited. No items, as waves.
 
 - That a boss keeps a few helpers by him and calls new ones is our choice; the pages show Azrael and Charon with their company.
 - Nearly there: `thresholds` (a group once at each step, no refill).
@@ -145,7 +145,7 @@ give the waves' share of experience; later ones give none, so a boss is no endle
 
 `sharedFloor` today (P12) is the guard's own map with a stone. With `at`, **the floor is the dungeon's `map`, open to everybody, and the guard of another map takes one player there**, asking level, quest
 and wait of him alone. In place of the stone stands `npc`; **a member drags `item` onto it** and the party goes up into a copy of its own, by the rules of P12 (`goes: "party"`) with the dragger as the breaker,
-with one difference: the members may be anywhere on the floor (the English page: all members are taken). One item goes, from the dragger, only when the copy is made.
+with one difference: **the living party members may be anywhere on the floor** (the English page: all members are taken). Nobody outside the party goes, and no member is asked a question of his own, as at the tower: the choice of who drags is theirs. One item goes, from the dragger, only when the copy is made.
 
 - The item is an ordinary one that the floor's monsters drop (their drop table).
 - Without a group of `entry.minPlayers`, or with a run of the group already open: told why, the item stays.
@@ -180,5 +180,5 @@ Every piece is tested headless on the test map with invented numbers and fixed s
 
 PRs of one order can go side by side.
 
-**One limit to watch.** A copy holds 60 dungeon monsters by default and 300 at most. A floor as thickly filled as an open map would pass that: the file has to be thinner (our choice), or the limit
-raised after a load test.
+**Open until measured: how many monsters a floor holds.** A copy holds 60 dungeon monsters by default and 300 at most, and a floor filled as the classic one may pass that. The default is to be the
+classic floor: if it needs more, the preference is a limit that the file may raise, after a load measurement, over a thinner floor. Until then nothing changes.
