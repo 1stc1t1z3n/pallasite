@@ -177,6 +177,7 @@ resharper_suggest_var_or_type_simple_types_highlighting = none
 
 dotnet_diagnostic.VSTHRD002.severity = error # Avoid problematic synchronous waits
 dotnet_diagnostic.VSTHRD100.severity = error # async void
+dotnet_diagnostic.VSTHRD103.severity = error # the same waits in a method that returns a task (ADR-012)
 dotnet_diagnostic.VSTHRD111.severity = none # Use .ConfigureAwait(bool) // not required for aspnetcore https://stackoverflow.com/a/42058544
 dotnet_diagnostic.VSTHRD110.severity = error # Observe result of async calls
 dotnet_diagnostic.VSTHRD200.severity = error # Use Async suffix for async methods
