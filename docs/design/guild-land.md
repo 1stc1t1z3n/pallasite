@@ -105,18 +105,25 @@ No new header for placing or pulling down. The byte layout has no public source.
 
 ### Server
 
-- **Content.** `lands.json`: id, map, x, y, width, height, price. `buildings.json`: number, kind, footprint, yang, materials, limit per plot, altar level, whether players may ask for it. The repository ships the classic costs; coordinates, sizes and footprints are the realm's files.
-- **Tables** (three databases). `GuildLands` (plot id as key, guild id unique, bought at, last member login). `GuildBuildings` (id, plot id, number, x, y, turns, level, ore). A purchase is one write unit: the plot row, inserted only if the key is free, and the leader's yang: both or neither.
-- **Who owns the state.** The process that runs the map holds its plots and buildings in memory; the database row decides who owns a plot.
-- **The tick.** `/build` and the purchase are checked and applied on the tick: leader, alive, on the plot, yang, materials, place. Rows go to the write queue; a refused write ends the sessions, as elsewhere. The 90 days are looked at at the start and once a day, never per tick.
-- **Walls.** The server refuses walking through a building **only as far as the client's own shape of it is known**: that shape is marked `OBJECT` in an overlay of the map, filled before the first player enters, and removing it restores what the map file had. A building whose shape is not known is no wall for the movement check: no honest player is put back. Whoever is found inside a shape at load is put at the nearest free ground.
+- **Content.** `lands.json`: id, map, x, y, width, height, price, least guild level. `buildings.json`: number, kind, ground, yang, materials, group (a plot holds one of each group), needs group (the house comes first), altar level, the two turns that are not used (x and y), whether players may ask for it. The ground is four numbers, left, back, right and front from the building's middle, turned with it. Groups replace any list of special cases; stones and trees have none. The repository ships the classic costs; coordinates, sizes and grounds are the realm's files.
+- **Tables** (three databases). `GuildLands` (plot id as key, guild id unique, bought at, last member login, days without one). `GuildBuildings` (id, plot id, number, x, y, turns, level, ore). A purchase is one write unit: the plot row, inserted only if the key is free, and the leader's yang: both or neither.
+- **Who owns the state.** The process that runs the map holds its plots and buildings in memory; the database row decides who owns a plot, and the database alone decides "one plot over all maps" (the unique guild id). Other processes are told of `HasLand` and the plot with `GuildSync`'s `GuildChangedMessage` and the shared channel of the notices.
+- **The tick.** The world changes only after the write is known, as at the entry to a dungeon: the tick checks (leader, alive, on the plot, yang, materials, place) and holds the leader's yang and materials, the write unit is awaited off the tick and comes back to it, and only on success do the plot, the agent, the building, `HasLand` and the notice change. A refused write gives back what was held. Building, the 90 days and the plot of a disbanded guild work the same way.
+- **The 90 days.** "Logged in" is a member entering the game. The last login is written at most once a day for each guild, in UTC wall-clock time. The 90 days are counted in days the realm was up, one for each, back to nothing at a login, so that a long stop or a restored backup frees no plot at once. A plot lost goes through the same awaited write as the others. The rows are read off the tick, at the start and once a day, and only the process that runs the map acts on them.
+- **Walls.** The server refuses walking through a building **only as far as the client's own shape of it is known**: that shape is marked `OBJECT` in an overlay that belongs to that map alone, never in map data that other maps share. The overlay is filled before the first player enters and changes on the tick at each placing and pulling down; pulling down restores what the map file had. A player, an NPC, a monster or a stone inside the building's rectangle refuses the placing. A building whose shape is not known is no wall for the movement check: no honest player is put back. Whoever is found inside a shape at load is put at the nearest free ground.
+- **The `/build` input.** It is an input of its own, taken before the chat: never shown or logged as chat. A pace for each connection is looked at before parsing, then a length cap and a strict parser; `turnx` and `turny` must equal the file's values. An invalid line counts as a failed packet of the connection. There is also a pace for each leader.
+- **Guild money.** 64 bits with a cap. The 10 % comes **out of** what the stranger pays; the rest leaves the game. Fee, share and refine are one write. Only the leader withdraws. Each deposit, withdrawal and share leaves a log line.
+- **At the confirm** of a smith or the alchemist everything is read again: the building is there, the plot is still owned, distance, kingdom, membership and the alchemist's ore. A plot lost or a building pulled down meanwhile refuses with nothing taken. A guild map counts as the kingdom the map belongs to.
+- **Altar.** The member limit is always computed from the guild level and the standing altar, never stored. Over the limit nobody is put out and nobody joins, also by an invitation answered later. The mark "level gained since the last step" belongs to the guild, not to the altar: pulling down and building again resets nothing.
+- **Small.** A cap of decorations for each plot (a technical limit of ours, high, in the server's options). The sale is told after its write. The size and kind of an emblem's file are checked.
 - **Seeing.** A building is an entity on the spatial grid like an NPC.
-- **Start checks.** Plots inside their map and not over each other, a spawn point, an NPC or a portal; every building with a footprint and materials that are items; prices not negative. A row that names a plot or a building the files no longer have is logged and not loaded, never deleted.
+- **Start checks.** Plots inside their map and not over each other, a spawn point, an NPC or a portal; every building with a ground of positive size, materials that are items and a needed group that some building has; prices not negative. A row that names a plot or a building the files no longer have is logged and not loaded, never deleted.
 - **Abuses to stop**, each with a test:
   - the same plot bought twice at once, or a second plot for one guild;
   - a request from who is not the leader, is dead or is not on the plot, or whose guild was disbanded meanwhile;
+  - a `/build` line too long, badly formed or sent too fast;
   - numbers the client should not send: outside the map or the plot, turns out of range, a building not on the players' list, the id of another guild's building;
-  - a building over another, over a player or an NPC, or on blocked ground;
+  - a building over another, over a player, an NPC, a monster or a stone, or on blocked ground;
   - buildings placed to shut a character in (the ordinary return to the village always works);
   - placing and pulling down in quick turns to block a fight (a pace per guild);
   - materials or yang that are not there, or spent twice in one tick;
@@ -132,8 +139,8 @@ No new header for placing or pulling down. The byte layout has no public source.
 | 2 | Building file, `GuildBuildings`, `/build c`, the guild house, seeing it | the leader builds standing on his plot; a member, a dead leader and a place outside are refused; another bot sees it; still there after a restart |
 | 3 | `/build d`; the overlay for known shapes | pulled down with nothing back; a walker is refused by a known shape and not by an unknown one |
 | 4 | Loss: disbanding and 90 days | after disbanding the plot sells again with its agent and no buildings; the same with a moved clock |
-| 5 | The three smiths: chance, the three fees | a member, a stranger and one of another kingdom pay 90, 100 and 300 %; refused after the smith is pulled down |
-| 6 | Guild money and the 10 % share | two refines by a stranger in one minute give the guild two shares |
+| 5 | Guild money: deposit and withdraw | a member deposits, the leader withdraws, the amount is still there after a restart |
+| 6 | The three smiths: chance, the three fees and the 10 % share, together | a member, a stranger and one of another kingdom pay 90, 100 and 300 %; two refines by a stranger in one minute give the guild two shares; refused after the smith is pulled down |
 | 7 | The altar, after the member limit by level | a full guild takes one more with the altar; a second step without a new level is refused |
 | 8 | Stones and trees; the emblem after the symbol upload | a tree is placed and seen |
 | 9 | Smelting and the alchemist | ore is smelted at the guild's alchemist, at 60 % its own kind and 30 % another; the leader changes the kind |
@@ -151,4 +158,4 @@ PR 2 is the large one; if it does not fit, the packets with their byte tests go 
 
 ## Ours or newer, off, for later
 
-From today's game [4]: a daily fee, giving the plot up, building levels, a 30 % member discount, 90 members, moving a building, switching the smith's kind. Also: land by auction, walls and gates, a guild warehouse, shrines.
+From today's game [4]: a daily fee, giving the plot up, building levels, a 30 % member discount, 90 members, moving a building, switching the smith's kind. Also: a higher bar than one login in 90 days to keep a plot (the one login is the classic rule), land by auction, walls and gates, a guild warehouse, shrines.
