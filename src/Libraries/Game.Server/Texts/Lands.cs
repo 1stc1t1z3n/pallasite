@@ -33,6 +33,15 @@ public static partial class Texts
         public static readonly Text AlreadyBuilt = new("lands.already-built", "[Guild] O terreno já tem um edifício desses.", "[Guild] The plot already has such a building.");
         public static readonly Text TooMany = new("lands.too-many", "[Guild] O terreno não aceita mais decorações.", "[Guild] The plot takes no more decorations.");
         public static readonly Text NoMaterials = new("lands.no-materials", "[Guild] Faltam-te materiais.", "[Guild] You are missing materials.");
+        public static readonly Text SmithAsks = new("lands.smith-asks",
+            "[Guild] O ferreiro da Guild tem {0} % de hipóteses e cobra {1} yang. Se falhar, a peça é destruída.",
+            "[Guild] The Guild's smith has a {0} % chance and asks {1} yang. If it fails, the piece is destroyed.");
+        public static readonly Text SmithAsksMember = new("lands.smith-asks-member",
+            "[Guild] O ferreiro da tua Guild tem {0} % de hipóteses e cobra-te {1} yang. Se falhar, a peça é destruída.",
+            "[Guild] Your Guild's smith has a {0} % chance and asks you {1} yang. If it fails, the piece is destroyed.");
+        public static readonly Text SmithNotHisKind = new("lands.smith-not-his-kind",
+            "[Guild] Este ferreiro não trabalha este tipo de peça.", "[Guild] This smith does not work this kind of piece.");
+        public static readonly Text SmithGone = new("lands.smith-gone", "[Guild] O ferreiro já se foi.", "[Guild] The smith is gone.");
         public static readonly Text BuildTryAgain = new("lands.build-try-again", "[Guild] O edifício não foi construído. Tenta outra vez.", "[Guild] The building was not built. Try again.");
     }
 }

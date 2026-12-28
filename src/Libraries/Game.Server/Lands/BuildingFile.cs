@@ -10,7 +10,7 @@ internal sealed record Material(uint Item, int Count);
 
 /// <summary>A building of the file. A plot holds one of each <c>Group</c>; <c>NeedsGroup</c> has to stand there first</summary>
 internal sealed record Building(uint Number, string? Kind, Ground? Ground, uint Yang, IReadOnlyList<Material?>? Materials = null, string? Group = null,
-    string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false);
+    string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false, uint Npc = 0);
 
 /// <summary><c>buildings.json</c> (docs/docs/Configuration/guild-land.md): what a guild may put on its plot</summary>
 internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
@@ -63,6 +63,9 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
             if (building.Yang > int.MaxValue) return $"{name}: yang is at most {int.MaxValue}";
             if (building.Materials?.Any(m => m is null || m.Item == 0 || m.Count < 1) == true) return $"{name}: a material is an item and a count above 0";
             if (building.Materials?.Select(m => m!.Item).Distinct().Count() < building.Materials?.Count) return $"{name}: the same material is there twice";
+            var smith = building.Kind is "smith-weapon" or "smith-armor" or "smith-jewel";
+            if (building.Kind?.StartsWith("smith-", StringComparison.Ordinal) == true && !smith) return $"{name}: a smith is smith-weapon, smith-armor or smith-jewel";
+            if (smith != building.Npc > 0) return $"{name}: a smith needs an npc, and only a smith has one";
             if (building.TurnX is < -360 or > 360 || building.TurnY is < -360 or > 360) return $"{name}: a turn goes from -360 to 360";
         }
 

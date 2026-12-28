@@ -117,6 +117,8 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
         }
 
         foreach (var row in _rows.Values) Place(row);
+        ValidateSmiths(monsters);
+        SyncSmiths();
 
         static FatalLoadException Fault(string what) => new($"{FileName}: {what}");
     }
@@ -210,6 +212,8 @@ internal sealed partial class LandService(ILogger<LandService> logger, IFileProv
 
             Tell(plot, has ? after : null);
         }
+
+        SyncSmiths();
     }
 
     private void Tell(Plot plot, (uint Guild, string Name)? owner)

@@ -62,7 +62,7 @@ public sealed partial class GuildLandTests
         if (buildings is not null) files["buildings.json"] = buildings;
         var server = new TestServer
         {
-            Npcs = [Agent], Lands = lands,
+            Npcs = [Agent, SmithNpc], Lands = lands,
             DataFiles = files,
             ReplaceServices = s =>
             {

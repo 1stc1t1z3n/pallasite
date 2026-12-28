@@ -26,6 +26,9 @@ public class BuildingFileTests
         { File(Building(1, ", \"needsGroup\": \"house\"")), "which no building has" },
         { File(Building(1, ", \"turnX\": 400")), "turn" },
         { File(Building(1, ", \"price\": 1")), "price" },
+        { File(Building(1, ", \"kind\": \"smith-weapon\"")), "npc" },
+        { File(Building(1, ", \"npc\": 20044")), "npc" },
+        { File(Building(1, ", \"kind\": \"smith-shoes\", \"npc\": 20044")), "smith-jewel" },
     };
 
     [Theory]

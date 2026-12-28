@@ -47,7 +47,8 @@ The number and the ground above are only an example of the shape; the cost is th
 |Field|Notes|
 |---|---|
 |`number`|Number of the building, 1 to 65535, sent to the client as its race. The database keeps the building by it|
-|`kind`|A name for the file's own use; not read yet|
+|`kind`|A name for the file's own use. `smith-weapon`, `smith-armor` (body armour, shields, helmets) and `smith-jewel` (everything else worn) are the three smiths of a Guild and need `npc`|
+|`npc`|Only for a smith: the NPC of `mob_proto` that stands at the middle of the building's front while the building stands. The start is refused when it is no NPC|
 |`ground`|`left`, `back`, `right` and `front` from the building's middle, in centimetres, before it is turned|
 |`yang`, `materials`|Taken from the owner's own bag; every material has to be an item of the server|
 |`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`, 0 to 500)|
@@ -57,6 +58,10 @@ The number and the ground above are only an example of the shape; the cost is th
 |`players`|Whether a player may ask for it; `false` when left out|
 
 A building is asked for with the line of the client's build mode, by the Guild's owner, standing on the plot. The table `GuildBuildings` holds what stands where; its rows go with the plot's row. A row that names a plot or a building the files no longer have is logged at the start, not loaded and never deleted. No monster appears on a building.
+
+## Smiths
+
+A piece given to a Guild's smith opens the town's refine window with the same recipes and ten points more of chance. A member of the Guild pays 90 % of the town fee, a stranger of the map's kingdom (`Game:Pvp:HomeMaps`; a map of none has no strangers from abroad) 100 %, one of another kingdom 300 %. A tenth of a stranger's fee goes to the Guild's money in the same write as the upgrade; what the Guild cannot keep (`Game:Guild:MaxMoney`) leaves the game and the log says so. The fee and the chance are told in the chat with the window.
 
 ## Owners
 

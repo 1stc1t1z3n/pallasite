@@ -625,6 +625,16 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// A guild's share of a smith's fee, in the unit it is queued in (with the charge and the piece): it never refuses the unit
+    /// (<see cref="GuildMoney.ApplyAsync"/>). No I/O: safe in the tick
+    /// </summary>
+    public void ShareGuildMoney(uint playerId, GuildMoney share, PlayerSession? session)
+    {
+        ArgumentNullException.ThrowIfNull(share);
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [], WriterOf(playerId, session), Money: share)));
+    }
+
+    /// <summary>
     /// Counts a wrong password of the storage with one atomic update of the row (two cores never overwrite each other's
     /// count) and completes when it is committed. At <paramref name="maxTries"/> the storage is locked until
     /// <paramref name="lockedUntil"/> and the count starts again. Returns whether this try locked it.

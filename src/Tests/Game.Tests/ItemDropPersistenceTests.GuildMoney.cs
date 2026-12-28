@@ -98,6 +98,32 @@ public partial class ItemDropPersistenceTests
         (await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID).Select(x => x.Gold).SingleAsync(ct)).Should().Be(1000u);
     }
 
+    // a smith's share: once however often the same write comes, cut at the most, and written though the payer is of no guild
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AShareIsCountedOnce_AndCutAtTheMostAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Fora");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID);
+        var first = Money(guild, 700) with { Share = true };
+
+        foreach (var share in new[] { first, first, Money(guild, 700) with { Share = true } })
+        {
+            var unit = Queue.BeginUnit();
+            using (unit)
+            {
+                Queue.SavePlayer(Holder(2, 100), null); // a refine always writes the charge
+                Queue.ShareGuildMoney(2, share, null);
+            }
+        }
+
+        await Queue.FlushAsync();
+        _db.ChangeTracker.Clear();
+        (await _db.Guilds.Where(x => x.Id == guild).Select(x => x.Gold).SingleAsync(ct)).Should().Be(MostMoney, $"{provider}");
+        (await _db.GuildMoneyMoves.Where(x => x.GuildId == guild).Select(x => x.Amount).ToListAsync(ct)).Should().BeEquivalentTo([700L, MostMoney - 700L]);
+    }
+
     // the erasure of the only member and a deposit: it is in the money the erasure counts as gone, or it is refused
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
