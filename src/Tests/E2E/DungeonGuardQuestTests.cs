@@ -94,7 +94,7 @@ public sealed class DungeonGuardQuestTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Dois.", StringComparison.Ordinal), Timeout, ct);
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
-        var menu = await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Entrar na masmorra", StringComparison.Ordinal), Timeout, ct);
+        var menu = await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Entrar na dungeon", StringComparison.Ordinal), Timeout, ct);
         menu.Source.Should().Contain("Prova");
         (await server.ReadAsync(() => player.CopyPlace)).Should().BeNull();
         await a.SendAsync(new QuestAnswer { Answer = 1 }, ct);
@@ -121,7 +121,7 @@ public sealed class DungeonGuardQuestTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Dois.", StringComparison.Ordinal), Timeout, ct);
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
-        await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Entrar na masmorra", StringComparison.Ordinal), Timeout, ct);
+        await a.WaitForAsync<QuestScript>(q => q.Source.Contains("Entrar na dungeon", StringComparison.Ordinal), Timeout, ct);
 
         var world = (Pallasite.Game.World.World)server.World;
         await server.OnTheTickAsync(() =>
