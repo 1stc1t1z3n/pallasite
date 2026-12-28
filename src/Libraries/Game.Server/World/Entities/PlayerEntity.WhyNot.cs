@@ -145,7 +145,7 @@ public partial class PlayerEntity
         if (Dead && !deadToo) return new Refusal(Reason.Dead);
         if (Map is null || !SessionGoesOn) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (InMatch) return new Refusal(Reason.Match);
-        if (Hidden && what is Activity.Trade or Activity.OpenShop or Activity.Emote) return new Refusal(Reason.Hidden);
+        if (Hidden && (Invisible ? what != Activity.Storage : what is Activity.Trade or Activity.OpenShop or Activity.Emote)) return new Refusal(Reason.Hidden);
         if (MountVnum != 0 && what is Activity.Trade or Activity.OpenShop or Activity.Storage or Activity.Visit or Activity.Fish or Activity.Dig or Activity.Emote) return new Refusal(Reason.Mounted);
         if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);

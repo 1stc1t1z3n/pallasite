@@ -305,6 +305,41 @@ public class CommandTests : IAsyncLifetime
         await _services.DisposeDrainedAsync();
     }
 
+    // S2-54: what a watcher may type is judged by the same reading of the line as the one that runs it. null: a staff command or help
+    [Theory]
+    [InlineData("/ip", null)]
+    [InlineData("//ip", null)]
+    [InlineData("/// ip  ", null)]
+    [InlineData("/\"ip\"", null)]
+    [InlineData("/help", null)]
+    [InlineData("/HELP", null)]
+    [InlineData("/sort_bag", "sort_bag")]
+    [InlineData("//  sort_bag", "sort_bag")]
+    [InlineData("/IP", "IP")]
+    [InlineData("/build c 1", "build")]
+    [InlineData("/", "")]
+    [InlineData("///", "")]
+    [InlineData("/   ", "")]
+    public async Task CommandOfEveryPlayer_ReadsALineAsTheOneThatRunsItAsync(string line, string? expected)
+    {
+        ((PlayerEntity)_player).Groups.Clear();
+
+        _commandManager.CommandOfEveryPlayer(line).Should().Be(expected);
+
+        var run = () => _commandManager.HandleAsync(_connection, line);
+        var sent = ((MockedGameConnection)_connection).SentMessages;
+        if (expected is "IP" or "build")
+        {
+            await run.Should().ThrowAsync<CommandHandlerNotFoundException>(); // strict mode: no command of that name
+            return;
+        }
+
+        await run.Should().NotThrowAsync();
+        var refused = sent.Any(x => x.Message == CommandTexts.NoPermission.Format(Language.En) || x.Message == CommandTexts.NoPermission.Format(Language.Pt));
+        var help = sent.Any(x => x.Message == CommandTexts.HelpHeader.Format(Language.En) || x.Message == CommandTexts.HelpHeader.Format(Language.Pt));
+        (refused || help).Should().Be(expected is null, "only a staff command asks for a permission");
+    }
+
     [Fact]
     public async Task ClearInventoryCommandAsync()
     {

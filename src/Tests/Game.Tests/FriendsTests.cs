@@ -122,10 +122,10 @@ public sealed class FriendsTests : IAsyncLifetime
         public MessengerList? List => Sent.OfType<MessengerList>().LastOrDefault();
     }
 
-    private async Task<Core> NewCoreAsync()
+    private async Task<Core> NewCoreAsync(IRedisStore? shared = null)
     {
         var cache = Substitute.For<ICacheManager>();
-        cache.Shared.Returns(_shared);
+        cache.Shared.Returns(shared ?? _shared);
         cache.Server.Returns(new InMemoryRedisStore());
         var services = new ServiceCollection().AddSingleton<IFriendRepository>(_repository).BuildServiceProvider();
         var world = Substitute.For<IWorld>();
@@ -134,7 +134,7 @@ public sealed class FriendsTests : IAsyncLifetime
             Options.Create(new GameOptions { Friends = _options }), world, null, _time);
         var core = new Core { Manager = manager };
         world.GetPlayer(Arg.Any<string>()).Returns(call => core.Players.GetValueOrDefault(call.Arg<string>())?.Entity);
-        world.GetPlayerById(Arg.Any<uint>()).Returns(call =>
+        world.GetPlayerByPid(Arg.Any<uint>()).Returns(call =>
             core.Players.Values.FirstOrDefault(p => p.Entity.Player.Id == call.Arg<uint>())?.Entity);
         await manager.LoadAsync();
         _managers.Add(manager);
@@ -410,6 +410,51 @@ public sealed class FriendsTests : IAsyncLifetime
 
         b.Manager.Leave(rui.Entity);
         (await EventuallyAsync(() => ana.Logouts.ToArray(), l => l.Length > 0)).Should().Contain("Rui");
+    }
+
+    [Fact]
+    public async Task AnAnswer_ShowsTheAskerOnlineByHisCharacterId_NotByAVidAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+        core.Players.Remove("Ana"); // gone from here, and her presence with her
+        await _shared.DelAsync("friends:online:ana");
+
+        await core.Manager.AnswerAsync(rui.Entity, true, "Ana");
+
+        rui.Logins.Should().BeEmpty("nobody with her id is in the game");
+    }
+
+    [Fact]
+    public async Task AStaffMemberWhoWatches_OnOffOnAtOnce_EndsOfflineToHisFriendsAsync()
+    {
+        TaskCompletionSource<string>? slow = null;
+        var store = Substitute.For<IRedisStore>();
+#pragma warning disable CA2012 // NSubstitute takes the ValueTask to hand it out, one a call
+        store.SetAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>())
+            .Returns(_ => slow is null ? ValueTask.FromResult("OK") : new ValueTask<string>(slow.Task));
+#pragma warning restore CA2012
+        var core = await NewCoreAsync(store);
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        _repository.Link(1, 2);
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        ana.Sent.Clear();
+
+        slow = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); // the login is written slowly
+        core.Manager.SetUnseen(rui.Entity, true);
+        core.Manager.SetUnseen(rui.Entity, false);
+        core.Manager.SetUnseen(rui.Entity, true);
+        slow.SetResult("OK");
+
+        var told = await EventuallyAsync(() => ana.Sent.ToArray(), s => s.Length >= 3);
+        told.Should().HaveCount(3);
+        told[^1].Should().BeOfType<MessengerLogout>("the last thing he did was to begin watching");
     }
 
     [Fact]

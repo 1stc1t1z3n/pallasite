@@ -21,7 +21,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>CG-10, parts M5 and M6: the love points of a pair and the lovers' items (docs/design/marriage.md), with two bots</summary>
-public sealed class MarriageLoveTests
+public sealed partial class MarriageLoveTests
 {
     private const string OtherMap = "metin2_map_b1";
     private const uint WildDog = 101;

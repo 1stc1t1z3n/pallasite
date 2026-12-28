@@ -115,7 +115,7 @@ internal sealed class MonsterSkillCaster
     }
 
     private bool Victim(IEntity other, int x, int y, int radius) =>
-        other is PlayerEntity { Dead: false } player && player.Map == _boss.Map && !Entity.InSafeZone(_boss, player) &&
+        other is PlayerEntity { Dead: false, Invisible: false } player && player.Map == _boss.Map && !Entity.InSafeZone(_boss, player) &&
         MathUtils.DistanceApprox(player.PositionX - x, player.PositionY - y) <= radius;
 
     /// <summary>The motion of the skill to the players in view, before the blow: the client plays it (the slot is its argument)</summary>
