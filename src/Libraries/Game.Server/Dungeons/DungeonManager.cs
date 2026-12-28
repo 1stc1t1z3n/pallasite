@@ -222,6 +222,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         }
 
         options.Value.Dungeons.Limits.MaxMonsters = options.Value.Dungeons.MaxMonstersAtOnce;
+        options.Value.Dungeons.Limits.MaxOfCopies = options.Value.Dungeons.MaxMonstersOfCopies;
         var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report);
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning))
             logger.LogWarning("dungeons/{File} {Pointer}: {Message}", warning.File, warning.Pointer, warning.Message);
@@ -756,6 +757,23 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             return false;
         }
 
+        return !ServerFull(leader, dungeon); // last: who has a reason of his own reads that one
+    }
+
+    /// <summary>
+    /// The copies that run hold as many monsters as each may at once: true, and the leader is told, when one more of this file would pass the
+    /// server's limit. Asked only to make a copy, never of who goes back to one
+    /// </summary>
+    private bool ServerFull(PlayerEntity leader, DungeonFile dungeon)
+    {
+        var held = 0;
+        foreach (var run in _running)
+        {
+            if (!run.Copy.Closing) held += run.MostAtOnce;
+        }
+
+        if (held + MostAtOnce(dungeon) <= options.Value.Dungeons.MaxMonstersOfCopies) return false;
+        leader.SendText(Texts.Dungeons.ServerBusy);
         return true;
     }
 
@@ -820,6 +838,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         var account = leader.Connection.AccountId ?? Guid.Empty;
         // never 0: a party id, or the character when it goes alone (below zero, so it is never a party's)
         var owner = leader.Party?.Id ?? -(long)leader.Player.Id;
+        if (ServerFull(leader, dungeon)) return false; // the stone and the object of an open floor come here with no Check: nothing is taken yet
         var copy = real.MakeCopy(dungeon.Map, owner);
         if (copy is null)
         {

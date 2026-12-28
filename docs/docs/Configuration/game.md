@@ -482,6 +482,7 @@ A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (
 |`MaxLivePerAddress`|`int`|`10`|`false`|`10`|dungeon copies all the accounts of one address may have open at once; staff are not counted. 0 (no limit) to 500|
 |`PhaseWorkPercent`|`int`|`1`|`false`|`1`|the share, in percent, of the life of the monsters of a phase that a character's work must reach to have taken part (`docs/design/instances.md`). 0 to 100|
 |`MaxMonstersAtOnce`|`int`|`60`|`false`|`60`|monsters that one step of a dungeon phase may put at once, groups counted. 1 to 1500: raise it only after measuring the server's tick with that number|
+|`MaxMonstersOfCopies`|`int`|`6000`|`false`|`6000`|monsters that all the dungeon copies of the server may hold together: each copy that runs counts with its own number at once, and a new one that would pass this is refused at the entry. A dungeon file whose own number passes it stops the start. 1 to 1000000|
 |`PhaseActs`|`int`|`5`|`false`|`5`|the acts a character must have in a phase besides that share (a blow that did damage, a blow taken from a monster, a healing that gave life back). Two casts on members are enough alone. 0 to 100|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
 |`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|

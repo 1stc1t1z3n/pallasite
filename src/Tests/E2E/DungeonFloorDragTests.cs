@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
@@ -15,6 +16,7 @@ using Pallasite.API.Packets.QuickBar;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
@@ -105,6 +107,21 @@ public sealed class DungeonFloorDragTests
         await Task.WhenAll(server.FollowWarpAsync("arrasta1", floor.A, "Arrasta1", ct), server.FollowWarpAsync("arrasta2", floor.B, "Arrasta2", ct));
         (await server.ReadAsync(() => (floor.P(1).SpendableOf(TestServer.UselessItem), floor.P(2).SpendableOf(TestServer.UselessItem),
             floor.P(1).SpawnedOn == floor.P(2).SpawnedOn))).Should().Be((0, 1, true));
+    }
+
+    [Fact]
+    public async Task ADragWithTheServerFull_TakesNobodyAndKeepsTheItemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var floor = await PairAsync(ct);
+        var server = floor.Server;
+        var key = await server.GiveItemAsync(floor.P(1), TestServer.UselessItem);
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Dungeons.MaxMonstersOfCopies = DungeonFile.MaxMonstersAtOnce - 1);
+
+        await floor.A.SendAsync(new ItemGive { TargetVid = floor.Object, Window = key.Window, Position = (ushort)key.Position, Count = 1 }, ct);
+
+        await floor.A.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Dungeons.ServerBusy.Format(Language.Pt), Timeout, ct);
+        (await server.ReadAsync(() => (floor.P(1).SpendableOf(TestServer.UselessItem), floor.P(1).CopyPlace, floor.P(2).CopyPlace))).Should().Be((1, null, null));
     }
 
     [Fact]
