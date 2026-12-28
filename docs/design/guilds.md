@@ -80,7 +80,8 @@ Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `gui
 `Game:Guild:DonationCommandSeconds` (1) apart in the same way, and a player's next one is read only after the last is done.
 A donation takes the experience and credits the guild in one write: both or neither. The guild takes what fits up to its last level,
 worked out when the donation is asked; if the guild changed before the write (another donation filled it, or the donor is no longer a
-member), nothing is taken and the donor is told. The donation is announced to the other game servers as the other changes of a guild are.
+member), nothing is taken and the donor is told. A donation is not taken while the donor is busy with something that holds back the founding of a
+guild (dead, in a match, in a trade). The donation is announced to the other game servers as the other changes of a guild are.
 
 **Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
 and only the owner expels a leader. The text is `guild.expel.above`.

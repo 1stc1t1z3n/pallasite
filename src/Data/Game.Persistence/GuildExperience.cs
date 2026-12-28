@@ -7,6 +7,7 @@ namespace Pallasite.Game.Persistence;
 /// An experience donation of a member (<c>WriteBehindQueue.DonateGuildExperienceAsync</c>). <paramref name="SpentBefore"/> is what the member had spent
 /// when it was decided; <paramref name="Absorb"/> says what a guild of a level and an experience becomes with an amount, and how much of it fits. It runs on
 /// the writer's thread, so it reads only what does not change.
+/// Nothing else may write the member's <c>SpentExperience</c> beside a donation: <paramref name="SpentBefore"/> is what tells one already made.
 /// </summary>
 public sealed record GuildDonation(uint GuildId, uint Amount, uint SpentBefore,
     Func<byte, uint, uint, (byte Level, uint Experience, uint Used)> Absorb);
@@ -23,8 +24,6 @@ public static class GuildExperience
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(donation);
         var id = donation.GuildId;
-        await db.Guilds.Where(x => x.Id == id)
-            .ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token); // the guild row's lock
         var spent = await db.GuildMembers.Where(x => x.GuildId == id && x.PlayerId == playerId)
             .Select(x => (uint?)x.SpentExperience).FirstOrDefaultAsync(token);
         if (spent is null) return false;

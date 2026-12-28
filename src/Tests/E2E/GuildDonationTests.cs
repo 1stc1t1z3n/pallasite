@@ -267,6 +267,71 @@ public sealed class GuildDonationTests
         (await RowsAsync(server, guild, character.Id)).Should().Be((400u, 0u, 250u));
     }
 
+    // a level gained while the donation is on its way: what is given back is experience, and he ends as if he had never donated
+    [Fact]
+    public async Task Donation_RefusedAfterALevelGained_EndsAsWithoutItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var writes = new Writes();
+        await using var server = WritesServer(writes);
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("doa12", "Doador12", ct);
+        await using var _ = bot;
+        var (guild, _, _) = await GuildOfAsync(server, "Doador12", "Nivel", 1, 0, 250, ct);
+        var player = server.Player("Doador12");
+        var (level, needed) = (player.Player.Level, player.GetPoint(EPoint.NEEDED_EXPERIENCE));
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        writes.Arm = 1;
+        await bot.SendAsync(new GuildExperienceInvestPacket { Amount = 200 }, ct);
+        await writes.Held.Task.WaitAsync(TestServer.ConditionTimeout, ct);
+        await server.OnTheTickAsync(() => player.AddPoint(EPoint.EXPERIENCE, (int)needed - 40)); // 50 left: the level, and 10 over
+        using (var scope = server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.Where(x => x.Id == guild)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.Level, (byte)2).SetProperty(g => g.Experience, 400u), ct);
+        }
+
+        writes.Release.SetResult();
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Guild.DonationRefused.Format(Language.Pt),
+            HeadlessClient.DefaultTimeout, ct);
+
+        (player.Player.Level, player.Player.Experience).Should().Be(((byte)(level + 1), 210u)); // 250 + needed - 40, less needed
+    }
+
+    private sealed class Unheard : IGuildSync
+    {
+        public Task AnnounceRemovedAsync(uint guildId) => Task.CompletedTask;
+
+        public Task AnnounceChangedAsync(uint guildId, uint playerId) =>
+            playerId == 0 ? Task.FromException(new TimeoutException("the shared cache did not answer")) : Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Donation_ThatCannotBeAnnounced_StandsAndIsLoggedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            ReplaceServices = services =>
+            {
+                services.RemoveAll<IGuildExperienceManager>();
+                services.AddSingleton<IGuildExperienceManager, SmallTable>();
+                services.AddSingleton<IGuildSync, Unheard>();
+            }
+        };
+        await server.InitializeAsync();
+        var (bot, character) = await server.EnterGameAsync("doa13", "Doador13", ct);
+        await using var _ = bot;
+        var (guild, _, _) = await GuildOfAsync(server, "Doador13", "Muda", 1, 0, 250, ct);
+
+        await bot.SendAsync(new GuildExperienceInvestPacket { Amount = 200 }, ct);
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.Logs.Any(x => x.Contains("could not be told", StringComparison.Ordinal))),
+            "the failure was logged", ct);
+        (await RowsAsync(server, guild, character.Id)).Should().Be((200u, 200u, 50u));
+        server.Player("Doador13").Player.Experience.Should().Be(50);
+    }
+
     // the commit landed and the connection was lost: the write is tried again and counts once; with the session gone by then,
     // the outcome is not known and nothing of the player is written over it
     [Theory]

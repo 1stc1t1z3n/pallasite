@@ -1,6 +1,11 @@
 #pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
 using AwesomeAssertions;
+using Core.Persistence;
+using Game.Tests.Extensions;
+using Pallasite.Tests;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
@@ -64,6 +69,97 @@ public partial class ItemDropPersistenceTests
         return (row.Level, row.Experience, row.Spirit,
             await _db.GuildMembers.AsNoTracking().Where(x => x.GuildId == guild && x.PlayerId == player).Select(x => x.SpentExperience).SingleOrDefaultAsync(ct),
             await _db.Players.AsNoTracking().Where(x => x.Id == player).Select(x => x.Experience).SingleAsync(ct));
+    }
+
+    // a removal of a member locks the guild's row and then the player's: a write of the guild takes them in the same order, also
+    // behind another player's row in the same batch. And it locks before it reads anything
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWriteOfTheGuild_LocksItsRowFirstInTheBatchAsync(bool donation)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Outro");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID);
+        var (entered, release) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        _commits.Before = async () =>
+        {
+            entered.SetResult();
+#pragma warning disable VSTHRD003 // the test completes it
+            await release.Task;
+#pragma warning restore VSTHRD003
+        };
+        // the writer is held on this one, so that what is queued next is one batch
+        Queue.SavePlayer(new PlayerData { Id = 2, Name = "Outro", Empire = EEmpire.CHUNJO }, null);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        List<string> commands = [];
+        var guilds = WriteFailures.Matches("UPDATE", "Guilds");
+        _writeFailures.When(command =>
+        {
+            commands.Add(guilds(command) ? "guild" : command.CommandText);
+            return false;
+        });
+
+        Queue.SavePlayer(new PlayerData { Id = 2, Name = "Outro", Empire = EEmpire.CHUNJO, Experience = 1 }, null);
+        var written = donation ? DonateAsync(PLAYER_ID, 50, Donation(guild, 200)) : Task.FromResult(true);
+        if (!donation) Queue.FillGuildSpirit(PLAYER_ID, guild, 1, null);
+        release.SetResult();
+        await written;
+        await Queue.FlushAsync();
+        _writeFailures.Stop();
+
+        commands.Should().HaveElementAt(0, "guild");
+    }
+
+    // two game servers on one database: the second waits for the guild while the first commits, and counts from what it left
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TwoCoresDonatingAtOnce_BothAreCountedAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Segundo");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID, 2);
+        using var elsewhere = new WriteBehindQueue(_services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WriteBehindQueue>.Instance);
+        Task? second = null;
+        var waited = false;
+        _commits.Before = async () =>
+        {
+            second = elsewhere.DonateGuildExperienceAsync(new PlayerData { Id = 2, Name = "D2", Empire = EEmpire.CHUNJO, Experience = 60 },
+                Donation(guild, 200), null);
+            waited = await Task.WhenAny(second, Task.Delay(1000, ct)) != second;
+        };
+
+        (await DonateAsync(PLAYER_ID, 50, Donation(guild, 200))).Should().BeTrue();
+        await second!;
+
+        waited.Should().BeTrue($"{provider}: the guild's row is held until the first commits");
+        var (first, other) = (await DonationRowsAsync(guild, PLAYER_ID), await DonationRowsAsync(guild, 2));
+        (first.Level, first.Experience).Should().Be(((byte)2, 100u), $"{provider}: 200 and 200, level 1 taking 300");
+        (first.Spent, other.Spent).Should().Be((200u, 200u));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AMemberRemovedWhileHisDonationIsWritten_EndsWithBothDoneOrTheDonationRefusedAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        for (var round = 0; round < 5; round++)
+        {
+            var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID);
+            using var scope = _services.CreateScope();
+            var manager = ActivatorUtilities.CreateInstance<GuildManager>(scope.ServiceProvider);
+            var before = (await DonationRowsAsync(guild, PLAYER_ID)).Player;
+
+            var donating = Task.Run(() => DonateAsync(PLAYER_ID, 50 + (uint)round, Donation(guild, 200)), ct);
+            var removing = Task.Run(() => manager.TryRemoveMemberAsync(guild, PLAYER_ID, ct), ct);
+            var (donated, removed) = (await donating, await removing);
+
+            removed.Should().BeTrue();
+            var rows = await DonationRowsAsync(guild, PLAYER_ID);
+            (rows.Experience, rows.Player).Should().Be(donated ? (200u, 50 + (uint)round) : (0u, before), $"{provider}: taken with the credit, or neither");
+            (await _db.GuildMembers.AnyAsync(x => x.PlayerId == PLAYER_ID, ct)).Should().BeFalse();
+        }
     }
 
     [Fact]

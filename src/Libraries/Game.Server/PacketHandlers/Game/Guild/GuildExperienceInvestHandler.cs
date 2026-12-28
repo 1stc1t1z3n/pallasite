@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
@@ -16,14 +17,16 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
     private readonly IGuildManager _guildManager;
     private readonly IGuildExperienceManager _experienceManager;
     private readonly GuildOptions _options;
+    private readonly ILogger<GuildExperienceInvestHandler> _logger;
 
     public GuildExperienceInvestHandler(IGuildManager guildManager, IGuildExperienceManager experienceManager,
-        IOptions<GameOptions> options)
+        IOptions<GameOptions> options, ILogger<GuildExperienceInvestHandler> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options.Value.Guild;
         _guildManager = guildManager;
         _experienceManager = experienceManager;
+        _logger = logger;
     }
 
     /// <summary>
@@ -90,7 +93,15 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             return;
         }
 
-        await TellAsync(player, guildId, levelBefore, token);
+        try
+        {
+            await TellAsync(player, guildId, levelBefore, token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // the donation is made; a window that was not refreshed is refreshed when it is next asked for
+            _logger.LogWarning(e, "A donation to guild {GuildId} was made and could not be told", guildId);
+        }
     }
 
     private static void Charge(PlayerEntity player, long amount)

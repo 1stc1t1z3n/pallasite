@@ -1258,6 +1258,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         await using (var tx = await db.Database.BeginTransactionAsync(token))
         {
+            await LockGuildsAsync(db, ops, token); // first: RefuseStaleAsync locks the players
             var stale = await RefuseStaleAsync(db, ops, token);
             var conflicted = await RefuseConflictsAsync(db, ops, token);
             if ((stale || conflicted) && _changes.IsEmpty)
