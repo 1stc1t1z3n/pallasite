@@ -457,6 +457,46 @@ public sealed class FriendsTests : IAsyncLifetime
         told[^1].Should().BeOfType<MessengerLogout>("the last thing he did was to begin watching");
     }
 
+    /// <summary>What says a player is online is needed for as long as he plays: the whispers of the other cores read it</summary>
+    [Fact]
+    public async Task ThePresenceOfWhoPlays_ComesBackAfterTheCacheFailedAndLostItAsync()
+    {
+        var failing = false;
+        var store = Substitute.For<IRedisStore>();
+#pragma warning disable CA2012 // NSubstitute takes the ValueTask to hand it out, one a call
+        store.Subscribe().Returns(_ => _shared.Subscribe());
+        store.SetAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>())
+            .Returns(c => _shared.SetAsync(c.Arg<string>(), c.ArgAt<object>(1), c.Arg<TimeSpan>()));
+        store.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>())
+            .Returns(c => _shared.SetIfAbsentAsync(c.Arg<string>(), c.ArgAt<object>(1), c.Arg<TimeSpan>()));
+        store.ExpireIfEqualsAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>())
+            .Returns(c => failing ? throw new IOException("the cache is down") : _shared.ExpireIfEqualsAsync(c.Arg<string>(), c.ArgAt<object>(1), c.Arg<TimeSpan>()));
+#pragma warning restore CA2012
+        var core = await NewCoreAsync(store);
+        await EnterAsync(core, Add(core, 1, "Ana"));
+        var hidden = Add(core, 2, "Rui");
+        await EnterAsync(core, hidden);
+        core.Manager.SetUnseen(hidden.Entity, true);
+
+        failing = true;
+        await Task.Delay(50, TestContext.Current.CancellationToken); // the loop waits for its timer
+        _time.Advance(TimeSpan.FromSeconds(_options.PresenceSeconds / 2.0));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        await _shared.DelAllAsync("friends:online:*");
+        failing = false;
+
+        var back = false;
+        for (var i = 0; i < 50 && !back; i++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(_options.PresenceSeconds / 2.0));
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            back = await _shared.ExistsAsync(FriendsManager.KeyOf("Ana")) == 1;
+        }
+
+        back.Should().BeTrue();
+        (await _shared.ExistsAsync(FriendsManager.KeyOf("Rui"))).Should().Be(0, "he is offline to his friends");
+    }
+
     [Fact]
     public async Task TwoCores_AFriendWhoWarpedToAnotherCore_IsNotShownAsGoneAsync()
     {
