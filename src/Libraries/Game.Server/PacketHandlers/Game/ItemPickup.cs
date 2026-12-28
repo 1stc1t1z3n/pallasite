@@ -16,6 +16,8 @@ public class ItemPickupHandler : IGamePacketHandler<ItemPickup>
             return;
         }
 
+        if ((player as PlayerEntity)?.RefuseWatching() == true) return;
+
         var entity = player.Map?.GetEntity(ctx.Packet.Vid);
         if (entity is not GroundItem groundItem)
         {

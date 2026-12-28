@@ -134,7 +134,7 @@ public sealed class FriendsTests : IAsyncLifetime
             Options.Create(new GameOptions { Friends = _options }), world, null, _time);
         var core = new Core { Manager = manager };
         world.GetPlayer(Arg.Any<string>()).Returns(call => core.Players.GetValueOrDefault(call.Arg<string>())?.Entity);
-        world.GetPlayerById(Arg.Any<uint>()).Returns(call =>
+        world.GetPlayerByPid(Arg.Any<uint>()).Returns(call =>
             core.Players.Values.FirstOrDefault(p => p.Entity.Player.Id == call.Arg<uint>())?.Entity);
         await manager.LoadAsync();
         _managers.Add(manager);

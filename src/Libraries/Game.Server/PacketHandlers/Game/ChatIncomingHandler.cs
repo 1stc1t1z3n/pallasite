@@ -68,6 +68,7 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
 
         // S2-10: the lines count after the commands, as the original's chat flood counter, the empty ones too
         var entity = ctx.Connection.Player as PlayerEntity;
+        if (entity?.RefuseWatching() == true) return; // no line of any kind: whispers have their own packet
         if (entity is not null && !entity.AllowChat()) return;
         if (entity?.IsChatBlocked(withTimeLeft: true) == true) return; // after the counter, as the original
 

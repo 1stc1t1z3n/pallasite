@@ -314,7 +314,7 @@ internal sealed partial class LandService
         if (atX < left || atX > right || atY < top || atY > bottom) return Texts.Lands.NoRoom;
         var ground = new Footprint((int)atX, (int)atY, building.Ground!, ask.Turn);
         if (ground.Corners().Any(c => c.X < left - 0.5 || c.X > right + 0.5 || c.Y < top - 0.5 || c.Y > bottom + 0.5) ||
-            map.Entities.Any(e => e is not (GroundItem or HorseEntity or BuildingEntity) && !e.Dead && ground.Holds(e.PositionX, e.PositionY)) ||
+            map.Entities.Any(e => e is not (GroundItem or HorseEntity or BuildingEntity or PlayerEntity { Invisible: true }) && !e.Dead && ground.Holds(e.PositionX, e.PositionY)) ||
             ground.Points(100).Any(p => !map.IsPositionInside(p.X, p.Y) ||
                                         map.IsMapAttr(new Coordinates((uint)p.X, (uint)p.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.WATER)))
             return Texts.Lands.NoRoom;

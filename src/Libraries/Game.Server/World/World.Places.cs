@@ -210,7 +210,6 @@ public partial class World
             _placeScratch.Clear();
         }
 
-        if (copy.PlayerCount == 0) return;
         foreach (var entity in copy.Entities)
         {
             if (entity is PlayerEntity player) player.LeaveToExit();

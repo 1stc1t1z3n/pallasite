@@ -37,7 +37,11 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
         counted?.Whispered(); // even to a name that is not online, as there
         var message = PlayerText.Clean(ctx.Packet.Message); // #184 review: not for the ones to oneself
 
-        if (target is null)
+        // one who watches gets the line, and who does not see him gets the answer of a name that is not in the game
+        var watching = target is PlayerEntity { Invisible: true } unseen && unseen.IsHiddenFrom(sender) ? unseen : null;
+        if (watching is not null && !string.IsNullOrWhiteSpace(message))
+            watching.Connection.Send(new WhisperOutcoming { Type = WhisperType.CHAT, NameFrom = sender.Name, Message = message });
+        if (target is null || watching is not null)
         {
             sender.Connection.Send(new WhisperOutcoming
             {

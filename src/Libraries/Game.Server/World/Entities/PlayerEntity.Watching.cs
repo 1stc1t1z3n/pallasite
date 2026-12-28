@@ -1,0 +1,125 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.Party;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Guild;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+
+namespace Pallasite.Game.World.Entities;
+
+/// <summary>
+/// A staff member who watches (<c>/invisible</c>, docs/design/visibility.md): hidden as a hidden player is (<see cref="Hidden"/> is on, so everything
+/// that asks <see cref="IsSeenBy"/> answers for him too), seen by staff of his rank or above only, and no part of the game.
+/// </summary>
+public partial class PlayerEntity
+{
+    /// <summary>Only the tick changes it. It goes with him through a warp (the key of the warp says so) and ends when he leaves the game</summary>
+    internal bool Invisible { get; private set; }
+
+    /// <summary>2 for the operator group, 1 for any other permission group, 0 for none (as the sanctions rank accounts)</summary>
+    internal int StaffRank => Groups.Contains(PermGroup.OperatorGroup) ? 2 : Groups.Count > 0 ? 1 : 0;
+
+    /// <summary>He watches and does nothing in the game: refused with a text, and it does not end the watching</summary>
+    internal bool RefuseWatching()
+    {
+        if (!Invisible) return false;
+        this.SendText(Texts.Gm.Watching);
+        return true;
+    }
+
+    /// <summary>The character who came by a warp while watching: invisible before anybody gets him, and before he is in any map</summary>
+    internal void ArriveWatching()
+    {
+        // the permission may be gone since the warp began
+        if (Services.GetRequiredService<ICommandManager>().CanUseCommand(this, "invisible")) Invisible = Hidden = true;
+        else RecordWatching("watching ended");
+    }
+
+    internal void ToggleWatching()
+    {
+        _simulation?.AssertTick();
+        var on = !Invisible;
+        // in a dungeon nobody leaves his party, and a match counts who is in it
+        if (on && (Dead || InMatch || (CopyPlace is not null && Party is not null)))
+        {
+            this.SendText(Texts.Gm.WatchingNotNow);
+            return;
+        }
+
+        if (on)
+        {
+            LeaveHisParty();
+            CancelTrade(TradeEnd.Left);
+            OwnShop?.Close(Shops.ShopEndReason.Left);
+            Visiting?.Leave(this);
+            _pvp.Leave(this);
+        }
+        else
+        {
+            EndStealth(); // still watching: nothing of it is seen
+        }
+
+        // who saw whom before: the one question, asked on both sides of the change
+        var near = NearbyEntities.OfType<PlayerEntity>().Select(x => (Other: x, SawHim: IsSeenBy(x), SawThem: x.IsSeenBy(this))).ToList();
+        Invisible = on;
+        Hidden = ComputeHidden();
+        if (on) EndStealth(); // hidden all along: no packet says it
+        foreach (var (other, sawHim, sawThem) in near)
+        {
+            Change(this, other, sawHim);
+            Change(other, this, sawThem);
+        }
+
+        (Map as Map)?.Watched(on);
+        PositionChanged = true; // the aggressive monsters near look again
+        foreach (var member in Guild is null ? [] : _world.GetGuildMembers(Guild.Id))
+        {
+            if (member == this) continue;
+            if (on) member.Connection.Send(new GuildMemberOfflinePacket { PlayerId = Player.Id });
+            else member.Connection.Send(new GuildMemberOnlinePacket { PlayerId = Player.Id });
+        }
+
+        Services.GetService<Friends.FriendsManager>()?.SetUnseen(this, on);
+        Services.GetService<Marriages.MarriageService>()?.OnlinePartnerOf(this)?.RefreshLovers();
+        this.SendText(on ? Texts.Gm.WatchingOn : Texts.Gm.WatchingOff);
+        RecordWatching(on ? "watching started" : "watching ended");
+    }
+
+    /// <summary><paramref name="subject"/> appears on or leaves the screen of <paramref name="viewer"/>, if the change made a difference</summary>
+    private static void Change(PlayerEntity subject, PlayerEntity viewer, bool saw)
+    {
+        if (saw == subject.IsSeenBy(viewer)) return;
+        if (!saw)
+        {
+            subject.ShowEntity(viewer.Connection, withGuild: false);
+            subject.CalledHorse?.ShowEntity(viewer.Connection);
+            return;
+        }
+
+        viewer.Connection.Send(new RemoveCharacter { Vid = subject.Vid });
+        if (subject.CalledHorse is { } horse) viewer.Connection.Send(new RemoveCharacter { Vid = horse.Vid });
+        if (subject.TargetedBy.Remove(viewer))
+        {
+            viewer.Target = null;
+            viewer.SendTarget();
+        }
+    }
+
+    private void LeaveHisParty()
+    {
+        var parties = Services.GetRequiredService<IPartyManager>();
+        if (parties.GetPartyByMemberId(Player.Id) is not { } party) return;
+        var (before, disbanded) = parties.RemoveMember(party, Player.Id);
+        if (before.Count > 0) PartyRules.NotifyRemoval(before, disbanded, Player.Id, _world);
+    }
+
+    /// <summary>The start and the end of watching in the log of the staff commands, also an end that no command caused</summary>
+    private void RecordWatching(string what) =>
+        Services.GetService<IGmCommandLog>()?.Record(new GmCommandRecord(UtcNow.UtcDateTime, Player.AccountId, Player.Id, Name,
+            "invisible", "", null, GmCommandResult.EXECUTED, what));
+}

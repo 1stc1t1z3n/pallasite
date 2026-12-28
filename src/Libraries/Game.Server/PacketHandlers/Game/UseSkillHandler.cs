@@ -29,6 +29,7 @@ public class UseSkillHandler : IGamePacketHandler<PlayerUseSkill>
         if (player is null || player is PlayerEntity { OwnShop: not null } or PlayerEntity { HoldsRod: true }) return; // a shop is open, or a rod is in the hand: no skills
 
         if (player is PlayerEntity quizzed && quizzed.RefuseInQuiz()) return;
+        if ((player as PlayerEntity)?.RefuseWatching() == true) return;
 
         if (!Enum.IsDefined((ESkill)(byte)packet.SkillId))
         {

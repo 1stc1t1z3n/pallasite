@@ -16,15 +16,17 @@ public partial class PlayerEntity
     /// <summary>The flag of the affects that hide: the stealth skill, and what an item does the same with</summary>
     private const uint HidingFlag = (uint)EAffectFlags.EUNHYUNG;
 
-    /// <summary>On while an affect with the hiding flag is on him. Only the tick changes it</summary>
+    /// <summary>On while an affect with the hiding flag is on him, or while he watches (<see cref="Invisible"/>). Only the tick changes it</summary>
     internal bool Hidden { get; private set; }
 
     /// <summary>
     /// Whether <paramref name="viewer"/> may know him: always when he is not hidden, and himself and his party (same map, in view)
-    /// when he is. The lists of who is near stay as they are (they are about space); this is asked when something about him is sent.
+    /// when he is; a staff member who watches sees him too, and one who watches is seen by staff of his rank or above only. The lists of who is near stay as they are (they are about space); this is asked when something about him is sent.
     /// </summary>
     public bool IsSeenBy(IEntity viewer) =>
-        !Hidden || ReferenceEquals(viewer, this) || InMyParty(viewer);
+        !Hidden || ReferenceEquals(viewer, this) || (Invisible
+            ? viewer is PlayerEntity staff && staff.StaffRank >= Math.Max(1, StaffRank)
+            : InMyParty(viewer) || viewer is PlayerEntity { Invisible: true });
 
     /// <inheritdoc cref="IPlayerEntity.IsHiddenFrom"/>
     public bool IsHiddenFrom(IEntity viewer) => !IsSeenBy(viewer);
@@ -46,6 +48,7 @@ public partial class PlayerEntity
     /// <summary>A hidden player cannot drop an item or yang: refused with a text (picking up stays allowed)</summary>
     private bool RefuseHidden()
     {
+        if (RefuseWatching()) return true;
         if (!Hidden) return false;
         this.SendText(Texts.Refusal.Hidden);
         return true;
@@ -56,6 +59,7 @@ public partial class PlayerEntity
 
     private bool ComputeHidden()
     {
+        if (Invisible) return true;
         for (var i = 0; i < _activeAffects.Count; i++)
         {
             if (!_activeAffects[i].IsPassive && (_activeAffects[i].Flag & HidingFlag) != 0) return true;
@@ -102,7 +106,7 @@ public partial class PlayerEntity
         var guildSent = false;
         foreach (var entity in NearbyEntities)
         {
-            if (entity is not PlayerEntity viewer || InMyParty(viewer)) continue;
+            if (entity is not PlayerEntity viewer || InMyParty(viewer) || viewer.Invisible) continue; // they had him
             if (!guildSent)
             {
                 guildSent = true;
@@ -125,7 +129,7 @@ public partial class PlayerEntity
             var before = old is not null && other.Party is { } a && a.Id == old.Id;
             var now = Party is not null && other.Party is { } b && b.Id == Party.Id;
             if (before == now) continue;
-            if (Hidden) // he is hidden to the others: the party was what showed him
+            if (Hidden && !Invisible && !other.Invisible) // he is hidden to the others: the party was what showed him
             {
                 if (now) ShowEntity(other.Connection);
                 else other.Connection.Send(new RemoveCharacter { Vid = Vid });
@@ -136,7 +140,7 @@ public partial class PlayerEntity
                 }
             }
 
-            if (other.Hidden) // the other is hidden: his party was what showed him to this one
+            if (other.Hidden && !other.Invisible && !Invisible) // the other is hidden: his party was what showed him to this one
             {
                 if (now) other.ShowEntity(Connection);
                 else Connection.Send(new RemoveCharacter { Vid = other.Vid });

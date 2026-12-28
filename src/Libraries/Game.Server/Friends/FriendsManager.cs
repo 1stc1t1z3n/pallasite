@@ -79,6 +79,9 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         public List<FriendEntry> Friends { get; set; } = [];
         public string PresenceKey { get; set; } = "";
 
+        /// <summary>A staff member who watches: offline to his friends</summary>
+        public bool Unseen { get; set; }
+
         /// <summary>The ids of the players who asked this one and wait for the answer, and until when</summary>
         public Dictionary<uint, (string Name, DateTimeOffset Until)> Incoming { get; } = new();
 
@@ -155,7 +158,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         for (var i = 0; i < friends.Length; i++)
         {
             // only a friend who lists this player back is shown online
-            var online = friends[i].Mutual && (World?.GetPlayerById(friends[i].Id) is not null ||
+            var online = friends[i].Mutual && (World?.GetPlayerByPid(friends[i].Id) is { } here && !Unseen(here, player) ||
                                                await cache.Shared.ExistsAsync(KeyOf(friends[i].Name)) > 0);
             states[i] = new MessengerFriend { Name = friends[i].Name, State = online ? MessengerState.Online : MessengerState.None };
         }
@@ -174,8 +177,31 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         player.Connection.Send(new MessengerList { Friends = states });
         if (me.BlockMode != 0) player.SendChatCommand("setblockmode " + me.BlockMode); // the options window shows it
 
-        await cache.Shared.SetAsync(member.PresenceKey, PresenceValue(me.Id), TimeSpan.FromSeconds(_options.PresenceSeconds));
-        await AnnounceAsync(MessageKind.Online, me.Id, me.Name);
+        if (player is Pallasite.Game.World.Entities.PlayerEntity { Invisible: true })
+        {
+            member.Unseen = true; // came by a warp while watching: he stays offline to his friends
+            return;
+        }
+
+        await PresentAsync(member, me.Id, me.Name);
+    }
+
+    private static bool Unseen(IPlayerEntity player, IPlayerEntity by) =>
+        player is Pallasite.Game.World.Entities.PlayerEntity { Invisible: true } unseen && unseen.IsHiddenFrom(by);
+
+    private async Task PresentAsync(Member member, uint id, string name)
+    {
+        await cache.Shared.SetAsync(member.PresenceKey, PresenceValue(id), TimeSpan.FromSeconds(_options.PresenceSeconds));
+        await AnnounceAsync(MessageKind.Online, id, name);
+    }
+
+    /// <summary>A staff member began or ended watching: to his friends a logout or a login. Tick</summary>
+    internal void SetUnseen(IPlayerEntity player, bool unseen)
+    {
+        var me = player.Player;
+        if (!_members.TryGetValue(me.Id, out var member) || member.Player != player) return;
+        member.Unseen = unseen;
+        _ = unseen ? LeftAsync(member, me.Id, me.Name, [.. member.Outgoing.Keys]) : PresentAsync(member, me.Id, me.Name);
     }
 
     /// <summary>The player left this core (a logout, a lost connection or a warp to another core). Tick.</summary>
@@ -185,6 +211,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         var me = player.Player;
         if (!_members.TryGetValue(me.Id, out var member) || member.Player != player) return;
         Forget(member);
+        if (member.Unseen) return; // offline to everybody already: no second logout
         _ = LeftAsync(member, me.Id, me.Name, [.. member.Outgoing.Keys]);
     }
 
@@ -246,7 +273,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
                 var done = new TaskCompletionSource();
                 OnTheTick(() =>
                 {
-                    mine = [.. _members.Values.Select(m => (m.PresenceKey, PresenceValue(m.Player.Player.Id)))];
+                    mine = [.. _members.Values.Where(m => !m.Unseen).Select(m => (m.PresenceKey, PresenceValue(m.Player.Player.Id)))];
                     done.SetResult();
                 });
                 await done.Task;
@@ -362,7 +389,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         }
 
         // who the name is, and whether that player is online (here, or on another core)
-        var found = World?.GetPlayer(name);
+        var found = World?.GetPlayer(name) is { } named && !Unseen(named, from) ? named : null;
         uint targetId;
         string targetName;
         var online = true;

@@ -272,6 +272,55 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         proto.AiFlag &= ~EAiFlags.AGGRESSIVE;
     }
 
+    // case 7: an attack that does not get through shows him all the same
+    [Fact]
+    public async Task HisOwnBlockedAttack_ShowsHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("miss", ct);
+        await DuelAsync(s, ct);
+        await HiddenFromAsync(s, ct);
+        await server.OnTheTickAsync(() => s.PlayerB.AddAffect(9998, EApplyType.BLOCK, 100, 0, 60, 0));
+
+        await s.A.SendAsync(new Attack { Vid = s.PlayerB.Vid }, ct);
+
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
+        s.PlayerA.Hidden.Should().BeFalse();
+    }
+
+    // case 11
+    [Fact]
+    public async Task AMonsterThatIsNotAggressive_LetsGo_AndDoesNotStartAgainByItselfAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("calm", ct);
+        var dog = server.SpawnMonster(TestServer.WildDog, s.PlayerA.PositionX + 300, s.PlayerA.PositionY);
+        await server.OnTheTickAsync(() => dog.Target = s.PlayerA);
+
+        await HideAsync(s.PlayerA);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Target != s.PlayerA), "the dog lets him go", ct);
+        await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects()); // dispelled: the state is gone (case 15)
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
+        await Task.Delay(700, ct);
+
+        dog.Target.Should().NotBe(s.PlayerA);
+    }
+
+    // case 15: the state is not kept, so where he warps to everybody gets him
+    [Fact]
+    public async Task AfterAWarp_EverybodyNearGetsHimAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("warp", ct);
+        await HiddenFromAsync(s, ct);
+
+        await server.OnTheTickAsync(() => s.PlayerA.Summon(s.PlayerB.PositionX + 100, s.PlayerB.PositionY));
+        await server.FollowWarpAsync("hwarpa", s.A, "HwarpA", ct);
+
+        var vid = server.Player("HwarpA").Vid;
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == vid, Timeout, ct);
+    }
+
     [Fact]
     public async Task ATradeOrAShop_IsRefusedWithATextWhileHidden_AndHeStaysHiddenAsync()
     {

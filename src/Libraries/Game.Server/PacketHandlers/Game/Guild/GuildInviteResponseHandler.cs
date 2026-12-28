@@ -1,4 +1,5 @@
-﻿using Pallasite.API;
+﻿using Pallasite.Game.World.Entities;
+using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Packets.Guild;
@@ -20,6 +21,7 @@ public class GuildInviteResponseHandler : IGamePacketHandler<GuildInviteResponse
     {
         var guildId = ctx.Packet.GuildId;
         var invitee = ctx.Connection.Player!;
+        if ((invitee as PlayerEntity)?.RefuseWatching() == true) return;
 
         // no live invite (never sent, answered or older than 10 s): ignored, as the original. Checked in memory
         // first, so an answer nobody asked for never reaches the database

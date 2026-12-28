@@ -1,7 +1,8 @@
 # Hidden players and invisible staff (S2-54)
 
-Status: the hidden player is built (S2-109); the invisible staff member is not (the second PR). The hiding follows the affect with the
-stealth flag: `PlayerEntity.Hidden`, asked through `IsSeenBy(viewer)` (himself and his party see him, nobody else). It is kept by the sending code
+Status: built, the hidden player (S2-109) and the staff member who watches (S2-54). Both go through `PlayerEntity.Hidden`, asked through
+`IsSeenBy(viewer)`: the hiding follows the affect with the stealth flag (himself and his party see him, and staff who watch), the watching
+follows `/invisible` (`PlayerEntity.Invisible`). It is kept by the sending code
 (`ShowEntity`/`HideEntity`, the broadcasts that name a vid, the character update, normal chat without the vid), by every handler that finds an
 entity by a vid (`PlayerEntity.Known`), by the monsters' look and by the refusals of trade and private shop (`Reason.Hidden`).
 A hit that lands on him (anything but poison and burning) ends the state before the damage goes out, and the state is not saved, so a warp or a
@@ -116,6 +117,19 @@ the server takes does. His death ends it too; the next restart in place gives a 
 5. Turning it on ends trade, shop and duel, and leaves the party.
 6. It lasts through a warp: on the new map he is invisible **before** anybody gets him. It ends on leaving the game.
 7. His own whispers arrive with his name: writing to somebody shows him to that person, by choice.
+
+Choices where the rules above say nothing (all ours):
+
+- The rank is 2 for the operator group, 1 for any other permission group. Only staff see him, so a player without a group never does.
+- It is refused to who is dead, in a match, or in a dungeon with a party (nobody leaves a party inside one).
+- While he watches, every activity but the storage is refused (also fishing, mining, riding the arena and the dungeons).
+- A refused act answers with a text; a whisper to him skips his blocks and costs the sender no chat tag.
+- His friends see a logout and a login. A request for his friendship by name, a marriage proposal and the challenge of a guild war whose
+  leader he is are answered as for somebody who is not in the game. His partner's ring says the same.
+- The log of the staff commands has a line when it starts and one when it ends, also when leaving the game or a lost permission ends it.
+  A warp that never arrives leaves no line of its end.
+- The count of players that `/who` and the management API give leaves him out; the list of who is online still has him, so nothing
+  treats his character as offline.
 
 ---
 

@@ -100,13 +100,16 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         if (_onlinePublishedAt is { } last && Clock.ElapsedBetween(last, now) < TimeSpan.FromSeconds(1)) return;
         _onlinePublishedAt = now;
         var ids = new List<uint>();
+        var unseen = 0;
         foreach (var connection in base.Connections.Values)
         {
-            if (connection is IGameConnection { Player: { } player }) ids.Add(player.Player.Id);
+            if (connection is not IGameConnection { Player: { } player }) continue;
+            ids.Add(player.Player.Id);
+            if (player is World.Entities.PlayerEntity { Invisible: true }) unseen++;
         }
 
         ids.Sort();
-        _tickStats!.PublishOnline(new OnlineSnapshot(Clock.TimeProvider.GetUtcNow().UtcDateTime, [.. ids]));
+        _tickStats!.PublishOnline(new OnlineSnapshot(Clock.TimeProvider.GetUtcNow().UtcDateTime, [.. ids], unseen));
     }
 
     private void Update(TickContext ctx)

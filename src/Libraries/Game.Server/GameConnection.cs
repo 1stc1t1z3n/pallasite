@@ -52,7 +52,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     internal bool ReplacedSession { get; set; }
 
     /// <summary>The key of this login was issued by a warp: for which character, and whether he rode. Read once, at EnterGame</summary>
-    internal (uint Character, bool Riding)? WarpArrival { get; set; }
+    internal (uint Character, bool Riding, bool Invisible)? WarpArrival { get; set; }
 
     private Channels.ChannelState? _counted;
 

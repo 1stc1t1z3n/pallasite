@@ -115,6 +115,7 @@ internal sealed partial class DungeonRun
 
     /// <summary>Not one who is dead, on safe ground or under the protection of a restart: nothing of a move touches him</summary>
     private static bool Reached(MonsterEntity boss, PlayerEntity player, int reach) =>
+        !player.Invisible &&
         !player.Dead && !player.ReviveProtected && !Entity.InSafeZone(boss, player) &&
         MathUtils.DistanceApprox(player.PositionX - boss.PositionX, player.PositionY - boss.PositionY) <= reach;
 

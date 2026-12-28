@@ -1,4 +1,5 @@
-﻿using Pallasite.API;
+﻿using Pallasite.Game.World.Entities;
+using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Packets.Guild;
@@ -20,6 +21,7 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
     public async Task ExecuteAsync(GamePacketContext<GuildInviteIncoming> ctx, CancellationToken token = default)
     {
         var inviter = ctx.Connection.Player;
+        if ((inviter as PlayerEntity)?.RefuseWatching() == true) return;
         var invitee = inviter!.Map!.World.GetPlayerById(ctx.Packet.InvitedPlayerId) is { } found && !found.IsHiddenFrom(inviter) ? found : null;
 
         if (inviter.Player.GuildId is null)
