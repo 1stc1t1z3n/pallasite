@@ -60,7 +60,8 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             State.TryTransition(State.Name, State.Name == "done" ? "rest" : State.Name, (ScriptDefinition.RoundAt, accepted == 0 ? Now : accepted));
         if (script.Hunts.Length > 0 && State.Name is "" or "done" && (Hunt is null ? "done" : "") is var now && now != State.Name) State.SetName(now); // the script has other hunts than when he did his last one
         foreach (var name in script.Steps.SelectMany(s => s.Talks.Keys).Concat(script.From.Length == 0 ? [] : [script.From]).Distinct(StringComparer.Ordinal))
-            foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name));
+            foreach (var npc in script.Names[name]) RegisterNpcClickEvent(name, npc, (_, vid) => TalkAsync(name, vid), _ => Answers(name),
+                step: () => Step is { } step && step.Talks.ContainsKey(name) ? _heard?.Contains((step, name)) == true : null);
 
         var goals = script.Steps.SelectMany(s => s.Goals).ToArray();
         if (goals.Any(g => g.Kind == GoalKind.Kill)) RegisterEvent(QuestEventKind.Kill, KilledAsync, e => !e.Called && Asks(e) is not null);
@@ -196,6 +197,9 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
             static int Percent(int points, int full) => (points * 100 + full - 1) / full;
         }
     }
+
+    /// <summary>The talks of a step that he has had since he came in (<see cref="GameEventManager.NpcClickEvent.Step"/>)</summary>
+    private HashSet<(ScriptStep, string)>? _heard;
 
     private Task BrokenAsync(string what) => Step?.Broken.GetValueOrDefault(what) is { } acts ? EventAsync(acts, Now) : Task.CompletedTask;
 
@@ -596,7 +600,11 @@ internal sealed class ScriptQuest(QuestState state, IPlayerEntity player, Script
         else if (run.Offers && !InSeason(now)) Text(Say(Texts.Quests.NoLongerOffered)); // it ended while he chose among several quests, or he was taken out of it just now
         else if (run.Offers) await OfferAsync(run);
         else if (dragged != 0 && Step?.HandOf(person, dragged) is { } handed) await RunAsync(run, handed);
-        else if (Step?.Talks.GetValueOrDefault(person) is { } acts && await AskForWhatHeBringsAsync(run, dragged)) await RunAsync(run, acts);
+        else if (Step is { } step && step.Talks.GetValueOrDefault(person) is { } acts && await AskForWhatHeBringsAsync(run, dragged))
+        {
+            (_heard ??= []).Add((step, person));
+            await RunAsync(run, acts);
+        }
         Show(run, more: false);
         Done();
         if (State.Name == run.At) await SettleAsync(run.Now, run.Entered);
