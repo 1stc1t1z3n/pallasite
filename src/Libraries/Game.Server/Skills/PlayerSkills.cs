@@ -970,6 +970,14 @@ public partial class PlayerSkills : IPlayerSkills
 
             needed = Math.Max(needed, level == 0 ? FirstComboLevel : SecondComboLevel);
         }
+        else if (skillId is ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO) // one book for every level, up to M1
+        {
+            if (level >= KingdomLanguage.Full)
+            {
+                _player.SendText(Texts.Skills.CannotLearn);
+                return false;
+            }
+        }
         else if (skillId == ESkill.MINING) // one guide for every level, from 0 to the last
         {
             if (level >= (int)SKILL_MAX_LEVEL)

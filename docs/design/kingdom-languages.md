@@ -29,6 +29,8 @@ while watching.
 
 ## The skills and the ring
 
-- The skills are 126 (Shinsoo), 127 (Chunjo) and 128 (Jinno). Their rows of the skill table and their books are the realm's data; a book is read
-  as the other books (experience, wait, chance). Nobody learns the language of the own kingdom: a text says so and the book is kept.
+- The skills are 126 (Shinsoo), 127 (Chunjo) and 128 (Jinno); their rows of the skill table are the realm's data. The books are
+  `Game:Skills:LanguageBookStartId` (50311) and the two after it, in the order of the kingdoms; one book for every level up to 20, read as
+  the other support books (experience, wait, 35 %). The item's own values are not read. Nobody learns the language of the own kingdom: a
+  text says so and the book is kept.
 - The ring is the effect `LanguageRing` of a `Game:Special:Kinds` entry, which names the realm's item.

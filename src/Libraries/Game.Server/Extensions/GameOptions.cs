@@ -1185,6 +1185,9 @@ public class SkillsOptions
     /// <summary>The first of the three books of the Leadership, in the order of the grades: to M1, M1 to G1, G1 to P</summary>
     public uint LeadershipBookStartId { get; set; } = 50301;
 
+    /// <summary>The first of the three language books, in the order of the kingdoms: Shinsoo, Chunjo, Jinno (docs/design/kingdom-languages.md)</summary>
+    public uint LanguageBookStartId { get; set; } = 50311;
+
     /// <summary>The first of the three books of the Combo; any of them teaches either level</summary>
     public uint ComboBookStartId { get; set; } = 50304;
 

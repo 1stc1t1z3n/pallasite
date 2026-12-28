@@ -57,6 +57,7 @@ Section: `Game:Skills`
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
 |`LeadershipBookStartId`|`uint`|`50301`|`false`|`50301`|The first of the three Leadership books: to M1, M1 to G1, G1 to P|
+|`LanguageBookStartId`|`uint`|`50311`|`false`|`50311`|The first of the three language books: Shinsoo, Chunjo, Jinno. One book for every level up to 20; a read is that of the Leadership books (35 %). The item's own values are not read|
 |`ComboBookStartId`|`uint`|`50304`|`false`|`50304`|The first of the three Combo books (level 1 from player level 30, level 2 from 50). The chance of a read is the book's first value in the item table, in percent; without one, 35|
 |`MiningGuideId`|`uint`|`50600`|`false`|`50600`|The Mining Guide, the only book of the Mining skill. 0: none|
 |`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
@@ -191,9 +192,8 @@ A full example (the item numbers are an example: write the ones of your item dat
         { "Name": "experience-ring", "Items": [71001, 71002], "Effect": "Experience", "Percent": 50 },
         { "Name": "diligence-medal", "Items": [71003], "Effect": "Experience", "Percent": 20 },
         { "Name": "lucky-coin", "Items": [71004], "Effect": "YangChance" },
-        { "Name": "third-hand", "Items": [71005], "Effect": "ThirdHand" },
-        { "Name": "leader-book", "Items": [71006], "Effect": "LeaderBook", "Percent": 30 },
-        { "Name": "wind-shoes", "Items": [71007], "Effect": "MoveSpeed", "Percent": 30 },
+        { "Name": "leader-book", "Items": [70003], "Effect": "LeaderBook", "Percent": 30 },
+        { "Name": "language-ring", "Items": [70006, 70047, 71005, 71006, 71007], "Effect": "LanguageRing" },
         { "Name": "plain-ring", "Items": [71008, 71009] }
       ]
     }
