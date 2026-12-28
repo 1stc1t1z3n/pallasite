@@ -152,7 +152,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (row is null) return false;
         if (await db.AccountCodes.Where(x => x.Id == row.Id && x.UsedAt == null && x.Attempts < 20)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Attempts, x => (short)(x.Attempts + 1)), token) == 0) return false;
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row.CodeHash), Encoding.ASCII.GetBytes(AccountCodes.Hash(account, purpose, code)))) return false;
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row.CodeHash), Encoding.ASCII.GetBytes(AccountCodes.Hash(ServiceCredential.Read(configuration), account, purpose, code)))) return false;
         if (await db.AccountCodes.Where(x => x.Id == row.Id && x.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedAt, now), token) != 1) return false;
         await shared.DelAsync(CountWindow.Key(pair, TimeSpan.FromHours(1), started));
         return true;
@@ -204,7 +204,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
             Language = body.Language is "pt" or "en" ? body.Language : null, CreatedAt = now, UpdatedAt = now, DeleteCode = RandomNumberGenerator.GetInt32(10_000_000).ToString("D7", System.Globalization.CultureInfo.InvariantCulture),
         };
         db.Accounts.Add(account);
-        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(account.Email, Lang(body.Language ?? account.Language), AccountCodes.Issue(db, account.Id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
+        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(account.Email, Lang(body.Language ?? account.Language), AccountCodes.Issue(db, ServiceCredential.Read(configuration), account.Id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
         try
         {
             await db.SaveChangesAsync(call.Token);
@@ -233,7 +233,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (!await WithinCapsAsync(call, "send-code", id.ToString("N"))) return Reply("too-many-attempts");
         if (a.EmailConfirmed) return Reply("already-confirmed");
         var now = _time.GetUtcNow().UtcDateTime;
-        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(a.Email, Lang(body.Language ?? a.Language), AccountCodes.Issue(db, id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
+        AccountCodes.Mail(db, EmailTexts.ConfirmEmail(a.Email, Lang(body.Language ?? a.Language), AccountCodes.Issue(db, ServiceCredential.Read(configuration), id, AccountCode.ConfirmEmail, ConfirmLife, now)), now, now + ConfirmLife);
         await db.SaveChangesAsync(call.Token);
         return Reply("sent");
     }

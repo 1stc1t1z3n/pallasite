@@ -11,17 +11,26 @@ namespace Pallasite.Auth;
 /// <summary>The one-time codes and the lookups the module of the site and the outbox worker share</summary>
 internal static class AccountCodes
 {
-    public static string Hash(Guid account, short purpose, string code) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{account:N}:{purpose}:{code}")));
+    /// <summary>
+    /// What is stored of a code. Keyed with the secret the login server has outside the database (<c>Auth:Credential</c>) when it has one, so
+    /// that eight digits cannot be tried one by one against a copy of the table; a change of that secret ends the codes that are waiting
+    /// </summary>
+    public static string Hash(string? secret, Guid account, short purpose, string code)
+    {
+        var data = $"{account:N}:{purpose}:{code}";
+        return Convert.ToHexString(secret is null
+            ? SHA256.HashData(Encoding.UTF8.GetBytes(data))
+            : HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes("account-code:" + data)));
+    }
 
     /// <summary>A new code replaces the unused ones of the same purpose; the caller saves (the row goes in the same unit as the email)</summary>
-    public static string Issue(AuthDbContext db, Guid account, short purpose, TimeSpan life, DateTime now)
+    public static string Issue(AuthDbContext db, string? secret, Guid account, short purpose, TimeSpan life, DateTime now)
     {
         var code = RandomNumberGenerator.GetInt32(100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
         db.AccountCodes.RemoveRange(db.AccountCodes.Where(x => x.AccountId == account && x.Purpose == purpose && x.UsedAt == null));
         db.AccountCodes.Add(new AccountCode
         {
-            Id = Guid.NewGuid(), AccountId = account, Purpose = purpose, CodeHash = Hash(account, purpose, code), CreatedAt = now, ExpiresAt = now + life,
+            Id = Guid.NewGuid(), AccountId = account, Purpose = purpose, CodeHash = Hash(secret, account, purpose, code), CreatedAt = now, ExpiresAt = now + life,
         });
         return code;
     }
