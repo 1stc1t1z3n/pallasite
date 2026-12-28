@@ -66,6 +66,7 @@ public class PhaseSelectCommand : ICommandHandler
             characters.GuildNames[slot] = guild?.Name ?? "";
         }
 
+        if (player.Connection is GameConnection listed) (characters.Unknown1, characters.Unknown2) = listed.MarkPair;
         player.Connection.Send(characters);
     }
 }

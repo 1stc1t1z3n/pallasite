@@ -59,8 +59,9 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     private readonly TimeSpan _targetElapsedTime; // Game:TickRate
     private readonly TimeSpan _maxElapsedTime = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>The clients' connections to play: a guild mark connection is nobody's</summary>
     public new ImmutableArray<IGameConnection> Connections =>
-        [.. base.Connections.Values.Cast<IGameConnection>()];
+        [.. base.Connections.Values.Cast<IGameConnection>().Where(c => c is not GameConnection { Mark: not null })];
 
     public GameServer(
         [FromKeyedServices(HostingOptions.MODE_GAME)]

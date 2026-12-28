@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228085535_AddGuildAltarStep";
+    public override string LastMigrationId => "20261228090541_AddGuildMarks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -352,6 +352,27 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("GuildLands");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMark", b =>
+            {
+                b.Property<uint>("GuildId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("Number")
+                    .HasColumnType("int");
+
+                b.Property<byte[]>("Picture")
+                    .IsRequired()
+                    .HasMaxLength(768)
+                    .HasColumnType("varbinary(768)");
+
+                b.HasKey("GuildId");
+
+                b.HasIndex("Number")
+                    .IsUnique();
+
+                b.ToTable("GuildMarks");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
@@ -1714,6 +1735,15 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Guild");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMark", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", null)
+                    .WithOne()
+                    .HasForeignKey("Pallasite.Game.Persistence.Entities.Guilds.GuildMark", "GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>

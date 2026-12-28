@@ -7,6 +7,7 @@ using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Guild;
 using Pallasite.Caching;
 using Pallasite.Core.Event;
 using Pallasite.Core.Networking;
@@ -28,6 +29,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     private bool _closed;
     private readonly double _droppedPacketScore;
     private readonly SimulationThread? _simulation;
+    private readonly Marks.MarkService? _marks;
     private bool _unsent; // in SimulationThread.Unsent; tick thread only
     public IServerBase Server { get; }
     public Guid? AccountId { get; set; }
@@ -82,6 +84,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         _cacheManager = cacheManager;
         _events = events;
         _simulation = services?.GetService<SimulationThread>();
+        _marks = services?.GetService<Marks.MarkService>();
         var dropsToKick = hosting.Get(HostingOptions.MODE_GAME).PacketLimits.DroppedToKick;
         _droppedPacketScore = dropsToKick > 0 ? MovementValidator.DisconnectScore / dropsToKick : 0;
         Init(client);
@@ -106,7 +109,29 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         FlushTick();
     }
 
-    protected override bool LoggedIn => AccountId is not null;
+    protected override bool LoggedIn => AccountId is not null || Mark is not null;
+
+    /// <summary>The guild mark connection: the session whose pair opened it. It has no account or player of its own and takes only the mark packets</summary>
+    internal (Guid Account, uint SessionKey)? Mark { get; private set; }
+
+    /// <summary>The pair this login's character list carries</summary>
+    internal (uint Handle, uint Key) MarkPair { get; set; }
+
+    private int _holdsMarkPlace;
+
+    private void ReleaseMarkPlace()
+    {
+        if (Interlocked.Exchange(ref _holdsMarkPlace, 0) == 1 && Mark is var (account, _)) _marks?.Release(account);
+    }
+
+    /// <summary>A right pair stood in place of the handshake reply: the connection goes on as one does before a login</summary>
+    internal void BecomeMark(Guid account, uint sessionKey)
+    {
+        Mark = (account, sessionKey);
+        Interlocked.Exchange(ref _holdsMarkPlace, 1);
+        if (IsClosed) ReleaseMarkPlace(); // closed while the pair was looked up: the close found nothing to give back
+        SkipClockSync();
+    }
 
     protected override bool IsPong(object packet) => packet is Pong;
 
@@ -122,10 +147,18 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
             _pingEventId = _events.EnqueueEvent(() =>
             {
                 Send(ping);
+                if (Mark is var (account, sessionKey) && _marks is { } marks) CloseWhenSessionEnds(marks, account, sessionKey);
                 return pingInterval;
             }, pingInterval, retryAfter: pingInterval);
         }
     }
+
+    /// <summary>A mark connection ends with its login's session: looked at with each ping, off the tick</summary>
+    private void CloseWhenSessionEnds(Marks.MarkService marks, Guid account, uint sessionKey) =>
+        GameEventManager.RunWithoutWaiting(Task.Run(async () =>
+        {
+            if (!await marks.AliveAsync(account, sessionKey)) Close();
+        }), _log);
 
     private void StopPing()
     {
@@ -141,6 +174,7 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
     {
         // before any await: Close() does not wait for this method, and the ping must stop with the connection
         StopPing();
+        ReleaseMarkPlace();
 
         // an EnterGame that runs after the close must not put this player in the world
         if (Player is PlayerEntity leaving) leaving.LeftTheGame = true;
@@ -236,6 +270,12 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
 
     protected override async Task OnReceiveAsync(IPacketSerializable packet)
     {
+        if (Mark is not null && packet is not (Pong or MarkIndexRequest or MarkSheetRequest))
+        {
+            Close();
+            return;
+        }
+
         // after a Warp this connection only answers pings: the session continues on the connection that reconnects
         if (WarpPending && packet is not Pong) return;
         // and once a warp began the packets of this player change nothing any more: it is saved for the destination
