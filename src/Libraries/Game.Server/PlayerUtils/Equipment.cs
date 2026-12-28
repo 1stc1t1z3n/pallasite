@@ -27,6 +27,9 @@ public class Equipment : IEquipment
 
     private long _offset;
 
+    /// <summary>Rises at every write of a place (<see cref="Inventory.Changes"/>)</summary>
+    internal int Writes { get; private set; }
+
     public Equipment(uint owner, long offset)
     {
         Owner = owner;
@@ -41,6 +44,7 @@ public class Equipment : IEquipment
 
     public bool SetItem(ItemInstance item, ushort position)
     {
+        Writes++;
         switch ((EquipmentSlot)(position - _offset))
         {
             case EquipmentSlot.BODY:
@@ -140,6 +144,7 @@ public class Equipment : IEquipment
     public bool RemoveItem(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        Writes++;
         switch ((EquipmentSlot)(item.Position - _offset))
         {
             case EquipmentSlot.BODY:

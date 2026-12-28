@@ -9,6 +9,57 @@ namespace Game.Tests;
 
 public class InventoryTests
 {
+    /// <summary>The quick bar looks at the bag only when this number is another: no way of writing a cell may leave it</summary>
+    [Fact]
+    public async Task Changes_RisesAtEveryWayACellIsWrittenAsync()
+    {
+        var itemManager = Substitute.For<IItemManager>();
+        itemManager.GetItem(Arg.Any<uint>()).Returns(new ItemData { WearFlags = (uint)EWearFlags.BODY, Size = 1 });
+        var inv = new Inventory(itemManager, Substitute.For<ICacheManager>(), Substitute.For<IItemRepository>(), 0,
+            WindowType.INVENTORY, 5, 2, 1);
+        var item = new ItemInstance { ItemId = 1 };
+        var worn = new ItemInstance { ItemId = 1, Position = (uint)(inv.Size + (int)EquipmentSlot.BODY) };
+        var seen = inv.Changes;
+
+        void Rose(string way)
+        {
+            inv.Changes.Should().NotBe(seen, way);
+            seen = inv.Changes;
+        }
+
+        await inv.PlaceItemAsync(new ItemInstance { ItemId = 1 });
+        Rose("placed on a free cell");
+        await inv.PlaceItemAsync(item, 3);
+        Rose("placed on a given cell");
+        inv.MoveItem(item, 3, 4);
+        item.Position = 4;
+        Rose("moved");
+        inv.RemoveItem(item);
+        Rose("removed");
+        inv.TryPlaceFirstFree(item);
+        Rose("first free cell");
+        inv.Detach([item]);
+        Rose("detached");
+        inv.Attach([item]);
+        Rose("attached");
+        inv.RemoveItem(item);
+        Rose("removed again");
+        inv.PutBack(item);
+        Rose("put back");
+        inv.SetEquipment(worn, (ushort)worn.Position);
+        Rose("worn");
+        inv.RemoveEquipment(worn);
+        Rose("taken off");
+        inv.EquipmentWindow.SetItem(worn);
+        Rose("written to the worn places directly");
+        inv.Mark(item);
+        inv.Unmark(item);
+        Rose("no longer busy");
+        inv.Sealed = true;
+        inv.Sealed = false;
+        Rose("no longer sealed");
+    }
+
     [Fact]
     public void SetEquipment_TriggersWearEvent()
     {
