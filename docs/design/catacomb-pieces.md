@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1, M3 and M4 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1, M3, M4 and M5 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -102,7 +102,7 @@ write for all. **Who has none leaves** by the exit, with a line; who has it goes
 
 1 to 1440; not with `everyHours`. Saved with the character, as `everyHours` is. It counts **from the moment he leaves the copy, by any road**: the end, the clock, the exit, a restart in town, staff,
 a lost connection once his place ends (our choice; the pages give 30 minutes and do not agree on the start). It is also written when he goes up, so a stopped server cannot give the entry back: then it
-counts from there. Coming back to the copy asks nothing.
+counts from there. A character who is not in the game when his place ends has it written when he is next in it (if the server stops before that, it counts from going up). Coming back to the copy asks nothing.
 
 - Nearly there: `everyHours` (hours, from going up).
 - **Test:** leave by each road, ask at the guard 1 minute before and after with a test clock; stop the server inside; a relog inside the absent time comes back.

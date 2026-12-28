@@ -858,4 +858,74 @@ public sealed class DungeonBossTests
 
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => world.PlaceLostWaiting == 0), "the line dropped", ct);
     }
+
+    /// <summary>
+    /// M5: the wait is saved at going up and counted again from leaving: by the way out, by a place that ends while the character is away (saved
+    /// at his next login) and by the copy closing
+    /// </summary>
+    [Fact]
+    public async Task TheWaitIsCountedFromLeaving_ByEveryRoadAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["boss_cave.json"] = File(", \"waitMinutes\": 30") },
+            ReplaceServices = s => s.AddSingleton<TimeProvider>(clock),
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds,
+                o.Dungeons.AbsentSeconds) = (0, 0, 0, 0, 10),
+        };
+        await server.InitializeAsync();
+        await using var two = await PartyByTheGuardAsync(server, "espera1", "espera2", ct);
+        int Now() => (int)(clock.GetUtcNow().ToUnixTimeSeconds() / 60);
+        static int Saved(PlayerEntity p) => p.QuestOf("dungeon").State.GetFlag("in.boss_cave");
+
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("espera1", two.A, "Espera1", ct), server.FollowWarpAsync("espera2", two.B, "Espera2", ct));
+        var (a, b) = ((PlayerEntity)server.Player("Espera1"), (PlayerEntity)server.Player("Espera2"));
+        var up = await server.ReadAsync(() => Saved(a)); // what a server that stopped here would count from
+        up.Should().BeInRange(Now() - 1, Now());
+
+        clock.Advance(TimeSpan.FromHours(1)); // the wait of going up is long over
+        await server.OnTheTickAsync(() => a.LeaveByWill(0));
+        await server.FollowWarpAsync("espera1", two.A, "Espera1", ct);
+        (await server.ReadAsync(() => Saved((PlayerEntity)server.Player("Espera1")))).Should().BeInRange(Now() - 1, Now(), "the way out");
+
+        await two.B.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("espera2", ct);
+        var id = b.Player.Id;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => ((World)server.World).PlaceOf(id) is null), "the place ended", TimeSpan.FromSeconds(40), ct);
+        var (again, _) = await server.EnterGameAsync("espera2", "Espera2", ct);
+        await using var _again = again;
+        (await server.ReadAsync(() => Saved((PlayerEntity)server.Player("Espera2")))).Should().BeInRange(Now() - 1, Now(), "a place that ended while away");
+
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Espera1")).Summon(TestServer.StartX, TestServer.StartY));
+        await server.FollowWarpAsync("espera1", two.A, "Espera1", ct);
+        var outside = (PlayerEntity)server.Player("Espera1");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => outside.Map?.GetEntity(two.Guard) is not null), "the guard again", ct);
+        clock.Advance(TimeSpan.FromMinutes(28));
+        await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Espera1 só pode voltar a entrar daqui a 0 h e ", StringComparison.Ordinal), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task ACopyThatCloses_BeginsTheWaitFromThereAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await NewServerAsync(File(", \"waitMinutes\": 30").Replace("\"minPlayers\": 2", "\"minPlayers\": 1"), clock);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("fecha1", "Fecha1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => server.Player("Fecha1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("fecha1", a, "Fecha1", ct);
+        var inside = (PlayerEntity)server.Player("Fecha1");
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await server.OnTheTickAsync(() => ((Map)inside.SpawnedOn!).Closing = true);
+        await server.FollowWarpAsync("fecha1", a, "Fecha1", ct);
+        var now = (int)(clock.GetUtcNow().ToUnixTimeSeconds() / 60);
+        (await server.ReadAsync(() => ((PlayerEntity)server.Player("Fecha1")).QuestOf("dungeon").State.GetFlag("in.boss_cave"))).Should().BeInRange(now - 1, now);
+    }
 }

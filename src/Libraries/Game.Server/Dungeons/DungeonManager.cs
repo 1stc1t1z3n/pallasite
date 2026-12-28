@@ -240,7 +240,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     {
         // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
         var withPrize = _all.Values.Count(d => d.Prize is not null);
-        var withWait = _all.Values.Count(d => d.Entry.EveryHours is not null); // one more flag each
+        var withWait = _all.Values.Count(d => d.Entry.Wait is not null); // one more flag each
         if (withPrize * 2 + withWait + 1 > QuestState.MaxFlagsPerQuest)
             throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize and {withWait} a wait between entries, and the state of a character holds {QuestState.MaxFlagsPerQuest - 1} values (two for a prize, one for a wait)");
         var faults = new List<string>();
@@ -721,6 +721,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null)
         {
             OnWon = Won,
+            OnLeft = Left,
             Log = logger,
             MostAtOnce = options.Value.Dungeons.MaxMonstersAtOnce,
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
@@ -771,8 +772,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// </summary>
     private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made)
     {
-        var (takes, hours) = (dungeon.Entry.Takes, dungeon.Entry.EveryHours);
-        if ((takes is null && hours is null) || !made.Exists(m => m.WarpTo is not null)) return;
+        var (takes, wait) = (dungeon.Entry.Takes, dungeon.Entry.Wait);
+        if ((takes is null && wait is null) || !made.Exists(m => m.WarpTo is not null)) return;
         using var unit = leader.BeginWriteUnit();
         foreach (var member in made)
         {
@@ -780,9 +781,9 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             if (!going) continue; // never the leader who pays for all: nobody goes then
             if (takes is not null && (!takes.LeaderOnly || member == leader) && member.Spend(takes.Item, takes.Count) is var took && took < takes.Count)
                 logger.LogError("Dungeon {Id}: the entry took {Took} of {Count} of the item {Item} from {Name}", dungeon.Id, took, takes.Count, takes.Item, member.Name); // cannot happen: checked just before
-            if (hours is null) continue;
-            if (member.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), NowMinutes()))
-                logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, member.Name);
+            if (wait is null) continue;
+            SaveWait(member, dungeon, NowMinutes()); // saved from the start: a server that stops cannot give the entry back
+            if (dungeon.Entry.WaitMinutes is not null) (copy.Rules as DungeonRun)?.Went.Add(member.Player.Id);
         }
 
         try
@@ -798,12 +799,26 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             // refused, or not known whether it was written (the queue ends the sessions in both), or a fault: the run ends too, or they
             // would come back to it with what it was to take. Nothing is given back in memory: the next login reads the database
             logger.LogError(e, "Dungeon {Id}: what the entry of copy {Number} took was not written, or may not have been: the copy closes", dungeon.Id, copy.Number);
+            (copy.Rules as DungeonRun)?.Went.Clear(); // the run that never was begins no wait
             copy.Closing = true;
         }
     }
 
     /// <summary>Files that share the count of the day's prizes (one cave, a guard in each kingdom) share the wait too</summary>
     private static string WaitKey(DungeonFile dungeon) => dungeon.Prize?.CountKey(dungeon.Id) ?? dungeon.Id;
+
+    private void SaveWait(PlayerEntity player, DungeonFile dungeon, int minutes)
+    {
+        if (player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), minutes))
+            logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, player.Name);
+    }
+
+    /// <summary>A character's place ended, by whatever road: with <c>entry.waitMinutes</c> the wait is counted again from now</summary>
+    private void Left(DungeonRun run, uint character)
+    {
+        var (now, dungeon) = (NowMinutes(), run.File);
+        ((World.World)world).NowOrAtLogin(character, player => SaveWait(player, dungeon, now));
+    }
 
     private int NowMinutes() => (int)(_time.GetUtcNow().ToUnixTimeSeconds() / 60);
 
@@ -891,8 +906,8 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         {
             leader.SendText(Texts.Dungeons.Lacks, member.Name, takes.Count, NameOfItem(takes.Item));
         }
-        else if (entry.EveryHours is { } hours && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
-                 PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), hours, NowMinutes()) is > 0 and var left)
+        else if (entry.Wait is { } wait && member.GetQuestInstance<Quest.DungeonQuest>() is { } waits &&
+                 PrizeBook.MinutesToWait(waits.State, WaitKey(dungeon), wait, NowMinutes()) is > 0 and var left)
         {
             leader.SendText(Texts.Dungeons.NotYet, member.Name, left / 60, left % 60);
         }

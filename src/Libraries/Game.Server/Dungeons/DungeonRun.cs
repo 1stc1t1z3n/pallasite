@@ -92,6 +92,16 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
     public int Phase { get; private set; } = -1;
 
+    /// <summary>Who went up and whose wait is counted from leaving (<c>entry.waitMinutes</c>)</summary>
+    public HashSet<uint> Went { get; } = [];
+
+    public Action<DungeonRun, uint>? OnLeft { get; set; }
+
+    public void PlaceEnded(uint character)
+    {
+        if (Went.Remove(character)) OnLeft?.Invoke(this, character);
+    }
+
     /// <summary>Told once, when the last phase ends</summary>
     public Action<DungeonRun>? OnWon { get; set; }
 
