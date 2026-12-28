@@ -1151,14 +1151,17 @@ public abstract partial class Entity : IEntity
     /// S2-37: the effect of a critical or a penetration on this victim, to it (a player) and to the players in view.
     /// One packet object for all of them, as the attack broadcast.
     /// </summary>
-    private protected void SendSpecialEffect(ESpecialEffect effect)
+    internal void SendSpecialEffect(ESpecialEffect effect) => SendToSight(new SpecialEffect { Effect = effect, Vid = Vid });
+
+    /// <summary>One packet object to this entity (a player) and to the players who have it in view and may see it</summary>
+    private protected void SendToSight<T>(T packet) where T : Pallasite.Networking.IPacketSerializable
     {
-        var packet = new SpecialEffect { Effect = effect, Vid = Vid };
         (this as PlayerEntity)?.Connection.Send(packet);
-        var hidden = this is PlayerEntity { Hidden: true }; // one read of a flag before the loop
+        var owner = this as PlayerEntity ?? (this as HorseEntity)?.Owner; // a called horse is seen by who sees its owner
+        var hidden = owner is { Hidden: true }; // one read of a flag before the loop
         foreach (var nearby in NearbyEntities)
         {
-            if (nearby is IPlayerEntity player && (!hidden || ((PlayerEntity)this).IsSeenBy(player))) player.Connection.Send(packet);
+            if (nearby is IPlayerEntity player && (!hidden || owner!.IsSeenBy(player))) player.Connection.Send(packet);
         }
     }
 

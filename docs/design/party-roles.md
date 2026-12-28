@@ -58,7 +58,7 @@ added to the bonus of the number of members. It is a setting; 0 minutes turns it
 
 ## The call
 
-From Leadership 20 (`Game:Party:CallFromLeadership`) the leader can call a member (party skill 2 of the window; skill 1, the healing request, does nothing).
+From Leadership 20 (`Game:Party:CallFromLeadership`) the leader can call a member (party skill 2 of the window). Skill 1, the healing of the party, is not built, on purpose: no public page describes it.
 Moving someone needs his yes, so there are guards of our own:
 
 * the leader, with the Leadership; the target is a member in the game, on the same map and channel;
