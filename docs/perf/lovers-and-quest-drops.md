@@ -4,6 +4,8 @@ Two changes went into `main` with a measurement still owed: the love points and 
 
 **In short:** no case that could be judged costs more than 5 % more. The look at the quest drops got faster, most of all for a monster that no quest names. Two of the ten cases were too noisy to judge.
 
+Two questions stayed open, and were measured afterwards on one server each ([below](#a-married-player-and-the-drops-of-scripts)): a hit with all the lovers' items costs about 0.1 µs more, and the look at the drops of 5 script quests about 0.1 µs a kill. Neither needs anything done.
+
 ## Runs
 
 | | Lovers' items (PR 426) | Quest language (PR 444) |
@@ -15,7 +17,7 @@ Two changes went into `main` with a measurement still owed: the love points and 
 | Server before | `92079765c` | `main` at `1382f75da` with PR 442 (`e4876d26a`) |
 | Server after | `842640991` | `123000f1b` |
 
-The two ran on different processors, so the times of one do not compare with those of the other.
+The two ran on different processors, so the times of one do not compare with those of the other. The same goes for the two later runs.
 
 ## How the pairs were made
 
@@ -57,10 +59,46 @@ The four cases that could be judged show no change: each interval has 0 in it, a
 - That saves about 43 ns of a kill of 3,303 ns, a little over 1 %. The kill with 5 quests measured 3.41 % less, so the look does not explain all of it. A change of this size should not be read closely.
 - The PR gave 414 to 484 ns for the same look before the change, from a machine in use and with another tool. The gain is there in both; its size is the one of this page.
 
+## A married player, and the drops of scripts
+
+Nobody has a partner in the cases above, and their quests are written in C#. PR 594 added cases for both. Each was run with one commit against itself, so here the answer is the difference between the rows of one table, and the last column says only how steady the run was.
+
+| | A hit by a married player | A kill with script quests |
+|---|---|---|
+| Run | [52256062656](https://github.com/1stc1t1z3n/pallasite/actions/runs/52256062656) | [52256003492](https://github.com/1stc1t1z3n/pallasite/actions/runs/52256003492) |
+| Date | 2026-12-28 | 2026-12-28 |
+| Rounds | 54 | 40 |
+| Processor (4 of its CPUs) | Intel Xeon Platinum 8370C | AMD EPYC 7763 |
+| Server | `4f9250b99` | `198c047ce` |
+
+| Case | One call | Against itself | Against itself, again | |
+|---|---:|---|---|---|
+| `CoupleAttack.Hit`, no partner | 2,148 ns | -0.28 % [-0.82, +0.44] | -0.34 % [-1.15, +0.41] | within 5 % |
+| `CoupleAttack.Hit`, a partner | 2,184 ns | +0.07 % [-1.01, +0.68] | -0.09 % [-0.73, +0.37] | within 5 % |
+| `CoupleAttack.Hit`, a partner and all the lovers' items | 2,235 ns | -0.16 % [-0.66, +0.28] | -0.28 % [-0.96, +0.40] | within 5 % |
+| `QuestDropKill.Scripted`, no quests | 2,492 ns | +1.08 % [+0.05, +2.26] | -1.70 % [-2.77, -0.52] | not judged: too much noise |
+| `QuestDropKill.Scripted`, 5 quests | 2,702 ns | +1.19 % [-0.28, +2.38] | -1.41 % [-2.59, +0.23] | not judged: too much noise |
+| `QuestDropKill.LookScripted`, no quests | 8 ns | +0.00 % [-0.13, +0.06] | +0.06 % [-1.75, +1.88] | within 5 % |
+| `QuestDropKill.LookScripted`, 5 quests | 107 ns | +0.11 % [-0.45, +0.73] | -0.31 % [-0.66, +0.13] | within 5 % |
+
+### What a difference between two rows says
+
+The intervals compare a case with itself. None of them is about the difference between two cases, which may also differ by their place in the run and by the world that each one makes. The table of PR 444 shows how far that can go: there a kill with no quests measured 3,702 ns and one with 5 quests 3,303 ns, though quests cannot make a kill cheaper. So a difference gives a size, and a small one next to a long call gives not even that.
+
+- **The lovers' items: about 90 ns a hit, 4 %.** That is more than the run moves against itself. It includes what the items bring about, such as more critical and piercing hits and their effects for the players in view.
+- **A partner without items: not told apart from none.** The 36 ns between the two rows are under 2 %.
+- **The look at the drops of 5 scripts: about 100 ns, some 20 ns a quest.** This one is clear: the call is short, steady, and 13 times that of no quests.
+- **The whole kill with 5 scripts: no number.** The rows are 210 ns apart, but both were too noisy to judge, and the table of PR 444 was wrong by more. The look is made once a kill, so its 100 ns are the better answer.
+
+### Whether something has to be done
+
+No. A server on which 1,000 monsters die in a second, each in front of a player with 5 such quests, spends 0.1 ms of that second on their drops. With 5,000 hits in a second, all by players with every lovers' item, the items take less than 0.5 ms of it. The cost of the look grows with the quests of a player that name the same monster; 5 is the most that was measured.
+
 ## What these runs do not answer
 
-- **A hit by a married player.** Nobody in these cases has a partner. They show what PR 426 costs everybody else.
-- **A drop of a script.** The quests of `QuestDropKill` are written in C#. The condition that a script puts on its drop is not timed.
+- **What the lovers' items cost outside a hit.** Working out what they give, once a second and when the equipment changes, is not in the cases. Nor is what a married player costs when a monster hits him, or at a kill.
+- **A drop that falls.** In the cases with scripts the drops are looked at and never fall, so the item on the ground is not timed.
+- **A quest that counts kills.** The scripts here only drop an item.
 - **The crowd.** `Crowd_Tick` was too noisy to judge.
-- **Today's server.** Both pairs are of 2026-12-27. What came later is not in them.
+- **What came later.** The two pairs are of the server of 2026-12-27, the two runs after them of 2026-12-28.
 - **A tick under load.** These are single calls on one thread, not the tick of a server with players.
