@@ -42,7 +42,13 @@ public partial class World
     internal void NowOrAtLogin(uint characterId, Action<PlayerEntity> act)
     {
         if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false, SpawnedOn: not null } player) act(player);
-        else if (_atLogin.TryGetValue(characterId, out var kept)) kept.Add(act);
+        else AtNextLogin(characterId, act);
+    }
+
+    /// <summary>Kept in memory for the next time the character is in the game</summary>
+    internal void AtNextLogin(uint characterId, Action<PlayerEntity> act)
+    {
+        if (_atLogin.TryGetValue(characterId, out var kept)) kept.Add(act);
         else _atLogin[characterId] = [act];
     }
 

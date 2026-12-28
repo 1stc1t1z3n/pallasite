@@ -19,6 +19,8 @@ public sealed partial class DungeonPhaseTests
     [InlineData(50, 101, 150, 101, false)] // past an end
     [InlineData(50, 0, 50, 100, false)]
     [InlineData(150, 100, 50, 10, true)]
+    [InlineData(100, 0, 100, 100, false)] // along the line
+    [InlineData(50, -50, 50, 150, false)] // beside it, past both ends
     public void AStepThroughAGate_IsTold(int fromX, int fromY, int toX, int toY, bool crosses) =>
         DungeonRun.Crosses((fromX, fromY), (toX, toY), (100, 0), (100, 100)).Should().Be(crosses);
 
@@ -35,6 +37,22 @@ public sealed partial class DungeonPhaseTests
 
         (check.LastViolation, check.AnchorX).Should().Be((MovementViolation.Gate, 0));
         check.Check(90, 0, 200_000, 1, new ShutAt(100)).Should().Be(MovementVerdict.Accepted);
+    }
+
+    /// <summary>The put-back at a gate opens no window for anything else: a step too long and a refused blow count at once</summary>
+    [Fact]
+    public void AfterAPutBackAtAGate_AnotherViolationCountsAtOnce()
+    {
+        var check = new MovementValidator(0, 0);
+        check.Check(200, 0, 0, 1, new ShutAt(100)).Should().Be(MovementVerdict.Corrected);
+
+        check.Check(9000, 0, 1, 1, new ShutAt(100)).Should().Be(MovementVerdict.Corrected, "not dropped as sent before a correction");
+        check.LastViolation.Should().Be(MovementViolation.TooFar);
+        new MovementValidator(0, 0).AddAbuse(0, MovementValidator.DisconnectScore).Should().BeTrue();
+        var put = new MovementValidator(0, 0);
+        put.Check(200, 0, 0, 1, new ShutAt(100));
+        put.AddAbuse(1, MovementValidator.DisconnectScore).Should().BeTrue("the blow counts");
+        put.Check(200, 0, 2, 1, new ShutAt(100)).Should().Be(MovementVerdict.Ignored, "the gate has its own time");
     }
 
     [Theory]

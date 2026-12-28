@@ -2117,9 +2117,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
                 return false;
             case MovementVerdict.Corrected:
-                if (_logger.IsEnabled(LogLevel.Warning))
+                // a gate counts nothing: whoever walks into it is no matter for the log of a running server
+                var level = _movement.LastViolation == MovementViolation.Gate ? LogLevel.Debug : LogLevel.Warning;
+                if (_logger.IsEnabled(level))
                 {
-                    _logger.LogWarning(
+                    _logger.Log(level,
                         "Movement of {Name} to ({X}, {Y}) refused ({Violation}: {Distance:0} of {Allowed:0} units), " +
                         "put back at ({AnchorX}, {AnchorY})", Name, x, y, _movement.LastViolation,
                         _movement.LastDistance, _movement.LastAllowed, _movement.AnchorX, _movement.AnchorY);

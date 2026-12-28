@@ -101,6 +101,7 @@ internal sealed class MovementValidator
     private double _scoreAtMs;
     private double _correctedAtMs = double.NegativeInfinity;
     private double _pushedUntilMs = double.NegativeInfinity;
+    private double _gatePutBackAtMs = double.NegativeInfinity; // a gate has a time of its own: it counts nothing and hides nothing
     private int _pushFromX, _pushFromY, _pushToX, _pushToY;
     private (int FromX, int FromY, int ToX, int ToY) _before;
     private bool _wasOpen, _twoLines;
@@ -239,13 +240,20 @@ internal sealed class MovementValidator
         }
 
         LastViolation = violation;
-        if (nowMs - _correctedAtMs < GraceMs || nowMs < _pushedUntilMs && NearPushLine(x, y))
+        var last = violation == MovementViolation.Gate ? _gatePutBackAtMs : _correctedAtMs;
+        if (nowMs - last < GraceMs || nowMs < _pushedUntilMs && NearPushLine(x, y))
         {
             return MovementVerdict.Ignored;
         }
 
+        if (violation == MovementViolation.Gate)
+        {
+            _gatePutBackAtMs = nowMs;
+            return MovementVerdict.Corrected;
+        }
+
         _correctedAtMs = nowMs;
-        return violation != MovementViolation.Gate && AddScore(nowMs, 1) ? MovementVerdict.Disconnect : MovementVerdict.Corrected;
+        return AddScore(nowMs, 1) ? MovementVerdict.Disconnect : MovementVerdict.Corrected;
     }
 
     /// <summary>

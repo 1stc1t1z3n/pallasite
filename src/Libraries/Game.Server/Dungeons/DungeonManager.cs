@@ -450,6 +450,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
                 }
 
                 if (phase.Waves is { ExperiencePercent: > 100 }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] waves give {Percent} % of the experience: more than the monsters themselves", dungeon.Id, i, phase.Waves.ExperiencePercent);
+                if (phase.Waves is { Around: not 0, ExperienceFor: null }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] has waves.around without experienceFor: every helper gives experience", dungeon.Id, i);
                 if (phase.Waves is { Drops: true }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] has waves that drop: farming them is possible, the time of the copy is the limit", dungeon.Id, i);
                 foreach (var t in phase.Thresholds ?? [])
                 {
@@ -863,7 +864,13 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
     private void SaveWait(PlayerEntity player, DungeonFile dungeon, int minutes)
     {
-        if (player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || !PrizeBook.WentIn(quest.State, WaitKey(dungeon), minutes))
+        if (player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest)
+        {
+            ((World.World)world).AtNextLogin(player.Player.Id, next => SaveWait(next, dungeon, minutes)); // his quests are not there now
+            return;
+        }
+
+        if (!PrizeBook.WentIn(quest.State, WaitKey(dungeon), minutes))
             logger.LogWarning("Dungeon {Id}: the wait of {Name} was not saved: no room in his quest state", dungeon.Id, player.Name);
     }
 

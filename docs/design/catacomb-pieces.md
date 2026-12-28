@@ -62,6 +62,7 @@ A field of the dungeon. A monster of a left vnum that a player kills gets up in 
 A gate is a monster that neither moves nor strikes (its own table says so). `closes` is a line on the ground: **while that monster lives, the server refuses a step that crosses it**, as it
 refuses a step into blocked ground. The ground of the map is open there, so the server holds the gate itself and does not trust the client.
 
+- A gate is a piece of line, not of the map: the walls of the map must close both of its ends, or it is walked round.
 - Players only. Every way of moving asks: walking, a dash of a skill, a position sync, a door of M6. Who is put back at a gate is not counted as abusing the movement (our choice).
 - A gate is one monster on its line; it does not get up again (no resurrection number, not in `rises`).
 - `killed` also takes a list: the phase ends when every monster of those vnums that the phase put is dead. So a file names the seals that wake the tortoise, and the other gates are only in the way.

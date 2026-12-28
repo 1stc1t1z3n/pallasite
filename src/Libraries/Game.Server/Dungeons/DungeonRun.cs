@@ -165,7 +165,9 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
     {
         if (!_alive.Contains(dead)) return;
         if (dead.GrownPercent > 0) next.GrowLife(dead.GrownPercent);
-        (next.NoLoot, next.HelpPercent) = (dead.NoLoot, dead.HelpPercent); // of a wave or of a call, as the dead one was
+        (next.NoLoot, next.HelpPercent, next.Called) = (dead.NoLoot, dead.HelpPercent, dead.Called); // of a wave or of a call, as the dead one was
+        // experienceFor limits what is paid: a helper of a wave that gets up again has been paid for
+        if (dead.Called && !_summoned.Contains(dead) && File.PhaseList[Phase].Waves?.ExperienceFor is not null) next.HelpPercent = 0;
         if (_rises.ContainsKey(dead.Proto.Id)) _rising = dead;
         Track(next);
         // next takes the place of dead in all the phase waits for: the first of the phase, the true one, a spawn line that comes back
