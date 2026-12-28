@@ -570,7 +570,13 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await Server.OnTheTickAsync(() =>
         {
             war.NobodyB.Should().BeNull("the fallen are there until they are taken out");
-            ((PlayerEntity)Server.Player("Unseen2")).Invisible = true;
+            // the staff's own switch refuses one whose guild is at war: he stands up and is out of the guild for the moment he uses it
+            var staff = (PlayerEntity)Server.Player("Unseen2");
+            staff.Revive(town: false);
+            var own = staff.Player.GuildId;
+            staff.Player.GuildId = null;
+            staff.ToggleWatching().Should().NotBeNull();
+            staff.Player.GuildId = own;
         });
         using (var limit = new CancellationTokenSource(Timeout))
         {
@@ -580,7 +586,55 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await Server.OnTheTickAsync(() =>
         {
             war.NobodyA.Should().BeNull();
-            ((PlayerEntity)Server.Player("Unseen2")).Invisible = false;
+        });
+    }
+
+    [Fact]
+    public async Task OneWhoLogsOutDead_ComesBackWhereHeWasBefore_AliveAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Gone1", "Gone2", "GoneA", "GoneB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var exit = (0, 0);
+        await Server.OnTheTickAsync(() => exit = ((PlayerEntity)Server.Player("Gone2")).CopyPlace!.Exit);
+        await KillAsync(ana, "Gone1", "Gone2", ct);
+
+        await cris.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync("Gone2", ct);
+        var (back, _) = await Server.EnterGameAsync("Gone2", "Gone2", ct);
+        await using var ___ = back;
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var again = (PlayerEntity)Server.Player("Gone2");
+            At(again).Should().Be(exit);
+            (again.Dead, again.CopyPlace).Should().Be((false, null));
+            again.Health.Should().Be(again.GetPoint(EPoint.MAX_HP), "saved at his leaving with what the war's town choice gives");
+        });
+    }
+
+    [Fact]
+    public async Task ARestartAskedOnTheWayOut_IsNotOneOfTheCopyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Late3", "Late4", "LateC", "LateD", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        await KillAsync(ana, "Late3", "Late4", ct);
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var fallen = (PlayerEntity)Server.Player("Late4");
+            var fell = At(fallen);
+            fallen.Restart.Town.Should().NotBeNull("the war's side place, while he is there");
+
+            fallen.LeaveToExit(); // what the closing of the copy does with him
+
+            fallen.Restart.Should().Be(fallen.StandardRestart);
+            fallen.DiedAt -= TimeSpan.FromMinutes(1);
+            fallen.Respawn(town: true); // asked before the client has followed the warp
+            At(fallen).Should().Be(fell, "he is on his way out and goes nowhere else");
         });
     }
 

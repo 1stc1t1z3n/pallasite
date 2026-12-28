@@ -2873,7 +2873,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public void Respawn(bool town)
     {
-        if (!Dead)
+        if (!Dead || WarpTo is not null) // on his way somewhere: he arrives alive
         {
             return;
         }
