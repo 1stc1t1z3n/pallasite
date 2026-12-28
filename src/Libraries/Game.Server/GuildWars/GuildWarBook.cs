@@ -109,8 +109,13 @@ internal sealed class GuildWarBook(ILogger<GuildWarManager> logger, ICacheManage
     /// <summary>A guild with a war that waits to start or runs (nothing else, a declaration does not hold a guild)</summary>
     public bool IsAtWar(uint guild) => Wars.Exists(w => w.Open && w.Has(guild));
 
-    // ponytail: on this process only; a leader on another one reads as offline
-    public bool IsOnline(uint player) => world.GetPlayerByPid(player) is not (null or PlayerEntity { Invisible: true });
+    /// <summary>The leader of the guild is in the game, on any process of the realm (an unseen staff member reads as away)</summary>
+    public async Task<bool> IsOwnerOnlineAsync(GuildData guild)
+    {
+        if (world.GetPlayerByPid(guild.OwnerId) is { } here) return here is not PlayerEntity { Invisible: true };
+        var name = guild.Members.FirstOrDefault(m => m.Id == guild.OwnerId)?.Name;
+        return name is not null && await cache.Shared.ExistsAsync(Friends.FriendsManager.KeyOf(name)) > 0;
+    }
 
     public List<IPlayerEntity> MembersOf(params uint[] guilds)
     {

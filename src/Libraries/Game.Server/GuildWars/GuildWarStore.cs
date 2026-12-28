@@ -159,6 +159,15 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
             .ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, GuildWarStatus.OnWar), token) == 1;
     }
 
+    /// <summary>A war that still waits is dropped; <c>false</c> when it waits no more</summary>
+    public async Task<bool> DropWaitingAsync(uint id, DateTime now, CancellationToken token = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        return await db.GuildWars.Where(x => x.Id == id && x.Status == GuildWarStatus.Waiting)
+            .ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, GuildWarStatus.Dropped).SetProperty(w => w.EndedAt, now), token) == 1;
+    }
+
     /// <summary>A war that did not happen (refused, run out, cancelled): kept as dropped, so the pair waits before declaring again</summary>
     public async Task DropAsync(uint id, DateTime now, CancellationToken token = default)
     {

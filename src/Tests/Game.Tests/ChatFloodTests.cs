@@ -228,8 +228,12 @@ public class ChatFloodTests
     [InlineData("Game:Chat:WhispersPerBurst", "-1")]
     [InlineData("Game:Chat:WhisperBurstSeconds", "0")]
     [InlineData("Game:Chat:WhisperFloodAction", "2")]
+    [InlineData("Game:Guild:WarMapReadySeconds", "-1")]
+    [InlineData("Game:Guild:WarMapStopHours", "0")]
+    [InlineData("Game:Guild:WarMapMaxCopies", "0")]
     public async Task InvalidWhisperLimit_TheStartFailsAsync(string key, string value)
     {
+        ArgumentNullException.ThrowIfNull(key);
         var config = new ReloadableConfiguration();
         config.Change(key, value);
         await using var services = new ServiceCollection().AddSingleton<IConfiguration>(config.Root).AddLogging()
@@ -238,7 +242,8 @@ public class ChatFloodTests
         var start = async () => await services.GetRequiredService<IAsyncStartupValidator>()
             .ValidateAsync(TestContext.Current.CancellationToken);
 
-        await start.Should().ThrowAsync<OptionsValidationException>().WithMessage("*Game:Chat:WhispersPerBurst*");
+        await start.Should().ThrowAsync<OptionsValidationException>()
+            .WithMessage(key.StartsWith("Game:Guild", StringComparison.Ordinal) ? "*WarMapStopHours*" : "*Game:Chat:WhispersPerBurst*");
     }
 
     /// <summary>Rule 5: the check runs on every whisper, passed or dropped</summary>
