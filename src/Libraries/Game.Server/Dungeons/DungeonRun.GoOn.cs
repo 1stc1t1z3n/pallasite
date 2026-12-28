@@ -121,9 +121,9 @@ internal sealed partial class DungeonRun
         }
         catch (Exception e)
         {
-            Log?.LogError(e, "Dungeon {Id}: what going on took was not written: the copy closes", File.Id);
+            // refused, or not known whether it was written (the queue ends the sessions in both): nothing is given back in memory
+            Log?.LogError(e, "Dungeon {Id}: what going on took was not written, or may not have been: the copy closes", File.Id);
             Copy.Closing = true;
-            foreach (var member in pay) member.KnownNotWritten(e, committing: true, "thing asked to go on"); // an unknown outcome ends the session: the next login reads the database
         }
     }
 
