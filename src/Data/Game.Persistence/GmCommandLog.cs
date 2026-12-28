@@ -13,6 +13,27 @@ public sealed record GmCommandRecord(DateTime OccurredAt, Guid AccountId, uint P
     string Command, string Arguments, string? Target, GmCommandResult Outcome, string? Detail);
 
 /// <summary>
+/// What the command that is running changed (S2-122), a short text for its line in the log. The command manager starts one for each command it
+/// records; a command (or the service it calls) adds what it did, after it did it. Outside a recorded command <see cref="Note"/> does nothing.
+/// Never put a password, a key, an e-mail, a whole address or a free text somebody typed in it.
+/// </summary>
+public sealed class GmCommandChange
+{
+    private static readonly AsyncLocal<GmCommandChange?> Current = new();
+    private string? _text;
+
+    public string? Text => _text;
+
+    /// <summary>For the rest of the calling asynchronous method and what it calls</summary>
+    public static GmCommandChange Start() => Current.Value = new GmCommandChange();
+
+    public static void Note(string change)
+    {
+        if (Current.Value is { } open) open._text = open._text is null ? change : $"{open._text}; {change}";
+    }
+}
+
+/// <summary>
 /// How long the log keeps its lines. 0, the default, keeps them all: a log that deletes itself is a decision for whoever
 /// runs the server. With a value, a line older than that many days is removed once a day.
 /// </summary>

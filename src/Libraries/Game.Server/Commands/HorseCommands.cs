@@ -1,5 +1,6 @@
 using CommandLine;
 using Pallasite.API.Game;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
@@ -76,13 +77,16 @@ public class HorseCommand : ICommandHandler<HorseCommandOptions>
             return;
         }
 
+        var before = player.Player.HorseLevel;
         player.GiveHorse(level);
+        GmCommandChange.Note($"{player.Name}: horse level {before} -> {level}");
         player.SendText(level == 0 ? Texts.Horse.Taken : Texts.Horse.Given, level);
         // until the quest of the horse exists: the seal of that kind, if he has none, so that he can call it
         if (level > 0 && !player.Inventory.Items.Any(i => !i.IsKey && HorseRules.IsSeal(i.ItemId)))
         {
             var seal = new Pallasite.API.Core.Models.ItemInstance { ItemId = (uint)(50051 + HorseRules.Kind(level)), Count = 1, PlayerId = player.Player.Id };
-            if (!await PlayerEntity.GiveAsync(player, seal)) player.SendText(Texts.Gm.NoRoom);
+            if (await PlayerEntity.GiveAsync(player, seal)) GmCommandChange.Note($"given item {seal.ItemId} x1");
+            else player.SendText(Texts.Gm.NoRoom);
         }
     }
 }

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Core.Utils;
@@ -76,6 +77,8 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
             context.Player.SendText(Texts.Gm.NoRoom);
             return;
         }
+
+        GmCommandChange.Note($"{context.Player.Name}: given item {item.Id} x{context.Arguments.Count}");
     }
 }
 

@@ -3,6 +3,7 @@ using CommandLine;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game;
 using Pallasite.API.Game.World;
 
@@ -52,6 +53,8 @@ public class GiveItemCommand : ICommandHandler<GiveCommandOptions>
                 context.Player.SendText(Texts.Gm.NoRoom);
                 return;
             }
+
+            GmCommandChange.Note($"{target.Name}: given item {item.Id} x{context.Arguments.Count}");
         }
     }
 }

@@ -220,7 +220,7 @@ public sealed class ManagementApiTests
         {
             var db = scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.GameDbContext>();
             for (var i = 0; i < 5; i++)
-                db.GmCommandLog.Add(new Pallasite.Game.Persistence.Entities.GmCommandLogEntry { OccurredAt = at, PlayerName = "gm", Command = "c" + i, Arguments = "" });
+                db.GmCommandLog.Add(new Pallasite.Game.Persistence.Entities.GmCommandLogEntry { OccurredAt = at, PlayerName = "gm", Command = "c" + i, Arguments = "", Detail = "d" + i });
             await db.SaveChangesAsync(ct);
         }
 
@@ -232,6 +232,7 @@ public sealed class ManagementApiTests
             var rows = await read.GetFromJsonAsync<JsonElement>("/management/v1/gm-commands" + query, ct);
             if (rows.GetArrayLength() == 0) break;
             seen.AddRange(rows.EnumerateArray().Select(r => r.GetProperty("command").GetString()!));
+            rows.EnumerateArray().Should().OnlyContain(r => r.GetProperty("detail").GetString() == r.GetProperty("command").GetString()!.Replace("c", "d", StringComparison.Ordinal));
             var last = rows[rows.GetArrayLength() - 1];
             query = $"?max=2&before={Uri.EscapeDataString(last.GetProperty("atUtc").GetDateTime().ToString("O"))}&before-id={last.GetProperty("id").GetInt64()}";
         }

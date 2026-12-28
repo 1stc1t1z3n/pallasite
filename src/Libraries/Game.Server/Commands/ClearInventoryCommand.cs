@@ -5,6 +5,8 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Items;
 
+using Pallasite.Game.Persistence;
+
 namespace Pallasite.Game.Commands;
 
 [Command("ip", "Clears inventory and equipped items")]
@@ -18,11 +20,15 @@ public class ClearInventoryCommand : ICommandHandler
             .Concat(Enum.GetValues<EquipmentSlot>().Select(ctx.Player.Inventory.EquipmentWindow.GetItem))
             .OfType<ItemInstance>()
             .ToArray();
+        var destroyed = new List<string>();
         foreach (var item in items)
         {
             if (ctx.Player is PlayerEntity { } owner && owner.IsHeld(item)) continue; // expired, in a window or being written
-            await ctx.Player.DestroyItemAsync(item); // the row first: a refused one stays, in memory too
+            var (id, count) = (item.ItemId, item.Count);
+            if (await ctx.Player.DestroyItemAsync(item)) destroyed.Add($"{id} x{count}"); // the row first: a refused one stays, in memory too
         }
+
+        GmCommandChange.Note($"{ctx.Player.Name}: destroyed {destroyed.Count} items: {string.Join(", ", destroyed)}");
 
         ctx.Player.SendInventory();
     }

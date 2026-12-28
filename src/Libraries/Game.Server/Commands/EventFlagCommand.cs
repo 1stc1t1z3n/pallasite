@@ -1,5 +1,6 @@
 using CommandLine;
 using Pallasite.API.Game;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.Commands;
@@ -22,7 +23,13 @@ internal sealed class EventFlagCommand(ServerFlags flags) : ICommandHandler<Even
             return Task.CompletedTask;
         }
 
-        if (value is { } set) flags.Set(name, set);
+        if (value is { } set)
+        {
+            var before = flags.Get(name);
+            flags.Set(name, set);
+            GmCommandChange.Note($"flag {name}: {before} -> {set}");
+        }
+
         context.Player.SendText(Texts.Gm.FlagValue, name, flags.Get(name));
         return Task.CompletedTask;
     }

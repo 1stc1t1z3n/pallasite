@@ -1,4 +1,5 @@
 ﻿using CommandLine;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
@@ -33,7 +34,9 @@ public class AdvanceCommand : ICommandHandler<AdvanceCommandOptions>
                 context.Arguments.Level = 1;
             }
 
+            var before = target.GetPoint(EPoint.LEVEL);
             target.AddPoint(EPoint.LEVEL, context.Arguments.Level);
+            GmCommandChange.Note($"{target.Name}: level {before} -> {target.GetPoint(EPoint.LEVEL)}");
             target.SendText(Texts.Gm.Advanced, target.GetPoint(EPoint.LEVEL));
         }
     }

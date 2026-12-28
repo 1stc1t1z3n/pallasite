@@ -1,4 +1,5 @@
 ﻿using CommandLine;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
@@ -29,8 +30,10 @@ public class ExperienceCommand : ICommandHandler<ExperienceOtherOptions>
         }
         else
         {
+            var (level, experience) = (target.GetPoint(EPoint.LEVEL), target.GetPoint(EPoint.EXPERIENCE));
             target.AddPoint(EPoint.EXPERIENCE, context.Arguments.Value);
             target.SendPoints();
+            GmCommandChange.Note($"{target.Name}: exp {experience} -> {target.GetPoint(EPoint.EXPERIENCE)}, level {level} -> {target.GetPoint(EPoint.LEVEL)}");
         }
 
         return Task.CompletedTask;

@@ -91,6 +91,12 @@ public partial class QuizTests
         await SaidAsync(winner, Pt(Texts.Quiz.EndsSoon), ct);
         await staff.ChatAsync($"/quiz prize {TestServer.Sword} 1", ct);
         await SaidAsync(staff, Pt(Texts.Quiz.Ending), ct);
+        // the record of the staff commands (S2-122)
+        await GmCommandChangeTests.SaysAsync(server, "quiz", "quiz: no quiz -> open, 0 in", ct);
+        await GmCommandChangeTests.SaysAsync(server, "quiz", "-> closed, 3 in", ct);
+        await GmCommandChangeTests.SaysAsync(server, "quiz", $"item {TestServer.Sword} x1 waits for 2", ct);
+        await GmCommandChangeTests.SaysAsync(server, "quiz", $"prize item {TestServer.Sword} x1 reached 1 of 1", ct);
+        await GmCommandChangeTests.SaysAsync(server, "quiz", ", ending", ct);
         await server.OnTheTickAsync(() => Of(server, "Certo").InQuiz.Should().BeTrue("they go home after the seconds, not at once"));
         await AdvanceAsync(server, clock, 5);
         await server.FollowWarpAsync("certo", winner, "Certo", ct);

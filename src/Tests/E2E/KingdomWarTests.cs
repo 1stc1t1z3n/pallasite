@@ -148,6 +148,9 @@ public partial class KingdomWarTests
         });
         await staff.ChatAsync("/kingdomwar announce 10", ct);
         await SaidAsync(red, Pt(Texts.KingdomWar.Soon, 10), ct);
+        await GmCommandChangeTests.SaysAsync(server, "kingdomwar", "war: no war -> open, 0 signed up", ct);
+        await GmCommandChangeTests.SaysAsync(server, "kingdomwar", "war: open, 2 signed up -> no war", ct);
+        await GmCommandChangeTests.SaysAsync(server, "kingdomwar", "war announced in 10 min", ct);
         server.Logs.Should().Contain(l => l.Contains("Marechal (account ", StringComparison.Ordinal) && l.Contains("used stop: open, 2 signed up -> no war", StringComparison.Ordinal));
     }
 

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Pallasite.Game.Persistence;
 using CommandLine;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game;
@@ -32,7 +33,9 @@ public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
             .GetGuildMembers(guild.Id)
             .ToList();
 
+        var yang = guild.Gold;
         await _guildManager.RemoveGuildAsync(guild.Id);
+        GmCommandChange.Note($"guild {guild.Name} (#{guild.Id}) removed, {yang} yang in its vault");
         await _services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
         _services.GetService<GuildWars.GuildWarManager>()?.GuildGone(guild.Id, guild.Name); // its wars go with it
 

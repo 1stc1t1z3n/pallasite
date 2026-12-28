@@ -1,4 +1,5 @@
 ﻿using CommandLine;
+using Pallasite.Game.Persistence;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -40,6 +41,20 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
             return;
         }
 
+        var given = new List<uint>();
+        try
+        {
+            await GiveSetAsync(context, target, given);
+        }
+        finally
+        {
+            // in the line of the command also when it stops half way
+            GmCommandChange.Note($"{target.Name}: given items {string.Join(',', given)}");
+        }
+    }
+
+    private async Task GiveSetAsync(CommandContext<FullSetCommandOptions> context, IPlayerEntity target, List<uint> given)
+    {
         foreach (var item in SharedItems)
         {
             var instance = new ItemInstance { ItemId = item, Count = 1, PlayerId = target.Player.Id };
@@ -51,6 +66,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
 
             await instance.PersistAsync(_itemRepository);
             target.SendItem(instance);
+            given.Add(item);
         }
 
         var jobItems = target.Player.PlayerClass.GetClass() switch
@@ -73,6 +89,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
 
             await instance.PersistAsync(_itemRepository);
             target.SendItem(instance);
+            given.Add(item);
         }
     }
 }
