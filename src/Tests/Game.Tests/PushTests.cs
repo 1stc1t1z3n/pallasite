@@ -186,6 +186,24 @@ public class PushTests
         check.Check(250, 0, 2600, 0.001, null).Should().Be(MovementVerdict.Corrected, "after it, it counts");
     }
 
+    /// <summary>Two throws that turn a corner: only the line before covers a report from the first one, and nothing covers one far from both</summary>
+    [Theory]
+    [InlineData(1000, true)] // the first window is open: its line is kept
+    [InlineData(5000, false)] // it is long over: there is no line before
+    public void TheLineBefore_CountsOnlyWhenItsWindowWasOpen(int secondAt, bool kept)
+    {
+        var check = new MovementValidator(0, 0);
+        check.Check(250, 0, 0, 0.001, null).Should().Be(MovementVerdict.Accepted);
+        check.Pushed(250, 0, 1000, 0, 0);
+        check.Thrown(0);
+        check.Pushed(1000, 0, 1000, 1000, secondAt);
+        check.Thrown(secondAt);
+
+        check.Check(400, 0, secondAt + 100, 0.0001, null).Should().Be(kept ? MovementVerdict.Ignored : MovementVerdict.Corrected);
+        if (!kept) return; // the correction just made drops what follows
+        check.Check(-3000, 3000, secondAt + 200, 0.0001, null).Should().Be(MovementVerdict.Corrected, "far from both lines, the window open or not");
+    }
+
     [Fact]
     public void AChainOfPushes_DoesNotKeepTheWindowOpen()
     {

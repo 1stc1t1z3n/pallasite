@@ -97,7 +97,7 @@ internal sealed class MovementValidator
     private double _pushedUntilMs = double.NegativeInfinity;
     private int _pushFromX, _pushFromY, _pushToX, _pushToY;
     private (int FromX, int FromY, int ToX, int ToY) _before;
-    private bool _twoLines;
+    private bool _wasOpen, _twoLines;
 
     // the tick counts the moves and attacks, the connection's thread the dropped chat lines (S2-10)
     private readonly Lock _scoreLock = new();
@@ -141,7 +141,8 @@ internal sealed class MovementValidator
     public void Pushed(int fromX, int fromY, int x, int y, double nowMs)
     {
         // an open window is not made longer by a new push: it only gets the new line, so being hit again and again does not keep it open
-        if (nowMs >= _pushedUntilMs) (_pushedUntilMs, _twoLines) = (nowMs + PushGraceMs, false);
+        _wasOpen = nowMs < _pushedUntilMs; // before this push
+        if (!_wasOpen) (_pushedUntilMs, _twoLines) = (nowMs + PushGraceMs, false);
         _before = (_pushFromX, _pushFromY, _pushToX, _pushToY);
         (_pushFromX, _pushFromY, _pushToX, _pushToY) = (fromX, fromY, x, y);
         AnchorX = x;
@@ -154,7 +155,7 @@ internal sealed class MovementValidator
     /// </summary>
     public void Thrown(double nowMs)
     {
-        _twoLines = nowMs < _pushedUntilMs; // Pushed has just run: an open window means the line before may still have reports on their way
+        _twoLines = _wasOpen; // a window that was open: reports of the line before may still be on their way
         _pushedUntilMs = nowMs + PushGraceMs;
     }
 
