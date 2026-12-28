@@ -24,11 +24,11 @@ The numbers above are only an example of the shape.
 |`map`|Name of the map|
 |`x`, `y`|Corner of the plot, in metres from the corner of the map|
 |`width`, `height`|Size in metres|
-|`price`|Yang, taken from the leader's own bag|
+|`price`|Yang, taken from the leader's own bag. Required, from 1 to 2147483647|
 |`guildLevel`|Least Guild level, 1 to 20|
 |`agentX`, `agentY`|Where the agent stands, in metres from the corner of the map, inside the plot. Left out: the middle|
 
-The start is refused when two plots share a number or ground, a plot is outside its map or over a spawn point, an NPC or a portal, or the agent stands on blocked ground.
+The start is refused when two plots share a number or ground, a plot is outside its map or over the spawn line of an NPC, a portal or a teleporter (monsters, stones and bosses may stand on a plot), or the agent stands on blocked ground.
 
 ## Owners
 

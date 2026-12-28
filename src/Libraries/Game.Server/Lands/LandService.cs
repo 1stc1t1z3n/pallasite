@@ -7,7 +7,6 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Services;
-using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Guild;
@@ -94,7 +93,10 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
             var near = Dungeons.DungeonManager.Corner(map, plot.X, plot.Y);
             var far = Dungeons.DungeonManager.Corner(map, plot.X + plot.Width - 1, plot.Y + plot.Height - 1);
             if (!map.IsPositionInside(near.X, near.Y) || !map.IsPositionInside(far.X, far.Y)) throw Fault($"plot {plot.Id} is not inside the map {map.Name}");
-            if (map.SpawnPoints.Any(s => plot.Holds(s.X, s.Y))) throw Fault($"plot {plot.Id} lies over a spawn point, an NPC or a portal of {map.Name}");
+            // by what the line spawns, whatever its file: monsters, stones and bosses may stand on a plot; a portal is a WARP or a GOTO, a teleporter an NPC
+            if (map.SpawnPoints.Any(s => plot.Holds(s.X, s.Y) && PartyFinding.FinderCatalogue.Spawned(s, world.GetGroup, world.GetGroupCollection)
+                    .Any(id => monsters.GetMonster(id) is { Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO })))
+                throw Fault($"plot {plot.Id} lies over an NPC, a portal or a teleporter of {map.Name}");
             var stands = Dungeons.DungeonManager.Corner(map, plot.Agent.X, plot.Agent.Y);
             if (map.IsAttr(new Coordinates((uint)stands.X, (uint)stands.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
                 throw Fault($"plot {plot.Id}: the agent stands on ground that cannot be walked");
@@ -124,7 +126,8 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
     private void RemoveAgent(uint plotId)
     {
         if (!_agents.Remove(plotId, out var agent)) return;
-        (agent.Map as Map)?.DespawnEntity(agent);
+        // by the plot's map: an agent just placed has no Map of its own until the map's next update
+        RealMap(_plots[plotId].Map!)?.DespawnEntity(agent);
     }
 
     /// <summary>The plots of the map he entered (he is not on it yet for the rest of the game): the names of the owners first, then the list. Nothing on a map with no plot, or a copy of one</summary>
@@ -242,13 +245,21 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
     }
 
     /// <summary>What keeps this player from buying this plot, with the guild read from the database</summary>
-    internal async Task<(Text? Refusal, GuildData? Guild)> CheckAsync(PlayerEntity player, Plot plot)
+    internal async Task<(Text? Refusal, uint Guild)> CheckAsync(PlayerEntity player, Plot plot)
     {
-        if (Refuses(player, plot) is { } early) return (early, null);
-        var guild = await player.Services.GetRequiredService<IGuildManager>().GetGuildByIdAsync(player.Player.GuildId!.Value);
-        if (guild is null || guild.OwnerId != player.Player.Id) return (Texts.Lands.NotLeader, null);
-        if (guild.HasLand) return (Texts.Lands.OnePlot, null);
-        return guild.Level < plot.GuildLevel ? (Texts.Lands.Level, null) : (null, guild);
+        if (Refuses(player, plot) is { } early) return (early, 0);
+        var (id, playerId) = (player.Player.GuildId!.Value, player.Player.Id);
+        using var scope = scopes.CreateScope(); // not the player's: another read of his may be running
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var guild = await db.Guilds.AsNoTracking().Where(x => x.Id == id).Select(x => new
+        {
+            x.Level,
+            HasLand = x.Land != null,
+            Leads = db.GuildMembers.Any(m => m.GuildId == id && m.PlayerId == playerId && m.IsLeader), // as the claim reads it
+        }).SingleOrDefaultAsync();
+        if (guild is not { Leads: true }) return (Texts.Lands.NotLeader, 0);
+        if (guild.HasLand) return (Texts.Lands.OnePlot, 0);
+        return guild.Level < plot.GuildLevel ? (Texts.Lands.Level, 0) : (null, id);
     }
 
     /// <summary>
@@ -260,7 +271,8 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
         if (!_plots.TryGetValue(plotId, out var plot)) return;
         var (refusal, guild) = await CheckAsync(player, plot);
         refusal ??= Refuses(player, plot); // things may have changed during the reads; no wait from here to the charge
-        if (refusal is null && (player.WriteBehind is null || player.Player.GuildId != guild!.Id)) refusal = Texts.Lands.TryAgain;
+        var account = player.Connection.AccountId;
+        if (refusal is null && (player.WriteBehind is null || account is null || player.Player.GuildId != guild)) refusal = Texts.Lands.TryAgain;
         if (refusal is not null)
         {
             player.SendText(refusal);
@@ -275,7 +287,7 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
             using var move = MoveScope.Begin(MoveReason.GuildLand);
             using var unit = player.BeginCommitUnit();
             using (player.AssemblingYang()) player.AddPoint(EPoint.GOLD, -price);
-            player.WriteBehind!.ClaimGuildLand(player.Player.Id, plot.Id, guild!.Id, (time ?? TimeProvider.System).GetUtcNow().UtcDateTime, player.Session);
+            player.WriteBehind!.ClaimGuildLand(player.Player.Id, plot.Id, guild, (time ?? TimeProvider.System).GetUtcNow().UtcDateTime, player.Session);
             committing = true;
             await unit.CommitAsync();
         }
@@ -284,17 +296,18 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
             // a conflict refuses the whole unit: nothing was charged
             if (e is StorageConflictException || player.KnownNotWritten(e, committing, "purchase of guild land"))
             {
-                player.AddPoint(EPoint.GOLD, price);
+                Market.MarketService.GiveBack(player, account!.Value, price); // at most up to the yang limit, the rest to his box
                 player.SendPoints();
-                player.SendText(Texts.Lands.TryAgain);
+                await RefreshAsync(); // what the database says now
+                player.SendText(_owners.ContainsKey(plot.Id) ? Texts.Lands.Taken : Texts.Lands.TryAgain);
                 if (e is not StorageConflictException) logger.LogWarning(e, "A plot bought by {Name} was not written", player.Name);
             }
             else
             {
                 unknown = true;
+                await RefreshAsync();
             }
 
-            await RefreshAsync(); // what the database says now
             return;
         }
         finally
@@ -305,6 +318,6 @@ internal sealed class LandService(ILogger<LandService> logger, IFileProvider fil
         player.SendPoints();
         player.SendText(Texts.Lands.Bought);
         await RefreshAsync();
-        if (sync is not null) await sync.AnnounceChangedAsync(guild.Id, 0); // the other processes, and the members' windows there
+        if (sync is not null) await sync.AnnounceChangedAsync(guild, 0); // the other processes, and the members' windows there
     }
 }

@@ -38,10 +38,32 @@ public class GuildLand
         CancellationToken token)
     {
         if (await Guild.LockAsync(db, guildId, token) != 1) return false;
-        if (!await db.GuildMembers.AnyAsync(x => x.GuildId == guildId && x.PlayerId == leaderId && x.IsLeader, token)) return false;
+        // the leader is asked with an update that changes nothing: it reads what is committed now and keeps the row. A plain read on MySQL
+        // sees the snapshot of the transaction's first read, older than the wait for the lock above (the two reads below have the keys)
+        if (await db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == leaderId && x.IsLeader)
+                .ExecuteUpdateAsync(x => x.SetProperty(m => m.IsLeader, m => m.IsLeader), token) != 1) return false;
         if (await db.GuildLands.AnyAsync(x => x.PlotId == plotId || x.GuildId == guildId, token)) return false;
-        db.GuildLands.Add(new GuildLand { PlotId = plotId, GuildId = guildId, BoughtAt = now, LastLoginAt = now });
-        await db.SaveChangesAsync(token); // seen by a second claim of the same batch
+        var row = db.GuildLands.Add(new GuildLand { PlotId = plotId, GuildId = guildId, BoughtAt = now, LastLoginAt = now });
+        try
+        {
+            await db.SaveChangesAsync(token); // seen by a second claim of the same batch
+        }
+        catch (DbUpdateException e) when (IsTaken(e.InnerException))
+        {
+            // another writer committed the plot (or a plot of this guild) between the read above and this insert: refused like the read
+            row.State = EntityState.Detached; // EF rolled back to its savepoint, so the rest of the batch goes on
+            return false;
+        }
+
         return true;
     }
+
+    /// <summary>A key of this table is taken. By the driver's code and the table: MySQL 1062, PostgreSQL 23505, SQLite 19</summary>
+    private static bool IsTaken(Exception? e) => e switch
+    {
+        MySqlConnector.MySqlException m => m.Number == 1062 && m.Message.Contains("GuildLands", StringComparison.OrdinalIgnoreCase),
+        Npgsql.PostgresException n => n.SqlState == "23505" && string.Equals(n.TableName, "GuildLands", StringComparison.OrdinalIgnoreCase),
+        Microsoft.Data.Sqlite.SqliteException s => s.SqliteErrorCode == 19 && s.Message.Contains("GuildLands.", StringComparison.Ordinal),
+        _ => false,
+    };
 }

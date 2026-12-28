@@ -13,6 +13,8 @@ using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Lands;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities.Guilds;
+using Pallasite.Game.Services;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -36,9 +38,32 @@ public sealed class GuildLandTests
 
     private static string Pt(Text text, params object[] args) => args.Length == 0 ? text.Format(Language.Pt) : text.Format(Language.Pt, args);
 
-    private static async Task<TestServer> StartAsync(string? lands)
+    /// <summary>Runs <see cref="Between"/> once while the maps are loaded: after the services have read, before the agents are placed</summary>
+    private sealed class BetweenLoadAndStart : IMapAttributeProvider
     {
-        var server = new TestServer { Npcs = [Agent], Lands = lands };
+        public Func<Task>? Between { get; set; }
+
+        public async Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
+            CancellationToken cancellationToken = default)
+        {
+            var run = Between;
+            Between = null;
+            if (run is not null) await run();
+            return null;
+        }
+    }
+
+    private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null)
+    {
+        var server = new TestServer
+        {
+            Npcs = [Agent], Lands = lands,
+            DataFiles = regen is null ? [] : new Dictionary<string, string> { [$"maps/{TestServer.MapName}/regen.txt"] = regen },
+            ReplaceServices = s =>
+            {
+                if (attributes is not null) s.AddSingleton(attributes);
+            },
+        };
         await server.InitializeAsync();
         return server;
     }
@@ -224,6 +249,36 @@ public sealed class GuildLandTests
         (await SavedAsync(server, leader.Player.Player.Id)).Plots.Should().BeEmpty();
     }
 
+    /// <summary>Another process sells a plot while this one starts: no message of it will come again</summary>
+    [Fact]
+    public async Task APlotSoldBetweenTheLoadAndTheStart_IsSeenAtTheStart_WithoutANoticeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hook = new BetweenLoadAndStart();
+        await using var server = await StartAsync(Lands, hook);
+        await using var leader = await ArriveAsync(server, "Longe", ct, guild: "Vizinhos");
+        var guild = leader.Player.Player.GuildId!.Value;
+        hook.Between = async () =>
+        {
+            using var scope = server.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GuildLands.Add(new GuildLand { PlotId = 1, GuildId = guild, BoughtAt = DateTime.UtcNow, LastLoginAt = DateTime.UtcNow });
+            await db.SaveChangesAsync(ct);
+        };
+
+        await server.RestartAsync();
+
+        hook.Between.Should().BeNull("the row was written during the start");
+        await using var visitor = await ArriveAsync(server, "Chegada", ct);
+        var list = await visitor.Bot.WaitForAsync<LandList>(null, HeadlessClient.DefaultTimeout, ct);
+        list.Lands.Select(x => (x.Id, x.GuildId)).Should().Equal((1u, guild), (2u, 0u));
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<LandService>().RefreshAsync());
+        await visitor.Bot.SyncAsync(ct);
+        visitor.Bot.TryTake<ChatOutcoming>(m => m.Message == Pt(Texts.Lands.Sold, "Vizinhos"), out _).Should().BeFalse();
+        visitor.Bot.TryTake<LandList>(null, out _).Should().BeFalse("the one list of the entry is all");
+        visitor.Player.NearbyEntities.Any(e => e.PositionX == At(1).X && e.PositionY == At(1).Y && e is not IPlayerEntity).Should().BeFalse("no agent on the sold plot");
+    }
+
     /// <summary>Both leaders pass every check of the game while the database is held: only the database can refuse one of them</summary>
     [Fact]
     public async Task TwoLeadersBuyingThePlotAtOnce_OneGetsIt_AndOnlyHeIsChargedAsync()
@@ -246,6 +301,55 @@ public sealed class GuildLandTests
         var (plots, _) = await SavedAsync(server, first.Player.Player.Id);
         var winner = plots.Should().ContainSingle().Subject.Guild == first.Player.Player.GuildId ? first : second;
         winner.Player.GetPoint(EPoint.GOLD).Should().Be(Yang - Price);
+    }
+
+    /// <summary>The leader reaches the yang limit while the write waits, and another writer has the plot: what does not fit goes to his box</summary>
+    [Fact]
+    public async Task ARefusedPurchaseNearTheYangLimit_PutsTheRestInTheBox_AndSaysThePlotIsTakenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands);
+        await using var leader = await ArriveAsync(server, "Cheio", ct, guild: "Cheios");
+        await using var other = await ArriveAsync(server, "Antes", ct, guild: "Antes");
+        var (player, id) = (leader.Player, leader.Player.Player.Id);
+        await OpenAsync(leader, await AgentOfAsync(server, leader, 1, ct), ct);
+
+        await using var holder = await HoldAsync(server, ct);
+        await BuyAsync(leader, ct);
+        await server.WaitOnTheTickAsync(() => player.GetPoint(EPoint.GOLD) == Yang - Price, "the price is held", ct);
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, (uint)YangLimit.Max - 10));
+        await RunAsync(holder, "INSERT INTO GuildLands (PlotId, GuildId, BoughtAt, LastLoginAt, IdleDays) " +
+                               $"VALUES (1, {other.Player.Player.GuildId}, '2026-01-01', '2026-01-01', 0)", ct);
+        await RunAsync(holder, "COMMIT", ct);
+
+        await HearsAsync(leader, Pt(Texts.Lands.Taken), ct);
+        player.GetPoint(EPoint.GOLD).Should().Be((uint)YangLimit.Max - 1);
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            using var scope = server.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            return await db.MarketBalances.AsNoTracking().SumAsync(x => x.Yang, ct) == Price - 9;
+        }, "the rest is in the box", ct);
+        (await SavedAsync(server, id)).Plots.Should().ContainSingle().Which.Guild.Should().Be(other.Player.Player.GuildId!.Value);
+    }
+
+    /// <summary>The wild dog's line lies on plot 1: the server starts with it, and would not with an NPC, a portal or a teleporter on that line</summary>
+    [Fact]
+    public async Task APlotOverAMonstersLine_Starts_OverAnNpcOrAPortalItDoesNotAsync()
+    {
+        await using var server = await StartAsync(Lands, regen: $"m\t605\t605\t0\t0\t0\t0\t2s\t100\t1\t{TestServer.WildDog}\n");
+        var monsters = server.Services.GetRequiredService<IMonsterManager>();
+        var world = (Pallasite.Game.World.World)server.Services.GetRequiredService<IWorld>();
+        var lands = server.Services.GetRequiredService<LandService>();
+        var dog = monsters.GetMonster(TestServer.WildDog)!;
+
+        foreach (var kind in new[] { EEntityType.NPC, EEntityType.WARP, EEntityType.GOTO })
+        {
+            dog.Type = kind;
+            Exception? refused = null;
+            await server.OnTheTickAsync(() => refused = Record.Exception(() => lands.Validate(world, monsters)));
+            refused.Should().BeOfType<FatalLoadException>($"the line spawns a {kind}").Which.Message.Should().Contain("plot 1 lies over");
+        }
     }
 
     private static async Task<SqliteConnection> HoldAsync(TestServer server, CancellationToken ct)

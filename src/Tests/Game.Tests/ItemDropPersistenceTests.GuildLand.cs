@@ -1,10 +1,13 @@
 #pragma warning disable CA2025 // every claim is awaited before the second queue goes
 using AwesomeAssertions;
+using Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities.Guilds;
+using Pallasite.Tests;
 using Xunit;
 
 namespace Game.Tests;
@@ -55,6 +58,74 @@ public partial class ItemDropPersistenceTests
         // the same plot again, by the same leader or anybody: refused
         var again = () => ClaimAsync(other, taken.Item1, guild);
         await again.Should().ThrowAsync<StorageConflictException>();
+    }
+
+    /// <summary>
+    /// Two processes: the other one has claimed the plot and not committed yet, so our claim reads it as free and its insert meets the key.
+    /// SQLite takes one writer at a time, so there the claim only starts to read after the commit; MySQL and PostgreSQL show the race
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task APlotTakenWhileItIsBeingClaimed_IsACleanRefusal_WithNoFailedBatchAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var mine = await LedGuildAsync();
+        var theirs = new Guild { Name = "First", OwnerId = PLAYER_ID, Level = 10, MaxMemberCount = 32, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        _db.Guilds.Add(theirs);
+        await _db.SaveChangesAsync(ct);
+        var log = new ErrorCount();
+        using var queue = new WriteBehindQueue(_services.GetRequiredService<IServiceScopeFactory>(), log);
+
+        using var scope = _services.CreateScope();
+        var other = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await using var transaction = await other.Database.BeginTransactionAsync(ct);
+        other.GuildLands.Add(new GuildLand { PlotId = 1, GuildId = theirs.Id, BoughtAt = DateTime.UtcNow, LastLoginAt = DateTime.UtcNow });
+        await other.SaveChangesAsync(ct);
+
+        var claim = Task.Run(() => ClaimAsync(queue, 1, mine), ct);
+        await Task.WhenAny(claim, Task.Delay(TimeSpan.FromSeconds(2), ct)); // time to read and to wait at the insert
+        claim.IsCompleted.Should().BeFalse($"{provider}: the claim waits for the other writer");
+        await transaction.CommitAsync(ct);
+
+#pragma warning disable VSTHRD003 // the claim is the test's own task
+        await FluentActions.Awaiting(() => claim).Should().ThrowAsync<StorageConflictException>();
+#pragma warning restore VSTHRD003
+        log.Errors.Should().Be(0, "a lost race is not a failed batch");
+        (await PlotsAsync()).Should().Equal((1u, theirs.Id));
+    }
+
+    /// <summary>
+    /// The batch has read before it claims (the session numbers), and on MySQL that read fixes what later plain reads see. Another writer
+    /// takes the leadership in between: the claim must see it. Not on SQLite, whose transaction lets no other writer in
+    /// </summary>
+    [Theory]
+    [InlineData(DatabaseProvider.MYSQL)]
+    [InlineData(DatabaseProvider.POSTGRESQL)]
+    public async Task ALeaderChangedByAnotherWriterAfterTheFirstRead_ClaimsNothingAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var guild = await LedGuildAsync();
+        using var scope = _services.CreateScope();
+        var batch = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await using var transaction = await batch.Database.BeginTransactionAsync(ct);
+        (await batch.GuildMembers.CountAsync(x => x.GuildId == guild && x.IsLeader, ct)).Should().Be(1, $"{provider}: the first read");
+
+        await _db.GuildMembers.Where(x => x.GuildId == guild).ExecuteUpdateAsync(x => x.SetProperty(m => m.IsLeader, false), ct);
+
+        (await GuildLand.ClaimAsync(batch, 1, guild, PLAYER_ID, DateTime.UtcNow, ct)).Should().BeFalse();
+    }
+
+    private sealed class ErrorCount : ILogger<WriteBehindQueue>
+    {
+        private int _errors;
+        public int Errors => _errors;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Error) Interlocked.Increment(ref _errors);
+        }
     }
 
     [Fact]

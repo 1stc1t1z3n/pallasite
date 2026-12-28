@@ -14,6 +14,9 @@ internal sealed record Plot(uint Id, string? Map, int X, int Y, int Width, int H
 /// <summary><c>lands.json</c> (docs/docs/Configuration/guild-land.md): the NPC that sells and the plots</summary>
 internal sealed record LandFile(uint Agent, IReadOnlyList<Plot?>? Lands)
 {
+    /// <summary>The list of a map's plots goes in one packet, whose size is 16 bits: 3 bytes and 24 for each plot</summary>
+    internal const int MostPlotsOnAMap = (ushort.MaxValue - 3) / 24;
+
     private const int MostMetres = 100_000; // far past any map, and small enough that the sums below stay in an int
 
     private static readonly JsonSerializerOptions Options = new()
@@ -60,7 +63,7 @@ internal sealed record LandFile(uint Agent, IReadOnlyList<Plot?>? Lands)
             if (string.IsNullOrWhiteSpace(plot.Map)) return $"{name} has no map";
             if (plot.X is < 0 or > MostMetres || plot.Y is < 0 or > MostMetres || plot.Width is < 1 or > MostMetres || plot.Height is < 1 or > MostMetres)
                 return $"{name}: x and y are 0 or more, width and height 1 or more";
-            if (plot.Price > int.MaxValue) return $"{name}: the price is at most {int.MaxValue}";
+            if (plot.Price is 0 or > int.MaxValue) return $"{name}: price is required, from 1 to {int.MaxValue}";
             if (plot.GuildLevel is < 1 or > 20) return $"{name}: guildLevel goes from 1 to 20";
             if (!plot.Holds(plot.Agent.X, plot.Agent.Y)) return $"{name}: the agent stands outside the plot";
             foreach (var other in seen)
@@ -74,6 +77,8 @@ internal sealed record LandFile(uint Agent, IReadOnlyList<Plot?>? Lands)
             seen.Add(plot);
         }
 
-        return null;
+        return file.Lands.GroupBy(x => x!.Map, StringComparer.Ordinal).FirstOrDefault(x => x.Count() > MostPlotsOnAMap) is { } crowded
+            ? $"map {crowded.Key} has more than {MostPlotsOnAMap} plots"
+            : null;
     }
 }

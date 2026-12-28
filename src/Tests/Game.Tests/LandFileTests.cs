@@ -30,10 +30,23 @@ public class LandFileTests
         { File(Plot(1, 0), Plot(2, 19)), "lies over plot 1" },
         { File(Plot(1, -1)), "0 or more" },
         { File(Plot(1, 0, price: "3000000000")), "price" },
+        { File(Plot(1, 0, price: "2147483648")), "price" },
+        { File(Plot(1, 0, price: "0")), "price" },
+        { File(Plot(1, 0).Replace("\"price\": 100, ", "", StringComparison.Ordinal)), "price" },
+        { File([.. Enumerable.Range(0, LandFile.MostPlotsOnAMap + 1).Select(i => Plot((uint)i + 1, i * 20))]), "more than 2730 plots" },
         { File(Plot(1, 0, level: 21)), "guildLevel" },
         { File(Plot(1, 0, more: ", \"agentX\": 20")), "outside the plot" },
         { File(Plot(1, 0, more: ", \"owner\": 1")), "owner" },
     };
+
+    [Fact]
+    public void TheHighestPriceAndTheMostPlotsOfAMap_AreAccepted()
+    {
+        LandFile.TryParse(File(Plot(1, 0, price: "2147483647")), out var file, out var error).Should().BeTrue(error);
+        file.Lands![0]!.Price.Should().Be(int.MaxValue);
+        LandFile.TryParse(File([.. Enumerable.Range(0, LandFile.MostPlotsOnAMap).Select(i => Plot((uint)i + 1, i * 20))]), out _, out error)
+            .Should().BeTrue(error);
+    }
 
     [Theory]
     [MemberData(nameof(Bad))]
