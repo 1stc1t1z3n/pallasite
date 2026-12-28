@@ -108,6 +108,7 @@ internal sealed partial class LandService
         Cover(map, row, ground);
         map.SpawnEntity(entity);
         _built[row.Id] = entity;
+        _changed.Add(row.PlotId);
         // whoever is inside its walls (he came while it was written) is put at the nearest free ground: players, monsters and stones, never an NPC
         foreach (var inside in map.Entities.OfType<Entity>()
                      .Where(e => e is PlayerEntity or MonsterEntity { Proto.Type: EEntityType.MONSTER or EEntityType.STONE }).ToList())
@@ -155,6 +156,7 @@ internal sealed partial class LandService
     private void Remove(uint id)
     {
         if (!_rows.Remove(id, out var row) || RealMap(_plots[row.PlotId].Map!) is not { } map) return;
+        _changed.Add(row.PlotId);
         map.Uncover(row.PlotId, id);
         map.Unwall(id);
         if (_built.Remove(id, out var entity)) map.DespawnEntity(entity);
@@ -268,9 +270,8 @@ internal sealed partial class LandService
             return await db.GuildBuildings.Where(x => x.Id == id && x.PlotId == plotId &&
                     db.GuildLands.Any(l => l.PlotId == plotId && db.Guilds.Any(g => g.Id == l.GuildId && g.OwnerId == playerId))).ExecuteDeleteAsync() == 1;
         }, CancellationToken.None);
-        if (!deleted) return;
-
-        player.SendText(Texts.Lands.PulledDown);
+        if (deleted) player.SendText(Texts.Lands.PulledDown);
+        // also when nothing was deleted: the answer of a delete that landed may have been lost, and the world follows the database
         var wasAltar = row.Level > 0;
         await RefreshAsync();
         if (wasAltar) TellMemberLimit(guild);

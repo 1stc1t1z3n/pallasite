@@ -81,7 +81,8 @@ Everybody sees the flags and the buildings. A plot is not closed: there are no w
 | Member limit by guild level | being done in its own change (32 at every level before it); the altar builds on it |
 | Guild money (deposit and withdraw, `CG 0x50`/13 and 14) | built (part 5); the guild's share will use it |
 | Guild symbol upload (`CG 0x70`) | read and dropped; the emblem needs it |
-| Refining | done, at village and dungeon smiths (`item-upgrading.md`) |
+| Refining | done, at village, dungeon and Guild smiths (`item-upgrading.md`) |
+| Guild smiths | built (part 6) |
 | Smelting ore | not built |
 | Has-land flag | `GuildInfo.HasLand`, always false |
 | Blocked ground | map attribute `OBJECT`, refused by movement and monster paths; read from the map files only |

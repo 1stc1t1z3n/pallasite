@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
@@ -55,18 +56,19 @@ public sealed partial class GuildLandTests
     }
 
     private static async Task<TestServer> StartAsync(string? lands, IMapAttributeProvider? attributes = null, string? regen = null, string? buildings = null,
-        Action<GameOptions>? options = null, TimeProvider? clock = null)
+        Action<GameOptions>? options = null, TimeProvider? clock = null, IInterceptor? database = null)
     {
         var files = new Dictionary<string, string>();
         if (regen is not null) files[$"maps/{TestServer.MapName}/regen.txt"] = regen;
         if (buildings is not null) files["buildings.json"] = buildings;
         var server = new TestServer
         {
-            Npcs = [Agent], Lands = lands,
+            Npcs = [Agent, SmithNpc], Lands = lands,
             DataFiles = files,
             ReplaceServices = s =>
             {
                 if (attributes is not null) s.AddSingleton(attributes);
+                if (database is not null) s.AddSingleton(database);
                 if (options is not null) s.PostConfigure(options);
                 if (clock is not null) s.AddSingleton(clock);
             },

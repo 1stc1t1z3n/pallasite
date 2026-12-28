@@ -277,6 +277,8 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Founding | level 40, 200,000 yang | [guild] | `GameOptions` | CP `GuildAndPartyLimits`, `E2E/GuildFoundingTests` | PROVEN |
 | Guild money | any member deposits, only the owner withdraws; at most 2,000,000,000 yang, a deposit above it refused whole | no public source; the cap is our choice | `GuildMoneyHandler`, `Game:Guild:MaxMoney` | `E2E/GuildMoneyTests` | TESTED |
+| Guild smiths | three kinds (weapons; body armour, shields, helmets; the rest worn), the town's window and recipes with a chance "10 % higher" | [guildland]; as ten points: no public source | the upgrade that exists, ten points for everybody; `Lands/GuildSmith.cs`, `buildings.json` | `E2E/GuildLandTests` | CONFIRMED |
+| Guild smith: fee and share | a member 90 %, a stranger of the kingdom 100 %, of another kingdom 300 %; the guild gets 10 % of what a stranger pays | no public source for the classic time ([guild], today's page: 10 % and three times, a 30 % member discount) | the share out of the fee, in the write of the upgrade, cut at the guild's most | `E2E/GuildLandTests` | TESTED |
 | A war needs | 8 members and ranking points on both sides, the other master online; no guild level (a wiki of today's game says level 2) | no public source | `S/GuildWars/GuildWarManager.cs:330` | CP `GuildAndPartyLimits`, `E2E/GuildWarTests` | TESTED |
 | Wait after leaving or disbanding | 1 day for both at the start; a wiki of today's game says 7 | [guild] | 1 and 1, each a setting (`Game:Guild:WithdrawDelayDays`, `DisbandDelayDays`); a removed member and a member of a disbanded guild count as one who left, offline or not | `GuildTests` | CONFIRMED |
 | Members by guild level | 32 at level 1, then 2 more a level: 50 at level 10, 70 at level 20 | [guild] (its table agrees up to level 18) | the same, from the guild level, for old guilds too; a guild over its limit keeps its members and takes nobody; `GuildConstants.MaxMembers` | `GuildTests`, `E2E/GuildMembersTests` | CONFIRMED |
@@ -287,7 +289,7 @@ The short name in the Source column is a link to the page.
 | Who casts, and when | the leader and the ranks with the right to use skills (a wiki of today's game says anyone), only in a running guild war, on every online member of the guild on that process; a new cast replaces the old effect | no public source | `S/GuildSkillActions.cs` | `E2E/GuildSkillsTests` | TESTED |
 | How long the effects last | 300 s Blood and Benediction, 180 s the others, plus the blocker's seconds; they end with the war and when the member leaves the guild | no public source | `Game:Guild:SkillSeconds`, `S/World/Entities/PlayerEntity.GuildSkills.cs` | `E2E/GuildSkillsTests` | TESTED |
 | A cast while riding or transformed | the spirit is spent and nobody gets anything | no public source | refused with a text, nothing is spent; riders still receive the effects, transformed members do not get the speeds | `E2E/GuildSkillsTests` | DIFFERENT ON PURPOSE |
-| Land and buildings | exist | [guild] | none (CG-14) | - | MISSING |
+| Land and buildings | exist | [guild] | plots from the Land Agent, buildings with the build mode, walls, pulling down, loss of a plot nobody visits, smiths, the altar of power (`Lands/`); not built yet: the emblem, smelting | `E2E/GuildLandTests` | CONFIRMED |
 
 ## 14. Trade, shops, storage, market
 
@@ -402,6 +404,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [upgrade]: https://en-wiki.metin2.gameforge.com/index.php/Upgrade_Items
 [metin]: https://en-wiki.metin2.gameforge.com/index.php/Metin:List
 [guild]: https://en-wiki.metin2.gameforge.com/index.php/Guilds
+[guildland]: https://pt-wiki.metin2.gameforge.com/index.php/Terreno_de_Guild
 [magic-stone]: https://en-wiki.metin2.gameforge.com/index.php/Magic_Stone
 [shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper

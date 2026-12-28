@@ -1,4 +1,5 @@
 #pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
+using GuildBuildingClaim = Pallasite.Game.Persistence.Entities.Guilds.GuildBuildingClaim;
 using AwesomeAssertions;
 using Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -96,6 +97,81 @@ public partial class ItemDropPersistenceTests
         (await depositing!).Should().BeFalse($"{provider}: the guild is gone");
         _db.ChangeTracker.Clear();
         (await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID).Select(x => x.Gold).SingleAsync(ct)).Should().Be(1000u);
+    }
+
+    // a smith's share: once however often the same write comes, cut at the most, and written though the payer is of no guild
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AShareIsCountedOnce_AndCutAtTheMostAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Fora");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID);
+        var first = Money(guild, 700) with { Share = true };
+
+        foreach (var share in new[] { first, first, Money(guild, 700) with { Share = true } })
+        {
+            var unit = Queue.BeginUnit();
+            using (unit)
+            {
+                Queue.SavePlayer(Holder(2, 100), null); // a refine always writes the charge
+                Queue.ShareGuildMoney(2, share, null);
+            }
+        }
+
+        await Queue.FlushAsync();
+        _db.ChangeTracker.Clear();
+        (await _db.Guilds.Where(x => x.Id == guild).Select(x => x.Gold).SingleAsync(ct)).Should().Be(MostMoney, $"{provider}");
+        (await _db.GuildMoneyMoves.Where(x => x.GuildId == guild).Select(x => x.Amount).ToListAsync(ct)).Should().BeEquivalentTo([700L, MostMoney - 700L]);
+
+        // one that found the guild full is written as 0: the same write again, with room by then, adds nothing
+        var late = Money(guild, 700) with { Share = true };
+        foreach (var gold in new[] { MostMoney, 0u })
+        {
+            await _db.Guilds.Where(x => x.Id == guild).ExecuteUpdateAsync(x => x.SetProperty(g => g.Gold, gold), ct);
+            using (Queue.BeginUnit())
+            {
+                Queue.SavePlayer(Holder(2, 100), null);
+                Queue.ShareGuildMoney(2, late, null);
+            }
+
+            await Queue.FlushAsync();
+        }
+
+        (await _db.Guilds.Where(x => x.Id == guild).Select(x => x.Gold).SingleAsync(ct)).Should().Be(0u, $"{provider}");
+        (await _db.GuildMoneyMoves.Where(x => x.GuildId == guild && x.Amount == 0).CountAsync(ct)).Should().Be(1);
+    }
+
+    // a smith's share goes or stays with its unit: a unit refused after the charge gives the guild nothing, and a guild gone gets no row
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AShareOfARefusedUnit_OrOfAGuildThatIsGone_IsNotWrittenAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AddPlayerRowAsync(2, "Fora");
+        var guild = await GuildOfDonorsAsync(1, 0, PLAYER_ID);
+
+        await FluentActions.Awaiting(async () =>
+        {
+            using var unit = Queue.BeginCommitUnit();
+            Queue.SavePlayer(Holder(2, 100), null);
+            Queue.ShareGuildMoney(2, Money(guild, 700) with { Share = true }, null);
+            // a building for a guild with no plot: the whole unit is refused
+            Queue.ClaimGuildBuilding(2, new GuildBuildingClaim(guild, 1, 1, 0, 0, 0, _ => true), null);
+            await unit.CommitAsync();
+        }).Should().ThrowAsync<StorageConflictException>($"{provider}");
+
+        using (var unit = Queue.BeginCommitUnit())
+        {
+            Queue.SavePlayer(Holder(2, 100), null);
+            Queue.ShareGuildMoney(2, Money(guild + 1000, 700) with { Share = true }, null); // no such guild
+            await unit.CommitAsync();
+        }
+
+        _db.ChangeTracker.Clear();
+        (await _db.Guilds.Where(x => x.Id == guild).Select(x => x.Gold).SingleAsync(ct)).Should().Be(0u);
+        (await _db.GuildMoneyMoves.AnyAsync(ct)).Should().BeFalse();
+        (await _db.Players.Where(x => x.Id == 2).Select(x => x.Gold).SingleAsync(ct)).Should().Be(100u, "the second unit is written whole");
     }
 
     // the erasure of the only member and a deposit: it is in the money the erasure counts as gone, or it is refused

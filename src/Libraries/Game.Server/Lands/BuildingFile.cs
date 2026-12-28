@@ -11,7 +11,7 @@ internal sealed record Material(uint Item, int Count);
 
 /// <summary>A building of the file. A plot holds one of each <c>Group</c>; <c>NeedsGroup</c> has to stand there first</summary>
 internal sealed record Building(uint Number, string? Kind, Ground? Ground, uint Yang, IReadOnlyList<Material?>? Materials = null, string? Group = null,
-    string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false, IReadOnlyList<Ground?>? Walls = null);
+    string? NeedsGroup = null, int AltarLevel = 0, int TurnX = 0, int TurnY = 0, bool Players = false, IReadOnlyList<Ground?>? Walls = null, uint Npc = 0);
 
 /// <summary><c>buildings.json</c> (docs/docs/Configuration/guild-land.md): what a guild may put on its plot</summary>
 internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
@@ -74,6 +74,9 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
                 return $"{name}: a wall is left, back, right and front as the ground, inside the ground, at least {ThinnestWall} cm wide and deep " +
                        "(a thinner one can be walked across)";
             if (building.AltarLevel is < 0 or > GuildConstants.ALTAR_MAX_LEVEL) return $"{name}: an altar level goes from 1 to {GuildConstants.ALTAR_MAX_LEVEL}";
+            var smith = building.Kind is "smith-weapon" or "smith-armor" or "smith-jewel";
+            if (building.Kind?.StartsWith("smith-", StringComparison.Ordinal) == true && !smith) return $"{name}: a smith is smith-weapon, smith-armor or smith-jewel";
+            if (smith != building.Npc > 0) return $"{name}: a smith needs an npc, and only a smith has one";
             if (building.TurnX is < -360 or > 360 || building.TurnY is < -360 or > 360) return $"{name}: a turn goes from -360 to 360";
         }
 
