@@ -169,6 +169,7 @@ moment and who gets it.
 | A target let go | `SetTarget` 0x3F | vid 0, 0 % | who let it go |
 | Life given back at once | `SpecialEffect` 0x72 | effect 1 (red), vid | him and those near |
 | Spirit given back at once | `SpecialEffect` 0x72 | effect 2 (blue), vid | him and those near |
+| What a player wears, asked by staff | `ViewEquip` 0x63 (`TPacketGCViewEquip`), 1221 bytes | vid (u32), then 32 places of 38 bytes in the order of `EquipmentSlot`: item (u32), count (u8), 3 sockets (i32), 7 bonuses (type u8, value i16); every byte of an empty place is zero | who typed `/view_equip <name or vid>`; the player is not told |
 | A horse fed while it is called | `SpecialEffect` 0x72 | effect 1 (red), the vid of the horse | those near the horse, its owner too |
 
 A potion that heals over time has no glow. A speed potion has none either: its look is the lasting mark of its affect, in the affects of the character, which
