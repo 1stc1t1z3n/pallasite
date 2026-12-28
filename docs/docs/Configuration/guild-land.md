@@ -2,7 +2,7 @@
 
 Rules: [docs/design/guild-land.md](../../design/guild-land.md). Guild land is on when the data folder has `lands.json`. Without the file nothing changes: no agent, no packet. There are no options. The file is read once at the start and a mistake stops the start with the reason.
 
-So far a Guild's owner can buy a plot from the Land Agent and, when the data folder also has `buildings.json`, put buildings on it. Buildings are not walls yet; pulling one down and the loss of an unused plot come later.
+So far a Guild's owner can buy a plot from the Land Agent and, when the data folder also has `buildings.json`, put buildings on it. The loss of an unused plot comes later.
 
 ## lands.json
 
@@ -53,10 +53,13 @@ The number and the ground above are only an example of the shape; the cost is th
 |`group`|A plot holds one building of each group. Left out: a decoration; a plot takes 60 of them (`Game:GuildLand:MaxDecorations`, 0 to 500)|
 |`needsGroup`|A group that has to stand on the plot first|
 |`altarLevel`|Not read yet|
+|`walls`|The pieces of the building nobody walks through: a list of `left`, `back`, `right`, `front` as in `ground`, each inside it (a side may be negative) and at least 100 cm wide and deep, or it could be walked across. The ground is blocked in squares of 50 cm, every square a piece touches. It has to be the shape the client itself blocks. Left out: the building is no wall|
 |`turnX`, `turnY`|The two turns the client does not let the player choose|
 |`players`|Whether a player may ask for it; `false` when left out|
 
 A building is asked for with the line of the client's build mode, by the Guild's owner, standing on the plot. The table `GuildBuildings` holds what stands where; its rows go with the plot's row. A row that names a plot or a building the files no longer have is logged at the start, not loaded and never deleted. No monster appears on a building.
+
+The owner pulls a building down with the client's build mode, standing on the plot; nothing comes back and the other buildings stay. Whoever stands inside the walls of a building when it appears, or left the world there, is put at the nearest free ground on his side of any closed ground and under the same PvP rules, or else where the map puts who enters it; his trade or his private shop closes first. Who enters the world on a plot of another guild's with walls on it is put just outside the plot, so nobody is left shut in by buildings that are not his. Walls stop walking and pushes: blows, skills and arrows pass them, and a thing on the ground is picked up from 3 m as anywhere. A spot shut in between buildings and the ground of the map is not looked for: pulling a building down opens it.
 
 ## Owners
 

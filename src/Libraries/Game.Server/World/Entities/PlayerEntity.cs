@@ -4202,8 +4202,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     }
 
     /// <summary>The town of this player's empire on its map, if the map has one</summary>
-    private (int X, int Y)? TownPoint() =>
-        Map is not null && TryGetTownCoordinates(Player.Empire, Map, out var c) ? ((int)c.Value.X, (int)c.Value.Y) : null;
+    private (int X, int Y)? TownPoint() => Map is null ? null : TownPointOn(Map);
+
+    /// <summary>The map's own place for who of this empire enters it: where a player with a bad position goes</summary>
+    internal (int X, int Y)? TownPointOn(IMap map) =>
+        TryGetTownCoordinates(Player.Empire, map, out var c) ? ((int)c.Value.X, (int)c.Value.Y) : null;
 
     /// <summary>
     /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not

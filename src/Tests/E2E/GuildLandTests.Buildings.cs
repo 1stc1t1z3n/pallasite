@@ -9,7 +9,9 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Exchange;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Lands;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Services;
@@ -29,6 +31,7 @@ public sealed partial class GuildLandTests
         { "buildings": [
           { "number": {{House}}, "group": "house", "players": true, "yang": {{Cost}},
             "ground": { "left": 300, "back": 300, "right": 300, "front": 300 },
+            "walls": [{ "left": 200, "back": 200, "right": 200, "front": 200 }],
             "materials": [{ "item": {{TestServer.NewcomerPotion}}, "count": 3 }, { "item": {{TestServer.RedPotion}}, "count": 1 }] },
           { "number": {{Smith}}, "group": "smith", "needsGroup": "house", "players": true, "yang": {{Cost}},
             "ground": { "left": 200, "back": 200, "right": 200, "front": 200 } },
@@ -53,13 +56,13 @@ public sealed partial class GuildLandTests
     }
 
     /// <summary>The leader of a guild that owns plot 1, standing on it</summary>
-    private static async Task<Visitor> OwnerAsync(TestServer server, string name, CancellationToken ct)
+    private static async Task<Visitor> OwnerAsync(TestServer server, string name, CancellationToken ct, uint plot = 1)
     {
-        var owner = await ArriveAsync(server, name, ct, guild: name);
+        var owner = await ArriveAsync(server, name, ct, plot, guild: name);
         using (var scope = server.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-            db.GuildLands.Add(new GuildLand { PlotId = 1, GuildId = owner.Player.Player.GuildId!.Value, BoughtAt = DateTime.UtcNow, LastLoginAt = DateTime.UtcNow });
+            db.GuildLands.Add(new GuildLand { PlotId = plot, GuildId = owner.Player.Player.GuildId!.Value, BoughtAt = DateTime.UtcNow, LastLoginAt = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
         }
 
@@ -302,6 +305,242 @@ public sealed partial class GuildLandTests
 
         if (closes) await server.WaitForTheSessionToEndAsync("falso", ct);
         else await owner.Bot.SyncAsync(ct);
+    }
+
+    private static (int X, int Y) Spot(int x, int y) => (409_600 + x, 896_000 + y); // centimetres from the map's corner
+
+    /// <summary>What the movement check says to a report of the client at the place, from where the server last had him</summary>
+    private static async Task<bool> WalksAsync(TestServer server, Visitor who, (int X, int Y) from, (int X, int Y) to)
+    {
+        var walked = false;
+        await server.OnTheTickAsync(() => who.Player.Move(from.X, from.Y));
+        await server.OnTheTickAsync(() => walked = ((PlayerEntity)who.Player).AcceptClientPosition(to.X, to.Y));
+        return walked;
+    }
+
+    private static bool InTheHouse(Visitor who) =>
+        who.Player.PositionX is > 409_600 + 60_200 and < 409_600 + 60_600 && who.Player.PositionY is > 896_000 + 60_200 and < 896_000 + 60_600;
+
+    private static Task PullAsync(Visitor who, uint vid, CancellationToken ct) => SayAsync(who, $"/build d {vid}", ct);
+
+    [Fact]
+    public async Task TheWallsStopWhoWalksOrIsPushed_AndOnlyTheOwnerPullsTheBuildingDownAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Muralha", ct);
+        await using var neighbour = await OwnerAsync(server, "Vizinho", ct, plot: 2);
+        await GiveMaterialsAsync(server, owner);
+        await AskAsync(owner, Line(House), Texts.Lands.Built, ct);
+        var house = (await SeesBuildingAsync(owner, House, ct)).Vid;
+        await AskAsync(owner, Line(Stone, x: 60_900, y: 60_200), Texts.Lands.Built, ct);
+
+        (await WalksAsync(server, owner, Spot(60_900, 60_400), Spot(60_400, 60_400))).Should().BeFalse("the house is a wall");
+        (await WalksAsync(server, owner, Spot(60_900, 60_900), Spot(60_900, 60_200))).Should().BeTrue("the stone's shape is not known");
+        await server.OnTheTickAsync(() =>
+        {
+            owner.Player.Move(Spot(60_800, 60_400).X, Spot(60_800, 60_400).Y);
+            ((PlayerEntity)owner.Player).Push(Spot(61_000, 60_400).X, Spot(61_000, 60_400).Y, 600);
+            owner.Player.IsAttrOnStraightPathTo(new Coordinates((uint)Spot(60_000, 60_400).X, (uint)Spot(60_000, 60_400).Y),
+                EMapAttributes.BLOCK | EMapAttributes.OBJECT).Should().BeTrue("what a monster's way is asked with");
+        });
+        owner.Player.PositionX.Should().BeInRange(Spot(60_590, 0).X, Spot(60_700, 0).X, "the push stopped at the wall");
+
+        var gold = owner.Player.GetPoint(EPoint.GOLD);
+        await Task.Delay(1100, ct);
+        await PullAsync(neighbour, house, ct); // another guild's building, from his own plot
+        await server.OnTheTickAsync(() => owner.Player.Move(Spot(58_000, 60_400).X, Spot(58_000, 60_400).Y));
+        await PullAsync(owner, house, ct);
+        await HearsAsync(owner, Pt(Texts.Lands.NotOnPlot), ct);
+        await neighbour.Bot.SyncAsync(ct);
+        (await BuiltAsync(server)).Should().HaveCount(2);
+
+        await server.OnTheTickAsync(() => owner.Player.Move(Spot(60_900, 60_400).X, Spot(60_900, 60_400).Y));
+        await Task.Delay(1100, ct);
+        await PullAsync(owner, house, ct);
+
+        await HearsAsync(owner, Pt(Texts.Lands.PulledDown), ct);
+        await owner.Bot.WaitForAsync<RemoveCharacter>(r => r.Vid == house, HeadlessClient.DefaultTimeout, ct);
+        (await BuiltAsync(server)).Should().Equal((Stone, 0));
+        owner.Player.GetPoint(EPoint.GOLD).Should().Be(gold, "nothing comes back");
+        (await WalksAsync(server, owner, Spot(60_900, 60_400), Spot(60_400, 60_400))).Should().BeTrue("the ground is free again");
+    }
+
+    [Fact]
+    public async Task WhoStandsWhereAWallAppears_OrLeftTheGameThere_IsPutOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Dentro", ct);
+        var gone = await ArriveAsync(server, "Ausente", ct);
+        var inside = Spot(60_450, 60_400);
+        await server.OnTheTickAsync(() => gone.Player.Move(inside.X, inside.Y));
+        await gone.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("ausente", ct);
+        await server.OnTheTickAsync(() => owner.Player.Move(inside.X, inside.Y));
+
+        await server.OnTheTickAsync(async () =>
+        {
+            using var scope = server.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GuildBuildings.Add(new GuildBuilding { PlotId = 1, Number = House, X = 60_400, Y = 60_400 });
+            await db.SaveChangesAsync(ct);
+            await server.Services.GetRequiredService<LandService>().RefreshAsync();
+        });
+
+        InTheHouse(owner).Should().BeFalse("he was put out when the building appeared");
+        await using var back = await ArriveAgainAsync(server, "Ausente", ct);
+        InTheHouse(back).Should().BeFalse("he comes back outside the walls");
+        var (left, top) = Spot(60_000, 60_000);
+        (back.Player.PositionX < left || back.Player.PositionX > left + 2000 || back.Player.PositionY < top || back.Player.PositionY > top + 2000)
+            .Should().BeTrue("on another guild's plot with walls he comes back just outside it");
+    }
+
+    [Fact]
+    public async Task ATradeClosesBeforeWhoIsInsideAWallIsMovedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        await using var owner = await OwnerAsync(server, "Troca", ct);
+        await using var other = await ArriveAsync(server, "Fregues", ct);
+        var (x, y) = Spot(60_450, 60_400);
+        await server.OnTheTickAsync(() => { owner.Player.Move(x, y); other.Player.Move(x, y + 20); });
+        await server.WaitOnTheTickAsync(() => owner.Player.NearbyEntities.Any(e => e.Vid == other.Player.Vid), "they see each other", ct);
+        await owner.Bot.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = other.Player.Vid }, ct);
+        await server.WaitOnTheTickAsync(() => ((PlayerEntity)owner.Player).Trade is not null, "the trade is open", ct);
+
+        await AppearAsync(server, new GuildBuilding { PlotId = 1, Number = House, X = 60_400, Y = 60_400 }, ct);
+
+        await server.OnTheTickAsync(() => ((PlayerEntity)owner.Player).Trade.Should().BeNull());
+        InTheHouse(owner).Should().BeFalse();
+        InTheHouse(other).Should().BeFalse();
+    }
+
+    private static Task AppearAsync(TestServer server, GuildBuilding row, CancellationToken ct) => server.OnTheTickAsync(async () =>
+    {
+        using var scope = server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.GuildBuildings.Add(row);
+        await db.SaveChangesAsync(ct);
+        await server.Services.GetRequiredService<LandService>().RefreshAsync();
+    });
+
+    // a ring of walls 1 m thick, turned as one building or made of four that meet at its corners: nobody gets out by steps too short to be sampled
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(4, false)]
+    [InlineData(30, false)]
+    [InlineData(45, false)]
+    [InlineData(30, true)]
+    [InlineData(45, true)]
+    public async Task NoRowOfShortStepsLeavesARingOfThinWallsAsync(int turn, bool fourBuildings)
+    {
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        var escaped = false;
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            var (x, y) = Spot(60_413, 60_437);
+            var (sin, cos) = Math.SinCos(turn * Math.PI / 180);
+            // south, north, west and east: the sides touch face to end, none laps over another
+            Footprint Side(int across, int up, Ground ground) => new(x + (int)Math.Round(across * cos + up * sin), y + (int)Math.Round(up * cos - across * sin), ground, turn);
+            Footprint[] sides =
+            [
+                Side(0, -200, new Ground(250, 50, 250, 50)), Side(0, 200, new Ground(250, 50, 250, 50)),
+                Side(-200, 0, new Ground(50, 150, 50, 150)), Side(200, 0, new Ground(50, 150, 50, 150)),
+            ];
+            if (fourBuildings)
+                for (var i = 0; i < sides.Length; i++) map.Wall(990 + (uint)i, [sides[i]]);
+            else map.Wall(999, sides);
+
+            var seen = new HashSet<(int, int)> { (x, y) };
+            var next = new Queue<(int X, int Y)>(seen);
+            while (next.TryDequeue(out var at) && !escaped)
+            {
+                for (var dx = -70; dx <= 70; dx += 14)
+                {
+                    for (var dy = -70; dy <= 70; dy += 14)
+                    {
+                        var to = (X: at.X + dx, Y: at.Y + dy);
+                        if (dx * dx + dy * dy >= 75 * 75 || seen.Contains(to)) continue;
+                        if (new MovementValidator(at.X, at.Y).Check(to.X, to.Y, 0, 10, map) != MovementVerdict.Accepted) continue;
+                        seen.Add(to);
+                        next.Enqueue(to);
+                        escaped |= Math.Abs(to.X - x) > 500 || Math.Abs(to.Y - y) > 500;
+                    }
+                }
+            }
+        });
+
+        escaped.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WhoIsPutOutOfAWallStaysOffSafeGroundAndOnHisSideOfClosedGroundAsync()
+    {
+        // a safe strip just west of the wall's edge, where the nearest way out would be; and the same strip as blocked ground
+        foreach (var attribute in new[] { EMapAttributes.NON_PVP, EMapAttributes.BLOCK })
+        {
+            await using var server = await StartAsync(Lands, new Strip(attribute), buildings: Buildings);
+            (int X, int Y)? free = null;
+            await server.OnTheTickAsync(() =>
+            {
+                var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+                var (x, y) = Spot(60_400, 60_400);
+                map.Wall(999, [new Footprint(x, y, new Ground(50, 300, 50, 300), 0)]);
+                free = map.OutOfWalls(x - 20, y);
+            });
+
+            free.Should().NotBeNull();
+            free!.Value.X.Should().BeGreaterThan(Spot(60_400, 0).X, "the other side of the strip is neither as near nor reached through nothing but walls");
+        }
+    }
+
+    // the thinnest piece the file takes, 1 m by 6 m: the movement check looks every quarter of a metre and lets half a metre of wall pass
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(30)]
+    [InlineData(45)]
+    public async Task NoStepCrossesTheThinnestWall_AlsoTurnedAsync(int turn)
+    {
+        await using var server = await StartAsync(Lands, buildings: Buildings);
+        var crossed = new List<string>();
+        await server.OnTheTickAsync(() =>
+        {
+            var map = (Map)server.Services.GetRequiredService<IWorld>().GetMapByName(TestServer.MapName)!;
+            // its middle falls differently on the grid of the blocked squares each time
+            foreach (var (shiftX, shiftY) in new[] { (0, 0), (13, 37), (25, 25), (41, 8) })
+            {
+            var (x, y) = Spot(60_400 + shiftX, 60_400 + shiftY);
+            map.Unwall(999);
+            map.Wall(999, [new Footprint(x, y, new Ground(50, 300, 50, 300), turn)]);
+            var (sin, cos) = Math.SinCos(turn * Math.PI / 180);
+            // from one side to the other, straight and aslant, all along the wall and with the samples falling everywhere
+            for (var along = -140; along <= 140; along += 3) // never past the ends
+            {
+                for (var side = 51; side < 250; side += 2)
+                {
+                    foreach (var aslant in new[] { -150, 0, 150 })
+                    {
+                        (int X, int Y) At(int across, int up) => (x + (int)Math.Round(across * cos + up * sin), y + (int)Math.Round(up * cos - across * sin));
+                        var (from, to) = (At(-side, along), At(side, along + aslant));
+                        if (!((IMovementTerrain)map).IsWalkable(from.X, from.Y)) continue; // nobody stands there
+                        var check = new MovementValidator(from.X, from.Y);
+                        if (check.Check(to.X, to.Y, 0, 10, map) == MovementVerdict.Accepted) crossed.Add($"{shiftX} {along} {side} {aslant}");
+                    }
+                }
+            }
+            }
+        });
+
+        crossed.Should().BeEmpty();
+    }
+
+    private static async Task<Visitor> ArriveAgainAsync(TestServer server, string name, CancellationToken ct)
+    {
+        var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        return new Visitor(bot, server.Player(name));
     }
 
     /// <summary>Rows another process wrote: this one has not read them</summary>
