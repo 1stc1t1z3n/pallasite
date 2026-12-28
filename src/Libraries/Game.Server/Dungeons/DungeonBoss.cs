@@ -37,6 +37,7 @@ internal sealed record PhaseBoss(IReadOnlyList<BossMove>? Moves = null, bool Pla
         foreach (var b in bands)
         {
             if (b is null || b.BelowPercent is < 1 or > 100 || !lives.Add(b.BelowPercent)) return "a band needs a belowPercent of its own, 1 to 100";
+            if (b.LifeBackPlus is < 0 or > 100) return "a band's lifeBackPlus is 0 to 100";
             if (b.PausePercent is < 10 or > 500 || b.DamagePercent is < 10 or > 500 || b.TakenPercent is < 10 or > 500) return "a band's percents are 10 to 500";
             if ((b.Order ?? []).Any(id => !ids.Contains(id)) || (b.Order ?? []).Distinct(StringComparer.Ordinal).Count() != (b.Order?.Count ?? 0))
                 return "a band's order names moves, each once";
@@ -71,4 +72,4 @@ internal sealed record BossMatch(int ClassDraws = 0, int SexPercent = 0, IReadOn
 
 /// <summary>How the boss is at or below a share of its life; the lowest that fits counts</summary>
 internal sealed record BossBand(int BelowPercent, IReadOnlyList<string>? Order = null, int PausePercent = 100, int DamagePercent = 100, int TakenPercent = 100,
-    IReadOnlyDictionary<string, double>? LifePlus = null);
+    IReadOnlyDictionary<string, double>? LifePlus = null, int LifeBackPlus = 0);

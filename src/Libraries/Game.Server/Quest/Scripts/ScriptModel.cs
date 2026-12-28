@@ -196,7 +196,7 @@ internal sealed record ScriptGoal(GoalKind Kind, string? Flag, int Count, uint[]
     /// <summary>For a hunt: how many of his party must be near and taking part when it falls, himself too. 0: a kill counts alone</summary>
     public int Party { get; init; }
 
-    /// <summary>For a hunt: only what he brought down himself counts, and not what his party did</summary>
+    /// <summary>For a hunt: a kill counts only for the one player who did most of the damage, and not for his party</summary>
     public bool Alone { get; init; }
 
     /// <summary>For a way: the places to come to, by their names in the realm's options. <see cref="Count"/> is how many</summary>
@@ -267,7 +267,11 @@ internal sealed record ScriptHand(uint Item, string Person)
 }
 
 /// <summary><c>on use stone { }</c>: the whole of a quest with no person and no step</summary>
-internal sealed record ScriptUse(uint Item, string Name, Act[] Acts);
+internal sealed record ScriptUse(uint Item, string Name, Act[] Acts)
+{
+    /// <summary><c>on use book</c> in the <c>start</c>: it begins the quest, and one of the item goes in the same write as the first step</summary>
+    public bool Begins { get; init; }
+}
 
 /// <summary><c>note "..." | "..." if now &lt; ready_at</c></summary>
 internal sealed record ScriptNote(ScriptText Text, ScriptValue When);
@@ -335,6 +339,9 @@ internal sealed class ScriptDefinition
 
     /// <summary>What happens when he uses an item, in the place of its own use</summary>
     public required ScriptUse[] Uses { get; init; }
+
+    /// <summary>Using an item is what begins it, so each round costs one</summary>
+    public bool BeginsByUse => Array.Exists(Uses, u => u.Begins);
     public required int MinLevel { get; init; }
     public required int MaxLevel { get; init; }
     public required ScriptText? TooLow { get; init; }

@@ -25,8 +25,9 @@ internal static class QuestDefinitionChecks
 
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="sold">What the shops of the realm sell, when they are known</param>
+    /// <param name="made">What its crafts make</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? sold = null)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null, IReadOnlyDictionary<string, QuestPlace>? places = null, GameOptions? game = null, Alchemist.AlchemistFile? alchemist = null, Periods.PeriodsOptions? periods = null, IReadOnlySet<uint>? sold = null, IReadOnlySet<uint>? made = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, d.PlaceOf(pointer), code, message);
         var neverItems = limits.ItemsNeverGiven;
@@ -166,7 +167,9 @@ internal static class QuestDefinitionChecks
         }
 
         for (var i = 0; i < d.Script.Pays.Count; i++) Paid(d.Script.Pays[i].Reward, $"/pays/{i}");
-        if (d.Script.Repeats && items is not null) for (var i = 0; i < d.Script.Pays.Count; i++) Exchanged(d.Script.Pays[i], $"/pays/{i}");
+        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
+        if (d.Script.Repeats && d.Script.BeginsByUse) Begun();
+        else if (d.Script.Repeats && items is not null) for (var i = 0; i < d.Script.Pays.Count; i++) Exchanged(d.Script.Pays[i], $"/pays/{i}");
         if (!d.Start.Daily) return;
 
         // a round pays each payment on the way once and one of the ways to its end: the most of each, together
@@ -175,8 +178,7 @@ internal static class QuestDefinitionChecks
         var (mostYang, mostPercent) = ((long)(limits.MaxYangDaily * ofDay), (long)(limits.MaxExperiencePercentDaily * ofDay));
         var round = d.Script.EachTime ? "A round of this quest, once 'each time'," : "A round of this daily quest";
         var shrunk = ofDay < 1 ? $", and for a period of {Scripts.ScriptQuest.Lasting((long)(ofDay * 86400))} its part of a day is {{0}}" : "";
-        var pays = d.Script.Pays.Select((p, i) => (Mark: p.Mark ?? "", p.Reward, At: $"/pays/{i}")).ToArray();
-        RoundOfYang();
+        RoundOfYang(round, mostYang, Limit("MaxYangDaily", limits.MaxYangDaily, mostYang));
         Round(r => r.PercentOfMissing + r.PercentOfLevel, mostPercent, limits.MaxExperiencePercentDaily, "xp", pays.Any(p => p.Reward.PercentOfLevel > 0) ? "% of the experience of a level" : "% of the missing experience", "MaxExperiencePercentDaily");
 
         string Limit(string name, long whole, long most) => $"Game:Quests:Limits:{name} is {whole}{string.Format(System.Globalization.CultureInfo.InvariantCulture, shrunk, most)}.";
@@ -188,14 +190,31 @@ internal static class QuestDefinitionChecks
         }
 
         // the yang of a round with what a shop pays for its items, for the class and path that get the most
-        void RoundOfYang()
+        decimal RoundOfYang(string round, long mostYang, string limit)
         {
             var yang = Players().Max(who => pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => p.Reward.Yang + Prize(p.Reward, who))));
-            if (yang <= mostYang) return;
+            if (yang <= mostYang) return yang;
             var alone = pays.GroupBy(p => p.Mark, StringComparer.Ordinal).Sum(g => g.Max(p => (long)p.Reward.Yang));
             var at = pays.MaxBy(p => p.Reward.Yang + Players().Max(who => Prize(p.Reward, who))).At;
-            if (alone > mostYang) Fault($"{at}/yang", "over_limit", $"{round} gives {alone} yang; {Limit("MaxYangDaily", limits.MaxYangDaily, mostYang)}");
-            else Fault($"{at}/items", PrizeWorthCode, $"{round} gives {Up(yang)} yang, with what a shop pays for its items; {Limit("MaxYangDaily", limits.MaxYangDaily, mostYang)} Give less, or an item that no shop buys.");
+            if (alone > mostYang) Fault($"{at}/yang", "over_limit", $"{round} gives {alone} yang; {limit}");
+            else Fault($"{at}/items", PrizeWorthCode, $"{round} gives {Up(yang)} yang, with what a shop pays for its items; {limit} Give less, or an item that no shop buys.");
+            return yang;
+        }
+
+        // one of the item for each round, as often as he has one: so the yang of a round is held to the limit of one prize, and the item must not be there without an end
+        void Begun()
+        {
+            // a payment that is over it alone was said above
+            var most = pays.Any(p => p.Reward.Yang > limits.MaxYang) ? limits.MaxYang : RoundOfYang("Each item used", limits.MaxYang, $"Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
+            var experience = d.Script.Pays.Any(p => p.Reward.Experience > 0 || p.Reward.PercentOfMissing > 0 || p.Reward.PercentOfLevel > 0);
+            foreach (var use in d.Script.Uses)
+            {
+                var at = $"/takes/{use.Item}";
+                if (sold?.Contains(use.Item) == true) Fault(at, QuestCheck.BookSourceCode, $"A shop of this realm sells item {use.Item}, which begins a quest that 'repeats': whoever buys it has the prize as often as he likes. Take it out of the shop, or make the quest 'daily'.");
+                if (made?.Contains(use.Item) == true) Fault(at, QuestCheck.BookSourceCode, $"A craft of this realm (brewing, refining or the Alchemist) makes item {use.Item}, which begins a quest that 'repeats': a prize without an end. Take it out of the craft, or make the quest 'daily'.");
+                if (!experience && Worth(use.Item, 1) is var price && price > most)
+                    report.Warn(d.Source, d.PlaceOf(at), PrizeWorthCode, $"A shop pays {decimal.ToInt64(price)} yang for item {use.Item}, more than the {Up(most)} that this quest gives for it: everybody would sell it.");
+            }
         }
 
         // yang without an end: who can do it again at once sells the prize and pays for the next one with it

@@ -16,7 +16,7 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
     TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true, bool RiseOnTheSpot = false, DungeonSharedFloor? SharedFloor = null, bool NoHorses = false,
-    IReadOnlyDictionary<string, uint>? Rises = null)
+    IReadOnlyDictionary<string, uint>? Rises = null, int? WonSeconds = null, int? MonstersAtOnce = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60; // by default: Game:Dungeons:MaxMonstersAtOnce
@@ -132,12 +132,19 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             if (Entry.WaitMinutes is not null && (Entry.EveryHours is not null || SharedFloor is not null))
                 Fail("/entry/waitMinutes", "entry.waitMinutes is not for a dungeon with everyHours or sharedFloor");
             if (Entry.EveryHours is not null && SharedFloor is not null) Fail("/entry/everyHours", "entry.everyHours is not for a dungeon with sharedFloor: nobody talks to the guard there");
+            if (Entry.EveryHoursFor is not (null or "each" or "leader")) Fail("/entry/everyHoursFor", "entry.everyHoursFor is each or leader");
+            if (Entry.EveryHoursFor is not null && Entry.EveryHours is null) Fail("/entry/everyHoursFor", "entry.everyHoursFor needs entry.everyHours");
+            if (Entry.ShutSeconds is < 1 or > DungeonEntry.MaxShutSeconds) Fail("/entry/shutSeconds", $"entry.shutSeconds is 1 to {DungeonEntry.MaxShutSeconds}");
+            if (Entry.ShutSeconds is not null && SharedFloor is not null) Fail("/entry/shutSeconds", "entry.shutSeconds is not for a dungeon with sharedFloor: nobody talks to the guard there");
         }
 
         if (SharedFloor?.Why() is { } floorWhy) Fail("/sharedFloor", $"sharedFloor: {floorWhy}");
         if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
             Fail("/timeLimitSeconds", $"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
         if (Id is not null && Id.Length != Id.Trim().Length) Fail("/id", "id has spaces");
+        if (WonSeconds is < 1 or > 600) Fail("/wonSeconds", "wonSeconds is 1 to 600");
+        // the ceiling is the server's: no file puts more, whatever Game:Dungeons:MaxMonstersAtOnce says
+        if (MonstersAtOnce is < 1 or > MaxMonstersAtOnceLimit) Fail("/monstersAtOnce", $"monstersAtOnce is 1 to {MaxMonstersAtOnceLimit}");
         if (Deaths is < 0 or > 50) Fail("/deaths", "deaths is 0 (no limit) to 50 for each character");
         if (ExperiencePercent is < 1 or > 1000) Fail("/experiencePercent", "experiencePercent is 1 to 1000");
         if (DeathLossPercent is < 0 or > 100) Fail("/deathLossPercent", "deathLossPercent is 0 to 100");
@@ -153,7 +160,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         for (var i = 0; i < PhaseList.Count; i++)
         {
             if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
-            if (phase.Why(limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+            if (phase.Why(MonstersAtOnce ?? limits.MaxMonsters) is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
             else if (phase.GoOn is not null && i == PhaseList.Count - 1) Fail($"/phases/{i}", $"phases[{i}]: a rest is not the last phase: there is nowhere to go on to");
         }
     }
@@ -179,11 +186,17 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 /// <c>Guard</c> is where on that map, for a file that wants only the one there: a click on the same NPC elsewhere is not the dungeon's
 /// </summary>
 internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null, DungeonPoint? Guard = null,
-    DungeonTakes? Takes = null, int? EveryHours = null, string? NeedsQuest = null, int? WaitMinutes = null)
+    DungeonTakes? Takes = null, int? EveryHours = null, string? NeedsQuest = null, int? WaitMinutes = null, string? EveryHoursFor = null, int? ShutSeconds = null)
 {
     /// <summary>The minutes a character waits for the next entry, by either word; null: none</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int? Wait => WaitMinutes ?? EveryHours * 60;
+
+    public const int MaxShutSeconds = 86_400;
+
+    /// <summary><c>everyHoursFor</c> <c>leader</c>: only who starts is asked about the wait, and only he begins to wait</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LeaderWaits => EveryHoursFor == "leader";
 }
 
 /// <summary>What is taken when the party goes up (docs/design/dungeon-pieces.md, P13): <c>Count</c> of <c>Item</c>, <c>From</c> <c>each</c> member or the <c>leader</c> alone</summary>

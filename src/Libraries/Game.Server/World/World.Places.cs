@@ -35,6 +35,7 @@ public partial class World
     // ponytail: in memory, so a restart forgets both (it closed every copy too); a saved row if they must outlive one
     private readonly Dictionary<uint, ServerTimestamp> _placeLost = new();
     private readonly Dictionary<uint, List<Action<PlayerEntity>>> _atLogin = new();
+    private readonly Dictionary<(uint Character, string Key), Action<PlayerEntity>> _onceAtLogin = new(); // the newest of each key
 
     internal int PlaceLostWaiting => _placeLost.Count;
 
@@ -45,8 +46,10 @@ public partial class World
         else AtNextLogin(characterId, act);
     }
 
-    /// <summary>Kept in memory for the next time the character is in the game</summary>
-    internal void AtNextLogin(uint characterId, Action<PlayerEntity> act)
+    /// <summary>Kept in memory for the next time the character is in the game: one for each key, the newest</summary>
+    internal void OnceAtNextLogin(uint characterId, string key, Action<PlayerEntity> act) => _onceAtLogin[(characterId, key)] = act;
+
+    private void AtNextLogin(uint characterId, Action<PlayerEntity> act)
     {
         if (_atLogin.TryGetValue(characterId, out var kept)) kept.Add(act);
         else _atLogin[characterId] = [act];
@@ -63,8 +66,16 @@ public partial class World
     internal void DoWhatWaited(PlayerEntity player)
     {
         if (_placeLost.Remove(player.Player.Id)) player.SendText(Texts.Dungeons.PlaceLost);
-        if (!_atLogin.Remove(player.Player.Id, out var kept)) return;
-        foreach (var act in kept) act(player);
+        if (_atLogin.Remove(player.Player.Id, out var kept))
+        {
+            foreach (var act in kept) act(player);
+        }
+
+        if (_onceAtLogin.Count == 0) return;
+        foreach (var key in _onceAtLogin.Keys.Where(k => k.Character == player.Player.Id).ToList())
+        {
+            if (_onceAtLogin.Remove(key, out var act)) act(player); // taken out first: it may ask to be kept again
+        }
     }
 
     /// <summary>

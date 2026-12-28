@@ -12,7 +12,7 @@ namespace Pallasite.Game.Dungeons;
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
     IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null, PhaseTrueOne? TrueOne = null, int? LimitSeconds = null,
     IReadOnlyList<PhaseObject>? Objects = null, IReadOnlyList<PhaseKey>? Keys = null, int MostInBag = 5, PhaseGoOn? GoOn = null, PhaseSmiths? Smiths = null,
-    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null)
+    IReadOnlyList<PhaseBossAid>? BossAids = null, PhaseBoss? Boss = null, IReadOnlyList<PhaseLifeBack>? LifeBack = null)
 {
     public const int MaxTrueOnePlaces = 12;
 
@@ -41,16 +41,19 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (Until is null) return "until is missing";
         foreach (var s in (IEnumerable<PhaseSpawn>)(Spawn ?? []).Concat(Waves?.Spawn ?? []))
         {
-            if (s is null || (s.Monster == 0) == (s.Group == 0) || s.Count < 1 || s.Count > most || s.X < 0 || s.Y < 0)
-                return $"a spawn needs a monster or a group (one of them), a count of 1 to {most} and a place that is not negative";
+            if (s is null || (s.Monster != 0 ? 1 : 0) + (s.Group != 0 ? 1 : 0) + (s.OneOf is not null ? 1 : 0) != 1 || s.Count < 1 || s.Count > most || s.X < 0 || s.Y < 0)
+                return $"a spawn needs a monster, a group or oneOf (one of them), a count of 1 to {most} and a place that is not negative";
             if (s.BackAfterSeconds is < 1 or > 3600) return "a spawn's backAfterSeconds is 1 to 3600";
             if (s.LifePerMemberPercent is < 0 or > 500) return "a spawn's lifePerMemberPercent is 0 to 500";
-            if (s.Closes is { } gate && (gate is not [{ X: >= 0, Y: >= 0 } a, { X: >= 0, Y: >= 0 } b] || a == b || s.Group != 0 || s.Count != 1 || s.BackAfterSeconds is not null))
+            if (s.Closes is { } gate && (gate is not [{ X: >= 0, Y: >= 0 } a, { X: >= 0, Y: >= 0 } b] || a == b || s.Group != 0 || s.OneOf is not null || s.Count != 1 || s.BackAfterSeconds is not null))
                 return "closes is two different places that are not negative, on a line of one monster with no backAfterSeconds";
+            if (s.OneOf is { } drawn && (drawn.Count is < 2 or > 8 || drawn.Contains(0u) || drawn.Distinct().Count() != drawn.Count || drawn.Any(Until.Names)))
+                return "a spawn's oneOf is 2 to 8 different monsters, none of them the one the phase ends by";
         }
 
         if ((Spawn ?? []).Sum(s => s.Count) > most || (Waves?.Spawn ?? []).Sum(s => s.Count) > most)
             return $"more than {most} monsters in one step";
+        if ((Waves?.Spawn ?? []).Any(s => s.OneOf is not null)) return "oneOf is for the lines of spawn";
         if ((Waves?.Spawn ?? []).Any(s => s.BackAfterSeconds is not null)) return "backAfterSeconds is for the lines of spawn: waves come by their own clock";
         if ((Waves?.Spawn ?? []).Any(s => s.Closes is not null)) return "closes is for the lines of spawn";
         if (LimitSeconds is < 30 or > 3600) return "limitSeconds is 30 to 3600";
@@ -107,7 +110,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         }
 
         if (Boss is not null && Until.Kind != PhaseEnd.EndKind.Vnum) return "boss is for a phase that ends by {\"killed\":vnum}";
-        return Boss?.Why() ?? WhyAids() ?? WhyKeys();
+        return Boss?.Why() ?? WhyAids() ?? WhyLifeBack() ?? WhyKeys();
     }
 
     private string? WhyAids()
@@ -117,16 +120,38 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (aids.Count is < 1 or > 8) return "1 to 8 bossAids";
         foreach (var a in aids)
         {
-            if (a is null || a.Monster == 0 || a.Monster == Until.Vnum || !(Spawn ?? []).Any(s => s.Monster == a.Monster))
+            if (a is null || a.Monster == 0 || a.Monster == Until.Vnum || !(Spawn ?? []).Any(s => s.Kinds.Contains(a.Monster)))
                 return "a boss aid needs a monster that a line of spawn puts, and it is not the boss";
             if (a.LifeBackPercent is < 0 or > 20) return "a boss aid's lifeBackPercent is 0 to 20";
             if (a.DefencePercent is < -100 or > 90) return "a boss aid's defencePercent is -100 to 90";
             if (a.DamagePercent is < -50 or > 200) return "a boss aid's damagePercent is -50 to 200";
             if (a.Shields && a.Fallen) return "shields is for monsters that stand, not for fallen ones";
-            if (!a.Shields && a.LifeBackPercent == 0 && a.DefencePercent == 0 && a.DamagePercent == 0) return "a boss aid that does nothing";
+            if (a.LifeBackSooner is < 0 or > 600 || a.LifeBackPlus is < 0 or > 100) return "a boss aid's lifeBackSooner is 0 to 600 and lifeBackPlus 0 to 100";
+            if (a.StrengthOf != 0 && a.StrengthOf is < 2 or > 20) return "a boss aid's strengthOf is 2 to 20";
+            if (a.Fallen && (a.StrengthOf != 0 || (Spawn ?? []).Any(s => s.OneOf?.Contains(a.Monster) == true))) return "fallen is not for strengthOf, nor for a monster drawn by oneOf";
+            if (!a.Shields && a.LifeBackPercent == 0 && a.DefencePercent == 0 && a.DamagePercent == 0 && a is { LifeBackSooner: 0, LifeBackPlus: 0, StrengthOf: 0 }) return "a boss aid that does nothing";
+            if (a.StrengthOf != 0 && BossAids!.Any(o => o is { StrengthOf: not 0 } && o.StrengthOf != a.StrengthOf)) return "the strengthOf of a phase's aids is one number";
+            if (a.StrengthOf != 0 && BossAids!.Count(o => o is { StrengthOf: not 0 } && o.Monster == a.Monster) > 1) return "one aid with strengthOf for a monster";
         }
 
         return null;
+    }
+
+    private string? WhyLifeBack()
+    {
+        var lines = LifeBack ?? [];
+        if (lines.Count > 8) return "at most 8 lines of lifeBack";
+        var put = (Spawn ?? []).Concat(Waves?.Spawn ?? []).ToList();
+        foreach (var line in lines)
+        {
+            if (line is null || line.Percent is < 1 or > 100 || line.Every is < 1 or > 600) return "a lifeBack line has percent 1 to 100 and every 1 to 600";
+            if (line.Monster == 0 || (line.Monster != Until.Vnum && !put.Any(s => s.Kinds.Contains(line.Monster) || s.Group != 0)))
+                return "a lifeBack line names a monster that the phase puts";
+        }
+
+        if (lines.Select(l => l.Monster).Distinct().Count() != lines.Count) return "one lifeBack line for each monster";
+        var changed = (BossAids ?? []).Any(a => a.LifeBackSooner != 0 || a.LifeBackPlus != 0) || (Boss?.Bands ?? []).Any(b => b.LifeBackPlus != 0);
+        return changed && !lines.Any(l => l.Monster == Until.Vnum) ? "lifeBackSooner and lifeBackPlus change the lifeBack line of the boss: there is none" : null;
     }
 
     /// <summary>A rest phase puts nothing and ends by its NPC or its pause, so it may hold nothing else</summary>
@@ -139,9 +164,9 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             return "smiths.drawnFrom is 1 to 10, each an npc and what he takes: weapon, armor or jewel";
         if (Smiths is { TriesEach: < 1 or > 10 } or { ChancePlus: < 0 or > 100 }) return "smiths.triesEach is 1 to 10 and chancePlus 0 to 100";
         if (RestSeconds == 0) return "a phase with goOn needs restSeconds: the longest wait";
-        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null && Boss is null
+        return Spawn is null && Waves is null && TrueOne is null && Until is null && LimitSeconds is null && Thresholds is null && Objects is null && Keys is null && BossAids is null && Boss is null && LifeBack is null
             ? null
-            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys, bossAids or boss";
+            : "a phase with goOn is a rest: no spawn, waves, trueOne, until, limitSeconds, thresholds, objects, keys, bossAids, boss or lifeBack";
     }
 
     private string? WhyKeys()
@@ -178,7 +203,11 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 /// <param name="LifeBackPercent">Of his whole life, given back every 5 seconds</param>
 /// <param name="DefencePercent">He takes this much less damage (below zero: more)</param>
 /// <param name="DamagePercent">His blows do this much more</param>
-internal sealed record PhaseBossAid(uint Monster, bool Fallen = false, bool Shields = false, int LifeBackPercent = 0, int DefencePercent = 0, int DamagePercent = 0);
+internal sealed record PhaseBossAid(uint Monster, bool Fallen = false, bool Shields = false, int LifeBackPercent = 0, int DefencePercent = 0, int DamagePercent = 0,
+    int LifeBackSooner = 0, int LifeBackPlus = 0, int StrengthOf = 0);
+
+/// <summary>Each living one of this kind that has been hurt gets <c>Percent</c> of its whole life back every <c>Every</c> seconds (docs/design/dungeon-pieces.md, P18)</summary>
+internal sealed record PhaseLifeBack(uint Monster, int Percent, int Every);
 
 /// <summary>A rest phase: the NPC at (x, y) asks whether to go on; only who has <c>minLevel</c> may say (0: anybody)</summary>
 /// <param name="Takes">Taken from each member who goes up; who has none leaves (docs/design/catacomb-pieces.md, M4). Null: nothing is asked</param>
@@ -217,8 +246,13 @@ internal sealed record PhaseTrueOne(uint Monster, IReadOnlyList<DungeonPoint>? P
 /// <param name="BackAfterSeconds">The line comes back this long after the last monster it put has fallen (lines of <c>spawn</c> only). Null: it is put once</param>
 /// <param name="Closes">Two places: the line a player does not cross while this monster, which does not move, lives. Null: no gate</param>
 /// <param name="LifePerMemberPercent">The life of what it puts grows with the party: this many percent of the monster's life for each member after the first (the cave of three uses 60), by who is in at the start of the floor. 0: not at all</param>
-internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0, int LifePerMemberPercent = 0, int? BackAfterSeconds = null,
-    IReadOnlyList<DungeonPoint>? Closes = null);
+internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0, int LifePerMemberPercent = 0, int? BackAfterSeconds = null, IReadOnlyList<uint>? OneOf = null,
+    IReadOnlyList<DungeonPoint>? Closes = null)
+{
+    /// <summary>The monsters a line without a group may put: <c>monster</c>, or those <c>oneOf</c> is drawn from</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<uint> Kinds => OneOf ?? [Monster];
+}
 
 /// <summary>More monsters every <c>everySeconds</c>; <c>drops</c> true lets them leave what they carry (not by default: a wave that never ends is a farm)</summary>
 /// <param name="Around">The boss the phase ends by: the waves begin when he is first hurt, come next to him (their own x and y are not read) and end with him. 0: by the clock, at their places</param>

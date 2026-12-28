@@ -374,6 +374,31 @@ public sealed class QuestFilesStartTests : IDisposable
         log.Messages.Count(l => l.Contains("can be had all year", StringComparison.Ordinal)).Should().Be(warnings);
     }
 
+    /// <summary>A second source of the item that begins a quest is allowed, and said: each one is a prize more</summary>
+    [Theory]
+    [InlineData("", true, false)]
+    [InlineData("chest", true, true)]
+    [InlineData("period", true, true)]
+    [InlineData("chest", false, false)]
+    public async Task AnItemThatBeginsAQuest_AndComesFromElsewhereToo_IsAWarning(string from, bool repeats, bool warned)
+    {
+        await WriteAsync("q_one.quest", Script.Replace("monster dog = 106", "monster dog = 106\nitem claw = 30028", StringComparison.Ordinal)
+            .Replace("from boss\n", $"on use claw\n{(repeats ? "    repeats\n" : "")}", StringComparison.Ordinal).Replace("boss: @a \"", "tell @a \"", StringComparison.Ordinal));
+        using var files = new PhysicalFileProvider(_root);
+        var items = new Items(Item(30028));
+        var options = new Pallasite.Game.Extensions.GameOptions();
+        if (from == "period") options.Periods.Drops.Add(new Pallasite.Game.Periods.PeriodDrop { Item = 30028, Period = "halloween" });
+        var log = new ListLogger<QuestManager>();
+        await using var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items)
+            .AddSingleton(Chest(files, items, from == "chest" ? 30028u : 0)).AddSingleton(Microsoft.Extensions.Options.Options.Create(options)).BuildServiceProvider();
+        var manager = new QuestManager(services, log);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        manager.ValidateDefinitions();
+
+        log.Messages.Count(l => l.Contains("also comes from a chest", StringComparison.Ordinal)).Should().Be(warned ? 1 : 0);
+    }
+
     [Fact]
     public void EveryWayAnItemLeavesItsOwner_AsksOnlyFlagsThatTheServerBindsToAQuestsDrop()
     {
@@ -477,9 +502,10 @@ public sealed class QuestFilesStartTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_root, "refine_proto.txt"), $"{piece.UpgradeSet} 100 50", ct);
         using var files = new PhysicalFileProvider(_root);
 
-        var (ordinary, _) = await OrdinaryItems.LoadAsync(files, items, ct);
+        var (ordinary, made, _) = await OrdinaryItems.LoadAsync(files, items, ct);
 
         ordinary.Should().Contain(piece.Id);
+        made.Should().Contain(piece.UpgradeId).And.NotContain(piece.Id, "nobody makes the first of a line");
         ordinary.Should().BeEquivalentTo(items.Items.Where(i => i.UpgradeId != 0 && i.UpgradeSet == piece.UpgradeSet).Select(i => i.Id));
     }
 
@@ -504,9 +530,10 @@ public sealed class QuestFilesStartTests : IDisposable
 
         Assert.Throws<FatalLoadException>(manager.ValidateDefinitions).Message.Should().Contain("the Alchemist gives fragments for it");
         var report = new Pallasite.Game.Content.ContentReport();
-        var (_, file) = await OrdinaryItems.LoadAsync(files, items, ct);
+        var (_, made, file) = await OrdinaryItems.LoadAsync(files, items, ct);
         QuestCheck.Check([("q_one.quest", System.Text.Encoding.UTF8.GetBytes(script))], null, items, new Pallasite.Game.Extensions.QuestLimits(), report, alchemist: file);
         report.Faults.Should().Contain(f => f.Severity == Pallasite.Game.Content.ContentFault.Error && f.Message.Contains("the Alchemist gives fragments for it"));
+        made.Should().Contain(51001u, "his fragments come out of his work");
     }
 
     /// <summary>What another quest takes in one go with its prize ('take 5 claw' in its 'finish') is no quest's to bind</summary>

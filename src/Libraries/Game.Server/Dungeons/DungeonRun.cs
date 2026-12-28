@@ -223,6 +223,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         LetFalseOnesGo();
         StepPhases(ctx);
         GiveLifeBack(ctx);
+        GiveLinesLifeBack(ctx);
         MoveBosses(ctx);
         WatchPresence(ctx);
         if (Broken is not null || _lost) return End();
@@ -554,6 +555,7 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         Phase = index;
         Now = Stage.Fighting;
         _since = _lastWave = _lastLifeBack = ctx.Timestamp;
+        BeginLifeBack(phase, ctx.Timestamp);
         _kills = 0;
         _life = 0;
         _called.Clear();
@@ -692,7 +694,10 @@ internal sealed partial class DungeonRun(Map copy, DungeonFile file, ServerTimes
         for (var i = 0; i < s.Count; i++)
         {
             // no free ground: one less
-            var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
+#pragma warning disable CA5394 // a game draw (P20), not a secret
+            var kind = s.OneOf is { } drawn ? drawn[dice.Next(drawn.Count)] : s.Monster;
+#pragma warning restore CA5394
+            var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(kind, s.X, s.Y) is { } one ? [one] : [];
             foreach (var monster in put)
             {
                 if (s.LifePerMemberPercent > 0) monster.GrowLife(100 + (long)s.LifePerMemberPercent * (_party - 1));

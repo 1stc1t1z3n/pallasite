@@ -1,4 +1,4 @@
-﻿using Pallasite.Game.World;
+using Pallasite.Game.World;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Quest;
 using Pallasite.API.Packets.Quest;
@@ -248,6 +248,47 @@ public sealed class DungeonBossTests
         }
     }
 
+    /// <summary><c>everyHoursFor</c> leader: only who starts is asked and begins to wait. <c>shutSeconds</c>: nobody else goes in meanwhile, and who clicks hears first what he lacks himself. <c>monstersAtOnce</c> of the file</summary>
+    [Fact]
+    public async Task TheLeaderAloneWaits_AndThePlaceIsShutToTheNextGroupAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = File(", \"everyHours\": 1, \"everyHoursFor\": \"leader\", \"shutSeconds\": 600").Replace("\"timeLimitSeconds\"", "\"monstersAtOnce\": 120, \"timeLimitSeconds\"", StringComparison.Ordinal)
+            .Replace("\"maxLevel\": 100", "\"maxLevel\": 20", StringComparison.Ordinal);
+        await using var server = await NewServerAsync(file);
+        await using var first = await PartyByTheGuardAsync(server, "fecha1", "fecha2", ct);
+        static int Minutes() => (int)(TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / 60);
+        await server.OnTheTickAsync(() => PrizeBook.WentIn(first.Member.GetQuestInstance<DungeonQuest>()!.State, "boss_cave", Minutes() - 30)); // a wait of his own: he goes with the leader all the same
+        await first.A.SendAsync(new ClickNpc { Vid = first.Guard }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("fecha1", first.A, "Fecha1", ct), server.FollowWarpAsync("fecha2", first.B, "Fecha2", ct));
+        var player = (PlayerEntity)server.Player("Fecha1");
+        var (_, run) = await server.RunOfAsync(player);
+
+        var (leader, member, most) = await server.ReadAsync(() =>
+        {
+            int Waits(string name) => PrizeBook.MinutesToWait(((PlayerEntity)server.Player(name)).GetQuestInstance<DungeonQuest>()!.State, "boss_cave", 60, Minutes());
+            return (Waits("Fecha1"), Waits("Fecha2"), run.MostAtOnce);
+        });
+        leader.Should().BeInRange(58, 60);
+        member.Should().BeInRange(28, 30, "the entry begins no wait of his");
+        most.Should().Be(120);
+
+        // one alone, too few for this dungeon: with the level wrong he hears of the level, with it right of the shut place
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (alone, _) = await server.EnterGameAsync("fecha3", "Fecha3", ct);
+        await using var _alone = alone;
+        var third = (PlayerEntity)server.Player("Fecha3");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => third.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var level = await server.ReadAsync(() => third.GetPoint(EPoint.LEVEL));
+        await server.OnTheTickAsync(() => third.Player.Level = 21);
+        await alone.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await alone.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Level.Format(Language.Pt, "Fecha3", 1, 20), Timeout, ct);
+        await server.OnTheTickAsync(() => third.Player.Level = (byte)level);
+        await alone.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await alone.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.Shut.Format(Language.Pt, 10), Timeout, ct);
+        (await server.ReadAsync(() => third.CopyPlace)).Should().BeNull();
+    }
+
     private const uint Elder = 21_110;
 
     private static TestServer NeedsQuestServer(string needs, string quest) => new()
@@ -274,12 +315,36 @@ public sealed class DungeonBossTests
         await server.OnTheTickAsync(() => two.Leader.QuestOf("proof").State.SetName("done"));
 
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
-        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuest.Format(Language.Pt, "Prova2"), Timeout, ct);
+        await two.A.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNamed.Format(Language.Pt, "Prova2", "Um"), Timeout, ct);
         (await server.ReadAsync(() => two.Leader.CopyPlace)).Should().BeNull();
 
         await server.OnTheTickAsync(() => two.Member.QuestOf("proof").State.SetName("done"));
         await two.A.SendAsync(new ClickNpc { Vid = two.Guard }, ct);
         await Task.WhenAll(server.FollowWarpAsync("prova1", two.A, "Prova1", ct), server.FollowWarpAsync("prova2", two.B, "Prova2", ct));
+    }
+
+    /// <summary>Alone, where two are asked: first what no group mends, then the number of players</summary>
+    [Fact]
+    public async Task AloneHeReadsWhatHeLacksBeforeTheNumberOfPlayersAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NeedsQuestServer("proof", Newcomer.Stub("proof", Elder));
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("sozinho", "Sozinho", ct);
+        await using var _a = a;
+        var player = (PlayerEntity)server.Player("Sozinho");
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var count = Texts.Dungeons.Members.Format(Language.Pt, 2, 8);
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.NeedsQuestNamed.Format(Language.Pt, "Sozinho", "Um"), Timeout, ct);
+        await a.SyncAsync(ct);
+        a.TryTake<ChatOutcoming>(c => c.Message == count, out _).Should().BeFalse("one line: the quest first");
+
+        await server.OnTheTickAsync(() => player.QuestOf("proof").State.SetName("done"));
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == count, Timeout, ct);
     }
 
     [Theory]
@@ -1059,13 +1124,21 @@ public sealed class DungeonBossTests
         var dog = server.SpawnMonster(TestServer.WildDog, x + 400, y, on: copy);
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
         (dog.PositionX + 100).Should().BeGreaterThan(gate, "the leap would end past the gate");
-        var mana = await server.ReadAsync(() => player.GetPoint(EPoint.SP));
 
         await a.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.FAST_ATTACK, TargetVid = (int)dog.Vid }, ct);
         await a.SyncAsync(ct);
 
-        var (after, left) = await server.ReadAsync(() => (player.PositionX, player.GetPoint(EPoint.SP)));
-        after.Should().Be(x);
+        (await server.ReadAsync(() => player.PositionX)).Should().Be(x, "no leap over a shut gate");
+        await server.OnTheTickAsync(() => dog.GrowLife(10_000)); // it lives through the hit
+        var life = await server.ReadAsync(() => dog.Health);
+        await a.SendAsync(new Attack { Vid = dog.Vid, SkillMotion = ESkill.FAST_ATTACK }, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => dog.Health < life), "the hit of the skill: it was used", ct);
+
+        await server.OnTheTickAsync(() => run.AliveMonsters.Single(m => m.Proto.Id == TestServer.GateMonster).Damage(player, EDamageType.NORMAL, 1_000_000));
+        var other = server.SpawnMonster(TestServer.WildDog, x + 400, y, on: copy); // a new one: the first has come for him
+        await a.WaitForAsync<SpawnCharacter>(sp => sp.Vid == other.Vid, Timeout, ct);
+        await a.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.FAST_ATTACK, TargetVid = (int)other.Vid }, ct);
+        await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => player.PositionX > gate), "over the open gate", ct);
     }
 
     /// <summary>M5: a place that ends while his quests are not there still counts the wait, at the next entry in the game</summary>
@@ -1187,6 +1260,7 @@ public sealed class DungeonBossTests
         await server.OnTheTickAsync(() => boss.Damage(player, EDamageType.NORMAL, 1_000_000));
         await TestServer.WaitUntilAsync(async () => await server.ReadAsync(() => run is { Now: DungeonRun.Stage.Won, Alive: 0 }), "the end", ct);
     }
+
     /// <summary>M7 with M1: a helper that gets up again was paid for at its first death: experienceFor limits what is paid</summary>
     [Fact]
     public async Task AHelperThatGetsUpAgain_PaysOnceAsync()

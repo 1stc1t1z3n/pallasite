@@ -102,7 +102,7 @@ write for all. **Who has none leaves** by the exit, with a line; who has it goes
 "entry": { "waitMinutes": 30 }
 ```
 
-1 to 1440; not with `everyHours`. Saved with the character, as `everyHours` is. It counts **from the moment he leaves the copy, by any road**: the end, the clock, the exit, a restart in town, staff,
+1 to 1440; not with `everyHours`, and so not with `everyHoursFor` either: each who goes up waits. Saved with the character, as `everyHours` is. It counts **from the moment he leaves the copy, by any road**: the end, the clock, the exit, a restart in town, staff,
 a lost connection once his place ends (our choice; the pages give 30 minutes and do not agree on the start). It is also written when he goes up, so a stopped server cannot give the entry back: then it
 counts from there. A character who is not in the game when his place ends has it written when he is next in it (if the server stops before that, it counts from going up). Coming back to the copy asks nothing.
 

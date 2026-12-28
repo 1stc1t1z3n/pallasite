@@ -1,5 +1,6 @@
 ﻿using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.API.Core.Models;
@@ -27,6 +28,8 @@ public sealed class HorseFirstTests
     private sealed class Scene(TestServer server, HeadlessClient bot, PlayerEntity p, MonsterEntity boy, CancellationToken ct) : IAsyncDisposable
     {
         public PlayerEntity P => p;
+
+        public HeadlessClient Bot => bot;
 
         public ScriptQuest Quest => (ScriptQuest)p.QuestOf("horse");
 
@@ -167,6 +170,42 @@ public sealed class HorseFirstTests
         await server.OnTheTickAsync(() => p.Inventory.Items.Should().Contain(i => i.ItemId == HorseRules.SealOf(1)));
         p.Player.HorseLevel.Should().Be(1);
         p.Player.Gold.Should().Be(4_000u, "no second charge");
+    }
+
+    /// <summary>The archers count for who did most of the damage: a last blow on another's monster gives nothing, and another's last blow on his takes nothing</summary>
+    [Fact]
+    public async Task TheTest_CountsForWhoDidMostOfTheDamage_WhoeverStrikesLastAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("Most1", ct);
+        await using var _s = server;
+        await using var _b = s;
+        await s.StartAsync();
+        var (other, _) = await server.EnterGameAsync("Most2", "Most2", ct);
+        await using var _o = other;
+        var stranger = (PlayerEntity)server.Player("Most2");
+        await server.OnTheTickAsync(() => stranger.Move(s.P.PositionX, s.P.PositionY));
+
+        // the first did all but the last blow, which the second strikes over the connection
+        async Task SharedAsync(PlayerEntity most, HeadlessClient lastBot, PlayerEntity last)
+        {
+            var dog = server.SpawnMonster(TestServer.WildDog, s.P.PositionX, s.P.PositionY + 80);
+            await lastBot.WaitForAsync<SpawnCharacter>(m => m.Vid == dog.Vid, Timeout, ct);
+            await server.OnTheTickAsync(() =>
+            {
+                last.Health = last.GetPoint(EPoint.MAX_HP);
+                dog.Damage(most, EDamageType.NORMAL, (int)dog.Proto.Hp - 1);
+                dog.Dead.Should().BeFalse();
+            });
+            await TestServer.KillAsync(lastBot, last, dog, ct, (int)dog.Proto.Hp - 1);
+            await TestServer.WaitUntilAsync(() => Task.FromResult(dog.Dead), "the dog falls", ct);
+        }
+
+        await SharedAsync(stranger, s.Bot, s.P);
+        await server.OnTheTickAsync(() => s.Quest.State.GetFlag("kills").Should().Be(0, "he only struck last"));
+        var one = s.SaidAsync("O teste: 1 de 3 abates.");
+        await SharedAsync(s.P, other, stranger);
+        await one;
     }
 
     [Fact]

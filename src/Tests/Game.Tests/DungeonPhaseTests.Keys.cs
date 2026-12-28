@@ -534,6 +534,7 @@ public sealed partial class DungeonPhaseTests
                      (Phase("""{ "item": 9, "from": [42], "everyKills": [1, 1] }"""), null, "not in item_proto"),
                      (Phase("""{ "item": 1, "from": [43], "everyKills": [1, 1] }"""), null, "never puts"),
                      (Phase(OneKey, back: ""), null, "never come back"),
+                     (Phase(OneKey, back: "").Replace("\"monster\": 42", "\"oneOf\": [42, 43]", StringComparison.Ordinal), null, "only some of"),
                      (Phase("""{ "item": 1, "from": [42], "everyKills": [0, 5] }"""), null, "1 to 500"),
                      (Phase("""{ "item": 1, "from": [42], "everyKills": [1, 1], "opensInto": 3, "everyOpened": [1, 21] }"""), null, "1 to 20"),
                      (Phase(OneKey, extra: "\"mostInBag\": 46,"), null, "1 to 45"),

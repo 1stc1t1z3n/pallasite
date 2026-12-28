@@ -901,7 +901,7 @@ internal sealed partial class ScriptCompiler
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         // who gives it comes first whatever the order of the lines: the offer needs to know who is talking
-        foreach (var node in Block(start).OrderBy(n => n.Head[0].Is("from") || n.Head[0].Is("by") ? 0 : 1))
+        foreach (var node in Block(start).OrderBy(n => n.Head[0].Is("from") || n.Head[0].Is("by") || ByUse(n) ? 0 : 1))
         {
             Try(() =>
             {
@@ -909,16 +909,26 @@ internal sealed partial class ScriptCompiler
                 var first = w.Next("a word");
                 if (node.Next is { } next) throw new ScriptFault(next.Head[0], "syntax", $"'{next.Head[0].Text}' does not belong here.");
                 if (!StartWords.Contains(first.Text)) throw Unknown(first, StartWords, $"'{first.Text}' cannot stand in 'start'.");
-                if (!seen.Add(first.Text)) throw new ScriptFault(first, ContentCodes.DuplicateName, $"'{first.Text}' is there twice.");
-                if (first.Text is not ("offer" or "on")) NoBlock(node);
+                var use = ByUse(node);
+                if (!seen.Add(use ? "use" : first.Text)) throw new ScriptFault(first, ContentCodes.DuplicateName, $"'{(use ? "on use" : first.Text)}' is there twice.{(use ? " Several items stand in one line: on use easy, normal." : "")}");
+                if (use || first.Text is not ("offer" or "on")) NoBlock(node);
                 if (hunts && first.Text is "level" or "accept" or "on") throw new ScriptFault(first, ContentCodes.BadValue, first.Text == "level" ? "each hunt has a level of its own: take this one out." : "in a quest of hunts the answers are the monsters he may choose, and a choice begins the hunt: take this out.");
                 switch (first.Text)
                 {
+                    case "on" when use:
+                        w.Need("use");
+                        if (into.From is not null) throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody, 'by itself' or 'on use' of an item: only one of them.");
+                        into.From = "";
+                        do Begins(w.Next("the name of the item")); while (w.Take(","));
+                        break;
                     case "by":
                         w.Need("itself");
+                        if (seen.Contains("use")) throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody, 'by itself' or 'on use' of an item: only one of them.");
                         if (seen.Contains("from")) throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody or 'by itself', not both.");
                         (into.From, into.ByItself) = ("", true);
                         break;
+                    case "from" when seen.Contains("use"):
+                        throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody, 'by itself' or 'on use' of an item: only one of them.");
                     case "from" when into.ByItself:
                         throw new ScriptFault(first, ContentCodes.BadValue, "a quest comes 'from' somebody or 'by itself', not both.");
                     case "from":
@@ -980,6 +990,7 @@ internal sealed partial class ScriptCompiler
                         break;
                     case "on":
                         w.Need("accept");
+                        if (seen.Contains("use")) throw new ScriptFault(first, ContentCodes.BadValue, "a quest that begins with an item enters its first step, in the write that takes the item: 'on accept' has no place in it.");
                         into.Accepted = Acts(Block(node), new Context(null) { Person = into.From, Accept = true });
                         if (!Moves(into.Accepted)) Fault(first, "dead_end", "'on accept' must enter a step whatever happens: end it with 'go', or with 'go start' when he may not begin.");
                         break;
@@ -990,9 +1001,24 @@ internal sealed partial class ScriptCompiler
         }
 
         if (into.From is null && !seen.Contains("from")) Fault(start.Head[0], ContentCodes.MissingField, "'start' does not say who gives the quest: from captain. Write 'by itself' when nobody does.");
-        if (hunts && into.From is { Length: > 0 }) Fault(start.Head[0], ContentCodes.BadValue, "a quest of hunts comes by itself: write 'by itself' in the place of 'from'.");
+        if (hunts && (into.From is { Length: > 0 } || seen.Contains("use"))) Fault(start.Head[0], ContentCodes.BadValue, "a quest of hunts comes by itself: write 'by itself' in 'start'.");
         if (into.EachTime && !seen.Contains("during")) Fault(start.Head[0], ContentCodes.MissingField, "'each time' needs a period: write 'during' and its name too.");
-        if (!seen.Contains("offer")) Fault(start.Head[0], ContentCodes.MissingField, "'start' has no 'offer': what is said before the player accepts.");
+        if (seen.Contains("use") && !seen.Contains("offer"))
+        {
+            if (into.Accept is not null || into.Refuse is not null || into.Refused is not null) Fault(start.Head[0], "never_used", "without an 'offer' the item begins the quest at once and nothing is asked: take 'accept', 'refuse' and 'refused' out, or write an 'offer'.");
+        }
+        else if (!seen.Contains("offer")) Fault(start.Head[0], ContentCodes.MissingField, "'start' has no 'offer': what is said before the player accepts.");
+    }
+
+    private static bool ByUse(Node node) => node.Head is [var on, var use, ..] && on.Is("on") && use.Is("use");
+
+    /// <summary><c>on use book</c> in the <c>start</c></summary>
+    private void Begins(Token name)
+    {
+        var item = OneItemOf(name, "used");
+        if (_uses.Exists(u => u.Item == item)) throw new ScriptFault(name, ContentCodes.DuplicateName, $"'{name.Text}' is there twice.");
+        if (_taken.Add(item)) _places[$"/takes/{item}"] = ScriptReader.Place(name.Line, name.Column);
+        _uses.Add(new ScriptUse(item, name.Text, []) { Begins = true });
     }
 
     private static string[] OneOf(Words w, string[] names, string what)
