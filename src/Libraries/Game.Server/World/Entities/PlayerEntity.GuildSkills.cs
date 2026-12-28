@@ -1,4 +1,5 @@
 using Pallasite.API;
+using Pallasite.Game.Persistence;
 using Pallasite.API.Game.Types.Items;
 
 namespace Pallasite.Game.World.Entities;
@@ -30,14 +31,63 @@ public partial class PlayerEntity
     internal void GiveGuildSkill(int index, int percent, int seconds)
     {
         if (percent <= 0 || seconds <= 0 || Player.GuildId is not { } guild) return;
+        // nothing of another guild stays, on him or held: the rows are saved with one guild for all
+        if (_guildEffects && _guildEffectsOf != guild || _heldEffects.Count > 0 && _heldGuild != guild) EndGuildEffects();
+        (_guildEffects, _guildEffectsOf) = (true, guild); // before the affects are added: each add saves them, with their guild
+        _heldEffects.RemoveAll(a => a.Type == GuildSkills.FirstAffect + (uint)index); // the new cast stands, not what a save brought
         foreach (var apply in GuildSkills.Applies(index))
         {
             if (Form is not null && apply is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED) continue;
             AddAffect(GuildSkills.FirstAffect + (uint)index, apply, percent, 0, seconds, 0);
         }
+    }
 
-        _guildEffects = true;
-        _guildEffectsOf = guild;
+    // the effects a save brought (a warp, a login), held until this process knows of the war: it may hear of it after the player
+    private readonly List<AffectData> _heldEffects = [];
+    private uint _heldGuild;
+    private TimeSpan _heldSince;
+    private static readonly TimeSpan HeldFor = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gives back the held effects while the guild that gave them is still the player's and has a war running; they are dropped, with no point
+    /// ever added, in another guild, out of the skills' reach, or when no war shows up in <see cref="HeldFor"/>
+    /// </summary>
+    private void PutBackGuildEffects()
+    {
+        var waited = HitClock - _heldSince;
+        var drop = Player.GuildId != _heldGuild || OutOfGuildSkills || waited > HeldFor;
+        if (!drop && !InGuildWar) return;
+        var held = _heldEffects.ToArray();
+        _heldEffects.Clear();
+        if (!drop)
+        {
+            (_guildEffects, _guildEffectsOf) = (true, _heldGuild);
+            foreach (var a in held)
+            {
+                var left = a.Duration - (int)Math.Ceiling(waited.TotalSeconds);
+                if (left > 0) AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, left, 0);
+            }
+        }
+
+        SaveAffects();
+    }
+
+    /// <summary>The rows of the guild's effects and, with them, of the guild that gave them; the held ones too, so a second warp keeps them</summary>
+    private void AppendGuildEffects(List<AffectData> rows)
+    {
+        var guild = _guildEffectsOf;
+        if (_heldEffects.Count > 0)
+        {
+            var waited = (int)Math.Ceiling((HitClock - _heldSince).TotalSeconds); // never more than was left
+            foreach (var a in _heldEffects)
+            {
+                if (a.Duration > waited) rows.Add(a with { Duration = a.Duration - waited });
+            }
+
+            guild = _heldGuild;
+        }
+
+        if (rows.Exists(r => GuildSkills.IsAffect(r.Type))) rows.Add(new AffectData(SavedAffectRows.GuildOfEffects, 0, (int)guild, 0, 0, 0));
     }
 
     /// <summary>Once a second (<see cref="CheckPartyBonus"/>): the effects end with the war, with the guild, and in a match, a duel or a copy (a copy at once: <c>World.Places</c> ends them)</summary>
@@ -55,6 +105,7 @@ public partial class PlayerEntity
     internal void EndGuildEffects()
     {
         _guildEffects = false;
+        _heldEffects.Clear();
         for (var i = _activeAffects.Count - 1; i >= 0; i--)
         {
             if (GuildSkills.IsAffect(_activeAffects[i].Type)) RemoveAffect(_activeAffects[i]);

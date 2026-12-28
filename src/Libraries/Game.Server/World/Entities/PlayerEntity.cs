@@ -3916,6 +3916,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
+        if (_heldEffects.Count > 0) PutBackGuildEffects();
         if (_guildEffects) LookAtGuildEffects();
         if (Player.HorseName is not null) LookAtHorseName();
         if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
@@ -5691,6 +5692,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 continue;
             }
 
+            if (a.Type == SavedAffectRows.GuildOfEffects)
+            {
+                _heldGuild = (uint)a.Value;
+                continue;
+            }
+
+            if (GuildSkills.IsAffect(a.Type))
+            {
+                _heldEffects.Add(a);
+                continue;
+            }
+
             if (a.Type == HiredHorseRow)
             {
                 _hiredUntil = HitClock + TimeSpan.FromSeconds(HiredSecondsLeft(a.Duration, _horse)); // what was left goes on, from the moment he is back; on foot, he mounts by the key
@@ -5709,6 +5722,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         }
 
         _loadedAffects = null; // from now on every change is saved
+        _heldSince = HitClock;
+        if (_heldEffects.Count > 0) PutBackGuildEffects(); // at once when the war is known, before the life is restored
     }
 
     private (long Health, long Mana) _savedLife;
@@ -5739,7 +5754,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
             if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
-            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT || GuildSkills.IsAffect(a.Type) ||
+            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {
                 continue;
@@ -5751,6 +5766,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
             rows.Add(new AffectData(a.Type, (byte)a.ApplyOn, a.Value, a.Flag, left, a.SpCost));
         }
 
+        AppendGuildEffects(rows);
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
         if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
