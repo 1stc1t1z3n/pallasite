@@ -195,7 +195,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
                     continue;
                 }
 
-                if (Negotiator is { } cipher && !_helloSeen && packet is not (GcHandshake or StateCheckPacket)) // a skipped packet counts too
+                if (Negotiator is { } cipher && !_helloSeen && packet is not (GcHandshake or StateCheckPacket or Pallasite.API.Packets.Guild.MarkLogin)) // a skipped packet counts too
                 {
                     _cipherWindowOpen = false;
                     if (cipher.Required)
@@ -714,6 +714,14 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         }
 
         return true;
+    }
+
+    /// <summary>Another packet took the place of the handshake reply: the connection goes on without the clocks being matched</summary>
+    protected void SkipClockSync()
+    {
+        Handshaking = false;
+        _handshakeDone = true;
+        OnHandshakeFinished();
     }
 
     private void SendHandshake(ServerTimestamp time, TimeSpan delta)

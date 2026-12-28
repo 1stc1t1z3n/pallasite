@@ -286,6 +286,7 @@ public static class ServiceExtensions
         services.AddSingleton<IStructuredFileProvider, StructuredFileProvider>();
         services.AddSingleton<IAtlasProvider, AtlasProvider>();
         services.AddScoped<IGuildManager, GuildManager>();
+        services.AddSingleton<Marks.MarkService>();
         services.AddScoped<IPlayerFactory, PlayerFactory>();
         services.AddScoped<IPlayerManager, PlayerManager>();
 
