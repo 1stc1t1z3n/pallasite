@@ -1525,9 +1525,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             // a death in a match is no duel death, no war point, no murder and no alignment
             if (_pvp.InMatch(this)) return dealt;
-            // a duel death scores nothing for a war; a war kill is no murder
+            // a duel death scores nothing for a war; a war kill is no murder, and neither is any death on the map of a war
             var duel = _pvp.Died(this, killer);
-            var war = !duel && _pvp.WarKill(killer, this);
+            var war = !duel && (_pvp.WarKill(killer, this) || OnWarCopy);
             // a marked victim's death costs nothing, as a duel's
             PunishMurder(killer, duel: duel || war || wasMarked);
             if (!duel && !war) LoseItemsAtDeath();
@@ -1537,7 +1537,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         else if (!wasDead && Dead)
         {
             // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
-            _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this);
+            _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this) && !OnWarCopy;
             if (_lossDue && DeathMayCost()) this.SendText(Texts.Combat.DeathMayCost); // told only when it can
             if (_lossDue) LoseItemsAtDeath();
         }
@@ -1804,6 +1804,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             (_world as World)?.RemovePlace(Player.Id);
             CopyPlace = null;
+            Restart = _standardRestart; // the copy's rule ends with the way out: its points are inside the copy
         }
 
         LetKeysFall(); // any way out of where he stands: before the warp's save
@@ -2878,7 +2879,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
     public void Respawn(bool town)
     {
-        if (!Dead)
+        if (!Dead || WarpTo is not null) // on his way somewhere: he arrives alive
         {
             return;
         }
@@ -2920,6 +2921,29 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
     private readonly int _entryProtectSeconds;
     private readonly TimeSpan _autoTown;
 
+    /// <summary>On the copy of a map war, or on the way into it</summary>
+    internal bool OnWarCopy => CopyPlace is { Map.ForGuildWar: true };
+
+    private static readonly TimeSpan WarNoAnswer = TimeSpan.FromMinutes(3);
+
+    /// <summary>A fallen member of a map war who has not chosen is taken off the map, with half the life, to the start of his kingdom</summary>
+    private void OutOfTheWarMap()
+    {
+        Revive(town: false);
+        (Health, Mana) = (GetPoint(EPoint.MAX_HP) / 2, GetPoint(EPoint.MAX_SP) / 2);
+        this.SendPoints();
+        if (_scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(Empire, out var home) == true)
+            Warp((int)home.X, (int)home.Y, entering: false, trusted: true);
+        if (WarpTo is null) LeaveCopy(); // no way home: the way he came
+    }
+
+    /// <summary>When he fell, on the hit clock; a test moves it back</summary>
+    internal TimeSpan DiedAt
+    {
+        get => _diedAt;
+        set => _diedAt = value;
+    }
+
     /// <summary>
     /// A dead player who has not chosen is restarted in town after <see cref="RestartOptions.AutoTownSeconds"/>, as the choice does. Not in a
     /// copy (a dungeon, an arena), a match, a round, nor after a death whose rule a war decided: they keep their own waits
@@ -2930,6 +2954,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         {
             // back from a logout while dead: what is left of the wait is over, he stands where he fell
             if (HitClock - _diedAt >= Restart.HereWait) Respawn(false);
+            return;
+        }
+
+        if (OnWarCopy)
+        {
+            if (HitClock - _diedAt >= WarNoAnswer) OutOfTheWarMap();
             return;
         }
 
@@ -3299,7 +3329,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
                 _specialGains.RankByTime, this.PositionIsAttr(EMapAttributes.NON_PVP)));
         }
 
-        if (Dead && (_autoTown > TimeSpan.Zero || _standsAfterTheWait)) RestartByItself();
+        if (Dead && (_autoTown > TimeSpan.Zero || _standsAfterTheWait || OnWarCopy)) RestartByItself();
         RemoveExpired();
         if (ctx.ElapsedSince(_lastExpiryCheck) >= ExpiryCheckInterval)
         {

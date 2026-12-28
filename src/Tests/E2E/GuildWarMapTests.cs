@@ -6,6 +6,9 @@ using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Packets.Party;
+using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Exchange;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
@@ -101,12 +104,19 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
 
         // the same two may declare again at once, and this time there is a copy
         Options.WarMapMaxCopies = 16;
+        // the other tests of the class share the server, and their wars may still hold copies: only this war's are counted
+        var others = new List<Map>();
+        await Server.OnTheTickAsync(() => others = [.. World.Copies.Where(c => c.ForGuildWar)]);
         await ana.ChatAsync("/war ArenaB 1", ct);
         await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
         await cris.ChatAsync("/war ArenaA", ct);
         await SaysAsync(ana, Texts.War.Accepted.Format(Language.Pt, "ArenaA", "ArenaB", 3), ct);
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("O campo de guerra está pronto", StringComparison.Ordinal), Timeout, ct);
-        await Server.OnTheTickAsync(() => World.Copies.Count(c => c.ForGuildWar && !c.Closing).Should().Be(1));
+        await Server.OnTheTickAsync(() =>
+        {
+            var war = Server.Services.GetRequiredService<GuildWarManager>().Wars.Single(w => w.NameA == "ArenaA");
+            World.Copies.Where(c => c.ForGuildWar && !others.Contains(c)).Should().ContainSingle().Which.Should().BeSameAs(war.Copy);
+        });
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
         await SaysAsync(cris, Texts.War.StartedMap.Format(Language.Pt, "ArenaA"), ct);
 
@@ -426,6 +436,213 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await Server.OnTheTickAsync(() => wars.GuildGone(bravo, "NoB"));
         await Server.FollowWarpAsync("No1", ana, "No1", ct);
         await Server.OnTheTickAsync(() => ((Map)Server.Player("No1").Map!).ForGuildWar.Should().BeFalse());
+    }
+
+    private static (int X, int Y) At(PlayerEntity player) => (player.PositionX, player.PositionY);
+
+    [Fact]
+    public async Task AFallenFighter_StandsUpAtOnceOrAtHisSide_WithNoLoss_AndAfterThreeMinutesIsOutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Fall1", "Fall2", "FallA", "FallB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var fallen = (PlayerEntity)Server.Player("Fall2");
+        var side = At(fallen);
+        var (experience, items) = (0u, 0);
+        await Server.OnTheTickAsync(() => (experience, items) = (fallen.GetPoint(EPoint.EXPERIENCE), fallen.Inventory.Items.Count));
+
+        // here, at once: whole and protected for a moment
+        await KillAsync(ana, "Fall1", "Fall2", ct);
+        await cris.ChatAsync("/restart_here", ct);
+        await cris.SyncAsync(ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            (fallen.Dead, fallen.Health, fallen.ReviveProtected).Should().Be((false, (long)fallen.GetPoint(EPoint.MAX_HP), true));
+            fallen.PlaceAt(side.X + 500, side.Y);
+        });
+
+        // the town: his side's place, after 7 s
+        await KillAsync(ana, "Fall1", "Fall2", ct);
+        await cris.ChatAsync("/restart_town", ct);
+        await cris.SyncAsync(ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            fallen.Dead.Should().BeTrue("not before 7 seconds");
+            fallen.DiedAt -= TimeSpan.FromSeconds(7);
+        });
+        await cris.ChatAsync("/restart_town", ct);
+        await cris.SyncAsync(ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            (fallen.Dead, fallen.Health, fallen.OnWarCopy).Should().Be((false, (long)fallen.GetPoint(EPoint.MAX_HP), true));
+            At(fallen).Should().Be(side);
+            (fallen.GetPoint(EPoint.EXPERIENCE), fallen.Inventory.Items.Count).Should().Be((experience, items));
+            war.ScoreA.Should().Be(2);
+        });
+
+        // nobody answers for 3 minutes: off the map, half the life, at the start of his kingdom
+        await KillAsync(ana, "Fall1", "Fall2", ct);
+        await Server.OnTheTickAsync(() => fallen.DiedAt -= TimeSpan.FromMinutes(3));
+        await Server.FollowWarpAsync("Fall2", cris, "Fall2", ct, TimeSpan.FromSeconds(30));
+        await Server.OnTheTickAsync(() =>
+        {
+            var out_ = (PlayerEntity)Server.Player("Fall2");
+            var home = Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Empire[out_.Empire];
+            At(out_).Should().Be(((int)home.X, (int)home.Y));
+            (out_.Dead, out_.CopyPlace, out_.Health).Should().Be((false, null, (long)out_.GetPoint(EPoint.MAX_HP) / 2));
+        });
+    }
+
+    [Fact]
+    public async Task OnTheWarMap_TheRiderTheGuildEffectAndThePartyStayAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await Server.EnterGameAsync("Keep1", "Keep1", ct);
+        await using var _ = ana;
+        var (cris, _) = await Server.EnterGameAsync("Keep2", "Keep2", ct);
+        await using var __ = cris;
+        await FoundAsync(Server.Player("Keep1"), "KeepA");
+        await FoundAsync(Server.Player("Keep2"), "KeepB");
+        await ana.SendAsync(new PartyInviteRequest { Vid = Server.Player("Keep2").Vid }, ct);
+        await cris.WaitForAsync<PartyInvite>(null, Timeout, ct);
+        await cris.SendAsync(new PartyInviteAnswer { LeaderVid = Server.Player("Keep1").Vid, Accept = 1 }, ct);
+        await cris.SyncAsync(ct);
+        await ana.ChatAsync("/war KeepB 1", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+        await cris.ChatAsync("/war KeepA", ct);
+        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+        await Server.OnTheTickAsync(() =>
+        {
+            var rider = (PlayerEntity)Server.Player("Keep1");
+            rider.Party.Should().NotBeNull();
+            rider.GiveHorse(25);
+            rider.GetOnHorse(anywhere: true);
+            wars.Join(rider);
+        });
+        await Server.FollowWarpAsync("Keep1", ana, "Keep1", ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Keep1")).GiveGuildSkill(0, 5, 600));
+        await Task.Delay(1500, ct); // the guild effects are looked at once a second
+        await Server.OnTheTickAsync(() =>
+        {
+            var rider = (PlayerEntity)Server.Player("Keep1");
+            rider.OnWarCopy.Should().BeTrue();
+            rider.MountVnum.Should().NotBe(0u);
+            rider.HasAffect(GuildSkills.FirstAffect).Should().BeTrue();
+            rider.CanReceiveGuildSkill.Should().BeTrue();
+        });
+
+        await ana.SendAsync(new PartyLeave(), ct);
+        await ana.SyncAsync(ct);
+        await Server.OnTheTickAsync(() => Server.Player("Keep1").Party.Should().BeNull("a party is left there as outside"));
+    }
+
+    [Fact]
+    public async Task WithAShopOpen_TheWayInIsRefused_AndAnUnseenStaffMemberDoesNotCountAsPresentAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var shops = Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.PrivateShops;
+        shops.RequiredItem = 0;
+        var (ana, cris, war) = await FightAsync("Unseen1", "Unseen2", "UnseenA", "UnseenB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync("Unseen3", "Unseen3", ct);
+        await using var ___ = ben;
+        var seller = (PlayerEntity)Server.Player("Unseen3");
+        uint guild = 0;
+        await Server.OnTheTickAsync(() => guild = ((PlayerEntity)Server.Player("Unseen1")).Player.GuildId!.Value);
+        var sword = await Server.GiveItemAsync(seller, TestServer.Sword);
+        await ben.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja", Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = (ushort)sword.Position, Price = 300, DisplayPosition = 0 }]
+        }, ct);
+        await ben.WaitForAsync<ShopSign>(x => x.Vid == seller.Vid, Timeout, ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            seller.Player.GuildId = guild; // a member of a guild at war
+            var wars = Server.Services.GetRequiredService<GuildWarManager>();
+            wars.Join(seller);
+            seller.CopyPlace.Should().BeNull();
+            seller.Player.GuildId = null;
+        });
+        await HearsAsync(ben, Texts.Refusal.Window.Format(Language.Pt), ct);
+
+        await Server.OnTheTickAsync(() =>
+        {
+            war.StartsAt = DateTime.UtcNow.AddMinutes(-10);
+            ((PlayerEntity)Server.Player("Unseen2")).Die();
+        });
+        await Task.Delay(1500, ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            war.NobodyB.Should().BeNull("the fallen are there until they are taken out");
+            // the staff's own switch refuses one whose guild is at war: he stands up and is out of the guild for the moment he uses it
+            var staff = (PlayerEntity)Server.Player("Unseen2");
+            staff.Revive(town: false);
+            var own = staff.Player.GuildId;
+            staff.Player.GuildId = null;
+            staff.ToggleWatching().Should().NotBeNull();
+            staff.Player.GuildId = own;
+        });
+        using (var limit = new CancellationTokenSource(Timeout))
+        {
+            while (war.NobodyB is null) await Task.Delay(50, limit.Token);
+        }
+
+        await Server.OnTheTickAsync(() =>
+        {
+            war.NobodyA.Should().BeNull();
+        });
+    }
+
+    [Fact]
+    public async Task OneWhoLogsOutDead_ComesBackWhereHeWasBefore_AliveAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Gone1", "Gone2", "GoneA", "GoneB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var exit = (0, 0);
+        await Server.OnTheTickAsync(() => exit = ((PlayerEntity)Server.Player("Gone2")).CopyPlace!.Exit);
+        await KillAsync(ana, "Gone1", "Gone2", ct);
+
+        await cris.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync("Gone2", ct);
+        var (back, _) = await Server.EnterGameAsync("Gone2", "Gone2", ct);
+        await using var ___ = back;
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var again = (PlayerEntity)Server.Player("Gone2");
+            At(again).Should().Be(exit);
+            (again.Dead, again.CopyPlace).Should().Be((false, null));
+            again.Health.Should().Be(again.GetPoint(EPoint.MAX_HP), "saved at his leaving with what the war's town choice gives");
+        });
+    }
+
+    [Fact]
+    public async Task ARestartAskedOnTheWayOut_IsNotOneOfTheCopyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Late3", "Late4", "LateC", "LateD", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        await KillAsync(ana, "Late3", "Late4", ct);
+
+        await Server.OnTheTickAsync(() =>
+        {
+            var fallen = (PlayerEntity)Server.Player("Late4");
+            var fell = At(fallen);
+            fallen.Restart.Town.Should().NotBeNull("the war's side place, while he is there");
+
+            fallen.LeaveToExit(); // what the closing of the copy does with him
+
+            fallen.Restart.Should().Be(fallen.StandardRestart);
+            fallen.DiedAt -= TimeSpan.FromMinutes(1);
+            fallen.Respawn(town: true); // asked before the client has followed the warp
+            At(fallen).Should().Be(fell, "he is on his way out and goes nowhere else");
+        });
     }
 
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>

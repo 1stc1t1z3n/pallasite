@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
 using Pallasite.Game.Persistence.Entities.Guilds;
 using static Pallasite.Game.GuildWars.GuildWarManager;
 
@@ -109,7 +110,8 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         var (a, b) = (0, 0);
         foreach (var entity in copy.Entities)
         {
-            if (entity is not IPlayerEntity { Player.GuildId: { } guild }) continue;
+            // a fighter counts while he lies dead too, until he is taken out; an unseen member of the staff does not count
+            if (entity is not PlayerEntity { Invisible: false, Player.GuildId: { } guild }) continue;
             if (guild == war.A) a++;
             else if (guild == war.B) b++;
         }

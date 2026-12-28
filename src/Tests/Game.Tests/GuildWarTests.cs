@@ -228,6 +228,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     [InlineData("not-in-guild")]
     [InlineData("not-leader")]
     [InlineData("type")]
+    [InlineData("flag")]
+    [InlineData("map-not-served")]
     [InlineData("unknown")]
     [InlineData("self")]
     [InlineData("own-too-small")]
@@ -254,9 +256,20 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
                 declarer = _ben;
                 expected = Texts.War.NotLeader;
                 break;
-            case "type":
+            case "type": // the option is on by default, and no map is named: the server runs and refuses this kind alone
+                _options.Guild.WarMapsEnabled.Should().BeTrue();
                 type = 1;
+                expected = Texts.War.NoMap;
+                break;
+            case "flag":
+                type = 2;
                 expected = Texts.War.TypeUnavailable;
+                break;
+            case "map-not-served":
+                _options.Guild.WarArenaMap = "nowhere";
+                _world.GetMapByName("nowhere").Returns((IMap?)null);
+                type = 1;
+                expected = Texts.War.NoMap;
                 break;
             case "unknown":
                 target = "Nowhere";
