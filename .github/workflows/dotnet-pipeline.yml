@@ -79,6 +79,10 @@ jobs:
         working-directory: src
         run: dotnet build --verbosity minimal -warnaserror Pallasite.slnx
 
+      # a wait on a task stops the tick (ADR-012): each form of it still breaks the build, in each project the tick runs
+      - name: Blocking waits do not build
+        run: bash .github/scripts/check-blocking-waits.sh
+
       # Benchmarks run in Release (the solution build above is Debug): compile them like that so they cannot
       # break unnoticed. Only compiled, never run here: CI timings are noise (docs/perf/ has the reference)
       - name: Build benchmarks
