@@ -162,17 +162,18 @@ public sealed class LoginRequestHandlerTests : IDisposable
     [Fact]
     public async Task WaitingLogins_OfOneAddress_AreCappedAsync()
     {
-        _limits.LoginTakeOverWait = TimeSpan.FromSeconds(3);
+        var ct = TestContext.Current.CancellationToken;
+        _limits.LoginTakeOverWait = TimeSpan.FromSeconds(5);
         await _shared.SetAsync(AccountTokenKey, 1234u); // a session that does not end
         var ip = IPAddress.Parse("192.0.2.200"); // its own: the count of the waits is the process's
-        // one check at a time: the passwords are checked in the order of the logins, so the last one finds the others waiting
-        using var checks = new PasswordChecks(1, 0, TimeSpan.FromMinutes(1), 1);
-        var handler = Handler(checks);
 
-        var waiting = Enumerable.Range(0, _limits.MaxWaitingLoginsPerIp).Select(_ => LoginAsync(Connection(ip), handler: handler)).ToList();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        (await LoginAsync(Connection(ip), handler: handler)).Should().Be("ALREADY");
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(2500), "it did not wait");
+        var waiting = Enumerable.Range(0, _limits.MaxWaitingLoginsPerIp).Select(_ => LoginAsync(Connection(ip))).ToList();
+        // every place taken: a login takes its place some time after its password was checked, in no order
+        for (var i = 0; i < 1000 && LoginRequestHandler.WaitingOf(ip) < _limits.MaxWaitingLoginsPerIp; i++) await Task.Delay(10, ct);
+        LoginRequestHandler.WaitingOf(ip).Should().Be(_limits.MaxWaitingLoginsPerIp);
+
+        (await LoginAsync(Connection(ip))).Should().Be("ALREADY");
+        waiting.Should().OnlyContain(x => !x.IsCompleted, "it was answered without waiting, while the others still wait");
 
         foreach (var login in waiting) (await login).Should().Be("ALREADY");
         LoginRequestHandler.IsKept(ip).Should().BeFalse();
