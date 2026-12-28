@@ -4269,6 +4269,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
 
         SyncRow();
         _writeBehind?.SavePlayer(Player, _session);
+        if (_yangFlight == 0) _snapshotDue = false; // the snapshot of a unit goes back with it: what was due stays due
     }
 
     // What the row takes from the entity at each save. The exit first: inside a copy the position is the original map's
@@ -4969,6 +4970,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         CancelTrade(TradeEnd.Left);
         _pvp.Leave(this);
         if (WarpTo is null) _pvp.Forget(this); // the session ends here; at a warp the player goes on, and keeps the block
+        // one who logs out on a war's copy logs in where he was before: the place ends here, and the save writes the exit
+        if (WarpTo is null && CopyPlace is { Map.ForGuildWar: true }) (_world as World)?.RemovePlace(Player.Id);
     }
 
     public async Task OnDespawnAsync()

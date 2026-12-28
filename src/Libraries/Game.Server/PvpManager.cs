@@ -137,6 +137,8 @@ public sealed class PvpManager
     /// <summary>Their guilds fight a running war with each other</summary>
     public bool InWar(IPlayerEntity player) => _wars?.InWar(player) == true;
 
+    internal GuildWars.IGuildWarRules? Wars => _wars;
+
     public bool AtWar(IPlayerEntity a, IPlayerEntity b) => _wars?.AreEnemies(a, b) == true;
 
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));

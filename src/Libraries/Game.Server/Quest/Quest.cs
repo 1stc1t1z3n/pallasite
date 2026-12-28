@@ -310,7 +310,10 @@ public abstract class Quest : IQuest
     /// <summary>What stands after the title, 0 for nothing. With another number it is another line for the client, so the old one is taken away first</summary>
     private protected virtual int TitleNumber => 0;
 
-    private protected string Title => TitleNumber is > 0 and var number ? $"{Say("title")} {number}" : Say("title");
+    private protected string Title => OwnTitle ?? (TitleNumber is > 0 and var number ? $"{Say("title")} {number}" : Say("title"));
+
+    /// <summary>The title of a quest of the server's own, which has no file of texts; null: the text <c>title</c> of its file</summary>
+    private protected virtual string? OwnTitle => null;
 
     /// <summary>Whether this quest has a line in the player's quest page: from its first step to its end (<c>done</c> or none)</summary>
     protected virtual bool HasLetter => State.Name is not ("" or "done");
@@ -487,8 +490,8 @@ public abstract class Quest : IQuest
 
     private void SendLetterLine()
     {
-        if (Player is not PlayerEntity { Connection: { } connection } player || Files is null) return;
-        var show = HasLetter && Files.Find(State.QuestId, "title") is not null;
+        if (Player is not PlayerEntity { Connection: { } connection } player) return;
+        var show = HasLetter && (OwnTitle is not null || Files?.Find(State.QuestId, "title") is not null);
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
         var left = show ? Left : null;
         if (!show)
@@ -505,7 +508,7 @@ public abstract class Quest : IQuest
             connection.Send(new QuestInfo { Index = index, Begin = false });
         }
 
-        var counter = left is null || Files.Find(State.QuestId, "counter") is null ? null : Say("counter");
+        var counter = left is null || Files?.Find(State.QuestId, "counter") is null ? null : Say("counter");
         if (_letterShown && (left is null || left == _letterLeft)) return; // nothing the page shows has changed
         connection.Send(new QuestInfo
         {

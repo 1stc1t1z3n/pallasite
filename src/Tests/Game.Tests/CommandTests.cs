@@ -71,8 +71,12 @@ internal sealed class MockedGameConnection : IGameConnection
     /// <summary>The thread Close ran on</summary>
     public TaskCompletionSource<int> Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>What had been sent when <see cref="Close"/> ran</summary>
+    public object[] SentBeforeClose { get; private set; } = [];
+
     public void Close(bool expected = true)
     {
+        if (!Closed.Task.IsCompleted) SentBeforeClose = [.. SentPackets];
         Closed.TrySetResult(Environment.CurrentManagedThreadId);
     }
 
@@ -3072,6 +3076,20 @@ public class CommandTests : IAsyncLifetime
 
         world.GetPlayer(_player.Name).Should().BeSameAs(_player);
         ShouldAllBeSentFrom(tick);
+    }
+
+    [Fact]
+    public async Task EnterGame_WithNoMapAtThePosition_SaysSoAndClosesAsync()
+    {
+        var world = await PrepareWorldAsync();
+        var handler = new EnterGameHandler(NullLogger<EnterGameHandler>.Instance, world);
+        _connection.Phase = EPhase.LOADING;
+        ((PlayerEntity)_player).PositionX = ((PlayerEntity)_player).PositionY = (int)(900 * Map.MAP_UNIT); // no map is there
+
+        await OnTheTickAsync(world, () => handler.ExecuteAsync(new GamePacketContext<EnterGame>(new EnterGame(), _connection)));
+
+        ((MockedGameConnection)_connection).SentBeforeClose.LastOrDefault().Should().BeOfType<GameLoginFailed>()
+            .Which.Status.Should().Be("NOMAP");
     }
 
 #pragma warning disable VSTHRD003, CA2012

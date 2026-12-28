@@ -383,6 +383,23 @@ public sealed class LoginRequestHandlerTests : IDisposable
         (await _server.KeysAsync("token-given:*")).Should().BeEmpty();
     }
 
+    /// <summary>Said only to whoever proves the password</summary>
+    [Theory]
+    [InlineData(false, false, "NOMAIL")]
+    [InlineData(true, true, "DELETE")]
+    public async Task AnAccountThatDoesNotEnterYet_IsToldWhy_AfterTheRightPasswordAsync(bool confirmed, bool deleting, string word)
+    {
+        _accounts.FindByNameAsync(USERNAME).Returns(new AccountData
+        {
+            Id = AccountId, Username = USERNAME, Password = BCrypt.Net.BCrypt.HashPassword(PASSWORD, 4),
+            AccountStatus = new AccountStatusData { AllowLogin = true },
+            EmailConfirmed = confirmed, DeletionDueAt = deleting ? DateTime.UtcNow.AddDays(1) : null,
+        });
+
+        (await LoginAsync(password: WRONG)).Should().Be("WRONGPWD");
+        (await LoginAsync()).Should().Be(word);
+    }
+
     private static IAuthConnection Connection(IPAddress ip)
     {
         var connection = Substitute.For<IAuthConnection>();

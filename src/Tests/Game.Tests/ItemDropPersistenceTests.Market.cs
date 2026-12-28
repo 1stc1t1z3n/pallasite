@@ -703,6 +703,55 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task ASnapshotThatThrows_WhenTheOutcomeIsKnown_DoesNotHoldTheLogoutUp_AndTheNextSaveWritesIt()
+    {
+        await MarketSceneAsync();
+        _player.BeginYang();
+        _player.SavePlayerSnapshot(); // due
+        var logout = _player.YangSettledAsync();
+        _player.AddPoint(EPoint.GOLD, 100);
+        MakeSnapshotsThrow();
+
+        _player.EndYang();
+
+        _player.YangInFlight.Should().Be(0);
+        await logout.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        (await GoldInDatabaseAsync()).Should().Be(50_000);
+        _player.Map = Substitute.For<IMap>(); // one that answers
+        _player.SavePlayerSnapshot();
+        (await GoldInDatabaseAsync()).Should().Be(50_100);
+    }
+
+    /// <summary>What a caller does after its unit ended is done, whatever the snapshot does</summary>
+    [Fact]
+    public async Task ASnapshotThatThrows_AfterAListing_LeavesTheItemAndTheMarketFree()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        var hold = HoldWrites("INSERT", "MarketListings");
+
+        var sell = SellAsync(item, 1_000);
+        await ReachedAsync(hold);
+        _player.Bag.AnyBusy.Should().BeTrue();
+        MakeSnapshotsThrow();
+        _player.SavePlayerSnapshot(); // waits for the unit
+        hold.Gate.Set();
+        await ((Task)sell).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+
+        (_player.Bag.AnyBusy, _player.MarketBusy, _player.YangInFlight).Should().Be((false, false, 0));
+        sell.IsCompletedSuccessfully.Should().BeTrue();
+        (await ListingsAsync()).Should().ContainSingle();
+    }
+
+    /// <summary>He is dead with no restart on the spot, so a snapshot asks the map for the town, which it cannot say</summary>
+    private void MakeSnapshotsThrow()
+    {
+        _player.Die();
+        _player.Restart = default;
+        _player.Map!.TownCoordinates.Returns(_ => throw new InvalidOperationException("no town"));
+    }
+
+    [Fact]
     public async Task AUnitThatIsRefused_LeavesNothingInFlight()
     {
         await MarketSceneAsync();

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -45,6 +46,7 @@ public sealed class TokenSessionTests : IAsyncLifetime
     private readonly ListLogger<GameConnection> _connectionLog = new();
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly List<IDisposable> _disposables = [];
+    private readonly Dictionary<TestGameConnection, TcpClient> _clients = [];
     private readonly EventSystem _events = new();
     private readonly TokenLoginHandler _handler;
     private readonly ISanctionService _sanctions = Substitute.For<ISanctionService>();
@@ -654,7 +656,87 @@ public sealed class TokenSessionTests : IAsyncLifetime
         var connection = new TestGameConnection(core ?? Substitute.For<IServerBase>(), await accept, _connectionLog,
             world ?? Substitute.For<IWorld>(), Substitute.For<IPacketReader>(), _cache, _events);
         _disposables.Add(connection);
+        _clients[connection] = client;
         return connection;
+    }
+
+    /// <summary>Everything the client of <paramref name="connection"/> receives until the server closes it</summary>
+    private async Task<byte[]> ReceivedUntilClosedAsync(TestGameConnection connection)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        var received = new MemoryStream();
+        await _clients[connection].GetStream().CopyToAsync(received, limit.Token);
+        return received.ToArray();
+    }
+
+    /// <summary>The login failure packet with <paramref name="word"/>; none: nothing is said</summary>
+    private static byte[] Said(string word)
+    {
+        if (word.Length == 0) return [];
+        var packet = new byte[10];
+        packet[0] = 0x07;
+        Encoding.ASCII.GetBytes(word, packet.AsSpan(1));
+        return packet;
+    }
+
+    [Theory]
+    [InlineData("sanction", "BLOCK")]
+    [InlineData("unreadable", "RETRY")]
+    [InlineData("ended meanwhile", "RETRY")]
+    [InlineData("unknown token", "")]
+    [InlineData("another name's", "")]
+    public async Task ARefusedEntry_SaysItsWord_ThenClosesAsync(string refusal, string word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        await IssueTokenAsync(KEY);
+        switch (refusal)
+        {
+            case "sanction":
+                _sanctions.GetLoginBlockAsync(AccountId, Arg.Any<CancellationToken>()).Returns(new SanctionData(Guid.NewGuid(),
+                    AccountId, SanctionKind.BAN, "motivo", "GM", DateTime.UtcNow, null, null, null, null));
+                break;
+            case "unreadable":
+                _sanctions.GetLoginBlockAsync(AccountId, Arg.Any<CancellationToken>())
+                    .Returns<SanctionData?>(_ => throw new HttpRequestException("down"));
+                break;
+            case "ended meanwhile":
+#pragma warning disable CA2012 // handed to NSubstitute, not awaited twice
+                _sharedSpy.ExpireIfEqualsAsync(AccountTokenKey, Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(ValueTask.FromResult(0L));
+#pragma warning restore CA2012
+                break;
+            case "another name's":
+                await _server.SetAsync($"token:{KEY}", new Token { Username = "outro", AccountId = AccountId, Ip = "127.0.0.1" });
+                break;
+        }
+
+        var connection = await NewConnectionAsync();
+
+        (await LoginAsync(connection, refusal == "unknown token" ? NEW_KEY : KEY)).Should().BeFalse();
+
+        (await ReceivedUntilClosedAsync(connection)).Should().Equal(Said(word));
+    }
+
+    [Fact]
+    public async Task IfTheOldSessionDoesNotEndInTime_TheEntrySaysSo_ThenClosesAsync()
+    {
+        var core = Substitute.For<IServerBase, IGameServer>();
+        var world = Substitute.For<IWorld>();
+        var saving = new TaskCompletionSource();
+        world.DespawnPlayerAsync(Arg.Any<IPlayerEntity>()).Returns(saving.Task); // its logout never ends
+        var old = await NewConnectionAsync(world);
+        old.AccountId = AccountId;
+        var player = Substitute.For<IPlayerEntity>();
+        player.Player.Returns(new PlayerData { Id = 1, AccountId = AccountId });
+        old.Player = player;
+        ((IGameServer)core).Connections.Returns([old]);
+        await IssueTokenAsync(KEY);
+        var connection = await NewConnectionAsync(core: core);
+
+        await LoginAsync(connection, KEY);
+
+        (await ReceivedUntilClosedAsync(connection)).Should().Equal(Said("ENDING"));
+        saving.SetResult();
     }
 
 #pragma warning disable CA2012 // ValueTask results are returned to the caller, not stored

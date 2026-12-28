@@ -226,6 +226,43 @@ public sealed class PartyRequestTests(TestServer server) : IClassFixture<TestSer
         told.Should().NotContain(m => m.Contains("Sumido"));
     }
 
+    /// <summary>A party belongs to who leads it: when he leaves, it ends, and the member who starts the next one leads that. The old leader is in it, hidden, with the question still open</summary>
+    [Fact]
+    public async Task WhenAHiddenLeadersPartyChangesHands_HisYesDoesNothing_AndTheNewLeaderIsAskedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (old, po) = await EnterAsync("Antigo", ct);
+        await using var _ = old;
+        var (heir, ph) = await EnterAsync("Herdeiro", ct);
+        await using var __ = heir;
+        var (asker, pa) = await EnterAsync("Pretendente", ct);
+        await using var ___ = asker;
+        await PartyAsync(old, po, heir, ph, ct);
+        await asker.ChatAsync($"/party_request {po.Vid}", ct);
+        await old.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+        await asker.SyncAsync(ct); // his "you asked", with the name, is read before the mark
+        var mark = asker.PacketLog.Count;
+
+        await old.SendAsync(new PartyLeave { Pid = 0 }, ct);
+        await TestServer.WaitUntilAsync(() => server.ReadAsync(() => po.Party is null && ph.Party is null), "the party is over", ct);
+        await PartyAsync(heir, ph, old, po, ct);
+        await server.OnTheTickAsync(() => po.AddAffect((uint)ESkill.STEALTH, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
+        await old.ChatAsync($"/party_request_accept {pa.Vid}", ct);
+        await SaidAsync(asker, Texts.Party.RequestLeaderAway, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            pa.Party.Should().BeNull();
+            ph.Party!.Members.Should().HaveCount(2);
+        });
+
+        await asker.ChatAsync($"/party_request {ph.Vid}", ct);
+        await heir.WaitForAsync<ChatOutcoming>(m => m.Message == $"PartyRequest {pa.Vid}", Timeout, ct);
+        await heir.ChatAsync($"/party_request_accept {pa.Vid}", ct);
+        await TestServer.WaitUntilAsync(() => server.ReadAsync(() => pa.Party is not null && ReferenceEquals(pa.Party, ph.Party)), "he is in the new one", ct);
+        await asker.SyncAsync(ct);
+        asker.PacketLog.Skip(mark).Where(e => !e.Sent).Select(e => e.Packet).OfType<ChatOutcoming>().Should().NotContain(m => m.Message.Contains("Antigo"));
+    }
+
     /// <summary>The server's timed events as if this long had gone by (the test's clock: no real wait)</summary>
     private Task PassAsync(TimeSpan time)
     {
