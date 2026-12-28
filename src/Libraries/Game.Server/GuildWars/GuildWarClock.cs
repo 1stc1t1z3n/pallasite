@@ -29,6 +29,16 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
         foreach (var war in book.Wars.ToArray())
         {
             if (war.Busy) continue;
+            // a war on a map of its own is opened, started and, after a stop, cancelled by the process that serves the map
+            if (war.Type != 0 && war.Open)
+            {
+                if (war.Status == GuildWarStatus.Waiting || war.Orphan)
+                {
+                    if (book.HostsWarMap) AdvanceMap(war, now);
+                    continue;
+                }
+            }
+
             switch (war.Status)
             {
                 case GuildWarStatus.Declared when now >= war.ExpiresAt:
@@ -47,6 +57,23 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
                     break;
             }
         }
+    }
+
+    private void AdvanceMap(War war, DateTime now)
+    {
+        if (war.Orphan) Run(war, () => CancelAsync(war));
+        else if (war.Copy is null)
+        {
+            if (now >= war.StartsAt.AddSeconds(-book.Options.WarStartSeconds) && !book.OpenCopy(war)) Run(war, () => CancelAsync(war));
+        }
+        else if (now >= war.StartsAt) Run(war, () => StartAsync(war));
+    }
+
+    private async Task CancelAsync(War war)
+    {
+        await book.Store.DropAsync(war.Id, book.Now, book.Stop);
+        book.ApplyDropped(war, Texts.War.Cancelled, true);
+        await book.AnnounceAsync(book.Of(MessageKind.Cancelled, war));
     }
 
     private void Run(War war, Func<Task> work)
@@ -81,7 +108,8 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
     private async Task StartAsync(War war)
     {
         var (a, b) = (await book.GuildAsync(war.A), await book.GuildAsync(war.B));
-        if (a is null || b is null || a.Members.Length < book.Options.WarMinMembers || b.Members.Length < book.Options.WarMinMembers)
+        if (a is null || b is null || a.Members.Length < book.Options.WarMinMembers || b.Members.Length < book.Options.WarMinMembers ||
+            war.Type != 0 && (a.LadderPoints <= 0 || b.LadderPoints <= 0 || !book.IsOnline(a.OwnerId) || !book.IsOnline(b.OwnerId)))
         {
             await book.Store.DropAsync(war.Id, book.Now, book.Stop);
             book.ApplyDropped(war, Texts.War.Cancelled, true);
@@ -102,7 +130,7 @@ internal sealed class GuildWarClock(ILogger<GuildWarManager> logger, GuildWarBoo
                 book.ApplyStarted(war);
                 break;
             case null or GuildWarStatus.Dropped:
-                book.Wars.Remove(war);
+                book.Remove(war);
                 break;
         }
     }

@@ -1040,6 +1040,21 @@ public class GuildOptions
     /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
     public int WarStartSeconds { get; set; } = 60;
 
+    /// <summary>Wars on maps of their own (docs/design/guild-war-maps.md). Off until a war can end by itself with members inside</summary>
+    public bool WarMapsEnabled { get; set; }
+
+    /// <summary>The map of the arena war (war type 1); empty: there are no arena wars</summary>
+    public string WarArenaMap { get; set; } = "";
+
+    /// <summary>Seconds from the accept of a war on a map of its own to the copy of the map; the war starts <see cref="WarStartSeconds"/> after that</summary>
+    public int WarMapReadySeconds { get; set; } = 180;
+
+    /// <summary>Hours after which a war on a map of its own ends by its score, whatever else (a safety stop)</summary>
+    public int WarMapStopHours { get; set; } = 48;
+
+    /// <summary>Copies of war maps at once; a war that gets none is cancelled</summary>
+    public int WarMapMaxCopies { get; set; } = 16;
+
     /// <summary>Minutes a declaration waits for the answer before it runs out</summary>
     public int DeclarationMinutes { get; set; } = 5;
 

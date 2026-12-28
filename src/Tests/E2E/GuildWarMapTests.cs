@@ -1,0 +1,138 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Guild;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.GuildWars;
+using Pallasite.Game.World;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>A server with a map for the arena war, where its copy and its start come after seconds and one member is enough</summary>
+public sealed class GuildWarMapServer : IAsyncLifetime
+{
+    public const string Arena = "metin2_map_arena";
+    public TestServer Server { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        Server = new TestServer
+        {
+            MoreMaps = [$"{Arena} 2048000 0 4 4"],
+            GameSettings = o =>
+            {
+                o.Guild.WarMinMembers = 1;
+                o.Guild.WarCommandSeconds = 0;
+                o.Guild.WarMapsEnabled = true;
+                o.Guild.WarArenaMap = Arena;
+                o.Guild.WarMapReadySeconds = 1;
+                o.Guild.WarStartSeconds = 2;
+            }
+        };
+        await Server.InitializeAsync();
+    }
+
+    public async ValueTask DisposeAsync() => await Server.DisposeAsync();
+}
+
+/// <summary>WM-1 (docs/design/guild-war-maps.md): two bots lead two guilds into an arena war</summary>
+public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<GuildWarMapServer>
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+    private TestServer Server => fixture.Server;
+    private GuildOptions Options => Server.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild;
+    private World World => (World)Server.Services.GetRequiredService<IWorld>();
+
+    private async Task<uint> FoundAsync(IPlayerEntity leader, string guild)
+    {
+        uint id;
+        using (var scope = Server.Services.CreateScope())
+        {
+            id = (await scope.ServiceProvider.GetRequiredService<IGuildManager>().CreateGuildAsync(guild, leader.Player.Id)).Id;
+        }
+
+        await Server.OnTheTickAsync(async () => await leader.RefreshGuildAsync());
+        return id;
+    }
+
+    private static Task<ChatOutcoming> SaysAsync(HeadlessClient bot, string text, CancellationToken ct) =>
+        bot.WaitForAsync<ChatOutcoming>(m => m.Message == text, Timeout, ct);
+
+    [Fact]
+    public async Task Declare_Accept_TheCopyIsMadeAndTheWarStarts_OrIsCancelledWithNoMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await Server.EnterGameAsync("arena1", "Arena1", ct);
+        await using var _ = ana;
+        var (cris, _) = await Server.EnterGameAsync("arena2", "Arena2", ct);
+        await using var __ = cris;
+        await FoundAsync(Server.Player("Arena1"), "ArenaA");
+        await FoundAsync(Server.Player("Arena2"), "ArenaB");
+
+        // with the option off the kind is refused
+        Options.WarMapsEnabled = false;
+        await ana.ChatAsync("/war ArenaB 1", ct);
+        await SaysAsync(ana, Texts.War.TypeUnavailable.Format(Language.Pt), ct);
+        Options.WarMapsEnabled = true;
+
+        // no copy to be had: the war is cancelled and both are told
+        Options.WarMapMaxCopies = 0;
+        await ana.ChatAsync("/war ArenaB 1", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Type == 1, Timeout, ct);
+        await cris.ChatAsync("/war ArenaA", ct);
+        var cancelled = Texts.War.MapCancelled.Format(Language.Pt, "ArenaA", "ArenaB");
+        await SaysAsync(ana, cancelled, ct);
+        await SaysAsync(cris, cancelled, ct);
+        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, Timeout, ct);
+
+        // the same two may declare again at once, and this time there is a copy
+        Options.WarMapMaxCopies = 16;
+        await ana.ChatAsync("/war ArenaB 1", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+        await cris.ChatAsync("/war ArenaA", ct);
+        await SaysAsync(ana, Texts.War.Accepted.Format(Language.Pt, "ArenaA", "ArenaB", 3), ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("O campo de guerra está pronto", StringComparison.Ordinal), Timeout, ct);
+        await Server.OnTheTickAsync(() => World.Copies.Count(c => c.ForGuildWar && !c.Closing).Should().Be(1));
+        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+        await SaysAsync(cris, Texts.War.StartedMap.Format(Language.Pt, "ArenaA"), ct);
+
+        // enemies everywhere, but a kill off the war's map is no point
+        var victim = Server.Player("Arena2");
+        await Server.OnTheTickAsync(() => victim.Health = 1);
+        await ana.SendAsync(new Attack { Vid = victim.Vid }, ct);
+        await ana.SyncAsync(ct);
+        await Server.OnTheTickAsync(() => victim.Dead.Should().BeTrue());
+        var point = () => ana.WaitForAsync<GuildWarPoint>(null, TimeSpan.FromSeconds(1), ct);
+        await point.Should().ThrowAsync<TimeoutException>();
+    }
+
+    [Fact]
+    public async Task AMapWarFoundAtTheStart_IsCancelledAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, _) = await Server.EnterGameAsync("arena3", "Arena3", ct);
+        await using var _ = ana;
+        var (cris, _) = await Server.EnterGameAsync("arena4", "Arena4", ct);
+        await using var __ = cris;
+        var alpha = await FoundAsync(Server.Player("Arena3"), "ArenaC");
+        var bravo = await FoundAsync(Server.Player("Arena4"), "ArenaD");
+
+        // the rows a server that went down left behind: a war that was running
+        var store = new GuildWarStore(Server.Services.GetRequiredService<IServiceScopeFactory>());
+        var now = DateTime.UtcNow;
+        var id = await store.DeclareAsync(alpha, bravo, alpha, 1, now, now.AddMinutes(5), TimeSpan.Zero, ct);
+        await store.AcceptAsync(id, now, now.AddHours(1), ct);
+        await store.StartAsync(id, ct);
+        await Server.Services.GetRequiredService<GuildWarManager>().LoadWarsAsync(ct);
+
+        await SaysAsync(ana, Texts.War.MapCancelled.Format(Language.Pt, "ArenaC", "ArenaD"), ct);
+        (await store.StateAsync(id, ct))!.Value.Status.Should().Be(Pallasite.Game.Persistence.Entities.Guilds.GuildWarStatus.Dropped);
+    }
+}

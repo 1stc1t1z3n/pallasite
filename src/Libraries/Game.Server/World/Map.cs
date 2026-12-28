@@ -274,6 +274,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A ground of the kingdom war</summary>
     internal bool ForWar { get; set; }
 
+    /// <summary>A copy for a war between two guilds (docs/design/guild-war-maps.md), with its own cap</summary>
+    internal bool ForGuildWar { get; set; }
+
     /// <summary>What the couple switched on in this wedding hall</summary>
     internal Pallasite.Game.Marriages.WeddingMood Mood { get; set; }
 
