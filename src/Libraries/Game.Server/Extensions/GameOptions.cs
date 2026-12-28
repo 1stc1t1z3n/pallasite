@@ -963,8 +963,11 @@ public class ChatOptions
     /// </summary>
     public int DroppedMessagesToKick { get; set; } = 100;
 
-    /// <summary>Seconds between two shouts of a player, the original's 15; one sooner is dropped, as there. 0: none</summary>
+    /// <summary>Seconds between two shouts of a player, the original's 15; one sooner is dropped, as there, with a text. 0: none</summary>
     public int ShoutCooldownSeconds { get; set; } = 15;
+
+    /// <summary>The most chat lines (shouts and guild lines together) a process takes from the others each second; over it they are dropped. 0: no limit</summary>
+    public int RemoteLinesPerSecond { get; set; } = 200;
 
     /// <summary>Level a player needs to shout, the original's 15 (3 without a locale); below, its message. 0: any</summary>
     public int ShoutMinLevel { get; set; } = 15;

@@ -112,11 +112,14 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         }
 
         // The level and the cooldown before the prisms: the original takes them for a shout it then refuses
-        if (ctx.Packet.MessageType == ChatMessageType.SHOUT && entity?.CanShout() != false &&
-            await PaidAsync(ctx.Connection.Player, text))
+        if (ctx.Packet.MessageType == ChatMessageType.SHOUT)
         {
-            entity?.Shouted();
-            await _chatManager.ShoutAsync(ChatManager.Line(ctx.Connection.Player.Name, text));
+            if (entity?.CanShout() == false) entity.TellShoutWait();
+            else if (await PaidAsync(ctx.Connection.Player, text))
+            {
+                entity?.Shouted();
+                await _chatManager.ShoutAsync(ctx.Connection.Player, ChatManager.Line(ctx.Connection.Player.Name, text));
+            }
         }
 
         // the membership is what the server has now, never the packet; who has none is told so, before anything is taken
