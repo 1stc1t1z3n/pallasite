@@ -109,6 +109,8 @@ public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
         FlushTick();
     }
 
+    protected override Func<bool>? LargePackets => () => Mark is not null;
+
     protected override bool LoggedIn => AccountId is not null || Mark is not null;
 
     /// <summary>The guild mark connection: the session whose pair opened it. It has no account or player of its own and takes only the mark packets</summary>

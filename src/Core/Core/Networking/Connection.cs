@@ -110,6 +110,9 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     /// <summary>Logged in: the <see cref="HostingOptions.LoginTimeout"/> no longer applies</summary>
     protected virtual bool LoggedIn => false;
 
+    /// <summary>Asked before a packet larger than the read buffer is read; null: this kind of connection never sends one</summary>
+    protected virtual Func<bool>? LargePackets => null;
+
     /// <summary>S1-138: the packet answers the Ping (the Core does not know the packets)</summary>
     protected virtual bool IsPong(object packet) => false;
 
@@ -175,7 +178,10 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
 
         try
         {
-            await foreach (var packet in _packetReader.EnumerateAsync(_stream, stoppingToken))
+            var packets = LargePackets is { } large
+                ? _packetReader.EnumerateAsync(_stream, large, stoppingToken)
+                : _packetReader.EnumerateAsync(_stream, stoppingToken);
+            await foreach (var packet in packets)
             {
                 idle.Change(_idleTimeout, Timeout.InfiniteTimeSpan);
                 if (IsPong(packet)) Volatile.Write(ref _lastPong, time.GetTimestamp());

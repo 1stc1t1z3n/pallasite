@@ -4,7 +4,7 @@ using Pallasite.Networking;
 namespace Pallasite.API.Packets.Guild;
 
 /// <summary>
-/// Matches TPacketCGSymbolUpload (CG 112). Header (1), size (2, the whole packet: 7 + the image), guild id (4), then the emblem's
+/// Matches TPacketCGGuildSymbolUpload (CG 112). Header (1), size (2, the whole packet: 7 + the image), guild id (4), then the emblem's
 /// image. Sent WITHOUT the sequence byte, on the guild mark connection. Written by hand: it is larger than the read buffer that the generated
 /// packets are held to, so it has a limit of its own, <see cref="MaxImage"/>
 /// </summary>
@@ -41,13 +41,13 @@ public class GuildSymbolUpload : IPacketSerializable, ISensitivePacket // not se
     }
 
     /// <summary>How many bytes of image follow the guild's number</summary>
-    private static int ImageLength(ushort size) => size is >= Head and <= Head + MaxImage
+    private static int ImageLength(ushort size, int most) => size >= Head && size - Head <= most
         ? size - Head
         : throw new InvalidDataException("guild emblem: bad size");
 
     public static GuildSymbolUpload Deserialize(ReadOnlySpan<byte> bytes, in int offset = 0)
     {
-        var length = ImageLength(BinaryPrimitives.ReadUInt16LittleEndian(bytes[offset..]));
+        var length = ImageLength(BinaryPrimitives.ReadUInt16LittleEndian(bytes[offset..]), MaxImage);
         return new GuildSymbolUpload
         {
             Handle = BinaryPrimitives.ReadUInt32LittleEndian(bytes[(offset + 2)..]),
@@ -63,7 +63,9 @@ public class GuildSymbolUpload : IPacketSerializable, ISensitivePacket // not se
         ArgumentNullException.ThrowIfNull(stream);
         var head = new byte[Head - 1];
         await stream.ReadExactlyAsync(head);
-        var data = new byte[ImageLength(BinaryPrimitives.ReadUInt16LittleEndian(head))];
+        // larger than the read buffer only where the connection may send it: refused before anything is allocated for it
+        var most = stream is ILargePacketStream { MayReadLargePackets: true } ? MaxImage : NetworkingConstants.BufferSize;
+        var data = new byte[ImageLength(BinaryPrimitives.ReadUInt16LittleEndian(head), most)];
         await stream.ReadExactlyAsync(data);
         return new GuildSymbolUpload { Handle = BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(2)), Data = data };
     }

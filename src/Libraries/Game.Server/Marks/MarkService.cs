@@ -189,6 +189,7 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
             try
             {
                 await db.SaveChangesAsync();
+                logger.LogInformation("Guild emblem of the guild {GuildId} set by the account {AccountId}", guildId, account);
                 return;
             }
             catch (DbUpdateException) when (attempt < 2) // two first uploads at once
@@ -197,12 +198,13 @@ public sealed class MarkService(ICacheManager cache, IServiceScopeFactory scopes
         }
     }
 
-    /// <summary>The emblem, when the guild has one and it is not the one the client told of</summary>
+    /// <summary>The emblem, when the guild has a plot and an emblem, and it is not the one the client told of</summary>
     public async Task<SymbolPacket?> EmblemAsync(uint guildId, uint crc, uint length)
     {
         using var scope = scopes.CreateScope();
-        var image = await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildSymbols.AsNoTracking()
-            .Where(x => x.GuildId == guildId).Select(x => x.Image).FirstOrDefaultAsync();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var image = await db.GuildSymbols.AsNoTracking()
+            .Where(x => x.GuildId == guildId && db.GuildLands.Any(l => l.GuildId == guildId)).Select(x => x.Image).FirstOrDefaultAsync();
         return image is null || (image.Length == length && MarkSheets.Crc32(image) == crc) ? null : new SymbolPacket { GuildId = guildId, Data = image };
     }
 

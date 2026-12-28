@@ -38,16 +38,62 @@ public class SymbolImageTests
         SymbolImage.IsValid([.. good, .. good]).Should().BeFalse("two pictures");
         SymbolImage.IsValid([0xFF, 0xD8, 0xFF, 0xD9]).Should().BeFalse("no frame and no scan");
         SymbolImage.IsValid([0x89, 0x50, 0x4E, 0x47]).Should().BeFalse("not a JPEG");
-        // a comment that makes it one byte too large
-        var padding = 32 * 1024 + 1 - good.Length - 4;
-        SymbolImage.IsValid([0xFF, 0xD8, 0xFF, 0xFE, (byte)((padding + 2) >> 8), (byte)(padding + 2), .. new byte[padding], .. good[2..]])
-            .Should().BeFalse("larger than 32 KB");
+        SymbolImage.IsValid(Padded(good, 32 * 1024)).Should().BeTrue("fill bytes before a marker");
+        SymbolImage.IsValid(Padded(good, 32 * 1024 + 1)).Should().BeFalse("larger than 32 KB");
 
         for (var length = 0; length < good.Length; length++) SymbolImage.IsValid(good.AsSpan(0, length)).Should().BeFalse($"cut at {length}");
         var lying = (byte[])good.Clone();
         lying[4] = 0xFF; // the first segment's length
         SymbolImage.IsValid(lying).Should().BeFalse("a segment longer than the file");
     }
+
+    [Theory]
+    [InlineData(0xC0, 7, 0x51, "a sampling factor of 5")]
+    [InlineData(0xC0, 7, 0x10, "a sampling factor of 0")]
+    [InlineData(0xC0, 8, 4, "a fifth quantisation table")]
+    [InlineData(0xC0, 9, 1, "two components with one id")]
+    [InlineData(0xDA, 0, 4, "a scan of more components than the frame")]
+    [InlineData(0xDA, 1, 9, "a component the frame has not")]
+    [InlineData(0xDA, 2, 0x40, "a fifth Huffman table")]
+    [InlineData(0xDA, 7, 1, "baseline from the second coefficient")]
+    [InlineData(0xDA, 8, 62, "baseline that stops early")]
+    [InlineData(0xDA, 9, 0x01, "baseline sent in bits")]
+    [InlineData(0xC4, 0, 0x04, "a Huffman table with the id 4")]
+    [InlineData(0xC4, 0, 0x20, "a Huffman table of a third kind")]
+    [InlineData(0xC4, 1, 3, "more codes of one bit than there are")]
+    [InlineData(0xC4, 16, 200, "more symbols than the segment holds")]
+    [InlineData(0xDB, 0, 0x04, "a quantisation table with the id 4")]
+    [InlineData(0xDB, 0, 0x10, "a two byte table in a segment of one byte values")]
+    public void AWrongBody_IsRefused(int marker, int at, int value, string what)
+    {
+        var picture = Convert.FromBase64String(Baseline);
+        var body = picture.AsSpan().IndexOf([(byte)0xFF, (byte)marker]) + 4;
+        picture[body + at] = (byte)value;
+
+        SymbolImage.IsValid(picture).Should().BeFalse(what);
+    }
+
+    [Fact]
+    public void ApplicationData_Comments_AndTooManyScans_AreRefused()
+    {
+        var good = Convert.FromBase64String(Baseline);
+        SymbolImage.IsValid([.. good[..2], 0xFF, 0xFE, 0, 3, 1, .. good[2..]]).Should().BeFalse("a comment");
+        SymbolImage.IsValid([.. good[..2], 0xFF, 0xE1, 0, 3, 1, .. good[2..]]).Should().BeFalse("other application data");
+        var thumbnail = (byte[])good.Clone();
+        thumbnail[18] = 1;
+        SymbolImage.IsValid(thumbnail).Should().BeFalse("a JFIF thumbnail");
+        SymbolImage.IsValid([.. good[..2], 0xFF, 0xDD, 0, 5, 0, 1, 0, .. good[2..]]).Should().BeFalse("a restart interval of 5 bytes");
+
+        var scan = good.AsSpan().IndexOf([(byte)0xFF, (byte)0xDA]);
+        byte[] one = good[scan..^2];
+        byte[] Scans(int n) => [.. good[..scan], .. Enumerable.Repeat(one, n).SelectMany(x => x), 0xFF, 0xD9];
+        SymbolImage.IsValid(Scans(16)).Should().BeTrue();
+        SymbolImage.IsValid(Scans(17)).Should().BeFalse("too many scans");
+    }
+
+    /// <summary>The picture made <paramref name="size"/> bytes long with fill bytes before its first marker</summary>
+    private static byte[] Padded(byte[] picture, int size) =>
+        [.. picture[..20], .. Enumerable.Repeat((byte)0xFF, size - picture.Length), .. picture[20..]];
 
     [Fact]
     public void Noise_NeverThrows()

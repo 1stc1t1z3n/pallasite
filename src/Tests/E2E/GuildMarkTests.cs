@@ -191,20 +191,35 @@ public sealed class GuildMarkTests(GuildFoundingServer fixture) : IClassFixture<
         (await EmblemAsync(mine, homeless, 0, 0, ct)).Should().BeNull();
         (await EmblemAsync(mine, landed, 0, 0, ct)).Should().BeNull();
 
-        // the largest a picture may be: a comment fills it up
-        var padding = GuildSymbolUpload.MaxImage - picture.Length - 4;
-        byte[] large = [0xFF, 0xD8, 0xFF, 0xFE, (byte)((padding + 2) >> 8), (byte)(padding + 2), .. new byte[padding], .. picture[2..]];
+        // the largest a picture may be: fill bytes after the JFIF header
+        byte[] large = [.. picture[..20], .. Enumerable.Repeat((byte)0xFF, GuildSymbolUpload.MaxImage - picture.Length), .. picture[20..]];
         await SendAsync(mine, new GuildSymbolUpload { Handle = landed, Data = large }, ct);
         (await EmblemAsync(mine, landed, 0, 0, ct)).Should().Equal(large); // answered after the uploads before it
         (await EmblemAsync(theirs, landed, 0, 0, ct)).Should().Equal(large);
         (await EmblemAsync(theirs, landed, MarkSheets.Crc32(large), (uint)large.Length, ct)).Should().BeNull("the client has it");
         (await EmblemAsync(theirs, landed, MarkSheets.Crc32(large) + 1, (uint)large.Length, ct)).Should().Equal(large);
 
-        // the plot is lost: the picture stays; the guild goes: the picture goes
+        // the plot is lost: nothing is answered, the picture stays for the next plot; the guild goes: the picture goes
         await ChangeAsync(db => db.GuildLands.Remove(db.GuildLands.Single(x => x.GuildId == landed)), ct);
+        (await EmblemAsync(theirs, landed, 0, 0, ct)).Should().BeNull("no plot");
+        await ChangeAsync(db => db.GuildLands.Add(new GuildLand { PlotId = 9002, GuildId = landed }), ct);
         (await EmblemAsync(theirs, landed, 0, 0, ct)).Should().Equal(large);
         await ChangeAsync(db => db.Guilds.Remove(db.Guilds.Single(x => x.Id == landed)), ct);
         (await EmblemAsync(theirs, landed, 0, 0, ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AnyOtherConnection_MayNotSendAPacketLargerThanTheReadBufferAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = new TcpClient();
+        await client.ConnectAsync(Server.Game, ct);
+        var stream = client.GetStream();
+        await ReadAsync(stream, 2 + 13, ct); // the stage and the handshake
+
+        await stream.WriteAsync(new byte[] { 0x70, 0x00, 0x20, 1, 0, 0, 0 }, ct); // an emblem of 8 KB, of which nothing is sent
+
+        (await ClosedAsync(stream, ct)).Should().BeTrue("refused at its size");
     }
 
     /// <summary>Asks for an emblem and then for the list: what came before the list is the emblem, or there was none</summary>
