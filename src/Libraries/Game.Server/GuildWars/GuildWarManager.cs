@@ -145,7 +145,9 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
             // a war that a message already put in memory before this read is not added twice
             foreach (var stored in wars)
             {
-                if (!_book.Wars.Exists(w => w.Id == stored.Id)) _book.Wars.Add(new War(stored));
+                if (_book.Wars.Exists(w => w.Id == stored.Id)) continue;
+                var orphan = stored.Type != 0 && stored.Status is GuildWarStatus.Waiting or GuildWarStatus.OnWar;
+                _book.Wars.Add(new War(stored) { Orphan = orphan });
             }
 
             _book.PublishRunning();
@@ -314,7 +316,7 @@ internal sealed class GuildWarManager : IGuildWarRules, ILoadable, IDisposable
     {
         foreach (var war in _book.Wars.Where(w => w.Has(guild)).ToArray())
         {
-            _book.Wars.Remove(war);
+            _book.Remove(war);
             if (war.Status == GuildWarStatus.Declared) continue;
             foreach (var member in _book.MembersOf(war.Other(guild)))
             {
