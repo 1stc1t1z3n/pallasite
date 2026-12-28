@@ -15,6 +15,9 @@ internal static class SavedAffectRows
     /// <summary>The ticket of a hired horse that is running (<see cref="Pallasite.API.Core.Models.AffectData.Duration"/>: the seconds left)</summary>
     public const uint HiredHorse = 0xFF01;
 
+    /// <summary>The guild that gave the effects of its skills saved beside it (<see cref="Pallasite.API.Core.Models.AffectData.Value"/>)</summary>
+    public const uint GuildOfEffects = 0xFF02;
+
     /// <summary>This and up: the waits of the skills, one row for each skill number</summary>
     public const uint CooldownBase = 0x10000;
 }

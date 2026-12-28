@@ -151,7 +151,7 @@ unfinished ones of the client (a teleport to a member, a gate, an eye) are not h
 **Who casts, and who gets it.** The leader and every member whose rank has the right to use skills (a new guild gives it only to the leader; the leader
 can give it to other ranks in the rank window). Only while a war of the guild has begun (any kind) and until it ends. The effect falls on every member
 of the guild who is online and alive, on any channel, wherever he is: the rule has no range. A new cast of the same skill replaces its old effect,
-all six can be on together. The effects are affects 520 to 525 (Acceleration has two); they are not saved with the character and end at the next
+all six can be on together. The effects are affects 520 to 525 (Acceleration has two); they are saved with the character with the seconds left (back after a warp or a login only while the guild that gave them has a war running) and end at the next
 check (once a second) when the war is over or the member is no longer in that guild. Dying does not take them.
 
 **Who is not reached.** A member in a match of the arena, in a duel or in a copy of a map (a dungeon) gets nothing, and the effect he already carries ends

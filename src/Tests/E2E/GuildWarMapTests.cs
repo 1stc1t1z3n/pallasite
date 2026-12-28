@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -727,6 +728,99 @@ public sealed class GuildWarMapTests(GuildWarMapServer fixture) : IClassFixture<
         await Server.FollowWarpAsync("Count2", back, "Count2", ct);
         await HearsAsync(back, two, ct);
         await more.Should().ThrowAsync<TimeoutException>();
+    }
+
+    private static (long Life, int? Left) Blessed(PlayerEntity player) =>
+        (player.GetPoint(EPoint.MAX_HP), player.AffectSecondsLeft(GuildSkills.FirstAffect, EApplyType.MAX_HP_PCT));
+
+    [Fact]
+    public async Task AGuildSkillsEffect_IsStillThere_AfterAWarpAndOnTheWarMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ana, cris, war) = await FightAsync("Carry1", "Carry2", "CarryA", "CarryB", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var wars = Server.Services.GetRequiredService<GuildWarManager>();
+
+        // out of the war's copy first, to an open map
+        await Server.OnTheTickAsync(() => ((PlayerEntity)Server.Player("Carry1")).LeaveToExit());
+        await Server.FollowWarpAsync("Carry1", ana, "Carry1", ct);
+        var (bare, blessed) = (0L, 0L);
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Carry1");
+            bare = player.GetPoint(EPoint.MAX_HP);
+            player.GiveGuildSkill(0, 20, 600);
+            blessed = player.GetPoint(EPoint.MAX_HP);
+            blessed.Should().BeGreaterThan(bare);
+            player.Summon(player.PositionX + 500, player.PositionY); // a warp between open maps
+        });
+        await Server.FollowWarpAsync("Carry1", ana, "Carry1", ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            var (life, left) = Blessed((PlayerEntity)Server.Player("Carry1"));
+            (life, left > 590).Should().Be((blessed, true));
+            wars.Join(Server.Player("Carry1"));
+        });
+        await Server.FollowWarpAsync("Carry1", ana, "Carry1", ct);
+        await Task.Delay(1500, ct);
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player("Carry1");
+            player.OnWarCopy.Should().BeTrue();
+            var (life, left) = Blessed(player);
+            (life, left > 580).Should().Be((blessed, true));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALogin_GivesNoGuildEffect_WhenTheWarEndedOrTheGuildChangedAsync(bool warEnded)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tag = warEnded ? "Over" : "Moved";
+        var (ana, cris, war) = await FightAsync($"{tag}1", $"{tag}2", $"{tag}A", $"{tag}B", ct);
+        await using var _ = ana;
+        await using var __ = cris;
+        var (ben, _) = await Server.EnterGameAsync($"{tag}3", $"{tag}3", ct);
+        await using var ___ = ben;
+        var id = 0u;
+        await Server.OnTheTickAsync(() => id = Server.Player($"{tag}3").Player.Id);
+        await MoveToAsync(id, null, war.A, ct);
+        var bare = 0L;
+        await Server.OnTheTickAsync(() =>
+        {
+            var player = (PlayerEntity)Server.Player($"{tag}3");
+            player.RefreshPvpMode();
+            player.Player.GuildId = war.A;
+            bare = player.GetPoint(EPoint.MAX_HP);
+            player.GiveGuildSkill(0, 20, 600);
+        });
+        await ben.DisposeAsync();
+        await Server.WaitForTheSessionToEndAsync($"{tag}3", ct);
+
+        if (warEnded)
+        {
+            await Server.OnTheTickAsync(() => war.EndsAt = DateTime.UtcNow);
+            await HearsAsync(ana, Texts.War.Draw.Format(Language.Pt, $"{tag}B", 0, 0), ct);
+        }
+        else
+        {
+            await MoveToAsync(id, war.A, war.B, ct);
+        }
+
+        var (back, _) = await Server.EnterGameAsync($"{tag}3", $"{tag}3", ct);
+        await using var ____ = back;
+        await Server.OnTheTickAsync(() => Blessed((PlayerEntity)Server.Player($"{tag}3")).Should().Be((bare, (int?)null)));
+    }
+
+    private async Task MoveToAsync(uint player, uint? from, uint to, CancellationToken ct)
+    {
+        using var scope = Server.Services.CreateScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        if (from is { } old) await guilds.RemoveMemberAsync(player, ct);
+        await guilds.AddMemberAsync(to, player, 5, ct);
     }
 
     private static Task<QuestInfo> LineAsync(HeadlessClient bot, CancellationToken ct) =>

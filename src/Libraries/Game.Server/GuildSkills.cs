@@ -20,7 +20,7 @@ public static class GuildSkills
 
     public const uint LastId = FirstId + Count - 1;
 
-    /// <summary>The affect numbers of the six effects (520 to 525, in the chat-block range that death leaves alone: a member who restarts in the war keeps his blessing); never saved with the player, a login starts with none</summary>
+    /// <summary>The affect numbers of the six effects (520 to 525, in the chat-block range that death leaves alone: a member who restarts in the war keeps his blessing); saved with the player, and back only while his guild, the one that gave them, has a war running</summary>
     public const uint FirstAffect = 520;
 
     /// <summary>Index 0 to 5 of a skill id as the client sends it; -1 for any other number</summary>
