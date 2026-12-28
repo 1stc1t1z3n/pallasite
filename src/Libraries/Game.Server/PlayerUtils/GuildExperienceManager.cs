@@ -1,19 +1,22 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
 
 namespace Pallasite.Game.PlayerUtils;
 
-public class GuildExperienceManager : IGuildExperienceManager
+public class GuildExperienceManager : IGuildExperienceManager, ILoadable
 {
     private readonly ILogger<GuildExperienceManager> _logger;
+    private readonly IFileProvider _files;
     private readonly List<uint> _experienceTable = [];
 
     public byte MaxLevel => (byte) _experienceTable.Count;
 
-    public GuildExperienceManager(ILogger<GuildExperienceManager> logger)
+    public GuildExperienceManager(ILogger<GuildExperienceManager> logger, IFileProvider files)
     {
         _logger = logger;
+        _files = files;
     }
 
     public uint GetNeededExperience(byte level)
@@ -26,18 +29,19 @@ public class GuildExperienceManager : IGuildExperienceManager
     public async Task LoadAsync(CancellationToken token = default)
     {
         _logger.LogInformation("Loading exp_guild.csv");
-        var path = Path.Join("data", "exp_guild.csv");
-        if (!File.Exists(path))
+        _experienceTable.Clear();
+        var file = _files.GetFileInfo("exp_guild.csv");
+        if (!file.Exists)
         {
-            _logger.LogError("No guild experience table found!");
+            _logger.LogWarning("No guild experience table (exp_guild.csv): guilds cannot go up a level");
             return;
         }
 
         const char DELIMITER = ';';
-        var lines = await File.ReadAllLinesAsync(path, token);
-        for (var i = 0; i < lines.Length; i++)
+        await using var stream = file.CreateReadStream();
+        using var reader = new StreamReader(stream);
+        for (var i = 0; await reader.ReadLineAsync(token) is { } line; i++)
         {
-            var line = lines[i];
             if (string.IsNullOrWhiteSpace(line))
             {
                 break;
