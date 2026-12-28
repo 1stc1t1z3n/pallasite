@@ -132,6 +132,9 @@ public static partial class Texts
         public static readonly Text Empty = new("dungeon.key-empty",
             "Está vazio.", "It is empty.");
 
+        public static readonly Text GroupInside = new("dungeon.group-inside",
+            "O teu grupo já tem esta masmorra aberta.", "Your group already has this dungeon open.");
+
         public static readonly Text CopyLeft = new("dungeon.copy-left",
             "Faltam {0} min nesta cópia.", "{0} min left in this copy.");
 

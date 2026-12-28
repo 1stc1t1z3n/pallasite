@@ -1,6 +1,6 @@
 # Dungeon pieces still missing for the Devil's Catacomb
 
-State: **M1 to M5 and M7 are built**; the rest is a proposal. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
+State: **M1 to M8 and the clock's lines of section 3 are built**; the realm's file and the load measurement are not. It adds to [dungeon-pieces.md](dungeon-pieces.md) (P1 to P16) and [instances.md](instances.md).
 Each piece is a general one of the dungeon file. Numbers in the examples are invented; the real ones belong to the realm's own file.
 
 **The classic version has seven floors**, the labyrinth included: one floor open to everybody, then six in a copy for each group. Public pages:
@@ -156,6 +156,7 @@ and wait of him alone. In place of the stone stands `npc`; **a member drags `ite
 with one difference: **the living party members may be anywhere on the floor** (the English page: all members are taken). Nobody outside the party goes, and no member is asked a question of his own, as at the tower: the choice of who drags is theirs. One item goes, from the dragger, only when the copy is made.
 
 - The item is an ordinary one that the floor's monsters drop (their drop table).
+- `entry.map` is the guard's map, not the floor. `takes`, `everyHours` and `shutSeconds` stay refused.
 - Without a group of `entry.minPlayers`, or with a run of the group already open: told why, the item stays.
 - `entry.needsQuest` and `waitMinutes` load with this form (today they are refused beside `sharedFloor`).
 - **Test:** the guard takes a bot to the floor and refuses one without the quest; a party of two spread over the floor goes up with one item gone; a stranger stays; a second drag while the run is open.

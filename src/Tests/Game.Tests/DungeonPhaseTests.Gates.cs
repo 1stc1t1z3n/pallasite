@@ -94,6 +94,18 @@ public sealed partial class DungeonPhaseTests
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("doors is at most");
     }
 
+    [Theory]
+    [InlineData("\"x\": 1, \"y\": 1, \"at\": { \"x\": 2, \"y\": 2 }, \"npc\": 3", "with at")]
+    [InlineData("\"x\": 1, \"y\": 1, \"at\": { \"x\": 2, \"y\": 2 }, \"npc\": 3, \"item\": 4, \"stone\": 5", "with at")]
+    [InlineData("\"x\": 1, \"y\": 1, \"stone\": 5, \"item\": 4", "for a floor with at")]
+    [InlineData("\"x\": 1, \"y\": 1, \"at\": { \"x\": 2, \"y\": 2 }, \"npc\": 3, \"item\": 4", "another map")]
+    public void AWrongOpenFloor_IsRefused(string floor, string why)
+    {
+        var act = () => DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"sharedFloor\": {{ {floor} }}"));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
     private sealed class ShutAt(int x) : IMovementTerrain
     {
         public bool IsWalkable(int atX, int atY) => true;

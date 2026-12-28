@@ -175,7 +175,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         _stones.AddRange(every.Where(d => d.Enabled && d.SharedFloor is not null).Select(d => new SharedStone(d)));
         // the base maps are closed to walkers; the map of any file that is also a guard's stays open, and so does one that is the exit of a file,
         // for the maps of a dungeon that is off (which may name a town)
-        var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var guards = every.Select(d => d.GuardMap).Concat(every.Where(d => d.SharedFloor?.At is not null).Select(d => d.Map)).ToHashSet(StringComparer.OrdinalIgnoreCase); // and a floor that is open (M8)
         var exits = every.Select(d => d.Exit.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
         ClosedMaps = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => (d.Map, d.Id)).ToList();
         _onlyCopied = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => d.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -396,7 +396,16 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
             if (dungeon.Entry.Guard is { } spot) CheckGround(guardMap, Corner(guardMap, spot.X, spot.Y), dungeon, "entry.guard");
-            if (dungeon.SharedFloor is { } shared)
+            if (dungeon.SharedFloor is { At: { } floorAt } open)
+            {
+                CheckGround(map, Corner(map, floorAt.X, floorAt.Y), dungeon, "sharedFloor.at");
+                CheckGround(map, Corner(map, open.X, open.Y), dungeon, "sharedFloor");
+                if (monsters is not null && monsters.GetMonster(open.Npc) is not { Type: EEntityType.NPC })
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the npc {open.Npc} of sharedFloor is no NPC of mob_proto");
+                if (items is not null && items.GetItem(open.Item) is null)
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the item {open.Item} of sharedFloor is not in item_proto");
+            }
+            else if (dungeon.SharedFloor is { } shared)
             {
                 CheckGround(guardMap, Corner(guardMap, shared.X, shared.Y), dungeon, "sharedFloor");
                 if (monsters is not null && monsters.GetMonster(shared.Stone) is null)
@@ -668,6 +677,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
     {
         var now = clock.Now;
+        if (dungeon.SharedFloor?.At is { } floorAt) return TakeToFloor(leader, dungeon, floorAt);
         if (dungeon.SharedFloor is not null)
         {
             TellStone(leader, dungeon, now);
@@ -799,7 +809,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     }
 
     /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
-    internal bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    internal bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now, uint toll = 0)
     {
         var real = (World.World)world;
         var account = leader.Connection.AccountId ?? Guid.Empty;
@@ -880,7 +890,7 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
 
         WaitAfterEntry(account, now, went: true); // only an entry that went begins the leader's full wait
         if (dungeon.Entry.ShutSeconds is { } shut) _shut[WaitKey(dungeon)] = clock.Advance(now, TimeSpan.FromSeconds(shut));
-        _ = TakeAtEntryAsync(leader, dungeon, copy, made); // everything is taken before it first waits, in this tick
+        _ = TakeAtEntryAsync(leader, dungeon, copy, made, toll); // everything is taken before it first waits, in this tick
         logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
         return true;
     }
@@ -889,12 +899,14 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
     /// What the entry takes and the wait it begins, only of those who are on their way up, in one write: the database gets all of it or none.
     /// Nothing waits between the check and this, so what was there is there
     /// </summary>
-    private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made)
+    private async Task TakeAtEntryAsync(PlayerEntity leader, DungeonFile dungeon, Map copy, List<PlayerEntity> made, uint toll)
     {
         var (takes, wait) = (dungeon.Entry.Takes, dungeon.Entry.Wait);
-        if ((takes is null && wait is null) || !made.Exists(m => m.WarpTo is not null)) return;
+        if ((takes is null && wait is null && toll == 0) || !made.Exists(m => m.WarpTo is not null)) return;
         var account = leader.Connection.AccountId ?? Guid.Empty; // read now: the session may be gone when the write ends
         using var unit = leader.BeginWriteUnit();
+        // the thing dragged onto the object of an open floor (M8): one, of who dragged it
+        if (toll != 0 && leader.Spend(toll, 1) != 1) logger.LogError("Dungeon {Id}: the item {Item} of the floor was not taken from {Name}", dungeon.Id, toll, leader.Name);
         foreach (var member in made)
         {
             var going = member.WarpTo is not null;
@@ -1020,14 +1032,14 @@ internal sealed partial class DungeonManager(ILogger<DungeonManager> logger, IFi
         return true;
     }
 
-    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon, bool fromStone = false)
+    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon, bool fromStone = false, bool anywhere = false)
     {
         var entry = dungeon.Entry;
         var deadToo = fromStone && dungeon.SharedFloor!.WholeFloor; // the whole floor takes its dead up
         if (LacksOnHisOwn(member, leader, dungeon)) return false;
 
-        if (member.SpawnedOn != map || Math.Abs(member.PositionX - leader.PositionX) > MemberRange ||
-                 Math.Abs(member.PositionY - leader.PositionY) > MemberRange)
+        if (member.SpawnedOn != map || (!anywhere && (Math.Abs(member.PositionX - leader.PositionX) > MemberRange ||
+                 Math.Abs(member.PositionY - leader.PositionY) > MemberRange)))
         {
             leader.SendText(Texts.Dungeons.TooFar, member.Name);
         }
