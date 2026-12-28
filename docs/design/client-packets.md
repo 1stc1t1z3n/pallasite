@@ -106,7 +106,7 @@ its own handler takes over while it is on.
 | 111 | 0x6F | login3 | LoginRequest | Skipped by size | Auth server login. |
 | 112 | 0x70 | guild symbol upload | GuildSymbolUpload | Read, nothing | feature not built yet |
 | 113 | 0x71 | guild symbol crc | - | Skipped by size | Guild mark connection: symbol checksum. |
-| 114 | 0x72 | script select item | ScriptSelectItem | Read, nothing | feature not built yet |
+| 114 | 0x72 | script select item | ScriptSelectItem | Handled | The bag place picked in a quest dialogue (`[SELECT_ITEM]`). |
 | 115 | 0x73 | login4 | - | Closes the connection | Foreign login variant; no sender in the client. |
 | 116 | 0x74 | login5 openid | - | Skipped by size | OpenID login, not used. |
 | 201 | 0xC9 | runup matrix answer | - | Closes the connection | Matrix card of a foreign login, only after a server request. |

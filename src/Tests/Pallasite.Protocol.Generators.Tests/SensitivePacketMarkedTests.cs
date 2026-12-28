@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using Pallasite.API.Packets;
 using Pallasite.Networking;
 using Xunit;
 
@@ -19,6 +20,10 @@ public class SensitivePacketMarkedTests
         "MarketReply.Code", // the result code of a market request (Listed, Bought, TooFast...), not a code of the account
         "PartyFinderReply.Code", // the result code of an answer (ok, full, gone...), not a code anyone types or keeps
     ];
+
+    /// <summary>Its last two fields are the pair of the guild mark connection, under names the check below does not see</summary>
+    [Fact]
+    public void TheCharacterList_IsSensitive() => typeof(Characters).Should().BeAssignableTo<ISensitivePacket>();
 
     [Fact]
     public void PacketsWithASecretField_AreSensitive()

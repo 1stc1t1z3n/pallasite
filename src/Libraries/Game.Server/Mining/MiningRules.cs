@@ -60,8 +60,5 @@ internal static class MiningRules
             : (false, grade, points - points / 10);
     }
 
-    /// <summary>Smelting: 60 % at the smelter of the ore, 30 % at another</summary>
-    internal static int SmeltChance(bool smelterOfThisOre) => smelterOfThisOre ? 60 : 30;
-
     internal const int OrePerSmelt = 100;
 }

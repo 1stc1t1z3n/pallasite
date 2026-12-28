@@ -644,6 +644,7 @@ Section: `Game:GuildLand` ([design](https://github.com/1stc1t1z3n/pallasite/blob
 |---|---|---|---|---|---|
 |`IdleDays`|`int`|`90`|`false`|`30`|days the realm is up with no member entering the game after which a guild loses its plot and the buildings on it, from `0` (never) to `3650`|
 |`MaxDecorations`|`int`|`60`|`false`|`100`|the most buildings with no group (stones, trees) on one plot, from `0` to `500`|
+|`AlchemistChangeYang`|`uint`|`3000000`|`false`|`1000000`|yang the Guild's owner pays to change the ore of its alchemist|
 
 ## The quiz event
 

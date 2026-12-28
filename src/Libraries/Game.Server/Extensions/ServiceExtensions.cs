@@ -118,6 +118,7 @@ public static class ServiceExtensions
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.GuildLand.MaxDecorationsIsValid, $"Game:GuildLand:MaxDecorations must be between 0 and {GuildLandOptions.MostDecorations}")
             .Validate(o => o.GuildLand.IdleDaysIsValid, $"Game:GuildLand:IdleDays must be between 0 and {GuildLandOptions.MostIdleDays}")
+            .Validate(o => o.GuildLand.AlchemistChangeYangIsValid, "Game:GuildLand:AlchemistChangeYang must be at most 2147483647")
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.Marriage.IsValid, Marriages.MarriageOptions.Error)
             .Validate(o => o.KingdomWar.IsValid, KingdomWar.KingdomWarOptions.Error)

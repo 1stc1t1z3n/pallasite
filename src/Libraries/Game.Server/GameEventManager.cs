@@ -86,6 +86,7 @@ public sealed class GameEventManager
         // of a person with several events is an old talk: the click ends it and begins the new one
         if (player.CurrentQuest is Quest.InternalQuest { AskedByServer: true }) return;
         player.CurrentQuest?.Cancel();
+        if (player is World.Entities.PlayerEntity clicker) clicker.ClickedVid = entityVid;
 
         var events = new List<NpcClickEvent>();
         if (_npcClickEvents.TryGetValue(npcId, out var shared))

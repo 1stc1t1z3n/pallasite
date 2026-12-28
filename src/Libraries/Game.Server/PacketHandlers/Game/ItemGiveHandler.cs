@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
@@ -80,6 +81,23 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         if (player is PlayerEntity { Map: World.Map { Rules: Dungeons.DungeonRun inside } } pupil && inside.SmithAt(entity) is { } here)
         {
             pupil.Refinement.OpenAtSmith(pupil, here, item);
+            return Task.CompletedTask;
+        }
+
+        // A guild's smith on its plot (docs/design/guild-land.md), before what his vnum is in town
+        if (player is PlayerEntity customer && customer.Services.GetService<Lands.LandService>()?.SmithAt(customer, entity) is { } guildSmith &&
+            !GameEventManager.AQuestTakes(entity.EntityClass, player, item, ctx.Packet.Count))
+        {
+            customer.Refinement.OpenAtSmith(customer, guildSmith, item);
+            return Task.CompletedTask;
+        }
+
+        // Raw ore given to a guild's alchemist: he asks first (Quest.GuildAlchemistQuest), before what his vnum is in town
+        if (player is PlayerEntity smelting && smelting.Services.GetService<Lands.LandService>()?.IsAlchemist(entity) == true &&
+            _mining?.File.OreOf(item.ItemId) is not null)
+        {
+            smelting.GivingTo = entity.Vid;
+            GameEventManager.RunWithoutWaiting(_events.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);
             return Task.CompletedTask;
         }
 

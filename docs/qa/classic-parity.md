@@ -277,6 +277,8 @@ The short name in the Source column is a link to the page.
 |---|---|---|---|---|---|
 | Founding | level 40, 200,000 yang | [guild] | `GameOptions` | CP `GuildAndPartyLimits`, `E2E/GuildFoundingTests` | PROVEN |
 | Guild money | any member deposits, only the owner withdraws; at most 2,000,000,000 yang, a deposit above it refused whole | no public source; the cap is our choice | `GuildMoneyHandler`, `Game:Guild:MaxMoney` | `E2E/GuildMoneyTests` | TESTED |
+| Guild smiths | three kinds (weapons; body armour, shields, helmets; the rest worn), the town's window and recipes with a chance "10 % higher" | [guildland]; as ten points: no public source | the upgrade that exists, ten points for everybody; `Lands/GuildSmith.cs`, `buildings.json` | `E2E/GuildLandTests` | CONFIRMED |
+| Guild smith: fee and share | a member 90 %, a stranger of the kingdom 100 %, of another kingdom 300 %; the guild gets 10 % of what a stranger pays | no public source for the classic time ([guild], today's page: 10 % and three times, a 30 % member discount) | the share out of the fee, in the write of the upgrade, cut at the guild's most | `E2E/GuildLandTests` | TESTED |
 | A war needs | 8 members and ranking points on both sides, the other master online; no guild level (a wiki of today's game says level 2) | no public source | `S/GuildWars/GuildWarManager.cs:330` | CP `GuildAndPartyLimits`, `E2E/GuildWarTests` | TESTED |
 | Wait after leaving or disbanding | 1 day for both at the start; a wiki of today's game says 7 | [guild] | 1 and 1, each a setting (`Game:Guild:WithdrawDelayDays`, `DisbandDelayDays`); a removed member and a member of a disbanded guild count as one who left, offline or not | `GuildTests` | CONFIRMED |
 | Members by guild level | 32 at level 1, then 2 more a level: 50 at level 10, 70 at level 20 | [guild] (its table agrees up to level 18) | the same, from the guild level, for old guilds too; a guild over its limit keeps its members and takes nobody; `GuildConstants.MaxMembers` | `GuildTests`, `E2E/GuildMembersTests` | CONFIRMED |
@@ -287,7 +289,7 @@ The short name in the Source column is a link to the page.
 | Who casts, and when | the leader and the ranks with the right to use skills (a wiki of today's game says anyone), only in a running guild war, on every online member of the guild on that process; a new cast replaces the old effect | no public source | `S/GuildSkillActions.cs` | `E2E/GuildSkillsTests` | TESTED |
 | How long the effects last | 300 s Blood and Benediction, 180 s the others, plus the blocker's seconds; they end with the war and when the member leaves the guild | no public source | `Game:Guild:SkillSeconds`, `S/World/Entities/PlayerEntity.GuildSkills.cs` | `E2E/GuildSkillsTests` | TESTED |
 | A cast while riding or transformed | the spirit is spent and nobody gets anything | no public source | refused with a text, nothing is spent; riders still receive the effects, transformed members do not get the speeds | `E2E/GuildSkillsTests` | DIFFERENT ON PURPOSE |
-| Land and buildings | exist | [guild] | none (CG-14) | - | MISSING |
+| Land and buildings | exist | [guild] | plots from the Land Agent, buildings with the build mode, walls, pulling down, loss of a plot nobody visits, smiths, the alchemist, the altar of power (`Lands/`); not built yet: the emblem | `E2E/GuildLandTests` | CONFIRMED |
 
 ## 14. Trade, shops, storage, market
 
@@ -341,7 +343,8 @@ The short name in the Source column is a link to the page.
 | Mining: the veins | veins live 7 to 15 minutes, a place makes one about each hour (59 to 62 minutes), within 100 m, kinds by weight | [mining] | the operator's `mining.json` (none by default), one timer for each place, a vein is a target no blow hurts; `docs/design/mining.md` | DIFFERENT ON PURPOSE |
 | Mining: the Mining Guide | the book teaches the skill, one book for every level (another page counts 41 books) | [mining] | one level a success, 0 to 40, 50 % (75 % with the reading scroll), 18 to 30 h wait, 20,000 experience asked and not taken: our numbers; `E2E/SupportBookTests` | TESTED |
 | Ore in jewellery: places, ores, bonus, time | a diamond opens one of 3 places and can fail; an ore of the piece's material raises its fixed bonuses; 24, 12 and 6 h, only while worn | [mining] | `docs/design/ore-in-jewellery.md`; 10, 20 and 40 % in all, the chances 50 and 90, 80, 70 % are our choice; `ItemDropPersistenceTests.Jewellery`, `E2E/JewelleryTests`; the client's tooltip is not checked | TESTED |
-| Mining: the smelter on guild land, the change of the kind of a vein | a guild smelter keeps a cut | [mining] | none | MISSING |
+| Mining: the smelter on guild land | the guild's alchemist smelts its own ore at 60 % and another at 30 %; the guild keeps a cut of what a stranger pays; its owner changes the ore | [mining] | `S/Lands/LandService.Alchemist.cs`, `Quest/GuildAlchemistQuest.cs`; `E2E/GuildLandTests`; the client's item pick in the dialogue is not checked | TESTED |
+| Mining: the change of the kind of a vein | | [mining] | none | MISSING |
 | Biologist: the steps | long quests from level 30: pieces from monsters, a wait between hand-ins, a chance that a piece is accepted, a lasting bonus | [biologist] | the realm's `quests/biologist.quest`, from the page `docs/docs/Guides/biologist.md` (none by default, no table ships); all in the quest's state | `E2E/BiologistTests` | TESTED |
 | Biologist: our numbers | one hand-in a day, a failed one too; the chances are not public | [biologistde] | a wait of 24 hours; 60 % accepted, 90 % with the raising item, drops 5 % and 1 %: suggestions in the script of `docs/docs/Guides/biologist.md` | `E2E/BiologistTests` | not public |
 | Biologist: where the bonus is given | not settled by a public page | no public source | at the Biologist, when the soul stone of the step is handed in (no second NPC); the bonus is kept in a transformation and counts as its own; the realm allows each bonus with a highest value | `E2E/BiologistTests` | DIFFERENT ON PURPOSE |
@@ -369,7 +372,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 |---:|---|---|---|---|
 | 1 | Biologist: the game's own step table (the engine is built; no table ships) | UNKNOWN | S | a realm's script with the numbers of the game |
 | 2 | Fishing: the Fisherman's quests | MISSING | S | E2E: a quest of the Fisherman is taken and finished |
-| 3 | Mining's guild smelter and change of kind, the special items of features we lack | MISSING | M | A table or E2E each |
+| 3 | Mining's change of the kind of a vein, the special items of features we lack | MISSING | M | A table or E2E each |
 | 4 | Belt, guild land, Lycan, classic dungeons | MISSING | L | A design page, then an E2E each |
 | 5 | No ruler's blessing of the kingdom | MISSING | M | A table of the +10 % and -10 % of the two kingdoms, after the 90 % rule |
 
@@ -402,6 +405,7 @@ Sizes: S a few days at most, M about a week, L more. None of these changes befor
 [upgrade]: https://en-wiki.metin2.gameforge.com/index.php/Upgrade_Items
 [metin]: https://en-wiki.metin2.gameforge.com/index.php/Metin:List
 [guild]: https://en-wiki.metin2.gameforge.com/index.php/Guilds
+[guildland]: https://pt-wiki.metin2.gameforge.com/index.php/Terreno_de_Guild
 [magic-stone]: https://en-wiki.metin2.gameforge.com/index.php/Magic_Stone
 [shop]: https://en-wiki.metin2.gameforge.com/index.php/Private_Shop
 [store]: https://en-wiki.metin2.gameforge.com/index.php/Storekeeper
