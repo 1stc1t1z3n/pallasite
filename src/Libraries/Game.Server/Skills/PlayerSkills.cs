@@ -332,6 +332,8 @@ public partial class PlayerSkills : IPlayerSkills
             return;
         }
 
+        if (RefuseOwnLanguage(skillId)) return; // no skill point goes into it either
+
         if (!IsLearnableSkill(skillId))
         {
             _player.SendText(Texts.Skills.CannotLearn);
@@ -477,6 +479,14 @@ public partial class PlayerSkills : IPlayerSkills
         new[] { ESkill.HORSE_WILD_ATTACK, ESkill.HORSE_CHARGE, ESkill.HORSE_ESCAPE, ESkill.HORSE_WILD_ATTACK_RANGE }
             .Where(s => s != ESkill.HORSE_WILD_ATTACK_RANGE || _player.Player.PlayerClass.GetClass() == EPlayerClass.NINJA)
             .All(s => GetSkillLevel(s) >= ESkillLevel.MASTER_M1);
+
+    private bool RefuseOwnLanguage(ESkill skillId)
+    {
+        if (skillId != KingdomLanguage.SkillOf(_player.Empire)) return false;
+
+        _player.SendText(Texts.Skills.OwnLanguage);
+        return true;
+    }
 
     private bool IsLearnableSkill(ESkill skillId)
     {
@@ -960,6 +970,14 @@ public partial class PlayerSkills : IPlayerSkills
 
             needed = Math.Max(needed, level == 0 ? FirstComboLevel : SecondComboLevel);
         }
+        else if (skillId is ESkill.LANGUAGE_SHINSOO or ESkill.LANGUAGE_CHUNJO or ESkill.LANGUAGE_JINNO) // one book for every level, up to M1
+        {
+            if (level >= KingdomLanguage.Full)
+            {
+                _player.SendText(Texts.Skills.CannotLearn);
+                return false;
+            }
+        }
         else if (skillId == ESkill.MINING) // one guide for every level, from 0 to the last
         {
             if (level >= (int)SKILL_MAX_LEVEL)
@@ -998,6 +1016,8 @@ public partial class PlayerSkills : IPlayerSkills
         {
             return false;
         }
+
+        if (RefuseOwnLanguage(skillId)) return false; // before the book is used up
 
         if (!IsLearnableSkill(skillId))
         {

@@ -99,9 +99,17 @@ internal sealed class ChatManager : IChatManager, ILoadable
 
         // a hidden speaker is read by the ones near, but the line goes without his vid, so no bubble shows where he is (his party sees him: it has it)
         ChatOutcoming? unnamed = null;
+        List<(int Level, ChatOutcoming Line)>? foreign = null; // what the readers of other kingdoms get; nothing built while none is near
         foreach (var nearby in entity.NearbyEntities)
         {
             if (nearby is not PlayerEntity p) continue;
+            if (entity is PlayerEntity talker && p.Empire != talker.Empire)
+            {
+                var vid = talker.Hidden && !talker.IsSeenBy(p) ? 0 : talker.Vid;
+                p.Connection.Send(ForeignLine(foreign ??= [], talker, p, message, vid));
+                continue;
+            }
+
             if (entity is PlayerEntity { Hidden: true } speaker && !speaker.IsSeenBy(p))
             {
                 unnamed ??= new ChatOutcoming { MessageType = ChatMessageType.NORMAL, Vid = 0, Empire = entity.Empire, Message = message };
@@ -112,6 +120,26 @@ internal sealed class ChatManager : IChatManager, ILoadable
                 p.Connection.Send(packet);
             }
         }
+    }
+
+    // one text for each level of the speaker's language among the readers, one packet for each text, kingdom and vid; with the reader's
+    // kingdom in it, so that no client changes it again
+    private static ChatOutcoming ForeignLine(List<(int Level, ChatOutcoming Line)> made, PlayerEntity speaker, PlayerEntity reader,
+        string message, uint vid)
+    {
+        var level = reader.Understands(speaker);
+        string? text = null;
+        foreach (var (at, line) in made)
+        {
+            if (at != level) continue;
+            if (line.Empire == reader.Empire && line.Vid == vid) return line;
+            text = line.Message;
+        }
+
+        text ??= KingdomLanguage.Scramble(message, speaker.Name.Length + " : ".Length, speaker.Empire, KingdomLanguage.ReadableShare(level));
+        var built = new ChatOutcoming { MessageType = ChatMessageType.NORMAL, Vid = vid, Empire = reader.Empire, Message = text };
+        made.Add((level, built));
+        return built;
     }
 
     public async Task ShoutAsync(IPlayerEntity speaker, string message)
