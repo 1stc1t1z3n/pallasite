@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227062501_AddMarriageRefunds";
+    public override string LastMigrationId => "20261228041806_AddGuildLands";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -276,6 +276,31 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(true, true, false);
 
                 b.ToTable("Guilds");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.Property<uint>("PlotId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("BoughtAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("GuildId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("IdleDays")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("LastLoginAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("PlotId");
+
+                b.HasIndex("GuildId")
+                    .IsUnique();
+
+                b.ToTable("GuildLands");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
@@ -1576,6 +1601,17 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Leader");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "Guild")
+                    .WithOne("Land")
+                    .HasForeignKey("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", "GuildId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Guild");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildMember", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "Guild")
@@ -1818,6 +1854,8 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.Guild", b =>
             {
+                b.Navigation("Land");
+
                 b.Navigation("Members");
 
                 b.Navigation("News");

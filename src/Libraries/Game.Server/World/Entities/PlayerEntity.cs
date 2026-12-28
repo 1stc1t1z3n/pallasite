@@ -4142,6 +4142,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IHasSpecialGains, IDi
         await _writeBehind.SavePlayerCommittedAsync(Player, _session);
     }
 
+    /// <summary>The player's row as it is now and the guild's credit, as one unit (inside <see cref="AssemblingYang"/>)</summary>
+    internal Task DonateGuildExperienceAsync(GuildDonation donation)
+    {
+        if (_deadLettered || _handedOver || _yangUnknown) throw new DeadLetterException("Nothing of this session is written any more");
+        SyncRow();
+        return _writeBehind!.DonateGuildExperienceAsync(Player, donation, _session);
+    }
+
     /// <summary>
     /// Queues a copy of the player row (no I/O, safe in the tick). Also on every gold change, so the queue (FIFO)
     /// commits a loss before the gain that follows it (drop then pickup, pay then get the item): no dupe after a

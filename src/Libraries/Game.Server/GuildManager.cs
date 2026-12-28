@@ -323,7 +323,7 @@ public class GuildManager : IGuildManager
     /// the other reads what it did. A guild never loses a member, or disbands, while a war is accepted or running.
     /// </summary>
     private Task<int> LockGuildAsync(uint guildId, CancellationToken token) =>
-        _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+        Guild.LockAsync(_db, guildId, token);
 
     public async Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default)
     {
@@ -401,19 +401,8 @@ public class GuildManager : IGuildManager
             if (used == 0) return 0;
 
             // the spender may have left this guild: then nothing is added
-            var spent = await _db.GuildMembers.Where(x => x.PlayerId == spenderId && x.GuildId == guildId)
-                .ExecuteUpdateAsync(x => x.SetProperty(m => m.SpentExperience, m => m.SpentExperience + used), token);
-            if (spent == 0) return 0;
-
-            await _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x
-                .SetProperty(g => g.Level, level)
-                .SetProperty(g => g.Experience, experience)
-                .SetProperty(g => g.MaxMemberCount, GuildConstants.MaxMembers(level)), token); // as above
-            // a level gained fills the spirit completely (null is full)
-            if (level != guild.Level)
-            {
-                await _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.Spirit, (int?)null), token);
-            }
+            if (!await _db.GuildMembers.AnyAsync(x => x.PlayerId == spenderId && x.GuildId == guildId, token)) return 0;
+            await GuildExperience.ApplyAsync(_db, guildId, spenderId, used, guild.Level, level, experience, token);
 
             commitStarted = true;
             await transaction.CommitAsync(CancellationToken.None); // once committing, commit

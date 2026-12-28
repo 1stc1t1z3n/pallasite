@@ -25,6 +25,10 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 Breaking for configuration: in a dungeon file, `maxAlive` of waves that have `around` counted every monster of the copy; it now counts the living helpers alone (the limit of monsters of the copy still holds). A file that raised it to leave room for the boss and the rest of the room lowers it by what it added. Waves without `around` are as they were.
 
+## A donation of experience no longer goes through `IGuildManager.AddExperienceAsync`
+
+The player's charge and the guild's credit are written together (`WriteBehindQueue.DonateGuildExperienceAsync`). The method stays in the interface, but a plugin that replaces or wraps it is no longer called for a player's donation.
+
 ## Items given to the objects of a dungeon
 
 `IDungeonGuards` (namespace `Pallasite.Game.Dungeons`, in `Game.Server`) has a new member, `bool Takes(IEntity npc, IPlayerEntity player, ItemInstance item)`: the give of an item to an object of a dungeon. Whoever implements the interface must add it (return false when the NPC is not one of its objects).
@@ -771,3 +775,7 @@ Not breaking: `MoveReason.Dismantled` (43) is new (a piece destroyed and the fra
 ## The energy crystal
 
 Not breaking: `MoveReason.Crystal` (44, the price of a crystal), `EPoint.ENERGY` (128) and `EItemType.BLEND` (27) are new. Two piles now join only when their sockets are equal, and items of the type `BLEND` stack with equal sockets that are not zero.
+
+## Guild land
+
+Not breaking: `GuildData.HasLand` and `MoveReason.GuildLand` (48, the price of a plot, yang that leaves the game) are new, as are the packet `LandList` (GC 130), `WriteBehindQueue.ClaimGuildLand` and the table `GuildLands` (migration `AddGuildLands` on the three providers). A plugin that switches on every `MoveReason` value needs a case for it.

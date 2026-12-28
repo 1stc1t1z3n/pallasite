@@ -134,6 +134,9 @@ public enum MoveReason : short
 
     /// <summary>The prize of the quiz event (docs/design/quiz-event.md)</summary>
     QuizPrize = 47,
+
+    /// <summary>The price of a plot of guild land (docs/design/guild-land.md): yang that leaves the game</summary>
+    GuildLand = 48,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>
