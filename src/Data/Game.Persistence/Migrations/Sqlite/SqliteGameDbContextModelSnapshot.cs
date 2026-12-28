@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228073036_AddGuildLandCountedDay";
+    public override string LastMigrationId => "20261228085532_AddGuildAltarStep";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -203,6 +203,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<uint>("Id")
                     .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AltarStepLevel")
                     .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("CreatedAt")
@@ -1665,7 +1668,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildBuilding", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", null)
-                    .WithMany()
+                    .WithMany("Buildings")
                     .HasForeignKey("PlotId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -1931,6 +1934,11 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("News");
 
                 b.Navigation("Ranks");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.Navigation("Buildings");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildRank", b =>

@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228073038_AddGuildLandCountedDay";
+    public override string LastMigrationId => "20261228085535_AddGuildAltarStep";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -213,6 +213,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int unsigned");
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<byte>("AltarStepLevel")
+                    .HasColumnType("tinyint unsigned");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
@@ -1696,7 +1699,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildBuilding", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", null)
-                    .WithMany()
+                    .WithMany("Buildings")
                     .HasForeignKey("PlotId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -1962,6 +1965,11 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("News");
 
                 b.Navigation("Ranks");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildLand", b =>
+            {
+                b.Navigation("Buildings");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildRank", b =>

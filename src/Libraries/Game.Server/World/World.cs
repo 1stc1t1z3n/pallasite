@@ -771,10 +771,13 @@ public partial class World : IWorld
 
         // who left the world where a guild building stands now does not appear inside its walls; he is told below, as any move since the selection
         // nor shut in among another guild's buildings
-        if (e is PlayerEntity walled && map is Map built &&
-            (_serviceProvider.GetService<Lands.LandService>()?.OffAnotherPlot(built, walled) ??
-             (built.InWall(walled.PositionX, walled.PositionY) ? built.OutOfWalls(walled.PositionX, walled.PositionY) ?? walled.TownPointOn(built) : null)) is var (freeX, freeY))
-            (walled.PositionX, walled.PositionY) = (freeX, freeY);
+        if (e is PlayerEntity walled && map is Map built)
+        {
+            if (_serviceProvider.GetService<Lands.LandService>()?.OffAnotherPlot(built, walled) is var (offX, offY)) (walled.PositionX, walled.PositionY) = (offX, offY);
+            if (built.InWall(walled.PositionX, walled.PositionY) &&
+                (built.OutOfWalls(walled.PositionX, walled.PositionY) ?? walled.TownPointOn(built)) is var (freeX, freeY))
+                (walled.PositionX, walled.PositionY) = (freeX, freeY);
+        }
         map.SpawnEntity(e);
         (e as PlayerEntity)?.TellDungeon();
         if (place is not null && e is PlayerEntity) place.Entered = true; // from his first appearance every phase that ends counts for him, also while he is away

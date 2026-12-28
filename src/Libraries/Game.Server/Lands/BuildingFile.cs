@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Pallasite.API.Game.Guild;
 
 namespace Pallasite.Game.Lands;
 
@@ -72,6 +73,7 @@ internal sealed record BuildingFile(IReadOnlyList<Building?>? Buildings)
                                          Math.Min(Math.Min(w.Left, w.Back), Math.Min(w.Right, w.Front)) < -MostCentimetres) == true)
                 return $"{name}: a wall is left, back, right and front as the ground, inside the ground, at least {ThinnestWall} cm wide and deep " +
                        "(a thinner one can be walked across)";
+            if (building.AltarLevel is < 0 or > GuildConstants.ALTAR_MAX_LEVEL) return $"{name}: an altar level goes from 1 to {GuildConstants.ALTAR_MAX_LEVEL}";
             if (building.TurnX is < -360 or > 360 || building.TurnY is < -360 or > 360) return $"{name}: a turn goes from -360 to 360";
         }
 

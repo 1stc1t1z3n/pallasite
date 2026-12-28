@@ -320,7 +320,8 @@ public class GuildManager : IGuildManager
             await LockGuildAsync(guildId, token);
             var level = await _db.Guilds.Where(x => x.Id == guildId).Select(x => (byte?)x.Level).FirstOrDefaultAsync(token);
             if (level is null ||
-                await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >= GuildConstants.MaxMembers(level.Value)) return false;
+                await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >=
+                GuildConstants.MaxMembers(level.Value, await GuildBuilding.AltarLevelAsync(_db, guildId, token))) return false;
 
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
             _db.GuildMembers.Add(new GuildMember { PlayerId = inviteeId, GuildId = guildId, RankPosition = rank });
